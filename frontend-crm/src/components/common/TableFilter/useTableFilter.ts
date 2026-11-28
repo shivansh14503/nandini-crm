@@ -36,8 +36,11 @@ function writeSession(module: TableFilterScope, criteria: FilterCriteria | null)
 
 export interface UseTableFilterOptions<T> {
     module: CrmModuleKey;
-    /** Every loaded record of the list (before tabs, search and pagination). */
-    rows: T[];
+    /**
+     * Every loaded record of the list (before tabs, search and pagination). Leave out when the list filters on the
+     * server (Leads): it then sends `criteria` with its own requests and `filteredRows` stays empty.
+     */
+    rows?: T[];
     /** The list's columns: those that aren't form fields become filters through their `filter` spec. */
     columns?: DataTableColumn<T>[];
     /** Called when a filter with an "Order by" is applied (hide Order by when omitted). */

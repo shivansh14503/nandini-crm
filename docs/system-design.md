@@ -339,7 +339,7 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
 | Activities (`modules/activities/activity.access.ts`) | The same rule **plus attendees**: a colleague invited to an activity (`ActivityAttendee.username`) can see it (lists, calendar, record, its audit trail) and reply to it (`POST /api/activities/:id/response`), but changing or deleting needs the role's Activities Edit / Delete. Linking an activity to a record (Related To, and the `link-targets` picker) needs access to that record under its own module's rule (403 otherwise); an unchanged link is kept even if the editor can't see the record. The calendar's lead / opportunity follow-ups and contract renewals follow their modules' rules. Activities are not in global search |
 | Global search | Results are cached unscoped as before; the categories the role can't view are emptied per request (`hideUnviewable`). Not row-scoped at Own or Group (unchanged); opening a result still checks the record |
 | Referrals | Follow the role like every module. Roles seeded from the old names keep Referrals View **All** (they were never scoped; the Referred By pickers read the lookups anyway) |
-| Export | Every CRM list (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partner companies; as of 2026-11-28) has a CSV export built in the browser: the list declares its file name, rows and columns as `exportConfig` (`MasterExportConfig`, passed through `CommonMasterView` to `MasterHeaderActions`, written by `runMasterExport` / `utils/csvExport.ts`; cells in one fixed format via `utils/exportCells.ts`); it writes the selected rows, else every row matching the filters and search (all pages). The Export button shows only with the module's Export permission; there is no export API, so the rows are the ones the role may already view |
+| Export | Every CRM list (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partner companies; as of 2026-11-28) has a CSV export built in the browser: the list declares its file name, rows and columns as `exportConfig` (`MasterExportConfig`, passed through `CommonMasterView` to `MasterHeaderActions`, written by `runMasterExport` / `utils/csvExport.ts`; cells in one fixed format via `utils/exportCells.ts`); it writes the selected rows, else every row matching the filters and search (all pages). The Export button shows only with the module's Export permission; there is no export API except Leads' `POST /api/leads/export` (2026-11-28: the server returns the matching rows, or the selected ones, and the browser still writes the CSV), so the rows are the ones the role may already view |
 | Inactive organizations | Only roles with the admin panel (`isAdminUser`) can open an Inactive organization for editing; others get the view page. Enforced in the app only (`OrganizationForm`, `OrganizationsMasterView`); the API doesn't check it |
 
 **Role registry** (`roles/roleRegistry.ts`): an in-process snapshot of every role and of each user's current role,
@@ -1547,6 +1547,18 @@ frontend-crm/src/
   they arrive while the remaining pages load in parallel batches of four (`isFetching` stays true until the last);
   a refetch keeps the current rows and swaps in the complete fresh list (`refetchMode: 'replace'`). The notification
   bell's unread count is the one polled query (every 60 s while the tab is visible, and on focus; §8.4).
+- **Server-side lists** (2026-11-28, CRM-152; Leads first, the other lists still use `useList`): the Leads screen
+  asks `POST /api/leads/query` for one page (`useLeadListPage`, `keepPreviousData`) and `POST /api/leads/summary`
+  for the pill and card counts (`useLeadListSummary`), sending the Filter dialog's criteria (`useTableFilter`
+  without `rows`), the pill, the selected card, the debounced search and the sort. The backend compiles the criteria
+  with `modules/shared/listQuery/criteriaSql.ts` (the SQL twin of `TableFilter/applyFilter.ts`: same operators, dates
+  on the business timezone, custom fields through `JSON_VALUE` / `OPENJSON`, user and country aliases) and
+  `listQuery.ts` (form fields → SQL fields, row-level access as SQL, ORDER BY), then loads the page's rows by id.
+  Scorecards count on the server too: `useScorecardResolution` names the field, `useModuleScorecard({ counts })`
+  draws the cards from the grouped counts. Export (`POST /export`, `MasterExportConfig.rows` may return a promise)
+  and "Select all matching" (`POST /ids`) fetch at most 10,000 matching rows / ids. The table inside the global
+  search results still filters its few matched rows in the browser (`useLeadsSearchResults`). Keys sit under
+  `leads › list`, so every lead write refreshes them.
 - **Cross-tab sync:** every write calls `notifyCrmUpdate(entity)`, which fires a window event and a
   `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
   audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped

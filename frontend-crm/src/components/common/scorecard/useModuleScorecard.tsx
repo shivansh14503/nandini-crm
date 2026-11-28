@@ -10,17 +10,22 @@ import { isAdminUser } from '@/utils/adminRoles';
 import { useDisplayFormats } from '@/utils/formats';
 import { StatusSummaryCards, StatusSummaryCardsSkeleton, type StatusSummaryItem } from '../StatusSummaryCards';
 import { SCORECARD_MODULES, scorecardAmountsOf, useDefaultScorecard } from './scorecardModules';
-import { SCORECARD_ALL_ID, buildScorecardCards, defaultScorecardConfig } from './scorecardItems';
+import { SCORECARD_ALL_ID, buildScorecardCards, defaultScorecardConfig, type ScorecardCounts } from './scorecardItems';
 import { resolveScorecard, type ResolvedScorecard } from './scorecardUtils';
 
 // Kept here too for the screens that already import them from this file.
 export { SCORECARD_ALL_ID } from './scorecardItems';
-export type { DefaultScorecard, ScorecardAmount } from './scorecardItems';
+export type { DefaultScorecard, ScorecardAmount, ScorecardCounts } from './scorecardItems';
 
 export interface UseModuleScorecardOptions<T> {
     module: CrmModuleKey;
     /** Records the cards count (already narrowed by the screen's other views / filters). */
-    rows: readonly T[];
+    rows?: readonly T[];
+    /**
+     * Counts from the server, for lists that filter in SQL (Leads): used instead of `rows`. Ask for them by the
+     * field `useScorecardResolution` returns.
+     */
+    counts?: ScorecardCounts;
     /** Called when the active card changes (e.g. to go back to page 1). */
     onActiveChange?: () => void;
 }
@@ -47,16 +52,14 @@ export interface ModuleScorecardState<T> {
     settingsHref: string | undefined;
 }
 
+const NO_ROWS: never[] = [];
+
 /**
- * Scorecard of a list screen, as set up under Admin › List Scorecards: the admin's dropdown field → one colored
- * card per option (plus "All"), each with its count, share and (optionally) a money total. Without a saved
- * scorecard the screen shows its default cards (SCORECARD_MODULES), or none; a scorecard an admin switched off
- * shows nothing. Render the result with `ModuleScorecardSummary`.
+ * Which scorecard a list uses (the admin's saved one, else the screen's default; null when none or switched off).
+ * `useModuleScorecard` reads it; lists that count on the server (Leads) read it first to ask for counts by its
+ * field.
  */
-export function useModuleScorecard<T>({ module, rows, onActiveChange }: UseModuleScorecardOptions<T>): ModuleScorecardState<T> {
-    const info = SCORECARD_MODULES[module];
-    const amounts = scorecardAmountsOf<T>(module);
-    const { user } = useAuth();
+export function useScorecardResolution(module: CrmModuleKey) {
     const configs = useFormConfigs();
     const savedConfig = useScorecard(module);
     const defaults = useDefaultScorecard(module);
@@ -72,15 +75,29 @@ export function useModuleScorecard<T>({ module, rows, onActiveChange }: UseModul
     const scorecardsPending = useScorecards().isPending;
     const formConfigsPending = useFormConfigsQuery().isPending;
     const loading = scorecardsPending || (!hidden && Boolean(savedConfig ?? defaultConfig) && !scorecard && formConfigsPending);
+    return { scorecard, hidden, savedConfig, defaultConfig, loading };
+}
+
+/**
+ * Scorecard of a list screen, as set up under Admin › List Scorecards: the admin's dropdown field → one colored
+ * card per option (plus "All"), each with its count, share and (optionally) a money total. Without a saved
+ * scorecard the screen shows its default cards (SCORECARD_MODULES), or none; a scorecard an admin switched off
+ * shows nothing. Render the result with `ModuleScorecardSummary`.
+ */
+export function useModuleScorecard<T>({ module, rows = NO_ROWS as T[], counts, onActiveChange }: UseModuleScorecardOptions<T>): ModuleScorecardState<T> {
+    const info = SCORECARD_MODULES[module];
+    const amounts = scorecardAmountsOf<T>(module);
+    const { user } = useAuth();
+    const { scorecard, hidden, savedConfig, loading } = useScorecardResolution(module);
     const [activeIdState, setActiveIdState] = useState<string>(SCORECARD_ALL_ID);
 
     const allLabel = savedConfig?.allLabel || info.allLabel;
     // The cards carry formatted amounts: rebuilt when the company formats change.
     const formats = useDisplayFormats();
     const cards = useMemo(
-        () => (scorecard ? buildScorecardCards({ scorecard, rows, allLabel, allIcon: info.allIcon, amounts }) : null),
+        () => (scorecard ? buildScorecardCards({ scorecard, rows, counts, allLabel, allIcon: info.allIcon, amounts }) : null),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `formats` is read through the display store
-        [scorecard, rows, allLabel, info.allIcon, amounts, formats]
+        [scorecard, rows, counts, allLabel, info.allIcon, amounts, formats]
     );
 
     // A card that disappeared (option hidden / scorecard changed) falls back to "All".

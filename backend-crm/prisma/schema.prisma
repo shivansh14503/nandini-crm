@@ -479,6 +479,8 @@ model Contact {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), for the server-side list (CRM-152).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 // ── Referrals ──────────────────────────────────────────────────────────────────
@@ -630,6 +632,8 @@ model Lead {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), for the server-side list (CRM-152).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 // â”€â”€ Products â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -780,6 +784,8 @@ model Opportunity {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), for the server-side list (CRM-152).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 model OpportunityLineItem {
@@ -1072,6 +1078,8 @@ model Contract {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), for the server-side list (CRM-152).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 // ── Activities ──────────────────────────────────────────────────────────────────

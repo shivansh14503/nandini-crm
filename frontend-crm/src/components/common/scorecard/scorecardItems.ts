@@ -51,8 +51,19 @@ export interface ScorecardCards {
 }
 
 /**
- * The cards of a scorecard over `rows`: count, share and (optionally) a money total per option. Used by the list
- * screens and by the List Scorecards preview, so both draw exactly the same cards.
+ * Card counts worked out by the server (lists that filter in SQL): records per value of the scorecard field and
+ * the total of its currency field.
+ */
+export interface ScorecardCounts {
+    /** Records (and their currency total) per field value ('' = empty). */
+    byValue: ReadonlyMap<string, { count: number; amount: number }>;
+    total: number;
+    totalAmount: number;
+}
+
+/**
+ * The cards of a scorecard over `rows` (or the server's `counts`): count, share and (optionally) a money total per
+ * option. Used by the list screens and by the List Scorecards preview, so both draw exactly the same cards.
  */
 export function buildScorecardCards<T>({
     scorecard,
@@ -60,9 +71,12 @@ export function buildScorecardCards<T>({
     allLabel,
     allIcon,
     amounts,
+    counts: serverCounts,
 }: {
     scorecard: ResolvedScorecard;
     rows: readonly T[];
+    /** Counts from the server: used instead of counting `rows` (pass `[]` as rows). Amounts are the currency field's. */
+    counts?: ScorecardCounts;
     allLabel: string;
     allIcon: React.ReactNode;
     /** The screen's built-in totals (the first is the default); without them a currency total is the hint line. */
@@ -81,12 +95,22 @@ export function buildScorecardCards<T>({
     const counts = new Map<string, number>();
     const totals = new Map<string, number>();
     let grandTotal = 0;
-    for (const row of rows) {
-        const value = scorecard.valueOf(row);
-        const rowAmount = amountOf ? amountOf(row) : 0;
-        counts.set(value, (counts.get(value) ?? 0) + 1);
-        totals.set(value, (totals.get(value) ?? 0) + rowAmount);
-        grandTotal += rowAmount;
+    let allCount = rows.length;
+    if (serverCounts) {
+        for (const [value, c] of serverCounts.byValue) {
+            counts.set(value, c.count);
+            totals.set(value, c.amount);
+        }
+        grandTotal = serverCounts.totalAmount;
+        allCount = serverCounts.total;
+    } else {
+        for (const row of rows) {
+            const value = scorecard.valueOf(row);
+            const rowAmount = amountOf ? amountOf(row) : 0;
+            counts.set(value, (counts.get(value) ?? 0) + 1);
+            totals.set(value, (totals.get(value) ?? 0) + rowAmount);
+            grandTotal += rowAmount;
+        }
     }
     const looks = scorecardOptionLooks(shown.map((option) => scorecard.labelOf(option.value)));
     /** Amount line, or the hint (a currency total replaces the hint on screens without the amount line). */
@@ -98,7 +122,7 @@ export function buildScorecardCards<T>({
         {
             id: SCORECARD_ALL_ID,
             label: allLabel,
-            count: rows.length,
+            count: allCount,
             tone: 'brand',
             icon: allIcon,
             ...money(`By ${scorecard.field.label}`, grandTotal),

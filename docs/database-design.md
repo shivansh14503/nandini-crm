@@ -322,7 +322,8 @@ Indexes: `organizationId`, `mobile`, `name`, `assignedTo`, `(isDeleted, createdA
 
 Status `Converted` is a system option: it can only be set by conversion and can never be left.
 Indexes: `status`, `rating`, `assignedTo`, `mobile`, `nextFollowupDate`, `primaryCityId`, `otherCityId`,
-`(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`.
+`(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`, `(isDeleted, createdBy, createdAt)` (migration
+`20261231100000_lead_created_by_index`, CRM-152: the "created by me" half of row-level access in the server-side list).
 Migration `20261120200000_lead_rating` added `rating` and moved any `Hot` / `Warm` / `Cold` still stored in `leadType` into it.
 Rating bookkeeping ([lead-rating-rules.md](lead-rating-rules.md), migration `20261121090000_lead_rating_rules`):
 `ratingReason` (why, NVARCHAR(200)), `unansweredCalls` (INT, default 0: consecutive "Unanswered calls" responses),
