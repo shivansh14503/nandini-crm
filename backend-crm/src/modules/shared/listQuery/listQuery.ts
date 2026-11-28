@@ -19,6 +19,7 @@ import {
     jsonTruthy,
     jsonValue,
     numberField,
+    numberOf,
     optionsField,
     textField,
     type CriteriaContext,
@@ -260,7 +261,7 @@ export function moduleFilterFields(
 export function orderBySql(
     shape: ModuleTableShape,
     configs: FormConfigsPayload,
-    module: CrmModuleKey,
+    module: CrmModuleKey | undefined,
     sortBy: string | undefined,
     sortOrder: 'asc' | 'desc',
     defaultColumn = 'createdAt',
@@ -268,11 +269,28 @@ export function orderBySql(
     const dir = Prisma.raw(sortOrder === 'asc' ? 'ASC' : 'DESC');
     let expr: Prisma.Sql | null = null;
     if (sortBy) {
-        const field = (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted);
-        if (field) expr = fieldScalar(shape, field);
+        const field = module ? (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
+        if (field) {
+            expr = fieldScalar(shape, field);
+            // Custom number fields are JSON text: sort them as numbers (1,090 after 110), like the built-in decimals.
+            if (expr && !field.isSystem && NUMBER_TYPES.has(field.fieldType)) expr = numberOf(expr);
+        }
         else if (shape.columns.has(sortBy)) expr = col(shape.alias, sortBy);
     }
     expr ??= col(shape.alias, defaultColumn);
     // Ties broken by id so pages never repeat or skip a row.
     return Prisma.sql`${expr} ${dir}, ${col(shape.alias, 'id')} ASC`;
+}
+
+// ── Search helpers ───────────────────────────────────────────────────────────
+
+/**
+ * Values of a dropdown field's options whose label contains `search` (case-insensitive), so a search box that
+ * shows labels also finds the records that store the value.
+ */
+export function optionValuesByLabel(parts: { configs: FormConfigsPayload }, module: CrmModuleKey, fieldKey: string, search: string): string[] {
+    const field = (parts.configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === fieldKey && !f.isDeleted);
+    const category = field?.dropdownCategoryKey ? parts.configs.categories.find((c) => c.key === field.dropdownCategoryKey) : undefined;
+    const q = search.toLowerCase();
+    return (category?.options ?? []).filter((o) => (o.label || '').toLowerCase().includes(q)).map((o) => o.value);
 }

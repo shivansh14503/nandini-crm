@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
@@ -31,6 +32,7 @@ import { leadStatusSummaryItemsFromCounts } from './master/leadStatusCards';
 import { LeadDetailDrawer } from './LeadDetailDrawer';
 import { useLeadsSearchResults } from './master/useLeadsSearchResults';
 import { useSearchScope } from '../search/SearchScope';
+import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { useLeadColumns } from './leadColumns';
 
@@ -114,22 +116,15 @@ export function LeadsMasterView() {
     // A scorecard set up under Admin › List Scorecards replaces the built-in status cards (or, switched off, hides
     // both). The cards count by its field (else by status), on the server, over the active pill.
     const resolution = useScorecardResolution('leads');
-    const groupBy = resolution.scorecard?.field.fieldKey ?? 'status';
-    const sumBy = resolution.scorecard?.currencyField?.fieldKey ?? null;
+    const groupBy = resolution.groupBy ?? 'status';
+    const sumBy = resolution.sumBy;
     // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
     const summaryQuery = useLeadListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
-    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
     const pillCounts = summaryQuery.data?.pills;
     const scorecardCounts = useMemo<ScorecardCounts | undefined>(
-        () =>
-            summary && resolution.scorecard
-                ? {
-                      byValue: new Map(summary.groups.map((g) => [g.value, { count: g.count, amount: g.amount }])),
-                      total: summary.groupTotal,
-                      totalAmount: summary.groupTotalAmount,
-                  }
-                : undefined,
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
         [summary, resolution.scorecard]
     );
     const scorecard = useModuleScorecard<Lead>({ module: 'leads', counts: scorecardCounts, onActiveChange: goToFirstPage });
@@ -189,7 +184,7 @@ export function LeadsMasterView() {
             sortOrder,
             criteria,
             pill: activeTab,
-            statusBucket: scorecardConfigured || scorecardHidden ? 'all' : statusBucket,
+            bucket: scorecardConfigured || scorecardHidden ? 'all' : statusBucket,
             card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
         }),
         [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardHidden, statusBucket, scorecardActiveId, groupBy]

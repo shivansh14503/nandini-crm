@@ -3,7 +3,9 @@ import { nullable, parseCustomFields, serializeCustomFields, text, toIso } from 
 import type { CorporateEmailDto, NormalizedEmail } from '../shared/entityEmails.js';
 import type { PartnerCompanyRecordInput } from './partnerCompany.validator.js';
 
-const DEFAULT_COUNTRY = 'IN';
+/** Country a partner company without one reads as (the list query mirrors this in SQL). */
+export const DEFAULT_PARTNER_COUNTRY = 'IN';
+const DEFAULT_COUNTRY = DEFAULT_PARTNER_COUNTRY;
 
 /** `ExtendedPartnerCompany` from frontend-crm/src/types/partner.types.ts. */
 export interface PartnerCompanyDto {

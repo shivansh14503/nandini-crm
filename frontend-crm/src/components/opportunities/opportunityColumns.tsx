@@ -60,6 +60,16 @@ export function isQuoteSent(quotes: readonly Quotation[] | undefined): boolean {
     return (quotes ?? []).some((q) => q.quoteStage && q.quoteStage !== 'Draft');
 }
 
+/** Quote Created of a deal: the server's flag on list rows, else worked out from the loaded quotations. */
+export function opportunityQuoteCreated(o: Opportunity, quotesByOpp: ReadonlyMap<string, readonly Quotation[]>): boolean {
+    return o.quoteCreated ?? isQuoteCreated(quotesByOpp.get(o.id));
+}
+
+/** Quote Sent of a deal: the server's flag on list rows, else worked out from the loaded quotations. */
+export function opportunityQuoteSent(o: Opportunity, quotesByOpp: ReadonlyMap<string, readonly Quotation[]>): boolean {
+    return o.quoteSent ?? isQuoteSent(quotesByOpp.get(o.id));
+}
+
 /** The catalogue product names on the deal's line items, without repeats (the Products column). */
 export function opportunityProductNames(o: Opportunity): string[] {
     return [...new Set((o.lineItems ?? []).map((li) => li.productName).filter(Boolean))];
@@ -68,12 +78,16 @@ export function opportunityProductNames(o: Opportunity): string[] {
 /**
  * The Opportunity table's columns (built-in ones; form-field columns are added by the table). Shared by the
  * module's list page and the related-records table in other records' drawers, so both offer the same columns.
- * `openRecord` runs on a plain click of the record link.
+ * `openRecord` runs on a plain click of the record link. `loadQuotes: false` skips loading every quotation when the
+ * rows carry the server's Quote Created / Quote Sent flags (the module's server-side list).
  */
-export function useOpportunityColumns(openRecord: (record: Opportunity) => void, { enabled = true }: { enabled?: boolean } = {}): DataTableColumn<Opportunity>[] {
+export function useOpportunityColumns(
+    openRecord: (record: Opportunity) => void,
+    { enabled = true, loadQuotes = true }: { enabled?: boolean; loadQuotes?: boolean } = {}
+): DataTableColumn<Opportunity>[] {
     const showNumber = useShowRecordNumber();
-    // Quotations per deal, for the Quote Created / Quote Sent columns.
-    const quotesByOpp = useQuotesByOpportunity({ enabled });
+    // Quotations per deal, for the Quote Created / Quote Sent columns of rows without the server's flags.
+    const quotesByOpp = useQuotesByOpportunity({ enabled: enabled && loadQuotes });
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
     // Catalogue products, for the Products filter (a product's usage counts link here filtered by its id).
     const { data: products = NO_PRODUCTS } = useProducts(undefined, { enabled });
@@ -96,9 +110,9 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void,
                 id: 'quoteCreated',
                 label: 'QUOTE CREATED',
                 sortable: false,
-                filter: { kind: 'boolean', getValue: (o) => isQuoteCreated(quotesByOpp.get(o.id)) },
+                filter: { kind: 'boolean', getValue: (o) => opportunityQuoteCreated(o, quotesByOpp) },
                 minWidth: 120,
-                render: (o) => <YesNo value={isQuoteCreated(quotesByOpp.get(o.id))} />,
+                render: (o) => <YesNo value={opportunityQuoteCreated(o, quotesByOpp)} />,
             },
             ...(showNumber('opportunity')
                 ? [
@@ -337,9 +351,9 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void,
                 id: 'quoteSent',
                 label: 'QUOTE SENT',
                 sortable: false,
-                filter: { kind: 'boolean', getValue: (o) => isQuoteSent(quotesByOpp.get(o.id)) },
+                filter: { kind: 'boolean', getValue: (o) => opportunityQuoteSent(o, quotesByOpp) },
                 minWidth: 110,
-                render: (o) => <YesNo value={isQuoteSent(quotesByOpp.get(o.id))} />,
+                render: (o) => <YesNo value={opportunityQuoteSent(o, quotesByOpp)} />,
             },
             {
                 id: 'createdAt',

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
@@ -8,7 +9,8 @@ import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOu
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import { Button } from '@mui/material';
 
-import { ModuleScorecardSummary, useModuleScorecard } from '../common/scorecard/useModuleScorecard';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
+import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { CommonMasterView } from '../common/CommonMasterView';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, outlinedHeaderButtonSx, type MasterExportConfig } from '../common/MasterHeaderActions';
@@ -25,21 +27,22 @@ import { type DataTableFilterItem } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import type { Quotation } from '@/types/quotation.types';
-import { useQuotations, useDeleteQuotation, useBulkDeleteQuotations, useMasterData } from '@/hooks/queries';
+import { useDeleteQuotation, useBulkDeleteQuotations, useMasterData, useQuotation, useQuotationListPage, useQuotationListSummary } from '@/hooks/queries';
+import { quotationService, type QuotationListPill, type QuotationListView } from '@/services/quotation.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { QuotationDetailDrawer } from './QuotationDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../search/SearchScope';
+import { useSearchScope } from '../search/SearchScope';
+import { useQuotationsSearchPills, useQuotationsSearchResults } from './useQuotationsSearchResults';
 import { useQuotationColumns } from './quotationColumns';
 
 /** Quick-view pills ('all' = none picked); the quote stage lives on the stage cards. */
-export type QuotationFilterTab = 'all' | 'high_value' | 'my_quotes';
+export type QuotationFilterTab = QuotationListPill | 'all';
 /** Any column's field key: the table sorts on `row[sortField]`, including columns added from the form. */
 export type QuotationSortField = string;
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Quotation[] = [];
-/** "High Value" pill: Grand Total of ₹1 lakh or more, as on Opportunities. */
-const HIGH_VALUE = 100000;
 
 /** Assigned users (one username or several, comma-separated) by display name, joined with ', '. */
 const exportAssignees = (value: string | null | undefined): string =>
@@ -124,16 +127,18 @@ export function QuotationsMasterView() {
     // Re-renders once the user directory loads, so the export writes users by full name.
     useMasterData();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allQuotationsLoaded = NO_RECORDS, refetch, isPending: listPending } = useQuotations(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allQuotations = useSearchScopedRows(allQuotationsLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, counted, sorted and paged here (useQuotationsSearchResults). The list itself
+    // pages, filters and counts on the server (POST /api/quotations/query and /summary), so it never downloads
+    // every quotation.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Quotation[];
     const deleteMutation = useDeleteQuotation();
     const bulkDeleteMutation = useBulkDeleteQuotations();
     const [activeTab, setActiveTab] = useResetTab<QuotationFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [importOpen, setImportOpen] = useState(false);
     const [page, setPage] = useState(0);
@@ -147,7 +152,8 @@ export function QuotationsMasterView() {
     const columns = useQuotationColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Quotation>({
         module: 'quotations',
-        rows: allQuotations,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field as QuotationSortField);
@@ -155,12 +161,7 @@ export function QuotationsMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const quotations = tableFilter.filteredRows;
-    const selectedDrawerQuotation = useMemo(
-        () => (drawerQuotationId ? quotations.find((q) => q.id === drawerQuotationId) ?? null : null),
-        [quotations, drawerQuotationId]
-    );
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
     const [toast, setToast] = useState<{
         open: boolean;
         message: string;
@@ -179,9 +180,121 @@ export function QuotationsMasterView() {
 
     // Row clicks only open the drawer; its eye button leads on to the detail page with the related modules.
     const closeDrawer = useCallback(() => setDrawerQuotationId(null), []);
+    const goToFirstPage = useCallback(() => setPage(0), []);
+
+    // ── Stage cards & counts ──────────────────────────────────────────────────
+    // One card per quote stage with its count and Grand Total, until an admin sets up other cards (or switches them
+    // off) under Admin › List Scorecards. The list counts them on the server, over the active pill.
+    const resolution = useScorecardResolution('quotations');
+    const groupBy = resolution.groupBy ?? 'quoteStage';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else a stage count would be fetched, then replaced).
+    const summaryQuery = useQuotationListSummary(
+        { criteria, pill: activeTab, groupBy, sumBy },
+        { enabled: !embeddedInSearch && !resolution.loading }
+    );
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    // Search results: pill counts and the active pill's records from the matched records left by the Filter dialog.
+    const searchPills = useQuotationsSearchPills({
+        rows: tableFilter.filteredRows,
+        enabled: embeddedInSearch,
+        activeTab,
+        username: currentUsername,
+    });
+    const scorecard = useModuleScorecard<Quotation>({
+        module: 'quotations',
+        rows: embeddedInSearch ? searchPills.tabRows : undefined,
+        counts: embeddedInSearch ? undefined : scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId, matches: matchesScorecard } = scorecard;
+
+    // ── Quick View Pills ──────────────────────────────────────────────────────
+    // The quote stage (All / Draft / ...) lives on the stage cards; the pills are other views and toggle off on
+    // re-click, as on Opportunities.
+    const pillCounts = embeddedInSearch ? searchPills.counts : summaryQuery.data?.pills;
+    const filterItems: DataTableFilterItem<QuotationFilterTab>[] = useMemo(() => {
+        return [
+            {
+                id: 'high_value',
+                label: 'High Value (₹1L+)',
+                icon: <WorkspacePremiumOutlinedIcon sx={{ fontSize: 16 }} />,
+                count: pillCounts?.high_value ?? 0,
+                activeColor: 'var(--crm-violet-600)',
+            },
+            {
+                id: 'my_quotes',
+                label: 'My Quotes',
+                icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
+                count: currentUsername ? (pillCounts?.my_quotes ?? 0) : 0,
+            },
+        ];
+    }, [pillCounts, currentUsername]);
+
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<QuotationListView>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useQuotationListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
+
+    // Search results: the matched records of the active pill and card, searched, sorted and paged in the browser.
+    const searchResults = useQuotationsSearchResults({
+        rows: searchPills.tabRows,
+        enabled: embeddedInSearch,
+        matchesCard: matchesScorecard,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+    });
+
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedQuotations = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the quotation from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched quotation is loaded, including ones the list API wouldn't return.)
+    const drawerOnPage = drawerQuotationId
+        ? (embeddedInSearch ? scopeRows : paginatedQuotations).find((q) => q.id === drawerQuotationId)
+        : undefined;
+    const drawerDetail = useQuotation(drawerQuotationId && !drawerOnPage ? drawerQuotationId : undefined);
+    const selectedDrawerQuotation = drawerOnPage ?? (drawerQuotationId ? (drawerDetail.data ?? null) : null);
+
+    const showNumber = useShowRecordNumber();
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     const handleDelete = async (id: string) => {
-        const quote = quotations.find((q) => q.id === id);
+        const quote = paginatedQuotations.find((q) => q.id === id) ?? (selectedDrawerQuotation?.id === id ? selectedDrawerQuotation : undefined);
         const label = showNumber('quotation') && quote?.quotationCode ? `"${quote.quotationCode}"` : 'this quotation';
         if (!window.confirm(`Are you sure you want to delete ${label}?`)) return;
 
@@ -190,6 +303,7 @@ export function QuotationsMasterView() {
             if (drawerQuotationId === id) {
                 closeDrawer();
             }
+            setSelectedIds((prev) => prev.filter((i) => i !== id));
             setToast({
                 open: true,
                 message: 'Quotation deleted successfully.',
@@ -221,86 +335,6 @@ export function QuotationsMasterView() {
         }
     };
 
-    // ── Quick View Pills ──────────────────────────────────────────────────────
-    // The quote stage (All / Draft / ...) lives on the stage cards; the pills are other views and toggle off on
-    // re-click, as on Opportunities.
-    const isMine = useCallback(
-        (q: Quotation) => Boolean(currentUsername) && (q.assignedTo || '').includes(currentUsername),
-        [currentUsername]
-    );
-    const filterItems: DataTableFilterItem<QuotationFilterTab>[] = useMemo(() => {
-        return [
-            {
-                id: 'high_value',
-                label: 'High Value (₹1L+)',
-                icon: <WorkspacePremiumOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: quotations.filter((q) => (Number(q.grandTotal) || 0) >= HIGH_VALUE).length,
-                activeColor: 'var(--crm-violet-600)',
-            },
-            {
-                id: 'my_quotes',
-                label: 'My Quotes',
-                icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: quotations.filter(isMine).length,
-            },
-        ];
-    }, [quotations, isMine]);
-
-    /** Quotations in the active pill view: the stage cards count these, so "My Quotes" shows my quotes by stage. */
-    const tabQuotations = useMemo(() => {
-        if (activeTab === 'high_value') return quotations.filter((q) => (Number(q.grandTotal) || 0) >= HIGH_VALUE);
-        if (activeTab === 'my_quotes') return quotations.filter(isMine);
-        return quotations;
-    }, [quotations, activeTab, isMine]);
-
-    // ── Stage Cards ───────────────────────────────────────────────────────────
-    // One card per quote stage with its count and Grand Total, until an admin sets up other cards (or switches them
-    // off) under Admin › List Scorecards.
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Quotation>({ module: 'quotations', rows: tabQuotations, onActiveChange: goToFirstPage });
-
-    // ── Filtering Logic ───────────────────────────────────────────────────────
-    const showNumber = useShowRecordNumber();
-    const { matches: matchesScorecard } = scorecard;
-    const filteredQuotations = useMemo(() => {
-        let result = tabQuotations.filter(matchesScorecard);
-
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase().trim();
-            result = result.filter(
-                (item) =>
-                    (showNumber('quotation') && item.quotationCode && item.quotationCode.toLowerCase().includes(q)) ||
-                    (item.organizationName && item.organizationName.toLowerCase().includes(q)) ||
-                    (item.contact && item.contact.toLowerCase().includes(q)) ||
-                    (item.quotationTitle && item.quotationTitle.toLowerCase().includes(q)) ||
-                    (item.quotationSubject && item.quotationSubject.toLowerCase().includes(q)) ||
-                    (showNumber('opportunity') && item.opportunityCode && item.opportunityCode.toLowerCase().includes(q))
-            );
-        }
-
-        // Sorting
-        result.sort((a, b) => {
-            // Any column's field key: numbers compare as numbers, everything else as text.
-            const valA = (a as unknown as Record<string, unknown>)[sortField] ?? '';
-            const valB = (b as unknown as Record<string, unknown>)[sortField] ?? '';
-
-            if (typeof valA === 'number' && typeof valB === 'number') {
-                return sortOrder === 'asc' ? valA - valB : valB - valA;
-            }
-            return sortOrder === 'asc'
-                ? String(valA).localeCompare(String(valB))
-                : String(valB).localeCompare(String(valA));
-        });
-
-        return result;
-    }, [tabQuotations, matchesScorecard, searchQuery, sortField, sortOrder, showNumber]);
-
-    const paginatedQuotations = useMemo(() => {
-        const start = page * rowsPerPage;
-        return filteredQuotations.slice(start, start + rowsPerPage);
-    }, [filteredQuotations, page, rowsPerPage]);
-
-
     const csvColumns = useMemo(
         () => buildQuotationCsvColumns(showNumber('quotation'), showNumber('opportunity')),
         [showNumber]
@@ -308,9 +342,23 @@ export function QuotationsMasterView() {
     const exportConfig: MasterExportConfig<Quotation> = {
         fileName: 'quotations',
         noun: { singular: 'quotation', plural: 'quotations' },
-        rows: () => selectedOrAll(filteredQuotations, selectedIds, allQuotations),
+        // Selected rows if any, else every quotation matching the current view (all pages), in the table's order. The
+        // list asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) return selectedOrAll(searchResults.sortedRows, selectedIds, scopeRows);
+            const res = await quotationService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching quotations fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     const handleSort = (field: string) => {
@@ -326,7 +374,7 @@ export function QuotationsMasterView() {
                 { label: 'Sales' },
                 { label: 'Quotations' },
             ]}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: activeTab,
@@ -361,12 +409,29 @@ export function QuotationsMasterView() {
                 },
                 searchPlaceholder: 'Search by quote code, customer, subject...',
                 pageIds: paginatedQuotations.map((r) => r.id),
-                allIds: filteredQuotations.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          quotationService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching quotations (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching quotations.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: filteredQuotations.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -404,7 +469,7 @@ export function QuotationsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: filteredQuotations.length,
+                totalCount,
                 entityLabel: 'Quotations',
                 pageSizeOptions: [10, 25, 50],
                 onPageChange: (newPage) => setPage(newPage),

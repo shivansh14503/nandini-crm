@@ -1,0 +1,198 @@
+import { prisma } from '../../config/prisma.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { shownNumberModules } from '../document-series/documentSeries.service.js';
+import { anyValue, booleanField, col, escapeLike, inJsonList, likeContains, numberField, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
+import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { accessScopeSql, optionValuesByLabel, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
+import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
+import { CLOSED_STAGES } from './opportunity.followUp.js';
+import { toOpportunityDto, type OpportunityDto } from './opportunity.mapper.js';
+import { opportunityInclude } from './opportunity.service.js';
+
+/**
+ * Server-side Opportunities list (performance point 1, CRM-152) on the shared list engine (listEngine.ts): the
+ * module's table, quick view pills and search box. The stage cards are the module's default scorecard, so the cards
+ * count by `salesStage` through the engine's scorecard cards (no built-in buckets). The semantics mirror what
+ * OpportunitiesMasterView used to compute in the browser.
+ */
+
+const O = 'o';
+
+/** The Documentation section's document (1:1 child row, no soft delete): one of its columns as a scalar. */
+const documentColumn = (column: 'documentNo' | 'documentDate') =>
+    Prisma.sql`(SELECT TOP 1 ${col('d', column)} FROM [dbo].[Document] AS [d] WHERE [d].[opportunityId] = ${col(O, 'id')})`;
+
+export const OPPORTUNITY_SHAPE: ModuleTableShape = {
+    alias: O,
+    columns: new Set(Object.values(Prisma.OpportunityScalarFieldEnum)),
+    dayColumns: new Set(['nextFollowupDate', 'invoiceDate', 'documentDate']),
+    bitColumns: new Set(['roundOff', 'isDeleted']),
+    customDataColumn: 'customDataJson',
+    specialSource: (key) => {
+        if (key === 'productCategory') return { jsonArray: col(O, 'productCategoryJson') };
+        if (key === 'documentNo' || key === 'documentDate') return { scalar: documentColumn(key) };
+        return undefined;
+    },
+};
+
+// ── Pills ────────────────────────────────────────────────────────────────────
+
+/** Quick view pills of the Opportunities list (`'all'` = none). */
+export const OPPORTUNITY_PILLS = ['open', 'followup_today', 'high_value', 'my_deals'] as const;
+/** The High Value pill's threshold on the Grand Total (₹1L). */
+export const HIGH_VALUE_MIN_GRAND_TOTAL = 100_000;
+
+interface OpportunityExtra {
+    /** Whether the app shows opportunity numbers (Document Series): the search box matches them only then. */
+    showNumber: boolean;
+}
+type OpportunityParts = ListParts<OpportunityExtra>;
+
+/** Closed Won / Closed Lost: system Sales Stage options (an admin can't remove them). */
+const closedStages = () => Prisma.join([...CLOSED_STAGES]);
+
+function pillSql(pill: string, user: AuthUser, parts: OpportunityParts): Prisma.Sql | null {
+    switch (pill) {
+        case 'open':
+            return Prisma.sql`${col(O, 'salesStage')} NOT IN (${closedStages()})`;
+        case 'followup_today':
+            return Prisma.sql`${col(O, 'nextFollowupDate')} = CAST(${parts.ctx.today} AS DATE)`;
+        case 'high_value':
+            return Prisma.sql`${col(O, 'grandTotal')} >= ${HIGH_VALUE_MIN_GRAND_TOTAL}`;
+        case 'my_deals':
+            // Comma-separated assignees: the user is one of them (the list used `includes`).
+            return Prisma.sql`${col(O, 'assignedTo')} LIKE ${likeContains(user.username)}`;
+        default:
+            return null;
+    }
+}
+
+// ── Search ───────────────────────────────────────────────────────────────────
+
+/**
+ * The search box: an opportunity number (`OPP-0042`, only while numbers are shown), else contains on the deal and
+ * organization names, contact, contact number / email, sales stage, type, Lead Source (its label too), assignee,
+ * product categories and (while shown) the number. A phone-like search also matches the stored forms of the number.
+ */
+export function searchSql(search: string, parts: Pick<OpportunityParts, 'configs' | 'extra'>): Prisma.Sql | null {
+    const { showNumber } = parts.extra;
+    const code = showNumber ? codeSearchPrefix(search, 'OPP') : null;
+    if (code) return Prisma.sql`${col(O, 'opportunityCode')} LIKE ${`${escapeLike(code)}%`}`;
+
+    const like = likeContains(search);
+    const contains: Prisma.Sql[] = [];
+    const phone = phoneSearch(search);
+    if (phone?.kind === 'exact') contains.push(Prisma.sql`${col(O, 'contactNumber')} IN (${Prisma.join(phone.variants)})`);
+    else if (phone) contains.push(Prisma.sql`${col(O, 'contactNumber')} LIKE ${likeContains(phone.digits)}`);
+
+    const columns = ['opportunityName', 'organizationName', 'contact', 'contactNumber', 'contactEmail', 'salesStage', 'type', 'assignedTo', 'leadSource'];
+    if (showNumber) columns.push('opportunityCode');
+    contains.push(...columns.map((c) => Prisma.sql`${col(O, c)} LIKE ${like}`));
+    // Product categories element by element (a LIKE on the JSON text would also match its quotes and commas).
+    contains.push(anyValue({ jsonArray: col(O, 'productCategoryJson') }, (value) => Prisma.sql`${value} LIKE ${like}`));
+    // Lead Source shows its label: match the options whose label contains the text.
+    const sources = optionValuesByLabel(parts, 'opportunities', 'leadSource', search);
+    if (sources.length) contains.push(inJsonList(col(O, 'leadSource'), sources));
+    return Prisma.sql`(${Prisma.join(contains, ' OR ')})`;
+}
+
+// ── Derived columns (quotations, line items) ─────────────────────────────────
+
+/**
+ * The deal's live quotations the user may see (the browser worked these out from the quotations it could load), as
+ * `EXISTS`, optionally narrowed to quotations that moved past Draft (Quote Sent).
+ */
+function quoteExistsSql(user: AuthUser, sentOnly: boolean): Prisma.Sql {
+    const sent = sentOnly ? Prisma.sql` AND ISNULL([q].[quoteStage], '') NOT IN ('', 'Draft')` : Prisma.empty;
+    return Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[Quotation] AS [q] WHERE [q].[opportunityId] = ${col(O, 'id')} AND [q].[isDeleted] = 0 AND ${accessScopeSql(user, 'quotations', 'q')}${sent})`;
+}
+
+/** Won (Closed Won) / Lost (Closed Lost) / Open (any other stage), as `outcomeOfStage` in the frontend. */
+const outcomeSql = () => {
+    const stage = Prisma.sql`LTRIM(RTRIM(${col(O, 'salesStage')}))`;
+    return Prisma.sql`(CASE WHEN ${stage} = 'Closed Won' THEN 'Won' WHEN ${stage} = 'Closed Lost' THEN 'Lost' ELSE 'Open' END)`;
+};
+
+/** List row: the DTO plus the derived Quote Created / Quote Sent flags (the columns, their filters and the CSV). */
+export type OpportunityListRow = OpportunityDto & { quoteCreated: boolean; quoteSent: boolean };
+
+/** Quote Created / Quote Sent of each id, over the live quotations `user` may see. */
+export async function quoteFlagsByOpportunity(ids: string[], user: AuthUser): Promise<Map<string, { created: boolean; sent: boolean }>> {
+    const out = new Map<string, { created: boolean; sent: boolean }>();
+    if (ids.length === 0) return out;
+    const rows = await prisma.$queryRaw<{ opportunityId: string; sent: number }[]>(Prisma.sql`
+        SELECT [q].[opportunityId] AS [opportunityId], MAX(CASE WHEN ISNULL([q].[quoteStage], '') NOT IN ('', 'Draft') THEN 1 ELSE 0 END) AS [sent]
+        FROM [dbo].[Quotation] AS [q]
+        WHERE [q].[isDeleted] = 0 AND ${inJsonList(Prisma.raw('[q].[opportunityId]'), ids)} AND ${accessScopeSql(user, 'quotations', 'q')}
+        GROUP BY [q].[opportunityId]`);
+    for (const r of rows) out.set(r.opportunityId, { created: true, sent: Number(r.sent) === 1 });
+    return out;
+}
+
+async function rowsByIds(ids: string[], user: AuthUser): Promise<OpportunityListRow[]> {
+    const [rows, flags] = await Promise.all([
+        loadRowsByIds(ids, (chunk) => prisma.opportunity.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: opportunityInclude }), toOpportunityDto),
+        quoteFlagsByOpportunity(ids, user),
+    ]);
+    return rows.map((dto) => {
+        const f = flags.get(dto.id);
+        return { ...dto, quoteCreated: f?.created ?? false, quoteSent: f?.sent ?? false };
+    });
+}
+
+/** Card totals the form doesn't know: Commission Amount counts only while Commission is Yes (the other built-ins are columns). */
+function amountExprFor(key: string): Prisma.Sql | null {
+    if (key === 'builtin.commissionAmount') {
+        return Prisma.sql`(CASE WHEN ${col(O, 'commission')} = 'Yes' THEN ISNULL(${col(O, 'commissionAmount')}, 0) ELSE 0 END)`;
+    }
+    return null;
+}
+
+const engine = createListQueries<OpportunityListRow, OpportunityExtra>({
+    formModule: 'opportunities',
+    permissionModule: 'opportunities',
+    table: '[dbo].[Opportunity]',
+    shape: OPPORTUNITY_SHAPE,
+    pills: OPPORTUNITY_PILLS,
+    pillSql,
+    defaultGroupBy: 'salesStage',
+    defaultSort: 'createdAt',
+    searchSql: (search, parts) => searchSql(search, parts),
+    loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('opportunity') }),
+    amountExprFor,
+    extendFields: (fields, parts) => {
+        // Won / Lost / Open (filterFields.ts pseudo field; also what a product's usage counts link to).
+        fields.set('outcome', optionsField('outcome', { scalar: outcomeSql() }));
+        // The table's column filters (opportunityColumns.tsx).
+        fields.set(
+            'products',
+            optionsField('products', {
+                exists: (predicate) =>
+                    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[OpportunityLineItem] AS [li] WHERE [li].[opportunityId] = ${col(O, 'id')} AND ${predicate(Prisma.raw('[li].[productId]'))})`,
+            }),
+        );
+        fields.set('quoteCreated', booleanField('quoteCreated', quoteExistsSql(parts.user, false)));
+        fields.set('quoteSent', booleanField('quoteSent', quoteExistsSql(parts.user, true)));
+        // The `subtotal` column shows Actual (Before Tax), not the Total Taxable Amount column of that name.
+        fields.set('subtotal', numberField('subtotal', col(O, 'actualBeforeTax')));
+        // The Opp Number column's filter (documentNumberColumn: text on the number).
+        if (!fields.has('opportunityCode')) fields.set('opportunityCode', textField('opportunityCode', { scalar: col(O, 'opportunityCode') }));
+    },
+    rowsByIds,
+});
+
+/** The list's `subtotal` column (and its sort key) is Actual (Before Tax): sort by that column. */
+function withSortKey(body: unknown): unknown {
+    if (body && typeof body === 'object' && (body as { sortBy?: unknown }).sortBy === 'subtotal') {
+        return { ...(body as Record<string, unknown>), sortBy: 'actualBeforeTax' };
+    }
+    return body;
+}
+
+export const opportunityListQueries = {
+    ...engine,
+    query: (body: unknown, user: AuthUser) => engine.query(withSortKey(body), user),
+    exportRows: (body: unknown, user: AuthUser) => engine.exportRows(withSortKey(body), user),
+    ids: (body: unknown, user: AuthUser) => engine.ids(withSortKey(body), user),
+};

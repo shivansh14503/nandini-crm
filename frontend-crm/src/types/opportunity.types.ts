@@ -107,6 +107,13 @@ export interface Opportunity extends OpportunityFormData {
     updatedAt: string;
     createdBy: string;
     updatedBy?: string;
+    /**
+     * Quote Created / Quote Sent as the server worked them out (rows of the server-side list, POST /query and
+     * /export, over the quotations the viewer may see). Absent on other responses: the columns then derive them
+     * from the loaded quotations.
+     */
+    quoteCreated?: boolean;
+    quoteSent?: boolean;
 }
 
 // Option Lists based on reference screenshots and Nandini Infosys products

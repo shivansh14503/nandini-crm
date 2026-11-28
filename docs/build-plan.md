@@ -48,12 +48,12 @@ Each phase lists exit criteria so "done" is unambiguous.
 
 ### Phase 6 — Production hardening (P1)
 
-- [ ] **Server-side list paging** (performance point 1, CRM-152). Done: every `useList` loads pages in parallel and
-      streams the first page (#141); Leads filters, counts, sorts, pages, searches and exports on the server
-      (`POST /api/leads/query`, `/summary`, `/export`, `/ids`, shared engine in `modules/shared/listQuery/`).
-      Next: the same for Opportunities, Quotations, Contacts, Organizations, Products, Tickets, Contracts, Partner
-      Companies, Referrals and Documents (their own pills, scorecards and built-in amounts), then a server count for
-      the Filter dialog's live "N match" line.
+- [x] **Server-side list paging** (performance point 1, CRM-152). Every `useList` loads pages in parallel and
+      streams the first page (#141); Leads (#142), then Opportunities, Quotations, Contacts, Organizations, Products,
+      Tickets, Contracts, Partner Companies, Referrals and Documents filter, count, sort, page, search and export on
+      the server through the shared engine in `modules/shared/listQuery/` (`POST /api/<module>/query`, `/summary`,
+      `/export`, `/ids`). Next: a server count for the Filter dialog's live "N match" line, and moving the remaining
+      full-table callers (lookups, Scorecard preview, related-record columns) to paged or narrowed requests.
 
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)

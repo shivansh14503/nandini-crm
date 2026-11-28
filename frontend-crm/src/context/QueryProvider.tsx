@@ -75,6 +75,10 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
                 if (key === 'opportunities') queryClient.invalidateQueries({ queryKey: queryKeys.documents.all });
                 // Products show how many opportunities carry them (Usage): line item and stage changes move the counts.
                 if (key === 'opportunities') queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+                // The Opportunities list rows carry Quote Created / Quote Sent (worked out on the server from quotations).
+                if (key === 'quotations') queryClient.invalidateQueries({ queryKey: queryKeys.opportunities.lists() });
+                // The Contacts list rows carry Location (worked out on the server from the contact's organization).
+                if (key === 'organizations') queryClient.invalidateQueries({ queryKey: queryKeys.contacts.lists() });
                 // Lead / opportunity saves write their follow-up activity (Calendar Phase 2 P2-4): every activity
                 // query (lists, Activities tabs, calendar) follows them. The calendar also shows contract renewals.
                 if (key === 'leads' || key === 'opportunities') {

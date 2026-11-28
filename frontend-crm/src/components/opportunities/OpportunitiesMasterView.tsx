@@ -1,7 +1,7 @@
 'use client';
 
-import { CLOSED_STAGES } from '@/utils/opportunityResponseRules';
-import React, { Suspense, useState, useMemo, useCallback } from 'react';
+import React, { Suspense, useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
@@ -9,8 +9,8 @@ import MonetizationOnOutlinedIcon from '@mui/icons-material/MonetizationOnOutlin
 import TodayOutlinedIcon from '@mui/icons-material/TodayOutlined';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
-import { localToday } from '@/utils/pastDates';
-import { ModuleScorecardSummary, useModuleScorecard } from '../common/scorecard/useModuleScorecard';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
+import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { CommonMasterView } from '../common/CommonMasterView';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
@@ -23,21 +23,28 @@ import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import type { Opportunity } from '@/types/opportunity.types';
 import { opportunityAmountBeforeTax } from './master/stageScorecard';
-import { useOpportunities, useBulkDeleteOpportunities, useDropdownOptionLabel, useMasterData } from '@/hooks/queries';
+import {
+    useBulkDeleteOpportunities,
+    useDropdownOptionLabel,
+    useMasterData,
+    useOpportunity,
+    useOpportunityListPage,
+    useOpportunityListSummary,
+} from '@/hooks/queries';
+import { opportunityService, type OpportunityListQuery } from '@/services/opportunity.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { OpportunityFilterTab, OpportunitySortField } from './master';
 import { OpportunityDetailDrawer } from './OpportunityDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../search/SearchScope';
-import { isQuoteCreated, isQuoteSent, opportunityProductNames, useOpportunityColumns, useQuotesByOpportunity } from './opportunityColumns';
+import { useSearchScope } from '../search/SearchScope';
+import { opportunityProductNames, opportunityQuoteCreated, opportunityQuoteSent, useOpportunityColumns, useQuotesByOpportunity } from './opportunityColumns';
+import { useOpportunitiesSearchResults } from './master/useOpportunitiesSearchResults';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDate, exportDateTime, exportList, exportMoney, exportUser, selectedOrAll } from '@/utils/exportCells';
+import { exportDate, exportDateTime, exportList, exportMoney, exportUser } from '@/utils/exportCells';
 import { ProductLinkFilter } from './master/ProductLinkFilter';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Opportunity[] = [];
-/** Still in the pipeline (not closed won / lost). */
-/** Closed Won / Closed Lost are system Sales Stage options (they can't be removed), shared with the form. */
-const isOpen = (o: Opportunity) => !CLOSED_STAGES.has(o.salesStage);
 /** One or more CRM users (a username, or several comma-separated) by display name, joined with ', '. */
 const exportUserNames = (value: string | null | undefined) => exportList((value ?? '').split(',').map((v) => exportUser(v.trim())), ', ');
 export function OpportunitiesMasterView() {
@@ -48,18 +55,20 @@ export function OpportunitiesMasterView() {
     const customerResponseLabel = useDropdownOptionLabel('opportunity_customer_response');
     // Re-renders once the user directory loads, so the export writes users' full names.
     useMasterData();
-    // Same cached query as the table's Quote Created / Quote Sent columns.
-    const quotesByOpp = useQuotesByOpportunity();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allOpportunitiesLoaded = NO_RECORDS, refetch, isPending: listPending } = useOpportunities(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allOpportunities = useSearchScopedRows(allOpportunitiesLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, sorted and paged here (useOpportunitiesSearchResults below). The list itself
+    // pages, filters and counts on the server (POST /api/opportunities/query and /summary), so it never downloads
+    // every opportunity (or every quotation: its rows carry Quote Created / Quote Sent).
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Opportunity[];
+    // Only the search results work out the quote flags from the loaded quotations (same cached query as the columns).
+    const quotesByOpp = useQuotesByOpportunity({ enabled: embeddedInSearch });
     const bulkDeleteMutation = useBulkDeleteOpportunities();
     const [activeTab, setActiveTab] = useResetTab<OpportunityFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -69,10 +78,11 @@ export function OpportunitiesMasterView() {
     const [drawerOppId, setDrawerOppId] = useState<string | null>(null);
     // ── Declarative Column Definitions ────────────────────────────────────────
     const openDrawerRecord = useCallback((record: Opportunity) => setDrawerOppId(record.id), []);
-    const columns = useOpportunityColumns(openDrawerRecord);
+    const columns = useOpportunityColumns(openDrawerRecord, { loadQuotes: embeddedInSearch });
     const tableFilter = useTableFilter<Opportunity>({
         module: 'opportunities',
-        rows: allOpportunities,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field as OpportunitySortField);
@@ -80,12 +90,7 @@ export function OpportunitiesMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const opportunities = tableFilter.filteredRows;
-    const selectedDrawerOpp = useMemo(
-        () => (drawerOppId ? opportunities.find((o) => o.id === drawerOppId) ?? null : null),
-        [opportunities, drawerOppId]
-    );
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
     const [importOpen, setImportOpen] = useState(false);
     const [toast, setToast] = useState<{
         open: boolean;
@@ -103,124 +108,126 @@ export function OpportunitiesMasterView() {
         if (flash.recordId) setDrawerOppId(flash.recordId);
     });
 
-    // Today on this device's clock (IST for the team), not UTC: UTC's date lags until 05:30 IST.
-    const todayStr = useMemo(() => localToday(), []);
+    const goToFirstPage = useCallback(() => setPage(0), []);
+
+    // ── Stage Cards & counts ──────────────────────────────────────────────────
+    // One card per sales stage with its count and value before tax, until an admin sets up other cards (or switches
+    // them off) under Admin › List Scorecards. Counted on the server, over the active pill.
+    const resolution = useScorecardResolution('opportunities');
+    const groupBy = resolution.groupBy ?? 'salesStage';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else a stage count would be fetched, then replaced).
+    const summaryQuery = useOpportunityListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
+    const pillCounts = summaryQuery.data?.pills;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    const scorecard = useModuleScorecard<Opportunity>({
+        module: 'opportunities',
+        // The search results count their own (already loaded) rows.
+        rows: embeddedInSearch ? tableFilter.filteredRows : undefined,
+        counts: scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId, matches: matchesScorecard } = scorecard;
 
     // ── Quick View Pills ──────────────────────────────────────────────────────
     // The sales stage (All / Qualification / ...) lives on the stage cards; the pills are other views and toggle
-    // off on re-click, as on Leads.
+    // off on re-click, as on Leads. Counted on the server over the records left by the Filter dialog.
     const filterItems: DataTableFilterItem<OpportunityFilterTab>[] = useMemo(() => {
+        const pills = pillCounts;
         return [
             {
                 id: 'open',
                 label: 'Active Pipeline',
                 icon: <MonetizationOnOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: opportunities.filter(isOpen).length,
+                count: pills?.open ?? 0,
                 activeColor: 'var(--mui-palette-primary-main)',
             },
             {
                 id: 'followup_today',
                 label: 'Followup Today',
                 icon: <TodayOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: opportunities.filter((o) => o.nextFollowupDate === todayStr).length,
+                count: pills?.followup_today ?? 0,
                 activeColor: 'var(--mui-palette-warning-main)',
             },
             {
                 id: 'high_value',
                 label: 'High Value (₹1L+)',
                 icon: <WorkspacePremiumOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: opportunities.filter((o) => (o.grandTotal || 0) >= 100000).length,
+                count: pills?.high_value ?? 0,
                 activeColor: 'var(--crm-violet-600)',
             },
             {
                 id: 'my_deals',
                 label: 'My Deals',
                 icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: currentUsername ? opportunities.filter((o) => (o.assignedTo || '').includes(currentUsername)).length : 0,
+                count: currentUsername ? (pills?.my_deals ?? 0) : 0,
             },
         ];
-    }, [opportunities, currentUsername, todayStr]);
+    }, [pillCounts, currentUsername]);
 
-    // ── Filter Logic ──────────────────────────────────────────────────────────
-    /** Deals in the active pill view: the stage cards count these, so "My Deals" shows my pipeline. */
-    const tabOpportunities = useMemo(() => {
-        return opportunities.filter((opp) => {
-            if (activeTab === 'open' && !isOpen(opp)) return false;
-            if (activeTab === 'followup_today' && opp.nextFollowupDate !== todayStr) return false;
-            if (activeTab === 'high_value' && (opp.grandTotal || 0) < 100000) return false;
-            if (activeTab === 'my_deals' && (!currentUsername || !(opp.assignedTo || '').includes(currentUsername))) return false;
-            return true;
-        });
-    }, [opportunities, activeTab, todayStr, currentUsername]);
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<OpportunityListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useOpportunityListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    // ── Stage Cards ───────────────────────────────────────────────────────────
-    // One card per sales stage with its count and value before tax, until an admin sets up other cards (or switches
-    // them off) under Admin › List Scorecards.
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Opportunity>({ module: 'opportunities', rows: tabOpportunities, onActiveChange: goToFirstPage });
+    // Search results: the matched records filtered, carded, searched, sorted and paged in the browser.
+    const searchScopeRows = useMemo(
+        () => (embeddedInSearch ? tableFilter.filteredRows.filter((o) => matchesScorecard(o)) : NO_RECORDS),
+        [embeddedInSearch, tableFilter.filteredRows, matchesScorecard]
+    );
+    const searchResults = useOpportunitiesSearchResults({
+        rows: searchScopeRows,
+        enabled: embeddedInSearch,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+        leadSourceLabel,
+    });
+
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedOpportunities = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the deal from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched deal is loaded, including ones the user can't open through the list API.)
+    const drawerOnPage = drawerOppId ? (embeddedInSearch ? scopeRows : paginatedOpportunities).find((o) => o.id === drawerOppId) : undefined;
+    const drawerDetail = useOpportunity(drawerOppId && !drawerOnPage ? drawerOppId : undefined);
+    const selectedDrawerOpp = drawerOnPage ?? (drawerOppId ? (drawerDetail.data ?? null) : null);
 
     const showNumber = useShowRecordNumber();
-    const { matches: matchesScorecard } = scorecard;
-    const filteredOpportunities = useMemo(() => {
-        return tabOpportunities.filter((opp) => {
-            if (!matchesScorecard(opp)) return false;
-
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase().trim();
-                const inOrg = opp.organizationName.toLowerCase().includes(q);
-                const inCode = showNumber('opportunity') && opp.opportunityCode.toLowerCase().includes(q);
-                const inContact = opp.contact.toLowerCase().includes(q);
-                const inPhone = (opp.contactNumber ?? '').includes(q);
-                const inEmail = (opp.contactEmail || '').toLowerCase().includes(q);
-                const inStage = opp.salesStage.toLowerCase().includes(q);
-                const inType = opp.type.toLowerCase().includes(q);
-                const inSource = leadSourceLabel(opp.leadSource).toLowerCase().includes(q);
-                const inAssigned = opp.assignedTo.toLowerCase().includes(q);
-                const inProduct = (opp.productCategory || []).some((p) =>
-                    p.toLowerCase().includes(q)
-                );
-
-                return (
-                    inOrg ||
-                    inCode ||
-                    inContact ||
-                    inPhone ||
-                    inEmail ||
-                    inStage ||
-                    inType ||
-                    inSource ||
-                    inAssigned ||
-                    inProduct
-                );
-            }
-
-            return true;
-        });
-    }, [tabOpportunities, matchesScorecard, searchQuery, leadSourceLabel, showNumber]);
-
-    // ── Sort Logic ────────────────────────────────────────────────────────────
-    const sortedOpportunities = useMemo(() => {
-        return [...filteredOpportunities].sort((a, b) => {
-            if (sortField === 'grandTotal' || sortField === 'subtotal') {
-                // The `subtotal` column shows Actual (Before Tax).
-                const amountOf = (o: Opportunity) => (sortField === 'subtotal' ? opportunityAmountBeforeTax(o) : Number(o.grandTotal) || 0);
-                const valA = amountOf(a);
-                const valB = amountOf(b);
-                return sortOrder === 'asc' ? valA - valB : valB - valA;
-            }
-
-            const valA = ((a as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            const valB = ((b as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-            return 0;
-        });
-    }, [filteredOpportunities, sortField, sortOrder]);
-
-    const paginatedOpportunities = useMemo(() => {
-        const start = page * rowsPerPage;
-        return sortedOpportunities.slice(start, start + rowsPerPage);
-    }, [sortedOpportunities, page, rowsPerPage]);
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     const handleSort = (field: OpportunitySortField) => {
         if (sortField === field) {
@@ -286,7 +293,7 @@ export function OpportunitiesMasterView() {
     const csvColumns = useMemo<CsvColumn<Opportunity>[]>(
         () => [
             { header: 'User', value: (o) => exportUserNames(o.assignedTo) },
-            { header: 'Quote Created', value: (o) => (isQuoteCreated(quotesByOpp.get(o.id)) ? 'Yes' : 'No') },
+            { header: 'Quote Created', value: (o) => (opportunityQuoteCreated(o, quotesByOpp) ? 'Yes' : 'No') },
             ...(showNumber('opportunity') ? [{ header: 'Opp Number', value: (o: Opportunity) => o.opportunityCode }] : []),
             { header: 'Name', value: (o) => o.opportunityName || o.organizationName || (showNumber('opportunity') ? o.opportunityCode : '') },
             { header: 'Organization Name', value: (o) => o.organizationName },
@@ -299,7 +306,7 @@ export function OpportunitiesMasterView() {
             { header: 'Sales Stage', value: (o) => o.salesStage },
             { header: 'Actual (Before Tax)', value: (o) => exportMoney(opportunityAmountBeforeTax(o)) },
             { header: 'Latest Remarks', value: (o) => o.remarks },
-            { header: 'Quote Sent', value: (o) => (isQuoteSent(quotesByOpp.get(o.id)) ? 'Yes' : 'No') },
+            { header: 'Quote Sent', value: (o) => (opportunityQuoteSent(o, quotesByOpp) ? 'Yes' : 'No') },
             { header: 'Date Created', value: (o) => exportDateTime(o.createdAt) },
             { header: 'Contact', value: (o) => o.contact },
             { header: 'Contact Number', value: (o) => o.contactNumber },
@@ -331,9 +338,26 @@ export function OpportunitiesMasterView() {
     const exportConfig: MasterExportConfig<Opportunity> = {
         fileName: 'opportunities',
         noun: { singular: 'opportunity', plural: 'opportunities' },
-        rows: () => selectedOrAll(sortedOpportunities, selectedIds, allOpportunities),
+        // Selected rows if any, else every deal matching the current view (all pages), in the table's order. The list
+        // asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((o) => selected.has(o.id)) : searchResults.sortedRows;
+            }
+            const res = await opportunityService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching opportunities fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     // Row clicks only open the drawer; its eye button leads on to the detail page with the related modules.
@@ -343,7 +367,7 @@ export function OpportunitiesMasterView() {
         <CommonMasterView<Opportunity, OpportunityFilterTab>
             importEntity="opportunities"
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: activeTab,
@@ -378,12 +402,29 @@ export function OpportunitiesMasterView() {
                 },
                 searchPlaceholder: 'Search by deal, company, contact, stage, amount...',
                 pageIds: paginatedOpportunities.map((r) => r.id),
-                allIds: sortedOpportunities.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          opportunityService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching opportunities (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching opportunities.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: sortedOpportunities.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -412,7 +453,7 @@ export function OpportunitiesMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: sortedOpportunities.length,
+                totalCount,
                 onPageChange: setPage,
                 onRowsPerPageChange: (r) => {
                     setRowsPerPage(r);

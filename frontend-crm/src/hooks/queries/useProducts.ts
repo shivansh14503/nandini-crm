@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchProductManufacturers, productService } from '@/services/product.service';
+import { fetchProductManufacturers, productService, type ProductListQuery, type ProductListSummaryQuery } from '@/services/product.service';
 import { createEntityHooks } from './createEntityHooks';
 import { queryKeys } from './queryKeys';
+import { useServerListPage, useServerListSummary } from './useServerList';
 
 const productHooks = createEntityHooks(queryKeys.products, productService);
 
@@ -21,4 +22,17 @@ export function useProductManufacturers(enabled = true) {
         enabled,
         staleTime: 60_000,
     });
+}
+
+/**
+ * One page of the Products list from the server (filters, pill, card, search and sort run in SQL). Keeps the previous
+ * page on screen while the next one loads. Under `products › list`, so every product write refreshes it.
+ */
+export function useProductListPage(body: ProductListQuery, options: { enabled?: boolean } = {}) {
+    return useServerListPage(queryKeys.products.lists(), productService, body, options);
+}
+
+/** Pill and card counts of the Products list. */
+export function useProductListSummary(body: ProductListSummaryQuery, options: { enabled?: boolean } = {}) {
+    return useServerListSummary(queryKeys.products.lists(), productService, body, options);
 }

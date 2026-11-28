@@ -48,7 +48,9 @@ import {
 const RECENT_ENTITY = 'organizations';
 const DEFAULT_COUNTRY = 'IN';
 const MAX_HIERARCHY_DEPTH = 25;
-const include = { corporateEmails: emailsInclude } as const;
+/** What every organization list row loads (also the server-side list's rows, organization.listQuery.ts). */
+export const organizationListInclude = { corporateEmails: emailsInclude } as const;
+const include = organizationListInclude;
 
 const notFound = () => HttpError.notFound('Organization not found');
 /** Columns `assertRecordAccess` reads. */
@@ -190,7 +192,8 @@ const toSimilarMatch = ({ record, matchKind, matchedField }: SimilarOrganization
 
 // ── Viewer flags ─────────────────────────────────────────────────────────────
 
-async function viewerFlags(user: AuthUser) {
+/** The viewer's My Accounts / Recently Viewed flags of a row (also used by the server-side list). */
+export async function viewerFlags(user: AuthUser) {
     const recentIds = new Set(await recentViewsService.list(user.id, RECENT_ENTITY));
     return (row: OrganizationRow) => ({
         isMyAccount: (row.assignedTo ?? row.createdBy) === user.username,

@@ -1547,18 +1547,24 @@ frontend-crm/src/
   they arrive while the remaining pages load in parallel batches of four (`isFetching` stays true until the last);
   a refetch keeps the current rows and swaps in the complete fresh list (`refetchMode: 'replace'`). The notification
   bell's unread count is the one polled query (every 60 s while the tab is visible, and on focus; §8.4).
-- **Server-side lists** (2026-11-28, CRM-152; Leads first, the other lists still use `useList`): the Leads screen
-  asks `POST /api/leads/query` for one page (`useLeadListPage`, `keepPreviousData`) and `POST /api/leads/summary`
-  for the pill and card counts (`useLeadListSummary`), sending the Filter dialog's criteria (`useTableFilter`
-  without `rows`), the pill, the selected card, the debounced search and the sort. The backend compiles the criteria
-  with `modules/shared/listQuery/criteriaSql.ts` (the SQL twin of `TableFilter/applyFilter.ts`: same operators, dates
-  on the business timezone, custom fields through `JSON_VALUE` / `OPENJSON`, user and country aliases) and
-  `listQuery.ts` (form fields → SQL fields, row-level access as SQL, ORDER BY), then loads the page's rows by id.
-  Scorecards count on the server too: `useScorecardResolution` names the field, `useModuleScorecard({ counts })`
-  draws the cards from the grouped counts. Export (`POST /export`, `MasterExportConfig.rows` may return a promise)
-  and "Select all matching" (`POST /ids`) fetch at most 10,000 matching rows / ids. The table inside the global
-  search results still filters its few matched rows in the browser (`useLeadsSearchResults`). Keys sit under
-  `leads › list`, so every lead write refreshes them.
+- **Server-side lists** (2026-11-28, CRM-152): every list screen (Leads, Opportunities, Quotations, Contacts,
+  Organizations, Products, Tickets, Contracts, Partner Companies, Referrals, Documents) asks `POST /api/<module>/query`
+  for one page and `POST /summary` for the pill and card counts (`useServerListPage` / `useServerListSummary` in
+  `hooks/queries/useServerList.ts`, `keepPreviousData`; services spread `createListQueryApi`), sending the Filter
+  dialog's criteria (`useTableFilter` without `rows`), the pill, the selected card, the debounced search and the sort.
+  The backend is one engine, `modules/shared/listQuery/listEngine.ts`: a module describes its table shape, pills
+  (fixed, or one per active dropdown option), built-in cards, search box, extra filter fields, sort keys and row
+  loader, and gets the four endpoints. Criteria compile with `criteriaSql.ts` (the SQL twin of
+  `TableFilter/applyFilter.ts`: same operators, dates on the business timezone, custom fields through `OPENJSON`,
+  user and country aliases); `listQuery.ts` maps form fields to SQL fields, row-level access and ORDER BY. Values
+  that come from other tables (an opportunity's Quote Created / Sent, a contact's Location, a product's Usage, a
+  document's opportunity) are worked out in SQL and carried on the rows. Scorecards count on the server:
+  `useScorecardResolution` names the field and the total (`groupBy` / `sumBy`, built-in totals included) and
+  `useModuleScorecard({ counts })` draws the cards (`scorecardCountsFromSummary`). Export (`POST /export`) and
+  "Select all matching" (`POST /ids`) fetch at most 10,000 matching rows / ids, with a warning past that. The table
+  inside the global search results still filters its few matched rows in the browser (`use<Module>SearchResults`).
+  Keys sit under `<module> › list`, so every write of the module refreshes them; quotation writes also refresh the
+  Opportunities list and organization writes the Contacts list (`QueryProvider`).
 - **Cross-tab sync:** every write calls `notifyCrmUpdate(entity)`, which fires a window event and a
   `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
   audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped

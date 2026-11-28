@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { isAdminUser } from '@/utils/adminRoles';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
@@ -17,19 +18,29 @@ import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { DataImportModal } from '../common/import';
 import { type DataTableFilterItem } from '../common/DataTable';
-import { organizationService } from '@/services';
-import { useOrganizations, useBulkDeleteOrganizations, useDropdownOptionLabel, useMasterData } from '@/hooks/queries';
+import { organizationService, type OrganizationListQuery } from '@/services/organization.service';
+import {
+    useBulkDeleteOrganizations,
+    useDropdownOptionLabel,
+    useMasterData,
+    useOrganization,
+    useOrganizationListPage,
+    useOrganizationListSummary,
+} from '@/hooks/queries';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { getCountryNameByCode } from '@/data/addressMaster';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDateTime, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
+import { exportDateTime, exportUser, exportYesNo } from '@/utils/exportCells';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import { OrganizationDetailDrawer } from './OrganizationDetailDrawer';
 import type { FilterTab, SortField } from './master';
-import { useSearchScope, useSearchScopedRows } from '../search/SearchScope';
+import { matchesOrganizationPill, useOrganizationsSearchResults } from './master/useOrganizationsSearchResults';
+import { useSearchScope } from '../search/SearchScope';
 import { useOrganizationColumns } from './organizationColumns';
-import { ModuleScorecardSummary, useModuleScorecard } from '../common/scorecard/useModuleScorecard';
-import { sameOption, useDropdownPillOptions } from '../common/filterPills/useDropdownPillOptions';
+import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
+import { useDropdownPillOptions } from '../common/filterPills/useDropdownPillOptions';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: ExtendedOrganization[] = [];
@@ -84,16 +95,17 @@ export function OrganizationsMasterView() {
     const showNumber = useShowRecordNumber();
 
     // ── State ─────────────────────────────────────────────────────────────────
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allOrganizationsLoaded = NO_RECORDS, refetch, isPending: listPending } = useOrganizations(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allOrganizations = useSearchScopedRows(allOrganizationsLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list: those
+    // few rows are filtered, sorted and paged here (useOrganizationsSearchResults). The list itself pages, filters
+    // and counts on the server (POST /api/organizations/query and /summary), so it never downloads every organization.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as ExtendedOrganization[];
     const bulkDeleteMutation = useBulkDeleteOrganizations();
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [activeTab, setActiveTab] = useResetTab<FilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [rowsPerPage, setRowsPerPage] = useState<number>(25);
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [sortField, setSortField] = useState<SortField>('createdAt');
@@ -106,7 +118,8 @@ export function OrganizationsMasterView() {
     const columns = useOrganizationColumns(openDrawerRecord);
     const tableFilter = useTableFilter<ExtendedOrganization>({
         module: 'organizations',
-        rows: allOrganizations,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field as SortField);
@@ -114,14 +127,11 @@ export function OrganizationsMasterView() {
         },
         onChange: () => setCurrentPage(1),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const organizations = tableFilter.filteredRows;
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
+    /** Search results left by the Filter dialog (the list asks the server instead). */
+    const filteredScopeRows = embeddedInSearch ? tableFilter.filteredRows : NO_RECORDS;
 
-    const selectedDrawerOrg = useMemo(
-        () => (drawerOrgId ? organizations.find((o) => o.id === drawerOrgId) ?? null : null),
-        [organizations, drawerOrgId]
-    );
-    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' }>({
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' | 'warning' }>({
         open: false,
         message: '',
         severity: 'success',
@@ -138,69 +148,103 @@ export function OrganizationsMasterView() {
 
     const [importOpen, setImportOpen] = useState(false);
 
-    // ── Filter & Search Logic ─────────────────────────────────────────────────
-    /** Organizations in the active pill view: the scorecard counts these. */
+    // ── Pills ─────────────────────────────────────────────────────────────────
     // The Distributor and End User pills follow their dropdown options (Nature of Business / Customer Type): each
-    // shows only while its option is active, under the option's label, and matches records by the option's value.
+    // shows only while its option is active, under the option's label, and matches records by the option's value
+    // (the server picks the same option from the same configuration).
     const natureOptions = useDropdownPillOptions('org_nature_of_business', 'organizations');
     const customerTypeOptions = useDropdownPillOptions('org_customer_type', 'organizations');
     const distributorOption = useMemo(() => natureOptions.options.find((o) => /distributor/i.test(o.value)), [natureOptions]);
     const endUserOption = customerTypeOptions.find('End User');
     const effectiveTab: FilterTab =
         (activeTab === 'distributor' && !distributorOption) || (activeTab === 'enduser' && !endUserOption) ? 'all' : activeTab;
-    const tabOrganizations = useMemo(() => {
-        return organizations.filter((org) => {
-            if (effectiveTab === 'recent' && !org.isRecentlyViewed) return false;
-            if (effectiveTab === 'my' && !org.isMyAccount) return false;
-            if (effectiveTab === 'distributor' && distributorOption && !sameOption(org.natureOfBusiness, distributorOption.value)) return false;
-            if (effectiveTab === 'enduser' && endUserOption && !sameOption(org.customerType, endUserOption.value)) return false;
-            return true;
-        });
-    }, [organizations, effectiveTab, distributorOption, endUserOption]);
+    /** Search results in the active pill view: the scorecard counts these there. */
+    const tabScopeRows = useMemo(
+        () => (embeddedInSearch ? filteredScopeRows.filter((org) => matchesOrganizationPill(org, effectiveTab, distributorOption, endUserOption)) : NO_RECORDS),
+        [embeddedInSearch, filteredScopeRows, effectiveTab, distributorOption, endUserOption]
+    );
 
-    // Summary cards, once an admin switches them on under Admin › List Scorecards.
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // Summary cards, once an admin switches them on under Admin › List Scorecards. The cards count by its field, on
+    // the server, over the active pill (before the search box).
     const goToFirstPage = useCallback(() => setCurrentPage(1), []);
-    const scorecard = useModuleScorecard<ExtendedOrganization>({ module: 'organizations', rows: tabOrganizations, onActiveChange: goToFirstPage });
-    const { matches: matchesScorecard } = scorecard;
+    const resolution = useScorecardResolution('organizations');
+    const groupBy = resolution.groupBy ?? 'accountStatus';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else one grouping would be fetched, then replaced).
+    const summaryQuery = useOrganizationListSummary(
+        { criteria, pill: effectiveTab, groupBy, sumBy },
+        { enabled: !embeddedInSearch && !resolution.loading }
+    );
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
+    const pillCounts = summaryQuery.data?.pills;
+    const pillTotal = summaryQuery.data?.total;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    const scorecard = useModuleScorecard<ExtendedOrganization>({
+        module: 'organizations',
+        rows: embeddedInSearch ? tabScopeRows : undefined,
+        counts: embeddedInSearch ? undefined : scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { matches: matchesScorecard, configured: scorecardConfigured, activeId: scorecardActiveId } = scorecard;
 
-    const filteredOrganizations = useMemo(() => {
-        return tabOrganizations.filter((org) => {
-            if (!matchesScorecard(org)) return false;
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<OrganizationListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: effectiveTab,
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, effectiveTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useOrganizationListPage({ ...view, page: currentPage, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase().trim();
-                return (
-                    org.organizationName.toLowerCase().includes(q) ||
-                    org.natureOfBusiness?.toLowerCase().includes(q) ||
-                    org.customerType?.toLowerCase().includes(q) ||
-                    org.billingCity?.toLowerCase().includes(q) ||
-                    org.billingState?.toLowerCase().includes(q) ||
-                    org.billingStreet?.toLowerCase().includes(q) ||
-                    org.gstNumber?.toLowerCase().includes(q)
-                );
-            }
-            return true;
-        });
-    }, [tabOrganizations, matchesScorecard, searchQuery]);
+    // Search results: the matched records filtered, searched, sorted and paged in the browser.
+    const searchResults = useOrganizationsSearchResults({
+        tabRows: tabScopeRows,
+        enabled: embeddedInSearch,
+        matchesScorecard,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page: currentPage - 1,
+        rowsPerPage,
+    });
 
-    // ── Sort Logic ────────────────────────────────────────────────────────────
-    const sortedOrganizations = useMemo(() => {
-        return [...filteredOrganizations].sort((a, b) => {
-            const valA = ((a as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            const valB = ((b as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-            return 0;
-        });
-    }, [filteredOrganizations, sortField, sortOrder]);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedOrganizations = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
 
     // ── Pagination Logic ──────────────────────────────────────────────────────
-    const totalRecords = sortedOrganizations.length;
+    const totalRecords = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
     const totalPages = Math.max(1, Math.ceil(totalRecords / rowsPerPage));
-    const paginatedOrganizations = useMemo(() => {
-        const start = (currentPage - 1) * rowsPerPage;
-        return sortedOrganizations.slice(start, start + rowsPerPage);
-    }, [sortedOrganizations, currentPage, rowsPerPage]);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(1, Math.ceil(pageQuery.data.total / rowsPerPage));
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (currentPage > lastPage) setCurrentPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, currentPage, rowsPerPage]);
+
+    // The drawer shows the organization from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched organization is loaded, including ones the list API wouldn't return.)
+    const drawerOnPage = drawerOrgId ? (embeddedInSearch ? scopeRows : paginatedOrganizations).find((o) => o.id === drawerOrgId) : undefined;
+    const drawerDetail = useOrganization(drawerOrgId && !drawerOnPage ? drawerOrgId : undefined);
+    const selectedDrawerOrg = drawerOnPage ?? (drawerOrgId ? (drawerDetail.data ?? null) : null);
 
     const handleSort = (field: SortField) => {
         if (sortField === field) {
@@ -232,16 +276,55 @@ export function OrganizationsMasterView() {
         setSelectedIds(next);
     };
 
+    /** Every record matching the view (all pages): from the server for the list, from the matched rows in search. */
+    const selectAllMatching = () => {
+        if (embeddedInSearch) {
+            setSelectedIds(new Set(searchResults.sortedRows.map((o) => o.id)));
+            return;
+        }
+        organizationService
+            .ids(view)
+            .then((res) => {
+                setSelectedIds(new Set(res.ids));
+                if (res.truncated) {
+                    setToast({
+                        open: true,
+                        message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching organizations (the limit for one selection).`,
+                        severity: 'warning',
+                    });
+                }
+            })
+            .catch(() => setToast({ open: true, message: 'Failed to select the matching organizations.', severity: 'error' }));
+    };
+
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
+
     // ── Export CSV ────────────────────────────────────────────────────────────
     // The header's Export button (shown with the organizations Export permission) writes the selected rows, or else
-    // every row matching the current pill, scorecard, search and Filter dialog.
+    // every row matching the current pill, scorecard, search and Filter dialog, in the table's order.
     const exportConfig: MasterExportConfig<ExtendedOrganization> = {
         fileName: 'organizations',
         noun: { singular: 'organization', plural: 'organizations' },
-        // Selected rows count even when the pill or search now hides them ("Select all matching" picks across pills).
-        rows: () => selectedOrAll(filteredOrganizations, selectedIds, allOrganizations),
+        // Selected rows count even when the pill or search now hides them ("Select all matching" picks across pages).
+        // The list asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) {
+                return selectedIds.size ? scopeRows.filter((o) => selectedIds.has(o.id)) : searchResults.sortedRows;
+            }
+            const res = await organizationService.exportRows(selectedIds.size ? { ...view, ids: [...selectedIds] } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching organizations fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: showNumber('organization') ? [CSV_NUMBER_COLUMN, ...csvColumns] : csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     // ── Bulk Actions ──────────────────────────────────────────────────────────
@@ -286,13 +369,13 @@ export function OrganizationsMasterView() {
             {
                 id: 'all',
                 label: 'All Organizations',
-                count: organizations.length,
+                count: embeddedInSearch ? filteredScopeRows.length : (pillTotal ?? 0),
             },
             {
                 id: 'recent',
                 label: 'Recently Viewed',
                 icon: <HistoryIcon sx={{ fontSize: 15, color: 'var(--mui-palette-text-muted)' }} />,
-                count: organizations.filter((o) => o.isRecentlyViewed).length,
+                count: embeddedInSearch ? filteredScopeRows.filter((o) => o.isRecentlyViewed).length : (pillCounts?.recent ?? 0),
             },
             {
                 id: 'my',
@@ -304,7 +387,7 @@ export function OrganizationsMasterView() {
                 : []),
             ...(endUserOption ? [{ id: 'enduser' as const, label: endUserOption.label, dotColor: 'var(--crm-emerald-500)' }] : []),
         ],
-        [organizations, distributorOption, endUserOption]
+        [embeddedInSearch, filteredScopeRows, pillTotal, pillCounts, distributorOption, endUserOption]
     );
 
 
@@ -329,7 +412,7 @@ export function OrganizationsMasterView() {
         <CommonMasterView<ExtendedOrganization, FilterTab>
             importEntity="organizations"
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: effectiveTab,
@@ -353,7 +436,7 @@ export function OrganizationsMasterView() {
                 isAllPageSelected,
                 isSomePageSelected,
                 onToggleSelectAll: toggleSelectAll,
-                onSelectAllMatching: () => setSelectedIds(new Set(organizations.map((o) => o.id))),
+                onSelectAllMatching: selectAllMatching,
                 onSelectVisible: () => {
                     const next = new Set(selectedIds);
                     paginatedOrganizations.forEach((o) => next.add(o.id));

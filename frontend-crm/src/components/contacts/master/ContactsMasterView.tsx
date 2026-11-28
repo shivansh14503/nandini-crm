@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
@@ -17,16 +18,20 @@ import { DataImportModal } from '../../common/import';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { useContacts, useBulkDeleteContacts, useMasterData } from '@/hooks/queries';
+import { useBulkDeleteContacts, useContact, useContactListPage, useContactListSummary, useMasterData } from '@/hooks/queries';
+import { contactService, type ContactListQuery } from '@/services/contact.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import type { Contact } from '@/types/contact.types';
 import type { ContactFilterTab } from './types';
 import { ContactDetailDrawer } from '../ContactDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../../search/SearchScope';
+import { useSearchScope } from '../../search/SearchScope';
+import { useContactsSearchResults } from './useContactsSearchResults';
 import { contactPhoneText, contactPrimaryEmail, useContactColumns, useContactLocation } from './contactColumns';
 import { wasModified } from '../../common/Drawer/RecordAuditFooter';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDateTime, exportList, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
-import { ModuleScorecardSummary, useModuleScorecard } from '../../common/scorecard/useModuleScorecard';
+import { exportDateTime, exportList, exportUser, exportYesNo } from '@/utils/exportCells';
+import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../../common/scorecard/useModuleScorecard';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Contact[] = [];
@@ -76,15 +81,16 @@ export function ContactsMasterView() {
     // Re-renders once the user directory loads, so the export's "Assigned to" / "Created By" show full names.
     useMasterData();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allContactsLoaded = NO_RECORDS, refetch, isPending: listPending } = useContacts(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allContacts = useSearchScopedRows(allContactsLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, sorted and paged here (useContactsSearchResults). The list itself pages, filters
+    // and counts on the server (POST /api/contacts/query and /summary), so it never downloads every contact.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Contact[];
     const bulkDeleteMutation = useBulkDeleteContacts();
     const [activeTab, setActiveTab] = useResetTab<ContactFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -94,12 +100,15 @@ export function ContactsMasterView() {
     const [drawerContactId, setDrawerContactId] = useState<string | null>(null);
     // ── Declarative Column Definitions ──────────────────────────────────────
     const openDrawerRecord = useCallback((record: Contact) => setDrawerContactId(record.id), []);
-    const columns = useContactColumns(openDrawerRecord);
-    const locationOf = useContactLocation();
+    // The list's rows carry their Location from the server; only the search results match it against the
+    // organizations in the browser, so only they load them.
+    const columns = useContactColumns(openDrawerRecord, { enabled: embeddedInSearch });
+    const locationOf = useContactLocation({ enabled: embeddedInSearch });
     const csvColumns = useMemo(() => contactCsvColumns(locationOf), [locationOf]);
     const tableFilter = useTableFilter<Contact>({
         module: 'contacts',
-        rows: allContacts,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);
@@ -107,13 +116,8 @@ export function ContactsMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const contacts = tableFilter.filteredRows;
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
 
-    const selectedDrawerContact = useMemo(
-        () => (drawerContactId ? contacts.find((c) => c.id === drawerContactId) ?? null : null),
-        [contacts, drawerContactId]
-    );
     const [toast, setToast] = useState<{
         open: boolean;
         message: string;
@@ -131,98 +135,111 @@ export function ContactsMasterView() {
     });
 
     const [importOpen, setImportOpen] = useState(false);
+    const goToFirstPage = useCallback(() => setPage(0), []);
+
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // Contacts have no built-in cards: the cards appear once an admin saves a scorecard (Admin › List Scorecards),
+    // counted on the server by its field over the active pill. The summary also carries the pill counts.
+    const resolution = useScorecardResolution('contacts');
+    const groupBy = resolution.groupBy ?? 'designation';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else one grouping would be fetched, then replaced).
+    const summaryQuery = useContactListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
+    const pillCounts = summaryQuery.data?.pills;
+    const pillTotal = summaryQuery.data?.total;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    const scorecard = useModuleScorecard<Contact>({ module: 'contacts', counts: scorecardCounts, onActiveChange: goToFirstPage });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId } = scorecard;
 
     // ── Filter Tabs Configuration ────────────────────────────────────────────
-    const filterItems: DataTableFilterItem<ContactFilterTab>[] = useMemo(() => {
-        const primary = contacts.filter((c) => c.isPrimaryContact).length;
-        const myContacts = currentUsername ? contacts.filter((c) => c.assignedTo === currentUsername).length : 0;
-        const oneWeekAgo = new Date().getTime() - 7 * 86400000;
-        const recentlyAdded = contacts.filter((c) => new Date(c.createdAt).getTime() >= oneWeekAgo).length;
-
-        return [
+    // Counted over the records left by the Filter dialog (not the pill, card or search), on the server.
+    const filterItems: DataTableFilterItem<ContactFilterTab>[] = useMemo(
+        () => [
             {
                 id: 'all',
                 label: 'All Contacts',
                 icon: <PersonOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: contacts.length,
+                count: pillTotal ?? 0,
             },
             {
                 id: 'primary',
                 label: 'Primary Contacts',
                 icon: <StarBorderIcon sx={{ fontSize: 16 }} />,
-                count: primary,
+                count: pillCounts?.primary ?? 0,
             },
             {
                 id: 'my_contacts',
                 label: 'My Contacts',
                 icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: myContacts,
+                count: currentUsername ? (pillCounts?.my_contacts ?? 0) : 0,
             },
             {
                 id: 'recently_added',
                 label: 'Recently Added',
                 icon: <ScheduleIcon sx={{ fontSize: 16 }} />,
-                count: recentlyAdded,
+                count: pillCounts?.recently_added ?? 0,
             },
-        ];
-    }, [contacts, currentUsername]);
+        ],
+        [pillCounts, pillTotal, currentUsername]
+    );
 
-    // ── Filter & Search Logic ────────────────────────────────────────────────
-    /** Contacts in the active pill view: the scorecard counts these. */
-    const tabContacts = useMemo(() => {
-        if (activeTab === 'primary') return contacts.filter((c) => c.isPrimaryContact);
-        if (activeTab === 'my_contacts') return currentUsername ? contacts.filter((c) => c.assignedTo === currentUsername) : [];
-        if (activeTab === 'recently_added') {
-            const oneWeekAgo = new Date().getTime() - 7 * 86400000;
-            return contacts.filter((c) => new Date(c.createdAt).getTime() >= oneWeekAgo);
-        }
-        return contacts;
-    }, [contacts, activeTab, currentUsername]);
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<ContactListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useContactListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    // Summary cards, once an admin switches them on under Admin › List Scorecards.
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Contact>({ module: 'contacts', rows: tabContacts, onActiveChange: goToFirstPage });
-    const { matches: matchesScorecard } = scorecard;
+    // Search results: the matched records filtered, searched, sorted and paged in the browser.
+    const searchResults = useContactsSearchResults({
+        rows: tableFilter.filteredRows,
+        enabled: embeddedInSearch,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+    });
 
-    const filteredContacts = useMemo(() => {
-        let result = tabContacts.filter(matchesScorecard);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedContacts = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
 
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase().trim();
-            result = result.filter((c) => {
-                const name = c.name?.toLowerCase() || '';
-                const org = c.organizationName?.toLowerCase() || '';
-                const mobile = c.mobile || '';
-                const email = c.emailAddress?.[0]?.email?.toLowerCase() || '';
-                const designation = c.designation?.toLowerCase() || '';
-                return (
-                    name.includes(q) ||
-                    org.includes(q) ||
-                    mobile.includes(q) ||
-                    email.includes(q) ||
-                    designation.includes(q)
-                );
-            });
-        }
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
 
-        if (sortField) {
-            result = [...result].sort((a, b) => {
-                let valA: string | number = String((a as unknown as Record<string, unknown>)[sortField] ?? '');
-                let valB: string | number = String((b as unknown as Record<string, unknown>)[sortField] ?? '');
-                if (sortField === 'email') {
-                    valA = a.emailAddress?.[0]?.email ?? '';
-                    valB = b.emailAddress?.[0]?.email ?? '';
-                }
-                valA = valA.toLowerCase();
-                valB = valB.toLowerCase();
-                if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-                if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-                return 0;
-            });
-        }
+    // The drawer shows the contact from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched contact is loaded, including ones the user can't open through the list API.)
+    const drawerOnPage = drawerContactId ? (embeddedInSearch ? scopeRows : paginatedContacts).find((c) => c.id === drawerContactId) : undefined;
+    const drawerDetail = useContact(drawerContactId && !drawerOnPage ? drawerContactId : undefined);
+    const selectedDrawerContact = drawerOnPage ?? (drawerContactId ? (drawerDetail.data ?? null) : null);
 
-        return result;
-    }, [tabContacts, matchesScorecard, searchQuery, sortField, sortOrder]);
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     const handleSort = (field: string) => {
         if (sortField === field) {
@@ -232,11 +249,6 @@ export function ContactsMasterView() {
             setSortOrder('asc');
         }
     };
-
-    const paginatedContacts = useMemo(() => {
-        const start = page * rowsPerPage;
-        return filteredContacts.slice(start, start + rowsPerPage);
-    }, [filteredContacts, page, rowsPerPage]);
 
     const handleToggleSelectRow = (id: string) => {
         setSelectedIds((prev) =>
@@ -268,13 +280,29 @@ export function ContactsMasterView() {
         }
     };
 
-    // Header Export (Admin › Roles: Contacts › Export): selected rows, else everything matching the tab / filter / search.
+    // Header Export (Admin › Roles: Contacts › Export): selected rows, else everything matching the tab / card /
+    // filter / search (all pages), in the table's order. The list asks the server; the search results hold theirs.
     const exportConfig: MasterExportConfig<Contact> = {
         fileName: 'contacts',
         noun: { singular: 'contact', plural: 'contacts' },
-        rows: () => selectedOrAll(filteredContacts, selectedIds, allContacts),
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((c) => selected.has(c.id)) : searchResults.sortedRows;
+            }
+            const res = await contactService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching contacts fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     // Row clicks only open the drawer; its eye button leads on to the detail page with the related modules.
@@ -284,7 +312,7 @@ export function ContactsMasterView() {
         <CommonMasterView<Contact, ContactFilterTab>
             importEntity="contacts"
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: activeTab,
@@ -319,12 +347,29 @@ export function ContactsMasterView() {
                 },
                 searchPlaceholder: 'Search by name, organization, phone, email...',
                 pageIds: paginatedContacts.map((r) => r.id),
-                allIds: filteredContacts.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          contactService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching contacts (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching contacts.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: filteredContacts.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -352,7 +397,7 @@ export function ContactsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: filteredContacts.length,
+                totalCount,
                 onPageChange: setPage,
                 onRowsPerPageChange: (size) => {
                     setRowsPerPage(size);

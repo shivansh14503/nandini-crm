@@ -148,3 +148,16 @@ export function buildScorecardCards<T>({
     ];
     return { items, shown, withAmount };
 }
+
+/** A server-side list's summary groups (POST /api/<module>/summary) as scorecard counts. */
+export function scorecardCountsFromSummary(summary: {
+    groups: readonly { value: string; count: number; amount: number }[];
+    groupTotal: number;
+    groupTotalAmount: number;
+}): ScorecardCounts {
+    return {
+        byValue: new Map(summary.groups.map((g) => [g.value, { count: g.count, amount: g.amount }])),
+        total: summary.groupTotal,
+        totalAmount: summary.groupTotalAmount,
+    };
+}

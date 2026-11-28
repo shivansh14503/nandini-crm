@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
@@ -14,42 +14,31 @@ import { type DataTableFilterItem } from '../common/DataTable';
 import { useFilterController, type FilterFieldDef, type FilterOption, type ModuleFilterFields } from '../common/TableFilter';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useAuth } from '@/context/AuthContext';
-import { useDocuments } from '@/hooks/queries';
+import { useDocument, useDocumentListPage, useDocumentListSummary } from '@/hooks/queries';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { ROUTES } from '@/config/constants';
 import { findCrmUser } from '@/services/masterData.store';
 import { recordFileService } from '@/services/recordFile.service';
 import { fetchWithSession } from '@/services/apiClient';
+import { documentService, type DocumentListView } from '@/services/document.service';
 import type { Document } from '@/types/document.types';
 import { activeOptionValues, findCategory, optionLabelMap } from '@/utils/formConfig';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDate, exportDateTime, exportUser, selectedOrAll } from '@/utils/exportCells';
+import { exportDate, exportDateTime, exportUser } from '@/utils/exportCells';
 import { useDocumentColumns } from './documentColumns';
 import { DocumentDetailDrawer } from './DocumentDetailDrawer';
-import { DOCUMENT_LABELS as L, FILE_KIND_LABELS, fileKind, userName, type FileKind } from './documentDisplay';
+import { DOCUMENT_LABELS as L, FILE_KIND_LABELS, fileKind, type FileKind } from './documentDisplay';
 
 /** Quick-view pills ('all' = none picked); they toggle off on re-click, as on the other lists. */
 export type DocumentFilterTab = 'all' | 'my_documents' | 'recent';
 
-/** Days the "Added in 7 Days" pill looks back. */
+/** Days the "Added in 7 Days" pill looks back (a rolling 7 × 24 hours, counted on the server). */
 const RECENT_DAYS = 7;
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Document[] = [];
-
-/** Sort keys that aren't plain text: the file by its name, people by full name, dates as written (ISO). */
-const sortValue = (d: Document, field: string): string => {
-    switch (field) {
-        case 'documentFile':
-            return (d.documentFile?.fileName ?? '').toLowerCase();
-        case 'assignedTo':
-        case 'createdBy':
-            return userName(d[field]).toLowerCase();
-        default:
-            return String((d as unknown as Record<string, unknown>)[field] ?? '').toLowerCase();
-    }
-};
 
 const row = (r: unknown) => r as Document;
 
@@ -136,40 +125,40 @@ function downloadBlob(blob: Blob, fileName: string) {
  * Activities › Documents: the documents added on opportunities (Documentation section), as a table with search,
  * the Filter dialog, quick pills, CSV export, bulk file download and pagination. A row opens the side drawer; the eye
  * button opens the detail page. There is no create form: documents are added from the opportunity form.
+ *
+ * The list pages, filters, searches, sorts and counts on the server (POST /api/documents/query and /summary), so it
+ * never downloads every document.
  */
 export function DocumentsMasterView() {
     const router = useRouter();
     const { user } = useAuth();
     const currentUsername = user?.username || '';
+    // Re-renders once the user directory loads, so the export's user columns show full names.
+    useMasterData();
 
-    const { data: allDocuments = NO_RECORDS, refetch, isPending: listLoading } = useDocuments();
     const [activeTab, setActiveTab] = useResetTab<DocumentFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [sortField, setSortField] = useState('createdAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const filterFields = useDocumentFilterFields();
+    // No `rows`: the filter runs on the server (the list sends `criteria`).
     const tableFilter = useFilterController<Document>({
         module: 'documents',
         title: 'Documents',
         fields: filterFields,
-        rows: allDocuments,
         onSortChange: (s) => {
             setSortField(s.field);
             setSortOrder(s.order);
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: pills, search and bulk actions work on these. */
-    const documents = tableFilter.filteredRows;
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
     // Tracked by id so the drawer always shows the cached copy and closes if the document goes away.
     const [drawerDocumentId, setDrawerDocumentId] = useState<string | null>(null);
-    const selectedDrawerDocument = useMemo(
-        () => (drawerDocumentId ? documents.find((d) => d.id === drawerDocumentId) ?? null : null),
-        [documents, drawerDocumentId]
-    );
     const closeDrawer = useCallback(() => setDrawerDocumentId(null), []);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
         open: false,
@@ -177,73 +166,96 @@ export function DocumentsMasterView() {
         severity: 'success',
     });
 
+    // ── Counts (pills only: this list has no cards) ───────────────────────────
+    const summaryQuery = useDocumentListSummary({ criteria, pill: activeTab, groupBy: 'salesStage' });
+    const pillCounts = summaryQuery.data?.pills;
+
     // ── Quick View Pills ──────────────────────────────────────────────────────
-    const isMine = useCallback((d: Document) => Boolean(currentUsername) && d.assignedTo === currentUsername, [currentUsername]);
-    const isRecent = useCallback((d: Document) => {
-        const added = new Date(d.createdAt).getTime();
-        return Number.isFinite(added) && Date.now() - added <= RECENT_DAYS * 86_400_000;
-    }, []);
     const filterItems: DataTableFilterItem<DocumentFilterTab>[] = useMemo(
         () => [
             {
                 id: 'my_documents',
                 label: 'My Documents',
                 icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: documents.filter(isMine).length,
+                count: currentUsername ? (pillCounts?.my_documents ?? 0) : 0,
             },
             {
                 id: 'recent',
                 label: `Added in ${RECENT_DAYS} Days`,
                 icon: <EventAvailableOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: documents.filter(isRecent).length,
+                count: pillCounts?.recent ?? 0,
             },
         ],
-        [documents, isMine, isRecent]
+        [pillCounts, currentUsername]
     );
 
-    // ── Search & Sort ─────────────────────────────────────────────────────────
-    const filteredDocuments = useMemo(() => {
-        const q = searchQuery.toLowerCase().trim();
-        const inTab = activeTab === 'my_documents' ? documents.filter(isMine) : activeTab === 'recent' ? documents.filter(isRecent) : documents;
-        const result = inTab.filter((d) => {
-            if (!q) return true;
-            return [
-                d.documentNo,
-                d.documentFile?.fileName,
-                d.opportunity,
-                d.opportunityCode,
-                d.organizationName,
-                d.contact,
-                userName(d.assignedTo),
-                userName(d.createdBy),
-            ].some((v) => (v || '').toLowerCase().includes(q));
-        });
-        const dir = sortOrder === 'asc' ? 1 : -1;
-        return [...result].sort((a, b) => sortValue(a, sortField).localeCompare(sortValue(b, sortField), undefined, { numeric: true }) * dir);
-    }, [documents, activeTab, isMine, isRecent, searchQuery, sortField, sortOrder]);
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<DocumentListView>(
+        () => ({ search: search || undefined, sortBy: sortField, sortOrder, criteria, pill: activeTab, bucket: 'all', card: null }),
+        [search, sortField, sortOrder, criteria, activeTab]
+    );
+    const pageQuery = useDocumentListPage({ ...view, page: page + 1, limit: rowsPerPage });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    const paginatedDocuments = useMemo(() => {
-        const start = page * rowsPerPage;
-        return filteredDocuments.slice(start, start + rowsPerPage);
-    }, [filteredDocuments, page, rowsPerPage]);
+    const paginatedDocuments = pageQuery.data?.data ?? NO_RECORDS;
+    const totalCount = pageQuery.data?.total ?? 0;
 
-    // ── Bulk Actions ──────────────────────────────────────────────────────────
-    const selectedDocuments = useCallback(() => {
-        const ids = new Set(selectedIds);
-        return documents.filter((d) => ids.has(d.id));
-    }, [documents, selectedIds]);
+    // A page past the end (records gone, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
 
-    // Header Export (Admin › Roles: Documents › Export): selected rows, else everything matching the pills / filter / search.
+    // The drawer shows the document from the page, else (paged away, or hidden by the view) loads it by id.
+    const drawerOnPage = drawerDocumentId ? paginatedDocuments.find((d) => d.id === drawerDocumentId) : undefined;
+    const drawerDetail = useDocument(drawerDocumentId && !drawerOnPage ? drawerDocumentId : undefined);
+    const selectedDrawerDocument = drawerOnPage ?? (drawerDocumentId ? (drawerDetail.data ?? null) : null);
+
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
+
+    // Header Export (Admin › Roles: Documents › Export): selected rows, else every document matching the view (all
+    // pages), in the table's order, from the server.
     const exportConfig: MasterExportConfig<Document> = {
         fileName: 'documents',
         noun: { singular: 'document', plural: 'documents' },
-        rows: () => selectedOrAll(filteredDocuments, selectedIds, allDocuments),
+        rows: async () => {
+            const res = await documentService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching documents fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: CSV_COLUMNS,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
+    // ── Bulk Actions ──────────────────────────────────────────────────────────
     const handleDownloadFiles = async () => {
-        const files = selectedDocuments().flatMap((d) => (d.documentFile ? [d.documentFile] : []));
+        // The selection may span pages (or come from "Select all matching"): the files are looked up by id.
+        let files: NonNullable<Document['documentFile']>[];
+        try {
+            const onPage = new Map(paginatedDocuments.map((d) => [d.id, d]));
+            const allOnPage = selectedIds.every((id) => onPage.has(id));
+            const rows = allOnPage ? selectedIds.map((id) => onPage.get(id)!) : await documentService.files(selectedIds);
+            files = rows.flatMap((d) => (d.documentFile ? [d.documentFile] : []));
+        } catch {
+            setToast({ open: true, message: "Couldn't load the selected documents' files.", severity: 'error' });
+            return;
+        }
         if (files.length === 0) {
             setToast({ open: true, message: 'The selected documents have no files to download.', severity: 'info' });
             return;
@@ -284,12 +296,27 @@ export function DocumentsMasterView() {
             },
             searchPlaceholder: 'Search by document no, file, opportunity, organization...',
             pageIds: paginatedDocuments.map((r) => r.id),
-            allIds: filteredDocuments.map((r) => r.id),
+            allIds: [],
+            onSelectAllMatching: () => {
+                documentService
+                    .ids(view)
+                    .then((res) => {
+                        setSelectedIds(res.ids);
+                        if (res.truncated) {
+                            setToast({
+                                open: true,
+                                message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching documents (the limit for one selection).`,
+                                severity: 'warning',
+                            });
+                        }
+                    })
+                    .catch(() => setToast({ open: true, message: 'Failed to select the matching documents.', severity: 'error' }));
+            },
             selectedIds,
             onSelectedIdsChange: setSelectedIds,
             page,
             rowsPerPage,
-            totalRecords: filteredDocuments.length,
+            totalRecords: totalCount,
             onPageChange: setPage,
         }),
         // Read-only module: no delete (a document is removed by setting Add Document to No on its opportunity).
@@ -301,7 +328,7 @@ export function DocumentsMasterView() {
 
     return (
         <CommonMasterView<Document, DocumentFilterTab>
-            loading={listLoading}
+            loading={pageQuery.isPending}
             breadcrumbItems={[{ label: 'Activities' }, { label: 'Documents' }]}
             filterConfig={{
                 filters: filterItems,
@@ -348,7 +375,7 @@ export function DocumentsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: filteredDocuments.length,
+                totalCount,
                 entityLabel: 'Documents',
                 pageSizeOptions: [10, 25, 50],
                 onPageChange: setPage,
