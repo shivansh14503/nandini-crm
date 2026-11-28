@@ -388,8 +388,16 @@ contract-tested.
 - Zod validation on every body/query/param; sort fields are whitelisted so arbitrary column names never reach Prisma.
 - Admin form configuration (required fields, option lists, formats) is re-enforced server-side by
   `customFieldValidator.ts`, so API clients and stale tabs can't bypass it.
-- Rate limits in Redis (fail-open): failed logins per IP, PDF renders per user, PDF previews per user, password changes
-  per user, session sign-outs per user.
+- Rate limits in Redis (fail-open): failed logins per IP, PDF renders per user, PDF previews per user, session sign-outs
+  per user. Password changes per user fall back to an in-process count while Redis is down (no account lockout behind
+  them), like the set-password link and Forgot password limits.
+- Record files (`/api/files/:id`, opportunity Upload Doc) follow the access of the records that link them (as of
+  2026-11-28, `canReadRecordFile`): a user who may view a live opportunity whose document links the file (Documents or
+  Opportunities View, row-level); a file no live document links only for its uploader; else 404. Not cached
+  (`private, no-store`), since access changes with the owner and the role. Linking a file id on an opportunity needs the
+  same access, so a record can't be used to reach someone else's file.
+- Imports (queued or inline) read their importer again before the rows run and every 100 rows: a deactivated user, or a
+  role without the module's Import / Create, fails an import that hasn't started and stops a running one (`stoppedReason`).
 - Profile photos (`/api/user-photos/:id`, any signed-in user) are served only after their bytes were recognised as
   PNG, JPEG or WebP at upload, with `nosniff` and the detected `Content-Type` (no SVG, so no script in an image).
 - Logger redacts passwords, auth headers and cookies, and (P2-1) every token / secret / verifier / `secretsEnc` /
@@ -613,10 +621,11 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `session:{userId}:{jti}` | string (JSON: ip, userAgent, createdAt) | `SESSION_TTL_SECONDS` (8 h) | login | Revocable sessions; logout deletes the key; a password change deletes every other key of the user, a set-password link deletes all of them; My Profile lists them (`SCAN` + `GET` + `PTTL`) and signs out one or all others; Admin › Users deletes all of a user's keys on deactivation or a role change |
 | `ratelimit:admin-send-invite:user:{id}` | counter | 10 min | `POST /api/admin/users/:id/send-invite` | 20 invite / reset-link emails / 10 min / admin |
 | `ratelimit:set-password-link:ip:{ip}` | counter | 15 min | `POST /api/auth/invite/verify`, `/invite/accept` | 30 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
-| `ratelimit:change-password:user:{id}` | counter | 15 min | `POST /api/auth/change-password` | 10 password changes (right or wrong) / 15 min / user |
+| `ratelimit:change-password:user:{id}` | counter | 15 min | `POST /api/auth/change-password` | 10 password changes (right or wrong) / 15 min / user; counted in process while Redis is down (no lockout behind it) |
 | `ratelimit:session-revoke:user:{id}` | counter | 10 min | `DELETE /api/me/sessions[/:id]` | 30 session sign-outs / 10 min / user |
 | `ratelimit:forgot-password:ip:{ip}` | counter | 15 min | `POST /api/auth/forgot-password` | 5 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
-| `ratelimit:login:{ip}` | counter | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (15 min) | failed logins only | Brute-force protection (default 10 failures / window); reset on success |
+| `ratelimit:login:{ip}` | counter | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (15 min) | failed logins only | Brute-force protection (default 10 failures / window). A successful sign-in takes back only that account's own failures (`ratelimit:login:{ip}:{username}`), so one valid account can't clear guesses at other usernames |
+| `ratelimit:login:{ip}:{username}` | counter | as above | failed logins of an existing account | That account's share of its address's failures, taken off `ratelimit:login:{ip}` (and deleted) when the account signs in |
 | `ratelimit:pdf:{module}:user:{id}` | counter | 60 s | `GET /:id/pdf` | 30 PDF renders / min / user |
 | `ratelimit:pdf-preview:user:{id}` | counter | 60 s | `POST /api/pdf-templates/preview` | 20 previews / min / user |
 | `ratelimit:activity-busy:user:{id}` | counter | 60 s | `GET /api/activities/busy` | 60 busy-time checks / min / user (in-memory per process whenever Redis can't count; never fails open) |

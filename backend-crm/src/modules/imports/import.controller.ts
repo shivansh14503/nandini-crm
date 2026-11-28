@@ -3,24 +3,9 @@ import { StatusCodes } from 'http-status-codes';
 import type { z } from 'zod';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
-import { assertPermission, type PermissionModule } from '../shared/accessControl.js';
-import type { ImportEntity } from './import.processor.js';
+import { assertPermission } from '../shared/accessControl.js';
+import { IMPORT_PERMISSION_MODULE, type ImportEntity } from './import.processor.js';
 import { importService, type importBodySchema } from './import.service.js';
-
-/** The Admin › Roles module each import entity fills. */
-const IMPORT_PERMISSION_MODULE: Record<ImportEntity, PermissionModule> = {
-    organizations: 'organizations',
-    contacts: 'contacts',
-    products: 'products',
-    leads: 'leads',
-    opportunities: 'opportunities',
-    tickets: 'tickets',
-    'partner-companies': 'partnerCompanies',
-    quotations: 'quotations',
-    contracts: 'contracts',
-    referrals: 'referrals',
-    activities: 'activities',
-};
 
 export const importController = {
     /** POST /api/import/:entity → 202 { status: 'queued', importId } or 200 { status: 'completed', result }. */

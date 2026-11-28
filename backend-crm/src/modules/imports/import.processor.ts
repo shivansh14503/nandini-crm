@@ -7,6 +7,7 @@ import { runWithAuditOrigin, type AuditOrigin } from '../../services/auditContex
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { canDo, permissionDeniedMessage, type PermissionModule } from '../shared/accessControl.js';
 import { wallClockNow } from '../../utils/mappers.js';
 import { createContactRecord } from '../contacts/contact.service.js';
 import { checkModulePayload, loadModuleFieldConfig, throwFieldIssues, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
@@ -59,6 +60,21 @@ export const IMPORT_ENTITIES = [
 ] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 
+/** The Admin › Roles module each import entity fills (its Import and Create permissions run the import). */
+export const IMPORT_PERMISSION_MODULE: Record<ImportEntity, PermissionModule> = {
+    organizations: 'organizations',
+    contacts: 'contacts',
+    products: 'products',
+    leads: 'leads',
+    opportunities: 'opportunities',
+    tickets: 'tickets',
+    'partner-companies': 'partnerCompanies',
+    quotations: 'quotations',
+    contracts: 'contracts',
+    referrals: 'referrals',
+    activities: 'activities',
+};
+
 export interface ImportRow {
     /** Spreadsheet row number (header = 1), echoed back in failures. */
     rowNumber: number;
@@ -91,6 +107,11 @@ export interface ImportResult {
     failed: ImportRowFailure[];
     /** True when the owner cancelled it part-way; rows written before that stay. */
     cancelled: boolean;
+    /**
+     * Why the import stopped part-way on its own (with `cancelled`): the importer was deactivated or their role lost the
+     * module's Import / Create while it ran. Rows written before that stay.
+     */
+    stoppedReason?: string;
 }
 
 /** Live progress of a running import (BullMQ job progress), read by GET /api/import/jobs/:importId. */
@@ -112,6 +133,26 @@ export interface ImportHooks {
 
 /** Redis key the cancel endpoint sets for a running import; the worker checks it between rows. */
 export const importCancelKey = (importId: string) => `import:cancel:${importId}`;
+
+/** A running import reads its importer again after this many rows (see `currentImporter`). */
+const IMPORTER_RECHECK_ROWS = 100;
+
+/**
+ * The importer as they are now, or why they may no longer import. A queued import can wait behind others (the worker
+ * runs one at a time) and a big one runs for minutes, so the user is read again before the rows start and every
+ * `IMPORTER_RECHECK_ROWS` rows: a deactivated user, or a role that lost the module's Import or Create, stops it. The
+ * returned user carries their current username and role (a role change applies to the remaining rows).
+ */
+export async function currentImporter(entity: ImportEntity, importer: AuthUser): Promise<{ user: AuthUser } | { reason: string }> {
+    const row = await prisma.user.findUnique({ where: { id: importer.id }, select: { username: true, role: true, isActive: true } });
+    if (!row || !row.isActive) return { reason: 'The user who started this import is no longer active, so it was stopped.' };
+    const user: AuthUser = { ...importer, username: row.username, role: row.role };
+    const module = IMPORT_PERMISSION_MODULE[entity];
+    if (!canDo(user, module, 'import') || !canDo(user, module, 'create')) {
+        return { reason: `${permissionDeniedMessage(module, canDo(user, module, 'import') ? 'create' : 'import')} The import was stopped.` };
+    }
+    return { user };
+}
 
 /** Progress is pushed at most this often (plus the first and last row), so a fast import doesn't flood Redis. */
 const PROGRESS_MIN_INTERVAL_MS = 250;
@@ -442,6 +483,12 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
         lastReport = now;
         await onProgress({ processed, total, created, failed: failed.length, percent: total ? Math.floor((processed / total) * 100) : 100 });
     };
+    // Checked again here, not only when the import was queued: the importer may have been deactivated or lost the
+    // permission while it waited. Nothing has been written yet, so the import fails with the reason.
+    const start = await currentImporter(data.entity, data.user);
+    if ('reason' in start) throw HttpError.forbidden(start.reason);
+    let user = start.user;
+    let stoppedReason: string | undefined;
     const ctx = await loadImportContext(data);
     const followUpRows: ActivityCommitRow[] = [];
     // The context is loaded: tell the client the rows are starting (0 of N), not still queued.
@@ -452,8 +499,18 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
             cancelled = true;
             break;
         }
+        if (processed > 0 && processed % IMPORTER_RECHECK_ROWS === 0) {
+            const now = await currentImporter(data.entity, user);
+            if ('reason' in now) {
+                // Stops like a cancel: rows already written stay and still get their caches and follow-ups below.
+                cancelled = true;
+                stoppedReason = now.reason;
+                break;
+            }
+            user = now.user;
+        }
         try {
-            const write = build(row.values, data.user, ctx);
+            const write = build(row.values, user, ctx);
             // D45: a unique-index refusal (a follow-up activity race) runs the row's transaction once more.
             const written = await retryOnceOnUniqueViolation(() => runInTransaction(write));
             if (hasFollowUpRows(written)) followUpRows.push(...written.followUpRows);
@@ -469,15 +526,15 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
     if (created > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(data.entity));
     // Reminders and calendar push of the imported activities / records' follow-up activities (notify: false, so nobody
     // is told about each row); also invalidates the activity caches.
-    await afterFollowUpCommit(followUpRows, data.user);
-    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, cancelled };
+    await afterFollowUpCommit(followUpRows, user);
+    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, cancelled, ...(stoppedReason ? { stoppedReason } : {}) };
     await auditService.enqueue({
         entityType: 'Import',
         entityId: data.importId,
         action: 'IMPORT',
         changedBy: data.user.username,
-        changes: { entity: data.entity, fileName: data.fileName, total, processed, created, failed: failed.length, ...(cancelled ? { cancelled } : {}) },
+        changes: { entity: data.entity, fileName: data.fileName, total, processed, created, failed: failed.length, ...(cancelled ? { cancelled } : {}), ...(stoppedReason ? { stoppedReason } : {}) },
     });
-    logger.info({ importId: data.importId, entity: data.entity, total, processed, created, failed: failed.length, cancelled }, 'Import finished');
+    logger.info({ importId: data.importId, entity: data.entity, total, processed, created, failed: failed.length, cancelled, stoppedReason }, 'Import finished');
     return result;
 }

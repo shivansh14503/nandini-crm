@@ -137,7 +137,7 @@ export const authService = {
         const now = new Date();
         if (isLocked(user.lockedUntil, now)) {
             await bcrypt.compare(credentials.password, await dummyHash());
-            await loginRateLimit.recordFailure(context.ip);
+            await loginRateLimit.recordFailure(context.ip, user.username);
             void auditService.enqueue({
                 entityType: 'User',
                 entityId: String(user.id),
@@ -151,7 +151,7 @@ export const authService = {
 
         const { valid, needsRehash } = await verifyPassword(credentials.password, user.passwordHash);
         if (!valid) {
-            await loginRateLimit.recordFailure(context.ip);
+            await loginRateLimit.recordFailure(context.ip, user.username);
             // Failures for unknown usernames aren't audited: anyone could flood the log with made-up names.
             void auditService.enqueue({
                 entityType: 'User',
@@ -199,7 +199,8 @@ export const authService = {
         });
         if (needsRehash) logger.info({ userId: user.id }, 'Migrated legacy plain-text password to bcrypt');
 
-        await loginRateLimit.reset(context.ip);
+        // Takes back only this account's own failures from this address (never guesses at other usernames).
+        await loginRateLimit.reset(context.ip, user.username);
 
         const authUser: AuthUser = { id: user.id, username: user.username, role: user.role };
         const jti = randomUUID();

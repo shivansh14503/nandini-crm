@@ -154,6 +154,10 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
     if (item.phase === 'failed' || item.phase === 'lost') {
         severity = item.phase === 'failed' ? 'error' : 'warning';
         summary = item.error ?? 'The import stopped.';
+    } else if (item.phase === 'cancelled' && item.error) {
+        // Stopped by the server part-way (the importer was deactivated or lost the permission), not by the user.
+        severity = 'warning';
+        summary = `${item.error} ${pluralize(created, noun.replace(/s$/, ''))} imported before it stopped stay in the list.`;
     } else if (item.phase === 'cancelled') {
         severity = 'info';
         summary = created

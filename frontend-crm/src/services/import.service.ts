@@ -20,6 +20,11 @@ export interface ImportResult {
     failed: ImportRowFailure[];
     /** The owner cancelled it part-way; rows imported before that stay. */
     cancelled?: boolean;
+    /**
+     * Why it stopped part-way on its own (with `cancelled`): the importer was deactivated or lost the module's Import /
+     * Create permission while it ran. Rows imported before that stay.
+     */
+    stoppedReason?: string;
 }
 
 /** POST /api/import/:entity: queued in the background (202) or, when the queue is down, run immediately (200). */
