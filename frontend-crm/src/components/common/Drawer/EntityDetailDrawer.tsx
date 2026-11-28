@@ -352,9 +352,10 @@ export function EntityDetailDrawer({
                 variant={persistent ? 'persistent' : 'temporary'}
                 // A collapsed temporary drawer closes its modal (backdrop, focus trap, scroll lock and the full-screen
                 // root that catches clicks) so the page underneath works; keepMounted holds the record and tab until
-                // it is expanded again. A persistent drawer has no modal and only slides aside.
+                // it is expanded again. A persistent drawer has no modal and only slides aside, and it forwards unknown
+                // props to its <div>, so keepMounted is passed only to the temporary (modal) drawer.
                 open={modalOpen}
-                keepMounted={open && !persistent}
+                {...(!persistent && { keepMounted: open })}
                 onClose={onClose}
                 hideBackdrop={effectiveHideBackdrop}
                 slotProps={{
