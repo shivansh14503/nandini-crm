@@ -1542,7 +1542,10 @@ frontend-crm/src/
 - **API access:** `services/apiClient.ts` wraps `fetch` with `credentials: 'include'`, JSON headers, a 30 s timeout
   (GETs retried once on timeout, to ride out a cold database) and `ApiClientError` normalisation.
 - **Server state:** TanStack Query (stale 60 s, gc 5 min, no refetch on focus, 1 retry). `createEntityHooks` gives
-  every entity `useList`, `usePaginatedList`, `useDetail`, `useCreate`, `useUpdate`, `useDelete`. The notification
+  every entity `useList`, `usePaginatedList`, `useDetail`, `useCreate`, `useUpdate`, `useDelete`. `useList` streams
+  (`experimental_streamedQuery` over `service.streamAll`): on first load the list renders page 1's rows as soon as
+  they arrive while the remaining pages load in parallel batches of four (`isFetching` stays true until the last);
+  a refetch keeps the current rows and swaps in the complete fresh list (`refetchMode: 'replace'`). The notification
   bell's unread count is the one polled query (every 60 s while the tab is visible, and on focus; §8.4).
 - **Cross-tab sync:** every write calls `notifyCrmUpdate(entity)`, which fires a window event and a
   `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
