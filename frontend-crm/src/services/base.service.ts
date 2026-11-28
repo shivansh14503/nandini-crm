@@ -8,6 +8,8 @@ export interface CrudService<T, CreateDto = Partial<T>, UpdateDto = Partial<Crea
     list: (params?: PaginationParams) => Promise<PaginatedResponse<T>>;
     /** Every record matching the filters (all pages). Prefer `list` for anything that can grow large. */
     getAll: (params?: PaginationParams) => Promise<T[]>;
+    /** The same records as `getAll`, yielded a page (or a batch of parallel pages) at a time, in order. */
+    streamAll: (params?: PaginationParams) => AsyncGenerator<T[]>;
     /** `undefined` when the record doesn't exist (or was deleted). */
     getById: (id: string) => Promise<T | undefined>;
     create: (data: CreateDto) => Promise<T>;
@@ -20,6 +22,8 @@ export interface CrudService<T, CreateDto = Partial<T>, UpdateDto = Partial<Crea
 const PAGE_SIZE = 100;
 /** Safety cap for `getAll` (10,000 records). */
 const MAX_PAGES = 100;
+/** Pages `getAll` requests at once after the first (stays under the API's connection pool and rate limit). */
+const PARALLEL_PAGES = 4;
 
 /**
  * CRUD client for a backend entity endpoint. Writes broadcast `notifyCrmUpdate(endpoint)`, which invalidates the
@@ -32,18 +36,39 @@ export function createCrudService<T, CreateDto = Partial<T>, UpdateDto = Partial
 
     const list = (params?: PaginationParams) => apiClient.get<PaginatedResponse<T>>(cleanEndpoint, { params });
 
+    /**
+     * Page 1 tells us the total; the remaining pages then load a few at a time in parallel instead of one after
+     * another (a 2,000-row table takes ~6 round trips instead of 20). Yields each page's rows in order as they
+     * arrive, so a list can show its first rows while the rest load.
+     */
+    async function* streamAll(params?: PaginationParams): AsyncGenerator<T[]> {
+        const first = await list({ ...params, page: 1, limit: PAGE_SIZE });
+        yield first.data;
+        if (first.data.length < PAGE_SIZE || first.data.length >= first.total) return;
+
+        const lastPage = Math.min(Math.ceil(first.total / PAGE_SIZE), MAX_PAGES);
+        for (let start = 2; start <= lastPage; start += PARALLEL_PAGES) {
+            const pages: number[] = [];
+            for (let page = start; page < start + PARALLEL_PAGES && page <= lastPage; page++) pages.push(page);
+            const results = await Promise.all(pages.map((page) => list({ ...params, page, limit: PAGE_SIZE })));
+            yield results.flatMap((res) => res.data);
+            // Rows deleted while loading can leave a short page: the table is exhausted.
+            if (results.some((res) => res.data.length < PAGE_SIZE)) return;
+        }
+        if (first.total > MAX_PAGES * PAGE_SIZE) {
+            console.warn(`${cleanEndpoint}: stopped after ${MAX_PAGES * PAGE_SIZE} records; use list() with server-side pagination instead.`);
+        }
+    }
+
     return {
         endpoint: cleanEndpoint,
         list,
 
+        streamAll,
+
         getAll: async (params?: PaginationParams): Promise<T[]> => {
             const all: T[] = [];
-            for (let page = 1; page <= MAX_PAGES; page++) {
-                const res = await list({ ...params, page, limit: PAGE_SIZE });
-                all.push(...res.data);
-                if (res.data.length < PAGE_SIZE || all.length >= res.total) return all;
-            }
-            console.warn(`${cleanEndpoint}: stopped after ${MAX_PAGES * PAGE_SIZE} records; use list() with server-side pagination instead.`);
+            for await (const rows of streamAll(params)) all.push(...rows);
             return all;
         },
 

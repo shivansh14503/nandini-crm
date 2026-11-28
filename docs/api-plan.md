@@ -1020,7 +1020,8 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 ## 5. Frontend integration
 
 - `frontend-crm/src/services/<entity>.service.ts` builds each client with `createCrudService('/<endpoint>')`, which
-  gives `list`, `getAll` (walks pages of 100, capped at 10,000 rows), `getById`, `create`, `update`, `delete`,
+  gives `list`, `getAll` / `streamAll` (pages of 100, capped at 10,000 rows: page 1 first for the total, then the
+  rest four at a time in parallel; `streamAll` yields each batch as it lands), `getById`, `create`, `update`, `delete`,
   `deleteBulk`. Every write calls `notifyCrmUpdate(endpoint)` for cross-tab cache invalidation.
 - React Query hooks in `hooks/queries/` wrap those services; query keys in `queryKeys.ts`.
 - DTO types live in `frontend-crm/src/types/*.types.ts`; the backend mappers must return exactly those shapes.

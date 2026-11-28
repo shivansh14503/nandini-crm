@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { experimental_streamedQuery as streamedQuery, keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CrudService } from '@/services/base.service';
 import type { PaginatedResponse, PaginationParams } from '@/types/api.types';
 import type { EntityQueryKeys } from './queryKeys';
@@ -11,11 +11,22 @@ export function createEntityHooks<T, CreateDto, UpdateDto>(
     keys: EntityQueryKeys,
     service: CrudService<T, CreateDto, UpdateDto>
 ) {
-    /** Every record matching `params` (filters such as `organizationId`), e.g. for lookups and related lists. */
+    /**
+     * Every record matching `params` (filters such as `organizationId`), e.g. for lookups and related lists.
+     *
+     * Streams: the first load shows page 1's rows as soon as they arrive (`isPending` turns false) while the rest
+     * load in the background (`isFetching` stays true until the last page). A refetch keeps the current rows on
+     * screen and swaps in the fresh list once it is complete, so the table never shrinks mid-refresh.
+     */
     function useList(params?: PaginationParams, options: { enabled?: boolean } = {}) {
         return useQuery<T[]>({
             queryKey: keys.list(params),
-            queryFn: () => service.getAll(params),
+            queryFn: streamedQuery<T[], T[]>({
+                streamFn: () => service.streamAll(params),
+                refetchMode: 'replace',
+                reducer: (rows, page) => rows.concat(page),
+                initialValue: [],
+            }),
             enabled: options.enabled ?? true,
         });
     }
