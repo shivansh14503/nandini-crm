@@ -190,6 +190,8 @@ function fromResult(importId: string, result: ImportResult) {
         created: result.created,
         failedCount: result.failed.length,
         cancelling: false,
+        // Stopped by the server (importer deactivated or permission removed): shown instead of "cancelled".
+        error: result.stoppedReason ?? null,
     });
 }
 

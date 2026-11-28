@@ -79,10 +79,28 @@ export function createRateLimiter(options: RateLimiterOptions) {
 
 // ── Login brute-force protection ─────────────────────────────────────────────
 // Only failed attempts count (keyed `ratelimit:login:{ip}`), so users behind one office NAT aren't
-// locked out by their colleagues' successful logins.
+// locked out by their colleagues' successful logins. Each account's own failures from the address are also counted
+// (`ratelimit:login:{ip}:{username}`) so that signing in takes back only that account's failures: a user who mistyped
+// their own password starts clean, but signing into one account never clears guesses made against other usernames
+// (password spraying from an address that holds one valid account).
 
 const loginKey = (ip: string | undefined) => `ratelimit:login:${ip ?? 'unknown'}`;
+const loginAccountKey = (ip: string | undefined, username: string) => `${loginKey(ip)}:${username.trim().toLowerCase()}`;
 const LOGIN_LIMIT_MESSAGE = 'Too many failed login attempts. Please try again later.';
+
+/**
+ * Takes the account's own failures (KEYS[2]) off the address's count (KEYS[1]) and deletes the account's key. The
+ * address key keeps its expiry; it is deleted when nothing is left. Returns how many failures were taken back.
+ */
+const TAKE_BACK_OWN_FAILURES = `
+local own = tonumber(redis.call('GET', KEYS[2]) or '0') or 0
+redis.call('DEL', KEYS[2])
+if own > 0 then
+    local left = (tonumber(redis.call('GET', KEYS[1]) or '0') or 0) - own
+    if left <= 0 then redis.call('DEL', KEYS[1]) else redis.call('DECRBY', KEYS[1], own) end
+end
+return own
+`;
 
 export const loginRateLimit = {
     /** Middleware: rejects with 429 once the IP has used up its failed attempts for the window. */
@@ -94,13 +112,19 @@ export const loginRateLimit = {
         next();
     },
 
-    async recordFailure(ip: string | undefined): Promise<void> {
+    /**
+     * Counts a failed sign-in against the address and, when the username is a real account (`username`), against that
+     * account's share of it, which a later successful sign-in to the account takes back (`reset`).
+     */
+    async recordFailure(ip: string | undefined, username?: string): Promise<void> {
         await rateLimitHit(loginKey(ip), ENV.RATE_LIMIT.LOGIN_WINDOW_SECONDS);
+        if (username) await rateLimitHit(loginAccountKey(ip, username), ENV.RATE_LIMIT.LOGIN_WINDOW_SECONDS);
     },
 
-    async reset(ip: string | undefined): Promise<void> {
+    /** After a successful sign-in: takes this account's own failures off the address's count (never anyone else's). */
+    async reset(ip: string | undefined, username: string): Promise<void> {
         if (!isRedisReady()) return;
-        await redis.del(loginKey(ip)).catch((err: Error) => {
+        await redis.eval(TAKE_BACK_OWN_FAILURES, 2, loginKey(ip), loginAccountKey(ip, username)).catch((err: Error) => {
             logger.warn({ err: err.message }, 'Failed to reset login rate limit');
         });
     },

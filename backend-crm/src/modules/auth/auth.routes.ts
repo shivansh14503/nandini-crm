@@ -31,13 +31,43 @@ import { acceptInviteSchema, changePasswordSchema, forgotPasswordSchema, loginSc
  */
 const router = Router();
 
-/** Every change-password request counts (right or wrong), per user, so the current password can't be guessed here. */
+// ── Change password ──────────────────────────────────────────────────────────
+
+export const CHANGE_PASSWORD_LIMIT = 10;
+export const CHANGE_PASSWORD_WINDOW_SECONDS = 15 * 60;
+const CHANGE_PASSWORD_LIMIT_MESSAGE = 'Too many password attempts. Please wait a few minutes.';
+
+/** In-process counter used while Redis can't count: change-password has no account lockout behind it. */
+const localChangePasswordHits = new Map<string, { count: number; resetAt: number }>();
+export function localChangePasswordLimit(key: string, now: number = Date.now()): { allowed: boolean; retryAfterSeconds: number } {
+    const entry = localChangePasswordHits.get(key);
+    if (!entry || entry.resetAt <= now) {
+        if (localChangePasswordHits.size > 5000) localChangePasswordHits.clear();
+        localChangePasswordHits.set(key, { count: 1, resetAt: now + CHANGE_PASSWORD_WINDOW_SECONDS * 1000 });
+        return { allowed: true, retryAfterSeconds: 0 };
+    }
+    entry.count += 1;
+    return { allowed: entry.count <= CHANGE_PASSWORD_LIMIT, retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+}
+
+const changePasswordLimitKey = (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`);
+
+/**
+ * Every change-password request counts (right or wrong), per user, so the current password can't be guessed here:
+ * 10 / 15 min in Redis, in-process while Redis can't count (never unlimited, as there is no lockout behind it).
+ */
 const changePasswordLimiter = createRateLimiter({
     keyPrefix: 'ratelimit:change-password',
-    max: 10,
-    windowSeconds: 15 * 60,
-    keyGenerator: (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`),
-    message: 'Too many password attempts. Please wait a few minutes.',
+    max: CHANGE_PASSWORD_LIMIT,
+    windowSeconds: CHANGE_PASSWORD_WINDOW_SECONDS,
+    keyGenerator: changePasswordLimitKey,
+    message: CHANGE_PASSWORD_LIMIT_MESSAGE,
+    fallback: (req: Request, res: Response, next: NextFunction) => {
+        const { allowed, retryAfterSeconds } = localChangePasswordLimit(changePasswordLimitKey(req));
+        if (allowed) return next();
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        next(new HttpError(CHANGE_PASSWORD_LIMIT_MESSAGE, StatusCodes.TOO_MANY_REQUESTS, { code: 'RATE_LIMITED' }));
+    },
 });
 
 // ── Set-password links ───────────────────────────────────────────────────────

@@ -179,7 +179,7 @@ export async function createOpportunityRecord(
     const links = await resolveLinks(tx, input, undefined, lookups);
     // Referred By must be an active referral (imports and Convert Lead name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input, referredByFrom));
-    await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile');
+    await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', user);
     const lines = await prepareOpportunityLines(tx, null, input);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
@@ -340,7 +340,7 @@ export const opportunityService = {
             if (PAYEE_BANK_TRIGGER_KEYS.some((key) => key in patch)) assertPayeeBank(input);
             // Likewise the Lead Source's follow-up field (Referred By / Partner Company), when the edit touches them.
             if (LEAD_SOURCE_DETAIL_KEYS.some((key) => key in patch)) assertLeadSourceDetails(input);
-            await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', existing.document?.documentFileId);
+            await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', user, existing.document?.documentFileId);
             if (keepLegacyTallySerial) input.tallySerialNo = before.tallySerialNo;
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
             // takes no follow-up) come with a next follow-up later than now. A closed stage clears both.

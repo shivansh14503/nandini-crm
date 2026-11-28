@@ -5,11 +5,12 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { detectImageMime } from '../pdf/pdfAsset.service.js';
+import { canAccessRecord } from '../shared/accessControl.js';
 
 /**
  * Files uploaded to a record field (an opportunity's Upload Doc). The form uploads the file as soon as it is picked
  * (base64 JSON), keeps the returned id, and the record links it when saved. Content is checked against the declared
- * type by its first bytes.
+ * type by its first bytes. Reading a file follows the access of the records that link it (`canReadRecordFile`).
  */
 
 /** Largest file a record field takes. */
@@ -63,6 +64,24 @@ function decodeBase64(input: string): Buffer {
     return Buffer.from(payload, 'base64');
 }
 
+/** What `canReadRecordFile` reads: the uploader and the opportunities whose documents link the file. */
+export interface RecordFileAccess {
+    createdBy: string;
+    documents: readonly { opportunity: { assignedTo: string | null; createdBy: string | null; isDeleted: boolean } }[];
+}
+
+/**
+ * Who may open a record file: anyone who may view a live opportunity whose document links it (Documents › View, or
+ * Opportunities › View for the opportunity form's Upload Doc), with the same row-level rule as those records. A file
+ * no live document links (just uploaded on a form that isn't saved yet) is only its uploader's; once its document is
+ * removed or its opportunity deleted, nobody else can open it.
+ */
+export function canReadRecordFile(user: AuthUser, file: RecordFileAccess): boolean {
+    const live = file.documents.map((d) => d.opportunity).filter((o) => !o.isDeleted);
+    if (live.some((o) => canAccessRecord(user, o, 'documents', 'view') || canAccessRecord(user, o, 'opportunities', 'view'))) return true;
+    return live.length === 0 && file.createdBy.trim().toLowerCase() === user.username.trim().toLowerCase();
+}
+
 /** Types shown in the browser (the rest download). */
 const INLINE_TYPES: ReadonlySet<string> = new Set([...FILE_FAMILIES.pdf, ...FILE_FAMILIES.image]);
 
@@ -98,18 +117,47 @@ export const recordFileService = {
         return toRecordFileDto(row);
     },
 
-    async get(id: string): Promise<{ data: Buffer; mimeType: string; fileName: string; inline: boolean }> {
+    /**
+     * The file, for a user who may see it (`canReadRecordFile`); 404 otherwise, the same answer as a missing file, so an
+     * id never tells someone without access that the file exists.
+     */
+    async get(id: string, user: AuthUser): Promise<{ data: Buffer; mimeType: string; fileName: string; inline: boolean }> {
+        const access = await prisma.recordFile.findUnique({
+            where: { id },
+            select: {
+                createdBy: true,
+                documents: { select: { opportunity: { select: { assignedTo: true, createdBy: true, isDeleted: true } } } },
+            },
+        });
+        if (!access || !canReadRecordFile(user, access)) throw HttpError.notFound('File not found');
         const row = await prisma.recordFile.findUnique({ where: { id }, select: { data: true, mimeType: true, fileName: true } });
         if (!row) throw HttpError.notFound('File not found');
         return { data: Buffer.from(row.data), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
     },
 };
 
-/** Rejects a file id that isn't an upload for `module` (a value kept from before, `previousId`, always passes). */
-export async function assertRecordFile(tx: TransactionClient, module: (typeof RECORD_FILE_MODULES)[number], id: string | null | undefined, field: string, previousId?: string | null): Promise<void> {
+/**
+ * Rejects a file id that isn't an upload for `module`, or that `user` may not open (`canReadRecordFile`), so a record
+ * can't be used to reach someone else's file by linking its id. A value kept from before (`previousId`) always passes.
+ */
+export async function assertRecordFile(
+    tx: TransactionClient,
+    module: (typeof RECORD_FILE_MODULES)[number],
+    id: string | null | undefined,
+    field: string,
+    user: AuthUser,
+    previousId?: string | null,
+): Promise<void> {
     if (!id || id === previousId) return;
-    const row = await tx.recordFile.findUnique({ where: { id }, select: { module: true } });
-    if (!row || row.module !== module) {
+    const row = await tx.recordFile.findUnique({
+        where: { id },
+        select: {
+            module: true,
+            createdBy: true,
+            documents: { select: { opportunity: { select: { assignedTo: true, createdBy: true, isDeleted: true } } } },
+        },
+    });
+    if (!row || row.module !== module || !canReadRecordFile(user, row)) {
         throw HttpError.badRequest('The uploaded file was not found. Upload it again.', [{ message: 'The uploaded file was not found. Upload it again.', path: [field] }]);
     }
 }

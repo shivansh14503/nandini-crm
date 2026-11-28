@@ -42,6 +42,9 @@ function toastFor(item: TrackedImport): ImportToast {
             ? { key: item.importId, severity: item.created ? 'warning' : 'error', message: `Import finished: ${created} imported, ${notImported} not imported.` }
             : { key: item.importId, severity: 'success', message: `Import complete: ${created} imported.` };
     }
+    if (item.phase === 'cancelled' && item.error) {
+        return { key: item.importId, severity: 'warning', message: `${item.error} ${created} imported before it stopped.` };
+    }
     if (item.phase === 'cancelled') {
         return { key: item.importId, severity: 'info', message: item.created ? `Import cancelled: ${created} imported before it stopped.` : 'Import cancelled.' };
     }
