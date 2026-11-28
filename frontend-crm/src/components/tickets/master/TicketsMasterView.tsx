@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
@@ -18,44 +18,22 @@ import { DataImportModal } from '../../common/import';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { findCrmUser } from '@/services/masterData.store';
-import { TICKET_PRIORITIES, TICKET_STATUSES, isTicketOpen, isTicketOverdue, type Ticket } from '@/types/ticket.types';
+import { isTicketOverdue, type Ticket } from '@/types/ticket.types';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDateTime, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
+import { exportDateTime, exportUser, exportYesNo } from '@/utils/exportCells';
 import { DEFAULT_DISPLAY_FORMATS, formatWallClock } from '@/lib/display-formats/displayFormats';
 import { isWallClock } from '@/utils/zonedTime';
-import { useTickets, useBulkDeleteTickets } from '@/hooks/queries';
+import { useBulkDeleteTickets, useMasterData, useTicket, useTicketListPage, useTicketListSummary } from '@/hooks/queries';
+import { ticketService, type TicketListQuery } from '@/services/ticket.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import type { TicketFilterTab, TicketSortField } from './types';
+import type { TicketFilterTab } from './types';
+import { ticketInTab, useTicketsSearchResults } from './useTicketsSearchResults';
 import { TicketDetailDrawer } from '../TicketDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../../search/SearchScope';
+import { useSearchScope } from '../../search/SearchScope';
+import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
 import { useTicketColumns } from './ticketColumns';
-import { ModuleScorecardSummary, useModuleScorecard } from '../../common/scorecard/useModuleScorecard';
-
-const RECENTLY_ADDED_DAYS = 7;
-const DAY_MS = 86400000;
-
-const isHighPriority = (t: Ticket) => t.ticketPriority === 'High' || t.ticketPriority === 'Urgent';
-const isRecent = (t: Ticket, now: number) => now - new Date(t.createdAt).getTime() <= RECENTLY_ADDED_DAYS * DAY_MS;
-const assigneeName = (username: string) => findCrmUser(username)?.name || username;
-
-/** Sort keys that aren't plain alphabetical: priority/status by workflow order, due date chronologically. */
-const sortValue = (t: Ticket, field: TicketSortField): string | number => {
-    switch (field) {
-        case 'ticketPriority':
-            return TICKET_PRIORITIES.indexOf(t.ticketPriority);
-        case 'ticketStatus':
-            return TICKET_STATUSES.indexOf(t.ticketStatus);
-        case 'dueDate':
-            return t.dueDate ? new Date(t.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
-        case 'ticketNumber':
-            return parseInt(t.ticketNumber.replace(/\D/g, ''), 10) || 0;
-        case 'assignedTo':
-            return assigneeName(t.assignedTo).toLowerCase();
-        default:
-            return (t[field] || '').toString().toLowerCase();
-    }
-};
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../../common/scorecard/useModuleScorecard';
 
 /**
  * Due date export cell: a `YYYY-MM-DDTHH:mm` wall clock is written as it is (it is already business-clock time, so it
@@ -102,44 +80,50 @@ export function TicketsMasterView() {
     const router = useRouter();
     const { user } = useAuth();
     const currentUsername = user?.username || '';
+    // Re-renders once the user directory loads, so the export's user columns show full names.
+    useMasterData();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allTicketsLoaded = NO_RECORDS, dataUpdatedAt: now, refetch, isPending: listPending } = useTickets(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allTickets = useSearchScopedRows(allTicketsLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, sorted and paged here (useTicketsSearchResults). The list itself pages, filters
+    // and counts on the server (POST /api/tickets/query and /summary), so it never downloads every ticket.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Ticket[];
     const bulkDeleteMutation = useBulkDeleteTickets();
     const [activeTab, setActiveTab] = useResetTab<TicketFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(25);
-    const [sortField, setSortField] = useState<TicketSortField>('ticketNumber');
+    const [sortField, setSortField] = useState<string>('ticketNumber');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     // Tracked by id so the drawer always shows the cached copy and closes if the ticket is deleted.
     const [drawerTicketId, setDrawerTicketId] = useState<string | null>(null);
+    // The overdue highlight and the search results' Recently Added tab compare against this (the page's load time once
+    // it has loaded).
+    const [mountedAt] = useState(Date.now);
+    const [pageLoadedAt, setPageLoadedAt] = useState(0);
+    const now = pageLoadedAt || mountedAt;
     // ── Declarative Column Definitions ────────────────────────────────────────
     const openDrawerRecord = useCallback((record: Ticket) => setDrawerTicketId(record.id), []);
     const columns = useTicketColumns(openDrawerRecord, now);
     const tableFilter = useTableFilter<Ticket>({
         module: 'tickets',
-        rows: allTickets,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
-            setSortField(s.field as TicketSortField);
+            setSortField(s.field);
             setSortOrder(s.order);
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const tickets = tableFilter.filteredRows;
-    const selectedDrawerTicket = useMemo(
-        () => (drawerTicketId ? tickets.find((t) => t.id === drawerTicketId) ?? null : null),
-        [tickets, drawerTicketId]
-    );
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
+    /** Search results only: the matched records left by the Filter dialog (tabs, cards and search work on these). */
+    const scopeFiltered = tableFilter.filteredRows;
     const [importOpen, setImportOpen] = useState(false);
-    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' }>({
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' | 'warning' }>({
         open: false,
         message: '',
         severity: 'success',
@@ -151,78 +135,99 @@ export function TicketsMasterView() {
         if (flash.recordId) setDrawerTicketId(flash.recordId);
     });
 
-    const matchesTab = useCallback(
-        (t: Ticket, tab: TicketFilterTab) => {
-            switch (tab) {
-                case 'my':
-                    return t.assignedTo === currentUsername;
-                case 'open':
-                    return isTicketOpen(t);
-                case 'high_priority':
-                    return isHighPriority(t);
-                case 'recently_added':
-                    return isRecent(t, now);
-                default:
-                    return true;
-            }
-        },
-        [currentUsername, now]
-    );
-
     const showNumber = useShowRecordNumber();
 
-    // ── Filter Logic ──────────────────────────────────────────────────────────
-    /** Tickets in the active pill view: the scorecard counts these. */
-    const tabTickets = useMemo(() => tickets.filter((t) => matchesTab(t, activeTab)), [tickets, activeTab, matchesTab]);
-
-    // Summary cards, once an admin switches them on under Admin › List Scorecards.
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // Cards appear once an admin saves a scorecard (Admin › List Scorecards); the list counts them on the server, by
+    // the scorecard's field, over the active tab. The search results count their own rows.
     const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Ticket>({ module: 'tickets', rows: tabTickets, onActiveChange: goToFirstPage });
-    const { matches: matchesScorecard } = scorecard;
+    const resolution = useScorecardResolution('tickets');
+    const groupBy = resolution.groupBy ?? 'ticketStatus';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
+    const summaryQuery = useTicketListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const pillSummary = summaryQuery.data;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    /** Search results only: the matched records in the active tab (what their cards count). */
+    const scopeTabRows = useMemo(
+        () => (embeddedInSearch ? scopeFiltered.filter((t) => ticketInTab(t, activeTab, currentUsername, now)) : NO_RECORDS),
+        [embeddedInSearch, scopeFiltered, activeTab, currentUsername, now]
+    );
+    const scorecard = useModuleScorecard<Ticket>({
+        module: 'tickets',
+        rows: scopeTabRows,
+        counts: embeddedInSearch ? undefined : scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId, matches: matchesScorecard } = scorecard;
 
-    const filteredTickets = useMemo(() => {
-        const q = searchQuery.toLowerCase().trim();
-        return tabTickets.filter((t) => {
-            if (!matchesScorecard(t)) return false;
-            if (!q) return true;
-            return [
-                showNumber('ticket') ? t.ticketNumber : '',
-                t.ticketSubject,
-                t.organizationName,
-                t.contact,
-                t.contactNumber,
-                t.natureOfCall,
-                t.ticketStatus,
-                t.assignedTo,
-                assigneeName(t.assignedTo),
-            ].some((v) => (v || '').toLowerCase().includes(q));
-        });
-    }, [tabTickets, matchesScorecard, searchQuery, showNumber]);
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<TicketListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            bucket: 'all',
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useTicketListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage, dataUpdatedAt } = pageQuery;
+    // Keep "now" at the time the page last loaded (as the old list's dataUpdatedAt).
+    if (dataUpdatedAt && dataUpdatedAt !== pageLoadedAt) setPageLoadedAt(dataUpdatedAt);
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    // ── Sort Logic ────────────────────────────────────────────────────────────
-    const sortedTickets = useMemo(() => {
-        const dir = sortOrder === 'asc' ? 1 : -1;
-        return [...filteredTickets].sort((a, b) => {
-            const va = sortValue(a, sortField);
-            const vb = sortValue(b, sortField);
-            if (va < vb) return -dir;
-            if (va > vb) return dir;
-            return 0;
-        });
-    }, [filteredTickets, sortField, sortOrder]);
+    // Search results: the matched records narrowed by the tab and card, searched, sorted and paged in the browser.
+    const scopeCardRows = useMemo(() => scopeTabRows.filter(matchesScorecard), [scopeTabRows, matchesScorecard]);
+    const searchResults = useTicketsSearchResults({
+        rows: scopeCardRows,
+        enabled: embeddedInSearch,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+    });
 
-    // ── Pagination ────────────────────────────────────────────────────────────
-    const paginatedTickets = useMemo(() => {
-        const start = page * rowsPerPage;
-        return sortedTickets.slice(start, start + rowsPerPage);
-    }, [sortedTickets, page, rowsPerPage]);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedTickets = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the ticket from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched ticket is loaded, including ones the user can't open through the list API.)
+    const drawerOnPage = drawerTicketId ? (embeddedInSearch ? scopeRows : paginatedTickets).find((t) => t.id === drawerTicketId) : undefined;
+    const drawerDetail = useTicket(drawerTicketId && !drawerOnPage ? drawerTicketId : undefined);
+    const selectedDrawerTicket = drawerOnPage ?? (drawerTicketId ? (drawerDetail.data ?? null) : null);
+
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     const handleSort = (field: string) => {
-        const next = field as TicketSortField;
-        if (sortField === next) {
+        if (sortField === field) {
             setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
         } else {
-            setSortField(next);
+            setSortField(field);
             setSortOrder('asc');
         }
     };
@@ -250,23 +255,44 @@ export function TicketsMasterView() {
 
     // ── Filter Tabs Configuration ─────────────────────────────────────────────
     const filterItems: DataTableFilterItem<TicketFilterTab>[] = useMemo(() => {
-        const count = (tab: TicketFilterTab) => tickets.filter((t) => matchesTab(t, tab)).length;
+        const count = (tab: TicketFilterTab): number => {
+            if (embeddedInSearch) return scopeFiltered.filter((t) => ticketInTab(t, tab, currentUsername, now)).length;
+            if (tab === 'all') return pillSummary?.total ?? 0;
+            if (tab === 'my' && !currentUsername) return 0;
+            return pillSummary?.pills[tab] ?? 0;
+        };
         return [
-            { id: 'all', label: 'All Tickets', icon: <ConfirmationNumberOutlinedIcon sx={{ fontSize: 16 }} />, count: tickets.length },
+            { id: 'all', label: 'All Tickets', icon: <ConfirmationNumberOutlinedIcon sx={{ fontSize: 16 }} />, count: count('all') },
             { id: 'my', label: 'My Tickets', icon: <PersonOutlinedIcon sx={{ fontSize: 16 }} />, count: count('my') },
             { id: 'open', label: 'Open Tickets', icon: <PendingActionsOutlinedIcon sx={{ fontSize: 16 }} />, count: count('open') },
             { id: 'high_priority', label: 'High Priority', icon: <PriorityHighIcon sx={{ fontSize: 16 }} />, count: count('high_priority') },
             { id: 'recently_added', label: 'Recently Added', icon: <NewReleasesOutlinedIcon sx={{ fontSize: 16 }} />, count: count('recently_added') },
         ];
-    }, [tickets, matchesTab]);
+    }, [embeddedInSearch, scopeFiltered, currentUsername, now, pillSummary]);
 
-    // Export: the selected tickets, else every ticket in the current tab / search / filter (all pages), in table order.
+    // Export: the selected tickets, else every ticket in the current tab / card / search / filter (all pages), in table
+    // order. The list asks the server for them; the search results already hold theirs.
     const exportConfig: MasterExportConfig<Ticket> = {
         fileName: 'tickets',
         noun: { singular: 'ticket', plural: 'tickets' },
-        rows: () => selectedOrAll(sortedTickets, selectedIds, allTickets),
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((t) => selected.has(t.id)) : searchResults.sortedRows;
+            }
+            const res = await ticketService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching tickets fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: ticketCsvColumns(showNumber('ticket'), now),
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     // Row clicks only open the drawer; its eye button leads on to the detail page with the related modules.
@@ -276,7 +302,7 @@ export function TicketsMasterView() {
         <CommonMasterView<Ticket, TicketFilterTab>
             importEntity="tickets"
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: activeTab,
@@ -311,12 +337,29 @@ export function TicketsMasterView() {
                 },
                 searchPlaceholder: 'Search by ticket #, subject, organization, contact...',
                 pageIds: paginatedTickets.map((r) => r.id),
-                allIds: sortedTickets.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          ticketService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching tickets (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching tickets.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: sortedTickets.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -344,7 +387,7 @@ export function TicketsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: sortedTickets.length,
+                totalCount,
                 onPageChange: setPage,
                 onRowsPerPageChange: (n) => {
                     setRowsPerPage(n);

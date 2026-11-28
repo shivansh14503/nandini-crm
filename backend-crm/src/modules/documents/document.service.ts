@@ -7,6 +7,7 @@ import { daysAgo } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
+import { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from '../files/recordFile.dto.js';
 import { DOCUMENT_INCLUDE, toDocumentDto, type DocumentDto } from './document.mapper.js';
 import { DOCUMENT_SORT_FIELDS, documentListQuerySchema } from './document.validator.js';
 
@@ -55,6 +56,24 @@ export const documentService = {
             prisma.document.findMany({ where, include: DOCUMENT_INCLUDE, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);
         return { data: rows.map(toDocumentDto), total, page: page.page, limit: page.limit };
+    },
+
+    /**
+     * The uploaded file of each document in `ids` the user may see (live opportunity, access scope), for the list's
+     * "Download Selected Files" (the selection may span pages or come from "Select all matching"). Metadata only.
+     */
+    async filesByIds(ids: string[], user: AuthUser): Promise<{ id: string; documentFile: RecordFileDto | null }[]> {
+        const out: { id: string; documentFile: RecordFileDto | null }[] = [];
+        const scope = buildAccessScopeWhere(user, 'assignedTo', 'documents', 'view');
+        // Chunks stay under SQL Server's parameter limit.
+        for (let i = 0; i < ids.length; i += 1000) {
+            const rows = await prisma.document.findMany({
+                where: { id: { in: ids.slice(i, i + 1000) }, opportunity: { AND: [{ isDeleted: false }, scope] } },
+                select: { id: true, documentFile: { select: RECORD_FILE_SELECT } },
+            });
+            for (const row of rows) out.push({ id: row.id, documentFile: row.documentFile ? toRecordFileDto(row.documentFile) : null });
+        }
+        return out;
     },
 
     async getById(id: string, user: AuthUser): Promise<DocumentDto> {

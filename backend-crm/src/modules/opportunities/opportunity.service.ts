@@ -51,7 +51,9 @@ import {
     type OpportunityInput,
 } from './opportunity.validator.js';
 
-const include = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
+/** What every opportunity row loads (line items, the Documentation document): the list rows too (opportunity.listQuery.ts). */
+export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
+const include = opportunityInclude;
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;

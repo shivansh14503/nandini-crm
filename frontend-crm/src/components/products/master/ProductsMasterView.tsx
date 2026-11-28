@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
@@ -18,19 +18,21 @@ import { DataImportModal } from '../../common/import';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { ACTIVE_PRODUCT_STATUS, PRODUCT_STATUS_CATEGORY, type Product } from '@/types/product.types';
-import { useProducts, useBulkDeleteProducts, useMasterData } from '@/hooks/queries';
+import { useBulkDeleteProducts, useMasterData, useProduct, useProductListPage, useProductListSummary } from '@/hooks/queries';
+import { productService, type ProductListQuery } from '@/services/product.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { productStatusPill, productTypePill, statusOfPill, typeOfPill, type ProductFilterTab } from './types';
 import { ProductDetailDrawer } from '../ProductDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../../search/SearchScope';
+import { useSearchScope } from '../../search/SearchScope';
+import { useProductsSearchResults } from './useProductsSearchResults';
 import { useProductColumns } from './productColumns';
-import { ModuleScorecardSummary, useModuleScorecard } from '../../common/scorecard/useModuleScorecard';
+import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../../common/scorecard/useModuleScorecard';
 import { sameOption, useDropdownPillOptions } from '../../common/filterPills/useDropdownPillOptions';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDateTime, exportNumber, exportUser, selectedOrAll } from '@/utils/exportCells';
+import { exportDateTime, exportNumber, exportUser } from '@/utils/exportCells';
 import { usageStatusOf } from '@/utils/productUsage';
-
-const RECENTLY_ADDED_DAYS = 7;
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Product[] = [];
@@ -39,15 +41,16 @@ export function ProductsMasterView() {
     // Re-renders once the user directory loads, so the export's "Created By" shows full names.
     useMasterData();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allProductsLoaded = NO_RECORDS, refetch, isPending: listPending } = useProducts(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allProducts = useSearchScopedRows(allProductsLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, sorted and paged here (useProductsSearchResults). The list itself pages, filters
+    // and counts on the server (POST /api/products/query and /summary), so it never downloads every product.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Product[];
     const bulkDeleteMutation = useBulkDeleteProducts();
     const [activeTab, setActiveTab] = useResetTab<ProductFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -60,7 +63,8 @@ export function ProductsMasterView() {
     const columns = useProductColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Product>({
         module: 'products',
-        rows: allProducts,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);
@@ -68,13 +72,8 @@ export function ProductsMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const products = tableFilter.filteredRows;
-    const selectedDrawerProduct = useMemo(
-        () => (drawerProductId ? products.find((p) => p.id === drawerProductId) ?? null : null),
-        [products, drawerProductId]
-    );
-    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' }>({
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' | 'warning' }>({
         open: false,
         message: '',
         severity: 'success',
@@ -88,9 +87,8 @@ export function ProductsMasterView() {
 
     const [importOpen, setImportOpen] = useState(false);
 
-    // ── Filter Logic ──────────────────────────────────────────────────────────
+    // ── Quick View Pills ──────────────────────────────────────────────────────
     const showNumber = useShowRecordNumber();
-    /** Products in the active pill view: the scorecard counts these. */
     // One pill per active Product Type option (Admin › Dropdown Manager), so removing or renaming a type there
     // removes or relabels its pill. A pill whose option was removed while selected falls back to All Products.
     const productTypes = useDropdownPillOptions('product_type', 'products');
@@ -100,59 +98,87 @@ export function ProductsMasterView() {
     const tabType = selectedType ? productTypes.find(selectedType) : undefined;
     const selectedStatus = statusOfPill(activeTab);
     const tabStatus = selectedStatus ? productStatuses.find(selectedStatus) : undefined;
-    const effectiveTab: ProductFilterTab = (selectedType && !tabType) || (selectedStatus && !tabStatus) ? 'all' : activeTab;
-    const tabProducts = useMemo(() => {
-        const now = new Date().getTime();
-        return products.filter((p) => {
-            if (tabType && !sameOption(p.type, tabType.value)) return false;
-            if (tabStatus && !sameOption(p.status || ACTIVE_PRODUCT_STATUS, tabStatus.value)) return false;
-            if (effectiveTab === 'recently_added') {
-                const created = new Date(p.createdAt).getTime();
-                if (now - created > RECENTLY_ADDED_DAYS * 86400000) return false;
-            }
-            return true;
-        });
-    }, [products, tabType, tabStatus, effectiveTab]);
+    // The pill the server is asked for: the option's own value (the pill keys are built from it), else All.
+    const effectiveTab: ProductFilterTab = tabType
+        ? productTypePill(tabType.value)
+        : tabStatus
+          ? productStatusPill(tabStatus.value)
+          : selectedType || selectedStatus
+            ? 'all'
+            : activeTab;
 
-    // Summary cards, once an admin switches them on under Admin › List Scorecards.
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // Summary cards, once an admin switches them on under Admin › List Scorecards. They count by the scorecard's
+    // field, on the server, over the active pill.
     const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Product>({ module: 'products', rows: tabProducts, onActiveChange: goToFirstPage });
-    const { matches: matchesScorecard } = scorecard;
+    const resolution = useScorecardResolution('products');
+    const groupBy = resolution.groupBy ?? 'status';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
+    const summaryQuery = useProductListSummary(
+        { criteria, pill: effectiveTab, groupBy, sumBy },
+        { enabled: !embeddedInSearch && !resolution.loading }
+    );
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const pillCounts = summaryQuery.data?.pills as Record<string, number> | undefined;
+    const pillTotal = summaryQuery.data?.total;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    const scorecard = useModuleScorecard<Product>({ module: 'products', counts: scorecardCounts, onActiveChange: goToFirstPage });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId } = scorecard;
 
-    const filteredProducts = useMemo(() => {
-        return tabProducts.filter((p) => {
-            if (!matchesScorecard(p)) return false;
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<ProductListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: effectiveTab,
+            bucket: 'all',
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, effectiveTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useProductListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase().trim();
-                return (
-                    p.productName.toLowerCase().includes(q) ||
-                    (p.productCategory || '').toLowerCase().includes(q) ||
-                    (p.manufacturer || '').toLowerCase().includes(q) ||
-                    (p.hsnCode || '').toLowerCase().includes(q) ||
-                    (showNumber('product') && p.productCode.toLowerCase().includes(q))
-                );
-            }
-            return true;
-        });
-    }, [tabProducts, matchesScorecard, searchQuery, showNumber]);
+    // Search results: the matched records filtered, searched, sorted and paged in the browser.
+    const searchResults = useProductsSearchResults({
+        rows: tableFilter.filteredRows,
+        enabled: embeddedInSearch,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+    });
 
-    // ── Sort Logic ────────────────────────────────────────────────────────────
-    const sortedProducts = useMemo(() => {
-        return [...filteredProducts].sort((a, b) => {
-            const valA = ((a as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            const valB = ((b as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-            return 0;
-        });
-    }, [filteredProducts, sortField, sortOrder]);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedProducts = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
 
-    // ── Pagination ────────────────────────────────────────────────────────────
-    const paginatedProducts = useMemo(() => {
-        const start = page * rowsPerPage;
-        return sortedProducts.slice(start, start + rowsPerPage);
-    }, [sortedProducts, page, rowsPerPage]);
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the product from the page, else (opened from a save, or paged away) loads it by id.
+    const drawerOnPage = drawerProductId ? (embeddedInSearch ? scopeRows : paginatedProducts).find((p) => p.id === drawerProductId) : undefined;
+    const drawerDetail = useProduct(drawerProductId && !drawerOnPage ? drawerProductId : undefined);
+    const selectedDrawerProduct = drawerOnPage ?? (drawerProductId ? (drawerDetail.data ?? null) : null);
 
     const handleSort = (field: string) => {
         if (sortField === field) {
@@ -176,6 +202,9 @@ export function ProductsMasterView() {
             prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id]
         );
     };
+
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     // ── CSV Export ────────────────────────────────────────────────────────────
     // The table's columns in its order, with Title Case headers like the other exports (Product No. only while the number is shown), then the other
@@ -208,13 +237,29 @@ export function ProductsMasterView() {
         ],
         [showNumber, productStatuses]
     );
-    /** Export button: the selected products, otherwise every product left by the pill, scorecard, search and Filter dialog. */
     const exportConfig: MasterExportConfig<Product> = {
         fileName: 'products',
         noun: { singular: 'product', plural: 'products' },
-        rows: () => selectedOrAll(sortedProducts, selectedIds, allProducts),
+        // Selected rows if any, else every product matching the current view (all pages), in the table's order. The
+        // list asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((p) => selected.has(p.id)) : searchResults.sortedRows;
+            }
+            const res = await productService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching products fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     // Row clicks only open the drawer; its eye button leads on to the detail page with the related modules.
@@ -237,42 +282,42 @@ export function ProductsMasterView() {
     };
 
     // ── Filter Tabs Configuration ─────────────────────────────────────────────
+    // Counts from the server summary (over the records left by the Filter dialog).
     const filterItems: DataTableFilterItem<ProductFilterTab>[] = useMemo(() => {
-        const now = new Date().getTime();
+        const count = (id: string) => pillCounts?.[id] ?? 0;
         return [
             {
                 id: 'all',
                 label: 'All Products',
                 icon: <InventoryOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: products.length,
+                count: pillTotal ?? 0,
             },
             ...productStatuses.options.map((option) => ({
                 id: productStatusPill(option.value),
                 label: option.label,
                 icon: sameOption(ACTIVE_PRODUCT_STATUS, option.value) ? <CheckCircleOutlineIcon sx={{ fontSize: 16 }} /> : <PauseCircleOutlineIcon sx={{ fontSize: 16 }} />,
-                count: products.filter((p) => sameOption(p.status || ACTIVE_PRODUCT_STATUS, option.value)).length,
+                count: count(productStatusPill(option.value)),
             })),
             ...productTypes.options.map((option) => ({
                 id: productTypePill(option.value),
                 label: option.label,
                 icon: <CategoryOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: products.filter((p) => sameOption(p.type, option.value)).length,
+                count: count(productTypePill(option.value)),
             })),
             {
                 id: 'recently_added',
                 label: 'Recently Added',
                 icon: <NewReleasesOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: products.filter((p) => now - new Date(p.createdAt).getTime() <= RECENTLY_ADDED_DAYS * 86400000).length,
+                count: count('recently_added'),
             },
         ];
-    }, [products, productTypes, productStatuses]);
-
+    }, [pillCounts, pillTotal, productTypes, productStatuses]);
 
     return (
         <CommonMasterView<Product, ProductFilterTab>
             importEntity="products"
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: effectiveTab,
@@ -307,12 +352,29 @@ export function ProductsMasterView() {
                 },
                 searchPlaceholder: 'Search by name, product category, HSN, manufacturer...',
                 pageIds: paginatedProducts.map((r) => r.id),
-                allIds: sortedProducts.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          productService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching products (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching products.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: sortedProducts.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -340,7 +402,7 @@ export function ProductsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: sortedProducts.length,
+                totalCount,
                 onPageChange: setPage,
                 onRowsPerPageChange: (n) => {
                     setRowsPerPage(n);

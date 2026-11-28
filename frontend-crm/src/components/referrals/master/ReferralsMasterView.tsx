@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
@@ -17,13 +17,22 @@ import { useSaveFlash } from '@/utils/saveFlash';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { useReferrals, useBulkDeleteReferrals, useMasterData } from '@/hooks/queries';
+import { useBulkDeleteReferrals, useMasterData, useReferral, useReferralListPage, useReferralListSummary } from '@/hooks/queries';
+import { referralService, type ReferralListQuery } from '@/services/referral.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { ACTIVE_REFERRAL_STATUS, type Referral } from '@/types/referral.types';
 import { ReferralDetailDrawer } from '../ReferralDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../../search/SearchScope';
+import { useSearchScope } from '../../search/SearchScope';
 import { REFERRAL_CSV_COLUMNS, useReferralColumns } from './referralColumns';
-import { selectedOrAll } from '@/utils/exportCells';
-import { ModuleScorecardSummary, useModuleScorecard } from '../../common/scorecard/useModuleScorecard';
+import { useReferralsSearchResults } from './useReferralsSearchResults';
+import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
+import {
+    ModuleScorecardSummary,
+    SCORECARD_ALL_ID,
+    useModuleScorecard,
+    useScorecardResolution,
+    type ScorecardCounts,
+} from '../../common/scorecard/useModuleScorecard';
 
 export type ReferralFilterTab = 'all' | 'active' | 'inactive' | 'my_referrals';
 
@@ -37,14 +46,17 @@ export function ReferralsMasterView() {
     // Re-renders once the user directory loads, so Assigned To (table and export) shows full names.
     useMasterData();
 
-    // On the global search results page the table shows the matched records instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allLoaded = NO_RECORDS, refetch, isPending: listPending } = useReferrals(undefined, { enabled: !embeddedInSearch });
-    const listLoading = !embeddedInSearch && listPending;
-    const allReferrals = useSearchScopedRows(allLoaded);
+    // On the global search results page the table shows the matched records (already loaded) instead of this list:
+    // those few rows are filtered, counted, searched, sorted and paged here (useReferralsSearchResults). The list
+    // itself pages, filters and counts on the server (POST /api/referrals/query and /summary), so it never downloads
+    // every referral.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Referral[];
     const bulkDeleteMutation = useBulkDeleteReferrals();
     const [activeTab, setActiveTab] = useResetTab<ReferralFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -56,7 +68,8 @@ export function ReferralsMasterView() {
     const columns = useReferralColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Referral>({
         module: 'referrals',
-        rows: allReferrals,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);
@@ -64,9 +77,9 @@ export function ReferralsMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const referrals = tableFilter.filteredRows;
-    const selectedDrawerReferral = useMemo(() => (drawerId ? referrals.find((r) => r.id === drawerId) ?? null : null), [referrals, drawerId]);
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
+    /** Search results only: the matched records left by the Filter dialog (pills, cards and search work on these). */
+    const scopeFiltered = tableFilter.filteredRows;
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
         open: false,
         message: '',
@@ -89,46 +102,107 @@ export function ReferralsMasterView() {
         [currentUsername]
     );
 
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // Cards appear once an admin saves a scorecard (Admin › List Scorecards); the list counts them on the server, by
+    // the scorecard's field, over the active pill. The search results count their own rows.
+    const goToFirstPage = useCallback(() => setPage(0), []);
+    const resolution = useScorecardResolution('referrals');
+    const groupBy = resolution.groupBy ?? 'status';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
+    const summaryQuery = useReferralListSummary(
+        { criteria, pill: activeTab, groupBy, sumBy },
+        { enabled: !embeddedInSearch && !resolution.loading }
+    );
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const pillSummary = summaryQuery.data;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    /** Search results only: the matched records in the active pill (what their cards count). */
+    const scopeTabRows = useMemo(
+        () => (embeddedInSearch ? scopeFiltered.filter((r) => inTab(r, activeTab)) : NO_RECORDS),
+        [embeddedInSearch, scopeFiltered, inTab, activeTab]
+    );
+    const scorecard = useModuleScorecard<Referral>({
+        module: 'referrals',
+        rows: scopeTabRows,
+        counts: embeddedInSearch ? undefined : scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId, matches: matchesScorecard } = scorecard;
+
+    // ── Quick View Pills ──────────────────────────────────────────────────────
     const filterItems: DataTableFilterItem<ReferralFilterTab>[] = useMemo(() => {
-        const count = (tab: ReferralFilterTab) => referrals.filter((r) => inTab(r, tab)).length;
+        const count = (tab: ReferralFilterTab): number => {
+            if (embeddedInSearch) return scopeFiltered.filter((r) => inTab(r, tab)).length;
+            if (tab === 'all') return pillSummary?.total ?? 0;
+            if (tab === 'my_referrals' && !currentUsername) return 0;
+            return pillSummary?.pills[tab] ?? 0;
+        };
         return [
-            { id: 'all', label: 'All Referrals', icon: <ConnectWithoutContactOutlinedIcon sx={{ fontSize: 16 }} />, count: referrals.length },
+            { id: 'all', label: 'All Referrals', icon: <ConnectWithoutContactOutlinedIcon sx={{ fontSize: 16 }} />, count: count('all') },
             { id: 'active', label: 'Active', icon: <CheckCircleOutlineIcon sx={{ fontSize: 16 }} />, count: count('active') },
             { id: 'inactive', label: 'Inactive', icon: <PauseCircleOutlineIcon sx={{ fontSize: 16 }} />, count: count('inactive') },
             { id: 'my_referrals', label: 'My Referrals', icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />, count: count('my_referrals') },
         ];
-    }, [referrals, inTab]);
+    }, [embeddedInSearch, scopeFiltered, inTab, pillSummary, currentUsername]);
 
-    /** Referrals in the active pill view: the scorecard counts these. */
-    const tabReferrals = useMemo(() => referrals.filter((r) => inTab(r, activeTab)), [referrals, inTab, activeTab]);
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<ReferralListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            bucket: 'all',
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useReferralListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    // Summary cards, once an admin switches them on under Admin › List Scorecards.
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Referral>({ module: 'referrals', rows: tabReferrals, onActiveChange: goToFirstPage });
-    const { matches: matchesScorecard } = scorecard;
+    // Search results: the matched records narrowed by the pill and card, searched, sorted and paged in the browser.
+    const scopeCardRows = useMemo(() => scopeTabRows.filter(matchesScorecard), [scopeTabRows, matchesScorecard]);
+    const searchResults = useReferralsSearchResults({
+        rows: scopeCardRows,
+        enabled: embeddedInSearch,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+    });
 
-    const filteredReferrals = useMemo(() => {
-        let result = tabReferrals.filter(matchesScorecard);
-        const q = searchQuery.toLowerCase().trim();
-        if (q) {
-            result = result.filter((r) =>
-                [r.name, r.companyName, r.mobile, r.officePhone, r.designation, r.status, ...(r.emailAddress ?? []).map((e) => e.email)]
-                    .some((v) => (v || '').toLowerCase().includes(q))
-            );
-        }
-        if (sortField) {
-            result = [...result].sort((a, b) => {
-                const pick = (r: Referral) =>
-                    sortField === 'email' ? r.emailAddress?.[0]?.email ?? '' : String((r as unknown as Record<string, unknown>)[sortField] ?? '');
-                const valA = pick(a).toLowerCase();
-                const valB = pick(b).toLowerCase();
-                if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-                if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-                return 0;
-            });
-        }
-        return result;
-    }, [tabReferrals, matchesScorecard, searchQuery, sortField, sortOrder]);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginated = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the referral from the page, else (opened from a save, or paged away) loads it by id.
+    const drawerOnPage = drawerId ? (embeddedInSearch ? scopeRows : paginated).find((r) => r.id === drawerId) : undefined;
+    const drawerDetail = useReferral(drawerId && !drawerOnPage ? drawerId : undefined);
+    const selectedDrawerReferral = drawerOnPage ?? (drawerId ? (drawerDetail.data ?? null) : null);
+
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     const handleSort = (field: string) => {
         if (sortField === field) {
@@ -138,11 +212,6 @@ export function ReferralsMasterView() {
             setSortOrder('asc');
         }
     };
-
-    const paginated = useMemo(() => {
-        const start = page * rowsPerPage;
-        return filteredReferrals.slice(start, start + rowsPerPage);
-    }, [filteredReferrals, page, rowsPerPage]);
 
     const handleBulkDelete = async () => {
         if (!window.confirm(`Delete ${selectedIds.length} selected referral(s)?`)) return;
@@ -158,19 +227,35 @@ export function ReferralsMasterView() {
 
     const closeDrawer = useCallback(() => setDrawerId(null), []);
 
-    /** Export button: the selected referrals, otherwise every referral in the current tab, search and Filter dialog view. */
+    /** Export button: the selected referrals, otherwise every referral in the current view (all pages), in the table's order. */
     const exportConfig: MasterExportConfig<Referral> = {
         fileName: 'referrals',
         noun: { singular: 'referral', plural: 'referrals' },
-        rows: () => selectedOrAll(filteredReferrals, selectedIds, allReferrals),
+        // The list asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((r) => selected.has(r.id)) : searchResults.sortedRows;
+            }
+            const res = await referralService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching referrals fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: REFERRAL_CSV_COLUMNS,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     return (
         <CommonMasterView<Referral, ReferralFilterTab>
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: activeTab,
@@ -206,12 +291,29 @@ export function ReferralsMasterView() {
                 },
                 searchPlaceholder: 'Search by name, company, phone, email...',
                 pageIds: paginated.map((r) => r.id),
-                allIds: filteredReferrals.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          referralService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching referrals (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching referrals.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: filteredReferrals.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -239,7 +341,7 @@ export function ReferralsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: filteredReferrals.length,
+                totalCount,
                 onPageChange: setPage,
                 onRowsPerPageChange: (size) => {
                     setRowsPerPage(size);

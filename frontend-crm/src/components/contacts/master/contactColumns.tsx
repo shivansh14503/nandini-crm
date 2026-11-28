@@ -21,7 +21,9 @@ const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as const;
 /**
  * The Location column's text for a contact: its organization's billing "City, State" (matched by id, else by name),
- * '' when unknown. Shared by the table column and the list's CSV export so both read the same.
+ * '' when unknown. Shared by the table column and the list's CSV export so both read the same. Rows from the
+ * server-side list carry it as `location` (computed in SQL); other rows are matched against the organizations,
+ * which load only while `enabled`.
  */
 export function useContactLocation({ enabled = true }: { enabled?: boolean } = {}): (contact: Contact) => string {
     const { data: organizations = NO_ORGANIZATIONS } = useOrganizations(undefined, { enabled });
@@ -29,6 +31,7 @@ export function useContactLocation({ enabled = true }: { enabled?: boolean } = {
         const byId = new Map(organizations.map((o) => [o.id, o]));
         const byName = new Map(organizations.map((o) => [o.organizationName.trim().toLowerCase(), o]));
         return (c: Contact) => {
+            if (c.location !== undefined) return c.location;
             const org = (c.organizationId && byId.get(c.organizationId)) || byName.get((c.organizationName || '').trim().toLowerCase());
             return org ? [org.billingCity, org.billingState].filter(Boolean).join(', ') : '';
         };

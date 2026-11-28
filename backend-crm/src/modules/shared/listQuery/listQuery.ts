@@ -19,6 +19,7 @@ import {
     jsonTruthy,
     jsonValue,
     numberField,
+    numberOf,
     optionsField,
     textField,
     type CriteriaContext,
@@ -269,7 +270,11 @@ export function orderBySql(
     let expr: Prisma.Sql | null = null;
     if (sortBy) {
         const field = module ? (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
-        if (field) expr = fieldScalar(shape, field);
+        if (field) {
+            expr = fieldScalar(shape, field);
+            // Custom number fields are JSON text: sort them as numbers (1,090 after 110), like the built-in decimals.
+            if (expr && !field.isSystem && NUMBER_TYPES.has(field.fieldType)) expr = numberOf(expr);
+        }
         else if (shape.columns.has(sortBy)) expr = col(shape.alias, sortBy);
     }
     expr ??= col(shape.alias, defaultColumn);

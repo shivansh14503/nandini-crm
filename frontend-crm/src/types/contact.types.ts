@@ -30,6 +30,11 @@ export interface Contact extends ContactFormData {
     updatedAt: string;
     createdBy: string;
     updatedBy?: string;
+    /**
+     * The Location column (linked organization's billing "City, State"), computed by the server-side list
+     * (POST /api/contacts/query and /export). Absent on rows from other endpoints, which compute it in the browser.
+     */
+    location?: string;
 }
 
 export const CONTACT_DESIGNATIONS: string[] = [

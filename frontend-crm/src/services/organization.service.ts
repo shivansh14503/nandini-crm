@@ -3,7 +3,16 @@ import type { ApiResponse } from '../types/api.types';
 import { createCrudService } from './base.service';
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
+import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 import type { OrgNameMatchField, OrgNameMatchKind } from '../utils/organizationName';
+
+/** Quick view pill of the Organizations list (`'all'` = none). */
+export type OrganizationListPill = 'recent' | 'my' | 'distributor' | 'enduser';
+/** The Organizations list has no built-in cards (only an admin's scorecard). */
+export type OrganizationListBucket = never;
+export type OrganizationListQuery = ListQuery<OrganizationListPill, OrganizationListBucket>;
+export type OrganizationListSummaryQuery = ListSummaryQuery<OrganizationListPill>;
+export type OrganizationListSummary = ListSummary<OrganizationListPill>;
 
 const baseOrganizationService = createCrudService<
     ExtendedOrganization,
@@ -44,6 +53,8 @@ export interface OrganizationUniqueCheck {
 
 export const organizationService = {
     ...baseOrganizationService,
+    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    ...createListQueryApi<ExtendedOrganization, OrganizationListPill, OrganizationListBucket>('/api/organizations'),
     /** Read-only duplicate check against live organizations; `excludeId` skips the record being edited. */
     checkUnique: async (
         params: { organizationName?: string; gstNumber?: string; excludeId?: string },

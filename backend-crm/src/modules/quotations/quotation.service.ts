@@ -27,7 +27,9 @@ import {
     type QuotationInput,
 } from './quotation.validator.js';
 
-const include = { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } } } as const;
+/** What every quotation row (list, detail, list engine) carries: its lines and the linked opportunity's number. */
+export const quotationInclude = { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } } } as const;
+const include = quotationInclude;
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;

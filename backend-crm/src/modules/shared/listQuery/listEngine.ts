@@ -68,6 +68,11 @@ export interface ListModuleDef<Dto, X = unknown> {
     bucketSql?: (bucket: string, parts: ListParts<X>) => Prisma.Sql | null;
     /** Field the built-in cards count by. */
     defaultGroupBy: string;
+    /**
+     * Sort expression for a sort key that isn't a plain column or form field, or that sorts by something else than
+     * its column (a user's full name, a country name, a value from another table). Null = the default rules.
+     */
+    sortExprFor?: (sortBy: string, parts: ListParts<X>) => Prisma.Sql | null;
     /** Sort column when none is asked for. */
     defaultSort?: string;
     /** The search box (null = no search condition). */
@@ -216,8 +221,11 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
         );
     }
 
-    const order = (parts: ListParts<X>, body: Pick<ListBody, 'sortBy' | 'sortOrder'>) =>
-        orderBySql(shape, parts.configs, def.formModule, body.sortBy, body.sortOrder, def.defaultSort);
+    function order(parts: ListParts<X>, body: Pick<ListBody, 'sortBy' | 'sortOrder'>): Prisma.Sql {
+        const custom = body.sortBy ? def.sortExprFor?.(body.sortBy, parts) : null;
+        if (custom) return Prisma.sql`${custom} ${Prisma.raw(body.sortOrder === 'asc' ? 'ASC' : 'DESC')}, ${col(A, 'id')} ASC`;
+        return orderBySql(shape, parts.configs, def.formModule, body.sortBy, body.sortOrder, def.defaultSort);
+    }
 
     /** COUNT of the matches plus the ids of one window of them, in the list's order. */
     async function idWindow(where: Prisma.Sql, orderBy: Prisma.Sql, skip: number, take: number) {

@@ -1,4 +1,19 @@
 import type { Ticket, TicketFormData } from '../types/ticket.types';
 import { createCrudService } from './base.service';
+import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 
-export const ticketService = createCrudService<Ticket, TicketFormData, Partial<TicketFormData>>('/api/tickets');
+/** Quick view tab of the Tickets list (`'all'` = All Tickets). */
+export type TicketListPill = 'my' | 'open' | 'high_priority' | 'recently_added';
+/** Tickets have no built-in cards (only an admin's scorecard): no bucket besides `'all'`. */
+export type TicketListBucket = never;
+export type TicketListQuery = ListQuery<TicketListPill, TicketListBucket>;
+export type TicketListSummaryQuery = ListSummaryQuery<TicketListPill>;
+export type TicketListSummary = ListSummary<TicketListPill>;
+
+const baseTicketService = createCrudService<Ticket, TicketFormData, Partial<TicketFormData>>('/api/tickets');
+
+export const ticketService = {
+    ...baseTicketService,
+    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    ...createListQueryApi<Ticket, TicketListPill, TicketListBucket>('/api/tickets'),
+};

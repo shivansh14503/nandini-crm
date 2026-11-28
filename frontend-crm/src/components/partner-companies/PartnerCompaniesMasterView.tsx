@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { Box, Chip, Typography } from '@mui/material';
@@ -21,43 +21,25 @@ import { DataImportModal } from '../common/import';
 import type { DataTableColumn, DataTableFilterItem } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { getCountryNameByCode } from '@/data/addressMaster';
-import { useBulkDeletePartnerCompanies, useMasterData, usePartnerCompanies } from '@/hooks/queries';
-import { findCrmUser } from '@/services/masterData.store';
+import { useBulkDeletePartnerCompanies, useMasterData, usePartnerCompany, usePartnerCompanyListPage, usePartnerCompanyListSummary } from '@/hooks/queries';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { partnerCompanyService, type PartnerCompanyListQuery } from '@/services/partnerCompany.service';
 import type { ExtendedPartnerCompany } from '@/types/partner.types';
 import { telHref } from '@/utils/contactLinks';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDateTime, selectedOrAll } from '@/utils/exportCells';
+import { exportDateTime } from '@/utils/exportCells';
 import { formatDateTime } from '@/utils/date';
 import { PartnerCompanyDetailDrawer } from './PartnerCompanyDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../search/SearchScope';
-import { ModuleScorecardSummary, useModuleScorecard } from '../common/scorecard/useModuleScorecard';
+import { assigneeOf, cityOf, countryOf, primaryEmail } from './master/partnerCompanyDisplay';
+import { partnerCompaniesInTab, partnerCompanyTabCounts, usePartnerCompaniesSearchResults } from './master/usePartnerCompaniesSearchResults';
+import { useSearchScope } from '../search/SearchScope';
+import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 
 export type PartnerCompanyFilterTab = 'all' | 'mine' | 'recently_added';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: ExtendedPartnerCompany[] = [];
-const WEEK_MS = 7 * 86400000;
-
-// Display values shared by the table cells, sorting, search and CSV export.
-const primaryEmail = (p: ExtendedPartnerCompany) =>
-    (p.emailAddress?.find((e) => e.isPrimary) ?? p.emailAddress?.[0])?.email || p.email || '';
-const cityOf = (p: ExtendedPartnerCompany) => p.billingCity || p.city || '';
-const countryOf = (p: ExtendedPartnerCompany) => getCountryNameByCode(p.billingCountry) || p.billingCountry || '';
-const assigneeOf = (p: ExtendedPartnerCompany) => findCrmUser(p.assignedTo)?.name || p.assignedTo || '';
-const isRecent = (p: ExtendedPartnerCompany) => Boolean(p.createdAt) && Date.now() - new Date(p.createdAt).getTime() <= WEEK_MS;
-
-/** Sort key per column id; dates sort chronologically, everything else case-insensitively. */
-const SORT_VALUE: Record<string, (p: ExtendedPartnerCompany) => string | number> = {
-    partnerName: (p) => p.partnerName.toLowerCase(),
-    natureOfPartner: (p) => (p.natureOfPartner || '').toLowerCase(),
-    officePhone: (p) => p.officePhone || '',
-    email: (p) => primaryEmail(p).toLowerCase(),
-    city: (p) => cityOf(p).toLowerCase(),
-    billingCountry: (p) => countryOf(p).toLowerCase(),
-    assignedTo: (p) => assigneeOf(p).toLowerCase(),
-    createdAt: (p) => (p.createdAt ? new Date(p.createdAt).getTime() : 0),
-};
 
 const CSV_COLUMNS: CsvColumn<ExtendedPartnerCompany>[] = [
     { header: 'Company Name', value: (p) => p.partnerName },
@@ -80,15 +62,17 @@ export function PartnerCompaniesMasterView() {
     // Re-renders once the user directory loads, so "Assigned to" shows full names.
     useMasterData();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: allPartnersLoaded = NO_RECORDS, refetch, isPending: listPending } = usePartnerCompanies(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen loads its own list.
-    const listLoading = !embeddedInSearch && listPending;
-    const allPartners = useSearchScopedRows(allPartnersLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, sorted and paged here (usePartnerCompaniesSearchResults). The list itself pages,
+    // filters and counts on the server (POST /api/partner-companies/query and /summary), so it never downloads
+    // every partner company.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as ExtendedPartnerCompany[];
     const bulkDeleteMutation = useBulkDeletePartnerCompanies();
     const [activeTab, setActiveTab] = useResetTab<PartnerCompanyFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -198,7 +182,8 @@ export function PartnerCompaniesMasterView() {
     );
     const tableFilter = useTableFilter<ExtendedPartnerCompany>({
         module: 'partner-companies',
-        rows: allPartners,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);
@@ -206,10 +191,8 @@ export function PartnerCompaniesMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Records left by the Filter dialog: tabs, counts, search and bulk actions work on these. */
-    const partners = tableFilter.filteredRows;
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
     const [importOpen, setImportOpen] = useState(false);
-    const drawerRecord = useMemo(() => (drawerId ? partners.find((p) => p.id === drawerId) ?? null : null), [partners, drawerId]);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
         open: false,
         message: '',
@@ -222,59 +205,112 @@ export function PartnerCompaniesMasterView() {
         if (flash.recordId) setDrawerId(flash.recordId);
     });
 
+    // ── Scorecard & counts ───────────────────────────────────────────────────
+    // Summary cards, once an admin switches them on under Admin › List Scorecards. They count by the scorecard's
+    // field, on the server, over the active tab (the search results count their own rows).
+    const goToFirstPage = useCallback(() => setPage(0), []);
+    const resolution = useScorecardResolution('partner-companies');
+    const groupBy = resolution.groupBy ?? 'natureOfPartner';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by.
+    const summaryQuery = usePartnerCompanyListSummary(
+        { criteria, pill: activeTab, groupBy, sumBy },
+        { enabled: !embeddedInSearch && !resolution.loading }
+    );
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    /** Search results only: the matched records left by the Filter dialog, in the active tab. */
+    const searchTabRows = useMemo(
+        () => (embeddedInSearch ? partnerCompaniesInTab(tableFilter.filteredRows, activeTab, currentUsername) : NO_RECORDS),
+        [embeddedInSearch, tableFilter.filteredRows, activeTab, currentUsername]
+    );
+    const scorecard = useModuleScorecard<ExtendedPartnerCompany>({
+        module: 'partner-companies',
+        rows: embeddedInSearch ? searchTabRows : undefined,
+        counts: embeddedInSearch ? undefined : scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId, matches: matchesScorecard } = scorecard;
+
     // ── Filter tabs ──────────────────────────────────────────────────────────
+    const searchTabCounts = useMemo(
+        () => (embeddedInSearch ? partnerCompanyTabCounts(tableFilter.filteredRows, currentUsername) : null),
+        [embeddedInSearch, tableFilter.filteredRows, currentUsername]
+    );
+    const allCount = embeddedInSearch ? tableFilter.filteredRows.length : (summaryQuery.data?.total ?? 0);
+    const tabCounts = searchTabCounts ?? summaryQuery.data?.pills;
     const filterItems: DataTableFilterItem<PartnerCompanyFilterTab>[] = useMemo(
         () => [
-            { id: 'all', label: 'All Partner Companies', icon: <HandshakeOutlinedIcon sx={{ fontSize: 16 }} />, count: partners.length },
+            { id: 'all', label: 'All Partner Companies', icon: <HandshakeOutlinedIcon sx={{ fontSize: 16 }} />, count: allCount },
             {
                 id: 'mine',
                 label: 'My Partners',
                 icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: currentUsername ? partners.filter((p) => p.assignedTo === currentUsername).length : 0,
+                count: currentUsername ? (tabCounts?.mine ?? 0) : 0,
             },
-            { id: 'recently_added', label: 'Recently Added', icon: <ScheduleIcon sx={{ fontSize: 16 }} />, count: partners.filter(isRecent).length },
+            { id: 'recently_added', label: 'Recently Added', icon: <ScheduleIcon sx={{ fontSize: 16 }} />, count: tabCounts?.recently_added ?? 0 },
         ],
-        [partners, currentUsername]
+        [allCount, tabCounts, currentUsername]
     );
 
-    // ── Filter, search & sort ────────────────────────────────────────────────
-    /** Partner companies in the active pill view: the scorecard counts these. */
-    const tabPartners = useMemo(() => {
-        if (activeTab === 'mine') return currentUsername ? partners.filter((p) => p.assignedTo === currentUsername) : [];
-        if (activeTab === 'recently_added') return partners.filter(isRecent);
-        return partners;
-    }, [partners, activeTab, currentUsername]);
+    // ── The page from the server ─────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<PartnerCompanyListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            bucket: 'all',
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
+    );
+    const pageQuery = usePartnerCompanyListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    // Summary cards, once an admin switches them on under Admin › List Scorecards.
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<ExtendedPartnerCompany>({ module: 'partner-companies', rows: tabPartners, onActiveChange: goToFirstPage });
-    const { matches: matchesScorecard } = scorecard;
+    // Search results: the matched records filtered, searched, sorted and paged in the browser.
+    const searchResults = usePartnerCompaniesSearchResults({
+        tabRows: searchTabRows,
+        enabled: embeddedInSearch,
+        matchesCard: matchesScorecard,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+    });
 
-    const filtered = useMemo(() => {
-        let result = tabPartners.filter(matchesScorecard);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginated = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
 
-        const q = searchQuery.trim().toLowerCase();
-        if (q) {
-            result = result.filter((p) =>
-                [p.partnerName, p.natureOfPartner, p.officePhone, primaryEmail(p), cityOf(p), countryOf(p), assigneeOf(p), p.principalCompany].some((v) =>
-                    (v || '').toLowerCase().includes(q)
-                )
-            );
-        }
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
 
-        const sortValue = SORT_VALUE[sortField];
-        if (sortValue) {
-            const dir = sortOrder === 'asc' ? 1 : -1;
-            result = [...result].sort((a, b) => {
-                const x = sortValue(a);
-                const y = sortValue(b);
-                return x < y ? -dir : x > y ? dir : 0;
-            });
-        }
-        return result;
-    }, [tabPartners, matchesScorecard, searchQuery, sortField, sortOrder]);
+    // The drawer shows the record from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched record is loaded already.)
+    const drawerOnPage = drawerId ? (embeddedInSearch ? scopeRows : paginated).find((p) => p.id === drawerId) : undefined;
+    const drawerDetail = usePartnerCompany(drawerId && !drawerOnPage && !embeddedInSearch ? drawerId : undefined);
+    const drawerRecord = drawerOnPage ?? (drawerId && !embeddedInSearch ? (drawerDetail.data ?? null) : null);
 
-    const paginated = useMemo(() => filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage), [filtered, page, rowsPerPage]);
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     const handleSort = (field: string) => {
         if (sortField === field) {
@@ -301,9 +337,26 @@ export function PartnerCompaniesMasterView() {
     const exportConfig: MasterExportConfig<ExtendedPartnerCompany> = {
         fileName: 'partner-companies',
         noun: { singular: 'partner company', plural: 'partner companies' },
-        rows: () => selectedOrAll(filtered, selectedIds, allPartners),
+        // Selected rows if any, else every record matching the current view (all pages), in the table's order. The
+        // list asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((p) => selected.has(p.id)) : searchResults.sortedRows;
+            }
+            const res = await partnerCompanyService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching partner companies fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: CSV_COLUMNS,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     const closeDrawer = useCallback(() => setDrawerId(null), []);
@@ -312,7 +365,7 @@ export function PartnerCompaniesMasterView() {
         <CommonMasterView<ExtendedPartnerCompany, PartnerCompanyFilterTab>
             importEntity="partner-companies"
             loading={listLoading}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             breadcrumbItems={[{ label: 'All' }, { label: 'Partner Companies' }]}
             filterConfig={{
                 filters: filterItems,
@@ -348,12 +401,29 @@ export function PartnerCompaniesMasterView() {
                 },
                 searchPlaceholder: 'Search by name, nature, phone, email, city...',
                 pageIds: paginated.map((r) => r.id),
-                allIds: filtered.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          partnerCompanyService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching partner companies (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching partner companies.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: filtered.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -381,7 +451,7 @@ export function PartnerCompaniesMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: filtered.length,
+                totalCount,
                 onPageChange: setPage,
                 onRowsPerPageChange: (size) => {
                     setRowsPerPage(size);

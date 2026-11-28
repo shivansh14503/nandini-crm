@@ -18,7 +18,9 @@ import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransact
 import { toReferralData, toReferralDto, type ReferralDto } from './referral.mapper.js';
 import { REFERRAL_SORT_FIELDS, referralInputSchema, referralListQuerySchema, type ReferralInput } from './referral.validator.js';
 
-const include = { emailAddress: emailsInclude } as const;
+/** Relations every referral DTO carries (the list rows of `referral.listQuery.ts` load the same). */
+export const referralInclude = { emailAddress: emailsInclude } as const;
+const include = referralInclude;
 
 const notFound = () => HttpError.notFound('Referral not found');
 /** Columns `assertRecordAccess` reads. */

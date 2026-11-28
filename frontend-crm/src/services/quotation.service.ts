@@ -5,9 +5,19 @@ import type { Quotation, QuotationFormData, QuotationLineItem } from '../types/q
 import { DEFAULT_CURRENCY, toGstType, toLineItem, toRoundOff, totalsOf } from '../lib/line-items';
 import { TERMS_TEMPLATE_DESCRIPTIONS, PAYMENT_TERMS_DESCRIPTIONS } from '../types/quotation.types';
 import { createCrudService } from './base.service';
+import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery, type ListView } from './listQuery.service';
 import { DEFAULT_COUNTRY_CODE, normalizeLegacyStateName } from '../data/addressMaster';
 import { normalizeCountryValue } from '../utils/address';
 import { notifyCrmUpdate } from './crmSync';
+
+/** Quick view pill of the Quotations list (`'all'` = none); the quote stage lives on the stage cards. */
+export type QuotationListPill = 'high_value' | 'my_quotes';
+/** The Quotations list has no built-in buckets: its cards are the quote stage scorecard (sent as `card`). */
+export type QuotationListBucket = never;
+export type QuotationListQuery = ListQuery<QuotationListPill, QuotationListBucket>;
+export type QuotationListView = ListView<QuotationListPill, QuotationListBucket>;
+export type QuotationListSummaryQuery = ListSummaryQuery<QuotationListPill>;
+export type QuotationListSummary = ListSummary<QuotationListPill>;
 
 const baseQuotationService = createCrudService<Quotation, QuotationFormData, Partial<QuotationFormData>>('/api/quotations');
 
@@ -150,6 +160,8 @@ export async function createQuotationFromOpportunity(opportunityId: string, valu
 
 export const quotationService = {
     ...baseQuotationService,
+    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    ...createListQueryApi<Quotation, QuotationListPill, QuotationListBucket>('/api/quotations'),
     buildQuotationDefaultsFromOpportunity,
     createQuotationFromOpportunity,
     resolveQuoteAddress,

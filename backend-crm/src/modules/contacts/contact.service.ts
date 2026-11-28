@@ -20,7 +20,9 @@ import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransact
 import { toContactData, toContactDto, type ContactDto } from './contact.mapper.js';
 import { CONTACT_SORT_FIELDS, contactInputSchema, contactListQuerySchema, type ContactInput } from './contact.validator.js';
 
-const include = { emailAddress: emailsInclude } as const;
+/** What every contact DTO loads (the list rows, the drawer and the server-side list's rows). */
+export const contactInclude = { emailAddress: emailsInclude } as const;
+const include = contactInclude;
 
 const notFound = () => HttpError.notFound('Contact not found');
 /** Columns `assertRecordAccess` reads. */
