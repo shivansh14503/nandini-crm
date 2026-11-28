@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
@@ -120,7 +121,7 @@ export function ProductsMasterView() {
         { enabled: !embeddedInSearch && !resolution.loading }
     );
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
-    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
     const pillCounts = summaryQuery.data?.pills as Record<string, number> | undefined;
     const pillTotal = summaryQuery.data?.total;
     const scorecardCounts = useMemo<ScorecardCounts | undefined>(

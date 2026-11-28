@@ -41,6 +41,8 @@ export interface ListSummaryQuery<Pill extends string = string> {
 export interface ListSummary<Pill extends string = string> {
     /** The field `groups` are by (the request's, or the module's default when that field is unknown). */
     groupBy: string;
+    /** The total asked for (`sumBy` of the request, echoed). */
+    sumBy: string | null;
     total: number;
     pills: Record<Pill, number>;
     groups: { value: string; count: number; amount: number }[];
@@ -67,4 +69,12 @@ export function createListQueryApi<T, Pill extends string = string, Bucket exten
             (await apiClient.post<ApiResponse<{ data: T[]; total: number; truncated: boolean }>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
         ids: async (body) => (await apiClient.post<ApiResponse<{ ids: string[]; total: number; truncated: boolean }>>(`${endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
     };
+}
+
+/**
+ * True when a summary (possibly the previous one, kept on screen while the next loads) is for this grouping and
+ * total, so cards never show another field's counts or another total's amounts under the new labels.
+ */
+export function summaryMatches(summary: Pick<ListSummary, 'groupBy' | 'sumBy'> | undefined, groupBy: string, sumBy: string | null | undefined): boolean {
+    return summary !== undefined && summary.groupBy === groupBy && (summary.sumBy ?? null) === (sumBy ?? null);
 }

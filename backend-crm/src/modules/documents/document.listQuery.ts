@@ -173,7 +173,23 @@ const SORT_COLUMNS: Record<string, string> = {
     createdBy: 'createdByName',
 };
 
+/**
+ * Natural sort key of a text (as the browser's `localeCompare(..., { numeric: true })` ordered DOC-9 before DOC-10):
+ * the text with its first run of digits left-padded to 30 places.
+ */
+export function naturalSortKey(expr: Prisma.Sql): Prisma.Sql {
+    const text = Prisma.sql`ISNULL(${expr}, N'')`;
+    const start = Prisma.sql`PATINDEX(N'%[0-9]%', ${text} + N'0')`;
+    const rest = Prisma.sql`SUBSTRING(${text}, ${start}, 4000)`;
+    const run = Prisma.sql`(PATINDEX(N'%[^0-9]%', ${rest} + N'x') - 1)`;
+    return Prisma.sql`(LEFT(${text}, ${start} - 1) + RIGHT(REPLICATE(N'0', 30) + LEFT(${rest}, ${run}), 30) + SUBSTRING(${rest}, ${run} + 1, 4000))`;
+}
+
+/** Natural (number-aware) sort for these keys. */
+const NATURAL_SORT: Record<string, string> = { documentNo: 'documentNo', documentFile: 'fileName' };
+
 function sortExprFor(sortBy: string): Prisma.Sql | null {
+    if (NATURAL_SORT[sortBy]) return naturalSortKey(col(D, NATURAL_SORT[sortBy]));
     const column = SORT_COLUMNS[sortBy];
     return column ? col(D, column) : null;
 }

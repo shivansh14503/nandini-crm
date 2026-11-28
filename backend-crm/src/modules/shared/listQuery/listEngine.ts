@@ -99,6 +99,8 @@ export interface ListModuleDef<Dto, X = unknown> {
 export interface ListSummary {
     /** The field the groups are by (echoed, so the screen never reads one grouping as another). */
     groupBy: string;
+    /** The total asked for (echoed, so the screen never shows one total's amounts as another's). */
+    sumBy: string | null;
     /** Records left by the Filter dialog (what the pills count). */
     total: number;
     pills: Record<string, number>;
@@ -282,6 +284,7 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
             const rows = groups.map((g) => ({ value: g.value ?? '', count: toNumber(g.count), amount: toNumber(g.amount) }));
             return {
                 groupBy: known ? input.groupBy : def.defaultGroupBy,
+                sumBy: input.sumBy ?? null,
                 total: toNumber(pillRow?.total),
                 pills: Object.fromEntries(pills.map((p, i) => [p, toNumber(pillRow?.[`p${i}`])])),
                 groups: rows,

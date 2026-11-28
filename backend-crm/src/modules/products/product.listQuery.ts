@@ -90,7 +90,8 @@ export function productUsageStatusExpr(user: AuthUser): Prisma.Sql {
  * name, category, manufacturer, HSN code, and the product number while numbers are shown.
  */
 function searchSql(search: string, parts: ProductParts): Prisma.Sql | null {
-    const code = codeSearchPrefix(search, 'PRD');
+    // The number fast path only while numbers are shown (the browser searched the number only then).
+    const code = parts.extra.showNumber ? codeSearchPrefix(search, 'PRD') : null;
     if (code) return Prisma.sql`${col(P, 'productCode')} LIKE ${`${escapeLike(code)}%`}`;
     const like = likeContains(search);
     const columns = ['productName', 'productCategory', 'manufacturer', 'hsnCode'];

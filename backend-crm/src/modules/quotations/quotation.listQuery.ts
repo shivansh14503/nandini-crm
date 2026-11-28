@@ -55,7 +55,8 @@ function pillSql(pill: string, user: AuthUser): Prisma.Sql | null {
  * contact and opportunity name, plus the quotation / opportunity numbers when the document series shows them.
  */
 export function quotationSearchSql(search: string, parts: Pick<QuotationParts, 'extra'>): Prisma.Sql | null {
-    const code = codeSearchPrefix(search, 'QT');
+    // The number fast path only while numbers are shown (the browser searched the number only then).
+    const code = parts.extra.shownNumbers.has('quotation') ? codeSearchPrefix(search, 'QT') : null;
     if (code) return Prisma.sql`${col(Q, 'quotationCode')} LIKE ${`${escapeLike(code)}%`}`;
     const like = likeContains(search);
     const columns = ['quotationTitle', 'quotationSubject', 'organizationName', 'contact', 'opportunity'];

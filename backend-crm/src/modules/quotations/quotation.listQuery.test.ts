@@ -4,11 +4,15 @@ import { quotationSearchSql } from './quotation.listQuery.js';
 
 const parts = (shown: string[]) => ({ extra: { shownNumbers: new Set(shown) } });
 
-test('a quotation number searches by prefix only', () => {
-    const sql = quotationSearchSql('qt-0042', parts([]))!;
+test('a quotation number searches by prefix only while numbers are shown', () => {
+    const sql = quotationSearchSql('qt-0042', parts(['quotation']))!;
     assert.match(sql.sql, /\[q\]\.\[quotationCode\] LIKE/);
     assert.doesNotMatch(sql.sql, /quotationTitle/);
     assert.deepEqual(sql.values, ['QT-0042%']);
+    // Hidden numbers: plain text search, never on the number.
+    const hidden = quotationSearchSql('qt-0042', parts([]))!;
+    assert.match(hidden.sql, /quotationTitle/);
+    assert.doesNotMatch(hidden.sql, /quotationCode/);
 });
 
 test('free text matches title, subject, organization, contact and opportunity; numbers only when shown', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
@@ -115,7 +116,7 @@ export function ReferralsMasterView() {
         { enabled: !embeddedInSearch && !resolution.loading }
     );
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
-    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
     const pillSummary = summaryQuery.data;
     const scorecardCounts = useMemo<ScorecardCounts | undefined>(
         () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),

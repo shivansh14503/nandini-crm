@@ -44,11 +44,15 @@ const nonEmpty = (expr: Prisma.Sql) => Prisma.sql`CASE WHEN DATALENGTH(${expr}) 
  */
 export function contactLocationExpr(user: AuthUser): Prisma.Sql {
     const orgId = col(C, 'organizationId');
-    return Prisma.sql`ISNULL((SELECT TOP 1 CONCAT_WS(', ', ${nonEmpty(Prisma.raw('[o].[billingCity]'))}, ${nonEmpty(Prisma.raw('[o].[billingState]'))})
-        FROM [dbo].[Organization] AS [o]
-        WHERE [o].[isDeleted] = 0 AND ${accessScopeSql(user, 'organizations', 'o')}
-          AND ([o].[id] = ${orgId} OR LTRIM(RTRIM([o].[organizationName])) = LTRIM(RTRIM(ISNULL(${col(C, 'organizationName')}, ''))))
-        ORDER BY CASE WHEN [o].[id] = ${orgId} THEN 0 ELSE 1 END, [o].[createdAt] ASC, [o].[id] DESC), '')`;
+    const location = Prisma.sql`CONCAT_WS(', ', ${nonEmpty(Prisma.raw('[o].[billingCity]'))}, ${nonEmpty(Prisma.raw('[o].[billingState]'))})`;
+    const visible = Prisma.sql`[o].[isDeleted] = 0 AND ${accessScopeSql(user, 'organizations', 'o')}`;
+    // Two seekable lookups (primary key, then the name index) instead of one OR that scans every organization.
+    // '=' ignores trailing spaces; organization names are stored trimmed, so only the contact's side is trimmed.
+    return Prisma.sql`ISNULL(
+        (SELECT TOP 1 ${location} FROM [dbo].[Organization] AS [o] WHERE [o].[id] = ${orgId} AND ${visible}),
+        ISNULL((SELECT TOP 1 ${location} FROM [dbo].[Organization] AS [o]
+            WHERE [o].[organizationName] = LTRIM(RTRIM(${col(C, 'organizationName')})) AND ${visible}
+            ORDER BY [o].[createdAt] ASC, [o].[id] DESC), ''))`;
 }
 
 // ── Pills ────────────────────────────────────────────────────────────────────

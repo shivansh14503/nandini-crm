@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { Box, Chip, Typography } from '@mui/material';
@@ -218,7 +219,7 @@ export function PartnerCompaniesMasterView() {
         { enabled: !embeddedInSearch && !resolution.loading }
     );
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
-    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
     const scorecardCounts = useMemo<ScorecardCounts | undefined>(
         () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
         [summary, resolution.scorecard]

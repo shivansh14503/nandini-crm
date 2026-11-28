@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { summaryMatches } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
@@ -145,7 +146,7 @@ export function ContactsMasterView() {
     // Asked for once we know which field the cards count by (else one grouping would be fetched, then replaced).
     const summaryQuery = useContactListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
-    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
     const pillCounts = summaryQuery.data?.pills;
     const pillTotal = summaryQuery.data?.total;
     const scorecardCounts = useMemo<ScorecardCounts | undefined>(
