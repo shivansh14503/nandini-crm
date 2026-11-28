@@ -12,10 +12,22 @@ import { getLeadStatusBucket, type LeadStatusBucket } from './types';
  * each counting the leads whose status falls in that bucket. Also drawn by the List Scorecards preview.
  */
 export function leadStatusSummaryItems(leads: readonly { status?: string | null }[], allLabel = 'All Leads'): StatusSummaryItem<LeadStatusBucket>[] {
+    return leadStatusSummaryItemsFromCounts(leads.map((lead) => ({ value: lead.status ?? '', count: 1 })), allLabel);
+}
+
+/** The same cards from per-status counts (the Leads list's server summary, grouped by status). */
+export function leadStatusSummaryItemsFromCounts(
+    statusCounts: readonly { value: string; count: number }[],
+    allLabel = 'All Leads'
+): StatusSummaryItem<LeadStatusBucket>[] {
     const counts = { new: 0, in_process: 0, converted: 0, lost: 0 };
-    for (const lead of leads) counts[getLeadStatusBucket(lead.status)] += 1;
+    let total = 0;
+    for (const { value, count } of statusCounts) {
+        counts[getLeadStatusBucket(value)] += count;
+        total += count;
+    }
     return [
-        { id: 'all', label: allLabel, count: leads.length, tone: 'brand', icon: <GroupOutlinedIcon />, hint: 'Every status' },
+        { id: 'all', label: allLabel, count: total, tone: 'brand', icon: <GroupOutlinedIcon />, hint: 'Every status' },
         { id: 'new', label: 'New', count: counts.new, tone: 'brand', icon: <PersonAddAltOutlinedIcon />, hint: 'Not contacted yet' },
         {
             id: 'in_process',

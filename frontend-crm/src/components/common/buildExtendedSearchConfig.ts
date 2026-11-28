@@ -8,6 +8,11 @@ export interface ExtendedSearchConfigOptions {
     pageIds: string[];
     /** Ids of every row matching the current filters (all pages). */
     allIds: string[];
+    /**
+     * Lists that page on the server don't hold every id: "Select all matching" calls this instead of selecting
+     * `allIds` (it fetches the ids and selects them).
+     */
+    onSelectAllMatching?: () => void;
     selectedIds: string[];
     onSelectedIdsChange: (ids: string[]) => void;
     /** Zero-based current page. */
@@ -28,6 +33,7 @@ export function buildExtendedSearchConfig({
     searchPlaceholder,
     pageIds,
     allIds,
+    onSelectAllMatching,
     selectedIds,
     onSelectedIdsChange,
     page,
@@ -48,7 +54,7 @@ export function buildExtendedSearchConfig({
         isAllPageSelected,
         isSomePageSelected: selectedOnPage > 0 && !isAllPageSelected,
         onToggleSelectAll: () => onSelectedIdsChange(isAllPageSelected ? [] : pageIds),
-        onSelectAllMatching: () => onSelectedIdsChange(allIds),
+        onSelectAllMatching: onSelectAllMatching ?? (() => onSelectedIdsChange(allIds)),
         onSelectVisible: () => onSelectedIdsChange([...new Set([...selectedIds, ...pageIds])]),
         onDeselectAll: () => onSelectedIdsChange([]),
         totalRecords,

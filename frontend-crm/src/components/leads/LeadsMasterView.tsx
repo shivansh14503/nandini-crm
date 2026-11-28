@@ -1,12 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
-import { localToday } from '@/utils/pastDates';
-import { isFollowUpExpired } from '../forms/FollowUpDecision';
-import { useLeadRatingConfig } from '@/utils/leadRating';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import TodayOutlinedIcon from '@mui/icons-material/TodayOutlined';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
@@ -23,15 +20,18 @@ import { type DataTableFilterItem } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import type { Lead } from '@/types/lead.types';
-import { useLeads, useBulkDeleteLeads, useDropdownOptionLabel, useMasterData } from '@/hooks/queries';
+import { useBulkDeleteLeads, useDropdownOptionLabel, useLead, useLeadListPage, useLeadListSummary, useMasterData } from '@/hooks/queries';
+import { leadService, type LeadListQuery } from '@/services/lead.service';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import type { CsvColumn } from '@/utils/csvExport';
-import { exportDate, exportDateTime, exportList, exportUser, selectedOrAll } from '@/utils/exportCells';
+import { exportDate, exportDateTime, exportList, exportUser } from '@/utils/exportCells';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { getLeadStatusBucket, type LeadFilterTab, type LeadStatusBucket } from './master';
-import { leadStatusSummaryItems } from './master/leadStatusCards';
+import { type LeadFilterTab, type LeadStatusBucket } from './master';
+import { leadStatusSummaryItemsFromCounts } from './master/leadStatusCards';
 import { LeadDetailDrawer } from './LeadDetailDrawer';
-import { useSearchScope, useSearchScopedRows } from '../search/SearchScope';
-import { ModuleScorecardSummary, useModuleScorecard } from '../common/scorecard/useModuleScorecard';
+import { useLeadsSearchResults } from './master/useLeadsSearchResults';
+import { useSearchScope } from '../search/SearchScope';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { useLeadColumns } from './leadColumns';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
@@ -57,16 +57,17 @@ export function LeadsMasterView() {
     // Re-renders once the user directory loads, so the export's User column shows full names.
     useMasterData();
 
-    // On the global search results page the table shows the matched records (any owner) instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: leadsLoaded = NO_RECORDS, refetch, isPending: leadsPending } = useLeads(undefined, { enabled: !embeddedInSearch });
-    // A disabled query stays "pending" forever, so only count it when this screen actually loads its own list.
-    const leadsLoading = !embeddedInSearch && leadsPending;
-    const leads = useSearchScopedRows(leadsLoaded);
+    // On the global search results page the table shows the matched records (any owner) instead of this list:
+    // those few rows are filtered, sorted and paged here (LeadsSearchResults below). The list itself pages,
+    // filters and counts on the server (POST /api/leads/query and /summary), so it never downloads every lead.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Lead[];
     const bulkDeleteMutation = useBulkDeleteLeads();
     const [activeTab, setActiveTab] = useResetTab<LeadFilterTab>('all');
     const [statusBucket, setStatusBucket] = useState<LeadStatusBucket>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -80,7 +81,8 @@ export function LeadsMasterView() {
     const columns = useLeadColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Lead>({
         module: 'leads',
-        rows: leads,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);
@@ -88,12 +90,7 @@ export function LeadsMasterView() {
         },
         onChange: () => setPage(0),
     });
-    /** Leads left by the Filter dialog: the tabs, search and counts work on these. */
-    const baseLeads = tableFilter.filteredRows;
-    const selectedDrawerLead = useMemo(
-        () => (drawerLeadId ? leads.find((l) => l.id === drawerLeadId) ?? null : null),
-        [leads, drawerLeadId]
-    );
+    const criteria = useMemo(() => (tableFilter.criteria ? { conditions: tableFilter.criteria.conditions } : null), [tableFilter.criteria]);
     const [toast, setToast] = useState<{
         open: boolean;
         message: string;
@@ -110,26 +107,50 @@ export function LeadsMasterView() {
         if (flash.recordId) setDrawerLeadId(flash.recordId);
     });
 
-    // Today on this device's clock (IST for the team), not UTC: UTC's date lags until 05:30 IST.
-    const todayStr = useMemo(() => localToday(), []);
-    // Overdue: an open lead whose next follow-up has passed (closed leads have none to miss).
-    const { closingStatuses } = useLeadRatingConfig();
-    const isOverdue = useCallback(
-        (l: Lead) => !closingStatuses.has(l.status) && Boolean(l.nextFollowupDate) && isFollowUpExpired({ date: l.nextFollowupDate, time: l.nextFollowupTime ?? '' }),
-        [closingStatuses],
-    );
-
     const [importOpen, setImportOpen] = useState(false);
+    const goToFirstPage = useCallback(() => setPage(0), []);
+
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // A scorecard set up under Admin › List Scorecards replaces the built-in status cards (or, switched off, hides
+    // both). The cards count by its field (else by status), on the server, over the active pill.
+    const resolution = useScorecardResolution('leads');
+    const groupBy = resolution.scorecard?.field.fieldKey ?? 'status';
+    const sumBy = resolution.scorecard?.currencyField?.fieldKey ?? null;
+    // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
+    const summaryQuery = useLeadListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const pillCounts = summaryQuery.data?.pills;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () =>
+            summary && resolution.scorecard
+                ? {
+                      byValue: new Map(summary.groups.map((g) => [g.value, { count: g.count, amount: g.amount }])),
+                      total: summary.groupTotal,
+                      totalAmount: summary.groupTotalAmount,
+                  }
+                : undefined,
+        [summary, resolution.scorecard]
+    );
+    const scorecard = useModuleScorecard<Lead>({ module: 'leads', counts: scorecardCounts, onActiveChange: goToFirstPage });
+    const { configured: scorecardConfigured, hidden: scorecardHidden, activeId: scorecardActiveId } = scorecard;
+
+    // ── Status Summary Cards (built-in, until a scorecard is configured) ───────
+    const statusSummaryItems: StatusSummaryItem<LeadStatusBucket>[] = useMemo(
+        () => leadStatusSummaryItemsFromCounts(summary && !resolution.scorecard ? summary.groups : []),
+        [summary, resolution.scorecard]
+    );
 
     // ── Quick View Pills ──────────────────────────────────────────────────────
     // Status (All / New / ...) lives on the summary cards; the pills are non-status views and toggle off on re-click.
     const filterItems: DataTableFilterItem<LeadFilterTab>[] = useMemo(() => {
+        const pills = pillCounts;
         return [
             {
                 id: 'hot',
                 label: 'Hot Leads',
                 icon: <LocalFireDepartmentOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: baseLeads.filter((l) => l.rating === 'Hot').length,
+                count: pills?.hot ?? 0,
                 activeColor: 'var(--mui-palette-error-main)',
                 activeBgColor: 'var(--mui-palette-error-soft)',
                 activeBadgeBgColor: 'var(--crm-red-100)',
@@ -138,14 +159,14 @@ export function LeadsMasterView() {
                 id: 'followup_today',
                 label: 'Followup Today',
                 icon: <TodayOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: baseLeads.filter((l) => l.nextFollowupDate === todayStr).length,
+                count: pills?.followup_today ?? 0,
                 activeColor: 'var(--mui-palette-warning-main)',
             },
             {
                 id: 'overdue',
                 label: 'Overdue',
                 icon: <EventBusyOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: baseLeads.filter(isOverdue).length,
+                count: pills?.overdue ?? 0,
                 activeColor: 'var(--mui-palette-error-main)',
                 activeBgColor: 'var(--mui-palette-error-soft)',
                 activeBadgeBgColor: 'var(--crm-red-100)',
@@ -154,84 +175,66 @@ export function LeadsMasterView() {
                 id: 'my_leads',
                 label: 'My Leads',
                 icon: <AccountCircleOutlinedIcon sx={{ fontSize: 16 }} />,
-                count: currentUsername ? baseLeads.filter((l) => (l.assignedTo || '').includes(currentUsername)).length : 0,
+                count: currentUsername ? (pills?.my_leads ?? 0) : 0,
             },
         ];
-    }, [baseLeads, todayStr, currentUsername, isOverdue]);
+    }, [pillCounts, currentUsername]);
 
-    // ── Filter Logic ──────────────────────────────────────────────────────────
-    /** Leads in the active pill view: the status cards count these, so "My Leads" shows my pipeline. */
-    const tabLeads = useMemo(() => {
-        return baseLeads.filter((lead) => {
-            if (activeTab === 'hot' && lead.rating !== 'Hot') return false;
-            if (activeTab === 'followup_today' && lead.nextFollowupDate !== todayStr) return false;
-            if (activeTab === 'overdue' && !isOverdue(lead)) return false;
-            if (activeTab === 'my_leads' && (!currentUsername || !(lead.assignedTo || '').includes(currentUsername))) return false;
-            return true;
-        });
-    }, [baseLeads, activeTab, todayStr, currentUsername, isOverdue]);
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<LeadListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            sortBy: sortField,
+            sortOrder,
+            criteria,
+            pill: activeTab,
+            statusBucket: scorecardConfigured || scorecardHidden ? 'all' : statusBucket,
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardHidden, statusBucket, scorecardActiveId, groupBy]
+    );
+    const pageQuery = useLeadListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
 
-    // ── Scorecard ─────────────────────────────────────────────────────────────
-    // A scorecard set up under Admin › List Scorecards replaces the built-in status buckets below (or, switched
-    // off, hides both).
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Lead>({ module: 'leads', rows: tabLeads, onActiveChange: goToFirstPage });
+    // Search results: the matched records filtered, searched, sorted and paged in the browser.
+    const searchResults = useLeadsSearchResults({
+        rows: tableFilter.filteredRows,
+        enabled: embeddedInSearch,
+        searchQuery,
+        sortField,
+        sortOrder,
+        page,
+        rowsPerPage,
+        leadSourceLabel,
+    });
 
-    // ── Status Summary Cards (built-in, until a scorecard is configured) ───────
-    const statusSummaryItems: StatusSummaryItem<LeadStatusBucket>[] = useMemo(() => leadStatusSummaryItems(tabLeads), [tabLeads]);
+    const leadsLoading = !embeddedInSearch && pageQuery.isPending;
+    const paginatedLeads = embeddedInSearch ? searchResults.pageRows : (pageQuery.data?.data ?? NO_RECORDS);
+    const totalCount = embeddedInSearch ? searchResults.total : (pageQuery.data?.total ?? 0);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the lead from the page, else (opened from a save, or paged away) loads it by id.
+    // (In the search results every matched lead is loaded, including ones the user can't open through the list API.)
+    const drawerOnPage = drawerLeadId ? (embeddedInSearch ? scopeRows : paginatedLeads).find((l) => l.id === drawerLeadId) : undefined;
+    const drawerDetail = useLead(drawerLeadId && !drawerOnPage ? drawerLeadId : undefined);
+    const selectedDrawerLead = drawerOnPage ?? (drawerLeadId ? (drawerDetail.data ?? null) : null);
 
     const showNumber = useShowRecordNumber();
-    const { configured: scorecardConfigured, hidden: scorecardHidden, matches: matchesScorecard } = scorecard;
-    const filteredLeads = useMemo(() => {
-        return tabLeads.filter((lead) => {
-            if (scorecardConfigured) {
-                if (!matchesScorecard(lead)) return false;
-            } else if (!scorecardHidden && statusBucket !== 'all' && getLeadStatusBucket(lead.status) !== statusBucket) return false;
-
-            if (searchQuery.trim()) {
-                const q = searchQuery.toLowerCase().trim();
-                const inName = lead.name.toLowerCase().includes(q);
-                const inCode = showNumber('lead') && lead.leadCode.toLowerCase().includes(q);
-                const inOrg = (lead.organizationName || '').toLowerCase().includes(q);
-                const inPhone = (lead.mobile || '').includes(q) || (lead.otherPhone || '').includes(q);
-                const inEmail = (lead.emailAddress || []).some((e) => e.email.toLowerCase().includes(q));
-                const inProduct = (lead.productCategory || []).some((p) => p.toLowerCase().includes(q));
-                const inStatus = lead.status.toLowerCase().includes(q);
-                const inSource = leadSourceLabel(lead.leadSource).toLowerCase().includes(q);
-                const inAssigned = lead.assignedTo.toLowerCase().includes(q);
-
-                return (
-                    inName ||
-                    inCode ||
-                    inOrg ||
-                    inPhone ||
-                    inEmail ||
-                    inProduct ||
-                    inStatus ||
-                    inSource ||
-                    inAssigned
-                );
-            }
-
-            return true;
-        });
-    }, [tabLeads, statusBucket, searchQuery, leadSourceLabel, showNumber, scorecardConfigured, scorecardHidden, matchesScorecard]);
-
-    // ── Sort Logic ────────────────────────────────────────────────────────────
-    const sortedLeads = useMemo(() => {
-        return [...filteredLeads].sort((a, b) => {
-            const valA = ((a as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            const valB = ((b as unknown as Record<string, unknown>)[sortField] || '').toString().toLowerCase();
-            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-            return 0;
-        });
-    }, [filteredLeads, sortField, sortOrder]);
-
-    const paginatedLeads = useMemo(() => {
-        const start = page * rowsPerPage;
-        return sortedLeads.slice(start, start + rowsPerPage);
-    }, [sortedLeads, page, rowsPerPage]);
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     // ── CSV Export ────────────────────────────────────────────────────────────
     // The table's columns first (same headers, display text), then the other scalar fields of the lead.
@@ -277,10 +280,26 @@ export function LeadsMasterView() {
     const exportConfig: MasterExportConfig<Lead> = {
         fileName: 'leads',
         noun: { singular: 'lead', plural: 'leads' },
-        // Selected rows if any, else every lead matching the current view (all pages), in the table's order.
-        rows: () => selectedOrAll(sortedLeads, selectedIds, leads),
+        // Selected rows if any, else every lead matching the current view (all pages), in the table's order. The list
+        // asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) {
+                const selected = new Set(selectedIds);
+                return selected.size ? scopeRows.filter((l) => selected.has(l.id)) : searchResults.sortedRows;
+            }
+            const res = await leadService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching leads fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     const handleToggleSelectAll = (checked?: boolean) => {
@@ -336,7 +355,7 @@ export function LeadsMasterView() {
             summary={
                 <ModuleScorecardSummary
                     state={scorecard}
-                    loading={leadsLoading}
+                    loading={!embeddedInSearch && !summary}
                     fallbackCount={statusSummaryItems.length}
                     fallback={
                         <StatusSummaryCards<LeadStatusBucket>
@@ -385,12 +404,29 @@ export function LeadsMasterView() {
                 },
                 searchPlaceholder: 'Search by name, company, phone, product, status...',
                 pageIds: paginatedLeads.map((r) => r.id),
-                allIds: sortedLeads.map((r) => r.id),
+                allIds: embeddedInSearch ? searchResults.sortedRows.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          leadService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching leads (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching leads.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: sortedLeads.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -419,7 +455,7 @@ export function LeadsMasterView() {
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: sortedLeads.length,
+                totalCount,
                 onPageChange: (newPage) => setPage(newPage),
                 onRowsPerPageChange: (newRows) => {
                     setRowsPerPage(newRows);

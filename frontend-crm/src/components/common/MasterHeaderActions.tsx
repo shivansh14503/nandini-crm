@@ -23,21 +23,28 @@ export interface MasterExportConfig<T> {
      * The rows to write, read when the button is pressed: the selected rows when any are selected, otherwise every
      * row matching the current filters and search (all pages). `selectedOrAll(filtered, selectedIds, allRows)` from
      * `@/utils/exportCells` does exactly that (selected rows come from the whole loaded list, so a selection hidden by
-     * a later pill or search change is still exported).
+     * a later pill or search change is still exported). Lists that page on the server (Leads) return a promise
+     * that fetches the matching rows.
      */
-    rows: () => readonly T[];
+    rows: () => readonly T[] | Promise<readonly T[]>;
     /** The CSV columns, in order (cell helpers in `@/utils/exportCells`). */
     columns: readonly CsvColumn<T>[];
     /**
      * Shows the result to the user through the list's own toast: `success` "Exported 3 leads." after the download,
      * `info` "There are no leads to export." when there is nothing to write (no file then).
      */
-    onNotify: (message: string, severity: 'success' | 'info') => void;
+    onNotify: (message: string, severity: 'success' | 'info' | 'error') => void;
 }
 
 /** Writes `config`'s rows as a CSV download and reports the result through `config.onNotify`. */
-export function runMasterExport<T>(config: MasterExportConfig<T>): void {
-    const rows = config.rows();
+export async function runMasterExport<T>(config: MasterExportConfig<T>): Promise<void> {
+    let rows: readonly T[];
+    try {
+        rows = await config.rows();
+    } catch {
+        config.onNotify(`Couldn't load the ${config.noun.plural} to export. Try again.`, 'error');
+        return;
+    }
     if (rows.length === 0) {
         config.onNotify(`There are no ${config.noun.plural} to export.`, 'info');
         return;
@@ -92,6 +99,8 @@ export function MasterHeaderActions<T = unknown>({
     const { canCreate, canImport, canExport } = useMasterPermissions();
     const onNewClick = canCreate ? onNewClickProp : undefined;
     const onImportClick = canCreate && canImport ? onImportClickProp : undefined;
+    // Server-paged lists fetch the rows first: one export at a time.
+    const [exporting, setExporting] = React.useState(false);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap' }}>
             {onRefresh && (
@@ -111,10 +120,18 @@ export function MasterHeaderActions<T = unknown>({
                     variant="outlined"
                     size="small"
                     startIcon={<FileDownloadOutlinedIcon sx={{ fontSize: 16 }} />}
-                    onClick={() => runMasterExport(exportConfig)}
+                    onClick={async () => {
+                        setExporting(true);
+                        try {
+                            await runMasterExport(exportConfig);
+                        } finally {
+                            setExporting(false);
+                        }
+                    }}
+                    disabled={exporting}
                     sx={outlinedHeaderButtonSx}
                 >
-                    Export
+                    {exporting ? 'Exporting…' : 'Export'}
                 </Button>
             )}
 

@@ -1,0 +1,278 @@
+import { z } from 'zod';
+import { prisma } from '../../../config/prisma.js';
+import { ENV } from '../../../config/env.js';
+import { Prisma } from '../../../generated/prisma/client.js';
+import type { AuthUser } from '../../../types/user.types.js';
+import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../../utils/pagination.js';
+import { businessNow } from '../../../validators/notInPast.js';
+import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
+import type { FormConfigsPayload, FormFieldDefinitionDto } from '../../form-configs/formConfig.service.js';
+import { FILTER_OPERATORS } from '../../table-filters/tableFilter.validator.js';
+import { accessLevel, ownersFor, type PermissionAction, type PermissionModule } from '../accessControl.js';
+import {
+    anyValue,
+    booleanField,
+    inJsonList,
+    col,
+    dateField,
+    daysSinceField,
+    jsonTruthy,
+    jsonValue,
+    numberField,
+    optionsField,
+    textField,
+    type CriteriaContext,
+    type SqlFilterField,
+    type ValueSource,
+} from './criteriaSql.js';
+
+/**
+ * Shared pieces of the server-side list queries (`POST /api/<module>/query`, `/summary`, `/export`): the request
+ * body, row-level access as SQL, and the module's form fields as SQL filter fields (mirroring
+ * frontend-crm/src/components/common/TableFilter/filterFields.ts).
+ */
+
+// ── Request body ─────────────────────────────────────────────────────────────
+
+const conditionSchema = z.object({
+    op: z.enum(FILTER_OPERATORS),
+    values: z.array(z.string().max(200)).max(200).optional(),
+    value: z.string().max(200).optional(),
+    value2: z.string().max(200).optional(),
+});
+
+/** The applied Filter dialog criteria (may be empty; unknown fields and incomplete conditions are ignored). */
+export const listCriteriaSchema = z.object({
+    conditions: z
+        .record(z.string().min(1).max(100), conditionSchema)
+        .refine((c) => Object.keys(c).length <= 50, 'At most 50 filter conditions.')
+        .refine((c) => Object.values(c).reduce((n, cond) => n + (cond.values?.length ?? 0), 0) <= 1000, 'At most 1,000 picked values across the filter.'),
+});
+
+/** Most rows one export request returns (the old in-browser export stopped at 10,000 too). */
+export const MAX_EXPORT_ROWS = 10_000;
+
+export const listQueryBaseSchema = z.object({
+    page: z.coerce.number().int().min(1).catch(1).default(1),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(25).default(25),
+    // A longer search is cut to the limit (never dropped, which would show every record).
+    search: z
+        .string()
+        .trim()
+        .transform((s) => s.slice(0, MAX_SEARCH_LENGTH).trim())
+        .optional()
+        .catch(undefined),
+    sortBy: z.string().trim().max(100).optional().catch(undefined),
+    sortOrder: z.enum(['asc', 'desc']).catch('desc').default('desc'),
+    criteria: listCriteriaSchema.nullish(),
+});
+
+/** The card a list's summary row has selected: a dropdown field's value. */
+export const listCardSchema = z.object({ fieldKey: z.string().min(1).max(100), value: z.string().max(200) });
+
+// ── Row-level access ─────────────────────────────────────────────────────────
+
+/** SQL twin of `buildAccessScopeWhere`: owned (`assignedTo`) or created by the user / their teammates. */
+export function accessScopeSql(user: AuthUser, module: PermissionModule, alias: string, action: PermissionAction = 'view'): Prisma.Sql {
+    const owners = ownersFor(user, accessLevel(user, module, action));
+    if (owners === null) return Prisma.sql`1 = 1`;
+    if (owners.length === 0) return Prisma.sql`1 = 0`;
+    // A short owner list stays a plain IN (index seeks); a large group goes as one JSON parameter.
+    if (owners.length <= 100) {
+        const list = Prisma.join(owners);
+        return Prisma.sql`(${col(alias, 'assignedTo')} IN (${list}) OR ${col(alias, 'createdBy')} IN (${list}))`;
+    }
+    return Prisma.sql`(${inJsonList(col(alias, 'assignedTo'), owners)} OR ${inJsonList(col(alias, 'createdBy'), owners)})`;
+}
+
+// ── Context ──────────────────────────────────────────────────────────────────
+
+export interface ListQueryContext extends CriteriaContext {
+    /** Now on the business clock, `HH:mm`. */
+    nowTime: string;
+    /** Lowercased username → other stored spellings (full name), for user fields. */
+    userAliases: Map<string, string[]>;
+    /** ISO2 code (uppercase) → country name, for country fields. */
+    countryNames: Map<string, string>;
+}
+
+/** Today / now on the business clock, plus the user and country spellings options filters expand to. */
+export async function loadListQueryContext(): Promise<ListQueryContext> {
+    const now = businessNow();
+    const [users, countries] = await Promise.all([
+        prisma.user.findMany({ select: { username: true, fullName: true } }),
+        prisma.country.findMany({ select: { iso2Code: true, countryName: true } }),
+    ]);
+    const userAliases = new Map<string, string[]>();
+    for (const u of users) {
+        const names = [u.fullName, u.fullName ? `${u.fullName} (You)` : ''].filter(Boolean);
+        userAliases.set(u.username.toLowerCase(), names);
+    }
+    return {
+        today: now.slice(0, 10),
+        nowTime: now.slice(11, 16),
+        timeZone: ENV.BUSINESS_TIMEZONE,
+        userAliases,
+        countryNames: new Map(countries.map((c) => [c.iso2Code.toUpperCase(), c.countryName])),
+    };
+}
+
+// ── Form fields as SQL fields ────────────────────────────────────────────────
+
+/** Lookup fields that hold a CRM user (filterFields.ts USER_FIELD_KEYS). */
+const USER_FIELD_KEYS = new Set(['assignedTo', 'leadGivenBy', 'createdBy']);
+const TEXT_TYPES = new Set(['text', 'textarea', 'email', 'uppercase', 'pincode', 'phone']);
+const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
+
+export interface ModuleTableShape {
+    /** Alias of the module's table in the query (`l` for `[Lead] AS [l]`). */
+    alias: string;
+    /** Scalar columns of the table (from Prisma's `<Model>ScalarFieldEnum`). */
+    columns: ReadonlySet<string>;
+    /** Columns stored as SQL DATE (calendar days, not instants). */
+    dayColumns: ReadonlySet<string>;
+    /** Columns stored as BIT. */
+    bitColumns: ReadonlySet<string>;
+    /** JSON column holding the custom field values. */
+    customDataColumn: string;
+    /**
+     * Built-in fields whose values aren't a plain column of the same name: a JSON array column, or child rows
+     * (e.g. emails). Return the value source for the key, or undefined for "plain column".
+     */
+    specialSource?: (fieldKey: string) => ValueSource | undefined;
+}
+
+/** Where a form field's value lives: its column, a special source, or its key inside the custom-data JSON. */
+export function fieldSource(shape: ModuleTableShape, field: Pick<FormFieldDefinitionDto, 'isSystem' | 'fieldKey' | 'fieldType'>): ValueSource | null {
+    if (field.isSystem) {
+        const special = shape.specialSource?.(field.fieldKey);
+        if (special) return special;
+        return shape.columns.has(field.fieldKey) ? { scalar: col(shape.alias, field.fieldKey) } : null;
+    }
+    const json = col(shape.alias, shape.customDataColumn);
+    if (field.fieldType === 'multiselect') return { jsonObjectArray: json, key: field.fieldKey };
+    return { scalar: jsonValue(json, field.fieldKey) };
+}
+
+/** One scalar SQL expression of a field (for sorting / grouping), or null when it has none (lists, child rows). */
+export function fieldScalar(shape: ModuleTableShape, field: Pick<FormFieldDefinitionDto, 'isSystem' | 'fieldKey' | 'fieldType'>): Prisma.Sql | null {
+    const source = fieldSource(shape, field);
+    if (!source) return null;
+    if ('scalar' in source) return source.scalar;
+    if ('jsonArray' in source) return source.jsonArray;
+    return null;
+}
+
+const isBuiltInCountryField = (f: FormFieldDefinitionDto) => f.isSystem && !f.dropdownCategoryKey && /Country$/.test(f.fieldKey);
+
+/** A form field as a filter, by the same rules as the dialog (`formField` in filterFields.ts); null when not filterable. */
+function formFilterField(shape: ModuleTableShape, field: FormFieldDefinitionDto, configs: FormConfigsPayload, ctx: ListQueryContext): SqlFilterField | null {
+    const source = fieldSource(shape, field);
+    if (!source) return null;
+    const key = field.fieldKey;
+    const userAliases = (v: string) => ctx.userAliases.get(v.toLowerCase()) ?? [];
+
+    if (USER_FIELD_KEYS.has(key)) return optionsField(key, source, { aliases: userAliases });
+
+    const scalar = 'scalar' in source ? source.scalar : null;
+    switch (field.fieldType) {
+        case 'select':
+        case 'multiselect': {
+            if (isBuiltInCountryField(field)) {
+                return optionsField(key, source, { aliases: (v) => [ctx.countryNames.get(v.toUpperCase()) ?? ''] });
+            }
+            const category = field.dropdownCategoryKey ? configs.categories.find((c) => c.key === field.dropdownCategoryKey) : undefined;
+            // A select without a dropdown (e.g. an address State) is free text in practice.
+            if (!category) return textField(key, source);
+            return optionsField(key, source);
+        }
+        case 'date':
+        case 'datetime': {
+            if (!scalar) return null;
+            const storage = !field.isSystem ? 'text' : shape.dayColumns.has(key) ? 'day' : 'timestamp';
+            return dateField(key, scalar, storage);
+        }
+        case 'checkbox': {
+            if (!scalar) return null;
+            return booleanField(key, field.isSystem && shape.bitColumns.has(key) ? Prisma.sql`ISNULL(${scalar}, 0) = 1` : jsonTruthy(scalar));
+        }
+        case 'lookup':
+            return textField(key, source);
+        default:
+            if (TEXT_TYPES.has(field.fieldType)) return textField(key, source, { digitsOnly: field.fieldType === 'phone' });
+            if (NUMBER_TYPES.has(field.fieldType) && scalar) return numberField(key, scalar);
+            // Uploaded files aren't filterable.
+            return null;
+    }
+}
+
+/** The module's live form fields (active and on the form, as the dialog offers them). */
+export function liveFormFields(configs: FormConfigsPayload, module: CrmModuleKey): FormFieldDefinitionDto[] {
+    return (configs.fieldsByModule[module] ?? []).filter((f) => !f.isDeleted && f.isActive && f.isVisibleInForm);
+}
+
+/**
+ * Every filter field of a module: its form fields, "Any Number" / "Any Email", and the record audit fields
+ * (Date Created / Modified, Created By, Age, Unmodified Since). Modules add their own extras (column filters,
+ * pseudo fields) on top.
+ */
+export function moduleFilterFields(
+    module: CrmModuleKey,
+    shape: ModuleTableShape,
+    configs: FormConfigsPayload,
+    ctx: ListQueryContext,
+): Map<string, SqlFilterField> {
+    const out = new Map<string, SqlFilterField>();
+    const live = liveFormFields(configs, module);
+    for (const field of live) {
+        const f = formFilterField(shape, field, configs, ctx);
+        if (f && !out.has(f.key)) out.set(f.key, f);
+    }
+
+    const sources = (type: string) => live.filter((f) => f.fieldType === type).map((f) => fieldSource(shape, f)).filter((s): s is ValueSource => Boolean(s));
+    const phones = sources('phone');
+    const emails = sources('email');
+    const anyOf = (list: ValueSource[]): ValueSource => ({
+        exists: (predicate) => {
+            // Each phone / email field contributes its own predicate (scalars directly; lists through EXISTS).
+            const parts = list.map((s) => anyValue(s, predicate));
+            return parts.length ? Prisma.sql`(${Prisma.join(parts, ' OR ')})` : Prisma.sql`1 = 0`;
+        },
+    });
+    if (phones.length) out.set('anyNumber', textField('anyNumber', anyOf(phones), { digitsOnly: true }));
+    if (emails.length) out.set('anyEmail', textField('anyEmail', anyOf(emails)));
+
+    const a = shape.alias;
+    out.set('createdAt', dateField('createdAt', col(a, 'createdAt'), 'timestamp'));
+    out.set('updatedAt', dateField('updatedAt', col(a, 'updatedAt'), 'timestamp'));
+    out.set('createdBy', optionsField('createdBy', { scalar: col(a, 'createdBy') }, { aliases: (v) => ctx.userAliases.get(v.toLowerCase()) ?? [] }));
+    out.set('ageDays', daysSinceField('ageDays', col(a, 'createdAt')));
+    out.set('unmodifiedDays', daysSinceField('unmodifiedDays', col(a, 'updatedAt')));
+    return out;
+}
+
+// ── Sorting ──────────────────────────────────────────────────────────────────
+
+/**
+ * ORDER BY for a sort key: a column of the table, a form field (custom ones through JSON_VALUE), else the
+ * default column. Unknown keys never reach the SQL.
+ */
+export function orderBySql(
+    shape: ModuleTableShape,
+    configs: FormConfigsPayload,
+    module: CrmModuleKey,
+    sortBy: string | undefined,
+    sortOrder: 'asc' | 'desc',
+    defaultColumn = 'createdAt',
+): Prisma.Sql {
+    const dir = Prisma.raw(sortOrder === 'asc' ? 'ASC' : 'DESC');
+    let expr: Prisma.Sql | null = null;
+    if (sortBy) {
+        const field = (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted);
+        if (field) expr = fieldScalar(shape, field);
+        else if (shape.columns.has(sortBy)) expr = col(shape.alias, sortBy);
+    }
+    expr ??= col(shape.alias, defaultColumn);
+    // Ties broken by id so pages never repeat or skip a row.
+    return Prisma.sql`${expr} ${dir}, ${col(shape.alias, 'id')} ASC`;
+}
