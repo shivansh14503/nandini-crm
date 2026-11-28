@@ -8,7 +8,8 @@ import { emailAdminService } from './email.admin.service.js';
 /**
  * /api/admin/email: Admin › Email (admins only). docs/api-plan.md › Admin email.
  *   GET  /outbound                     → OutboundEmailDto (settings, readiness, Google key facts, SMTP host; no secrets)
- *   PUT  /outbound                     { provider?, enabled?, senderEmail?, senderName?, replyTo?, dailyLimit? } → OutboundEmailDto
+ *   PUT  /outbound                     { provider?, enabled?, senderEmail?, senderName?, replyTo?, dailyLimit?, smtpHost?, smtpPort?,
+ *                                        smtpSecure?, smtpUser?, smtpPassword? } → OutboundEmailDto (the password is never returned)
  *   POST /outbound/check               → { ok, message, outbound }  (Gmail: token as the sender with gmail.send; SMTP: verify)
  *   POST /outbound/test                { to } → { ok, message, outbound }  (400 while mail is off)
  *   GET  /templates                    → TemplateDto[]

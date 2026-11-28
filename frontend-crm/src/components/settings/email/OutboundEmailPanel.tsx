@@ -13,8 +13,9 @@ import { ApiClientError } from '@/services/apiClient';
 import type { OutboundEmailDto, OutboundProvider } from '@/types/emailAdmin.types';
 import { fmtInstant } from '@/utils/formats';
 import { buttonSize, Fact, fieldLabelSx, hintSx, StatusChip } from './emailUi';
+import { SmtpServerSection, smtpDraftOf, type SmtpDraft } from './SmtpServerSection';
 
-interface Draft {
+interface Draft extends SmtpDraft {
     provider: OutboundProvider;
     enabled: boolean;
     senderEmail: string;
@@ -30,6 +31,7 @@ const draftOf = (dto: OutboundEmailDto): Draft => ({
     senderName: dto.senderName ?? '',
     replyTo: dto.replyTo ?? '',
     dailyLimit: String(dto.dailyLimit),
+    ...smtpDraftOf(dto),
 });
 
 const sameDraft = (a: Draft, b: Draft) => (Object.keys(a) as (keyof Draft)[]).every((k) => a[k] === b[k]);
@@ -42,8 +44,9 @@ function fieldErrorsOf(err: unknown): Record<string, string> {
 
 /**
  * Outbound Email: how the CRM sends email. Gmail API = the sender mailbox through the Google Workspace service account
- * already uploaded on API Integrations (domain-wide delegation with the gmail.send scope); SMTP = the server's own
- * settings. No credential is typed or shown here.
+ * already uploaded on API Integrations (domain-wide delegation with the gmail.send scope); SMTP = the server entered
+ * here (Gmail, Outlook / Microsoft 365 or any other; the password is stored encrypted and never shown again), else the
+ * server's own SMTP settings.
  */
 export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void }) {
     const query = useOutboundEmail();
@@ -89,18 +92,34 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
         setDraft({ ...draft, [key]: value });
         setErrors((e) => ({ ...e, [key]: '' }));
     };
+    const setSmtp = (patch: Partial<SmtpDraft>) => {
+        setDraft({ ...draft, ...patch });
+        setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(patch).map((k) => [k, ''])) }));
+    };
 
     const onSave = async () => {
         setErrors({});
         try {
-            await save.mutateAsync({
+            const saved = await save.mutateAsync({
                 provider: draft.provider,
                 enabled: draft.enabled,
                 senderEmail: draft.senderEmail.trim() || null,
                 senderName: draft.senderName.trim() || null,
                 replyTo: draft.replyTo.trim() || null,
                 dailyLimit: Number(draft.dailyLimit),
+                smtpHost: draft.smtpHost.trim() || null,
+                ...(draft.smtpHost.trim()
+                    ? {
+                          smtpPort: Number(draft.smtpPort),
+                          smtpSecure: draft.smtpSecure,
+                          smtpUser: draft.smtpUser.trim() || null,
+                          ...(draft.smtpPassword ? { smtpPassword: draft.smtpPassword } : draft.smtpPasswordRemove ? { smtpPassword: null } : {}),
+                      }
+                    : {}),
             });
+            // Start from what was saved: the typed password is cleared (the field shows it is saved).
+            setSyncedFrom(saved);
+            setDraft(draftOf(saved));
             setToast({ open: true, message: 'Outbound email settings saved.', severity: 'success' });
         } catch (err) {
             setErrors(fieldErrorsOf(err));
@@ -167,7 +186,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                                 0
                             )}
                         </Fact>
-                        <Fact label="Sends with">{dto.provider === 'gmail' ? 'Gmail API' : 'SMTP'}</Fact>
+                        <Fact label="Sends with">{dto.provider === 'gmail' ? 'Gmail API' : dto.smtp.source === 'page' ? `SMTP (${dto.smtp.host})` : dto.smtp.source === 'server' ? 'SMTP (server settings)' : 'SMTP'}</Fact>
                     </Box>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start' }}>
                         <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 100%', sm: 'none' } }} onClick={onCheck} disabled={busy || dirty}>
@@ -217,7 +236,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                             </Typography>
                             <TextField id="outbound-provider" select fullWidth size="small" value={draft.provider} onChange={(e) => set('provider', e.target.value as OutboundProvider)} sx={inputSx}>
                                 <MenuItem value="gmail">Gmail API (Google Workspace)</MenuItem>
-                                <MenuItem value="smtp">SMTP (server settings)</MenuItem>
+                                <MenuItem value="smtp">SMTP (Gmail, Outlook / Microsoft 365, other)</MenuItem>
                             </TextField>
                         </Box>
                         <Box>
@@ -250,7 +269,11 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                                 value={draft.senderEmail}
                                 onChange={(e) => set('senderEmail', e.target.value)}
                                 error={Boolean(errors.senderEmail)}
-                                helperText={errors.senderEmail || (gmail ? 'A real Workspace mailbox. Emails go out from it and appear in its Sent folder.' : `Leave empty to use ${dto.smtp.from}.`)}
+                                helperText={errors.senderEmail || (gmail
+                                        ? 'A real Workspace mailbox. Emails go out from it and appear in its Sent folder.'
+                                        : draft.smtpHost.trim()
+                                          ? 'Leave empty to send as the SMTP username. Gmail and Microsoft 365 only send as that mailbox or its aliases.'
+                                          : `Leave empty to use ${dto.smtp.from}.`)}
                                 sx={inputSx}
                             />
                         </Box>
@@ -321,11 +344,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                             </Box>
                         </Box>
                     ) : (
-                        <Alert severity={dto.smtp.configured ? 'info' : 'warning'} sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                            {dto.smtp.configured
-                                ? `SMTP uses the server's settings: ${dto.smtp.host}, port ${dto.smtp.port}. Its password stays on the server.`
-                                : 'SMTP is turned off on the server (MAIL_ENABLED / SMTP_HOST). Ask whoever runs the server, or use the Gmail API.'}
-                        </Alert>
+                        <SmtpServerSection dto={dto} draft={draft} errors={errors} onChange={setSmtp} />
                     )}
 
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'flex-end' }}>

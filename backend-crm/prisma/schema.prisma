@@ -1906,7 +1906,7 @@ model EmailLog {
 /// with the server's SMTP_* environment settings.
 model OutboundEmailSetting {
   id              Int       @id
-  /// gmail (Gmail API, service account with domain-wide delegation, scope gmail.send) | smtp (SMTP_* env settings)
+  /// gmail (Gmail API, service account with domain-wide delegation, scope gmail.send) | smtp (the smtp* columns, else SMTP_* env settings)
   provider        String    @default("gmail") @db.NVarChar(20)
   /// Company switch: off = nothing is sent (emails are logged as skipped).
   enabled         Boolean   @default(false)
@@ -1916,6 +1916,14 @@ model OutboundEmailSetting {
   replyTo         String?   @db.NVarChar(120)
   /// Emails sent per business day at most (Google Workspace allows 2,000 per user per day).
   dailyLimit      Int       @default(1500)
+  /// SMTP server entered on the page (CRM-149). Null = the server's SMTP_* environment settings.
+  smtpHost        String?   @db.NVarChar(255)
+  smtpPort        Int       @default(587)
+  /// true = TLS from the first byte (465); false = STARTTLS required (587).
+  smtpSecure      Boolean   @default(false)
+  smtpUser        String?   @db.NVarChar(255)
+  /// SMTP password sealed with secretBox (AAD `OutboundEmailSetting:1:smtpPass`). Never returned, logged or audited.
+  smtpPassEnc     String?   @db.NVarChar(Max)
   lastTestAt      DateTime?
   lastTestOk      Boolean?
   lastTestMessage String?   @db.NVarChar(300)

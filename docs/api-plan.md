@@ -513,13 +513,14 @@ document schema is `backend-crm/src/modules/drawer-layouts/document/schema.ts` (
 ### 2.7 Administration 🔐
 
 **Email** — `/admin/email` (admins only; Admin › Email, CRM-121; system-design §5.2a). Nothing returns a credential:
-the Google key shows as its service account email and client ID, SMTP as its host and port.
+the Google key shows as its service account email and client ID, SMTP as its host, port and username, and the SMTP
+password only as `passwordSaved` (CRM-149).
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/outbound` | `OutboundEmailDto`: `{ provider, enabled, senderEmail, senderName, replyTo, dailyLimit, maxDailyLimit, updatedBy, updatedAt, status: { ready, reason, lastTestAt, lastTestOk, lastTestMessage, sentToday, queued, failed }, gmail: { keyConfigured, serviceAccountEmail, clientId, scope }, smtp: { configured, host, port, from } }` |
-| PUT | `/outbound` | Any of `{ provider: gmail\|smtp, enabled, senderEmail, senderName, replyTo, dailyLimit (1–2000) }` → `OutboundEmailDto`; 400 per field; unknown keys refused; audited `EmailSettings` UPDATE |
-| POST | `/outbound/check` | Gmail: mints a token as the sender with `gmail.send` (sends nothing); SMTP: connects and logs in → `{ ok, message, outbound }` (saved as the last check). Rate limited 10 / min per admin |
+| GET | `/outbound` | `OutboundEmailDto`: `{ provider, enabled, senderEmail, senderName, replyTo, dailyLimit, maxDailyLimit, updatedBy, updatedAt, status: { ready, reason, lastTestAt, lastTestOk, lastTestMessage, sentToday, queued, failed }, gmail: { keyConfigured, serviceAccountEmail, clientId, scope }, smtp: { source: page\|server\|null, host, port, secure, username, passwordSaved, canStorePassword, server: { configured, host, port, secure, username }, from, presets: { gmail, outlook: { label, host, port, secure } } } }` |
+| PUT | `/outbound` | Any of `{ provider: gmail\|smtp, enabled, senderEmail, senderName, replyTo, dailyLimit (1–2000), smtpHost (host name ≤ 255; empty / null = the server's SMTP settings, also clears smtpUser and the password), smtpPort (1–65535), smtpSecure (bool: true = SSL/TLS, false = STARTTLS), smtpUser (≤ 255), smtpPassword (≤ 500; empty / left out = keep, null = remove) }` → `OutboundEmailDto`; 400 per field, 400 when a password is sent while `INTEGRATIONS_ENCRYPTION_KEY` is not set; unknown keys refused; audited `EmailSettings` UPDATE (the password only as `smtpPasswordSaved`) |
+| POST | `/outbound/check` | Gmail: mints a token as the sender with `gmail.send` (sends nothing); SMTP: connects and logs in with the saved settings (the page's server, else the `SMTP_*` settings; the message adds a Microsoft 365 / Gmail hint on a sign-in failure) → `{ ok, message, outbound }` (saved as the last check). Rate limited 10 / min per admin |
 | POST | `/outbound/test` | `{ to }` → `{ ok, message, outbound }`: a short test email through the mail service (`EmailLog.kind` `outbound_test`); 400 while mail is off |
 | GET | `/templates` | `TemplateDto[]`: `{ key, name, description, status: active\|reserved, hasLink, mergeFields[{ key, label, sample }], content, defaults, customised, updatedBy, updatedAt }` |
 | GET | `/templates/:key` | One `TemplateDto`; 404 unknown key |

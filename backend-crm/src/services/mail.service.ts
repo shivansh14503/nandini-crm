@@ -4,7 +4,7 @@ import { ENV } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { prisma, type TransactionClient } from '../config/prisma.js';
 import { mailQueue, tryEnqueue } from '../jobs/queues.js';
-import { currentMailConfig, getMailConfig, readinessOf, type MailConfig, type MailReadiness } from '../modules/email/email.settings.js';
+import { currentMailConfig, getMailConfig, maskSecret, readinessOf, smtpSettingsOf, type MailConfig, type MailReadiness, type SmtpSettings } from '../modules/email/email.settings.js';
 import { MailSendError, sendViaGmail, type OutgoingMessage } from '../modules/email/gmail.sender.js';
 import { isUniqueViolation } from '../utils/prismaErrors.js';
 import { zonedDayOf, zonedStartOfDay, addDays } from '../utils/zonedTime.js';
@@ -14,8 +14,9 @@ import { secretBox } from './secretBox.js';
  * Outgoing email: the one mail service (docs/system-design.md › Email). Every email of the CRM goes through
  * `sendMail` (or `queueMail`), which:
  *   - sends through the way chosen on Admin › Email › Outbound Email: the Gmail API as the sender mailbox (Google
- *     Workspace service account, domain-wide delegation, scope gmail.send) or SMTP from the SMTP_* environment
- *     settings (a lazily created nodemailer transport; STARTTLS required on 587);
+ *     Workspace service account, domain-wide delegation, scope gmail.send) or SMTP: the server entered on that page,
+ *     else the SMTP_* environment settings (a nodemailer transport, rebuilt when the settings change; STARTTLS
+ *     required on 587);
  *   - records every email in EmailLog (the email log and queue), claimed first by its dedupe key, so a retried job or
  *     a second worker process never mails twice;
  *   - keeps the message sealed (secretBox, AAD `EmailLog:<dedupeKey>:body`) until it is sent, so a failed send is
@@ -60,9 +61,9 @@ export const mailDisabledReason = (): string => {
 
 export const MAIL_DISABLED_MESSAGE = 'Outgoing email is not set up yet, so nothing can be sent. An admin can set it up on Admin › Email › Outbound Email.';
 
-let transport: Transporter | undefined;
+let transport: { key: string; transporter: Transporter } | undefined;
 
-type MailSettings = Pick<typeof ENV.MAIL, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_SECURE' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_EHLO_NAME'>;
+type MailSettings = SmtpSettings;
 
 /**
  * The nodemailer SMTP options for these settings. Never plaintext: `secure` = TLS from the first byte (465); otherwise
@@ -84,14 +85,19 @@ export function smtpTransportOptions(mail: MailSettings = ENV.MAIL) {
     };
 }
 
-function getTransport(): Transporter {
-    transport ??= nodemailer.createTransport(smtpTransportOptions());
-    return transport;
+/** The transport for these settings; a new one (the old closed) when the admin changed them. */
+function getTransport(smtp: SmtpSettings): Transporter {
+    const key = JSON.stringify([smtp.SMTP_HOST, smtp.SMTP_PORT, smtp.SMTP_SECURE, smtp.SMTP_USER, smtp.SMTP_PASS, smtp.SMTP_EHLO_NAME]);
+    if (transport?.key !== key) {
+        transport?.transporter.close();
+        transport = { key, transporter: nodemailer.createTransport(smtpTransportOptions(smtp)) };
+    }
+    return transport.transporter;
 }
 
 /** Closes the SMTP transport (process shutdown). */
 export function closeMail(): void {
-    transport?.close();
+    transport?.transporter.close();
     transport = undefined;
 }
 
@@ -259,8 +265,11 @@ export const mailTransport = {
         if (readiness.provider === 'gmail') {
             return sendViaGmail({ ...message, from, replyTo }, { clientId: config.googleKey.clientId });
         }
+        let smtp: SmtpSettings | null = null;
         try {
-            const info = await getTransport().sendMail({
+            smtp = smtpSettingsOf(config.settings);
+            if (!smtp) throw new Error('No SMTP server is set up.');
+            const info = await getTransport(smtp).sendMail({
                 from: from.name ? { name: from.name, address: from.email } : from.email,
                 ...(replyTo ? { replyTo } : {}),
                 to: message.to,
@@ -270,7 +279,7 @@ export const mailTransport = {
             });
             return { messageId: typeof info.messageId === 'string' ? info.messageId : null };
         } catch (err) {
-            throw new MailSendError('smtp', errorText(err), smtpRetryable(err));
+            throw new MailSendError('smtp', maskSecret(errorText(err), smtp?.SMTP_PASS), smtpRetryable(err));
         }
     },
 };
