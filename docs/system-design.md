@@ -952,11 +952,25 @@ template first). Admin › Email has three tabs, modelled on SuiteCRM's Email ad
     the entry of the service account's client ID (next to the calendar scopes); the sender must be a real licensed
     mailbox (emails appear in its Sent folder). Check connection mints the token without sending; errors are worded
     for the admin (`gmail.sender.ts`: missing delegation / scope, unknown sender mailbox, bad key, API disabled).
-  - **SMTP**: the `SMTP_*` environment settings (§9.3), as before. No row saved yet = SMTP from the environment, so
-    deploying this changes nothing until an admin saves the page (the first save keeps SMTP when it was on). Check
-    connection and Send test email on a never-saved page create the row the same way (`firstSaveDefaults()`), so a
-    first check never switches working SMTP mail off.
-  No credential is typed into or returned by the page. Every process keeps a 30 s snapshot of the settings
+  - **SMTP** (CRM-149): the SMTP server entered on the page (SMTP server, port, security STARTTLS / SSL-TLS,
+    username, password), with one-click presets **Gmail / Google Workspace** (`smtp.gmail.com`, 587, STARTTLS) and
+    **Outlook / Microsoft 365** (`smtp.office365.com`, 587, STARTTLS) (`SMTP_PRESETS`). While no SMTP server is saved
+    on the page, the `SMTP_*` environment settings (§9.3) are used, as before (`smtpSourceOf()`: `page` | `server` |
+    none). A page server ignores `MAIL_ENABLED` (the page's own switch governs) and, without a sender address, sends as
+    the username when it is an address (Gmail and Microsoft 365 only send as the signed-in mailbox), else `MAIL_FROM`.
+    The password is sealed with secretBox (AAD `OutboundEmailSetting:1:smtpPass`; storing one needs
+    `INTEGRATIONS_ENCRYPTION_KEY`), opened only to build the nodemailer transport, never returned (the DTO says
+    `passwordSaved`; an empty field on save keeps it, `null` removes it, emptying the server goes back to the
+    environment and drops the page's username and password), never written to the audit log (only
+    `smtpPasswordSaved`) and masked out of SMTP error texts (`maskSecret`). The transport is rebuilt whenever the
+    settings change (no restart). Check connection and Send test email use the saved settings; a sign-in failure
+    (535 / EAUTH) adds a hint: Microsoft 365 needs **Authenticated SMTP** turned on for the mailbox by its admin
+    (Microsoft is phasing out basic-auth SMTP on Exchange Online; OAuth / Graph sending is a possible follow-up),
+    Gmail needs an app password. No row saved yet = SMTP from the environment, so deploying this changes nothing until
+    an admin saves the page (the first save keeps SMTP when it was on). Check connection and Send test email on a
+    never-saved page create the row the same way (`firstSaveDefaults()`), so a first check never switches working
+    SMTP mail off.
+  The Google key is never typed into or returned by the page; the SMTP password is typed in but never returned. Every process keeps a 30 s snapshot of the settings
   (`email.settings.ts`), so `isMailConfigured()` stays synchronous.
 - **Templates** (`EmailTemplate`, a row only when an admin changed the wording): `user_invite`, `password_reset`
   (sent by an admin), `password_reset_self` (Forgot password), and reserved for later `account_locked` and
@@ -2083,6 +2097,8 @@ the credentials it already has.
 
 ### 9.3 Outgoing email (Google Workspace SMTP relay)
 
+> Since CRM-149 an admin can also enter the SMTP server (Gmail, Outlook / Microsoft 365, other) on Admin › Email ›
+> Outbound Email; the `SMTP_*` settings below are then the fallback used only while no server is saved there.
 > Since CRM-121 the recommended way is the **Gmail API** chosen on Admin › Email › Outbound Email (§5.2a), which needs
 > no server IP allow-listing and no SMTP settings. The SMTP set-up below still works and is what the CRM uses until an
 > admin saves that page.

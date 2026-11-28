@@ -23,7 +23,29 @@ export interface OutboundEmailDto {
         failed: number;
     };
     gmail: { keyConfigured: boolean; serviceAccountEmail: string | null; clientId: string | null; scope: string };
-    smtp: { configured: boolean; host: string | null; port: number; from: string };
+    smtp: {
+        /** Where SMTP sends from now: the server entered on the page, the server's SMTP_* settings, or nowhere. */
+        source: 'page' | 'server' | null;
+        host: string | null;
+        port: number;
+        secure: boolean;
+        username: string | null;
+        /** A password is saved (it is never sent to the browser). */
+        passwordSaved: boolean;
+        canStorePassword: boolean;
+        server: { configured: boolean; host: string | null; port: number; secure: boolean; username: string | null };
+        from: string;
+        presets: Record<SmtpPresetKey, SmtpPreset>;
+    };
+}
+
+export type SmtpPresetKey = 'gmail' | 'outlook';
+
+export interface SmtpPreset {
+    label: string;
+    host: string;
+    port: number;
+    secure: boolean;
 }
 
 export interface SaveOutboundEmailPayload {
@@ -33,6 +55,13 @@ export interface SaveOutboundEmailPayload {
     senderName?: string | null;
     replyTo?: string | null;
     dailyLimit?: number;
+    /** Empty / null = use the server's SMTP settings (clears the saved username and password). */
+    smtpHost?: string | null;
+    smtpPort?: number;
+    smtpSecure?: boolean;
+    smtpUser?: string | null;
+    /** A new password; left out = keep the saved one; null = remove it. */
+    smtpPassword?: string | null;
 }
 
 export interface OutboundCheckResult {

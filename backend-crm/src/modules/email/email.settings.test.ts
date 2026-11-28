@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { firstSaveDefaults, MAIL_OFF_REASONS, outboundSettingsPatchSchema, parseFromHeader, readinessOf, type MailConfig, type OutboundSettings } from './email.settings.js';
+import {
+    firstSaveDefaults,
+    MAIL_OFF_REASONS,
+    maskSecret,
+    outboundSettingsPatchSchema,
+    parseFromHeader,
+    readinessOf,
+    smtpSettingsOf,
+    smtpSourceOf,
+    type MailConfig,
+    type OutboundSettings,
+} from './email.settings.js';
 
 const settings = (over: Partial<OutboundSettings> = {}): OutboundSettings => ({
     provider: 'gmail',
@@ -9,6 +20,11 @@ const settings = (over: Partial<OutboundSettings> = {}): OutboundSettings => ({
     senderName: 'Nandini CRM',
     replyTo: null,
     dailyLimit: 1500,
+    smtpHost: null,
+    smtpPort: 587,
+    smtpSecure: false,
+    smtpUser: null,
+    smtpPassEnc: null,
     lastTestAt: null,
     lastTestOk: null,
     lastTestMessage: null,
@@ -73,5 +89,81 @@ describe('firstSaveDefaults', () => {
     });
     it('starts on the Gmail API, switched off, when SMTP is off on the server', () => {
         assert.deepEqual(firstSaveDefaults(false), { provider: 'gmail', enabled: false });
+    });
+});
+
+describe('SMTP entered on the page (CRM-149)', () => {
+    const env = { ENABLED: true, SMTP_HOST: 'smtp-relay.gmail.com', SMTP_PORT: 587, SMTP_SECURE: false, SMTP_USER: 'env@x.com', SMTP_PASS: 'env-pass', SMTP_EHLO_NAME: 'crm.example.com', FROM: 'Nandini CRM <crm@nandiniinfosys.com>' };
+    const envOff = { ...env, ENABLED: false, SMTP_HOST: undefined };
+    const page = (over: Partial<OutboundSettings> = {}) =>
+        settings({ provider: 'smtp', senderEmail: null, senderName: null, smtpHost: 'smtp.office365.com', smtpPort: 587, smtpSecure: false, smtpUser: 'crm@nandiniinfosys.com', ...over });
+
+    it('uses the page server when a host is saved, else the server settings, else nothing', () => {
+        assert.equal(smtpSourceOf(page(), envOff), 'page');
+        assert.equal(smtpSourceOf(page({ smtpHost: null }), env), 'server');
+        assert.equal(smtpSourceOf(page({ smtpHost: null }), envOff), null);
+        assert.deepEqual(smtpSettingsOf(page({ smtpHost: null }), env), {
+            SMTP_HOST: 'smtp-relay.gmail.com',
+            SMTP_PORT: 587,
+            SMTP_SECURE: false,
+            SMTP_USER: 'env@x.com',
+            SMTP_PASS: 'env-pass',
+            SMTP_EHLO_NAME: 'crm.example.com',
+        });
+        assert.deepEqual(smtpSettingsOf(page({ smtpSecure: true, smtpPort: 465 }), env), {
+            SMTP_HOST: 'smtp.office365.com',
+            SMTP_PORT: 465,
+            SMTP_SECURE: true,
+            SMTP_USER: 'crm@nandiniinfosys.com',
+            SMTP_PASS: undefined,
+            SMTP_EHLO_NAME: 'crm.example.com',
+        });
+        assert.equal(smtpSettingsOf(page({ smtpHost: null }), envOff), null);
+    });
+
+    it('is ready without MAIL_ENABLED and sends as the username when no sender address is set', () => {
+        assert.deepEqual(readinessOf(config(page()), envOff, false), { ready: true, provider: 'smtp', fromEmail: 'crm@nandiniinfosys.com', fromName: null });
+        assert.deepEqual(readinessOf(config(page({ senderEmail: 'sales@nandiniinfosys.com', senderName: 'Sales' })), envOff, false), {
+            ready: true,
+            provider: 'smtp',
+            fromEmail: 'sales@nandiniinfosys.com',
+            fromName: 'Sales',
+        });
+        // A username that isn't an address: the MAIL_FROM fallback.
+        assert.deepEqual(readinessOf(config(page({ smtpUser: 'apikey' })), envOff, false), { ready: true, provider: 'smtp', fromEmail: 'crm@nandiniinfosys.com', fromName: 'Nandini CRM' });
+    });
+
+    it('is not ready when switched off, or when a saved password cannot be opened', () => {
+        const reason = (s: OutboundSettings, enc: boolean) => {
+            const r = readinessOf(config(s), envOff, enc);
+            return r.ready ? null : r.reason;
+        };
+        assert.equal(reason(page({ enabled: false }), true), MAIL_OFF_REASONS.switchedOff);
+        assert.equal(reason(page({ smtpPassEnc: 'enc:v1:k1:a:b:c' }), false), MAIL_OFF_REASONS.noEncryptionKeySmtp);
+        assert.equal(reason(page({ smtpPassEnc: 'enc:v1:k1:a:b:c' }), true), null);
+        assert.equal(reason(page({ smtpHost: null }), true), MAIL_OFF_REASONS.smtpOff);
+    });
+
+    it('validates the SMTP fields; an empty password means keep, null means remove', () => {
+        assert.deepEqual(outboundSettingsPatchSchema.parse({ smtpHost: ' SMTP.Office365.com ', smtpPort: '587', smtpSecure: false, smtpUser: ' crm@x.com ', smtpPassword: '' }), {
+            smtpHost: 'smtp.office365.com',
+            smtpPort: 587,
+            smtpSecure: false,
+            smtpUser: 'crm@x.com',
+            smtpPassword: '',
+        });
+        assert.equal(outboundSettingsPatchSchema.parse({ smtpHost: '' }).smtpHost, null);
+        assert.equal(outboundSettingsPatchSchema.parse({ smtpPassword: null }).smtpPassword, null);
+        assert.equal(outboundSettingsPatchSchema.safeParse({ smtpHost: 'smtp.x.com/evil' }).success, false);
+        assert.equal(outboundSettingsPatchSchema.safeParse({ smtpHost: 'https://smtp.x.com' }).success, false);
+        assert.equal(outboundSettingsPatchSchema.safeParse({ smtpPort: 0 }).success, false);
+        assert.equal(outboundSettingsPatchSchema.safeParse({ smtpPort: 70000 }).success, false);
+        assert.equal(outboundSettingsPatchSchema.safeParse({ smtpUser: 'a\r\nb' }).success, false);
+        assert.equal(outboundSettingsPatchSchema.safeParse({ smtpPassword: 'a\nb' }).success, false);
+    });
+
+    it('masks the password inside an error text', () => {
+        assert.equal(maskSecret('535 bad login s3cret-pass for crm', 's3cret-pass'), '535 bad login •••• for crm');
+        assert.equal(maskSecret('535 bad login', undefined), '535 bad login');
     });
 });

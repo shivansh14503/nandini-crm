@@ -878,14 +878,18 @@ pass). The queue claims `queued` / `failed` rows the same way. See system-design
 
 ### 4.26a `OutboundEmailSetting` and `EmailTemplate` (Admin › Email)
 
-Migration `20261229100000_outbound_email`. Module `backend-crm/src/modules/email`. Admin settings: changes are
+Migrations `20261229100000_outbound_email`, `20261231090000_outbound_email_smtp` (CRM-149). Module `backend-crm/src/modules/email`. Admin settings: changes are
 audited (`EmailSettings` / `EmailTemplate`, CONFIG).
 
 `OutboundEmailSetting`: one row (`id` 1). `provider` (`gmail` | `smtp`, default `gmail`), `enabled` (BIT, default 0:
 the company switch), `senderEmail` / `senderName` / `replyTo` (≤ 120, nullable), `dailyLimit` (INT, default 1500,
-1–2000), `lastTestAt` / `lastTestOk` / `lastTestMessage` (≤ 300: the last Check connection / Send test email),
-`updatedBy`, `createdAt`, `updatedAt`. **No credential column**: Gmail uses the Google service account key sealed in
-`IntegrationProvider` (`google`), SMTP the server's `SMTP_*` environment settings. No row = SMTP from the environment.
+1–2000), the SMTP server entered on the page: `smtpHost` (≤ 255, nullable: null = the server's `SMTP_*` environment
+settings), `smtpPort` (INT, default 587), `smtpSecure` (BIT, default 0: STARTTLS required; 1 = TLS from the first
+byte, 465), `smtpUser` (≤ 255, nullable), `smtpPassEnc` (NVARCHAR(MAX), nullable: the SMTP password sealed with
+secretBox, AAD `OutboundEmailSetting:1:smtpPass`; never returned, logged or audited), `lastTestAt` / `lastTestOk` /
+`lastTestMessage` (≤ 300: the last Check connection / Send test email), `updatedBy`, `createdAt`, `updatedAt`. Gmail
+uses the Google service account key sealed in `IntegrationProvider` (`google`). No row, or no `smtpHost` = SMTP from
+the environment.
 
 `EmailTemplate`: an admin's wording of a system email; no row = the built-in wording (`email.templates.ts`). `key`
 (PK, ≤ 40: `user_invite` | `password_reset` | `password_reset_self` | `account_locked` | `morning_summary`),

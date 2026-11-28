@@ -6,19 +6,25 @@ import { auditService, diffRecords } from '../../services/audit.service.js';
 import { countSentToday, EMAIL_STATUSES, MailRetryError, MAX_SEND_ATTEMPTS, retryEmailNow, sendMail } from '../../services/mail.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { secretBox } from '../../services/secretBox.js';
 import { inviteService } from '../auth/invite.service.js';
 import { checkGmailAccess, MailSendError } from './gmail.sender.js';
 import {
     GMAIL_SEND_SCOPE,
     getMailConfig,
     loadMailConfig,
+    maskSecret,
     MAX_DAILY_LIMIT,
     outboundSettingsPatchSchema,
     readinessOf,
     recordOutboundTest,
     saveOutboundSettings,
     SETTINGS_FIELDS,
+    smtpSettingsOf,
+    smtpSourceOf,
+    SMTP_PRESETS,
     type OutboundSettings,
+    type SmtpSettings,
 } from './email.settings.js';
 import { invalidateTemplateCache, loadTemplateOverride, personVars, renderTemplate } from './email.templateStore.js';
 import { EMAIL_TEMPLATES, EMAIL_TEMPLATE_KEYS, isEmailTemplateKey, sampleVars, unknownMergeTags, type EmailTemplateKey, type TemplateContent } from './email.templates.js';
@@ -26,7 +32,7 @@ import { EMAIL_TEMPLATES, EMAIL_TEMPLATE_KEYS, isEmailTemplateKey, sampleVars, u
 /**
  * Admin › Email (docs/api-plan.md › Admin email): Outbound Email settings and checks, the templates, and the email
  * queue / log. Credentials are never returned: the Google key is shown by its service account email and client ID
- * only, SMTP by its host only.
+ * only, the SMTP password by whether one is saved (`passwordSaved`).
  */
 
 const SETTINGS_ENTITY = 'outbound-email';
@@ -59,10 +65,21 @@ export interface OutboundEmailDto {
         scope: string;
     };
     smtp: {
-        configured: boolean;
+        /** Where SMTP sends from now: the server entered on this page, the server's SMTP_* settings, or nowhere. */
+        source: 'page' | 'server' | null;
+        /** The page's SMTP server (null host = not entered; the server's settings apply). */
         host: string | null;
         port: number;
+        secure: boolean;
+        username: string | null;
+        /** A password is saved (it is never returned). */
+        passwordSaved: boolean;
+        /** Passwords can be stored (INTEGRATIONS_ENCRYPTION_KEY is set). */
+        canStorePassword: boolean;
+        /** The SMTP_* environment settings, the fallback (no password). */
+        server: { configured: boolean; host: string | null; port: number; secure: boolean; username: string | null };
         from: string;
+        presets: typeof SMTP_PRESETS;
     };
 }
 
@@ -96,8 +113,37 @@ async function toDto(): Promise<OutboundEmailDto> {
             failed,
         },
         gmail: { keyConfigured: googleKey.configured, serviceAccountEmail: googleKey.clientEmail, clientId: googleKey.clientId, scope: GMAIL_SEND_SCOPE },
-        smtp: { configured: ENV.MAIL.ENABLED && Boolean(ENV.MAIL.SMTP_HOST), host: ENV.MAIL.SMTP_HOST ?? null, port: ENV.MAIL.SMTP_PORT, from: ENV.MAIL.FROM },
+        smtp: {
+            source: smtpSourceOf(settings),
+            host: settings.smtpHost,
+            port: settings.smtpPort,
+            secure: settings.smtpSecure,
+            username: settings.smtpUser,
+            passwordSaved: Boolean(settings.smtpPassEnc),
+            canStorePassword: secretBox.ready(),
+            server: {
+                configured: ENV.MAIL.ENABLED && Boolean(ENV.MAIL.SMTP_HOST),
+                host: ENV.MAIL.SMTP_HOST ?? null,
+                port: ENV.MAIL.SMTP_PORT,
+                secure: ENV.MAIL.SMTP_SECURE,
+                username: ENV.MAIL.SMTP_USER ?? null,
+            },
+            from: ENV.MAIL.FROM,
+            presets: SMTP_PRESETS,
+        },
     };
+}
+
+/** A next step for the usual sign-in failures of Gmail and Microsoft 365. */
+export function smtpHint(smtp: Pick<SmtpSettings, 'SMTP_HOST'> | null, err: unknown): string {
+    const code = (err as { responseCode?: unknown; code?: unknown })?.responseCode;
+    const authFailed = code === 535 || code === 534 || (err as { code?: unknown })?.code === 'EAUTH';
+    if (!authFailed || !smtp?.SMTP_HOST) return '';
+    if (/office365\.com$|outlook\.com$/i.test(smtp.SMTP_HOST)) {
+        return ' Microsoft 365: ask your Microsoft 365 admin to turn on Authenticated SMTP (SMTP AUTH) for this mailbox, and use an app password if MFA is on.';
+    }
+    if (/gmail\.com$|googlemail\.com$/i.test(smtp.SMTP_HOST)) return ' Gmail: use a 16-character app password (2-Step Verification must be on), not the normal password.';
+    return '';
 }
 
 export interface CheckResult {
@@ -301,8 +347,10 @@ export const emailAdminService = {
     async saveOutbound(body: unknown, actor: AuthUser): Promise<OutboundEmailDto> {
         const patch = outboundSettingsPatchSchema.parse(body);
         const { before, after } = await saveOutboundSettings(patch, actor.username);
-        const pickFields = (s: OutboundSettings) => Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, s[f]]));
+        // The password itself is never audited: only whether one is saved.
+        const pickFields = (s: OutboundSettings) => ({ ...Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, s[f]])), smtpPasswordSaved: Boolean(s.smtpPassEnc) });
         const changes = diffRecords(pickFields(before), pickFields(after));
+        if (before.smtpPassEnc && after.smtpPassEnc && before.smtpPassEnc !== after.smtpPassEnc) changes.smtpPasswordSaved = { from: 'saved', to: 'changed' };
         if (Object.keys(changes).length) {
             void auditService.enqueue({ entityType: 'EmailSettings', entityId: SETTINGS_ENTITY, action: 'UPDATE', changedBy: actor.username, changes });
         }
@@ -328,18 +376,27 @@ export const emailAdminService = {
                     result = { ok: false, message: err instanceof MailSendError ? err.message : 'The check failed. Try again in a minute.' };
                 }
             }
-        } else if (!ENV.MAIL.ENABLED || !ENV.MAIL.SMTP_HOST) {
-            result = { ok: false, message: 'SMTP is turned off on the server (MAIL_ENABLED / SMTP_HOST).' };
         } else {
+            let smtp: SmtpSettings | null = null;
             try {
-                const nodemailer = (await import('nodemailer')).default;
-                const { smtpTransportOptions } = await import('../../services/mail.service.js');
-                const probe = nodemailer.createTransport(smtpTransportOptions());
-                await probe.verify();
-                probe.close();
-                result = { ok: true, message: `Connected to ${ENV.MAIL.SMTP_HOST}.` };
+                smtp = smtpSettingsOf(settings);
+                if (!smtp) {
+                    result = { ok: false, message: 'Enter the SMTP server first (or set MAIL_ENABLED / SMTP_HOST on the server).' };
+                } else {
+                    const nodemailer = (await import('nodemailer')).default;
+                    const { smtpTransportOptions } = await import('../../services/mail.service.js');
+                    const probe = nodemailer.createTransport(smtpTransportOptions(smtp));
+                    try {
+                        await probe.verify();
+                    } finally {
+                        probe.close();
+                    }
+                    const source = smtpSourceOf(settings) === 'page' ? '' : ' (server settings)';
+                    result = { ok: true, message: `Connected to ${smtp.SMTP_HOST}${source}${smtp.SMTP_USER ? ` and signed in as ${smtp.SMTP_USER}` : ''}.` };
+                }
             } catch (err) {
-                result = { ok: false, message: `SMTP check failed: ${(err as Error).message}`.replace(/\s+/g, ' ').slice(0, 300) };
+                const text = maskSecret(`SMTP check failed: ${(err as Error).message}`, smtp?.SMTP_PASS);
+                result = { ok: false, message: `${text}${smtpHint(smtp, err)}`.replace(/\s+/g, ' ').slice(0, 300) };
             }
         }
         await recordOutboundTest(result.ok, result.message);
