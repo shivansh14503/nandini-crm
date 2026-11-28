@@ -116,6 +116,8 @@ function ScrollArrow({
             role="button"
             aria-label={direction < 0 ? 'Scroll table left' : 'Scroll table right'}
             tabIndex={-1}
+            // Scrolling the table is not a click away from an open record drawer.
+            data-keep-drawer-open
             onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.preventDefault();

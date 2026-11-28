@@ -4,10 +4,14 @@ import { useEffect } from 'react';
 
 /**
  * Clicks that never close the drawer: inside a drawer, the navbar (search, create, theme, notifications sit beside a
- * docked drawer), a table row (it opens that row in the drawer instead), or a portalled layer the drawer opened
- * (menus, dialogs, popovers, tooltips, toasts).
+ * docked drawer), a table row (it opens that row in the drawer instead), a portalled layer the drawer opened
+ * (menus, dialogs, popovers, tooltips, toasts), or any control marked `data-keep-drawer-open` (e.g. the table's
+ * sideways scroll arrows, which only move the table).
  */
+const KEEP_DRAWER_OPEN_ATTR = 'data-keep-drawer-open';
+
 const KEEP_OPEN_SELECTOR = [
+    `[${KEEP_DRAWER_OPEN_ATTR}]`,
     '.MuiDrawer-paper',
     '.MuiAppBar-root',
     'tbody tr',
