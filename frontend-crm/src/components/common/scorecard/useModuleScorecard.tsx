@@ -75,7 +75,17 @@ export function useScorecardResolution(module: CrmModuleKey) {
     const scorecardsPending = useScorecards().isPending;
     const formConfigsPending = useFormConfigsQuery().isPending;
     const loading = scorecardsPending || (!hidden && Boolean(savedConfig ?? defaultConfig) && !scorecard && formConfigsPending);
-    return { scorecard, hidden, savedConfig, defaultConfig, loading };
+    // What a server-side list asks its summary for: the field the cards count by, and the total they show (the
+    // admin's amount field, else one of the screen's built-in totals, else its default total; as buildScorecardCards).
+    const groupBy = scorecard?.field.fieldKey ?? null;
+    const sumBy = useMemo(() => {
+        if (!scorecard) return null;
+        if (scorecard.currencyField) return scorecard.currencyField.fieldKey;
+        const amounts = scorecardAmountsOf(module);
+        if (!amounts?.length) return null;
+        return (amounts.find((a) => a.key === scorecard.config.currencyFieldKey) ?? amounts[0]).key;
+    }, [scorecard, module]);
+    return { scorecard, hidden, savedConfig, defaultConfig, loading, groupBy, sumBy };
 }
 
 /**

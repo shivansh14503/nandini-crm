@@ -3,14 +3,16 @@ import { authenticate, requirePermission } from '../../middlewares/authMiddlewar
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { idParamSchema } from '../../validators/common.js';
 import { registerCrudRoutes } from '../shared/crud.js';
+import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
+import { leadListQueries } from './lead.listQuery.js';
 import { leadController } from './lead.controller.js';
 
 /**
  * /api/leads
  *   GET    /             ?page&limit&search&sortBy&sortOrder&status&excludeStatus&leadType&rating&leadSource
  *                         &organizationName&assignedTo&mine&nextFollowupDate&createdWithinDays
- *   POST   /query        { page, limit, search, sortBy, sortOrder, criteria, pill, statusBucket, card } → one page
- *   POST   /summary      { criteria, pill, groupBy, sumBy } → pill counts + card counts (lead.listQuery.ts)
+ *   POST   /query        { page, limit, search, sortBy, sortOrder, criteria, pill, bucket, card } → one page
+ *   POST   /summary      { criteria, pill, groupBy, sumBy } → pill counts + card counts (lead.listQuery.ts on shared/listQuery/listEngine.ts)
  *   POST   /export       query body + optional { ids } → every matching row (≤ 10,000) for the CSV (Export permission)
  *   POST   /ids          query body → ids of every matching row (≤ 10,000), for "Select all matching"
  *   GET    /check-duplicates ?mobile&emails&excludeId&excludeType  (informational; never blocks a save)
@@ -30,10 +32,7 @@ router.use(authenticate);
 // Before the CRUD routes so `/check-duplicates` isn't captured by `/:id`.
 router.get('/check-duplicates', leadController.checkDuplicates);
 // Server-side list (performance point 1, CRM-152): POST because the Filter dialog criteria are a JSON object.
-router.post('/query', requirePermission('leads', 'view'), leadController.query);
-router.post('/summary', requirePermission('leads', 'view'), leadController.summary);
-router.post('/export', requirePermission('leads', 'export'), leadController.exportRows);
-router.post('/ids', requirePermission('leads', 'view'), leadController.ids);
+registerListQueryRoutes(router, 'leads', leadListQueries);
 // Convert edits the lead and creates an opportunity (Admin › Roles: Leads › Edit and Opportunities › Create).
 router.post(
     '/:id/convert',

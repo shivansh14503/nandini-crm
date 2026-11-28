@@ -260,7 +260,7 @@ export function moduleFilterFields(
 export function orderBySql(
     shape: ModuleTableShape,
     configs: FormConfigsPayload,
-    module: CrmModuleKey,
+    module: CrmModuleKey | undefined,
     sortBy: string | undefined,
     sortOrder: 'asc' | 'desc',
     defaultColumn = 'createdAt',
@@ -268,11 +268,24 @@ export function orderBySql(
     const dir = Prisma.raw(sortOrder === 'asc' ? 'ASC' : 'DESC');
     let expr: Prisma.Sql | null = null;
     if (sortBy) {
-        const field = (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted);
+        const field = module ? (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
         if (field) expr = fieldScalar(shape, field);
         else if (shape.columns.has(sortBy)) expr = col(shape.alias, sortBy);
     }
     expr ??= col(shape.alias, defaultColumn);
     // Ties broken by id so pages never repeat or skip a row.
     return Prisma.sql`${expr} ${dir}, ${col(shape.alias, 'id')} ASC`;
+}
+
+// ── Search helpers ───────────────────────────────────────────────────────────
+
+/**
+ * Values of a dropdown field's options whose label contains `search` (case-insensitive), so a search box that
+ * shows labels also finds the records that store the value.
+ */
+export function optionValuesByLabel(parts: { configs: FormConfigsPayload }, module: CrmModuleKey, fieldKey: string, search: string): string[] {
+    const field = (parts.configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === fieldKey && !f.isDeleted);
+    const category = field?.dropdownCategoryKey ? parts.configs.categories.find((c) => c.key === field.dropdownCategoryKey) : undefined;
+    const q = search.toLowerCase();
+    return (category?.options ?? []).filter((o) => (o.label || '').toLowerCase().includes(q)).map((o) => o.value);
 }
