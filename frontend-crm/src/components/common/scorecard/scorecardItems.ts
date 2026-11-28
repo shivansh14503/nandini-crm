@@ -97,9 +97,19 @@ export function buildScorecardCards<T>({
     let grandTotal = 0;
     let allCount = rows.length;
     if (serverCounts) {
+        // SQL groups case-insensitively and ignores trailing spaces: match the options the same way.
+        const key = (value: string) => value.trim().toLowerCase();
+        const byKey = new Map<string, { count: number; amount: number }>();
         for (const [value, c] of serverCounts.byValue) {
-            counts.set(value, c.count);
-            totals.set(value, c.amount);
+            const prev = byKey.get(key(value)) ?? { count: 0, amount: 0 };
+            byKey.set(key(value), { count: prev.count + c.count, amount: prev.amount + c.amount });
+        }
+        for (const option of shown) {
+            const c = byKey.get(key(option.value));
+            if (c) {
+                counts.set(option.value, c.count);
+                totals.set(option.value, c.amount);
+            }
         }
         grandTotal = serverCounts.totalAmount;
         allCount = serverCounts.total;

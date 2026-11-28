@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
@@ -116,8 +116,11 @@ export function LeadsMasterView() {
     const resolution = useScorecardResolution('leads');
     const groupBy = resolution.scorecard?.field.fieldKey ?? 'status';
     const sumBy = resolution.scorecard?.currencyField?.fieldKey ?? null;
-    const summaryQuery = useLeadListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch });
-    const summary = summaryQuery.data;
+    // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
+    const summaryQuery = useLeadListSummary({ criteria, pill: activeTab, groupBy, sumBy }, { enabled: !embeddedInSearch && !resolution.loading });
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryQuery.data?.groupBy === groupBy ? summaryQuery.data : undefined;
+    const pillCounts = summaryQuery.data?.pills;
     const scorecardCounts = useMemo<ScorecardCounts | undefined>(
         () =>
             summary && resolution.scorecard
@@ -141,7 +144,7 @@ export function LeadsMasterView() {
     // ── Quick View Pills ──────────────────────────────────────────────────────
     // Status (All / New / ...) lives on the summary cards; the pills are non-status views and toggle off on re-click.
     const filterItems: DataTableFilterItem<LeadFilterTab>[] = useMemo(() => {
-        const pills = summary?.pills;
+        const pills = pillCounts;
         return [
             {
                 id: 'hot',
@@ -175,7 +178,7 @@ export function LeadsMasterView() {
                 count: currentUsername ? (pills?.my_leads ?? 0) : 0,
             },
         ];
-    }, [summary, currentUsername]);
+    }, [pillCounts, currentUsername]);
 
     // ── The page from the server ──────────────────────────────────────────────
     /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
@@ -224,11 +227,14 @@ export function LeadsMasterView() {
     }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
 
     // The drawer shows the lead from the page, else (opened from a save, or paged away) loads it by id.
-    const drawerOnPage = drawerLeadId ? paginatedLeads.find((l) => l.id === drawerLeadId) : undefined;
+    // (In the search results every matched lead is loaded, including ones the user can't open through the list API.)
+    const drawerOnPage = drawerLeadId ? (embeddedInSearch ? scopeRows : paginatedLeads).find((l) => l.id === drawerLeadId) : undefined;
     const drawerDetail = useLead(drawerLeadId && !drawerOnPage ? drawerLeadId : undefined);
     const selectedDrawerLead = drawerOnPage ?? (drawerLeadId ? (drawerDetail.data ?? null) : null);
 
     const showNumber = useShowRecordNumber();
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     // ── CSV Export ────────────────────────────────────────────────────────────
     // The table's columns first (same headers, display text), then the other scalar fields of the lead.
@@ -282,10 +288,18 @@ export function LeadsMasterView() {
                 return selected.size ? scopeRows.filter((l) => selected.has(l.id)) : searchResults.sortedRows;
             }
             const res = await leadService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching leads fit in one export; narrow the filter to export the rest.`
+                : null;
             return res.data;
         },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
     const handleToggleSelectAll = (checked?: boolean) => {
@@ -341,7 +355,7 @@ export function LeadsMasterView() {
             summary={
                 <ModuleScorecardSummary
                     state={scorecard}
-                    loading={!embeddedInSearch && summaryQuery.isPending}
+                    loading={!embeddedInSearch && !summary}
                     fallbackCount={statusSummaryItems.length}
                     fallback={
                         <StatusSummaryCards<LeadStatusBucket>
@@ -396,7 +410,16 @@ export function LeadsMasterView() {
                     : () => {
                           leadService
                               .ids(view)
-                              .then((res) => setSelectedIds(res.ids))
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching leads (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
                               .catch(() => setToast({ open: true, message: 'Failed to select the matching leads.', severity: 'error' }));
                       },
                 selectedIds,

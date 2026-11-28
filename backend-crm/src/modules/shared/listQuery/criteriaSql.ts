@@ -35,9 +35,24 @@ export interface SqlFilterField {
 /** A bracket-quoted column of the list's main table alias (`[l].[status]`). Names come from code, never input. */
 export const col = (alias: string, column: string): Prisma.Sql => Prisma.raw(`[${alias}].[${column.replace(/]/g, ']]')}]`);
 
-/** `JSON_VALUE([l].[customDataJson], '$."key"')`: a custom field's scalar value. */
+/**
+ * A custom field's scalar value from the custom-data JSON, as NVARCHAR(MAX). Read through OPENJSON rather than
+ * JSON_VALUE, which returns NULL for values over 4,000 characters (long text has no limit) and errors on a
+ * malformed document (guarded with ISJSON here).
+ */
 export function jsonValue(jsonColumn: Prisma.Sql, key: string): Prisma.Sql {
-    return Prisma.sql`JSON_VALUE(${jsonColumn}, ${jsonPath(key)})`;
+    return Prisma.sql`(SELECT TOP 1 [cf].[value] FROM OPENJSON(${safeJson(jsonColumn)}) AS [cf] WHERE [cf].[key] = ${key})`;
+}
+
+/** The column when it holds valid JSON, else NULL (OPENJSON / JSON_QUERY error on malformed text). */
+export const safeJson = (jsonColumn: Prisma.Sql) => Prisma.sql`CASE WHEN ISJSON(${jsonColumn}) = 1 THEN ${jsonColumn} END`;
+
+/**
+ * `expr IN (<values>)` with the whole list bound as ONE JSON parameter, so a long pick list can't run into SQL
+ * Server's 2,100-parameter limit. Compared in the database's collation (case-insensitive, like the browser).
+ */
+export function inJsonList(expr: Prisma.Sql, values: readonly string[]): Prisma.Sql {
+    return Prisma.sql`${expr} COLLATE DATABASE_DEFAULT IN (SELECT [v].[v] COLLATE DATABASE_DEFAULT FROM OPENJSON(${JSON.stringify(values)}) WITH ([v] NVARCHAR(4000) '$') AS [v])`;
 }
 
 /** `$."key"` with quotes escaped for a JSON path. */
@@ -50,7 +65,8 @@ export const escapeLike = (text: string) => text.replace(/\[/g, '[[]').replace(/
 /** Digits of a phone-like value in SQL (spaces, dashes, dots, brackets and + removed). */
 export function digitsOf(expr: Prisma.Sql): Prisma.Sql {
     let out = expr;
-    for (const ch of [' ', '-', '+', '(', ')', '.', '/']) out = Prisma.sql`REPLACE(${out}, ${ch}, '')`;
+    // Constant characters written here, inlined as literals (not parameters).
+    for (const ch of [' ', '-', '+', '(', ')', '.', '/']) out = Prisma.sql`REPLACE(${out}, ${Prisma.raw(`'${ch}'`)}, '')`;
     return out;
 }
 
@@ -151,13 +167,13 @@ export function anyValue(source: ValueSource, predicate: (value: Prisma.Sql) => 
     if ('scalar' in source) return predicate(source.scalar);
     if ('anyOf' in source) return or(source.anyOf.map(predicate)) ?? Prisma.sql`1 = 0`;
     if ('jsonArray' in source) {
-        return Prisma.sql`EXISTS (SELECT 1 FROM OPENJSON(CASE WHEN ISJSON(${source.jsonArray}) = 1 THEN ${source.jsonArray} END) AS [j] WHERE ${predicate(Prisma.raw('[j].[value]'))})`;
+        return Prisma.sql`EXISTS (SELECT 1 FROM OPENJSON(${safeJson(source.jsonArray)}) AS [j] WHERE ${predicate(Prisma.raw('[j].[value]'))})`;
     }
     if ('jsonObjectArray' in source) {
         // A multi-select's value is an array; JSON_QUERY reads it (a scalar under the key falls back to JSON_VALUE).
         const path = jsonPath(source.key);
-        const doc = Prisma.sql`CASE WHEN ISJSON(${source.jsonObjectArray}) = 1 THEN ${source.jsonObjectArray} END`;
-        return Prisma.sql`(EXISTS (SELECT 1 FROM OPENJSON(JSON_QUERY(${doc}, ${path})) AS [j] WHERE ${predicate(Prisma.raw('[j].[value]'))}) OR ${predicate(Prisma.sql`JSON_VALUE(${doc}, ${path})`)})`;
+        const doc = safeJson(source.jsonObjectArray);
+        return Prisma.sql`(EXISTS (SELECT 1 FROM OPENJSON(JSON_QUERY(${doc}, ${path})) AS [j] WHERE ${predicate(Prisma.raw('[j].[value]'))}) OR ${predicate(jsonValue(source.jsonObjectArray, source.key))})`;
     }
     return source.exists(predicate);
 }
@@ -181,8 +197,8 @@ export function optionsField(key: string, source: ValueSource, opts: OptionsFiel
                 for (const alias of opts.aliases?.(trimmed) ?? []) if (alias.trim()) wanted.add(alias.trim());
             }
             if (wanted.size === 0) return null;
-            const list = Prisma.join([...wanted]);
-            return anyValue(source, (value) => Prisma.sql`LTRIM(RTRIM(${value})) IN (${list})`);
+            const list = [...wanted];
+            return anyValue(source, (value) => inJsonList(Prisma.sql`LTRIM(RTRIM(${value}))`, list));
         },
     };
 }
@@ -269,8 +285,11 @@ export function daysSinceField(key: string, expr: Prisma.Sql): SqlFilterField {
         key,
         kind: 'days',
         match: (c, ctx) => {
-            const n = Math.trunc(Number(c.value));
-            if (!Number.isFinite(n)) return null;
+            const raw = Number(c.value);
+            if (!Number.isFinite(raw)) return null;
+            // Ages are whole days: "at least 2.5" is 3+, "at most 2.5" is 2 or less, "exactly 2.5" is none.
+            if (c.op === 'equals' && !Number.isInteger(raw)) return Prisma.sql`1 = 0`;
+            const n = c.op === 'gte' ? Math.ceil(raw) : c.op === 'lte' ? Math.floor(raw) : raw;
             const startOf = (day: string) => zonedStartOfDay(day, ctx.timeZone);
             const notAfterDay = (day: string) => Prisma.sql`${expr} < ${startOf(addDays(day, 1))}`;
             const notBeforeDay = (day: string) => Prisma.sql`${expr} >= ${startOf(day)}`;

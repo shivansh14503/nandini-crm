@@ -54,6 +54,8 @@ export interface LeadListSummaryQuery {
 
 /** Counts for the Leads list's pills (over the filtered records) and cards (over the active pill). */
 export interface LeadListSummary {
+    /** The field `groups` are by (the request's, or `status` when that field is unknown). */
+    groupBy: string;
     total: number;
     pills: Record<Exclude<LeadListPill, 'all'>, number>;
     groups: { value: string; count: number; amount: number }[];
@@ -75,7 +77,7 @@ export const leadService = {
         (await apiClient.post<ApiResponse<{ data: Lead[]; total: number; truncated: boolean }>>(`${baseLeadService.endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
     /** Ids of every lead matching the list's view (≤ 10,000), for "Select all matching" (POST /ids). */
     ids: async (body: Omit<LeadListQuery, 'page' | 'limit'>) =>
-        (await apiClient.post<ApiResponse<{ ids: string[]; total: number }>>(`${baseLeadService.endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
+        (await apiClient.post<ApiResponse<{ ids: string[]; total: number; truncated: boolean }>>(`${baseLeadService.endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
     /** Informational "already in the CRM" lookup (GET /check-duplicates); never blocks a save. */
     checkDuplicates: async (
         params: { mobile?: string; emails?: string[]; excludeId?: string; excludeType?: DuplicateCheckOwner },

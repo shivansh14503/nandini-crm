@@ -12,6 +12,7 @@ import { accessLevel, ownersFor, type PermissionAction, type PermissionModule } 
 import {
     anyValue,
     booleanField,
+    inJsonList,
     col,
     dateField,
     daysSinceField,
@@ -42,7 +43,10 @@ const conditionSchema = z.object({
 
 /** The applied Filter dialog criteria (may be empty; unknown fields and incomplete conditions are ignored). */
 export const listCriteriaSchema = z.object({
-    conditions: z.record(z.string().min(1).max(100), conditionSchema).refine((c) => Object.keys(c).length <= 50, 'At most 50 filter conditions.'),
+    conditions: z
+        .record(z.string().min(1).max(100), conditionSchema)
+        .refine((c) => Object.keys(c).length <= 50, 'At most 50 filter conditions.')
+        .refine((c) => Object.values(c).reduce((n, cond) => n + (cond.values?.length ?? 0), 0) <= 1000, 'At most 1,000 picked values across the filter.'),
 });
 
 /** Most rows one export request returns (the old in-browser export stopped at 10,000 too). */
@@ -51,7 +55,13 @@ export const MAX_EXPORT_ROWS = 10_000;
 export const listQueryBaseSchema = z.object({
     page: z.coerce.number().int().min(1).catch(1).default(1),
     limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(25).default(25),
-    search: z.string().trim().max(MAX_SEARCH_LENGTH).optional().catch(undefined),
+    // A longer search is cut to the limit (never dropped, which would show every record).
+    search: z
+        .string()
+        .trim()
+        .transform((s) => s.slice(0, MAX_SEARCH_LENGTH).trim())
+        .optional()
+        .catch(undefined),
     sortBy: z.string().trim().max(100).optional().catch(undefined),
     sortOrder: z.enum(['asc', 'desc']).catch('desc').default('desc'),
     criteria: listCriteriaSchema.nullish(),
@@ -67,8 +77,12 @@ export function accessScopeSql(user: AuthUser, module: PermissionModule, alias: 
     const owners = ownersFor(user, accessLevel(user, module, action));
     if (owners === null) return Prisma.sql`1 = 1`;
     if (owners.length === 0) return Prisma.sql`1 = 0`;
-    const list = Prisma.join(owners);
-    return Prisma.sql`(${col(alias, 'assignedTo')} IN (${list}) OR ${col(alias, 'createdBy')} IN (${list}))`;
+    // A short owner list stays a plain IN (index seeks); a large group goes as one JSON parameter.
+    if (owners.length <= 100) {
+        const list = Prisma.join(owners);
+        return Prisma.sql`(${col(alias, 'assignedTo')} IN (${list}) OR ${col(alias, 'createdBy')} IN (${list}))`;
+    }
+    return Prisma.sql`(${inJsonList(col(alias, 'assignedTo'), owners)} OR ${inJsonList(col(alias, 'createdBy'), owners)})`;
 }
 
 // ── Context ──────────────────────────────────────────────────────────────────

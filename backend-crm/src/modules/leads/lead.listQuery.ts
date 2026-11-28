@@ -4,7 +4,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
-import { andAll, booleanField, col, compileCriteria, escapeLike, likeContains, numberOf, optionsField, type SqlFilterField } from '../shared/listQuery/criteriaSql.js';
+import { andAll, booleanField, col, compileCriteria, escapeLike, inJsonList, likeContains, numberOf, optionsField, textField, type SqlFilterField } from '../shared/listQuery/criteriaSql.js';
 import {
     accessScopeSql,
     fieldScalar,
@@ -85,6 +85,8 @@ export const leadSummaryBodySchema = listQueryBaseSchema.pick({ criteria: true }
 });
 
 export interface LeadListSummary {
+    /** The field the groups are by (echoed, so the screen never reads one grouping as another). */
+    groupBy: string;
     /** Records left by the Filter dialog (what the pills count). */
     total: number;
     pills: Record<Exclude<LeadPill, 'all'>, number>;
@@ -110,6 +112,8 @@ async function loadParts(): Promise<LeadQueryParts> {
     // Leads extras (filterFields.ts pseudoFields / the Rating column's filter spec).
     fields.set('converted', booleanField('converted', Prisma.sql`${col(L, 'status')} = ${CONVERTED_STATUS}`));
     if (!fields.has('rating')) fields.set('rating', optionsField('rating', { scalar: col(L, 'rating') }));
+    // The Lead Number column's filter (documentNumberColumn: text on the number).
+    if (!fields.has('leadCode')) fields.set('leadCode', textField('leadCode', { scalar: col(L, 'leadCode') }));
     return { configs, ctx, fields, closingStatuses: rating.closingStatuses };
 }
 
@@ -126,7 +130,8 @@ function overdueSql(parts: LeadQueryParts): Prisma.Sql {
     const date = col(L, 'nextFollowupDate');
     const closing = [...parts.closingStatuses];
     const open = closing.length ? Prisma.sql`${col(L, 'status')} NOT IN (${Prisma.join(closing)})` : Prisma.sql`1 = 1`;
-    const time = Prisma.sql`ISNULL(TRY_CONVERT(TIME(0), ${col(L, 'nextFollowupTime')}), CAST('23:59' AS TIME(0)))`;
+    // A blank time ('' converts to 00:00) counts as the end of the day, like a missing one.
+    const time = Prisma.sql`ISNULL(TRY_CONVERT(TIME(0), NULLIF(LTRIM(RTRIM(${col(L, 'nextFollowupTime')})), '')), CAST('23:59' AS TIME(0)))`;
     return Prisma.sql`(${open} AND ${date} IS NOT NULL AND (${date} < CAST(${parts.ctx.today} AS DATE) OR (${date} = CAST(${parts.ctx.today} AS DATE) AND ${time} <= CAST(${parts.ctx.nowTime} AS TIME(0)))))`;
 }
 
@@ -146,9 +151,12 @@ function pillSql(pill: LeadPill, user: AuthUser, parts: LeadQueryParts): Prisma.
     }
 }
 
-/** Mirrors `getLeadStatusBucket`: New, Converted, anything with Lost / Unqualified, else In Process. */
+/**
+ * Mirrors `getLeadStatusBucket`: New, Converted, anything with Lost / Unqualified, else In Process. Case-sensitive
+ * (as the browser's bucketing of the card counts is), so a card lists exactly the leads it counts.
+ */
 function statusBucketSql(bucket: (typeof LEAD_STATUS_BUCKETS)[number]): Prisma.Sql | null {
-    const status = Prisma.sql`ISNULL(NULLIF(LTRIM(RTRIM(${col(L, 'status')})), ''), 'New')`;
+    const status = Prisma.sql`ISNULL(NULLIF(LTRIM(RTRIM(${col(L, 'status')})), ''), 'New') COLLATE Latin1_General_CS_AS`;
     const lost = Prisma.sql`(${status} LIKE '%Lost%' OR ${status} LIKE '%Unqualified%')`;
     switch (bucket) {
         case 'new':
@@ -279,6 +287,7 @@ export const leadListQueries = {
         const [[pills], groups] = await Promise.all([pillsQuery, groupsQuery]);
         const rows = groups.map((g) => ({ value: g.value ?? '', count: toNumber(g.count), amount: toNumber(g.amount) }));
         return {
+            groupBy: groupExpr(parts, input.groupBy) ? input.groupBy : 'status',
             total: toNumber(pills?.total),
             pills: {
                 hot: toNumber(pills?.hot),
@@ -298,17 +307,12 @@ export const leadListQueries = {
         const parts = await loadParts();
         const order = orderBySql(LEAD_SHAPE, parts.configs, 'leads', input.sortBy, input.sortOrder);
         if (input.ids) {
-            // The selection may span pages and views: only the access scope limits it. Kept in the list's order.
-            const scoped = andAll([Prisma.sql`${col(L, 'isDeleted')} = 0`, accessScopeSql(user, 'leads', L)]);
-            const ids: string[] = [];
-            for (let i = 0; i < input.ids.length; i += 1000) {
-                const chunk = input.ids.slice(i, i + 1000);
-                const rows = await prisma.$queryRaw<{ id: string }[]>(
-                    Prisma.sql`SELECT ${col(L, 'id')} AS [id] FROM ${FROM} WHERE ${scoped} AND ${col(L, 'id')} IN (${Prisma.join(chunk)}) ORDER BY ${order}`
-                );
-                ids.push(...rows.map((r) => r.id));
-            }
-            const data = await rowsByIds(ids);
+            // The selection may span pages and views: only the access scope limits it. One query (the ids as one
+            // JSON parameter), in the list's order.
+            if (input.ids.length === 0) return { data: [], total: 0, truncated: false };
+            const scoped = andAll([Prisma.sql`${col(L, 'isDeleted')} = 0`, accessScopeSql(user, 'leads', L), inJsonList(col(L, 'id'), input.ids)]);
+            const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(L, 'id')} AS [id] FROM ${FROM} WHERE ${scoped} ORDER BY ${order}`);
+            const data = await rowsByIds(rows.map((r) => r.id));
             return { data, total: data.length, truncated: false };
         }
         const where = rowsWhere(user, parts, input);
@@ -323,14 +327,18 @@ export const leadListQueries = {
     },
 
     /** Ids of every matching record (up to MAX_EXPORT_ROWS), for "Select all matching". */
-    async ids(body: unknown, user: AuthUser): Promise<{ ids: string[]; total: number }> {
+    async ids(body: unknown, user: AuthUser): Promise<{ ids: string[]; total: number; truncated: boolean }> {
         const input = leadListBodySchema.parse(body ?? {});
         const parts = await loadParts();
         const where = rowsWhere(user, parts, input);
         const order = orderBySql(LEAD_SHAPE, parts.configs, 'leads', input.sortBy, input.sortOrder);
-        const rows = await prisma.$queryRaw<{ id: string }[]>(
-            Prisma.sql`SELECT ${col(L, 'id')} AS [id] FROM ${FROM} WHERE ${where} ORDER BY ${order} OFFSET 0 ROWS FETCH NEXT ${MAX_EXPORT_ROWS} ROWS ONLY`
-        );
-        return { ids: rows.map((r) => r.id), total: rows.length };
+        const [countRows, rows] = await Promise.all([
+            prisma.$queryRaw<{ total: number }[]>(Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${where}`),
+            prisma.$queryRaw<{ id: string }[]>(
+                Prisma.sql`SELECT ${col(L, 'id')} AS [id] FROM ${FROM} WHERE ${where} ORDER BY ${order} OFFSET 0 ROWS FETCH NEXT ${MAX_EXPORT_ROWS} ROWS ONLY`
+            ),
+        ]);
+        const total = toNumber(countRows[0]?.total);
+        return { ids: rows.map((r) => r.id), total, truncated: total > rows.length };
     },
 };

@@ -68,18 +68,19 @@ describe('compileCriteria', () => {
         assert.equal(out.length, 0);
     });
 
-    it('binds option values as parameters, with aliases', () => {
+    it('binds option values as one JSON parameter, with aliases', () => {
         const out = compileCriteria({ conditions: { assignedTo: { op: 'in', values: ['asha', 'ravi'] } } }, fields(owner), ctx);
         const sql = sqlOf(out);
         assert.match(sql.sql, /\[l\]\.\[assignedTo\]/);
-        assert.match(sql.sql, /IN \(\?,\?,\?\)/);
-        assert.deepEqual(sql.values, ['asha', 'Asha Rao', 'ravi']);
+        // The whole pick list is one JSON parameter (no 2,100-parameter limit).
+        assert.match(sql.sql, /OPENJSON\(\?\) WITH/);
+        assert.deepEqual(sql.values, [JSON.stringify(['asha', 'Asha Rao', 'ravi'])]);
     });
 
     it('matches JSON array elements through OPENJSON', () => {
         const sql = sqlOf(compileCriteria({ conditions: { productCategory: { op: 'in', values: ['Tally'] } } }, fields(products), ctx));
         assert.match(sql.sql, /OPENJSON/);
-        assert.deepEqual(sql.values, ['Tally']);
+        assert.deepEqual(sql.values, [JSON.stringify(['Tally'])]);
     });
 
     it('escapes LIKE wildcards in text and compares phones on digits', () => {
@@ -123,6 +124,15 @@ describe('compileCriteria', () => {
         const sql = sqlOf(compileCriteria({ conditions: { ageDays: { op: 'gte', value: '30' } } }, fields(age), ctx));
         assert.match(sql.sql, /\[l\]\.\[createdAt\] < \?/);
         assert.equal((sql.values[0] as Date).toISOString(), '2026-10-29T18:30:00.000Z');
+    });
+
+    it('treats fractional ages as whole days', () => {
+        const age = daysSinceField('ageDays', col('l', 'createdAt'));
+        const exact = sqlOf(compileCriteria({ conditions: { ageDays: { op: 'equals', value: '2.5' } } }, fields(age), ctx));
+        assert.match(exact.sql, /1 = 0/);
+        // At least 2.5 days = at least 3 days: created before the start of 26 Nov (IST).
+        const atLeast = sqlOf(compileCriteria({ conditions: { ageDays: { op: 'gte', value: '2.5' } } }, fields(age), ctx));
+        assert.equal((atLeast.values[0] as Date).toISOString(), '2026-11-25T18:30:00.000Z');
     });
 });
 
