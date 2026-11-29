@@ -36,7 +36,8 @@ import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import { activeConditionCount, describeCriteria } from './applyFilter';
-import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef, type SavedTableFilter } from './types';
+import { optionLabel, rememberOptionLabels, useResolveOptionLabels } from './asyncOptions';
+import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef, type FilterOption, type SavedTableFilter } from './types';
 import type { TableFilterController } from './useTableFilter';
 import { fmtCount, fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { tableFilterCountKey } from '@/hooks/queries/queryKeys';
@@ -109,6 +110,9 @@ function FilterDialog({ controller, sortOptions }: TableFilterModalProps) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+
+    // Names of server-searched option values (e.g. product ids) in the draft, the recent and the saved filters.
+    useResolveOptionLabels(fields.byKey, [draft.conditions, ...lists.recent.map((r) => r.criteria.conditions), ...lists.saved.map((r) => r.criteria.conditions)]);
 
     const shownKeys = useMemo(() => [...fields.defaultKeys, ...extraKeys.filter((k) => fields.byKey.has(k))], [fields, extraKeys]);
     const addableFields = useMemo(() => fields.fields.filter((f) => !shownKeys.includes(f.key)), [fields, shownKeys]);
@@ -587,6 +591,7 @@ function FieldControl({
 }) {
     switch (field.kind) {
         case 'options': {
+            if (field.searchOptions) return <AsyncOptionsControl field={field} condition={condition} onChange={onChange} />;
             const options = field.options ?? [];
             const selected = condition?.values ?? [];
             // Values no longer offered (deleted options) stay visible so they can be removed.
@@ -730,4 +735,94 @@ function FieldControl({
             );
         }
     }
+}
+
+/**
+ * An `options` field whose options the server finds as the user types (`searchOptions`), for values from a large
+ * table: nothing is downloaded until the list opens, and each pause in typing asks for one page of matches.
+ */
+function AsyncOptionsControl({
+    field,
+    condition,
+    onChange,
+}: {
+    field: FilterFieldDef;
+    condition: FilterCondition | undefined;
+    onChange: (c: FilterCondition | null) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const [input, setInput] = useState('');
+    const search = useDebouncedValue(input.trim(), 300);
+    const searchOptions = field.searchOptions!;
+    const query = useQuery({
+        queryKey: ['table-filter-option-search', field.key, search] as const,
+        queryFn: async ({ signal }) => {
+            const found = await searchOptions(search, signal);
+            rememberOptionLabels(field.key, found);
+            return found;
+        },
+        enabled: open,
+        staleTime: 60 * 1000,
+        placeholderData: keepPreviousData,
+    });
+    const selected = condition?.values ?? [];
+    const value: FilterOption[] = selected.map((v) => ({ value: v, label: optionLabel(field, v) }));
+    const options = query.data ?? [];
+    const loading = open && (query.isFetching || search !== input.trim());
+
+    return (
+        <Autocomplete
+            multiple
+            disableCloseOnSelect
+            size="small"
+            limitTags={2}
+            open={open}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
+            options={options}
+            value={value}
+            // The server matched them already.
+            filterOptions={(x) => x}
+            loading={loading}
+            loadingText="Searching…"
+            noOptionsText={search ? 'No matches' : 'Type to search'}
+            inputValue={input}
+            // Keep the typed text while ticking several matches.
+            onInputChange={(_, text, reason) => {
+                if (reason !== 'reset') setInput(text);
+            }}
+            isOptionEqualToValue={(a, b) => a.value === b.value}
+            getOptionLabel={(o) => o.label}
+            onChange={(_, v) => onChange(v.length ? { op: 'in', values: v.map((o) => o.value) } : null)}
+            renderOption={(props, option, { selected: isSel }) => {
+                const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: string };
+                return (
+                    <li key={key} {...rest} style={{ fontSize: '0.8rem', paddingTop: 2, paddingBottom: 2 }}>
+                        <Checkbox icon={checkboxIcon} checkedIcon={checkedIcon} checked={isSel} size="small" sx={{ mr: 0.5, p: 0.5 }} />
+                        {option.label}
+                    </li>
+                );
+            }}
+            slotProps={{ chip: { size: 'small', sx: { height: 22, fontSize: '0.72rem' } } }}
+            renderInput={(params) => (
+                <TextField
+                    {...params}
+                    placeholder={selected.length ? '' : 'Any (type to search)'}
+                    sx={inputSx}
+                    slotProps={{
+                        ...params.slotProps,
+                        input: {
+                            ...params.slotProps?.input,
+                            endAdornment: (
+                                <>
+                                    {loading ? <CircularProgress size={14} sx={{ color: 'var(--mui-palette-text-muted)' }} /> : null}
+                                    {params.slotProps?.input?.endAdornment}
+                                </>
+                            ),
+                        },
+                    }}
+                />
+            )}
+        />
+    );
 }

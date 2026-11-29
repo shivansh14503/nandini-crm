@@ -71,9 +71,13 @@ const textCellSx = { fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slat
  * The Activity table's columns (built-in ones; form-field columns are added by the table). Shared by the list page and
  * the related-records table in other records' drawers. Times show in the business timezone. End, All Day, Reminder,
  * Location, Video meeting and Attendees are hidden at first; they carry their `fieldKey` so the table doesn't add a raw copy of
- * them (an ISO `…Z` End) from the form fields.
+ * them (an ISO `…Z` End) from the form fields. `serverFiltered`: the Filter dialog runs on the server (the list
+ * engine), so the Calendar column, whose word the browser works out from the sync state, isn't offered as a filter.
  */
-export function useActivityColumns(openRecord: (record: Activity) => void): DataTableColumn<Activity>[] {
+export function useActivityColumns(
+    openRecord: (record: Activity) => void,
+    { serverFiltered = false }: { serverFiltered?: boolean } = {}
+): DataTableColumn<Activity>[] {
     const clock = useBusinessClock();
     const responseLabel = useActivityResponseLabel();
     const { timeZone } = clock;
@@ -304,7 +308,8 @@ export function useActivityColumns(openRecord: (record: Activity) => void): Data
                 id: 'calendar',
                 label: 'CALENDAR',
                 sortable: false,
-                filter: { kind: 'text', placeholder: 'e.g. Sending, Error...', getValue: (a) => activityCalendarLabel(a.calendar) },
+                // Worked out in the browser: the server list can't filter by it, so its list leaves it out of the dialog.
+                filter: serverFiltered ? false : { kind: 'text', placeholder: 'e.g. Sending, Error...', getValue: (a) => activityCalendarLabel(a.calendar) },
                 minWidth: 130,
                 defaultHidden: true,
                 render: (a) => {
@@ -338,5 +343,5 @@ export function useActivityColumns(openRecord: (record: Activity) => void): Data
                 render: (a) => <Typography sx={plainCellSx}>{userName(a.createdBy) || '-'}</Typography>,
             },
         ] satisfies DataTableColumn<Activity>[];
-    }, [clock, timeZone, openRecord, responseLabel]);
+    }, [clock, timeZone, openRecord, responseLabel, serverFiltered]);
 }

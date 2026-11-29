@@ -18,6 +18,7 @@ import {
 import { scorecardSumBy } from '@/components/common/scorecard/useModuleScorecard';
 import { resolveScorecard, type ResolvedScorecard } from '@/components/common/scorecard/scorecardUtils';
 import { leadStatusSummaryItemsFromCounts } from '@/components/leads/master/leadStatusCards';
+import { useActivityWindowCondition } from '@/components/activities/activityTime';
 import { ROUTES } from '@/config/constants';
 import { useModuleListSummary } from '@/hooks/queries/useListEngineQueries';
 import { summaryMatches, type ListSummaryQuery } from '@/services/listQuery.service';
@@ -49,11 +50,17 @@ const zeroCounts = (total: number): ScorecardCounts => ({ byValue: new Map(), to
 
 /**
  * The module's counts by the cards' field, from its list's summary (`POST /api/<module>/summary`, over every record
- * the user may see: no pill, no filter), so the preview never downloads the module's records. `groupBy` null asks
- * nothing.
+ * the user may see: no pill, no filter), so the preview never downloads the module's records. Activities count over
+ * the Activities list's default load window (last 30 days – next 60 days), as the list's own cards do. `groupBy`
+ * null asks nothing.
  */
 function usePreviewSummary(module: CrmModuleKey, groupBy: string | null, sumBy: string | null) {
-    const body = useMemo<ListSummaryQuery | null>(() => (groupBy ? { criteria: null, pill: 'all', groupBy, sumBy } : null), [groupBy, sumBy]);
+    const activityWindow = useActivityWindowCondition();
+    const windowCriteria = module === 'activities' ? activityWindow : null;
+    const body = useMemo<ListSummaryQuery | null>(
+        () => (groupBy ? { criteria: windowCriteria ? { conditions: { window: windowCriteria } } : null, pill: 'all', groupBy, sumBy } : null),
+        [groupBy, sumBy, windowCriteria]
+    );
     const query = useModuleListSummary(module, body);
     const data = query.data;
     // A previous field's counts kept on screen while the next load are not shown under the new labels.

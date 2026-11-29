@@ -7,7 +7,6 @@ import { queryKeys } from './queryKeys';
 
 const activityHooks = createEntityHooks(queryKeys.activities, activityService);
 
-export const useActivities = activityHooks.useList;
 export const usePaginatedActivities = activityHooks.usePaginatedList;
 export const useActivity = activityHooks.useDetail;
 export const useCreateActivity = activityHooks.useCreate;

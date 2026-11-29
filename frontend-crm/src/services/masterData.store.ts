@@ -1,6 +1,5 @@
 import type { CrmUser } from '../types/user.types';
 import type { NatureOfCallItem } from '../types/ticket.types';
-import type { PartnerCompany, PartnerCompanyContact } from '../types/partner.types';
 import type { FormConfigsPayload } from '../types/formConfig.types';
 
 /**
@@ -11,11 +10,9 @@ import type { FormConfigsPayload } from '../types/formConfig.types';
 export interface MasterData {
     users: CrmUser[];
     natureOfCalls: NatureOfCallItem[];
-    partnerCompanies: PartnerCompany[];
-    partnerContacts: PartnerCompanyContact[];
 }
 
-const EMPTY: MasterData = { users: [], natureOfCalls: [], partnerCompanies: [], partnerContacts: [] };
+const EMPTY: MasterData = { users: [], natureOfCalls: [] };
 
 let masters: MasterData = EMPTY;
 
@@ -35,12 +32,6 @@ export const getCrmUsers = (): CrmUser[] => masters.users;
 
 /** Nature of Call master (`/api/lookups/nature-of-calls`). */
 export const getNatureOfCalls = (): NatureOfCallItem[] => masters.natureOfCalls;
-
-/** Partner companies (`/api/lookups/partner-companies`). */
-export const getPartnerCompanies = (): PartnerCompany[] => masters.partnerCompanies;
-
-/** Partner contacts (`/api/lookups/partner-contacts`). */
-export const getPartnerContacts = (): PartnerCompanyContact[] => masters.partnerContacts;
 
 /** Active users only: the pool every "Assigned to" picker draws from. */
 export const getActiveUsers = (): CrmUser[] => masters.users.filter((x) => x.status === 'Active');

@@ -11,8 +11,8 @@ import { documentNumberColumn, type DataTableColumn } from '../common/DataTable'
 import { ROUTES } from '@/config/constants';
 import type { Opportunity } from '@/types/opportunity.types';
 import { opportunityAmountBeforeTax } from './master/stageScorecard';
-import { useProducts } from '@/hooks/queries';
-import type { Product } from '@/types/product.types';
+import { recordLookupService } from '@/services/recordLookup.service';
+import type { ColumnFilterSpec } from '../common/TableFilter/types';
 import { OPPORTUNITY_PRODUCTS_FILTER_KEY } from '@/utils/productUsage';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { formatDateTime } from '@/utils/date';
@@ -33,7 +33,16 @@ function YesNo({ value }: { value: boolean }) {
     );
 }
 
-const NO_PRODUCTS: Product[] = [];
+/**
+ * The Product filter's options, asked of the server as the user types (`GET /api/lookups/products`, every live
+ * product whatever its status, by name) and named by id for chips, so no list downloads the catalogue (CRM-153).
+ * Values are product ids, as the server's `products` filter and a product's usage-count links expect.
+ */
+const productFilterOptions: Pick<ColumnFilterSpec, 'searchOptions' | 'resolveOptions'> = {
+    searchOptions: async (search, signal) =>
+        (await recordLookupService.products({ search, limit: 50, anyStatus: true, match: 'name' }, signal)).map((p) => ({ value: p.id, label: p.productName })),
+    resolveOptions: async (ids, signal) => (await recordLookupService.products({ ids }, signal)).map((p) => ({ value: p.id, label: p.productName })),
+};
 
 /**
  * Quote Created of a deal: at least one quotation the user may see is linked to it. Every opportunity row source
@@ -57,24 +66,11 @@ export function opportunityProductNames(o: Opportunity): string[] {
 /**
  * The Opportunity table's columns (built-in ones; form-field columns are added by the table). Shared by the
  * module's list page and the related-records table in other records' drawers, so both offer the same columns.
- * `openRecord` runs on a plain click of the record link. `loadProductOptions: false` skips the Product filter's
- * options for a table that has no Filter dialog (the Related tab).
+ * `openRecord` runs on a plain click of the record link.
  */
-export function useOpportunityColumns(
-    openRecord: (record: Opportunity) => void,
-    { loadProductOptions = true }: { loadProductOptions?: boolean } = {}
-): DataTableColumn<Opportunity>[] {
+export function useOpportunityColumns(openRecord: (record: Opportunity) => void): DataTableColumn<Opportunity>[] {
     const showNumber = useShowRecordNumber();
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-    // Catalogue products, for the Products filter (a product's usage counts link here filtered by its id). The Filter
-    // dialog takes a fixed option list, so the list page still loads the catalogue: see CRM-153 open issue (async
-    // filter options); the Related tab, which has no Filter dialog, doesn't load it.
-    const { data: products = NO_PRODUCTS } = useProducts(undefined, { enabled: loadProductOptions });
-    const productOptions = useMemo(
-        () => [...products].sort((a, b) => a.productName.localeCompare(b.productName)).map((p) => ({ value: p.id, label: p.productName })),
-        [products]
-    );
-
     return useMemo(
         () => [
             {
@@ -185,7 +181,7 @@ export function useOpportunityColumns(
                 sortable: false,
                 defaultHidden: true,
                 minWidth: 200,
-                filter: { kind: 'options', label: 'Product', options: productOptions, getValue: (o) => (o.lineItems ?? []).map((li) => li.productId).filter(Boolean) },
+                filter: { kind: 'options', label: 'Product', ...productFilterOptions, getValue: (o) => (o.lineItems ?? []).map((li) => li.productId).filter(Boolean) },
                 render: (o) => {
                     const names = opportunityProductNames(o);
                     return <Typography sx={plainCellSx}>{names.length ? names.join(', ') : '-'}</Typography>;
@@ -342,6 +338,6 @@ export function useOpportunityColumns(
                 render: (o) => <Typography sx={plainCellSx}>{formatDateTime(o.createdAt) || '-'}</Typography>,
             },
         ],
-        [todayStr, productOptions, showNumber, openRecord]
+        [todayStr, showNumber, openRecord]
     );
 }

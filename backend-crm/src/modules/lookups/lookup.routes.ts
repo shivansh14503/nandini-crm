@@ -18,11 +18,12 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *                             view (Organizations › View scope; similar: same / similar legal names after the contains
  *                             matches)
  *   GET /contacts            ?search&limit&organizationId&organizationName&pickable&match → compact contacts the
- *                             caller may view (Contacts › View scope), with leftJob
+ *                             caller may view (Contacts › View scope), with leftJob; id + name together also match
+ *                             contacts tied to that organization by name only
  *   GET /opportunities       ?search&limit&organizationId&organizationName&match → compact opportunities the caller
  *                             may view (Opportunities › View scope), with their picker label (CRM-153)
- *   GET /products            ?search&limit&productCategory&match (active products) | &ids (csv ≤ 100) | &name (exact):
- *                             any status → compact products with description and status (catalogue: any signed-in user)
+ *   GET /products            ?search&limit&productCategory&match (active products) | &ids (csv ≤ 100) | &name (exact)
+ *                             | &anyStatus=true: any status → compact products with description and status (catalogue: any signed-in user)
  *   GET /nature-of-calls                              → NatureOfCallItem[]
  *   GET /partner-companies   ?search&limit            → PartnerCompany[] (all active without them)
  *   GET /partner-contacts    ?partnerCompany&partnerCompanyId&search&limit → PartnerCompanyContact[]

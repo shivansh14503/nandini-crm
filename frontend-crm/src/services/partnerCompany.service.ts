@@ -16,8 +16,8 @@ const basePartnerCompanyService = createCrudService<ExtendedPartnerCompany, Part
 
 /**
  * `/api/partner-companies` CRUD. Writes broadcast `notifyCrmUpdate('/api/partner-companies')`; QueryProvider
- * maps that to the `partnerCompanies` queries and also refreshes the master data that feeds the Partner Company
- * lookup, so pickers across the app see new / renamed / deleted partners right away.
+ * maps that to the `partnerCompanies` queries, which include the partner company / contact lookups (suggestions and
+ * popups), so pickers across the app see new / renamed / deleted partners right away.
  */
 export const partnerCompanyService = {
     ...basePartnerCompanyService,

@@ -178,12 +178,26 @@ export const organizationsLookupQuerySchema = lookupQuerySchema.extend({
 });
 export const contactsLookupQuerySchema = lookupQuerySchema.extend({
     organizationId: z.string().trim().max(50).optional(),
-    /** The organization's exact name (trimmed, case-insensitive), for contacts linked by name only. */
+    /**
+     * The organization's exact name (trimmed, case-insensitive). With `organizationId` too: the contacts linked by id
+     * plus those tied to it by name only (no `organizationId`).
+     */
     organizationName: z.string().trim().max(200).optional().catch(undefined),
     /** Leave out contacts who left their job (`leftJob = 'Yes'`), as the pickers do. */
     pickable: booleanQuery,
     match: matchSchema,
 });
+/**
+ * Which contacts belong to the asked organization. With both an id and a name: the contacts linked to it by id, plus
+ * the ones tied to it only by name (no `organizationId`, same name), as the forms' old browser fallback did. With
+ * one of them, only that one ('=' on the name ignores trailing spaces and case through the collation).
+ */
+export function contactOrganizationWhere(organizationId?: string, organizationName?: string): Prisma.ContactWhereInput {
+    if (organizationId && organizationName) return { OR: [{ organizationId }, { organizationId: null, organizationName }] };
+    if (organizationId) return { organizationId };
+    if (organizationName) return { organizationName };
+    return {};
+}
 /** Most ids one `GET /lookups/products?ids=` takes. */
 export const MAX_PRODUCT_LOOKUP_IDS = 100;
 export const productsLookupQuerySchema = lookupQuerySchema.extend({
@@ -201,6 +215,8 @@ export const productsLookupQuerySchema = lookupQuerySchema.extend({
         .optional(),
     /** The product of this exact name (trimmed, case-insensitive), whatever its status. */
     name: z.string().trim().max(200).optional().catch(undefined),
+    /** Search every live product, Active or Inactive (a list filter's options), instead of only what can be picked. */
+    anyStatus: booleanQuery,
     match: matchSchema,
 });
 export const opportunitiesLookupQuerySchema = lookupQuerySchema.extend({
@@ -343,9 +359,7 @@ export const lookupService = {
                 isDeleted: false,
                 AND: [
                     scopeOf(user, 'contacts'),
-                    organizationId ? { organizationId } : {},
-                    // '=' ignores trailing spaces and case (collation); names are stored trimmed.
-                    organizationName ? { organizationName } : {},
+                    contactOrganizationWhere(organizationId, organizationName),
                     pickable ? { NOT: { leftJob: 'Yes' } } : {},
                     search
                         ? match === 'name'
@@ -456,9 +470,9 @@ export const lookupService = {
     },
 
     async products(query: unknown): Promise<ProductLookupDto[]> {
-        const { search, limit, productCategory, ids, name, match } = productsLookupQuerySchema.parse(query ?? {});
-        // Products already on a record (ids) or a typed name: any status. Otherwise only what can be picked.
-        const byKey = Boolean(ids?.length || name);
+        const { search, limit, productCategory, ids, name, match, anyStatus } = productsLookupQuerySchema.parse(query ?? {});
+        // Products already on a record (ids), a typed name or `anyStatus`: any status. Otherwise only what can be picked.
+        const byKey = Boolean(ids?.length || name || anyStatus);
         const load = async () => {
             const where: Prisma.ProductWhereInput = {
                 isDeleted: false,

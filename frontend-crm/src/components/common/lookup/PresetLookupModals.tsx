@@ -3,9 +3,8 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 import { getNatureOfCalls } from '@/services/masterData.store';
-import { getPartnerContacts } from '@/services/masterData.store';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { useModuleListSummary, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
+import { useModuleListSummary, usePartnerMasterList, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { isActiveReferral, type Referral } from '@/types/referral.types';
 import { isActiveProduct, type Product } from '@/types/product.types';
 import { useDropdownOptions } from '@/hooks/queries/useFormConfigs';
@@ -63,11 +62,11 @@ export const NatureOfCallLookupModal = createPresetLookupModal<NatureOfCallItem>
     'NatureOfCallLookupModal'
 );
 
-const NO_PARTNER_COMPANIES: PartnerCompany[] = [];
-
+/** The active partner companies, loaded only while the popup is open (not at app start), filtered in the browser. */
 export function PartnerCompanyLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<PartnerCompany>) {
-    // Master data arrives after module import, so filter options are built from it here, not in the preset.
-    const { partnerCompanies, users } = useMasterData();
+    const { rows: partnerCompanies, isLoading } = usePartnerMasterList('partnerCompany', open);
+    // Partners and owners arrive after module import, so filter options are built from them here, not in the preset.
+    const { users } = useMasterData();
     const filterFields = React.useMemo(() => {
         const natures = [...new Set(partnerCompanies.map((p) => p.natureOfPartner).filter(Boolean))].sort();
         const owners = users
@@ -90,7 +89,8 @@ export function PartnerCompanyLookupModal({ open, onClose, onSelect, selectedVal
             open={open}
             onClose={onClose}
             onSelect={onSelect}
-            data={open ? partnerCompanies : NO_PARTNER_COMPANIES}
+            data={partnerCompanies}
+            loading={isLoading}
             selectedId={selectedId}
             {...PARTNER_COMPANY_LOOKUP_PRESET}
             filterFields={filterFields}
@@ -99,12 +99,24 @@ export function PartnerCompanyLookupModal({ open, onClose, onSelect, selectedVal
 }
 PartnerCompanyLookupModal.displayName = 'PartnerCompanyLookupModal';
 
-export const PartnerCompanyContactLookupModal = createPresetLookupModal<PartnerCompanyContact>(
-    PARTNER_COMPANY_CONTACT_LOOKUP_PRESET,
-    getPartnerContacts,
-    (c) => c.name,
-    'PartnerCompanyContactLookupModal'
-);
+/** The active partner contacts, loaded only while the popup is open (not at app start), filtered in the browser. */
+export function PartnerCompanyContactLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<PartnerCompanyContact>) {
+    const { rows, isLoading } = usePartnerMasterList('partnerContact', open);
+    const selected = selectedValue?.trim().toLowerCase();
+    const selectedId = selected ? rows.find((c) => c.name.toLowerCase() === selected)?.id : undefined;
+    return (
+        <GenericLookupModal<PartnerCompanyContact>
+            open={open}
+            onClose={onClose}
+            onSelect={onSelect}
+            data={rows}
+            loading={isLoading}
+            selectedId={selectedId}
+            {...PARTNER_COMPANY_CONTACT_LOOKUP_PRESET}
+        />
+    );
+}
+PartnerCompanyContactLookupModal.displayName = 'PartnerCompanyContactLookupModal';
 
 export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues }: EntityLookupModalProps<Opportunity>) {
     const stages = useDropdownOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES);

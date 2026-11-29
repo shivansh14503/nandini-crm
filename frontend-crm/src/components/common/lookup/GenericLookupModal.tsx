@@ -30,6 +30,7 @@ import SearchOffIcon from '@mui/icons-material/SearchOff';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { splitMulti, joinMulti } from '@/types/lookup.types';
+import type { LookupServerSpec } from './lookupConfigs';
 import type {
     LookupColumn,
     LookupFilterField,
@@ -79,6 +80,8 @@ export interface GenericLookupModalProps<T extends { id: string }> {
     data?: T[];
     /** Rows come from the server instead of `data` (see LookupServerSource). */
     server?: LookupServerSource<T>;
+    /** The preset's server spec: with `server`, columns whose `sortBy` key is `null` can't be sorted (no sort arrow). */
+    serverSpec?: LookupServerSpec;
     filterFields?: LookupFilterField[];
     /** Filter values the dialog opens with (e.g. the text already typed in the field); "Clear" still resets to blank. */
     initialFilterValues?: LookupFilterValues;
@@ -178,6 +181,7 @@ function LookupDialog<T extends { id: string }>({
     columns,
     data = NO_DATA as T[],
     server,
+    serverSpec,
     filterFields = [],
     initialFilterValues,
     lockedFilterValues,
@@ -524,7 +528,7 @@ function LookupDialog<T extends { id: string }>({
                             <TableRow>
                                 {columns.map((c) => (
                                     <TableCell key={c.id} align={c.align} sx={{ ...headCellSx, minWidth: c.minWidth, width: c.width }}>
-                                        {c.sortable ? (
+                                        {c.sortable && !(server && serverSpec?.sortBy?.[c.id] === null) ? (
                                             <TableSortLabel
                                                 active={sort?.id === c.id}
                                                 direction={sort?.id === c.id ? sort.dir : 'asc'}

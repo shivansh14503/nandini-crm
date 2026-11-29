@@ -13,12 +13,14 @@ import {
     type LookupMatch,
     type OpportunityLookupItem,
     type OrganizationLookupItem,
+    type PartnerContactLookupItem,
     type ProductLookupItem,
 } from '@/services/recordLookup.service';
 import { referralService } from '@/services/referral.service';
 import type { Opportunity } from '@/types/opportunity.types';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Product } from '@/types/product.types';
+import type { PartnerCompany } from '@/types/partner.types';
 import type { Referral } from '@/types/referral.types';
 import { queryKeys } from './queryKeys';
 
@@ -30,8 +32,11 @@ import { queryKeys } from './queryKeys';
 
 // ── Suggestions ──────────────────────────────────────────────────────────────
 
-/** Records a field can suggest. Referrals come from the list engine (Active referrals by name). */
-export type LookupSuggestionKind = 'organization' | 'contact' | 'opportunity' | 'product' | 'referral';
+/**
+ * Records a field can suggest. Referrals come from the list engine (Active referrals by name); partner companies and
+ * partner contacts from the (active) partner masters.
+ */
+export type LookupSuggestionKind = 'organization' | 'contact' | 'opportunity' | 'product' | 'referral' | 'partnerCompany' | 'partnerContact';
 
 export interface LookupSuggestionItemMap {
     organization: OrganizationLookupItem;
@@ -39,6 +44,8 @@ export interface LookupSuggestionItemMap {
     opportunity: OpportunityLookupItem;
     product: ProductLookupItem;
     referral: Referral;
+    partnerCompany: PartnerCompany;
+    partnerContact: PartnerContactLookupItem;
 }
 
 export interface LookupSuggestionOptions {
@@ -55,12 +62,17 @@ export interface LookupSuggestionOptions {
     similar?: boolean;
     /** contact / opportunity: of this organization (by id). */
     organizationId?: string;
-    /** contact: of the organization named exactly so; opportunity: organization name contains. */
+    /**
+     * contact: of the organization named exactly so (with `organizationId`: also the contacts tied to it by this name
+     * only, with no organization id); opportunity: organization name contains.
+     */
     organizationName?: string;
     /** contact: leave out contacts who left their job (default true, as every contact picker does). */
     pickable?: boolean;
     /** product: active products of this category. */
     productCategory?: string;
+    /** partnerContact: of the partner company named exactly so (trimmed, case-insensitive). */
+    partnerCompany?: string;
 }
 
 /** The label a suggestion shows (and the value a field takes when it is picked). */
@@ -70,6 +82,8 @@ export const LOOKUP_SUGGESTION_LABEL: { [K in LookupSuggestionKind]: (item: Look
     opportunity: (o) => o.label,
     product: (p) => p.productName,
     referral: (r) => r.name,
+    partnerCompany: (p) => p.partnerName,
+    partnerContact: (c) => c.name,
 };
 
 const SUGGESTION_KEYS: Record<LookupSuggestionKind, readonly string[]> = {
@@ -78,6 +92,9 @@ const SUGGESTION_KEYS: Record<LookupSuggestionKind, readonly string[]> = {
     opportunity: queryKeys.opportunities.lists(),
     product: queryKeys.products.lists(),
     referral: queryKeys.referrals.lists(),
+    // Partner contacts are edited on their partner company, so partner company writes refresh both.
+    partnerCompany: queryKeys.partnerCompanies.lists(),
+    partnerContact: queryKeys.partnerCompanies.lists(),
 };
 
 async function fetchSuggestions<K extends LookupSuggestionKind>(
@@ -112,6 +129,10 @@ async function fetchSuggestions<K extends LookupSuggestionKind>(
             });
             return page.data as LookupSuggestionItemMap[K][];
         }
+        case 'partnerCompany':
+            return (await recordLookupService.partnerCompanies({ search: text, limit }, signal)) as LookupSuggestionItemMap[K][];
+        case 'partnerContact':
+            return (await recordLookupService.partnerContacts({ search: text, limit, partnerCompany: o.partnerCompany?.trim() || undefined }, signal)) as LookupSuggestionItemMap[K][];
     }
     return [];
 }
@@ -153,6 +174,7 @@ export function useLookupSuggestions<K extends LookupSuggestionKind>(kind: K, te
         organizationName: rest.organizationName?.trim() || undefined,
         pickable: kind === 'contact' ? (rest.pickable ?? true) : undefined,
         productCategory: rest.productCategory || undefined,
+        partnerCompany: kind === 'partnerContact' ? rest.partnerCompany?.trim() || undefined : undefined,
     };
     const query = useQuery({
         queryKey: [...SUGGESTION_KEYS[kind], 'suggestions', kind, search, params] as const,
@@ -283,4 +305,51 @@ export function useResolvedLookupRecord<K extends ResolveLookupKind>(
         select: (rows: ResolveLookupRecordMap[K][]) => rows[0] ?? null,
         enabled: enabled && Boolean(value?.trim()),
     });
+}
+
+// ── Partner masters ──────────────────────────────────────────────────────────
+
+/** Partner kinds: active partner companies by name, active partner contacts by name. */
+export type PartnerLookupKind = 'partnerCompany' | 'partnerContact';
+
+/**
+ * The partner company / contact a typed value names (trimmed, case-insensitive), or null. Asks the server for the
+ * names containing the text (`GET /api/lookups/partner-*?search`) and keeps the exact one; a contact of
+ * `partnerCompany` wins a name tie. Cached like a query under the partner companies' key.
+ */
+export async function resolvePartnerRecord<K extends PartnerLookupKind>(
+    queryClient: QueryClient,
+    kind: K,
+    value: string,
+    opts: { partnerCompany?: string } = {}
+): Promise<LookupSuggestionItemMap[K] | null> {
+    const text = value.trim().slice(0, 100);
+    if (!text) return null;
+    const company = kind === 'partnerContact' ? opts.partnerCompany?.trim() || undefined : undefined;
+    const items = await queryClient.fetchQuery({
+        queryKey: [...queryKeys.partnerCompanies.lists(), 'resolve', kind, text] as const,
+        queryFn: ({ signal }) => fetchSuggestions(kind, text, { limit: 200 }, signal),
+        staleTime: 30 * 1000,
+    });
+    const label = LOOKUP_SUGGESTION_LABEL[kind] as (item: LookupSuggestionItemMap[K]) => string;
+    const exact = items.filter((i) => sameText(label(i), text));
+    const preferred = company ? exact.find((i) => sameText((i as PartnerContactLookupItem).partnerCompany, company)) : undefined;
+    return preferred ?? exact[0] ?? null;
+}
+
+/**
+ * Every active partner company / contact, loaded only while `enabled` (a partner lookup popup is open): the popups
+ * filter and sort the small partner masters in the browser. Nothing loads them at app start.
+ */
+export function usePartnerMasterList<K extends PartnerLookupKind>(kind: K, enabled: boolean) {
+    const query = useQuery({
+        queryKey: [...queryKeys.partnerCompanies.lists(), 'lookup-all', kind] as const,
+        queryFn: ({ signal }) =>
+            (kind === 'partnerCompany' ? recordLookupService.partnerCompanies({}, signal) : recordLookupService.partnerContacts({}, signal)) as Promise<
+                LookupSuggestionItemMap[K][]
+            >,
+        enabled,
+        staleTime: 5 * 60 * 1000,
+    });
+    return { rows: query.data ?? (NO_ITEMS as LookupSuggestionItemMap[K][]), isLoading: enabled && query.isPending };
 }

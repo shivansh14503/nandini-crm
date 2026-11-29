@@ -5,7 +5,6 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const organizationHooks = createEntityHooks(queryKeys.organizations, organizationService);
 
-export const useOrganizations = organizationHooks.useList;
 export const usePaginatedOrganizations = organizationHooks.usePaginatedList;
 export const useOrganization = organizationHooks.useDetail;
 export const useCreateOrganization = organizationHooks.useCreate;

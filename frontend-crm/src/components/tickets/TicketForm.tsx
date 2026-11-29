@@ -33,6 +33,7 @@ import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMasterData } from '@/hooks/queries';
 import { resolveLookupRecord, resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
@@ -166,7 +167,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         email: 'contactEmail',
         organization: 'organizationName',
     });
-    const { natureOfCalls, partnerCompanies, partnerContacts } = useMasterData();
+    const { natureOfCalls } = useMasterData();
     // Organization suggestions include the same / similar legal names (the organization picker's fuzzy match).
     const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true, enabled: editable });
 
@@ -175,15 +176,9 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationName, enabled: editable });
 
     const natureOfCallNames = useMemo(() => natureOfCalls.map((n) => n.name), [natureOfCalls]);
-    const partnerCompanyNames = useMemo(() => partnerCompanies.map((p) => p.partnerName), [partnerCompanies]);
+    // Partner companies and contacts are suggested by the server as the user types (RhfLookup); partner contacts are
+    // narrowed to the chosen partner's people when it has any.
     const partnerCompany = useWatch({ control, name: 'partnerCompany' });
-
-    // Same narrowing for partner contacts: only the chosen partner's people, when it has any.
-    const partnerContactNames = useMemo(() => {
-        const company = partnerCompany?.trim().toLowerCase();
-        const inCompany = company ? partnerContacts.filter((c) => c.partnerCompany.toLowerCase() === company) : [];
-        return (inCompany.length > 0 ? inCompany : partnerContacts).map((c) => c.name);
-    }, [partnerContacts, partnerCompany]);
 
     const shownTicketNumber = showNumber('ticket') ? ticketNumber : '';
     const recordLabel = shownTicketNumber || ticketSubject || 'Ticket';
@@ -301,10 +296,15 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     // ── Partner company & contact ────────────────────────────────────────────
     const handlePartnerCompanyPicked = (partner: PartnerCompany) => {
         const contactName = getValues('partnerCompanyContact')?.trim();
-        const contact = contactName ? partnerContacts.find((c) => sameName(c.name, contactName)) : undefined;
-        if (contact && !sameName(contact.partnerCompany, partner.partnerName)) {
-            setValue('partnerCompanyContact', '', { shouldDirty: true });
-        }
+        if (!contactName) return;
+        // The contact stays only when a partner contact of that name works at the picked partner (as before, a name
+        // that is no partner contact at all is left alone).
+        void resolveLookupRecordValue(queryClient, 'partnerCompanyContact', contactName, { preferPartnerCompany: partner.partnerName })
+            .then((contact) => {
+                if (!contact || getValues('partnerCompanyContact')?.trim() !== contactName) return;
+                if (!sameName(contact.partnerCompany, partner.partnerName)) setValue('partnerCompanyContact', '', { shouldDirty: true });
+            })
+            .catch(() => undefined);
     };
 
     const handlePartnerContactPicked = (contact: PartnerCompanyContact) => {
@@ -501,7 +501,6 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                             <RhfLookup<TicketFormData, 'partnerCompany'>
                                 name="partnerCompany"
                                 label="Partner Company"
-                                options={partnerCompanyNames}
                                 lookupType="partnerCompany"
                                 onSelectRecord={handlePartnerCompanyPicked}
                                 onClearRecord={() => setValue('partnerCompanyContact', '', { shouldDirty: true })}
@@ -510,8 +509,8 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                             <RhfLookup<TicketFormData, 'partnerCompanyContact'>
                                 name="partnerCompanyContact"
                                 label="Partner Company Contact"
-                                options={partnerContactNames}
                                 lookupType="partnerCompanyContact"
+                                partnerCompany={partnerCompany}
                                 onSelectRecord={handlePartnerContactPicked}
                                 placeholder="Search or select partner contact..."
                             />

@@ -405,8 +405,8 @@ export function RelatedRecordsTableView({
     const [now] = useState(() => Date.now());
     const moduleColumns: Record<string, DataTableColumn<never>[]> = {
         leads: useLeadColumns(openRecord),
-        // No Filter dialog here, so no Product filter options (rows carry Quote Created / Quote Sent from the server).
-        opportunities: useOpportunityColumns(openRecord, { loadProductOptions: false }),
+        // Rows carry Quote Created / Quote Sent from the server; the Product filter's options load only in a Filter dialog.
+        opportunities: useOpportunityColumns(openRecord),
         quotations: useQuotationColumns(openRecord),
         organizations: useOrganizationColumns(openRecord),
         contacts: useContactColumns(openRecord),

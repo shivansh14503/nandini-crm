@@ -58,7 +58,19 @@ export interface FilterOption {
     label: string;
 }
 
-export interface FilterFieldDef {
+/**
+ * Options of an `options` field asked of the server as the user types, for a field whose values come from a large
+ * table (e.g. the opportunity Product filter over the product catalogue) instead of a fixed `options` list. Give both
+ * functions, and keep them stable (module level).
+ */
+export interface AsyncFilterOptions {
+    /** Options matching the typed text ('' = the first few), at most a page of them. */
+    searchOptions?: (search: string, signal?: AbortSignal) => Promise<FilterOption[]>;
+    /** Labels of chosen values (a saved or linked filter's chips); values it doesn't return show as they are. */
+    resolveOptions?: (values: string[], signal?: AbortSignal) => Promise<FilterOption[]>;
+}
+
+export interface FilterFieldDef extends AsyncFilterOptions {
     key: string;
     label: string;
     kind: FilterFieldKind;
@@ -118,7 +130,7 @@ export const DAYS_OPERATORS: { op: FilterOp; label: string }[] = [
  * Grand Total). Set on `DataTableColumn.filter`; the Filter dialog offers every such column, so the dialog and the
  * table can't drift apart. Columns that show a form field are filtered through the form field instead.
  */
-export interface ColumnFilterSpec<T = unknown> {
+export interface ColumnFilterSpec<T = unknown> extends AsyncFilterOptions {
     kind: FilterFieldKind;
     /** The value the filter compares (default: the record property named by the column's `sortKey` / `id`). */
     getValue?: (row: T) => unknown;

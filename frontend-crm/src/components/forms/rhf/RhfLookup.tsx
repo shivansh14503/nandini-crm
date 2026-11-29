@@ -11,9 +11,10 @@ import { LOOKUP_FIELD_SIZE, resolveFieldSize, type FieldSize } from '../fieldSiz
 import { RecordLookupModal, LOOKUP_DISPLAY_VALUE } from '@/components/common/lookup';
 import { isServerResolvedLookupKind, resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
-import { findCrmUser, formatCrmUserDisplay, getAssignableUserNames, getPartnerCompanies } from '@/services/masterData.store';
+import { findCrmUser, formatCrmUserDisplay, getAssignableUserNames } from '@/services/masterData.store';
 import { useLookupSuggestions, type LookupSuggestionKind } from '@/hooks/queries/useRecordLookups';
 import { useMasterData } from '@/hooks/queries/useMasterData';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { splitMulti, type LookupCopy, type LookupFilterValues, type LookupKind, type LookupRecordMap } from '@/types/lookup.types';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
 
@@ -70,6 +71,11 @@ export interface RhfLookupProps<T extends FieldValues, K extends LookupKind = Lo
     lockedLookupFilters?: LookupFilterValues;
     /** The picker's wording for this field (e.g. "Partner Company Search"); see LookupCopy. */
     lookupCopy?: LookupCopy;
+    /**
+     * `partnerCompanyContact` only: the form's partner company. Suggestions are that partner's people when it has any
+     * (else every partner contact), and a typed name shared by several contacts resolves to theirs.
+     */
+    partnerCompany?: string;
 }
 
 /** React Hook Form bound lookup/autocomplete built on the shared {@link LookupField}. */
@@ -94,6 +100,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     lookupFilters,
     lockedLookupFilters,
     lookupCopy,
+    partnerCompany,
 }: RhfLookupProps<T, K>) {
     const { field, fieldState } = useController<T>({ name });
     const placeholder = useConfiguredPlaceholder(name, codedPlaceholder);
@@ -113,18 +120,33 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     // Every picker field (user, organization, contact…) shares one default width so they line up.
     const size = resolveFieldSize(name, 'lookup', fieldSize ?? LOOKUP_FIELD_SIZE);
     // Subscribes to the user directory so suggestions fill in once it loads (API mode).
-    const { users, partnerCompanies } = useMasterData();
-    // Suggestions come from the server as the user types (GET /api/lookups/*, Active referrals from the list engine):
-    // no field downloads a whole table (CRM-153). Asked once the field is focused, so forms and drawers in view mode
-    // ask nothing; the previous suggestions stay while the next arrive.
+    const { users } = useMasterData();
+    // Suggestions come from the server as the user types (GET /api/lookups/*, Active referrals from the list engine,
+    // partner companies / contacts from the partner lookups): no field downloads a whole table (CRM-153). Asked once
+    // the field is focused, so forms and drawers in view mode ask nothing; the previous suggestions stay while the
+    // next arrive.
     const [interacted, setInteracted] = useState(false);
     const suggestionKind: LookupSuggestionKind | null =
-        kind === 'organization' || kind === 'contact' || kind === 'opportunity' || kind === 'referral' ? kind : null;
+        kind === 'organization' || kind === 'contact' || kind === 'opportunity' || kind === 'referral' || kind === 'partnerCompany'
+            ? kind
+            : kind === 'partnerCompanyContact'
+              ? 'partnerContact'
+              : null;
     const excludeKey = excludeValues?.map((v) => v.trim().toLowerCase()).filter(Boolean).join('\u0000') ?? '';
     const excludedCount = excludeKey ? excludeKey.split('\u0000').length : 0;
     const opportunityOrg = lookupFilters?.organizationName?.trim() ?? '';
     // A picker whose Customer Type is locked (Partner Company: Partner) suggests those organizations only.
     const lockedCustomerTypes = useMemo(() => splitMulti(lockedLookupFilters?.customerType), [lockedLookupFilters?.customerType]);
+    // Partner contacts: the form's partner company's people, when it has any (one row tells), else every partner contact.
+    const partnerOrg = kind === 'partnerCompanyContact' ? (partnerCompany?.trim() ?? '') : '';
+    // The partner company is typed too: wait for it to settle before asking.
+    const settledPartnerOrg = useDebouncedValue(partnerOrg, 250);
+    const partnerHasContacts = useLookupSuggestions('partnerContact', '', {
+        enabled: Boolean(settledPartnerOrg) && interacted && !disabled && !options,
+        limit: 1,
+        partnerCompany: settledPartnerOrg,
+    });
+    const narrowToPartner = Boolean(settledPartnerOrg) && partnerHasContacts.items.length > 0;
     const serverSuggestions = useLookupSuggestions(suggestionKind ?? 'organization', displayValue, {
         enabled: Boolean(suggestionKind) && !options && interacted && !disabled,
         // Room for the excluded names, so up to 50 still show.
@@ -135,19 +157,19 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         // Opportunities of the form's organization (contains, as the picker's filter); contacts who left their job aren't offered.
         organizationName: kind === 'opportunity' ? opportunityOrg || undefined : undefined,
         pickable: kind === 'contact' ? true : undefined,
+        partnerCompany: narrowToPartner ? settledPartnerOrg : undefined,
     });
     const serverNames = suggestionKind && !options ? serverSuggestions.names : undefined;
     const suggestions = useMemo(() => {
         // User fields always suggest active users by full name; caller-supplied username lists are ignored.
         if (kind === 'user') return getAssignableUserNames();
         if (options) return options;
-        if (kind === 'partnerCompany') return getPartnerCompanies().map((p) => p.partnerName);
         if (!serverNames) return undefined;
         const excluded = new Set(excludeKey ? excludeKey.split('\u0000') : []);
         return excluded.size ? serverNames.filter((n) => !excluded.has(n.trim().toLowerCase())).slice(0, 50) : serverNames;
         // `users` is the re-render trigger for user suggestions; getAssignableUsernames reads the same directory.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [options, kind, users, partnerCompanies, serverNames, excludeKey]);
+    }, [options, kind, users, serverNames, excludeKey]);
     const serverMatched = Boolean(serverNames);
 
     // Typed text → its record (to fill sibling fields): organizations, contacts, opportunities and referrals ask the
@@ -173,7 +195,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
             if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
             latestValueRef.current = next;
             const run = () => {
-                resolveLookupRecordValue(queryClient, kind, next, { preferOrganization: opportunityOrg })
+                resolveLookupRecordValue(queryClient, kind, next, { preferOrganization: opportunityOrg, preferPartnerCompany: partnerOrg })
                     .then((match) => {
                         if (match && latestValueRef.current === next) onSelectRecordRef.current?.(match);
                     })
@@ -182,7 +204,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
             if (immediate) run();
             else resolveTimerRef.current = setTimeout(run, RESOLVE_TYPING_DELAY_MS);
         },
-        [kind, queryClient, opportunityOrg]
+        [kind, queryClient, opportunityOrg, partnerOrg]
     );
 
     const handleSelect = (record: LookupRecordMap[K]) => {
@@ -214,7 +236,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         }
         if (!kind || !onSelectRecord || next === displayValue) return;
         if (!isServerResolvedLookupKind(kind)) {
-            // Master data (users, nature of calls, partner masters) resolves at once, as before.
+            // Master data (users, nature of calls) resolves at once, as before.
             void resolveLookupRecordValue(queryClient, kind, next).then((match) => {
                 if (match) onSelectRecord(match);
             });

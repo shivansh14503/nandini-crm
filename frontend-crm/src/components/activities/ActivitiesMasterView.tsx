@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
@@ -40,14 +41,14 @@ import { summaryMatches } from '@/services/listQuery.service';
 import type { FilterCondition } from '../common/TableFilter/types';
 import { calendarRemovalNote } from './ActivitySyncStatus';
 import { useSeriesScopePrompt } from './SeriesScopeDialog';
-import { addDays, instantToZonedWallClock } from '@/utils/zonedTime';
+import { instantToZonedWallClock } from '@/utils/zonedTime';
 import { useSearchScope } from '../search/SearchScope';
 import { ActivityDetailDrawer } from './ActivityDetailDrawer';
 import { activityCalendarLabel, useActivityColumns } from './activityColumns';
 import { relatedModuleLabel } from './activityLinks';
 import { useActivityTypeLabel } from './ActivityBadges';
 import { attendeeLabel } from './RhfAttendeesField';
-import { activitySortTime, isActivityOverdue, useBusinessClock } from './activityTime';
+import { ACTIVITY_WINDOWS, activitySortTime, isActivityOverdue, useActivityWindowCondition, useBusinessClock } from './activityTime';
 import { useDropdownPillOptions } from '../common/filterPills/useDropdownPillOptions';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '@/utils/formConfig';
 import { type CsvColumn } from '@/utils/csvExport';
@@ -62,21 +63,6 @@ export type ActivityFilterTab = 'all' | 'mine' | 'today' | 'overdue' | 'next7' |
  * option is active in the Dropdown Manager, under the option's label once an admin renames it.
  */
 const TYPE_PILLS: Partial<Record<ActivityFilterTab, string>> = { calls: 'Call', meetings: 'Meeting', tasks: TASK_TYPE, notes: NOTE_TYPE };
-
-/** The days the list loads around today (business timezone): `[today − back, today + ahead]`. */
-export interface ActivityWindow {
-    id: string;
-    label: string;
-    back: number;
-    ahead: number;
-}
-
-export const ACTIVITY_WINDOWS: ActivityWindow[] = [
-    { id: 'default', label: 'Last 30 days – next 60 days', back: 30, ahead: 60 },
-    { id: 'recent', label: 'Last 90 days – next 30 days', back: 90, ahead: 30 },
-    { id: 'upcoming', label: 'Last 7 days – next 180 days', back: 7, ahead: 180 },
-    { id: 'year', label: 'Last 365 days – next 365 days', back: 365, ahead: 365 },
-];
 
 const userName = (username: string | undefined) => (username ? findCrmUser(username)?.name || username : '');
 
@@ -145,10 +131,21 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const todayKey = instantToZonedWallClock(clock.now(), timeZone).slice(0, 10);
     // The window as a Filter condition (business days, inclusive), as the server list engine reads it: activities
     // whose time overlaps it, and notes written in it (as GET /api/activities?from&to did).
-    const windowCondition = useMemo<FilterCondition>(
-        () => ({ op: 'between', value: addDays(todayKey, -activeWindow.back), value2: addDays(todayKey, activeWindow.ahead) }),
-        [todayKey, activeWindow]
+    const windowCondition = useActivityWindowCondition(activeWindow);
+    // The Filter dialog's live count and the "N match" chip count inside the load window too, as the list does. Their
+    // cache key holds only the dialog's conditions, so a window change drops the counts asked under the old one.
+    const queryClient = useQueryClient();
+    const windowRef = useRef(windowCondition);
+    const countInWindow = useCallback(
+        (c: { conditions: Record<string, FilterCondition> }, signal?: AbortSignal) =>
+            activityService.count({ conditions: { ...c.conditions, window: windowRef.current } }, signal),
+        []
     );
+    useEffect(() => {
+        if (windowRef.current === windowCondition) return;
+        windowRef.current = windowCondition;
+        void queryClient.invalidateQueries({ queryKey: [...queryKeys.activities.lists(), 'filter-count'] });
+    }, [windowCondition, queryClient]);
 
     // On the global search results page the table shows the matched records (filtered, sorted and paged here)
     // instead of this list. The list itself pages, filters and counts on the server (POST /api/activities/query and
@@ -179,13 +176,14 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const [drawerId, setDrawerId] = useState<string | null>(null);
     const [importOpen, setImportOpen] = useState(false);
     const openDrawerRecord = useCallback((record: Activity) => setDrawerId(record.id), []);
-    const columns = useActivityColumns(openDrawerRecord);
+    // The list filters on the server, which can't filter by the Calendar column; search results filter in the browser.
+    const columns = useActivityColumns(openDrawerRecord, { serverFiltered: !embeddedInSearch });
     const tableFilter = useTableFilter<Activity>({
         module: 'activities',
         // Only the search results filter in the browser; the list sends `criteria` to the server.
         rows: embeddedInSearch ? scopeRows : undefined,
-        // The dialog's live count and the "N match" chip come from the server (POST /count), over every activity.
-        serverCount: embeddedInSearch ? undefined : activityService.count,
+        // The dialog's live count and the "N match" chip come from the server (POST /count), within the load window.
+        serverCount: embeddedInSearch ? undefined : countInWindow,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);

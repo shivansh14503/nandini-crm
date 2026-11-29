@@ -84,7 +84,10 @@ export interface ContactLookupParams {
     search?: string;
     limit?: number;
     organizationId?: string;
-    /** The organization's exact name (trimmed, case-insensitive). */
+    /**
+     * The organization's exact name (trimmed, case-insensitive). With `organizationId`: the contacts linked by id plus
+     * those tied to it by this name only (no organization id).
+     */
     organizationName?: string;
     /** Leave out contacts who left their job. */
     pickable?: boolean;
@@ -110,7 +113,12 @@ export interface ProductLookupParams {
     ids?: readonly string[];
     /** The product of this exact name (trimmed, case-insensitive), any status. */
     name?: string;
+    /** Search every live product, Active or Inactive (a list filter's options), not only what can be picked. */
+    anyStatus?: boolean;
 }
+
+/** A partner contact as `/api/lookups/partner-contacts` returns it (with its partner company's id). */
+export type PartnerContactLookupItem = PartnerCompanyContact & { partnerCompanyId?: string };
 
 /** Most ids one `GET /api/lookups/products?ids=` request takes (larger lists are asked in chunks). */
 const MAX_PRODUCT_LOOKUP_IDS = 100;
@@ -149,11 +157,11 @@ export const recordLookupService = {
         );
         return pages.flat();
     },
-    /** Active partner companies; without params the full list (as the master data loads it). */
+    /** Active partner companies (name contains `search`), A to Z; without params the full list. */
     partnerCompanies: (params: { search?: string; limit?: number } = {}, signal?: AbortSignal) => get<PartnerCompany[]>('partner-companies', params, signal),
-    /** Partner contacts, optionally of one partner company; without params the full list. */
+    /** Active partner contacts (name, mobile or email contains `search`), optionally of one partner company; without params the full list. */
     partnerContacts: (
         params: { partnerCompanyId?: string; partnerCompany?: string; search?: string; limit?: number } = {},
         signal?: AbortSignal
-    ) => get<(PartnerCompanyContact & { partnerCompanyId?: string })[]>('partner-contacts', params, signal),
+    ) => get<PartnerContactLookupItem[]>('partner-contacts', params, signal),
 };

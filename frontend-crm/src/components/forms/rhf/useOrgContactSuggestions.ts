@@ -7,7 +7,10 @@ export interface OrgContactSuggestionOptions {
     enabled?: boolean;
     /** The organization the form names. */
     organizationName?: string | null;
-    /** Its record id, when the form is linked to one (then contacts are matched by id, else by exact name). */
+    /**
+     * Its record id, when the form is linked to one: contacts linked to it by id, plus those tied to it by name only
+     * (no organization id, same name), as the forms' old browser rule did. Without it, by exact name.
+     */
     organizationId?: string | null;
 }
 
@@ -21,7 +24,7 @@ export function useOrgContactSuggestions(contactText: string | null | undefined,
     // The organization is typed too: wait for it to settle before narrowing.
     const orgName = useDebouncedValue((options.organizationName ?? '').trim(), 250);
     const orgId = (options.organizationId ?? '').trim();
-    const narrow = orgId ? { organizationId: orgId } : orgName ? { organizationName: orgName } : null;
+    const narrow = orgId ? { organizationId: orgId, organizationName: orgName || undefined } : orgName ? { organizationName: orgName } : null;
     // Whether the organization has any (pickable) contact at all, whatever is typed.
     const orgHasAny = useLookupSuggestions('contact', '', { ...narrow, limit: 1, enabled: enabled && Boolean(narrow) });
     const hasOrgContacts = Boolean(narrow) && orgHasAny.items.length > 0;
