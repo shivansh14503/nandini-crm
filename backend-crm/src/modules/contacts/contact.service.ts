@@ -159,7 +159,7 @@ export const contactService = {
             ];
         }
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.contact.count({ where }),
             prisma.contact.findMany({ where, include, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);

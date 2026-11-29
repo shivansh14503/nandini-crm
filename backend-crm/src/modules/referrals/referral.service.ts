@@ -93,7 +93,7 @@ export const referralService = {
             ];
         }
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.referral.count({ where }),
             prisma.referral.findMany({ where, include, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);

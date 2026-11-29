@@ -151,6 +151,7 @@ comes from these places instead:
 | --- | --- | --- |
 | HTTP requests | Interleaved on the event loop while each awaits I/O (SQL, Redis) | Node / OS |
 | SQL Server | Connection pool inside the mssql driver adapter; each interactive transaction holds one connection | Pool default; tx `maxWait` 5 s, `timeout` 15 s |
+| List pages (`list()` in the module services, the list engine) | The COUNT and the page query run side by side with `Promise.all`, each on its own pool connection; a read-only page needs no shared snapshot, so they are not wrapped in an array `$transaction` (which would run them one after the other on one connection; CRM-162) | Pool default |
 | bcrypt (login) | Runs on libuv's thread pool (4 threads by default), so hashing doesn't block the loop | 12 rounds |
 | BullMQ import worker | Async job loop on the same event loop (or the separate worker process) | **concurrency 1** |
 | BullMQ audit worker | Same | **concurrency 5** |
@@ -1571,6 +1572,12 @@ frontend-crm/src/
   explicitly: `form-configs`, `drawer-layouts` and `master-data` (users, Nature of Call, partners).
 - **Bootstrap:** after sign-in, `CrmDataBootstrap` prefetches lightweight masters (users, Nature of Call, partners);
   on sign-out it clears the whole query cache.
+- **React Compiler** (2026-11-29, CRM-162): `reactCompiler: true` in `next.config.ts` (`babel-plugin-react-compiler`
+  1.0, a dev dependency) memoizes components and hooks at build time, so a parent re-render no longer re-renders
+  children whose props didn't change, without hand-written `useMemo` / `useCallback`. It runs in the default `infer`
+  mode with the default panic threshold: a component the compiler can't prove safe is left as written, never a build
+  error. The compiler's lint rules already run through `eslint-plugin-react-hooks` (recommended, via
+  `eslint-config-next`). Production builds take longer to compile (about 35-46 s instead of about 16 s on the dev box).
 - **Theme:** MUI `cssVariables` with class-based colour schemes; see the root `CLAUDE.md` for the token rules.
 - **Filter pills follow the dropdowns:** a list's quick-view pills, scorecard cards and Filter dialog options read
   the same admin dropdown configuration as the forms (`useFormConfigs`, refreshed on the `form-configs` sync event

@@ -58,6 +58,10 @@ Each phase lists exit criteria so "done" is unambiguous.
       row-level access indexed, `(isDeleted, assignedTo, createdAt)` and `(isDeleted, createdBy, createdAt)`, as Lead
       had (migration `20270101090000_owner_list_created_by_indexes`; database design §5).
 
+- [x] **Render and query extras** (CRM-162, 2026-11-29). The React Compiler is on in the frontend
+      (`reactCompiler: true`, `babel-plugin-react-compiler` 1.0); list endpoints run the COUNT and the page query in
+      parallel (`Promise.all`) instead of one after the other inside an array `prisma.$transaction`.
+
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
       and the admin page at `/admin/users`. Self-service `POST /auth/change-password` with sign-out of other sessions

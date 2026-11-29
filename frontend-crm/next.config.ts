@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
   },
   cacheComponents: true,
+  // React Compiler (babel-plugin-react-compiler): memoizes components and hooks at build time, so fewer
+  // re-renders without hand-written useMemo / useCallback. Components it can't prove safe are skipped, not failed.
+  reactCompiler: true,
   partialPrefetching: true,
   turbopack: {
     rules: {

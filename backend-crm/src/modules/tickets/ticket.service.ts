@@ -147,7 +147,7 @@ export const ticketService = {
         }
         const where: Prisma.TicketWhereInput = { AND: and };
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.ticket.count({ where }),
             prisma.ticket.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);
