@@ -51,7 +51,7 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-    // Every page and API call; not Next's own assets, the public folder's files (`/images/...`, `/icons/...`) or any
-    // other path with a file extension (favicon.ico, robots.txt, manifest files).
-    matcher: ['/api/:path*', '/((?!_next/|api/|images/|icons/|.*\\.[A-Za-z0-9]+$).*)'],
+    // Every page and API call; not Next's own assets or dev-overlay endpoints (`/__nextjs_*`), the public folder's
+    // files (`/images/...`, `/icons/...`) or any other path with a file extension (favicon.ico, robots.txt, manifests).
+    matcher: ['/api/:path*', '/((?!_next/|__nextjs|api/|images/|icons/|.*\\.[A-Za-z0-9]+$).*)'],
 };

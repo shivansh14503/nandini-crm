@@ -71,8 +71,9 @@ Each phase lists exit criteria so "done" is unambiguous.
 - [x] **Start-up requests in parallel, configuration kept across reloads** (performance point 7, CRM-158,
       2026-11-29). Form & dropdown configs, scorecards, lookup masters, display formats and the record-number modules
       start alongside `GET /api/auth/me` instead of after it, and that configuration is kept in `localStorage`
-      (`@tanstack/react-query-persist-client`, allow-listed queries only, busted by build id and user id, cleared on
-      sign-out and on 401) so a reload paints it at once (system design §8.2). A combined `GET /api/bootstrap` was
+      (`@tanstack/react-query-persist-client`, allow-listed configuration queries only, never the lookup masters or
+      other record data, busted by build id and user id, cleared on sign-out and on 401, refreshed in the background
+      on every load) so a reload paints it at once (system design §8.2). A combined `GET /api/bootstrap` was
       left out: the requests already run in parallel.
 
 - [x] **Same-origin API and compression** (performance point 2, CRM-154). The browser calls `/api/...` on the app's

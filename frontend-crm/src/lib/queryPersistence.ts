@@ -1,17 +1,17 @@
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { persistQueryClientRestore, persistQueryClientSubscribe, type Persister } from '@tanstack/react-query-persist-client';
-import { clearMasterData, setFormConfigs, setMasterData, type MasterData } from '@/services/masterData.store';
+import { clearMasterData, setFormConfigs } from '@/services/masterData.store';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { CompanyFormatsDto } from '@/types/companyFormats.types';
 import { setCompanyFormats } from '@/utils/formats';
 
 /**
- * Keeps the slow-changing configuration queries across reloads (CRM-158), so a reload paints forms, dropdowns,
- * scorecards and lookups from this browser's copy while the live requests refresh them in the background.
+ * Keeps the slow-changing configuration queries across reloads (CRM-158), so a reload paints forms, dropdowns and
+ * scorecards from this browser's copy while the live requests refresh them in the background.
  *
- * - Only the queries in PERSISTED_QUERY_KEYS are written (an allow-list): admin configuration, dropdowns and the
- *   lookup masters. Record data (lists, records, activities, notifications, search) never is.
+ * - Only the queries in PERSISTED_QUERY_KEYS are written (an allow-list): admin configuration and dropdowns. Record
+ *   data (lists, records, activities, notifications, search, the lookup masters) never is.
  * - The copy belongs to one signed-in user and one build: its buster is `<build id>:<user id>`. It is restored only
  *   for the user who last signed in on this browser, and `claimQueryCache` drops it (before the user is set) when
  *   GET /api/auth/me or a sign-in answers with anyone else. Sign out and any session ending (401) remove it
@@ -22,14 +22,17 @@ import { setCompanyFormats } from '@/utils/formats';
  * localStorage only holds this browser's copy; nothing here is required: blocked storage simply means no copy.
  */
 
-/** The queries kept across reloads (prefix match on the query key). Configuration only, never record data. */
+/**
+ * The queries kept across reloads (prefix match on the query key). Configuration only, never record data: the lookup
+ * masters (`['masters']`: users, partner companies and partner contacts with their phones and emails) are records, so
+ * they are fetched on every load (started alongside the session check) and never written to storage.
+ */
 export const PERSISTED_QUERY_KEYS: readonly QueryKey[] = [
     ['form-configs'],
     ['drawer-layouts'],
     ['scorecards'],
     ['company-formats'],
     ['company-settings'],
-    ['masters'],
     ['document-series', 'shown-modules'],
 ];
 
@@ -102,12 +105,10 @@ const dehydrateOptions = {
 };
 
 /**
- * Non-React code reads masters, form configs and display formats from module stores that the query functions fill.
- * A restored query never ran its function, so the restored data is copied into the stores here.
+ * Non-React code reads form configs and display formats from module stores that the query functions fill. A restored
+ * query never ran its function, so the restored data is copied into the stores here.
  */
 function fillStoresFromCache(queryClient: QueryClient): void {
-    const masters = queryClient.getQueryData<MasterData>(['masters']);
-    if (masters) setMasterData(masters);
     const configs = queryClient.getQueryData<FormConfigsPayload>(['form-configs']);
     if (configs) setFormConfigs(configs);
     const formats = queryClient.getQueryData<CompanyFormatsDto>(['company-formats']);
@@ -153,6 +154,10 @@ export function startQueryPersistence(queryClient: QueryClient): Promise<void> {
             // Signed in as someone else, or signed out, while restoring: that path already reset the copy.
             if (readOwner() !== owner) return;
             fillStoresFromCache(queryClient);
+            // Painted from the copy at once, but never trusted as fresh: an admin may have changed a dropdown, form
+            // or scorecard while this tab was closed (the live sync events only reach open tabs). Marked stale (not
+            // refetched here), so the start-up prefetches and the first observers refresh them in the background.
+            void queryClient.invalidateQueries({ predicate: (query) => isPersistedQueryKey(query.queryKey), refetchType: 'none' });
             subscribe(queryClient, owner);
         });
     return restored;

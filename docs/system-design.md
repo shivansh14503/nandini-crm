@@ -1664,16 +1664,19 @@ longer in it; the address master and libphonenumber remain there through the lea
   configuration queries in `localStorage` (`crm.queryCache`) with `@tanstack/react-query-persist-client` and the
   sync-storage persister (throttled to one write a second, entries older than 24 h dropped). Only an allow-list is
   written (`PERSISTED_QUERY_KEYS` through `dehydrateOptions.shouldDehydrateQuery`): `form-configs`,
-  `drawer-layouts`, `scorecards`, `company-formats`, `company-settings`, `masters` and
-  `document-series/shown-modules`; never record data (lists, records, activities, notifications, search). Its buster
+  `drawer-layouts`, `scorecards`, `company-formats`, `company-settings` and `document-series/shown-modules`; never
+  record data (lists, records, activities, notifications, search, and the lookup `masters`, whose users and partner
+  contacts carry names, phones and emails: they are fetched on every load, alongside the session check). Its buster
   is `<build id>:<user id>`: the build id is `NEXT_PUBLIC_CRM_BUILD_ID` (`next.config.ts`: `CRM_BUILD_ID`, else the
-  git commit, else the package version), so a new build discards it, and the user id is the last signed-in user
+  git commit, else the package version plus the build time), so a new build discards it, and the user id is the last signed-in user
   (`crm.queryCache.owner`). On load the copy is restored for that user only, then copied into the module stores that
-  non-React code reads (masters, form configs, display formats); persisted queries keep `gcTime` = 24 h. When the
+  non-React code reads (form configs, display formats); persisted queries keep `gcTime` = 24 h. When the
   session check or a sign-in answers with a different user, `claimQueryCache` drops the restored queries and the
   stored copy before that user is set, so one person's configuration is never shown to another. Sign-out and any
   ended session (401) remove it (`clearQueryCache`). Permissions are not cached: they come with `/api/auth/me` on
-  every load. Stale restored entries still refetch in the background (the queries' own `staleTime`).
+  every load. Restored entries are painted at once but marked stale (`invalidateQueries`, `refetchType: 'none'`),
+  so the start-up prefetches and the first observers always refresh them in the background: an admin's change made
+  while the tab was closed shows on the next load, not after the queries' `staleTime`.
 - **React Compiler** (2026-11-29, CRM-162): `reactCompiler: true` in `next.config.ts` (`babel-plugin-react-compiler`
   1.0, a dev dependency) memoizes components and hooks at build time, so a parent re-render no longer re-renders
   children whose props didn't change, without hand-written `useMemo` / `useCallback`. It runs in the default `infer`
