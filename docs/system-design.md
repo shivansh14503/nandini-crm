@@ -1578,7 +1578,8 @@ small. Rules:
   ISO 3166 address master (`data/addressMaster.ts`, 249 countries / 5,046 states), live in `config/addressOptions.ts`.
 - **Root-layout UI that is rarely shown loads on demand** (`next/dynamic`, `ssr: false`) behind a tiny always-mounted
   watcher: `SessionExpiredGate` mounts `SessionExpiredDialog` the first time `sessionExpired` is set (then keeps it
-  mounted for its transitions); `BackgroundImports` keeps the tracker subscription and the finished-import snackbar and
+  mounted for its transitions) and prefetches its chunk at idle once someone is signed in, so an expiry hours later
+  (after a deploy, or offline) never depends on a fresh chunk download; `BackgroundImports` keeps the tracker subscription and the finished-import snackbar and
   loads `BackgroundImportsPanel` (corner cards, expanded window) only while a background import exists.
 - **List-page extras load on first open**: `DataImportModal` is a thin wrapper that fetches `DataImportWizard` (papaparse,
   mapping, preview) when a list's Import button opens it; the DataTable barrel's `ColumnVisibilityPopover` is
