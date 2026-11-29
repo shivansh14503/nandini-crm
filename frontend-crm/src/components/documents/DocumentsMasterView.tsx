@@ -150,6 +150,8 @@ export function DocumentsMasterView() {
         module: 'documents',
         title: 'Documents',
         fields: filterFields,
+        // The dialog's live count and the "N match" chip come from the server (POST /count).
+        serverCount: documentService.count,
         onSortChange: (s) => {
             setSortField(s.field);
             setSortOrder(s.order);

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
     Alert,
     Autocomplete,
@@ -113,8 +115,19 @@ function FilterDialog({ controller, sortOptions }: TableFilterModalProps) {
 
     const cleaned = useMemo(() => controller.clean(draft), [controller, draft]);
     const draftCount = activeConditionCount(cleaned);
-    // null when the filter runs on the server (no live count).
-    const matchCount = useMemo(() => controller.countMatches(cleaned), [controller, cleaned]);
+    // In the browser: counted over the loaded rows. On a server-side list: asked of the server once the draft settles.
+    const localCount = useMemo(() => controller.countMatches(cleaned), [controller, cleaned]);
+    const debouncedDraft = useDebouncedValue(cleaned, 400);
+    const serverCount = controller.serverCount;
+    const draftCountQuery = useQuery({
+        queryKey: ['table-filter-count', controller.module, debouncedDraft.conditions] as const,
+        queryFn: ({ signal }) => serverCount!({ conditions: debouncedDraft.conditions }, signal),
+        enabled: Boolean(serverCount) && controller.isOpen && activeConditionCount(debouncedDraft) > 0,
+        staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
+    });
+    const settling = Boolean(serverCount) && (debouncedDraft !== cleaned || draftCountQuery.isFetching);
+    const matchCount = serverCount ? (settling ? undefined : (draftCountQuery.data ?? null)) : localCount;
 
     const setCondition = (key: string, condition: FilterCondition | null) =>
         setDraft((prev) => {
@@ -440,7 +453,9 @@ function FilterDialog({ controller, sortOptions }: TableFilterModalProps) {
                     >
                         {draftCount === 0
                             ? 'No filters set'
-                            : matchCount === null
+                            : matchCount === undefined
+                              ? 'Counting…'
+                              : matchCount === null
                               ? `${draftCount} filter${draftCount === 1 ? '' : 's'} set`
                               : `${fmtCount(matchCount)} matching record${matchCount === 1 ? '' : 's'}`}
                     </Typography>

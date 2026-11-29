@@ -33,6 +33,7 @@ import {
  *   POST /api/<module>/summary  SummaryBody  → ListSummary (pill counts + card counts)
  *   POST /api/<module>/export   ExportBody   → { data, total, truncated }   (Export permission)
  *   POST /api/<module>/ids      ListBody     → { ids, total, truncated }    ("Select all matching")
+ *   POST /api/<module>/count    { criteria } → { total }                    (the Filter dialog's live count)
  *
  * ListBody = { page, limit, search, sortBy, sortOrder, criteria, pill, bucket, card }.
  */
@@ -168,6 +169,7 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
         /** Amount / number field the cards total (scorecard currency field). */
         sumBy: z.string().min(1).max(100).nullish(),
     });
+    const countBodySchema = listQueryBaseSchema.pick({ criteria: true });
     type ListBody = z.infer<typeof listBodySchema>;
 
     const formFields = (configs: FormConfigsPayload) => (def.formModule ? (configs.fieldsByModule[def.formModule] ?? []) : []);
@@ -314,6 +316,16 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
             return { data: await def.rowsByIds(ids, user), total, truncated: total > ids.length };
         },
 
+        /** How many records a Filter dialog draft keeps (its live "N matching records" line). */
+        async count(body: unknown, user: AuthUser): Promise<{ total: number }> {
+            const input = countBodySchema.parse(body ?? {});
+            const parts = await loadParts(user);
+            const rows = await prisma.$queryRaw<{ total: number }[]>(
+                Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${baseWhere(user, parts, input.criteria)}`,
+            );
+            return { total: toNumber(rows[0]?.total) };
+        },
+
         /** Ids of every matching record (up to MAX_EXPORT_ROWS), for "Select all matching". */
         async ids(body: unknown, user: AuthUser): Promise<{ ids: string[]; total: number; truncated: boolean }> {
             const input = listBodySchema.parse(body ?? {});
@@ -331,7 +343,7 @@ export type ListQueries = ReturnType<typeof createListQueries>;
  * Mount the four list endpoints on a module router (before its CRUD routes, so `/:id` doesn't capture them).
  * View permission for paging, counts and ids; Export permission for the export.
  */
-export function registerListQueryRoutes(router: Router, module: PermissionModule, queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids'>): void {
+export function registerListQueryRoutes(router: Router, module: PermissionModule, queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'>): void {
     router.post('/query', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendPaginated(res, await queries.query(req.body, requireUser(req)));
     });
@@ -343,5 +355,8 @@ export function registerListQueryRoutes(router: Router, module: PermissionModule
     });
     router.post('/ids', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.ids(req.body, requireUser(req)));
+    });
+    router.post('/count', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+        sendSuccess(res, await queries.count(req.body, requireUser(req)));
     });
 }

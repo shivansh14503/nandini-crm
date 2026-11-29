@@ -143,7 +143,7 @@ export const contractService = {
         }
         const where: Prisma.ContractWhereInput = { AND: and };
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.contract.count({ where }),
             prisma.contract.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);

@@ -31,7 +31,7 @@ import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { ModuleIconTile, SEARCH_CATEGORY_META } from './searchCategories';
 import { SearchScopeProvider, useDrawerClaim, type SearchScopeValue } from './SearchScope';
 
-/** Matching ids per module come back capped at this many (backend MAX_IDS_PER_MODULE). */
+/** Matching ids (and the match count) per module come back capped at this many (backend MAX_IDS_PER_MODULE). */
 const MAX_IDS_PER_MODULE = 1000;
 
 /** Each module's own list view; inside a SearchScopeProvider it shows only the matched records (see SearchScope). */
@@ -49,6 +49,9 @@ const MODULE_VIEWS: Record<GlobalSearchCategory, React.ComponentType> = {
 
 /** A count in the device's grouping until the company saves its formats (as before), then in the company grouping. */
 const countText = (value: number, customized: boolean) => (customized ? fmtCount(value) : value.toLocaleString());
+
+/** A capped match count: "1,000+" when the module has more matches than the server counts (see `more`). */
+const matchCountText = (value: number, more: boolean, customized: boolean) => `${countText(value, customized)}${more ? '+' : ''}`;
 
 const SEARCHABLE_FIELDS = ['Record numbers', 'Names', 'Emails', 'Phone numbers', 'GSTIN', 'PAN', 'Bank account numbers'];
 
@@ -68,8 +71,10 @@ export function SearchResultsView() {
     const { customized } = useDisplayFormats();
 
     const totals = search.totals;
+    const more = search.more;
     const ids = search.ids;
     const grandTotal = totals ? GLOBAL_SEARCH_CATEGORIES.reduce((sum, c) => sum + totals[c], 0) : 0;
+    const anyMore = GLOBAL_SEARCH_CATEGORIES.some((c) => more?.[c]);
     const shown = GLOBAL_SEARCH_CATEGORIES.filter((c) => (ids?.[c].length ?? 0) > 0 && (!activeModule || activeModule === c));
     const loading = search.isLoading || !totals || !ids;
 
@@ -88,7 +93,9 @@ export function SearchResultsView() {
                     <>
                         <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 1, mt: 2.5, mb: 1.25 }}>
                             <Typography component="h1" sx={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                                {loading ? 'Searching…' : `${countText(grandTotal, customized)} ${grandTotal === 1 ? 'result' : 'results'}`}
+                                {loading
+                                    ? 'Searching…'
+                                    : `${matchCountText(grandTotal, anyMore, customized)} ${grandTotal === 1 && !anyMore ? 'result' : 'results'}`}
                             </Typography>
                             <Typography sx={{ fontSize: '0.9rem', color: 'var(--mui-palette-text-secondary)' }}>
                                 for{' '}
@@ -98,7 +105,7 @@ export function SearchResultsView() {
                             </Typography>
                         </Box>
 
-                        <ModuleTabs q={q} active={activeModule} totals={totals} />
+                        <ModuleTabs q={q} active={activeModule} totals={totals} more={more} />
 
                         {search.isError ? (
                             <Message title="Search failed" body="Something went wrong while searching. Please try again." />
@@ -118,6 +125,7 @@ export function SearchResultsView() {
                                 {shown.map((category) => {
                                     const { label, color } = SEARCH_CATEGORY_META[category];
                                     const total = totals[category];
+                                    const moreMatches = Boolean(more?.[category]);
                                     return (
                                         <Box component="section" key={category} aria-label={label} sx={{ minWidth: 0 }}>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -138,9 +146,10 @@ export function SearchResultsView() {
                                                         lineHeight: 1.6,
                                                     }}
                                                 >
-                                                    {countText(total, customized)}
+                                                    {matchCountText(total, moreMatches, customized)}
                                                 </Box>
-                                                {total > MAX_IDS_PER_MODULE && (
+                                                {/* `more` is new: a response cached before it still has the exact total. */}
+                                                {(moreMatches || total > MAX_IDS_PER_MODULE) && (
                                                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
                                                         Showing the {countText(MAX_IDS_PER_MODULE, customized)} most recently updated. Refine your search to narrow it down.
                                                     </Typography>
@@ -271,14 +280,25 @@ function SearchBox({ initial, module }: { initial: string; module?: GlobalSearch
     );
 }
 
-function ModuleTabs({ q, active, totals }: { q: string; active?: GlobalSearchCategory; totals?: Record<GlobalSearchCategory, number> }) {
+function ModuleTabs({
+    q,
+    active,
+    totals,
+    more,
+}: {
+    q: string;
+    active?: GlobalSearchCategory;
+    totals?: Record<GlobalSearchCategory, number>;
+    more?: Record<GlobalSearchCategory, boolean>;
+}) {
     const { customized } = useDisplayFormats();
-    const tabs: { key: string; label: string; href: string; count?: number; selected: boolean; dot?: string }[] = [
+    const tabs: { key: string; label: string; href: string; count?: number; more?: boolean; selected: boolean; dot?: string }[] = [
         {
             key: 'all',
             label: 'All',
             href: searchPageHref(q),
             count: totals ? GLOBAL_SEARCH_CATEGORIES.reduce((s, c) => s + totals[c], 0) : undefined,
+            more: GLOBAL_SEARCH_CATEGORIES.some((c) => more?.[c]),
             selected: !active,
         },
         ...GLOBAL_SEARCH_CATEGORIES.map((c) => ({
@@ -286,6 +306,7 @@ function ModuleTabs({ q, active, totals }: { q: string; active?: GlobalSearchCat
             label: SEARCH_CATEGORY_META[c].label,
             href: searchPageHref(q, c),
             count: totals?.[c],
+            more: Boolean(more?.[c]),
             selected: active === c,
             dot: SEARCH_CATEGORY_META[c].color.main,
         })),
@@ -342,7 +363,7 @@ function ModuleTabs({ q, active, totals }: { q: string; active?: GlobalSearchCat
                                     backgroundColor: tab.selected ? 'var(--mui-palette-primary-soft)' : 'var(--mui-palette-background-hover)',
                                 }}
                             >
-                                {countText(tab.count, customized)}
+                                {matchCountText(tab.count, Boolean(tab.more), customized)}
                             </Box>
                         )}
                     </Box>

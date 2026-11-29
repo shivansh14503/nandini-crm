@@ -38,11 +38,17 @@ export interface GlobalSearchResult {
 
 export type GlobalSearchResults = Record<GlobalSearchCategory, GlobalSearchResult[]>;
 export type GlobalSearchTotals = Record<GlobalSearchCategory, number>;
+export type GlobalSearchMore = Record<GlobalSearchCategory, boolean>;
 
 export interface GlobalSearchResponse {
     results: GlobalSearchResults;
-    /** Only when requested with `totals`. */
+    /**
+     * Matches per module, counted up to the backend's MAX_IDS_PER_MODULE (1,000); only when requested with `totals`.
+     * Past the cap the module's `more` flag is true and the count reads "1,000+".
+     */
     totals?: GlobalSearchTotals;
+    /** True for a module with more matches than its (capped) total; sent with `totals`. */
+    more?: GlobalSearchMore;
     /** Every matching record id per module (most recently updated first); only when requested with `ids`. */
     ids?: Record<GlobalSearchCategory, string[]>;
 }
@@ -52,6 +58,7 @@ const perCategory = <T>(value: () => T): Record<GlobalSearchCategory, T> =>
 
 export const emptySearchResults = (): GlobalSearchResults => perCategory(() => []);
 export const emptySearchTotals = (): GlobalSearchTotals => perCategory(() => 0);
+export const emptySearchMore = (): GlobalSearchMore => perCategory(() => false);
 
 export interface SearchCrmOptions {
     /** Matches per category (max 50). */
@@ -60,7 +67,7 @@ export interface SearchCrmOptions {
     category?: GlobalSearchCategory;
     /** 1-based page within `category`. */
     page?: number;
-    /** Also count all matches per category. */
+    /** Also count the matches per category (capped, see `GlobalSearchResponse.more`). */
     totals?: boolean;
     /** Also return every matching id per category (no display rows). */
     ids?: boolean;
@@ -87,7 +94,7 @@ function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
  */
 export async function searchCrm(rawQuery: string, options: SearchCrmOptions = {}, signal?: AbortSignal): Promise<GlobalSearchResponse> {
     const q = rawQuery.trim();
-    if (!q) return { results: emptySearchResults(), ...(options.totals ? { totals: emptySearchTotals() } : {}) };
+    if (!q) return { results: emptySearchResults(), ...(options.totals ? { totals: emptySearchTotals(), more: emptySearchMore() } : {}) };
     const { limit = 5, category, page, totals, ids, minDigits } = options;
     const res = await apiClient.get<ApiResponse<GlobalSearchResponse>>('/api/search', {
         params: { q, limit, category, page, totals: totals || undefined, ids: ids || undefined, minDigits },

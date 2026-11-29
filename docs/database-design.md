@@ -296,7 +296,8 @@ old row and inserts a new one with a **new id** (one transaction, serialized per
 | Audit | `createdBy`, `updatedBy`, `createdAt`, `updatedAt`, `isDeleted`, `deletedAt` |
 
 Indexes: `organizationName`, `accountStatus`, `assignedTo`, `gstNumber`, `billingCityId`, `shippingCityId`,
-`(isDeleted, createdAt)`, `(isDeleted, accountStatus, assignedTo)`.
+`(isDeleted, createdAt)`, `(isDeleted, accountStatus, assignedTo)`, `(isDeleted, assignedTo, createdAt)`,
+`(isDeleted, createdBy, createdAt)` (migration `20270101090000_owner_list_created_by_indexes`, CRM-160).
 **Filtered unique index** (raw SQL, not in `schema.prisma`): `Organization_organizationName_live_key` on
 `organizationName WHERE isDeleted = 0`. Re-check `prisma migrate diff` after future migrations so Prisma doesn't try
 to drop it.
@@ -308,7 +309,8 @@ to drop it.
 `communicationTypeJson` (string[]), `doNotCall`, `addDescription`, `customDataJson`, audit/soft-delete columns.
 Emails live in `EntityEmail`.
 
-Indexes: `organizationId`, `mobile`, `name`, `assignedTo`, `(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`.
+Indexes: `organizationId`, `mobile`, `name`, `assignedTo`, `(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`,
+`(isDeleted, createdBy, createdAt)` (migration `20270101090000_owner_list_created_by_indexes`, CRM-160).
 
 ### 4.4 `Lead`
 
@@ -364,7 +366,8 @@ discount), all rounded to whole rupees. Migration `20261221090000_line_items` re
 per-unit (`direct`) discounts into percentages, normalized `GST 18%` / `--None--` to `18%` / `0%`, filled the new
 amounts and dropped the old `discountType` (`percentage` / `direct`), `salePrice`, `taxAmount` and `total`.
 
-Indexes: `organizationId`, `contactId`, `salesStage`, `assignedTo`, `nextFollowupDate`, scoped-list composites;
+Indexes: `organizationId`, `contactId`, `salesStage`, `assignedTo`, `nextFollowupDate`, scoped-list composites
+(`(isDeleted, assignedTo | createdBy, createdAt)`, §5);
 line items on `opportunityId` and (`productId`, `opportunityId`) (migration `20261218090000_product_usage_index`, which
 replaced the single-column `productId` index: product usage counts read distinct product / opportunity pairs).
 
@@ -416,7 +419,8 @@ Same migration. Module `backend-crm/src/modules/company-settings`. **Single row,
 
 Saves are audited as `CompanySettings UPDATE` (entity id `company-settings`, audit module `company-settings`, CONFIG).
 
-Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assignedTo`, city ids, scoped-list composites.
+Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assignedTo`, city ids, scoped-list composites
+(`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 
 ### 4.7 `Ticket` (support)
 
@@ -426,7 +430,8 @@ Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assigned
 `problemObserved`, `resolution`, `reasonForEscalatedCalls`, `rca`, `addDescription`, `accountAddress`, `leftJob`,
 `assignedTo`, `partnerCompany`, `partnerCompanyContact`, `customDataJson`, audit/soft-delete.
 
-Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`, scoped composites.
+Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`, scoped composites
+(`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 
 ### 4.8 `Product`
 
@@ -652,7 +657,7 @@ Dropdowns (`DropdownCategory.module = 'contracts'`): `contract_title`, `contract
 Date in the form), `contract_type` (multi-select, stored in `contractTypeJson`).
 
 Indexes: `status`, `assignedTo`, `organizationId`, `contactId`, `opportunityId`, `endDate`, `renewalReminderDate`,
-`(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`.
+`(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`, `(isDeleted, createdBy, createdAt)` (CRM-160).
 
 ### 4.23 `Referral` (Referred By master)
 
@@ -668,7 +673,8 @@ written through on a rename (`propagateReferralName`). New values must be an **A
 later goes Inactive or is deleted stays on the records that already have it. Rows created before the migration keep
 their free-text `referredBy` with `referredById` NULL (`modules/shared/referredBy.ts`).
 
-Indexes: `mobile`, `name`, `assignedTo`, `status`, `(isDeleted, createdAt)`.
+Indexes: `mobile`, `name`, `assignedTo`, `status`, `(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`,
+`(isDeleted, createdBy, createdAt)` (migration `20270101090000_owner_list_created_by_indexes`, CRM-160).
 
 Migration `20261127110000_referral_company_name` replaced `organizationName` + `organizationId` (an organization picker)
 with `companyName`: each referral's organization name was copied into it, then the two columns, their index and
@@ -759,7 +765,7 @@ identity: unchanged rows aren't rewritten and replies of attendees who stay are 
 Indexes: `Activity` `(isDeleted, startAt)`, `(isDeleted, assignedTo, startAt)` (calendar ranges),
 `(relatedModule, relatedId)` (a record's Activities tab), `organizationId`, `contactId`, `status`,
 `(reminderSentAt, remindAt)` (reminder sweep), `(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`,
-`(conferenceState, updatedAt)` (P3-1 nightly sweep of video links still `requested`);
+`(isDeleted, createdBy, createdAt)` (CRM-160), `(conferenceState, updatedAt)` (P3-1 nightly sweep of video links still `requested`);
 `ActivityAttendee` `activityId`, `username`, `contactId`, `email`, plus three hand-written **filtered unique** indexes
 (one row per colleague, contact and outside email of an activity): `UX_ActivityAttendee_user (activityId, username)
 WHERE username IS NOT NULL`, `UX_ActivityAttendee_contact (activityId, contactId) WHERE contactId IS NOT NULL`,
@@ -1182,9 +1188,13 @@ choice rows.
 
 ## 5. Index strategy
 
-- **Scoped list composites** `(isDeleted, assignedTo, createdAt)` match the most common query: "live records I own or
-  created, newest first" (`buildAccessScopeWhere` + default sort). Organizations use
-  `(isDeleted, accountStatus, assignedTo)`.
+- **Scoped list composites** match the most common query: "live records I own or created, newest first"
+  (`buildAccessScopeWhere` / `accessScopeSql` + default sort). Row-level access is `assignedTo IN (…) OR createdBy IN
+  (…)`, so every scoped module (Leads, Opportunities, Quotations, Organizations, Contacts, Tickets, Contracts,
+  Activities, Referrals) has both halves, `(isDeleted, assignedTo, createdAt)` and `(isDeleted, createdBy, createdAt)`,
+  and SQL Server can seek each arm of the `OR` instead of scanning (Lead: migration
+  `20261231100000_lead_created_by_index`; the rest: `20270101090000_owner_list_created_by_indexes`, CRM-160). Organizations also keep
+  `(isDeleted, accountStatus, assignedTo)` for the status + owner filter.
 - **`(isDeleted, createdAt)`** serves global-role lists.
 - **FK columns** are indexed (SQL Server doesn't do it automatically), which also speeds up name write-through
   `UPDATE … WHERE organizationId = …` and `contactId = …`.

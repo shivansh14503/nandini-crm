@@ -59,6 +59,8 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
     exportRows: (body: ListView<Pill, Bucket> & { ids?: string[] }) => Promise<{ data: T[]; total: number; truncated: boolean }>;
     /** Ids of every record matching the view (≤ 10,000), for "Select all matching" (POST /ids). */
     ids: (body: ListView<Pill, Bucket>) => Promise<{ ids: string[]; total: number; truncated: boolean }>;
+    /** How many records the Filter dialog's criteria keep (POST /count), for its live "N matching records" line. */
+    count: (criteria: Pick<FilterCriteria, 'conditions'>, signal?: AbortSignal) => Promise<number>;
 }
 
 export function createListQueryApi<T, Pill extends string = string, Bucket extends string = string>(endpoint: string): ListQueryApi<T, Pill, Bucket> {
@@ -68,6 +70,8 @@ export function createListQueryApi<T, Pill extends string = string, Bucket exten
         exportRows: async (body) =>
             (await apiClient.post<ApiResponse<{ data: T[]; total: number; truncated: boolean }>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
         ids: async (body) => (await apiClient.post<ApiResponse<{ ids: string[]; total: number; truncated: boolean }>>(`${endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
+        count: async (criteria, signal) =>
+            (await apiClient.post<ApiResponse<{ total: number }>>(`${endpoint}/count`, { criteria: { conditions: criteria.conditions } }, { signal })).data.total,
     };
 }
 

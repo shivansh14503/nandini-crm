@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeRegistry } from "@/theme/ThemeRegistry";
 import { QueryProvider } from "@/context/QueryProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { CrmDataBootstrap } from "@/components/common/CrmDataBootstrap";
-import { SessionExpiredDialog } from "@/components/auth/SessionExpiredDialog";
+import { SessionExpiredGate } from "@/components/auth/SessionExpiredGate";
 import { EnterTogglesCheckboxes } from "@/components/common/EnterTogglesCheckboxes";
 import { DateInputGuard } from "@/components/common/DateInputGuard";
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
@@ -13,14 +13,11 @@ import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { COLOR_SCHEME_DEFAULT_MODE, COLOR_SCHEME_STORAGE_KEY } from "@/theme/colorScheme";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// The app font (theme.ts typography.fontFamily reads --font-inter). Self-hosted by next/font, variable weights.
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -32,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} h-full antialiased`}
       // InitColorSchemeScript adds the `.light` / `.dark` class before React hydrates.
       suppressHydrationWarning
     >
@@ -48,10 +45,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <CrmDataBootstrap />
               <EnterTogglesCheckboxes />
               <DateInputGuard />
-              {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page. */}
-              <SessionExpiredDialog />
+              {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
+                  The dialog itself loads on demand the first time it is needed. */}
+              <SessionExpiredGate />
               {children}
-              {/* Imports left running after their wizard closed: live progress, then the list refreshes. */}
+              {/* Imports left running after their wizard closed: live progress, then the list refreshes (cards load on demand). */}
               <BackgroundImports />
             </AuthProvider>
           </QueryProvider>
