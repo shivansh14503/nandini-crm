@@ -74,6 +74,13 @@ Each phase lists exit criteria so "done" is unambiguous.
       797 → 766 KiB (system design §8.1a). Next: the lead/contact forms still bring the address master and
       libphonenumber into list pages.
 
+- [x] **Cheaper global search** (performance point 10, CRM-161). The results page no longer runs an exact COUNT
+      next to its id query: one `TOP 1001` id query per module gives the ids, a count capped at 1,000 and a `more`
+      flag ("1,000+"), halving its queries; the navbar suggestions already read only the top 3 per module, in
+      parallel. Also fixed product results, which selected a removed `isActive` column and failed every search that
+      reached products. Next: a search index table (prefix / token lookups) and opening "View all" on the module's own
+      server-side list once its search covers the same fields.
+
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
       and the admin page at `/admin/users`. Self-service `POST /auth/change-password` with sign-out of other sessions
