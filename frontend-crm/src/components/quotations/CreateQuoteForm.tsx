@@ -23,6 +23,8 @@ import { LineItemsPending } from '@/components/forms/LineItemsPending';
 import { useQueryClient } from '@tanstack/react-query';
 import { useQuotation } from '@/hooks/queries/useQuotations';
 import { opportunityDetailQuery } from '@/hooks/queries/useOpportunities';
+import { organizationDetailQuery } from '@/hooks/queries/useOrganizations';
+import { contactDetailQuery } from '@/hooks/queries/useContacts';
 import { useAuth } from '@/context/AuthContext';
 import { getFormConfigs } from '@/services/masterData.store';
 import { findCategory } from '@/utils/formConfig';
@@ -331,12 +333,12 @@ export function CreateQuoteForm({
                 const orgName = (found.organizationName ?? '').trim();
                 const [org, contact] = await Promise.all([
                     found.organizationId
-                        ? organizationService.getById(found.organizationId)
+                        ? queryClient.fetchQuery(organizationDetailQuery(found.organizationId)).then((o) => o ?? undefined)
                         : organizationService
                               .resolve({ value: orgName, limit: 5 })
                               .then((orgs) => orgs.find((o) => sameText(o.organizationName, orgName))),
                     found.contactId
-                        ? contactService.getById(found.contactId)
+                        ? queryClient.fetchQuery(contactDetailQuery(found.contactId)).then((c) => c ?? undefined)
                         : contactService
                               .resolve({
                                   value: found.contact ?? '',

@@ -3,6 +3,8 @@
 import { NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { leadDetailQuery } from '@/hooks/queries/useLeads';
 import { FormProvider } from 'react-hook-form';
 import { Box, Divider } from '@mui/material';
 
@@ -24,7 +26,6 @@ import {
     buildConvertLeadDefaults,
     convertLead,
     leadPrefilledFields,
-    leadService,
 } from '@/services';
 import {
     convertLeadFormSchema,
@@ -120,6 +121,7 @@ const EMPTY_DEFAULTS: ConvertLeadFormValues = {
 
 export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProps) {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [lead, setLead] = useState<Lead | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -141,8 +143,8 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
 
     useEffect(() => {
         let active = true;
-        leadService
-            .getById(leadId)
+        queryClient
+            .fetchQuery(leadDetailQuery(leadId))
             .then((found) => {
                 if (!active) return;
                 if (!found) {
@@ -164,7 +166,7 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
         return () => {
             active = false;
         };
-    }, [leadId, reset, showToast]);
+    }, [leadId, reset, showToast, queryClient]);
 
     const defaultBreadcrumbs: BreadcrumbItem[] = [
         { label: 'Sales' },
