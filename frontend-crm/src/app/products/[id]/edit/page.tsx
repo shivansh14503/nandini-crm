@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ProductForm from '@/components/products/ProductForm';
 
 function EditProductContent() {
@@ -16,7 +16,7 @@ function EditProductContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading product..." />;
+    if (loading) return <PendingPage variant="form" label="Loading product..." />;
     if (!user) return null;
 
     return (
@@ -31,7 +31,7 @@ function EditProductContent() {
 
 export default function EditProductPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading product..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading product..." />}>
             <EditProductContent />
         </Suspense>
     );

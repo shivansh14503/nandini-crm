@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ActivityForm from '@/components/activities/ActivityForm';
 
 function EditActivityContent() {
@@ -16,7 +16,7 @@ function EditActivityContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading activity..." />;
+    if (loading) return <PendingPage variant="form" label="Loading activity..." />;
     if (!user) return null;
 
     return (
@@ -31,7 +31,7 @@ function EditActivityContent() {
 
 export default function EditActivityPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading activity..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading activity..." />}>
             <EditActivityContent />
         </Suspense>
     );

@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import LeadForm from '@/components/leads/LeadForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useLead } from '@/hooks/queries';
@@ -23,7 +23,7 @@ function LeadDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading lead details..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading lead details..." />;
     if (!user) return null;
 
     return (
@@ -41,7 +41,7 @@ function LeadDetailContent() {
 
 export default function LeadDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading lead..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading lead..." />}>
             <LeadDetailContent />
         </Suspense>
     );

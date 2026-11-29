@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ContractForm from '@/components/contracts/ContractForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useContract } from '@/hooks/queries';
@@ -22,7 +22,7 @@ function ContractDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading contract..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading contract..." />;
     if (!user) return null;
 
     return (
@@ -39,7 +39,7 @@ function ContractDetailContent() {
 
 export default function ContractDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading contract..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading contract..." />}>
             <ContractDetailContent />
         </Suspense>
     );

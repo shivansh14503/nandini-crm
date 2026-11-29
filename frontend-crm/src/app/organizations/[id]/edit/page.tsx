@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import OrganizationForm from '@/components/organizations/OrganizationForm';
 
 function EditOrganizationContent() {
@@ -16,7 +16,7 @@ function EditOrganizationContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading organization..." />;
+    if (loading) return <PendingPage variant="form" label="Loading organization..." />;
     if (!user) return null;
 
     return (
@@ -32,7 +32,7 @@ function EditOrganizationContent() {
 
 export default function EditOrganizationPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading organization..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading organization..." />}>
             <EditOrganizationContent />
         </Suspense>
     );

@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import OpportunityForm from '@/components/opportunities/OpportunityForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useOpportunity } from '@/hooks/queries';
@@ -25,7 +25,7 @@ function OpportunityDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading opportunity details..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading opportunity details..." />;
     if (!user) return null;
 
     return (
@@ -43,7 +43,7 @@ function OpportunityDetailContent() {
 
 export default function OpportunityDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading opportunity..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading opportunity..." />}>
             <OpportunityDetailContent />
         </Suspense>
     );

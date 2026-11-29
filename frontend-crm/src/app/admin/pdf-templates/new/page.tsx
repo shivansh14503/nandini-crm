@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ROUTES } from '@/config/constants';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { AdminPageShell } from '@/components/pdf/admin/AdminPageShell';
 import { PdfTemplateBuilder } from '@/components/pdf/builder/PdfTemplateBuilder';
 import { PDF_MODULES, type PdfModule } from '@/types/pdfTemplate.types';
@@ -15,6 +15,7 @@ function NewPdfTemplateContent() {
     return (
         <AdminPageShell
             loadingMessage="Loading editor..."
+            loadingVariant="form"
             maxWidth={false}
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'PDF Templates', href: ROUTES.PDF_TEMPLATES }, { label: 'New template' }]}
         >
@@ -25,7 +26,7 @@ function NewPdfTemplateContent() {
 
 export default function NewPdfTemplatePage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading editor..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading editor..." />}>
             <NewPdfTemplateContent />
         </Suspense>
     );

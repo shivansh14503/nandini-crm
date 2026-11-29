@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { ROUTES } from '@/config/constants';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { AppPageLayout } from '@/components/layout/AppPageLayout';
 import { BookingLinksView } from '@/components/booking-links/BookingLinksView';
 
@@ -17,7 +17,7 @@ export default function BookingLinksPage() {
         if (!loading && !isAuthenticated) router.push(ROUTES.LOGIN);
     }, [isAuthenticated, loading, router]);
 
-    if (loading) return <LoadingScreen message="Loading booking links..." />;
+    if (loading) return <PendingPage variant="list" label="Loading booking links..." />;
     if (!user) return null;
 
     return (

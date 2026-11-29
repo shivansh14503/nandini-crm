@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ContactForm from '@/components/contacts/ContactForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useContact } from '@/hooks/queries';
@@ -22,7 +22,7 @@ function ContactDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading contact..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading contact..." />;
     if (!user) return null;
 
     return (
@@ -40,7 +40,7 @@ function ContactDetailContent() {
 
 export default function ContactDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading contact..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading contact..." />}>
             <ContactDetailContent />
         </Suspense>
     );

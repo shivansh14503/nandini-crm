@@ -7,7 +7,7 @@ import { FollowUpHistoryLayout } from '@/components/common/FollowUpHistory/Follo
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import OpportunityForm from '@/components/opportunities/OpportunityForm';
 
 function OpportunityEditContent() {
@@ -17,7 +17,7 @@ function OpportunityEditContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading opportunity editor..." />;
+    if (loading) return <PendingPage variant="form" label="Loading opportunity editor..." />;
     if (!user) return null;
 
     return (
@@ -33,7 +33,7 @@ function OpportunityEditContent() {
 
 export default function OpportunityEditPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading opportunity editor..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading opportunity editor..." />}>
             <OpportunityEditContent />
         </Suspense>
     );

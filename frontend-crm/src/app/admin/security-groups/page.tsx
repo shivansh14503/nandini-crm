@@ -8,6 +8,7 @@ export default function SecurityGroupsPage() {
     return (
         <AdminPageShell
             loadingMessage="Loading security groups..."
+            loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Security Groups' }]}
             deniedMessage="Only administrators can manage security groups. Ask an Admin or Super Admin for access."
         >

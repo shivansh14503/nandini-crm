@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ContactForm from '@/components/contacts/ContactForm';
 
 function EditContactContent() {
@@ -16,7 +16,7 @@ function EditContactContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading contact..." />;
+    if (loading) return <PendingPage variant="form" label="Loading contact..." />;
     if (!user) return null;
 
     return (
@@ -32,7 +32,7 @@ function EditContactContent() {
 
 export default function EditContactPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading contact..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading contact..." />}>
             <EditContactContent />
         </Suspense>
     );
