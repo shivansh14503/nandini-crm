@@ -174,7 +174,7 @@ function LinkCard({
                     minWidth: 0,
                 }}
             >
-                <Typography sx={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-geist-mono), monospace', fontSize: '0.76rem', color: link.isActive ? 'var(--crm-slate-900)' : 'var(--mui-palette-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <Typography sx={{ flex: 1, minWidth: 0, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '0.76rem', color: link.isActive ? 'var(--crm-slate-900)' : 'var(--mui-palette-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {url}
                 </Typography>
                 <Tooltip title="Copy link">

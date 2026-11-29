@@ -1,10 +1,3 @@
-import {
-    COUNTRY_OPTIONS,
-    DEFAULT_COUNTRY_CODE,
-    getSubdivisionsByCountry,
-    toPlainName,
-} from '../data/addressMaster';
-
 export const APP_CONFIG = {
     appName: 'Nandini Infosys CRM',
     companyName: 'Nandini Infosys',
@@ -108,23 +101,8 @@ export const ROUTES = {
     ADMIN_USERS: '/admin/users',
 };
 
-// ── Address lists (derived from the ISO 3166 address master) ──────────────────
-// Kept for backward compatibility while forms move to the country-aware helpers in src/data/addressMaster.ts.
-// Values stay plain ASCII so they keep matching existing saved records.
-
-/**
- * Indian states and union territories, alphabetical, without diacritics.
- * @deprecated Use getStateOptionLabelsForCountry(country) from '@/data/addressMaster'.
- */
-export const INDIAN_STATES: string[] = getSubdivisionsByCountry(DEFAULT_COUNTRY_CODE).map((s) =>
-    toPlainName(s.subdivisionName)
-);
-
-/**
- * Country display names (India first), plus the legacy 'Other' option that older records may hold.
- * @deprecated Use COUNTRY_OPTIONS from '@/data/addressMaster' and store iso2Code.
- */
-export const COUNTRIES: string[] = [...COUNTRY_OPTIONS.map((c) => c.countryName), 'Other'];
+// The deprecated address lists (INDIAN_STATES, COUNTRIES) live in ./addressOptions so this file, which nearly every
+// screen imports, does not pull the whole ISO 3166 address master into every page's JavaScript.
 
 export const REGISTRATION_TYPES: string[] = [
     'Registered',

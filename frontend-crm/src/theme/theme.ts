@@ -196,7 +196,8 @@ export const theme = createTheme({
         },
     },
     typography: {
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        // --font-inter is set on <html> by next/font in app/layout.tsx (self-hosted Inter); 'Inter' covers a local install.
+        fontFamily: "var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         button: {
             textTransform: 'none',
             fontWeight: 600,

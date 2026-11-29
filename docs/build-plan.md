@@ -68,6 +68,12 @@ Each phase lists exit criteria so "done" is unambiguous.
       and more (not event streams or compressed downloads), caches preflights for 2 h, and reads the client IP behind
       the proxy through `TRUST_PROXY` (system-design §2, §9).
 
+- [x] **Smaller first-load JavaScript** (performance point 5, CRM-156, 2026-11-29). `config/constants.ts` no longer
+      pulls the address master; the session-expired dialog, background-import cards, import wizard and column chooser
+      load on demand; Inter replaces two unused Geist fonts. `/login` first load 515 → 363 KiB gzip, `/leads`
+      797 → 766 KiB (system design §8.1a). Next: the lead/contact forms still bring the address master and
+      libphonenumber into list pages.
+
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
       and the admin page at `/admin/users`. Self-service `POST /auth/change-password` with sign-out of other sessions

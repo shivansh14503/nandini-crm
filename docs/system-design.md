@@ -258,7 +258,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   (expired after the 8 h TTL, revoked, signed out in another tab). What happens depends on whether unsaved edits are on
   screen (`utils/unsavedWork.ts`: `useFormDraftGuard`, `useLeaveGuard` and Document Series hold a claim while dirty):
   - **Unsaved edits**: `AuthContext` keeps the user and sets `sessionExpired`, so the page and its draft stay mounted,
-    and `components/auth/SessionExpiredDialog` (root layout, blocking) asks for the password of the same account and
+    and `components/auth/SessionExpiredDialog` (blocking; mounted on demand by `SessionExpiredGate` in the root layout) asks for the password of the same account and
     signs in again in place (`reauthenticate`, which also checks the returned user id); the user then saves. Signing in
     from another tab also clears it (checked on tab focus, same user id only). Either way every active React Query is
     refetched (`invalidateQueries`). While the dialog is up, `apiClient` holds the session (`setSessionOnHold`): every
@@ -795,7 +795,7 @@ organization / contact found by number or exact name, the form's pre-filled defa
 carries one line item or copies the opportunity's) and saved through `createQuotationRecord`, `createContractRecord`,
 `createReferralRecord` or the activity create path (`insertActivityRow`); see the API plan's `/import/:entity`. The browser polls `GET /api/import/jobs/:importId` every second until the job ends. Polling lives in an app-wide
 tracker (`frontend-crm/src/services/importTracker.ts`), not in the wizard, so closing the wizard mid-import moves it
-to a background card (`BackgroundImports`, kept across reloads in sessionStorage) and the module's lists still refresh
+to a background card (`BackgroundImports`, kept across reloads in sessionStorage; its cards and window, `BackgroundImportsPanel`, load only while a background import exists) and the module's lists still refresh
 (`notifyCrmUpdate`) when it finishes. Every finished import raises a snackbar, and the module's list
 (`CommonMasterView` with `importEntity`) switches to its largest page size on the first page so the new rows are in view.
 List page size: every `CommonMasterView` list starts at the smallest rows-per-page option that fits all its
@@ -1568,6 +1568,29 @@ frontend-crm/src/
   lib/pdf-document/    synced copy of the backend PDF block model
   theme/               MUI theme + CSS colour tokens (light = blue, dark = green)
 ```
+
+### 8.1a First-load JavaScript (CRM-156)
+
+Everything the root layout mounts, and everything `config/constants.ts` imports, ships with every page, so both stay
+small. Rules:
+
+- **`config/constants.ts` imports nothing heavy.** The deprecated `INDIAN_STATES` / `COUNTRIES` lists, which need the
+  ISO 3166 address master (`data/addressMaster.ts`, 249 countries / 5,046 states), live in `config/addressOptions.ts`.
+- **Root-layout UI that is rarely shown loads on demand** (`next/dynamic`, `ssr: false`) behind a tiny always-mounted
+  watcher: `SessionExpiredGate` mounts `SessionExpiredDialog` the first time `sessionExpired` is set (then keeps it
+  mounted for its transitions); `BackgroundImports` keeps the tracker subscription and the finished-import snackbar and
+  loads `BackgroundImportsPanel` (corner cards, expanded window) only while a background import exists.
+- **List-page extras load on first open**: `DataImportModal` is a thin wrapper that fetches `DataImportWizard` (papaparse,
+  mapping, preview) when a list's Import button opens it; the DataTable barrel's `ColumnVisibilityPopover` is
+  `LazyColumnVisibilityPopover`, which fetches the real popover (@dnd-kit) the first time the Columns button opens it
+  and keeps it mounted afterwards. Import the real modules directly only from code that is itself loaded on demand.
+- **One font**: Inter through `next/font/google` (variable, latin, `display: swap`) in `app/layout.tsx`, exposed as
+  `--font-inter`, which `theme.ts` puts first in `typography.fontFamily`. Monospace text uses the system stack.
+
+Measured with `next build` (Turbopack, scripts referenced by the prerendered HTML, gzip -9), 2026-11-29:
+`/login` 1,648 KiB raw / 515 KiB gzip → 1,120 KiB / 363 KiB (28 → 25 files, fonts 2 → 1);
+`/leads` 2,523 KiB / 797 KiB → 2,417 KiB / 766 KiB (papaparse, @dnd-kit, the import wizard and the session dialog no
+longer in it; the address master and libphonenumber remain there through the lead form).
 
 ### 8.2 Data flow
 
