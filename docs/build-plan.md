@@ -54,6 +54,9 @@ Each phase lists exit criteria so "done" is unambiguous.
       the server through the shared engine in `modules/shared/listQuery/` (`POST /api/<module>/query`, `/summary`,
       `/export`, `/ids`). Next: a server count for the Filter dialog's live "N match" line, and moving the remaining
       full-table callers (lookups, Scorecard preview, related-record columns) to paged or narrowed requests.
+- [x] **Owner-scoped list indexes** (performance point 9, CRM-160). Every scoped module now has both halves of
+      row-level access indexed, `(isDeleted, assignedTo, createdAt)` and `(isDeleted, createdBy, createdAt)`, as Lead
+      had (migration `20270101090000_owner_list_created_by_indexes`; database design §5).
 
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
