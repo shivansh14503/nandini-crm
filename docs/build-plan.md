@@ -62,6 +62,12 @@ Each phase lists exit criteria so "done" is unambiguous.
       (`reactCompiler: true`, `babel-plugin-react-compiler` 1.0); list endpoints run the COUNT and the page query in
       parallel (`Promise.all`) instead of one after the other inside an array `prisma.$transaction`.
 
+- [x] **Same-origin API and compression** (performance point 2, CRM-154). The browser calls `/api/...` on the app's
+      own origin and the Next.js server forwards it to `BACKEND_URL` (no CORS preflight per request;
+      `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_API_MODE=direct` keep direct calls). The API compresses responses of 1 KB
+      and more (not event streams or compressed downloads), caches preflights for 2 h, and reads the client IP behind
+      the proxy through `TRUST_PROXY` (system-design §2, §9).
+
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
       and the admin page at `/admin/users`. Self-service `POST /auth/change-password` with sign-out of other sessions

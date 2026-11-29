@@ -24,7 +24,8 @@
 
 | Topic | Rule |
 | --- | --- |
-| Base URL | `http(s)://<host>:8008/api` (frontend: `NEXT_PUBLIC_API_URL` or page host + `NEXT_PUBLIC_API_PORT`) |
+| Base URL | `http(s)://<host>:8008/api`. The web app calls `/api` on its own origin and Next.js forwards it to the API (CRM-154, no CORS preflight); `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_API_MODE=direct` call the API directly ([system design §2](system-design.md#2-high-level-architecture)) |
+| Compression | Responses of 1 KB and more are compressed when the client sends `Accept-Encoding` (`br`, `gzip` or `deflate`); never `text/event-stream`, PDFs, Office files, zips, images, audio or video. Cross-origin preflights answer `Access-Control-Max-Age: 7200` |
 | Format | JSON in and out. PDFs and images are binary |
 | Auth | httpOnly cookie `token` (JWT) set by login; `Authorization: Bearer <jwt>` also accepted. All routes except `/auth/login`, `/auth/logout`, `/health`, the public booking page (`/public/booking`) and the calendar webhooks (`/webhooks/*`, P2-7: no session, no CSRF, but **signature-verified**, §2.8) require it |
 | Roles | 🔐 = roles with the admin panel only (Admin › Roles). Each module route needs the role's permission for its action, and at **Own** data is row-scoped to the records the user is assigned to or created; a "global role" below means a role at **All** for that action (see §2.7 Roles and [system design §3.6](system-design.md#36-security-model)) |
@@ -994,6 +995,9 @@ once it finished, `…-w<bucket>-<ms>`), and a lifecycle event for a channel tha
 | Booking page provider calls (busy-times budgets `booking:<linkId>` for slot pages, `booking-book:<linkId>` for bookings) | 120 Google / Microsoft calls / 60 s each | link | no 429: the owner's calendar part is `unavailable`, so the page answers `503 CALENDAR_UNAVAILABLE` (no times). Slot pages read fixed 14-day blocks, so a link needs only a handful of calls a minute |
 | Calendar webhooks (`ratelimit:calendar-webhooks`, `/webhooks/*`, P2-7) | 600 / 60 s | IP | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count; never fails open) |
 | Integration connection test and People "Check now" | 6 / 60 s | admin | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count it: down, or a command failing while it reports ready; this one never fails open) |
+
+**IP** scope means `req.ip`: through the Next.js `/api` proxy or a load balancer it comes from `X-Forwarded-For`,
+believed only from the proxies `TRUST_PROXY` names ([system design §9](system-design.md#9-deployment-topology)).
 
 Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. All limits except the integration connection test, busy times, the public booking page and the calendar webhooks fail open when Redis is down.
 

@@ -51,10 +51,41 @@ flowchart LR
 | Background jobs | BullMQ workers | inside the API (`RUN_WORKERS=true`) or a separate `npm run worker` process |
 | Outgoing email | nodemailer 10 (MIT-0) → Google Workspace SMTP relay (or a mailbox with an app password) | the mail worker (morning summary); the API for an admin's test send. Off until `MAIL_ENABLED=true` (§5.2) |
 
-The two apps are deployed independently. The frontend calls the API directly from the browser (no Next.js
-API routes / BFF). It resolves the API URL as `NEXT_PUBLIC_API_URL`, or else
-`<page protocol>//<page hostname>:NEXT_PUBLIC_API_PORT` so one build works on localhost, LAN IPs and the server IP
-(`frontend-crm/src/config/env.ts`).
+The two apps are deployed independently (no Next.js API routes / BFF).
+
+**How the browser reaches the API (CRM-154).** By default every call is **same-origin**: the browser requests
+`/api/...` on the app's own address and the Next.js server forwards it unchanged to the backend (a `beforeFiles`
+rewrite in `frontend-crm/next.config.ts`; `frontend-crm/src/config/env.ts` resolves the API base to `''`). Same-origin
+requests need no CORS preflight, so the custom `X-CRM-Client` / `X-CRM-Page` headers no longer cost an `OPTIONS`
+round trip per call, and one build still works on localhost, LAN IPs and the server IP.
+
+| Variable (frontend) | When read | Effect |
+| --- | --- | --- |
+| `BACKEND_URL` | `next build` / `next dev` (baked into the rewrites) | Where `/api/*` is forwarded. Unset: `http://localhost:NEXT_PUBLIC_API_PORT` |
+| `API_PROXY_TIMEOUT_MS` | build | Longest wait for a forwarded response (default 300 000; Next's own 30 s is too short for big exports) |
+| `NEXT_PUBLIC_API_URL` | build (inlined) | A separate API address the browser calls **directly** (cross-origin, CORS applies). Existing deployments that set it keep working unchanged |
+| `NEXT_PUBLIC_API_MODE=direct` | build (inlined) | The old direct calls to `<page protocol>//<page hostname>:NEXT_PUBLIC_API_PORT` |
+| `NEXT_PUBLIC_API_PORT` | build | The API port for the two defaults above (default 8008) |
+
+Details of the forwarding:
+
+- Forwarded bodies are capped at 20 MB (`experimental.proxyClientMaxBodySize`; the largest API parser is 15 MB, record
+  file uploads), and the wait at `API_PROXY_TIMEOUT_MS`.
+- **Client IP.** Next.js adds no `X-Forwarded-For` to a rewritten request by itself, so `frontend-crm/src/proxy.ts`
+  (matcher `/api/:path*`) passes the visitor's address on (or the one a load balancer in front already set). The API
+  reads it only from proxies it trusts (`TRUST_PROXY`, §9); otherwise every visitor would share the Next.js server's
+  IP in rate limits and audit entries.
+- **Compression.** The API compresses its own responses (§3.2); the Next.js server passes a compressed body on as
+  is and gzips any other compressible response itself, unless it carries `Cache-Control: no-transform`.
+- **Streaming.** Responses are piped, not buffered. A `text/event-stream` response must not be compressed on the way
+  or each event waits in the gzip buffer: the API's compression filter skips it and marks it
+  `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, which keeps the Next.js proxy and an nginx in
+  front from buffering it. (The list "streaming" in `useList`, TanStack `streamedQuery`, is a sequence of ordinary
+  paged JSON requests and needs nothing special.)
+- **Cookies.** The `token` cookie has no `Domain` (host-only) and `Path=/`; through the proxy the browser stores it
+  for the app's own host, and cookies ignore ports, so a session started under the old direct calls carries over.
+  `SameSite=None; Secure` in production / `Lax` in development is unchanged and still works for a cross-origin
+  `NEXT_PUBLIC_API_URL` (production needs https either way).
 
 ## 3. Backend design
 
@@ -107,8 +138,10 @@ sequenceDiagram
     S-->>B: 200 { success: true, data, message }
 ```
 
-Order of global middleware (`src/app.ts`): `helmet` → `cors` (credentials, LAN origins allowed) → `pino-http`
-→ `cookie-parser` → routers that need bigger bodies (`/api/import` 10 MB, `/api/pdf-*` 2 MB) → `express.json` (1 MB)
+Order of global middleware (`src/app.ts`): `helmet` → `cors` (credentials, LAN origins allowed, preflights cached
+for 2 h with `Access-Control-Max-Age: 7200`) → `pino-http` → `compression` (CRM-154: gzip / brotli for responses of
+1 KB and more; never `text/event-stream`, PDFs, Office files, zips, images, audio or video;
+`middlewares/compression.ts`) → `/api/webhooks` → `cookie-parser` → routers that need bigger bodies (`/api/import` 10 MB, `/api/pdf-*` 2 MB) → `express.json` (1 MB)
 → `/api/health` → module routers → `notFoundHandler` → `errorHandler`.
 
 ### 3.3 Startup and shutdown
@@ -385,7 +418,8 @@ contract-tested.
 
 **Other protections**
 
-- `helmet` headers; CORS allows `CLIENT_ORIGIN` and private LAN origins only (any origin in dev).
+- `helmet` headers; CORS allows `CLIENT_ORIGIN` and private LAN origins only (any origin in dev). Same-origin calls
+  through the Next.js `/api` proxy (§2) don't use CORS at all; direct calls cache their preflight for 2 h.
 - Zod validation on every body/query/param; sort fields are whitelisted so arbitrary column names never reach Prisma.
 - Admin form configuration (required fields, option lists, formats) is re-enforced server-side by
   `customFieldValidator.ts`, so API clients and stale tabs can't bypass it.
@@ -1952,7 +1986,8 @@ and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New
 ```mermaid
 flowchart TB
     U["Users (LAN / internet)"] --> FE["Next.js server :8007<br/>npm run build && npm start"]
-    U --> API["API :8008<br/>npm run build && npm run start:prod<br/>RUN_WORKERS=false"]
+    FE -- "/api/* (same-origin rewrite)" --> API["API :8008<br/>npm run build && npm run start:prod<br/>RUN_WORKERS=false"]
+    U -. "only with NEXT_PUBLIC_API_URL / direct mode" .-> API
     WRK["Worker process<br/>npm run worker:prod"] 
     API --> SQL[("Azure SQL / SQL Server")]
     API --> R[("Redis")]
@@ -1963,7 +1998,14 @@ flowchart TB
 ```
 
 - Production requires `JWT_SECRET` (≥ 32 chars) — the env schema refuses to start without it.
-- Behind a proxy (Azure App Service), `trust proxy` is set to 1 hop so rate limits see the client IP.
+- `trust proxy` (`TRUST_PROXY`) decides whose `X-Forwarded-For` the API believes, so rate limits and audit entries see
+  the client IP. Unset: 1 hop in production, `loopback` in development (the frontend's `/api` proxy on the same
+  machine). Same-origin deployments (§2) count the Next.js server: Next.js and the API on one machine = 1, also with
+  a load balancer in front of Next.js (Next.js passes the balancer's header on unchanged); Next.js reaching the API
+  through another load balancer (`BACKEND_URL` a public address, e.g. two App Services) = `TRUST_PROXY=2`.
+- The frontend's `BACKEND_URL` (where `/api` is forwarded, §2) is read at `next build`: build with the production
+  value. The API port then only needs to be reachable from the Next.js server, not from browsers (unless
+  `NEXT_PUBLIC_API_URL` / direct mode is used, or calendar webhooks reach the API at `PUBLIC_API_URL`).
 - `BOOKING_SIGNING_KEY` (optional, ≥ 32 chars, same on every API instance): signs booking-page slot tokens; unset =
   derived from `JWT_SECRET` (§3.6 Public booking pages). The public page needs the `trust proxy` setting above, or
   every visitor shares one IP rate limit.
