@@ -8,7 +8,7 @@ import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { useListOrigin } from '@/utils/listOrigin';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { DocumentDetailView } from '@/components/documents';
 
 function DocumentDetailContent() {
@@ -19,7 +19,7 @@ function DocumentDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading document..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading document..." />;
     if (!user) return null;
 
     return (
@@ -34,7 +34,7 @@ function DocumentDetailContent() {
 
 export default function DocumentDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading document..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading document..." />}>
             <DocumentDetailContent />
         </Suspense>
     );

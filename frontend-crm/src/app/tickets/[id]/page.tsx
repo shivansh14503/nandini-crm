@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import TicketForm from '@/components/tickets/TicketForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useTicket } from '@/hooks/queries';
@@ -22,7 +22,7 @@ function TicketDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading ticket..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading ticket..." />;
     if (!user) return null;
 
     return (
@@ -39,7 +39,7 @@ function TicketDetailContent() {
 
 export default function TicketDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading ticket..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading ticket..." />}>
             <TicketDetailContent />
         </Suspense>
     );

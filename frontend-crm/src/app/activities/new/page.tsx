@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ActivityForm from '@/components/activities/ActivityForm';
 import { useRelatedRecord } from '@/components/activities/relatedRecord';
 import { ACTIVITY_STATUSES, isActivityRelatedModule, isVideoProvider } from '@/types/activity.types';
@@ -68,7 +68,7 @@ function NewActivityContent() {
 
     useRequireAuth();
 
-    if (loading || related.loading) return <LoadingScreen message="Loading..." />;
+    if (loading || related.loading) return <PendingPage variant="form" label="Loading..." />;
     if (!user) return null;
 
     return (
@@ -83,7 +83,7 @@ function NewActivityContent() {
 
 export default function NewActivityPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading..." />}>
             <NewActivityContent />
         </Suspense>
     );

@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { CreateQuoteForm } from '@/components/quotations/CreateQuoteForm';
 
 function QuotationEditContent() {
@@ -16,7 +16,7 @@ function QuotationEditContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading quotation editor..." />;
+    if (loading) return <PendingPage variant="form" label="Loading quotation editor..." />;
     if (!user) return null;
 
     return (
@@ -32,7 +32,7 @@ function QuotationEditContent() {
 
 export default function QuotationEditPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading quotation editor..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading quotation editor..." />}>
             <QuotationEditContent />
         </Suspense>
     );

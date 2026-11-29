@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { ReferralsMasterView } from '@/components/referrals';
 
@@ -16,7 +16,7 @@ export default function ReferralsPage() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading referrals..." />;
+    if (loading) return <PendingPage variant="list" label="Loading referrals..." />;
     if (!user) return null;
 
     return (

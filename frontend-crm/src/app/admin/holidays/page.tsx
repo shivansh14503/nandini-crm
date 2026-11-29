@@ -8,6 +8,7 @@ export default function HolidaysPage() {
     return (
         <AdminPageShell
             loadingMessage="Loading holidays..."
+            loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Holidays' }]}
             deniedMessage="Only administrators can manage holidays. Ask an Admin or Super Admin for access."
         >

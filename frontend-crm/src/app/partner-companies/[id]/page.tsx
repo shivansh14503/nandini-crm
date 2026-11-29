@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import PartnerCompanyForm from '@/components/partner-companies/PartnerCompanyForm';
 
 function PartnerCompanyDetailContent() {
@@ -16,7 +16,7 @@ function PartnerCompanyDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading partner company..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading partner company..." />;
     if (!user) return null;
 
     return (
@@ -31,7 +31,7 @@ function PartnerCompanyDetailContent() {
 
 export default function PartnerCompanyDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading partner company..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading partner company..." />}>
             <PartnerCompanyDetailContent />
         </Suspense>
     );

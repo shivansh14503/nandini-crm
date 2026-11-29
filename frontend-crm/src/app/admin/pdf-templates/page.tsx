@@ -8,6 +8,7 @@ export default function PdfTemplatesPage() {
     return (
         <AdminPageShell
             loadingMessage="Loading PDF templates..."
+            loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'PDF Templates' }]}
         >
             <PdfTemplatesListView />

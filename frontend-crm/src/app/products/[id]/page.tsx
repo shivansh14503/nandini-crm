@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ProductForm from '@/components/products/ProductForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useProduct } from '@/hooks/queries';
@@ -23,7 +23,7 @@ function ProductDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading product..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading product..." />;
     if (!user) return null;
 
     return (
@@ -42,7 +42,7 @@ function ProductDetailContent() {
 
 export default function ProductDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading product..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading product..." />}>
             <ProductDetailContent />
         </Suspense>
     );

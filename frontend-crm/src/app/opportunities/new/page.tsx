@@ -4,7 +4,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import OpportunityForm from '@/components/opportunities/OpportunityForm';
 
 export default function NewOpportunityPage() {
@@ -12,7 +12,7 @@ export default function NewOpportunityPage() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading opportunity creator..." />;
+    if (loading) return <PendingPage variant="form" label="Loading opportunity creator..." />;
     if (!user) return null;
 
     return (

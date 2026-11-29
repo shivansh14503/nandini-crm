@@ -24,7 +24,7 @@ import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
 import { AppBreadcrumbsBar } from '@/components/common/AppBreadcrumbsBar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 
 interface AdminModule {
@@ -294,7 +294,7 @@ export default function AdminHubPage() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading administration..." />;
+    if (loading) return <PendingPage variant="page" label="Loading administration..." />;
     if (!user) return null;
 
     return (

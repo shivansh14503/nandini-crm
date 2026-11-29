@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { AppPageLayout } from '@/components/layout/AppPageLayout';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { ProfileView } from '@/components/profile/ProfileView';
 
@@ -17,7 +17,7 @@ export default function ProfilePage() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading your profile..." />;
+    if (loading) return <PendingPage variant="page" label="Loading your profile..." />;
     if (!user) return null;
 
     return (
