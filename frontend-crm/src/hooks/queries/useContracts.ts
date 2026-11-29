@@ -5,7 +5,6 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const contractHooks = createEntityHooks(queryKeys.contracts, contractService);
 
-export const useContracts = contractHooks.useList;
 export const usePaginatedContracts = contractHooks.usePaginatedList;
 export const useContract = contractHooks.useDetail;
 export const useCreateContract = contractHooks.useCreate;

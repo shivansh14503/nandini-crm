@@ -7,23 +7,21 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { StatusSummaryCards, StatusSummaryCardsSkeleton, type StatusSummaryItem } from '@/components/common/StatusSummaryCards';
 import { SCORECARD_MODULES, scorecardAmountsOf } from '@/components/common/scorecard/scorecardModules';
-import { SCORECARD_ALL_ID, buildScorecardCards, defaultScorecardConfig, type DefaultScorecard } from '@/components/common/scorecard/scorecardItems';
-import { resolveScorecard } from '@/components/common/scorecard/scorecardUtils';
-import { leadStatusSummaryItems } from '@/components/leads/master/leadStatusCards';
-import { ROUTES } from '@/config/constants';
 import {
-    useActivities,
-    useContacts,
-    useContracts,
-    useLeads,
-    useOpportunities,
-    useOrganizations,
-    usePartnerCompanies,
-    useProducts,
-    useQuotations,
-    useTickets,
-    useReferrals,
-} from '@/hooks/queries';
+    SCORECARD_ALL_ID,
+    buildScorecardCards,
+    defaultScorecardConfig,
+    scorecardCountsFromSummary,
+    type DefaultScorecard,
+    type ScorecardCounts,
+} from '@/components/common/scorecard/scorecardItems';
+import { scorecardSumBy } from '@/components/common/scorecard/useModuleScorecard';
+import { resolveScorecard, type ResolvedScorecard } from '@/components/common/scorecard/scorecardUtils';
+import { leadStatusSummaryItemsFromCounts } from '@/components/leads/master/leadStatusCards';
+import { useActivityWindowCondition } from '@/components/activities/activityTime';
+import { ROUTES } from '@/config/constants';
+import { useModuleListSummary } from '@/hooks/queries/useListEngineQueries';
+import { summaryMatches, type ListSummaryQuery } from '@/services/listQuery.service';
 import { CRM_MODULE_LABELS, type CrmModuleKey, type FormConfigsPayload } from '@/types/formConfig.types';
 import { panelHeaderSx, surfaceSx } from '../form-customization/builderUi';
 import { draftConfig, type DraftMode, type ScorecardDraft } from './scorecardDraft';
@@ -44,43 +42,38 @@ const LIST_ROUTE: Record<CrmModuleKey, string> = {
     referrals: ROUTES.REFERRALS,
 };
 
-const NO_ROWS: readonly unknown[] = [];
-
 /** "opportunities" → "opportunity", "leads" → "lead". */
 const singular = (noun: string) => (noun.endsWith('ies') ? `${noun.slice(0, -3)}y` : noun.replace(/s$/, ''));
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** No counts (a field the server can't group by): every card shows 0, "All" the record count. */
+const zeroCounts = (total: number): ScorecardCounts => ({ byValue: new Map(), total, totalAmount: 0 });
 
 /**
- * Activities grow fastest of all modules, so the preview loads a window around today (30 days back, 60 ahead)
- * rather than every activity. Fixed for the life of the preview so the query key stays stable.
+ * The module's counts by the cards' field, from its list's summary (`POST /api/<module>/summary`, over every record
+ * the user may see: no pill, no filter), so the preview never downloads the module's records. Activities count over
+ * the Activities list's default load window (last 30 days – next 60 days), as the list's own cards do. `groupBy`
+ * null asks nothing.
  */
-function activityPreviewWindow(): { from: string; to: string } {
-    const now = Date.now();
-    return { from: new Date(now - 30 * DAY_MS).toISOString(), to: new Date(now + 60 * DAY_MS).toISOString() };
-}
-
-/**
- * The module's records, from the same cache as its list screen. Every hook runs (so the hook order never
- * changes), but only the selected module's list is fetched.
- */
-function usePreviewRecords(module: CrmModuleKey): { rows: readonly unknown[]; loading: boolean; failed: boolean } {
-    const [activityWindow] = useState(activityPreviewWindow);
-    const queries = {
-        leads: useLeads(undefined, { enabled: module === 'leads' }),
-        opportunities: useOpportunities(undefined, { enabled: module === 'opportunities' }),
-        quotations: useQuotations(undefined, { enabled: module === 'quotations' }),
-        organizations: useOrganizations(undefined, { enabled: module === 'organizations' }),
-        contacts: useContacts(undefined, { enabled: module === 'contacts' }),
-        products: useProducts(undefined, { enabled: module === 'products' }),
-        tickets: useTickets(undefined, { enabled: module === 'tickets' }),
-        'partner-companies': usePartnerCompanies(undefined, { enabled: module === 'partner-companies' }),
-        contracts: useContracts(undefined, { enabled: module === 'contracts' }),
-        activities: useActivities(activityWindow, { enabled: module === 'activities' }),
-        referrals: useReferrals(undefined, { enabled: module === 'referrals' }),
-    } satisfies Record<CrmModuleKey, unknown>;
-    const query = queries[module];
-    return { rows: (query.data as readonly unknown[] | undefined) ?? NO_ROWS, loading: query.isPending, failed: query.isError };
+function usePreviewSummary(module: CrmModuleKey, groupBy: string | null, sumBy: string | null) {
+    const activityWindow = useActivityWindowCondition();
+    const windowCriteria = module === 'activities' ? activityWindow : null;
+    const body = useMemo<ListSummaryQuery | null>(
+        () => (groupBy ? { criteria: windowCriteria ? { conditions: { window: windowCriteria } } : null, pill: 'all', groupBy, sumBy } : null),
+        [groupBy, sumBy, windowCriteria]
+    );
+    const query = useModuleListSummary(module, body);
+    const data = query.data;
+    // A previous field's counts kept on screen while the next load are not shown under the new labels.
+    const matches = groupBy !== null && summaryMatches(data, groupBy, sumBy);
+    // The server answered for this field but grouped by its default instead: it can't count this field.
+    const unsupported = groupBy !== null && data !== undefined && !query.isPlaceholderData && !matches;
+    return {
+        summary: matches ? data : undefined,
+        total: data && !query.isPlaceholderData ? data.total : undefined,
+        unsupported,
+        loading: groupBy !== null && !matches && !unsupported && !query.isError,
+        failed: query.isError,
+    };
 }
 
 export interface ScorecardPreviewProps {
@@ -98,24 +91,32 @@ export interface ScorecardPreviewProps {
  */
 export function ScorecardPreview({ module, configs, draft, mode, defaults }: ScorecardPreviewProps) {
     const info = SCORECARD_MODULES[module];
-    const { rows, loading, failed } = usePreviewRecords(module);
+    // The scorecard the preview draws, and so the field it counts by and the total it shows.
+    const scorecard = useMemo((): ResolvedScorecard | null => {
+        if (mode === 'off' || (mode === 'builtin' && module === 'leads')) return null;
+        if (mode === 'builtin') return defaults ? resolveScorecard(defaultScorecardConfig(module, defaults), configs, module) : null;
+        return resolveScorecard(draftConfig(module, draft), configs, module);
+    }, [mode, module, defaults, configs, draft]);
+    // The Leads list's built-in cards count by status (as LeadsMasterView asks for them).
+    const builtinLeads = mode === 'builtin' && module === 'leads';
+    const groupBy = builtinLeads ? 'status' : (scorecard?.field.fieldKey ?? null);
+    const sumBy = builtinLeads ? null : scorecardSumBy(scorecard, module);
+    const { summary, total, unsupported, loading: summaryLoading, failed } = usePreviewSummary(module, groupBy, sumBy);
+    const loading = mode !== 'off' && summaryLoading;
     const [activeId, setActiveId] = useState<string>(SCORECARD_ALL_ID);
     const noun = CRM_MODULE_LABELS[module].toLowerCase();
     useDisplayFormats(); // the record count below follows the company number grouping
 
     const items = useMemo((): StatusSummaryItem<string>[] | null => {
         if (mode === 'off') return null;
-        const amounts = scorecardAmountsOf<unknown>(module);
-        if (mode === 'builtin') {
-            if (module === 'leads') return leadStatusSummaryItems(rows as readonly { status?: string | null }[]);
-            const scorecard = defaults ? resolveScorecard(defaultScorecardConfig(module, defaults), configs, module) : null;
-            return scorecard ? buildScorecardCards({ scorecard, rows, allLabel: info.allLabel, allIcon: info.allIcon, amounts }).items : null;
-        }
-        const scorecard = resolveScorecard(draftConfig(module, draft), configs, module);
+        if (builtinLeads) return leadStatusSummaryItemsFromCounts(summary?.groups ?? []);
         if (!scorecard) return null;
-        const allLabel = draft.allLabel.trim() || info.allLabel;
-        return buildScorecardCards({ scorecard, rows, allLabel, allIcon: info.allIcon, amounts }).items;
-    }, [mode, module, rows, defaults, configs, draft, info]);
+        // Server counts (a failed or unsupported load shows every card at 0).
+        const counts = summary ? scorecardCountsFromSummary(summary) : zeroCounts(total ?? 0);
+        const allLabel = mode === 'builtin' ? info.allLabel : draft.allLabel.trim() || info.allLabel;
+        return buildScorecardCards({ scorecard, rows: [], counts, allLabel, allIcon: info.allIcon, amounts: scorecardAmountsOf<unknown>(module) }).items;
+    }, [mode, builtinLeads, scorecard, summary, total, module, draft.allLabel, info]);
+    const recordCount = summary?.total ?? total ?? 0;
 
     // A card that is no longer shown falls back to the first ("All") card.
     const shownActiveId = items?.some((i) => i.id === activeId) ? activeId : (items?.[0]?.id ?? SCORECARD_ALL_ID);
@@ -185,9 +186,9 @@ export function ScorecardPreview({ module, configs, draft, mode, defaults }: Sco
                 <Typography sx={{ px: 2, pb: 1.5, mt: -0.5, fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>
                     {failed
                         ? `Couldn't load the ${noun}, so every card shows 0.`
-                        : rows.length === 0
+                        : recordCount === 0
                           ? `No ${noun} yet, so every card shows 0.`
-                          : `${fmtCount(rows.length)} ${rows.length === 1 ? singular(noun) : noun}. On the list, the cards count the records in the view you have open.`}
+                          : `${fmtCount(recordCount)} ${recordCount === 1 ? singular(noun) : noun}.${unsupported ? ' The server does not count by this field yet, so its cards show 0.' : ''} On the list, the cards count the records in the view you have open.`}
                 </Typography>
             )}
         </Box>

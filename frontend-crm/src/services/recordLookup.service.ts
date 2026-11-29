@@ -1,0 +1,167 @@
+import type { ApiResponse, PaginationParams } from '../types/api.types';
+import type { PartnerCompany, PartnerCompanyContact } from '../types/partner.types';
+import { apiClient } from './apiClient';
+
+/**
+ * Type-ahead record lookups (`GET /api/lookups/*`, CRM-153): small, server-matched suggestion lists for the form
+ * pickers, so a field never downloads a whole table to suggest names. Organizations, contacts and opportunities
+ * return only the records the user may view in that module (an empty list without View); products are the
+ * catalogue (any signed-in user).
+ */
+
+/** `match=name`: the search matches the record's label only (what a picker's suggestions show); default any column. */
+export type LookupMatch = 'any' | 'name';
+
+export interface OrganizationLookupItem {
+    id: string;
+    accountCode: string;
+    organizationName: string;
+    mailingName: string;
+    tradeName: string;
+    billingCity: string;
+    billingState: string;
+    customerType: string;
+    accountStatus: string;
+    gstNumber: string;
+    assignedTo: string;
+}
+
+export interface ContactLookupItem {
+    id: string;
+    contactCode: string;
+    name: string;
+    organizationName: string;
+    organizationId?: string;
+    mobile: string;
+    email: string;
+    designation: string;
+    assignedTo: string;
+    /** 'Yes' when the contact left their job (pickers don't offer them). */
+    leftJob: string;
+}
+
+export interface OpportunityLookupItem {
+    id: string;
+    opportunityCode: string;
+    opportunityName: string;
+    /** The picker label (`opportunityLabel`: name, else product categories, else organization). */
+    label: string;
+    productCategory: string[];
+    organizationName: string;
+    organizationId: string;
+    contact: string;
+    contactId: string;
+    tallySerialNo: string;
+    salesStage: string;
+    assignedTo: string;
+}
+
+export interface ProductLookupItem {
+    id: string;
+    productCode: string;
+    productName: string;
+    productCategory: string;
+    type: string;
+    hsnCode: string;
+    mrp: string;
+    taxRate: string;
+    description: string;
+    status: string;
+}
+
+export interface OrganizationLookupParams {
+    search?: string;
+    /** 1–200 (default 50). */
+    limit?: number;
+    /** Only these Customer Types (case-insensitive). */
+    customerType?: string | readonly string[];
+    match?: LookupMatch;
+    /** After the names containing the search, the same / similar legal names, closest first (implies `match=name`). */
+    similar?: boolean;
+}
+
+export interface ContactLookupParams {
+    search?: string;
+    limit?: number;
+    organizationId?: string;
+    /**
+     * The organization's exact name (trimmed, case-insensitive). With `organizationId`: the contacts linked by id plus
+     * those tied to it by this name only (no organization id).
+     */
+    organizationName?: string;
+    /** Leave out contacts who left their job. */
+    pickable?: boolean;
+    match?: LookupMatch;
+}
+
+export interface OpportunityLookupParams {
+    search?: string;
+    limit?: number;
+    organizationId?: string;
+    /** Organization name contains (case-insensitive), as the opportunity picker's organization filter. */
+    organizationName?: string;
+    match?: LookupMatch;
+}
+
+export interface ProductLookupParams {
+    search?: string;
+    limit?: number;
+    /** Active products of this category. */
+    productCategory?: string;
+    match?: LookupMatch;
+    /** These products (at most 100), any status: labels / rates of the products already on a record. */
+    ids?: readonly string[];
+    /** The product of this exact name (trimmed, case-insensitive), any status. */
+    name?: string;
+    /** Search every live product, Active or Inactive (a list filter's options), not only what can be picked. */
+    anyStatus?: boolean;
+}
+
+/** A partner contact as `/api/lookups/partner-contacts` returns it (with its partner company's id). */
+export type PartnerContactLookupItem = PartnerCompanyContact & { partnerCompanyId?: string };
+
+/** Most ids one `GET /api/lookups/products?ids=` request takes (larger lists are asked in chunks). */
+const MAX_PRODUCT_LOOKUP_IDS = 100;
+
+/** Query params without empty values; lists as csv. */
+function paramsOf(input: object): PaginationParams {
+    const out: PaginationParams = {};
+    for (const [key, value] of Object.entries(input)) {
+        if (value === undefined || value === null || value === '' || value === false) continue;
+        if (Array.isArray(value)) {
+            const list = value.filter(Boolean);
+            if (list.length) out[key] = list.join(',');
+        } else if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+            out[key] = typeof value === 'string' ? value.trim() : value;
+        }
+    }
+    return out;
+}
+
+const get = async <T>(path: string, params: object, signal?: AbortSignal): Promise<T> =>
+    (await apiClient.get<ApiResponse<T>>(`/api/lookups/${path}`, { params: paramsOf(params), signal })).data;
+
+export const recordLookupService = {
+    organizations: (params: OrganizationLookupParams = {}, signal?: AbortSignal) => get<OrganizationLookupItem[]>('organizations', params, signal),
+    contacts: (params: ContactLookupParams = {}, signal?: AbortSignal) => get<ContactLookupItem[]>('contacts', params, signal),
+    /** Newest first; never cached on the server. */
+    opportunities: (params: OpportunityLookupParams = {}, signal?: AbortSignal) => get<OpportunityLookupItem[]>('opportunities', params, signal),
+    products: async (params: ProductLookupParams = {}, signal?: AbortSignal): Promise<ProductLookupItem[]> => {
+        const ids = params.ids ? [...new Set(params.ids.filter(Boolean))] : undefined;
+        if (!ids || ids.length <= MAX_PRODUCT_LOOKUP_IDS) return get<ProductLookupItem[]>('products', { ...params, ids }, signal);
+        // The endpoint takes at most 100 ids a request: ask in chunks so every line's product comes back.
+        const chunks: string[][] = [];
+        for (let i = 0; i < ids.length; i += MAX_PRODUCT_LOOKUP_IDS) chunks.push(ids.slice(i, i + MAX_PRODUCT_LOOKUP_IDS));
+        const pages = await Promise.all(
+            chunks.map((chunk) => get<ProductLookupItem[]>('products', { ...params, ids: chunk, limit: chunk.length }, signal))
+        );
+        return pages.flat();
+    },
+    /** Active partner companies (name contains `search`), A to Z; without params the full list. */
+    partnerCompanies: (params: { search?: string; limit?: number } = {}, signal?: AbortSignal) => get<PartnerCompany[]>('partner-companies', params, signal),
+    /** Active partner contacts (name, mobile or email contains `search`), optionally of one partner company; without params the full list. */
+    partnerContacts: (
+        params: { partnerCompanyId?: string; partnerCompany?: string; search?: string; limit?: number } = {},
+        signal?: AbortSignal
+    ) => get<PartnerContactLookupItem[]>('partner-contacts', params, signal),
+};

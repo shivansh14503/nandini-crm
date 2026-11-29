@@ -14,6 +14,6 @@ const baseContractService = createCrudService<Contract, ContractFormData, Partia
 
 export const contractService = {
     ...baseContractService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<Contract, ContractListPill, ContractListBucket>('/api/contracts'),
 };

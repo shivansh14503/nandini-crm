@@ -28,13 +28,46 @@ import AddIcon from '@mui/icons-material/Add';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { splitMulti, joinMulti } from '@/types/lookup.types';
+import type { LookupServerSpec } from './lookupConfigs';
 import type {
     LookupColumn,
     LookupFilterField,
     LookupFilterValues,
     LookupSearchPredicate,
 } from '@/types/lookup.types';
+
+/** What a server-mode picker asks for: its search box, filter values (locked ones applied) and column sort. */
+export interface LookupQueryState {
+    /** The search box text, trimmed. */
+    search: string;
+    filters: LookupFilterValues;
+    sort: { id: string; dir: 'asc' | 'desc' } | null;
+}
+
+/**
+ * Server mode: the parent fetches the rows (e.g. `useServerLookupModal` over `POST /api/<module>/query`) and the
+ * dialog only renders them. Typed text filters and the search box reach `onQueryChange` once typing pauses; selects,
+ * Clear and sorting at once. Each open starts with a call carrying the opening values.
+ */
+export interface LookupServerSource<T> {
+    /** Rows loaded so far for the current query (filtered and sorted by the server). */
+    rows: T[];
+    /** Records the current query matches (the footer's "of N"). */
+    total: number;
+    /** Every record the picker can offer, its locked filters applied (the count beside the title); defaults to `total`. */
+    recordCount?: number;
+    hasMore: boolean;
+    /** First page of a new query loading (a spinner when there are no rows yet). */
+    loading: boolean;
+    /** Called when the list is scrolled near its end while `hasMore`. */
+    onLoadMore: () => void;
+    onQueryChange: (state: LookupQueryState) => void;
+}
+
+/** How long typed filters wait before a server-mode picker asks again. */
+const SERVER_TYPING_DELAY_MS = 250;
 
 export interface GenericLookupModalProps<T extends { id: string }> {
     open: boolean;
@@ -43,7 +76,12 @@ export interface GenericLookupModalProps<T extends { id: string }> {
     title: string;
     subtitle?: string;
     columns: LookupColumn<T>[];
-    data: T[];
+    /** Every record the picker offers, filtered and sorted in the browser (client mode; ignored with `server`). */
+    data?: T[];
+    /** Rows come from the server instead of `data` (see LookupServerSource). */
+    server?: LookupServerSource<T>;
+    /** The preset's server spec: with `server`, columns whose `sortBy` key is `null` can't be sorted (no sort arrow). */
+    serverSpec?: LookupServerSpec;
     filterFields?: LookupFilterField[];
     /** Filter values the dialog opens with (e.g. the text already typed in the field); "Clear" still resets to blank. */
     initialFilterValues?: LookupFilterValues;
@@ -120,6 +158,8 @@ const cellText = <T,>(row: T, col: LookupColumn<T>): string =>
 const initialFilters = (fields: LookupFilterField[]): LookupFilterValues =>
     Object.fromEntries(fields.map((f) => [f.key, f.defaultValue ?? '']));
 
+const NO_DATA: never[] = [];
+
 /** Rows rendered at first and added each time the list is scrolled near its end. */
 const SCROLL_BATCH = 30;
 
@@ -139,7 +179,9 @@ function LookupDialog<T extends { id: string }>({
     title,
     subtitle,
     columns,
-    data,
+    data = NO_DATA as T[],
+    server,
+    serverSpec,
     filterFields = [],
     initialFilterValues,
     lockedFilterValues,
@@ -187,13 +229,15 @@ function LookupDialog<T extends { id: string }>({
     );
 
     // The count beside the title: every record this picker can offer (its locked filters applied).
-    const recordCount = useMemo(() => {
+    const clientRecordCount = useMemo(() => {
+        if (server) return 0;
         if (!lockedFilterValues) return data.length;
         const locked = { ...Object.fromEntries(filterFields.map((f) => [f.key, ''])), ...lockedFilterValues };
         return data.filter((item) => matches(item, locked, '')).length;
-    }, [data, lockedFilterValues, filterFields, matches]);
+    }, [server, data, lockedFilterValues, filterFields, matches]);
 
-    const filtered = useMemo(() => {
+    const clientFiltered = useMemo(() => {
+        if (server) return NO_DATA as T[];
         const q = deferredQuery.trim().toLowerCase();
         const rows = data.filter((item) => matches(item, filters, q));
         const sortCol = sort && columns.find((c) => c.id === sort.id);
@@ -202,10 +246,36 @@ function LookupDialog<T extends { id: string }>({
         return [...rows].sort(
             (a, b) => dir * cellText(a, sortCol).localeCompare(cellText(b, sortCol), undefined, { sensitivity: 'base' })
         );
-    }, [data, deferredQuery, filters, columns, matches, sort]);
+    }, [server, data, deferredQuery, filters, columns, matches, sort]);
 
-    const visibleRows = filtered.slice(0, visibleCount);
-    const hasMore = visibleRows.length < filtered.length;
+    // Server mode: the query reaches the parent (typed text once it settles; selects and sort at once).
+    const textKeys = useMemo(() => filterFields.filter((f) => f.type !== 'select' && f.type !== 'multiselect').map((f) => f.key), [filterFields]);
+    const typed = useMemo(() => JSON.stringify([query.trim(), textKeys.map((k) => (filters[k] ?? '').trim())]), [query, textKeys, filters]);
+    const settledTyped = useDebouncedValue(typed, SERVER_TYPING_DELAY_MS);
+    const serverState = useMemo<LookupQueryState>(() => {
+        const [search, texts] = JSON.parse(settledTyped) as [string, string[]];
+        const settledFilters = { ...filters };
+        textKeys.forEach((k, i) => {
+            settledFilters[k] = texts[i] ?? '';
+        });
+        return { search, filters: settledFilters, sort };
+    }, [settledTyped, textKeys, filters, sort]);
+    const serverStateKey = JSON.stringify(serverState);
+    const onQueryChange = server?.onQueryChange;
+    const onQueryChangeRef = useRef(onQueryChange);
+    useEffect(() => {
+        onQueryChangeRef.current = onQueryChange;
+    }, [onQueryChange]);
+    useEffect(() => {
+        onQueryChangeRef.current?.(JSON.parse(serverStateKey) as LookupQueryState);
+    }, [serverStateKey]);
+
+    const recordCount = server ? (server.recordCount ?? server.total) : clientRecordCount;
+    const filteredTotal = server ? server.total : clientFiltered.length;
+    const visibleRows = server ? server.rows : clientFiltered.slice(0, visibleCount);
+    const hasMore = server ? server.hasMore : visibleRows.length < clientFiltered.length;
+    const loadingRows = server ? server.loading && server.rows.length === 0 : loading;
+    const onLoadMore = server?.onLoadMore;
 
     // Infinite scroll: when the marker under the last row comes into view (scrolled near the end, or the rows don't
     // fill the dialog yet), render the next batch.
@@ -215,13 +285,16 @@ function LookupDialog<T extends { id: string }>({
         if (!hasMore || !root || !sentinel || typeof IntersectionObserver === 'undefined') return;
         const observer = new IntersectionObserver(
             (entries) => {
-                if (entries.some((e) => e.isIntersecting)) setVisibleCount((n) => n + SCROLL_BATCH);
+                if (!entries.some((e) => e.isIntersecting)) return;
+                if (onLoadMore) onLoadMore();
+                else setVisibleCount((n) => n + SCROLL_BATCH);
             },
             { root, rootMargin: '0px 0px 160px 0px' }
         );
         observer.observe(sentinel);
         return () => observer.disconnect();
-    }, [hasMore, visibleCount]);
+        // A server page landing (more rows) re-arms the observer, so a short page that leaves the marker in view loads on.
+    }, [hasMore, visibleCount, onLoadMore, visibleRows.length]);
 
     const updateFilter = (key: string, value: string) => {
         if (isLocked(key)) return;
@@ -455,7 +528,7 @@ function LookupDialog<T extends { id: string }>({
                             <TableRow>
                                 {columns.map((c) => (
                                     <TableCell key={c.id} align={c.align} sx={{ ...headCellSx, minWidth: c.minWidth, width: c.width }}>
-                                        {c.sortable ? (
+                                        {c.sortable && !(server && serverSpec?.sortBy?.[c.id] === null) ? (
                                             <TableSortLabel
                                                 active={sort?.id === c.id}
                                                 direction={sort?.id === c.id ? sort.dir : 'asc'}
@@ -522,13 +595,13 @@ function LookupDialog<T extends { id: string }>({
                         </Box>
                     )}
 
-                    {loading && (
+                    {loadingRows && (
                         <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
                             <CircularProgress size={28} />
                         </Box>
                     )}
 
-                    {!loading && filtered.length === 0 && (
+                    {!loadingRows && filteredTotal === 0 && visibleRows.length === 0 && (
                         <Box sx={{ py: 6, textAlign: 'center' }}>
                             <SearchOffIcon sx={{ fontSize: 36, color: 'var(--crm-slate-300)' }} />
                             <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-700)', mt: 1 }}>
@@ -553,7 +626,7 @@ function LookupDialog<T extends { id: string }>({
                     }}
                 >
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
-                        Showing {visibleRows.length} of {filtered.length}
+                        Showing {visibleRows.length} of {filteredTotal}
                         {hasMore ? ' · scroll for more' : ''}
                     </Typography>
                 </Box>

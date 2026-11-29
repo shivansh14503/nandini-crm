@@ -35,7 +35,7 @@ const baseLeadService = createCrudService<Lead, LeadFormData, Partial<LeadFormDa
 
 export const leadService = {
     ...baseLeadService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<Lead, LeadListPill, LeadListStatusBucket>('/api/leads'),
     /** Informational "already in the CRM" lookup (GET /check-duplicates); never blocks a save. */
     checkDuplicates: async (

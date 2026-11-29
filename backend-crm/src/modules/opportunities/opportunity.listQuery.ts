@@ -6,6 +6,8 @@ import { anyValue, booleanField, col, escapeLike, inJsonList, likeContains, numb
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, optionValuesByLabel, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
+import { clipLabel } from '../shared/opportunityLabel.js';
+import { FIELD_MAX_LENGTH } from '../../config/fieldLimits.js';
 import { CLOSED_STAGES } from './opportunity.followUp.js';
 import { toOpportunityDto, type OpportunityDto } from './opportunity.mapper.js';
 import { opportunityInclude } from './opportunity.service.js';
@@ -130,7 +132,8 @@ export async function quoteFlagsByOpportunity(ids: string[], user: AuthUser): Pr
     return out;
 }
 
-async function rowsByIds(ids: string[], user: AuthUser): Promise<OpportunityListRow[]> {
+/** List rows for `ids` (in that order) with the quote flags; no access filter (the callers scope the ids). */
+export async function opportunityRowsByIds(ids: string[], user: AuthUser): Promise<OpportunityListRow[]> {
     const [rows, flags] = await Promise.all([
         loadRowsByIds(ids, (chunk) => prisma.opportunity.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: opportunityInclude }), toOpportunityDto),
         quoteFlagsByOpportunity(ids, user),
@@ -139,6 +142,23 @@ async function rowsByIds(ids: string[], user: AuthUser): Promise<OpportunityList
         const f = flags.get(dto.id);
         return { ...dto, quoteCreated: f?.created ?? false, quoteSent: f?.sent ?? false };
     });
+}
+
+// ── Label (the pickers' text, frontend `opportunityLabel`) ──────────────────
+
+/** How pickers show an opportunity: its name, else its product categories, else its organization (clipped to 200). */
+export const opportunityDtoLabel = (o: Pick<OpportunityDto, 'opportunityName' | 'productCategory' | 'organizationName'>): string =>
+    clipLabel(o.opportunityName || (o.productCategory ?? []).join(', ') || o.organizationName, FIELD_MAX_LENGTH.title);
+
+/**
+ * Opportunities that may carry the label `value` (a superset; `opportunityDtoLabel` confirms): the name, or for a
+ * nameless one the organization or a product category list that holds the label's first category.
+ */
+export function opportunityLabelCandidateSql(value: string): Prisma.Sql {
+    const firstCategory = value.split(', ')[0].replace(/…$/, '').trim();
+    const nameless = Prisma.sql`NULLIF(LTRIM(RTRIM(ISNULL(${col(O, 'opportunityName')}, ''))), '') IS NULL`;
+    const categories = firstCategory ? Prisma.sql` OR ${col(O, 'productCategoryJson')} LIKE ${likeContains(firstCategory)}` : Prisma.empty;
+    return Prisma.sql`(${col(O, 'opportunityName')} = ${value} OR (${nameless} AND (${col(O, 'organizationName')} = ${value}${categories})))`;
 }
 
 /** Card totals the form doesn't know: Commission Amount counts only while Commission is Yes (the other built-ins are columns). */
@@ -179,7 +199,11 @@ const engine = createListQueries<OpportunityListRow, OpportunityExtra>({
         // The Opp Number column's filter (documentNumberColumn: text on the number).
         if (!fields.has('opportunityCode')) fields.set('opportunityCode', textField('opportunityCode', { scalar: col(O, 'opportunityCode') }));
     },
-    rowsByIds,
+    rowsByIds: opportunityRowsByIds,
+    resolver: {
+        candidateSql: opportunityLabelCandidateSql,
+        labelOf: opportunityDtoLabel,
+    },
 });
 
 /** The list's `subtotal` column (and its sort key) is Actual (Before Tax): sort by that column. */

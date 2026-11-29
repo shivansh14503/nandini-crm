@@ -2,7 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import { col, escapeLike, inJsonList, likeContains, numberOf, textField } from '../shared/listQuery/criteriaSql.js';
+import { col, escapeLike, inJsonList, likeContains, numberOf, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
@@ -38,21 +38,36 @@ const anyEmail = (predicate: (value: Prisma.Sql) => Prisma.Sql) =>
 const nonEmpty = (expr: Prisma.Sql) => Prisma.sql`CASE WHEN DATALENGTH(${expr}) > 0 THEN ${expr} END`;
 
 /**
- * The Location column (`useContactLocation`): the billing "City, State" of the contact's organization, matched by id,
- * else by trimmed name (the oldest organization wins a name tie, as the browser's Map did over the newest-first list).
- * Only organizations the user may view count, as the browser only knew those. '' when none matches.
+ * A value of the contact's organization: matched by id, else by trimmed name (the oldest organization wins a name
+ * tie, as the browser's Map did over the newest-first list). Only organizations the user may view count, as the
+ * browser only knew those. '' when none matches. `value` is written against `[o]` and must not be NULL.
  */
-export function contactLocationExpr(user: AuthUser): Prisma.Sql {
+function contactOrganizationValueExpr(user: AuthUser, value: Prisma.Sql): Prisma.Sql {
     const orgId = col(C, 'organizationId');
-    const location = Prisma.sql`CONCAT_WS(', ', ${nonEmpty(Prisma.raw('[o].[billingCity]'))}, ${nonEmpty(Prisma.raw('[o].[billingState]'))})`;
     const visible = Prisma.sql`[o].[isDeleted] = 0 AND ${accessScopeSql(user, 'organizations', 'o')}`;
     // Two seekable lookups (primary key, then the name index) instead of one OR that scans every organization.
     // '=' ignores trailing spaces; organization names are stored trimmed, so only the contact's side is trimmed.
     return Prisma.sql`ISNULL(
-        (SELECT TOP 1 ${location} FROM [dbo].[Organization] AS [o] WHERE [o].[id] = ${orgId} AND ${visible}),
-        ISNULL((SELECT TOP 1 ${location} FROM [dbo].[Organization] AS [o]
+        (SELECT TOP 1 ${value} FROM [dbo].[Organization] AS [o] WHERE [o].[id] = ${orgId} AND ${visible}),
+        ISNULL((SELECT TOP 1 ${value} FROM [dbo].[Organization] AS [o]
             WHERE [o].[organizationName] = LTRIM(RTRIM(${col(C, 'organizationName')})) AND ${visible}
             ORDER BY [o].[createdAt] ASC, [o].[id] DESC), ''))`;
+}
+
+/** The Location column (`useContactLocation`): the billing "City, State" of the contact's organization. */
+export function contactLocationExpr(user: AuthUser): Prisma.Sql {
+    return contactOrganizationValueExpr(
+        user,
+        Prisma.sql`CONCAT_WS(', ', ${nonEmpty(Prisma.raw('[o].[billingCity]'))}, ${nonEmpty(Prisma.raw('[o].[billingState]'))})`,
+    );
+}
+
+/**
+ * The Customer Type of the contact's organization (the Contact Search popup's Customer Type column, CRM-153), by the
+ * same matching as the Location.
+ */
+export function contactCustomerTypeExpr(user: AuthUser): Prisma.Sql {
+    return contactOrganizationValueExpr(user, Prisma.sql`ISNULL([o].[customerType], '')`);
 }
 
 // ── Pills ────────────────────────────────────────────────────────────────────
@@ -107,8 +122,13 @@ export function searchSql(search: string, parts: ContactParts): Prisma.Sql | nul
 
 const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
 
-/** Custom number / amount fields sort by their value, not their text (built-in columns use the default rules). */
-function sortExprFor(sortBy: string, parts: ContactParts): Prisma.Sql | null {
+/**
+ * Custom number / amount fields sort by their value, not their text (built-in columns use the default rules). The
+ * derived Location and Customer Type columns sort by their value.
+ */
+export function sortExprFor(sortBy: string, parts: Pick<ContactParts, 'configs' | 'user'>): Prisma.Sql | null {
+    if (sortBy === 'location') return contactLocationExpr(parts.user);
+    if (sortBy === 'organizationCustomerType') return contactCustomerTypeExpr(parts.user);
     const field = (parts.configs.fieldsByModule.contacts ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted);
     if (!field || field.isSystem || !NUMBER_TYPES.has(field.fieldType)) return null;
     const scalar = fieldScalar(CONTACT_SHAPE, field);
@@ -117,26 +137,31 @@ function sortExprFor(sortBy: string, parts: ContactParts): Prisma.Sql | null {
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
-/** A list row: the contact DTO plus its server-computed Location (see `contactLocationExpr`). */
-export type ContactListRow = ContactDto & { location: string };
+/**
+ * A list row: the contact DTO plus its server-computed Location and its organization's Customer Type (see
+ * `contactLocationExpr`, `contactCustomerTypeExpr`).
+ */
+export type ContactListRow = ContactDto & { location: string; organizationCustomerType: string };
 
-async function contactRowsByIds(ids: string[], user: AuthUser): Promise<ContactListRow[]> {
-    const locations = new Map<string, string>();
+/** List rows for `ids` (in that order), with the derived columns; no access filter (the callers scope the ids). */
+export async function contactRowsByIds(ids: string[], user: AuthUser): Promise<ContactListRow[]> {
+    const derived = new Map<string, { location: string; organizationCustomerType: string }>();
     const rows = await loadRowsByIds(
         ids,
         async (chunk) => {
             const [found, located] = await Promise.all([
                 prisma.contact.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: contactInclude }),
-                prisma.$queryRaw<{ id: string; location: string }[]>(
-                    Prisma.sql`SELECT ${col(C, 'id')} AS [id], ${contactLocationExpr(user)} AS [location] FROM [dbo].[Contact] AS [c] WHERE ${inJsonList(col(C, 'id'), chunk)}`,
+                prisma.$queryRaw<{ id: string; location: string | null; customerType: string | null }[]>(
+                    Prisma.sql`SELECT ${col(C, 'id')} AS [id], ${contactLocationExpr(user)} AS [location], ${contactCustomerTypeExpr(user)} AS [customerType]
+                        FROM [dbo].[Contact] AS [c] WHERE ${inJsonList(col(C, 'id'), chunk)}`,
                 ),
             ]);
-            for (const r of located) locations.set(r.id, r.location ?? '');
+            for (const r of located) derived.set(r.id, { location: r.location ?? '', organizationCustomerType: r.customerType ?? '' });
             return found;
         },
         toContactDto,
     );
-    return rows.map((r) => ({ ...r, location: locations.get(r.id) ?? '' }));
+    return rows.map((r) => ({ ...r, location: '', organizationCustomerType: '', ...derived.get(r.id) }));
 }
 
 export const contactListQueries = createListQueries<ContactListRow, { showNumber: boolean }>({
@@ -157,6 +182,14 @@ export const contactListQueries = createListQueries<ContactListRow, { showNumber
         if (!fields.has('contactCode')) fields.set('contactCode', textField('contactCode', { scalar: col(C, 'contactCode') }));
         // The Location column's filter (text on the organization's billing City, State).
         fields.set('location', textField('location', { scalar: contactLocationExpr(parts.user) }));
+        // The Contact Search popup's Customer Type filter (the organization's, CRM-153).
+        fields.set('organizationCustomerType', optionsField('organizationCustomerType', { scalar: contactCustomerTypeExpr(parts.user) }));
     },
     rowsByIds: contactRowsByIds,
+    // Contact pickers write the name; a name shared with someone who left resolves to the contact still in the job.
+    resolver: {
+        candidateSql: (value) => Prisma.sql`${col(C, 'name')} = ${value}`,
+        labelOf: (row) => row.name,
+        orderSql: () => Prisma.sql`CASE WHEN ${col(C, 'leftJob')} = 'Yes' THEN 1 ELSE 0 END`,
+    },
 });

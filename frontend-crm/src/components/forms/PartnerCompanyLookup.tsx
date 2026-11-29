@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import type { FieldPath, FieldValues } from 'react-hook-form';
 import { RhfLookup } from './rhf';
-import { useOrganizations } from '@/hooks/queries';
-import { isPartnerCustomerType, PARTNER_CUSTOMER_TYPE } from '@/config/constants';
+import { PARTNER_CUSTOMER_TYPE } from '@/config/constants';
 import type { LookupCopy, LookupFilterValues } from '@/types/lookup.types';
 
 /** The organization picker shows partner organizations only: its Customer Type filter is locked to Partner. */
@@ -27,23 +26,9 @@ export interface PartnerCompanyLookupProps<T extends FieldValues> {
 
 /**
  * Partner Company of a lead or opportunity whose Lead Source is Partner: an organization picked from the organization
- * picker, worded as a Partner Company Search and with Customer Type locked to Partner, as the Organization form's Partner Company field did. Typing suggests partner organizations only; the name is stored (uppercase).
+ * picker, worded as a Partner Company Search and with Customer Type locked to Partner, as the Organization form's Partner Company field did. Typing suggests partner organizations only (RhfLookup asks the server with the locked Customer Type, names containing the text then similar legal names); the name is stored (uppercase).
  */
 export function PartnerCompanyLookup<T extends FieldValues>({ name, required = true }: PartnerCompanyLookupProps<T>) {
-    const { data: organizations } = useOrganizations();
-    const partnerNames = useMemo(() => {
-        const seen = new Set<string>();
-        return (organizations ?? [])
-            .filter((o) => isPartnerCustomerType(o.customerType))
-            .map((o) => o.organizationName)
-            .filter((n) => {
-                const key = n?.trim().toLowerCase();
-                if (!key || seen.has(key)) return false;
-                seen.add(key);
-                return true;
-            });
-    }, [organizations]);
-
     return (
         <RhfLookup<T, 'organization'>
             name={name}
@@ -52,7 +37,6 @@ export function PartnerCompanyLookup<T extends FieldValues>({ name, required = t
             required={required}
             hint="Organization with Customer Type Partner"
             placeholder="Search or select partner company..."
-            options={partnerNames}
             lockedLookupFilters={PARTNER_FILTERS}
             lookupCopy={PARTNER_COPY}
         />

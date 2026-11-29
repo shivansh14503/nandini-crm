@@ -11,11 +11,10 @@ import { documentNumberColumn, type DataTableColumn } from '../common/DataTable'
 import { ROUTES } from '@/config/constants';
 import type { Opportunity } from '@/types/opportunity.types';
 import { opportunityAmountBeforeTax } from './master/stageScorecard';
-import { useProducts, useQuotations } from '@/hooks/queries';
-import type { Product } from '@/types/product.types';
+import { recordLookupService } from '@/services/recordLookup.service';
+import type { ColumnFilterSpec } from '../common/TableFilter/types';
 import { OPPORTUNITY_PRODUCTS_FILTER_KEY } from '@/utils/productUsage';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import type { Quotation } from '@/types/quotation.types';
 import { formatDateTime } from '@/utils/date';
 import { fmtDayOrRaw, fmtMoney, fmtTimeOrRaw } from '@/utils/formats';
 import { ClampedText } from '@/components/common/ClampedText';
@@ -34,40 +33,29 @@ function YesNo({ value }: { value: boolean }) {
     );
 }
 
-const NO_QUOTES: Quotation[] = [];
-const NO_PRODUCTS: Product[] = [];
+/**
+ * The Product filter's options, asked of the server as the user types (`GET /api/lookups/products`, every live
+ * product whatever its status, by name) and named by id for chips, so no list downloads the catalogue (CRM-153).
+ * Values are product ids, as the server's `products` filter and a product's usage-count links expect.
+ */
+const productFilterOptions: Pick<ColumnFilterSpec, 'searchOptions' | 'resolveOptions'> = {
+    searchOptions: async (search, signal) =>
+        (await recordLookupService.products({ search, limit: 50, anyStatus: true, match: 'name' }, signal)).map((p) => ({ value: p.id, label: p.productName })),
+    resolveOptions: async (ids, signal) => (await recordLookupService.products({ ids }, signal)).map((p) => ({ value: p.id, label: p.productName })),
+};
 
-/** The quotations linked to each deal (by opportunity id), for the Quote Created / Quote Sent columns and the CSV export. */
-export function useQuotesByOpportunity({ enabled = true }: { enabled?: boolean } = {}): Map<string, Quotation[]> {
-    const { data: quotations = NO_QUOTES } = useQuotations(undefined, { enabled });
-    return useMemo(() => {
-        const map = new Map<string, Quotation[]>();
-        for (const q of quotations) {
-            if (!q.opportunityId) continue;
-            map.set(q.opportunityId, [...(map.get(q.opportunityId) ?? []), q]);
-        }
-        return map;
-    }, [quotations]);
+/**
+ * Quote Created of a deal: at least one quotation the user may see is linked to it. Every opportunity row source
+ * carries the server's flag (the list's `/query` and `/rows`, global search's records, the Related tab), so nothing
+ * loads the quotations in the browser (CRM-153).
+ */
+export function opportunityQuoteCreated(o: Opportunity): boolean {
+    return o.quoteCreated ?? false;
 }
 
-/** Quote Created: the deal has at least one quotation linked to it. */
-export function isQuoteCreated(quotes: readonly Quotation[] | undefined): boolean {
-    return (quotes?.length ?? 0) > 0;
-}
-
-/** Quote Sent: a linked quotation has moved past Draft. */
-export function isQuoteSent(quotes: readonly Quotation[] | undefined): boolean {
-    return (quotes ?? []).some((q) => q.quoteStage && q.quoteStage !== 'Draft');
-}
-
-/** Quote Created of a deal: the server's flag on list rows, else worked out from the loaded quotations. */
-export function opportunityQuoteCreated(o: Opportunity, quotesByOpp: ReadonlyMap<string, readonly Quotation[]>): boolean {
-    return o.quoteCreated ?? isQuoteCreated(quotesByOpp.get(o.id));
-}
-
-/** Quote Sent of a deal: the server's flag on list rows, else worked out from the loaded quotations. */
-export function opportunityQuoteSent(o: Opportunity, quotesByOpp: ReadonlyMap<string, readonly Quotation[]>): boolean {
-    return o.quoteSent ?? isQuoteSent(quotesByOpp.get(o.id));
+/** Quote Sent of a deal: a linked quotation the user may see has moved past Draft (the server's flag on the row). */
+export function opportunityQuoteSent(o: Opportunity): boolean {
+    return o.quoteSent ?? false;
 }
 
 /** The catalogue product names on the deal's line items, without repeats (the Products column). */
@@ -78,24 +66,11 @@ export function opportunityProductNames(o: Opportunity): string[] {
 /**
  * The Opportunity table's columns (built-in ones; form-field columns are added by the table). Shared by the
  * module's list page and the related-records table in other records' drawers, so both offer the same columns.
- * `openRecord` runs on a plain click of the record link. `loadQuotes: false` skips loading every quotation when the
- * rows carry the server's Quote Created / Quote Sent flags (the module's server-side list).
+ * `openRecord` runs on a plain click of the record link.
  */
-export function useOpportunityColumns(
-    openRecord: (record: Opportunity) => void,
-    { enabled = true, loadQuotes = true }: { enabled?: boolean; loadQuotes?: boolean } = {}
-): DataTableColumn<Opportunity>[] {
+export function useOpportunityColumns(openRecord: (record: Opportunity) => void): DataTableColumn<Opportunity>[] {
     const showNumber = useShowRecordNumber();
-    // Quotations per deal, for the Quote Created / Quote Sent columns of rows without the server's flags.
-    const quotesByOpp = useQuotesByOpportunity({ enabled: enabled && loadQuotes });
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-    // Catalogue products, for the Products filter (a product's usage counts link here filtered by its id).
-    const { data: products = NO_PRODUCTS } = useProducts(undefined, { enabled });
-    const productOptions = useMemo(
-        () => [...products].sort((a, b) => a.productName.localeCompare(b.productName)).map((p) => ({ value: p.id, label: p.productName })),
-        [products]
-    );
-
     return useMemo(
         () => [
             {
@@ -110,9 +85,9 @@ export function useOpportunityColumns(
                 id: 'quoteCreated',
                 label: 'QUOTE CREATED',
                 sortable: false,
-                filter: { kind: 'boolean', getValue: (o) => opportunityQuoteCreated(o, quotesByOpp) },
+                filter: { kind: 'boolean', getValue: (o) => opportunityQuoteCreated(o) },
                 minWidth: 120,
-                render: (o) => <YesNo value={opportunityQuoteCreated(o, quotesByOpp)} />,
+                render: (o) => <YesNo value={opportunityQuoteCreated(o)} />,
             },
             ...(showNumber('opportunity')
                 ? [
@@ -206,7 +181,7 @@ export function useOpportunityColumns(
                 sortable: false,
                 defaultHidden: true,
                 minWidth: 200,
-                filter: { kind: 'options', label: 'Product', options: productOptions, getValue: (o) => (o.lineItems ?? []).map((li) => li.productId).filter(Boolean) },
+                filter: { kind: 'options', label: 'Product', ...productFilterOptions, getValue: (o) => (o.lineItems ?? []).map((li) => li.productId).filter(Boolean) },
                 render: (o) => {
                     const names = opportunityProductNames(o);
                     return <Typography sx={plainCellSx}>{names.length ? names.join(', ') : '-'}</Typography>;
@@ -351,9 +326,9 @@ export function useOpportunityColumns(
                 id: 'quoteSent',
                 label: 'QUOTE SENT',
                 sortable: false,
-                filter: { kind: 'boolean', getValue: (o) => opportunityQuoteSent(o, quotesByOpp) },
+                filter: { kind: 'boolean', getValue: (o) => opportunityQuoteSent(o) },
                 minWidth: 110,
-                render: (o) => <YesNo value={opportunityQuoteSent(o, quotesByOpp)} />,
+                render: (o) => <YesNo value={opportunityQuoteSent(o)} />,
             },
             {
                 id: 'createdAt',
@@ -363,6 +338,6 @@ export function useOpportunityColumns(
                 render: (o) => <Typography sx={plainCellSx}>{formatDateTime(o.createdAt) || '-'}</Typography>,
             },
         ],
-        [todayStr, quotesByOpp, productOptions, showNumber, openRecord]
+        [todayStr, showNumber, openRecord]
     );
 }

@@ -114,4 +114,9 @@ export const referralListQueries = createListQueries({
     searchSql: (search) => referralSearchSql(search),
     rowsByIds: (ids) =>
         loadRowsByIds(ids, (chunk) => prisma.referral.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: referralInclude }), toReferralDto),
+    // Referral pickers offer Active referrals only (useActiveReferrals), so only those resolve.
+    resolver: {
+        candidateSql: (value) => Prisma.sql`${col(R, 'name')} = ${value} AND ${referralStatusSql()} = ${ACTIVE_REFERRAL_STATUS}`,
+        labelOf: (row) => row.name,
+    },
 });

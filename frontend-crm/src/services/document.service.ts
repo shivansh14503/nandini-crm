@@ -22,7 +22,7 @@ const baseDocumentService = createCrudService<Document, never, never>('/api/docu
  */
 export const documentService = {
     ...baseDocumentService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<Document, DocumentListPill, DocumentListBucket>('/api/documents'),
     /** The uploaded file of each of these documents the user may see, for "Download Selected Files" (POST /files). */
     files: async (ids: string[]): Promise<{ id: string; documentFile: RecordFile | null }[]> =>

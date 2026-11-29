@@ -1,0 +1,402 @@
+import { z } from 'zod';
+import { prisma } from '../../config/prisma.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import type { AuthUser } from '../../types/user.types.js';
+import type { PaginatedResult } from '../../utils/apiResponse.js';
+import { HttpError } from '../../utils/httpError.js';
+import { contactListQueries } from '../contacts/contact.listQuery.js';
+import { contractListQueries } from '../contracts/contract.listQuery.js';
+import { leadListQueries } from '../leads/lead.listQuery.js';
+import { opportunityListQueries } from '../opportunities/opportunity.listQuery.js';
+import { organizationListQueries } from '../organizations/organization.listQuery.js';
+import { productListQueries, productRowsByIds } from '../products/product.listQuery.js';
+import { ACTIVE_PRODUCT_STATUS, INACTIVE_PRODUCT_STATUS, isActiveProductStatus } from '../products/product.validator.js';
+import type { ProductDto } from '../products/product.mapper.js';
+import { quotationListQueries } from '../quotations/quotation.listQuery.js';
+import { ticketListQueries } from '../tickets/ticket.listQuery.js';
+import { canDo, type PermissionModule } from '../shared/accessControl.js';
+import { col, inJsonList } from '../shared/listQuery/criteriaSql.js';
+import { accessScopeSql } from '../shared/listQuery/listQuery.js';
+import { MAX_ROWS_BY_IDS } from '../shared/listQuery/listEngine.js';
+import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../utils/pagination.js';
+
+/**
+ * The Related tab of a record drawer (frontend `relatedModules.config.tsx`, CRM-153): for one record, how many records
+ * of each related module are linked to it, and those records page by page, without the browser downloading whole
+ * tables to match them.
+ *
+ * The matching mirrors what the drawer showed: `useRelatedDatasets` loaded each module's GET list narrowed by the
+ * record's link (organizationId, contactId, opportunityId, a line item's productId) when it had one, and
+ * `resolveRelatedRecordsForModule` then matched those rows (links first, else the legacy name fallbacks). Both steps
+ * are reproduced here as one SQL predicate per module, so the badge counts and rows stay the same. Every related
+ * module is limited to the records the user may view there (its list's row scope); a module the role can't view
+ * counts 0 (`allowed: false`), as its 403 did.
+ */
+
+export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'product', 'quotation', 'ticket', 'contract'] as const;
+export type RelatedEntityType = (typeof RELATED_ENTITY_TYPES)[number];
+
+export const RELATED_MODULES = ['contacts', 'opportunities', 'quotations', 'leads', 'organizations', 'products', 'tickets', 'contracts'] as const;
+export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
+
+/** The related modules each entity's Related tab lists (`getRelatedModulesForEntity`; activities / history have their own endpoints). */
+export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
+    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'products', 'quotations'],
+    contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
+    lead: [],
+    opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products'],
+    quotation: ['products', 'opportunities', 'organizations', 'contacts'],
+    ticket: ['organizations', 'contacts'],
+    contract: ['organizations', 'contacts', 'opportunities'],
+    product: ['quotations', 'opportunities', 'organizations'],
+};
+
+type AnyQueries = {
+    alias: string;
+    permissionModule: PermissionModule;
+    rows: (body: unknown, user: AuthUser) => Promise<unknown[]>;
+    pageWhere: (where: Prisma.Sql, body: unknown, user: AuthUser) => Promise<PaginatedResult<unknown>>;
+    countWhere: (where: Prisma.Sql, user: AuthUser) => Promise<number>;
+};
+
+const ENTITY_QUERIES: Record<RelatedEntityType, AnyQueries> = {
+    organization: organizationListQueries,
+    contact: contactListQueries,
+    lead: leadListQueries,
+    opportunity: opportunityListQueries,
+    product: productListQueries,
+    quotation: quotationListQueries,
+    ticket: ticketListQueries,
+    contract: contractListQueries,
+};
+
+const MODULE_QUERIES: Record<Exclude<RelatedModuleKey, 'products'>, AnyQueries> = {
+    contacts: contactListQueries,
+    opportunities: opportunityListQueries,
+    quotations: quotationListQueries,
+    leads: leadListQueries,
+    organizations: organizationListQueries,
+    tickets: ticketListQueries,
+    contracts: contractListQueries,
+};
+
+// ── The record's links (`extractEntityContext`) ─────────────────────────────
+
+interface LineItemRef {
+    id?: string;
+    productId?: string;
+    productName?: string;
+    [key: string]: unknown;
+}
+
+/** What the matching reads from the record (names lowercased and trimmed, as the browser compared them). */
+export interface RelatedContext {
+    entityType: RelatedEntityType;
+    recordId: string;
+    title: string;
+    orgId: string;
+    orgName: string;
+    contactId: string;
+    contactName: string;
+    oppId: string;
+    oppCode: string;
+    productId: string;
+    productName: string;
+    lineItems: LineItemRef[];
+}
+
+const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+const lower = (v: unknown) => str(v).trim().toLowerCase();
+
+/** Server twin of the drawer's `extractEntityContext` (entity type known, no parent title override). Pure. */
+export function relatedContextOf(entityType: RelatedEntityType, record: Record<string, unknown>): RelatedContext {
+    const recordId = str(record.id).trim();
+    const title = str(record.organizationName || record.name || record.productName || record.quotationCode || record.opportunityCode).trim();
+    const isOrg = entityType === 'organization';
+    const isContact = entityType === 'contact';
+    const isOpp = entityType === 'opportunity';
+    const isProduct = entityType === 'product';
+    const orgName = lower(record.organizationName || (isOrg ? title : ''));
+    return {
+        entityType,
+        recordId,
+        title,
+        orgId: str(record.organizationId || (isOrg ? recordId : '')).trim(),
+        orgName: orgName || title.toLowerCase(),
+        contactId: str(record.contactId || (isContact ? recordId : '')).trim(),
+        contactName: lower(record.contact || (isContact ? record.name || title : '')),
+        oppId: str(record.opportunityId || (isOpp ? recordId : '')).trim(),
+        oppCode: lower(record.opportunityCode),
+        productId: isProduct ? recordId : '',
+        productName: lower(record.productName || (isProduct ? title : '')),
+        lineItems: Array.isArray(record.lineItems) ? (record.lineItems as LineItemRef[]) : [],
+    };
+}
+
+// ── Predicates ───────────────────────────────────────────────────────────────
+
+const NONE = Prisma.sql`1 = 0`;
+const anyOf = (parts: (Prisma.Sql | null)[]): Prisma.Sql => {
+    const kept = parts.filter((p): p is Prisma.Sql => Boolean(p));
+    return kept.length ? Prisma.sql`(${Prisma.join(kept, ' OR ')})` : NONE;
+};
+/** A text column equal to an already lowercased, trimmed value (the collation is case-insensitive). */
+const sameText = (a: string, column: string, value: string) => (value ? Prisma.sql`LTRIM(RTRIM(${col(a, column)})) = ${value}` : null);
+const sameId = (a: string, column: string, value: string) => (value ? Prisma.sql`${col(a, column)} = ${value}` : null);
+
+/** A line item of the record (`table` keyed by `fk`) holds the product (the GET lists' `productId` filter). */
+const hasLineItemProduct = (a: string, table: 'OpportunityLineItem' | 'QuotationLineItem', fk: 'opportunityId' | 'quotationId', productId: string) =>
+    Prisma.sql`EXISTS (SELECT 1 FROM ${Prisma.raw(`[dbo].[${table}]`)} AS [li] WHERE ${Prisma.raw(`[li].[${fk}]`)} = ${col(a, 'id')} AND [li].[productId] = ${productId})`;
+
+/**
+ * Which records of `module` are related to the record, as SQL against the module's alias (live and access are added
+ * by the engine). Null when the drawer doesn't list that module for this entity. Exported for tests.
+ */
+export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx: RelatedContext, user: AuthUser): Prisma.Sql | null {
+    const e = ctx.entityType;
+    if (!RELATED_MODULES_OF[e].includes(module)) return null;
+    switch (module) {
+        case 'contacts': {
+            const a = 'c';
+            // Loaded by organizationId when the record has one (then every row matched by it), else all + the fallbacks.
+            if (ctx.orgId) return Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}`;
+            const byContact = e !== 'organization';
+            return anyOf([
+                byContact ? sameId(a, 'id', ctx.contactId) : null,
+                byContact ? sameText(a, 'name', ctx.contactName) : null,
+                sameText(a, 'organizationName', ctx.orgName),
+            ]);
+        }
+        case 'opportunities': {
+            const a = 'o';
+            if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
+            if (e === 'product') return ctx.productId ? hasLineItemProduct(a, 'OpportunityLineItem', 'opportunityId', ctx.productId) : NONE;
+            if (ctx.orgId) return Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}`;
+            return anyOf([
+                sameId(a, 'id', ctx.oppId),
+                e === 'quotation' ? sameText(a, 'opportunityCode', ctx.oppCode) : null,
+                sameText(a, 'organizationName', ctx.orgName),
+            ]);
+        }
+        case 'quotations': {
+            const a = 'q';
+            if (e === 'opportunity') return ctx.recordId ? Prisma.sql`${col(a, 'opportunityId')} = ${ctx.recordId}` : NONE;
+            if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
+            if (e === 'product') return ctx.productId ? hasLineItemProduct(a, 'QuotationLineItem', 'quotationId', ctx.productId) : NONE;
+            return ctx.orgId ? Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}` : NONE;
+        }
+        case 'leads': {
+            const a = 'l';
+            // Loaded by the exact Organization Name, then matched trimmed.
+            if (!ctx.title || !ctx.orgName) return NONE;
+            return Prisma.sql`${col(a, 'organizationName')} = ${ctx.title} AND LTRIM(RTRIM(${col(a, 'organizationName')})) = ${ctx.orgName}`;
+        }
+        case 'organizations': {
+            const a = 'o';
+            if (e === 'product') {
+                if (!ctx.productId) return NONE;
+                // Organizations of the quotations and opportunities with the product that the user may see.
+                const quotes = Prisma.sql`FROM [dbo].[Quotation] AS [q] WHERE [q].[isDeleted] = 0 AND ${accessScopeSql(user, 'quotations', 'q')}
+                    AND EXISTS (SELECT 1 FROM [dbo].[QuotationLineItem] AS [li] WHERE [li].[quotationId] = [q].[id] AND [li].[productId] = ${ctx.productId})`;
+                const opps = Prisma.sql`FROM [dbo].[Opportunity] AS [op] WHERE [op].[isDeleted] = 0 AND ${accessScopeSql(user, 'opportunities', 'op')}
+                    AND EXISTS (SELECT 1 FROM [dbo].[OpportunityLineItem] AS [li] WHERE [li].[opportunityId] = [op].[id] AND [li].[productId] = ${ctx.productId})`;
+                const name = Prisma.sql`LTRIM(RTRIM(${col(a, 'organizationName')}))`;
+                return Prisma.sql`(${col(a, 'id')} IN (SELECT [q].[organizationId] ${quotes})
+                    OR ${col(a, 'id')} IN (SELECT [op].[organizationId] ${opps})
+                    OR ${name} IN (SELECT LTRIM(RTRIM([q].[organizationName])) ${quotes})
+                    OR ${name} IN (SELECT LTRIM(RTRIM([op].[organizationName])) ${opps}))`;
+            }
+            return anyOf([sameId(a, 'id', ctx.orgId), sameText(a, 'organizationName', ctx.orgName)]);
+        }
+        case 'tickets': {
+            const a = 't';
+            if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
+            return ctx.orgId ? Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}` : NONE;
+        }
+        case 'contracts': {
+            const a = 'ct';
+            if (e === 'opportunity') return ctx.recordId ? Prisma.sql`${col(a, 'opportunityId')} = ${ctx.recordId}` : NONE;
+            if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
+            return ctx.orgId ? Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}` : NONE;
+        }
+    }
+}
+
+// ── Products / line items ────────────────────────────────────────────────────
+
+/** Most line item rows the Products tab lists. */
+const MAX_PRODUCT_ROWS = 500;
+
+/** A Products tab row: the line item over its catalogue product, as the drawer composed it. */
+export type RelatedProductRow = Record<string, unknown> & { id: string; productName: string; serialNumber: string; status: string };
+
+/**
+ * One Products tab row (the drawer's composition): the catalogue product (matched by id, else by name), the line
+ * item over it, its number as `serialNumber`, and Active / Inactive (a line item without a catalogue product counts
+ * as Active, as `isActiveProduct(undefined)` did). Pure.
+ */
+export function composeProductRow(li: LineItemRef, product: ProductDto | undefined, id: string): RelatedProductRow {
+    return {
+        ...(product ?? {}),
+        ...li,
+        id,
+        productName: str(li.productName || product?.productName || '-'),
+        serialNumber: str(product?.productCode || '-'),
+        status: !product || isActiveProductStatus(product.status) ? ACTIVE_PRODUCT_STATUS : INACTIVE_PRODUCT_STATUS,
+    };
+}
+
+/** The line items the Products tab lists: the record's own, or (an organization) those of its quotations, one per product. */
+async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<{ items: LineItemRef[]; distinct: boolean }> {
+    if (ctx.lineItems.length > 0) return { items: ctx.lineItems, distinct: false };
+    if (ctx.entityType !== 'organization' || !ctx.orgId || !canDo(user, 'quotations', 'view')) return { items: [], distinct: true };
+    // The organization's quotations the user may see (the drawer loaded them by organizationId), newest first.
+    const found = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT TOP (${MAX_ROWS_BY_IDS}) [q].[id] FROM [dbo].[Quotation] AS [q]
+        WHERE [q].[isDeleted] = 0 AND [q].[organizationId] = ${ctx.orgId} AND ${accessScopeSql(user, 'quotations', 'q')}
+        ORDER BY [q].[createdAt] DESC, [q].[id] ASC`);
+    const quotes = await quotationListQueries.rows({ ids: found.map((r) => r.id) }, user);
+    const items = quotes.flatMap((q) => (q.lineItems ?? []) as unknown as LineItemRef[]);
+    return { items, distinct: true };
+}
+
+/** The Products tab rows of the record. */
+async function productRows(ctx: RelatedContext, user: AuthUser): Promise<RelatedProductRow[]> {
+    const { items, distinct } = await productLineItems(ctx, user);
+    if (items.length === 0) return [];
+    // The catalogue (only for a role that may view Products, as the drawer's product list needed).
+    let catalog: ProductDto[] = [];
+    if (canDo(user, 'products', 'view')) {
+        const ids = [...new Set(items.map((li) => str(li.productId)).filter(Boolean))];
+        const names = [...new Set(items.map((li) => lower(li.productName)).filter(Boolean))];
+        const where = [ids.length ? inJsonList(Prisma.raw('[p].[id]'), ids) : null, names.length ? inJsonList(Prisma.sql`LTRIM(RTRIM([p].[productName]))`, names) : null].filter(
+            (p): p is Prisma.Sql => Boolean(p),
+        );
+        if (where.length) {
+            // Catalogue order (by name), as the drawer's product list was sorted, so a name shared by two products resolves the same way.
+            const found = await prisma.$queryRaw<{ id: string }[]>(
+                Prisma.sql`SELECT [p].[id] FROM [dbo].[Product] AS [p] WHERE [p].[isDeleted] = 0 AND (${Prisma.join(where, ' OR ')}) ORDER BY [p].[productName] ASC, [p].[id] ASC`,
+            );
+            catalog = await productRowsByIds(
+                found.map((r) => r.id),
+                user,
+            );
+        }
+    }
+    const productFor = (li: LineItemRef) => catalog.find((p) => p.id === li.productId || lower(p.productName) === lower(li.productName));
+    if (!distinct) {
+        return items.slice(0, MAX_PRODUCT_ROWS).map((li, idx) => {
+            const product = productFor(li);
+            return composeProductRow(li, product, str(li.id || product?.id || `li-${idx}`));
+        });
+    }
+    const seen = new Map<string, RelatedProductRow>();
+    items.forEach((li, idx) => {
+        const key = str(li.productId || li.productName || idx);
+        if (seen.has(key) || seen.size >= MAX_PRODUCT_ROWS) return;
+        const product = productFor(li);
+        seen.set(key, composeProductRow(li, product, str(product?.id || li.id || key)));
+    });
+    return [...seen.values()];
+}
+
+// ── Service ──────────────────────────────────────────────────────────────────
+
+export const relatedParamsSchema = z.object({
+    entityType: z.enum(RELATED_ENTITY_TYPES),
+    id: z.string().trim().min(1).max(64),
+});
+
+export const relatedSummaryQuerySchema = z.object({
+    /** Only these modules (csv); default every module the entity's Related tab lists. */
+    modules: z
+        .string()
+        .optional()
+        .transform((v) => (v ? v.split(',').map((m) => m.trim()) : undefined))
+        .pipe(z.array(z.enum(RELATED_MODULES)).optional()),
+    /** First rows of each module (0 = counts only). */
+    rows: z.coerce.number().int().min(0).max(MAX_PAGE_SIZE).catch(20).default(20),
+});
+
+export const relatedPageQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).catch(1).default(1),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(25).default(25),
+    search: z
+        .string()
+        .trim()
+        .transform((s) => s.slice(0, MAX_SEARCH_LENGTH).trim())
+        .optional()
+        .catch(undefined),
+    sortBy: z.string().trim().max(100).optional().catch(undefined),
+    sortOrder: z.enum(['asc', 'desc']).catch('desc').default('desc'),
+});
+
+export interface RelatedModuleSummary {
+    /** False when the role can't view the module (count 0, no rows). */
+    allowed: boolean;
+    count: number;
+    /** The first rows (the module's list rows; products: line item rows), newest first. */
+    rows: unknown[];
+}
+
+/** The record (its list row) when it exists and the user may view it; 404 otherwise. */
+async function loadRecord(entityType: RelatedEntityType, id: string, user: AuthUser): Promise<Record<string, unknown>> {
+    const queries = ENTITY_QUERIES[entityType];
+    if (!canDo(user, queries.permissionModule, 'view')) throw HttpError.notFound('Record not found');
+    const [row] = await queries.rows({ ids: [id] }, user);
+    if (!row) throw HttpError.notFound('Record not found');
+    return row as Record<string, unknown>;
+}
+
+/** Contains, case-insensitive, over a row's values (the drawer's table search for the composed product rows). */
+const rowMatches = (row: Record<string, unknown>, q: string) => Object.values(row).some((v) => str(v).toLowerCase().includes(q));
+
+export const relatedService = {
+    /** Counts (and the first rows) of every related module of the record. */
+    async summary(params: unknown, query: unknown, user: AuthUser): Promise<{ entityType: RelatedEntityType; id: string; modules: Partial<Record<RelatedModuleKey, RelatedModuleSummary>> }> {
+        const { entityType, id } = relatedParamsSchema.parse(params);
+        const { modules, rows } = relatedSummaryQuerySchema.parse(query ?? {});
+        const ctx = relatedContextOf(entityType, await loadRecord(entityType, id, user));
+        const wanted = RELATED_MODULES_OF[entityType].filter((m) => !modules || modules.includes(m));
+        const entries = await Promise.all(
+            wanted.map(async (module): Promise<[RelatedModuleKey, RelatedModuleSummary]> => {
+                if (module === 'products') {
+                    const all = await productRows(ctx, user);
+                    return [module, { allowed: true, count: all.length, rows: all.slice(0, rows) }];
+                }
+                const queries = MODULE_QUERIES[module];
+                const where = relatedWhere(module, ctx, user);
+                if (!where || !canDo(user, queries.permissionModule, 'view')) return [module, { allowed: false, count: 0, rows: [] }];
+                if (rows === 0) return [module, { allowed: true, count: await queries.countWhere(where, user), rows: [] }];
+                const page = await queries.pageWhere(where, { page: 1, limit: rows, sortBy: 'createdAt', sortOrder: 'desc' }, user);
+                return [module, { allowed: true, count: page.total, rows: page.data }];
+            }),
+        );
+        return { entityType, id, modules: Object.fromEntries(entries) };
+    },
+
+    /** One page of one related module (the Related table: its search box, sort and paging). */
+    async page(params: unknown, query: unknown, user: AuthUser): Promise<PaginatedResult<unknown>> {
+        const { entityType, id } = relatedParamsSchema.parse(params);
+        const module = z.enum(RELATED_MODULES).parse((params as { module?: unknown })?.module);
+        const input = relatedPageQuerySchema.parse(query ?? {});
+        if (!RELATED_MODULES_OF[entityType].includes(module)) throw HttpError.notFound(`No related ${module} for a ${entityType}`);
+        const ctx = relatedContextOf(entityType, await loadRecord(entityType, id, user));
+        if (module === 'products') {
+            const q = input.search?.toLowerCase();
+            let all: Record<string, unknown>[] = await productRows(ctx, user);
+            if (q) all = all.filter((r) => rowMatches(r, q));
+            if (input.sortBy) {
+                const key = input.sortBy;
+                const dir = input.sortOrder === 'asc' ? 1 : -1;
+                all = [...all].sort((a, b) => str(a[key]).toLowerCase().localeCompare(str(b[key]).toLowerCase()) * dir);
+            }
+            const start = (input.page - 1) * input.limit;
+            return { data: all.slice(start, start + input.limit), total: all.length, page: input.page, limit: input.limit };
+        }
+        const queries = MODULE_QUERIES[module];
+        if (!canDo(user, queries.permissionModule, 'view')) return { data: [], total: 0, page: input.page, limit: input.limit };
+        const where = relatedWhere(module, ctx, user) ?? NONE;
+        return queries.pageWhere(where, input, user);
+    },
+};

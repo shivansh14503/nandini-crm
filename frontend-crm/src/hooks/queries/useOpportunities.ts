@@ -5,7 +5,6 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const opportunityHooks = createEntityHooks(queryKeys.opportunities, opportunityService);
 
-export const useOpportunities = opportunityHooks.useList;
 export const usePaginatedOpportunities = opportunityHooks.usePaginatedList;
 export const useOpportunity = opportunityHooks.useDetail;
 export const useCreateOpportunity = opportunityHooks.useCreate;

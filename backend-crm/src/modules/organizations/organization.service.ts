@@ -113,7 +113,7 @@ const NON_DISTINCTIVE_TOKENS = new Set([
  * SQL query before the precise in-memory comparison: the distinctive core tokens, plus a 3-letter stem of the
  * first one so a typo later in the word still finds the record.
  */
-function nameSearchTerms(name: string): string[] {
+export function nameSearchTerms(name: string): string[] {
     const tokens = extractCoreOrgName(name).split(' ').filter((t) => t.length >= 2);
     const distinctive = tokens.filter((t) => !NON_DISTINCTIVE_TOKENS.has(t));
     const picked = (distinctive.length > 0 ? distinctive : tokens).sort((a, b) => b.length - a.length).slice(0, 3);

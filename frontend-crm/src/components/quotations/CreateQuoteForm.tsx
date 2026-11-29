@@ -330,19 +330,25 @@ export function CreateQuoteForm({
                 }
                 setOpportunity(found);
 
-                // Look up linked organization & contact to prefill address: by id when linked, otherwise
-                // a name search (server-side in API mode) narrowed to an exact, case-insensitive match.
-                const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+                // Look up linked organization & contact to prefill address: by id when linked, otherwise the record
+                // of that exact name (trimmed, case-insensitive) via POST /resolve (CRM-153: never a whole search
+                // result). The contact at the opportunity's organization wins a tie.
+                const sameText = (a: string | undefined, b: string | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+                const orgName = (found.organizationName ?? '').trim();
                 const [org, contact] = await Promise.all([
                     found.organizationId
                         ? organizationService.getById(found.organizationId)
                         : organizationService
-                              .getAll({ search: found.organizationName })
-                              .then((orgs) => orgs.find((o) => sameText(o.organizationName, found.organizationName))),
+                              .resolve({ value: orgName, limit: 5 })
+                              .then((orgs) => orgs.find((o) => sameText(o.organizationName, orgName))),
                     found.contactId
                         ? contactService.getById(found.contactId)
                         : contactService
-                              .getAll({ search: found.contact })
+                              .resolve({
+                                  value: found.contact ?? '',
+                                  limit: 5,
+                                  prefer: orgName ? { conditions: { organizationName: { op: 'contains', value: orgName } } } : null,
+                              })
                               .then((contacts) => contacts.find((c) => sameText(c.name, found.contact))),
                 ]);
                 if (!active) return;

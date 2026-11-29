@@ -3,7 +3,7 @@ import type { ApiResponse } from '../types/api.types';
 import { createCrudService } from './base.service';
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 import type { OrgNameMatchField, OrgNameMatchKind } from '../utils/organizationName';
 
 /** Quick view pill of the Organizations list (`'all'` = none). */
@@ -53,8 +53,10 @@ export interface OrganizationUniqueCheck {
 
 export const organizationService = {
     ...baseOrganizationService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<ExtendedOrganization, OrganizationListPill, OrganizationListBucket>('/api/organizations'),
+    /** The organization named exactly so, else the same legal name written differently (POST /resolve). */
+    ...createResolveApi<ExtendedOrganization>('/api/organizations'),
     /** Read-only duplicate check against live organizations; `excludeId` skips the record being edited. */
     checkUnique: async (
         params: { organizationName?: string; gstNumber?: string; excludeId?: string },

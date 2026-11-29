@@ -9,33 +9,21 @@ import ApartmentIcon from '@mui/icons-material/Apartment';
 import { RecordLink } from '../../common/RecordLink';
 import { documentNumberColumn, type DataTableColumn } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
-import { useOrganizations } from '@/hooks/queries';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { wasModified } from '../../common/Drawer/RecordAuditFooter';
 import { formatDateTime } from '@/utils/date';
 import { formatPhoneDisplay } from '@/utils/phone';
-import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 
-const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as const;
 /**
- * The Location column's text for a contact: its organization's billing "City, State" (matched by id, else by name),
- * '' when unknown. Shared by the table column and the list's CSV export so both read the same. Rows from the
- * server-side list carry it as `location` (computed in SQL); other rows are matched against the organizations,
- * which load only while `enabled`.
+ * The Location column's text for a contact: its organization's billing "City, State" (matched by id, else by name,
+ * only over organizations the user may view), '' when unknown. Every contact row source carries it as `location`,
+ * computed in SQL (the list's `/query` and `/rows`, global search's records, the Related tab), so nothing loads the
+ * organizations in the browser (CRM-153). Shared by the table column and the list's CSV export.
  */
-export function useContactLocation({ enabled = true }: { enabled?: boolean } = {}): (contact: Contact) => string {
-    const { data: organizations = NO_ORGANIZATIONS } = useOrganizations(undefined, { enabled });
-    return useMemo(() => {
-        const byId = new Map(organizations.map((o) => [o.id, o]));
-        const byName = new Map(organizations.map((o) => [o.organizationName.trim().toLowerCase(), o]));
-        return (c: Contact) => {
-            if (c.location !== undefined) return c.location;
-            const org = (c.organizationId && byId.get(c.organizationId)) || byName.get((c.organizationName || '').trim().toLowerCase());
-            return org ? [org.billingCity, org.billingState].filter(Boolean).join(', ') : '';
-        };
-    }, [organizations]);
+export function contactLocation(c: Contact): string {
+    return c.location ?? '';
 }
 
 /** A phone number as the table shows it (formatted, else as stored); '' when empty. */
@@ -53,10 +41,8 @@ export function contactPrimaryEmail(c: Contact): string {
  * module's list page and the related-records table in other records' drawers, so both offer the same columns.
  * `openRecord` runs on a plain click of the record link.
  */
-export function useContactColumns(openRecord: (record: Contact) => void, { enabled = true }: { enabled?: boolean } = {}): DataTableColumn<Contact>[] {
+export function useContactColumns(openRecord: (record: Contact) => void): DataTableColumn<Contact>[] {
     const showNumber = useShowRecordNumber();
-    // Location column: the contact's organization's billing city and state.
-    const locationOf = useContactLocation({ enabled });
 
     return useMemo(
         () => [
@@ -184,9 +170,9 @@ export function useContactColumns(openRecord: (record: Contact) => void, { enabl
                 label: 'LOCATION',
                 sortable: false,
                 // The organization's billing City, State.
-                filter: { kind: 'text', getValue: locationOf },
+                filter: { kind: 'text', getValue: contactLocation },
                 minWidth: 150,
-                render: (c) => <Typography sx={plainCellSx}>{locationOf(c) || '-'}</Typography>,
+                render: (c) => <Typography sx={plainCellSx}>{contactLocation(c) || '-'}</Typography>,
             },
             {
                 id: 'updatedAt',
@@ -208,6 +194,6 @@ export function useContactColumns(openRecord: (record: Contact) => void, { enabl
                 render: (c) => <Typography sx={plainCellSx}>{formatDateTime(c.createdAt) || '-'}</Typography>,
             },
         ],
-        [locationOf, showNumber, openRecord]
+        [showNumber, openRecord]
     );
 }

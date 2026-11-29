@@ -1,4 +1,5 @@
 import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef } from './types';
+import { optionLabel } from './asyncOptions';
 import { fmtDay } from '@/utils/formats';
 import { isDay } from '@/utils/zonedTime';
 
@@ -177,7 +178,7 @@ const fmtDate = (v?: string) => {
 export function describeCondition(field: FilterFieldDef, c: FilterCondition): string {
     switch (field.kind) {
         case 'options': {
-            const labels = (c.values ?? []).map((v) => field.options?.find((o) => o.value === v)?.label ?? v);
+            const labels = (c.values ?? []).map((v) => optionLabel(field, v));
             const shown = labels.length > 3 ? `${labels.slice(0, 3).join(', ')} +${labels.length - 3}` : labels.join(', ');
             return `${field.label}: ${shown}`;
         }

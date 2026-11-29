@@ -6,7 +6,6 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const productHooks = createEntityHooks(queryKeys.products, productService);
 
-export const useProducts = productHooks.useList;
 export const usePaginatedProducts = productHooks.usePaginatedList;
 export const useProduct = productHooks.useDetail;
 export const useCreateProduct = productHooks.useCreate;

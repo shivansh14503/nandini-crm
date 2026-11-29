@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Link } from '@mui/material';
 import { ROUTES } from '@/config/constants';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -17,11 +18,15 @@ import {
     RhfPhoneField,
 } from '@/components/forms';
 import { LOOKUP_FIELD_SIZE } from '@/components/forms/fieldSizing';
-import { isPickableContact, RecordLookupModal } from '@/components/common/lookup';
+import { RecordLookupModal } from '@/components/common/lookup';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { FormModeProvider } from '@/context/FormModeContext';
-import { matchExistingContact } from '@/services';
-import { useContacts } from '@/hooks/queries';
+import { contactService, matchExistingContact } from '@/services';
+import { queryKeys } from '@/hooks/queries/queryKeys';
+import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useRecordsByIds } from '@/hooks/queries/useListEngineQueries';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import type { ContactLookupItem } from '@/services/recordLookup.service';
 import type { Contact } from '@/types/contact.types';
 import {
     COMMUNICATION_TYPES,
@@ -35,6 +40,7 @@ import { extraValuesFrom } from '@/utils/convertLeadFields';
 type F = ConvertLeadFormValues;
 
 const NO_CONTACTS: Contact[] = [];
+const NO_IDS: string[] = [];
 
 /** Everything an existing contact supplies (and that the lead's own values refill when the selection is cleared). */
 const CONTACT_FIELDS = [
@@ -50,7 +56,7 @@ const CONTACT_FIELDS = [
     'contactDescription',
 ] as const satisfies readonly (keyof F)[];
 
-const contactLabel = (c: Contact) => `${c.name} (${c.mobile})`;
+const contactLabel = (c: Pick<Contact, 'name' | 'mobile'>) => `${c.name} (${c.mobile})`;
 
 /**
  * "Create Contact OR Select Contact" section of the Convert Lead form. The fields follow the Contact form's
@@ -66,18 +72,21 @@ export function ConvertContactSection() {
     const [typed, setTyped] = useState('');
     const [pickerOpen, setPickerOpen] = useState(false);
 
-    // Label → contact lookup for the "select existing" picker. Contacts who left their job aren't offered (the
-    // Contact Search popup's Left Job filter is locked to No).
-    const { data: contacts = NO_CONTACTS } = useContacts();
+    // Label → contact lookup for the "select existing" picker, from the server's suggestions for the typed text
+    // (name, mobile, organization or email; CRM-153: no whole-table download). Contacts who left their job aren't
+    // offered (the Contact Search popup's Left Job filter is locked to No).
+    const suggestions = useLookupSuggestions('contact', typed, { match: 'any', pickable: true });
     const contactsByLabel = useMemo(
-        () => new Map(contacts.filter(isPickableContact).map((c) => [contactLabel(c), c] as const)),
-        [contacts]
+        () => new Map<string, ContactLookupItem>(suggestions.items.map((c) => [contactLabel(c), c] as const)),
+        [suggestions.items]
     );
-    const selectedContact = useMemo(
-        () => (existingContactId ? contacts.find((c) => c.id === existingContactId) : undefined),
-        [contacts, existingContactId]
-    );
+    // The selected contact's full record (POST /contacts/rows), for its name in the field and the alert.
+    const selectedIds = useMemo(() => (existingContactId ? [existingContactId] : NO_IDS), [existingContactId]);
+    const { byId: selectedById } = useRecordsByIds('contacts', selectedIds, { enabled: Boolean(existingContactId) });
+    const selectedContact = existingContactId ? selectedById.get(existingContactId) : undefined;
     const locked = Boolean(existingContactId);
+    // The label picked last: a full record that arrives after the user typed on is not applied.
+    const pendingLabel = useRef('');
 
     const selectContact = (contact: Contact) => {
         const opts = { shouldDirty: true, shouldValidate: true } as const;
@@ -105,17 +114,40 @@ export function ConvertContactSection() {
         setValue('extraFields.contacts', defaults.extraFields?.contacts ?? {}, { shouldDirty: true });
     };
 
+    /** Selects a contact by id with its full record (every field the form copies, custom fields included). */
+    const selectById = (id: string, label: string, fallback?: Contact) => {
+        pendingLabel.current = label;
+        contactService
+            .rows([id])
+            .catch(() => [] as Contact[])
+            .then(([contact]) => {
+                if (pendingLabel.current !== label) return;
+                const picked = contact ?? fallback;
+                if (picked) selectContact(picked);
+            });
+    };
+
     const handleSelect = (label: string) => {
         setTyped(label);
-        const contact = contactsByLabel.get(label);
-        if (contact) selectContact(contact);
+        pendingLabel.current = '';
+        const item = contactsByLabel.get(label);
+        if (item) selectById(item.id, label);
         else if (existingContactId) releaseContact();
     };
 
-    // The contact the API would link by mobile number when none is selected.
+    // The contact the API would link by mobile number when none is selected: contacts whose mobile contains the
+    // number (one page, server-side), then the same exact digits-on-mobile rule as before.
+    const settledMobile = useDebouncedValue((mobile ?? '').trim(), 300);
+    const { data: mobileMatches = NO_CONTACTS } = useQuery({
+        queryKey: [...queryKeys.contacts.lists(), 'convert-duplicate', settledMobile] as const,
+        queryFn: async () =>
+            (await contactService.query({ page: 1, limit: 20, criteria: { conditions: { mobile: { op: 'contains', value: settledMobile } } } })).data,
+        enabled: !locked && /\d/.test(settledMobile),
+        placeholderData: keepPreviousData,
+    });
     const duplicate = useMemo(
-        () => (!locked && mobile ? matchExistingContact(contacts, mobile) : undefined),
-        [contacts, mobile, locked]
+        () => (!locked && mobile ? matchExistingContact(mobileMatches, mobile) : undefined),
+        [mobileMatches, mobile, locked]
     );
 
     return (
@@ -134,9 +166,9 @@ export function ConvertContactSection() {
                     kind="contact"
                     open={pickerOpen}
                     onClose={() => setPickerOpen(false)}
-                    // The popup's row carries extra columns; link the contact record itself (one just created in
-                    // another tab may not be in this list yet, so fall back to the row).
-                    onSelect={(record) => selectContact(contacts.find((c) => c.id === record.id) ?? record)}
+                    // The popup's row carries extra columns; link the contact record itself (fetched by id; falls
+                    // back to the row if it can't be read).
+                    onSelect={(record) => selectById(record.id, contactLabel(record), record)}
                     selectedValue={selectedContact?.name}
                 />
             </FormField>

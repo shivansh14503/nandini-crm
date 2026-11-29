@@ -61,6 +61,35 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
     ids: (body: ListView<Pill, Bucket>) => Promise<{ ids: string[]; total: number; truncated: boolean }>;
     /** How many records the Filter dialog's criteria keep (POST /count), for its live "N matching records" line. */
     count: (criteria: Pick<FilterCriteria, 'conditions'>, signal?: AbortSignal) => Promise<number>;
+    /**
+     * The list rows of these records (POST /rows, at most 1,000 ids), in the order asked, with the list's derived
+     * fields. Only live records the user may view: unknown and hidden ids are dropped.
+     */
+    rows: (ids: readonly string[], signal?: AbortSignal) => Promise<T[]>;
+}
+
+/** Most ids one `POST /<module>/rows` request takes (backend MAX_ROWS_BY_IDS). */
+export const MAX_ROWS_BY_IDS = 1000;
+
+/** `POST /<module>/resolve`: which record a typed / picked field text names. */
+export interface ResolveQuery {
+    /** The field text (trimmed, at most 200 characters); matched case-insensitively against the record's picker label. */
+    value: string;
+    /** Only records these criteria keep (e.g. a picker's locked filters). */
+    criteria?: Pick<FilterCriteria, 'conditions'> | null;
+    /** Records these criteria keep come first (e.g. the form's organization). */
+    prefer?: Pick<FilterCriteria, 'conditions'> | null;
+    /** Most records returned, 1–5 (default 1). */
+    limit?: number;
+}
+
+/**
+ * Records whose picker label is the typed text (POST /resolve): organizations (by name, else the same legal name
+ * written differently), contacts (by name, those still in their job first), opportunities (by `opportunityLabel`),
+ * Active referrals (by name) and products (by name, any status). Within the user's View scope.
+ */
+export interface ResolveApi<T> {
+    resolve: (body: ResolveQuery, signal?: AbortSignal) => Promise<T[]>;
 }
 
 export function createListQueryApi<T, Pill extends string = string, Bucket extends string = string>(endpoint: string): ListQueryApi<T, Pill, Bucket> {
@@ -72,6 +101,33 @@ export function createListQueryApi<T, Pill extends string = string, Bucket exten
         ids: async (body) => (await apiClient.post<ApiResponse<{ ids: string[]; total: number; truncated: boolean }>>(`${endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
         count: async (criteria, signal) =>
             (await apiClient.post<ApiResponse<{ total: number }>>(`${endpoint}/count`, { criteria: { conditions: criteria.conditions } }, { signal })).data.total,
+        rows: async (ids, signal) => {
+            const unique = [...new Set(ids.filter(Boolean))];
+            if (!unique.length) return [];
+            // One request per 1,000 ids (the endpoint's cap), in order.
+            const chunks: string[][] = [];
+            for (let i = 0; i < unique.length; i += MAX_ROWS_BY_IDS) chunks.push(unique.slice(i, i + MAX_ROWS_BY_IDS));
+            const pages = await Promise.all(
+                chunks.map(async (chunk) => (await apiClient.post<ApiResponse<T[]>>(`${endpoint}/rows`, { ids: chunk }, { signal })).data)
+            );
+            return pages.flat();
+        },
+    };
+}
+
+/** Client of `POST <endpoint>/resolve` (organizations, contacts, opportunities, referrals and products only). */
+export function createResolveApi<T>(endpoint: string): ResolveApi<T> {
+    return {
+        resolve: async (body, signal) => {
+            const value = body.value.trim().slice(0, 200);
+            if (!value) return [];
+            const res = await apiClient.post<ApiResponse<T[]>>(
+                `${endpoint}/resolve`,
+                { value, criteria: body.criteria ?? undefined, prefer: body.prefer ?? undefined, limit: body.limit },
+                { signal }
+            );
+            return res.data;
+        },
     };
 }
 

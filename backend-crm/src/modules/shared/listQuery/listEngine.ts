@@ -15,6 +15,7 @@ import {
     accessScopeSql,
     fieldScalar,
     listCardSchema,
+    listCriteriaSchema,
     listQueryBaseSchema,
     loadListQueryContext,
     MAX_EXPORT_ROWS,
@@ -34,8 +35,12 @@ import {
  *   POST /api/<module>/export   ExportBody   → { data, total, truncated }   (Export permission)
  *   POST /api/<module>/ids      ListBody     → { ids, total, truncated }    ("Select all matching")
  *   POST /api/<module>/count    { criteria } → { total }                    (the Filter dialog's live count)
+ *   POST /api/<module>/rows     { ids }      → Dto[]                        (list rows by id, CRM-153)
+ *   POST /api/<module>/resolve  ResolveBody  → Dto[]                        (exact label → record, CRM-153; modules
+ *                                                                           with a `resolver`)
  *
  * ListBody = { page, limit, search, sortBy, sortOrder, criteria, pill, bucket, card }.
+ * ResolveBody = { value, criteria?, prefer?, limit? }.
  */
 
 export type ListCriteria = z.infer<typeof listQueryBaseSchema>['criteria'];
@@ -95,7 +100,54 @@ export interface ListModuleDef<Dto, X = unknown> {
     amountExprFor?: (key: string, parts: ListParts<X>) => Prisma.Sql | null;
     /** Grouping expression for a card field the form doesn't know (default: a column of the same name). */
     groupExprFor?: (fieldKey: string, parts: ListParts<X>) => Prisma.Sql | null;
+    /**
+     * How a typed field value finds its record (`POST /resolve`, CRM-153): the exact (trimmed, case-insensitive) label
+     * the pickers write into a field. Modules without one don't get the route.
+     */
+    resolver?: ListResolver<Dto, X>;
 }
+
+/** A module's exact-label lookup (see `ListModuleDef.resolver`). */
+export interface ListResolver<Dto, X = unknown> {
+    /**
+     * Rows that may carry the label `value` (already trimmed). A superset is fine: `labelOf` confirms each candidate,
+     * so a label SQL can't express exactly (an opportunity's computed label) still matches the way the browser does.
+     */
+    candidateSql: (value: string, parts: ListParts<X>) => Prisma.Sql;
+    /** The label as the pickers show it (the browser's `LOOKUP_DISPLAY_VALUE`). */
+    labelOf: (row: Dto) => string;
+    /** Tie-break between same-label records before the newest-first default (e.g. current contacts first). */
+    orderSql?: (parts: ListParts<X>) => Prisma.Sql;
+    /**
+     * When no label matches exactly: another way to the record (organizations: the same legal name written
+     * differently). Gets the visible-records predicate (live, access, criteria) and returns ids, best first.
+     */
+    fallback?: (value: string, scope: { where: Prisma.Sql; user: AuthUser; parts: ListParts<X> }, limit: number) => Promise<string[]>;
+}
+
+/** Most ids one `POST /rows` request takes. */
+export const MAX_ROWS_BY_IDS = 1000;
+/** Most records `POST /resolve` returns. */
+export const MAX_RESOLVE_LIMIT = 5;
+/** Candidates `POST /resolve` reads before confirming labels in code. */
+const RESOLVE_CANDIDATES = 50;
+
+/** `POST /<module>/rows` body. */
+export const rowsBodySchema = z.object({ ids: z.array(z.string().trim().min(1).max(64)).max(MAX_ROWS_BY_IDS) });
+
+/** `POST /<module>/resolve` body. */
+export const resolveBodySchema = z.object({
+    /** The typed / picked field text (trimmed; compared case-insensitively). */
+    value: z.string().trim().min(1).max(200),
+    /** Only records the Filter dialog criteria keep (e.g. a locked picker filter). */
+    criteria: listCriteriaSchema.nullish(),
+    /** Records these criteria keep come first (e.g. the form's organization). */
+    prefer: listCriteriaSchema.nullish(),
+    limit: z.coerce.number().int().min(1).max(MAX_RESOLVE_LIMIT).catch(1).default(1),
+});
+
+/** Case-insensitive, trimmed label equality (the browser's `sameText`). */
+export const sameLabel = (a: string | null | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
 
 export interface ListSummary {
     /** The field the groups are by (echoed, so the screen never reads one grouping as another). */
@@ -231,6 +283,16 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
         return orderBySql(shape, parts.configs, def.formModule, body.sortBy, body.sortOrder, def.defaultSort);
     }
 
+    /** Live records the user may view whose id is one of `ids`, in the order of `ids` (unknown / hidden ones dropped). */
+    async function visibleIds(user: AuthUser, ids: string[]): Promise<string[]> {
+        if (ids.length === 0) return [];
+        const unique = [...new Set(ids)];
+        const scoped = andAll([live, access(user), inJsonList(col(A, 'id'), unique)]);
+        const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${scoped}`);
+        const found = new Set(rows.map((r) => r.id.toLowerCase()));
+        return unique.filter((id) => found.has(id.toLowerCase()));
+    }
+
     /** COUNT of the matches plus the ids of one window of them, in the list's order. */
     async function idWindow(where: Prisma.Sql, orderBy: Prisma.Sql, skip: number, take: number) {
         const [countRows, idRows] = await Promise.all([
@@ -246,6 +308,11 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
         listBodySchema,
         exportBodySchema,
         summaryBodySchema,
+        /** The module table's alias in every query (for predicates other modules write against it). */
+        alias: A,
+        permissionModule: def.permissionModule,
+        /** Whether `resolve` is available (the module has a `resolver`). */
+        canResolve: Boolean(def.resolver),
 
         /** One page of the list. */
         async query(body: unknown, user: AuthUser): Promise<PaginatedResult<Dto>> {
@@ -326,6 +393,69 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
             return { total: toNumber(rows[0]?.total) };
         },
 
+        /**
+         * List rows for `ids` (at most 1,000): live records the user may view, in the order asked, with the list's
+         * derived fields (`rowsByIds`). Unknown, deleted and hidden ids are left out.
+         */
+        async rows(body: unknown, user: AuthUser): Promise<Dto[]> {
+            const input = rowsBodySchema.parse(body ?? {});
+            return def.rowsByIds(await visibleIds(user, input.ids), user);
+        },
+
+        /**
+         * The records whose label is exactly `value` (trimmed, case-insensitive), at most `limit`, best first: those
+         * `prefer` keeps, then the module's tie-break, then newest. Only live records the user may view, kept by
+         * `criteria`. Falls back to the module's `fallback` when nothing matches exactly.
+         */
+        async resolve(body: unknown, user: AuthUser): Promise<Dto[]> {
+            const resolver = def.resolver;
+            if (!resolver) return [];
+            const input = resolveBodySchema.parse(body ?? {});
+            const parts = await loadParts(user);
+            const scope = baseWhere(user, parts, input.criteria);
+            const preferParts = compileCriteria(input.prefer, parts.fields, parts.ctx);
+            const orderBy = [
+                preferParts.length ? Prisma.sql`CASE WHEN ${andAll(preferParts)} THEN 0 ELSE 1 END` : null,
+                resolver.orderSql ? resolver.orderSql(parts) : null,
+                Prisma.sql`${col(A, 'createdAt')} DESC`,
+                Prisma.sql`${col(A, 'id')} ASC`,
+            ].filter((p): p is Prisma.Sql => Boolean(p));
+            const candidates = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+                SELECT TOP (${RESOLVE_CANDIDATES}) ${col(A, 'id')} AS [id] FROM ${FROM}
+                WHERE ${scope} AND (${resolver.candidateSql(input.value, parts)})
+                ORDER BY ${Prisma.join(orderBy, ', ')}`);
+            const rows = await def.rowsByIds(
+                candidates.map((r) => r.id),
+                user,
+            );
+            const exact = rows.filter((row) => sameLabel(resolver.labelOf(row), input.value)).slice(0, input.limit);
+            if (exact.length || !resolver.fallback) return exact;
+            const ids = await resolver.fallback(input.value, { where: scope, user, parts }, input.limit);
+            return def.rowsByIds(ids.slice(0, input.limit), user);
+        },
+
+        /**
+         * One page of the records `where` keeps (written against `alias`) among the live records the user may view,
+         * with the list's search box and sort: the Related tab of another record (related.service.ts).
+         */
+        async pageWhere(where: Prisma.Sql, body: unknown, user: AuthUser): Promise<PaginatedResult<Dto>> {
+            const input = listBodySchema.parse(body ?? {});
+            const parts = await loadParts(user);
+            const filtered = andAll(
+                [live, access(user), where, input.search ? def.searchSql(input.search, parts, user) : null].filter((p): p is Prisma.Sql => Boolean(p)),
+            );
+            const { total, ids } = await idWindow(filtered, order(parts, input), (input.page - 1) * input.limit, input.limit);
+            return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
+        },
+
+        /** How many live records the user may view `where` keeps (the Related tab's badge counts). */
+        async countWhere(where: Prisma.Sql, user: AuthUser): Promise<number> {
+            const rows = await prisma.$queryRaw<{ total: number }[]>(
+                Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${andAll([live, access(user), where])}`,
+            );
+            return toNumber(rows[0]?.total);
+        },
+
         /** Ids of every matching record (up to MAX_EXPORT_ROWS), for "Select all matching". */
         async ids(body: unknown, user: AuthUser): Promise<{ ids: string[]; total: number; truncated: boolean }> {
             const input = listBodySchema.parse(body ?? {});
@@ -340,10 +470,15 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
 export type ListQueries = ReturnType<typeof createListQueries>;
 
 /**
- * Mount the four list endpoints on a module router (before its CRUD routes, so `/:id` doesn't capture them).
- * View permission for paging, counts and ids; Export permission for the export.
+ * Mount the list endpoints on a module router (before its CRUD routes, so `/:id` doesn't capture them).
+ * View permission for paging, counts, ids, rows and resolve; Export permission for the export. `/resolve` only for a
+ * module whose definition has a `resolver`.
  */
-export function registerListQueryRoutes(router: Router, module: PermissionModule, queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'>): void {
+export function registerListQueryRoutes(
+    router: Router,
+    module: PermissionModule,
+    queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'> & Partial<Pick<ListQueries, 'rows' | 'resolve' | 'canResolve'>>,
+): void {
     router.post('/query', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendPaginated(res, await queries.query(req.body, requireUser(req)));
     });
@@ -359,4 +494,15 @@ export function registerListQueryRoutes(router: Router, module: PermissionModule
     router.post('/count', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.count(req.body, requireUser(req)));
     });
+    const { rows, resolve } = queries;
+    if (rows) {
+        router.post('/rows', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+            sendSuccess(res, await rows(req.body, requireUser(req)));
+        });
+    }
+    if (resolve && queries.canResolve) {
+        router.post('/resolve', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+            sendSuccess(res, await resolve(req.body, requireUser(req)));
+        });
+    }
 }

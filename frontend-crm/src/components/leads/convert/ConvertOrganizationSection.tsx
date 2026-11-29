@@ -14,16 +14,15 @@ import {
     CUSTOMER_TYPES,
     LEAD_SOURCES as ORG_LEAD_SOURCES,
 } from '@/components/organizations/constants';
+import { useQueryClient } from '@tanstack/react-query';
 import { matchExistingOrganization } from '@/services';
-import { useOrganizations } from '@/hooks/queries';
-import type { ExtendedOrganization } from '@/types/organization.types';
+import { resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { CONVERT_FIELD_NAMES, type ConvertLeadFormValues } from '@/validations';
 import { useDropdownOptionsGetter, useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { extraValuesFrom } from '@/utils/convertLeadFields';
 import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
-
-const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
 
 type F = ConvertLeadFormValues;
 
@@ -51,11 +50,16 @@ export function ConvertOrganizationSection() {
     const organizationName = useWatch({ control, name: 'organizationName' });
     const isPartner = isPartnerCustomerType(useWatch({ control, name: 'customerType' }));
 
-    const { data: organizations = NO_ORGANIZATIONS } = useOrganizations();
-    const organizationNames = useMemo(() => organizations.map((o) => o.organizationName), [organizations]);
+    // Suggestions and the organization the name matches come from the server (CRM-153: no whole-table download).
+    // Suggestions also offer the same / similar legal names, as the organization picker's fuzzy matching did.
+    const queryClient = useQueryClient();
+    const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true });
+    // Organizations of this name (else the same legal name written differently), asked once typing pauses. Until the
+    // answer for new text arrives the previous answer is matched against the new text, so the link doesn't flicker.
+    const { records: namedOrganizations } = useFieldRecords('organization', organizationName, { limit: 5 });
     const existing = useMemo(
-        () => matchExistingOrganization(organizations, organizationName),
-        [organizationName, organizations]
+        () => matchExistingOrganization(namedOrganizations, organizationName ?? ''),
+        [organizationName, namedOrganizations]
     );
 
     // Mailing name always equals the organization name (shown locked below).
@@ -126,8 +130,16 @@ export function ConvertOrganizationSection() {
     const releaseOrganization = () => {
         if (!existing) return;
         const leadName = ((defaultValues ?? {}) as Partial<F>).organizationName ?? '';
-        const relinks = matchExistingOrganization(organizations, leadName)?.id === existing.id;
-        setValue('organizationName', relinks ? '' : leadName, { shouldDirty: true });
+        const removedId = existing.id;
+        // Which organization the lead's own name would link (asked of the server; a failed answer restores the name).
+        void (leadName.trim() ? resolveLookupRecords(queryClient, 'organization', leadName, { limit: 5 }) : Promise.resolve([]))
+            .catch(() => [])
+            .then((found) => {
+                // Ignore the answer when something was typed into the cleared field meanwhile.
+                if ((getValues('organizationName') ?? '').trim()) return;
+                const relinks = matchExistingOrganization(found, leadName)?.id === removedId;
+                setValue('organizationName', relinks ? '' : leadName, { shouldDirty: true });
+            });
     };
 
     return (

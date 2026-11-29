@@ -3,6 +3,7 @@
 import { Box, Button, Chip, Typography } from '@mui/material';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { describeCondition, isConditionComplete } from './applyFilter';
+import { useResolveOptionLabels } from './asyncOptions';
 import type { TableFilterController } from './useTableFilter';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 
@@ -10,6 +11,8 @@ import { fmtCount, useDisplayFormats } from '@/utils/formats';
 export function ActiveFilterChips({ controller }: { controller: TableFilterController }) {
     useDisplayFormats();
     const { criteria, fields } = controller;
+    // Server-searched options (e.g. products by id): their chips show names once the server answers.
+    useResolveOptionLabels(fields.byKey, [criteria?.conditions]);
     if (!criteria) return null;
     const entries = Object.entries(criteria.conditions).filter(([key, c]) => isConditionComplete(fields.byKey.get(key), c));
     if (entries.length === 0) return null;

@@ -6,7 +6,6 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 /** Activities › Documents: list and detail only (documents are written from the opportunity form). */
 const documentHooks = createEntityHooks(queryKeys.documents, documentService);
 
-export const useDocuments = documentHooks.useList;
 export const useDocument = documentHooks.useDetail;
 
 /**

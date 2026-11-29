@@ -9,9 +9,9 @@ import type { EntityCodePrefix } from '../../utils/codeGenerator.js';
 import type { SeriesModule } from '../document-series/documentSeries.format.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { detectEntityCode, gstSearchPrefix, panSearch, phoneSearch, phoneWhere, type PhoneSearch } from '../shared/searchTerms.js';
-import { contactService } from '../contacts/contact.service.js';
+import { contactRowsByIds } from '../contacts/contact.listQuery.js';
 import { leadService } from '../leads/lead.service.js';
-import { opportunityService } from '../opportunities/opportunity.service.js';
+import { opportunityRowsByIds } from '../opportunities/opportunity.listQuery.js';
 import { organizationService } from '../organizations/organization.service.js';
 import { partnerCompanyService } from '../partner-companies/partnerCompany.service.js';
 import { productService } from '../products/product.service.js';
@@ -982,10 +982,12 @@ export const searchRecordsSchema = z.object({
 
 const RECORD_LOADERS: Record<GlobalSearchCategory, (ids: string[], user: AuthUser) => Promise<{ id: string }[]>> = {
     leads: (ids) => leadService.listByIds(ids),
-    opportunities: (ids) => opportunityService.listByIds(ids),
+    // The list rows (with Quote Created / Quote Sent), the shape POST /api/opportunities/query returns (CRM-153).
+    opportunities: (ids, user) => opportunityRowsByIds(ids, user),
     quotations: (ids) => quotationService.listByIds(ids),
     organizations: (ids, user) => organizationService.listByIds(ids, user),
-    contacts: (ids) => contactService.listByIds(ids),
+    // The list rows (with Location and the organization's Customer Type), as POST /api/contacts/query (CRM-153).
+    contacts: (ids, user) => contactRowsByIds(ids, user),
     tickets: (ids) => ticketService.listByIds(ids),
     contracts: (ids) => contractService.listByIds(ids),
     products: (ids) => productService.listByIds(ids),

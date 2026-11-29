@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { authenticate } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
+import { requireUser } from '../../utils/requestContext.js';
+import type { AuthUser } from '../../types/user.types.js';
 import { prisma } from '../../config/prisma.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
 import { findTaxIdHolders } from '../shared/taxIdentifiers.js';
@@ -10,14 +12,21 @@ import { checkEmailForForm } from '../email-verification/emailVerification.servi
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 
 /**
- * /api/lookups (all cached in Redis)
+ * /api/lookups (cached in Redis where noted in lookup.service.ts)
  *   GET /users               ?includeInactive         → CrmUser[]
- *   GET /organizations       ?search&limit            → compact organizations
- *   GET /contacts            ?search&limit&organizationId
- *   GET /products            ?search&limit&productCategory   (active products)
+ *   GET /organizations       ?search&limit&customerType&match=any|name&similar → compact organizations the caller may
+ *                             view (Organizations › View scope; similar: same / similar legal names after the contains
+ *                             matches)
+ *   GET /contacts            ?search&limit&organizationId&organizationName&pickable&match → compact contacts the
+ *                             caller may view (Contacts › View scope), with leftJob; id + name together also match
+ *                             contacts tied to that organization by name only
+ *   GET /opportunities       ?search&limit&organizationId&organizationName&match → compact opportunities the caller
+ *                             may view (Opportunities › View scope), with their picker label (CRM-153)
+ *   GET /products            ?search&limit&productCategory&match (active products) | &ids (csv ≤ 100) | &name (exact)
+ *                             | &anyStatus=true: any status → compact products with description and status (catalogue: any signed-in user)
  *   GET /nature-of-calls                              → NatureOfCallItem[]
- *   GET /partner-companies                            → PartnerCompany[]
- *   GET /partner-contacts    ?partnerCompany          → PartnerCompanyContact[]
+ *   GET /partner-companies   ?search&limit            → PartnerCompany[] (all active without them)
+ *   GET /partner-contacts    ?partnerCompany&partnerCompanyId&search&limit → PartnerCompanyContact[]
  *   GET /address-master      ?country=IN              → { countries, subdivisions }
  *   GET /cities              ?country=IN&state=IN-DL&search&limit → CityLookupDto[] (searches not cached)
  *   GET /form-configs        ?includeInactive         → { categories, fieldsByModule, moduleTabs }
@@ -27,16 +36,18 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 const router = Router();
 router.use(authenticate);
 
-const handler = (load: (query: unknown) => Promise<unknown>) => async (req: Request, res: Response) => {
-    sendSuccess(res, await load(req.query));
+const handler = (load: (query: unknown, user: AuthUser) => Promise<unknown>) => async (req: Request, res: Response) => {
+    sendSuccess(res, await load(req.query, requireUser(req)));
 };
 
 router.get('/users', handler((q) => lookupService.users(q)));
-router.get('/organizations', handler((q) => lookupService.organizations(q)));
-router.get('/contacts', handler((q) => lookupService.contacts(q)));
+// Record lookups: only the records the caller may view in that module (CRM-153).
+router.get('/organizations', handler((q, user) => lookupService.organizations(q, user)));
+router.get('/contacts', handler((q, user) => lookupService.contacts(q, user)));
+router.get('/opportunities', handler((q, user) => lookupService.opportunities(q, user)));
 router.get('/products', handler((q) => lookupService.products(q)));
 router.get('/nature-of-calls', handler(() => lookupService.natureOfCalls()));
-router.get('/partner-companies', handler(() => lookupService.partnerCompanies()));
+router.get('/partner-companies', handler((q) => lookupService.partnerCompanies(q)));
 router.get('/partner-contacts', handler((q) => lookupService.partnerContacts(q)));
 router.get('/address-master', handler((q) => lookupService.addressMaster(q)));
 router.get('/cities', handler((q) => lookupService.cities(q)));

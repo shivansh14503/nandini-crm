@@ -38,9 +38,14 @@ export interface LookupFieldProps {
     fieldSize?: FieldSize;
     /**
      * How typed text filters `options`. `substring` (default): case-insensitive contains. `organization`: also keeps
-     * names that are the same / similar legal name ("abc private limited" still shows "ABC Pvt Ltd").
+     * names that are the same / similar legal name ("abc private limited" still shows "ABC Pvt Ltd"). `none`: the
+     * options are already matched to the text (server suggestions, `useLookupSuggestions`) and show as given.
      */
-    matchMode?: 'substring' | 'organization';
+    matchMode?: 'substring' | 'organization' | 'none';
+    /** Suggestions are loading (server suggestions): the open dropdown says "Loading…" while it has none to show. */
+    optionsLoading?: boolean;
+    /** Called with the text as the user types (not when `value` changes from outside), e.g. to fetch suggestions. */
+    onInputChange?: (text: string) => void;
     /** Uppercases typed / pasted text (organization names are stored uppercase). */
     uppercase?: boolean;
     /** Re-formats the whole typed value, e.g. name-casing a person's name (must keep the length). */
@@ -104,6 +109,8 @@ export function LookupField({
     formatValue,
     maxLength,
     optionAdornment,
+    optionsLoading = false,
+    onInputChange,
 }: LookupFieldProps) {
     const handleLookup = onLookupClick ?? onSelectClick;
     // A locked field (e.g. Organization Name filled from the picked contact) can't be searched or cleared: no buttons.
@@ -122,6 +129,7 @@ export function LookupField({
                 if (event?.target instanceof HTMLInputElement) rewriteValueKeepingCaret(event.target, next);
             }
             onChange(next);
+            onInputChange?.(next);
         },
     });
 
@@ -145,7 +153,10 @@ export function LookupField({
                 inputValue={value || ''}
                 // Case-insensitive substring match on what is typed (plus legal-name / fuzzy matches for organizations);
                 // capped to keep long directories snappy.
+                loading={optionsLoading}
+                loadingText="Loading…"
                 filterOptions={(opts, { inputValue }) => {
+                    if (matchMode === 'none') return opts.slice(0, MAX_VISIBLE_OPTIONS);
                     if (matchMode === 'organization') return filterOrganizationOptions(opts, inputValue);
                     const q = inputValue.trim().toLowerCase();
                     return (q ? opts.filter((o) => o.toLowerCase().includes(q)) : opts).slice(0, MAX_VISIBLE_OPTIONS);

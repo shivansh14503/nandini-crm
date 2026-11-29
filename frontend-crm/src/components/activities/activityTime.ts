@@ -6,7 +6,8 @@ import type { Activity, ActivityFormData, ActivityMeta } from '@/types/activity.
 import { NOTE_TYPE, isVideoProvider } from '@/types/activity.types';
 import type { ActivityFormValues } from '@/validations/activity.schema';
 import { fromApiSchedule, toApiSchedule } from '@/utils/activitySchedule';
-import { instantToZonedWallClock, isDay, isWallClock } from '@/utils/zonedTime';
+import { addDays, instantToZonedWallClock, isDay, isWallClock } from '@/utils/zonedTime';
+import type { FilterCondition } from '@/components/common/TableFilter/types';
 import { fmtDay, fmtShortDay, fmtTime, getDisplayFormats } from '@/utils/formats';
 import { shortDayOrder } from '@/lib/display-formats/displayFormats';
 
@@ -39,6 +40,36 @@ export function useBusinessClock(): BusinessClock {
     return useMemo(
         () => ({ timeZone: data?.timeZone || DEFAULT_TIME_ZONE, now: () => new Date(Date.now() + skew), meta: data }),
         [data, skew]
+    );
+}
+
+/** The days the Activities list loads around today (business timezone): `[today − back, today + ahead]`. */
+export interface ActivityWindow {
+    id: string;
+    label: string;
+    back: number;
+    ahead: number;
+}
+
+/** The Activities list's load windows; the first is its default. */
+export const ACTIVITY_WINDOWS: ActivityWindow[] = [
+    { id: 'default', label: 'Last 30 days – next 60 days', back: 30, ahead: 60 },
+    { id: 'recent', label: 'Last 90 days – next 30 days', back: 90, ahead: 30 },
+    { id: 'upcoming', label: 'Last 7 days – next 180 days', back: 7, ahead: 180 },
+    { id: 'year', label: 'Last 365 days – next 365 days', back: 365, ahead: 365 },
+];
+
+/**
+ * A load window as the `window` Filter condition the activities list engine reads (business days, inclusive):
+ * activities whose time overlaps it, and notes written in it. Shared by the Activities list and the Admin › List
+ * Scorecards preview, so both count the same activities.
+ */
+export function useActivityWindowCondition(window: ActivityWindow = ACTIVITY_WINDOWS[0]): FilterCondition {
+    const clock = useBusinessClock();
+    const todayKey = instantToZonedWallClock(clock.now(), clock.timeZone).slice(0, 10);
+    return useMemo<FilterCondition>(
+        () => ({ op: 'between', value: addDays(todayKey, -window.back), value2: addDays(todayKey, window.ahead) }),
+        [todayKey, window]
     );
 }
 

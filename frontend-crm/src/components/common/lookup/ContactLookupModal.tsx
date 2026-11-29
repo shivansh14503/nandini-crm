@@ -1,35 +1,22 @@
 'use client';
 
 import React from 'react';
-import { useContacts, useOrganizations } from '@/hooks/queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { ROUTES } from '@/config/constants';
 import type { Contact } from '@/types/contact.types';
+import type { ContactListRow } from '@/services/contact.service';
 import type { EntityLookupModalProps } from '@/types/lookup.types';
 import { GenericLookupModal } from './GenericLookupModal';
 import { CONTACT_LOCKED_FILTERS, CONTACT_LOOKUP_PRESET, type ContactLookupRow } from './lookupConfigs';
 
-const NO_ROWS: ContactLookupRow[] = [];
+/** Customer Type belongs to the contact's organization: the server sends it with each row. */
+const toLookupRow = (c: ContactListRow): ContactLookupRow => ({ ...c, customerType: c.organizationCustomerType ?? '' });
 
 export function ContactLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<Contact>) {
-    // Shared, cache-invalidated query: contacts created elsewhere show up without reopening.
-    const { data: contacts, refetch } = useContacts(undefined, { enabled: open });
-    // Customer Type belongs to the contact's organization.
-    const { data: organizations } = useOrganizations(undefined, { enabled: open });
+    const queryClient = useQueryClient();
     const { users } = useMasterData();
-
-    const rows = React.useMemo<ContactLookupRow[]>(() => {
-        if (!contacts) return NO_ROWS;
-        const byId = new Map((organizations ?? []).map((o) => [o.id, o.customerType]));
-        const byName = new Map((organizations ?? []).map((o) => [o.organizationName.trim().toLowerCase(), o.customerType]));
-        return contacts.map((c) => ({
-            ...c,
-            customerType:
-                (c.organizationId ? byId.get(c.organizationId) : undefined) ??
-                byName.get((c.organizationName ?? '').trim().toLowerCase()) ??
-                '',
-        }));
-    }, [contacts, organizations]);
 
     // Assigned-to options come from the user directory, which loads after module import.
     const filterFields = React.useMemo(() => {
@@ -40,25 +27,43 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue }: E
         return CONTACT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: owners } : f));
     }, [users]);
 
-    // "Create Contact" opens the full contact form in a new tab; coming back reloads the list so the new contact
-    // can be picked straight away (lists don't refetch on focus app-wide).
+    // Pages of POST /api/contacts/query (filtered and sorted on the server), only while open. Under the contacts list
+    // key, so contacts created or edited elsewhere show up without reopening.
+    const server = useServerLookupModal('contacts', {
+        open,
+        spec: CONTACT_LOOKUP_PRESET.serverSpec,
+        filterFields,
+        lockedFilterValues: CONTACT_LOCKED_FILTERS,
+        mapRow: toLookupRow,
+    });
+
+    // "Create Contact" opens the full contact form in a new tab; coming back reloads the popup's pages so the new
+    // contact can be picked straight away (lists don't refetch on focus app-wide).
     React.useEffect(() => {
         if (!open) return;
-        const onFocus = () => void refetch();
+        const onFocus = () => {
+            void queryClient.invalidateQueries({ queryKey: [...queryKeys.contacts.lists(), 'lookup'] });
+            void queryClient.invalidateQueries({ queryKey: [...queryKeys.contacts.lists(), 'lookup-count'] });
+        };
         window.addEventListener('focus', onFocus);
         return () => window.removeEventListener('focus', onFocus);
-    }, [open, refetch]);
+    }, [open, queryClient]);
 
+    // The contact the field names (exact name, still in their job first), else an exact name among the loaded rows.
     const selected = selectedValue?.trim().toLowerCase();
-    const selectedId = selected ? rows.find((c) => c.name.trim().toLowerCase() === selected)?.id : undefined;
+    const resolved = useResolvedLookupRecord('contact', selectedValue, { enabled: open });
+    const selectedId = !selected
+        ? undefined
+        : resolved.data
+          ? resolved.data.id
+          : server.rows.find((c) => c.name.trim().toLowerCase() === selected)?.id;
     return (
         <GenericLookupModal<ContactLookupRow>
             open={open}
             onClose={onClose}
             onSelect={onSelect}
-            data={open ? rows : NO_ROWS}
+            server={server}
             selectedId={selectedId}
-            loading={open && !contacts}
             {...CONTACT_LOOKUP_PRESET}
             filterFields={filterFields}
             // Contacts still in their job only: Left Job is fixed at No.

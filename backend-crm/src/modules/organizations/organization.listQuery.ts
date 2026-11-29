@@ -3,13 +3,14 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import { col, escapeLike, likeContains, numberOf, textField } from '../shared/listQuery/criteriaSql.js';
+import { canonicalizeOrgName } from '../../utils/organizationName.js';
+import { andAll, col, escapeLike, likeContains, numberOf, textField } from '../shared/listQuery/criteriaSql.js';
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { organizationPillOptions } from './organization.listPills.js';
 import { toOrganizationDto, type OrganizationDto } from './organization.mapper.js';
-import { organizationListInclude, viewerFlags } from './organization.service.js';
+import { nameSearchTerms, organizationListInclude, viewerFlags } from './organization.service.js';
 
 /**
  * Server-side Organizations list (performance point 1, CRM-152) on the shared list engine (listEngine.ts): the
@@ -99,6 +100,47 @@ function sortExprFor(sortBy: string, parts: OrganizationParts): Prisma.Sql | nul
     return scalar ? numberOf(scalar) : null;
 }
 
+/** Upper bound on organizations read for an in-code name comparison (as organization.service.ts's candidates). */
+const NAME_CANDIDATE_LIMIT = 300;
+
+/**
+ * Organizations `where` keeps (written against `[o]`) whose legal name contains one of the distinctive words of
+ * `name` (`nameSearchTerms`): the candidates of a canonical / similar name comparison done in code. Newest first.
+ */
+export async function organizationNameCandidates(name: string, where: Prisma.Sql): Promise<{ id: string; organizationName: string }[]> {
+    const terms = nameSearchTerms(name);
+    if (terms.length === 0) return [];
+    // Each term against the name as stored and with its spaces / punctuation taken out, so text typed without them
+    // ("omlogistics", "mr.princeyadav", "r.k.marble") still finds "OM LOGISTICS…", "MR.PRINCE YADAV", "R.K. MARBLE…"
+    // the way the browser's comparison over every name did.
+    const compact = ["' '", "'.'", "'&'", "'-'", "','", "'/'", "''''", "'('", "')'"].reduce<Prisma.Sql>(
+        (expr, ch) => Prisma.sql`REPLACE(${expr}, ${Prisma.raw(ch)}, '')`,
+        col(O, 'organizationName'),
+    );
+    const like = Prisma.join(
+        terms.map((t) => Prisma.sql`${col(O, 'organizationName')} LIKE ${likeContains(t)} OR ${compact} LIKE ${likeContains(t)}`),
+        ' OR ',
+    );
+    return prisma.$queryRaw<{ id: string; organizationName: string }[]>(Prisma.sql`
+        SELECT TOP (${NAME_CANDIDATE_LIMIT}) ${col(O, 'id')} AS [id], ${col(O, 'organizationName')} AS [organizationName]
+        FROM [dbo].[Organization] AS [o] WHERE ${andAll([where, Prisma.sql`(${like})`])}
+        ORDER BY ${col(O, 'createdAt')} DESC, ${col(O, 'id')} ASC`);
+}
+
+/**
+ * Ids of the organizations `where` keeps whose legal name is `name` written differently ("ABC Private Limited" →
+ * "ABC Pvt Ltd": equal `canonicalizeOrgName`), newest first. The pickers' second try after an exact name.
+ */
+export async function sameCanonicalOrganizationIds(name: string, where: Prisma.Sql, limit: number): Promise<string[]> {
+    const canonical = canonicalizeOrgName(name);
+    if (!canonical) return [];
+    const candidates = await organizationNameCandidates(name, where);
+    return candidates
+        .filter((c) => canonicalizeOrgName(c.organizationName) === canonical)
+        .map((c) => c.id)
+        .slice(0, limit);
+}
+
 async function rowsByIds(ids: string[], user: AuthUser): Promise<OrganizationDto[]> {
     const flagsFor = await viewerFlags(user);
     return loadRowsByIds(
@@ -128,4 +170,10 @@ export const organizationListQueries = createListQueries<OrganizationDto, Organi
         if (!fields.has('accountCode')) fields.set('accountCode', textField('accountCode', { scalar: col(O, 'accountCode') }));
     },
     rowsByIds,
+    // Organization pickers write the legal name; a typed name in another spelling finds the same organization.
+    resolver: {
+        candidateSql: (value) => Prisma.sql`${col(O, 'organizationName')} = ${value}`,
+        labelOf: (row) => row.organizationName,
+        fallback: (value, { where }, limit) => sameCanonicalOrganizationIds(value, where, limit),
+    },
 });

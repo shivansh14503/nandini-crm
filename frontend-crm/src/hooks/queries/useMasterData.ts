@@ -6,7 +6,7 @@ export const MASTER_DATA_QUERY_KEY = ['masters'] as const;
 export const MASTER_DATA_STALE_MS = 10 * 60 * 1000;
 
 /**
- * Users, Nature of Call and partner masters from `/api/lookups/*`, loaded once (shared with CrmDataBootstrap's
+ * Users and Nature of Call from `/api/lookups/*`, loaded once (shared with CrmDataBootstrap's
  * prefetch). Components re-render when it arrives instead of keeping the empty lists they saw at mount.
  */
 export function useMasterData(): MasterData {

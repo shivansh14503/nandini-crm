@@ -184,6 +184,8 @@ function columnFields<T>(module: CrmModuleKey, columns: DataTableColumn<T>[], kn
             label: spec.label ?? titleCase(col.label),
             kind: spec.kind,
             options: spec.options,
+            searchOptions: spec.searchOptions,
+            resolveOptions: spec.resolveOptions,
             digitsOnly: spec.digitsOnly,
             normalizeValue: spec.normalizeValue,
             placeholder: spec.placeholder,

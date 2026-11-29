@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { toCrmUserDto, type CrmUserRow } from './lookup.service.js';
+import { contactOrganizationWhere, contactsLookupQuerySchema, productsLookupQuerySchema, toCrmUserDto, type CrmUserRow } from './lookup.service.js';
 
 const row: CrmUserRow = {
     id: 7,
@@ -39,5 +39,34 @@ describe('toCrmUserDto', () => {
         assert.deepEqual(toCrmUserDto({ ...row, preference }, '2026-11-26').outOfOffice, expected);
         assert.deepEqual(toCrmUserDto({ ...row, preference }, '2026-12-05').outOfOffice, expected);
         assert.equal(toCrmUserDto({ ...row, preference }, '2026-12-06').outOfOffice, null);
+    });
+});
+
+describe('contactOrganizationWhere', () => {
+    it('with an id and a name, matches the id or a name-only link to the same name', () => {
+        assert.deepEqual(contactOrganizationWhere('org-1', 'Acme Pvt Ltd'), {
+            OR: [{ organizationId: 'org-1' }, { organizationId: null, organizationName: 'Acme Pvt Ltd' }],
+        });
+    });
+
+    it('with one of them, matches only that one; with neither, everything', () => {
+        assert.deepEqual(contactOrganizationWhere('org-1', undefined), { organizationId: 'org-1' });
+        assert.deepEqual(contactOrganizationWhere(undefined, 'Acme Pvt Ltd'), { organizationName: 'Acme Pvt Ltd' });
+        assert.deepEqual(contactOrganizationWhere(undefined, undefined), {});
+    });
+
+    it('reads both params from the query', () => {
+        const parsed = contactsLookupQuerySchema.parse({ organizationId: ' org-1 ', organizationName: ' Acme ' });
+        assert.deepEqual(contactOrganizationWhere(parsed.organizationId, parsed.organizationName), {
+            OR: [{ organizationId: 'org-1' }, { organizationId: null, organizationName: 'Acme' }],
+        });
+    });
+});
+
+describe('productsLookupQuerySchema anyStatus', () => {
+    it('is off unless asked for', () => {
+        assert.equal(productsLookupQuerySchema.parse({}).anyStatus, undefined);
+        assert.equal(productsLookupQuerySchema.parse({ anyStatus: 'true' }).anyStatus, true);
+        assert.equal(productsLookupQuerySchema.parse({ anyStatus: 'false' }).anyStatus, false);
     });
 });

@@ -1,6 +1,6 @@
 import type { Opportunity, OpportunityFormData } from '../types/opportunity.types';
 import { createCrudService } from './base.service';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view pill of the Opportunities list (`'all'` = none). */
 export type OpportunityListPill = 'open' | 'followup_today' | 'high_value' | 'my_deals';
@@ -14,6 +14,8 @@ const baseOpportunityService = createCrudService<Opportunity, OpportunityFormDat
 
 export const opportunityService = {
     ...baseOpportunityService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<Opportunity, OpportunityListPill, OpportunityListBucket>('/api/opportunities'),
+    /** The opportunities whose label (`opportunityLabel`) is exactly the text (POST /resolve). */
+    ...createResolveApi<Opportunity>('/api/opportunities'),
 };

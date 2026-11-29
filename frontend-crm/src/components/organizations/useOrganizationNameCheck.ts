@@ -2,18 +2,14 @@
 
 import React from 'react';
 import { organizationService, type OrganizationUniqueCheck, type SimilarOrganizationMatch } from '@/services/organization.service';
-import { useOrganizations } from '@/hooks/queries/useOrganizations';
 import {
     compareOrganizationNames,
     duplicateOrganizationMessage,
-    findSimilarOrganizations,
-    isDuplicateMatchKind,
     type OrgNameMatchField,
     type OrgNameMatchKind,
 } from '@/utils/organizationName';
-import type { ExtendedOrganization } from '@/types/organization.types';
 
-/** The fields a suggestion row shows; built from cached organizations or from the server's matches. */
+/** The fields a suggestion row shows; built from the server's matches. */
 export interface OrganizationSuggestionRecord {
     id: string;
     accountCode: string;
@@ -46,7 +42,7 @@ export interface UseOrganizationNameCheckOptions {
     name: string;
     /** The record being edited, so its own name is neither suggested nor flagged. */
     organizationId?: string;
-    /** Off in view mode / closed drawers: no cache load, no API calls. */
+    /** Off in view mode / closed drawers: no API calls. */
     enabled?: boolean;
 }
 
@@ -63,30 +59,18 @@ export interface OrganizationNameCheck {
 
 const MIN_SUGGEST_LENGTH = 2;
 const SUGGESTION_LIMIT = 6;
-const CHECK_DEBOUNCE_MS = 350;
-const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
-
-const fromOrganization = (o: ExtendedOrganization): OrganizationSuggestionRecord => ({
-    id: o.id,
-    accountCode: o.accountCode,
-    organizationName: o.organizationName,
-    tradeName: o.tradeName || null,
-    billingCity: o.billingCity || null,
-    billingState: o.billingState || null,
-    accountStatus: o.accountStatus || null,
-    gstNumber: o.gstNumber || o.gstNumber || null,
-});
+const CHECK_DEBOUNCE_MS = 250;
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const fromServerMatch = ({ matchKind, matchedField, ...record }: SimilarOrganizationMatch): OrganizationSuggestionRecord => record;
 
 /**
- * Live duplicate detection + suggestions for an organization name. The cached organization list gives instant
- * feedback while typing; the debounced `check-unique` call is the authority (it sees every live record) and
- * replaces the cache's verdict once it answers for the current text.
+ * Live duplicate detection + suggestions for an organization name, from the debounced `check-unique` call (it sees
+ * every live record and ranks up to six legal-name, trade-name, canonical and similar matches). CRM-153: no
+ * organization list is downloaded for this. While the check for new text is pending, the previous answer's
+ * suggestions stay on screen (re-scored against the new text); the duplicate verdict waits for the current text.
  */
 export function useOrganizationNameCheck({ name, organizationId, enabled = true }: UseOrganizationNameCheckOptions): OrganizationNameCheck {
-    const { data: known = NO_ORGANIZATIONS } = useOrganizations(undefined, { enabled });
     const trimmed = (name ?? '').trim();
     const active = enabled && trimmed.length > 0;
 
@@ -106,7 +90,7 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
                 const result = await organizationService.checkUnique({ organizationName: trimmed, excludeId: organizationId }, controller.signal);
                 if (!controller.signal.aborted) setServer({ key, result });
             } catch {
-                // Offline / timeout: keep the cache's verdict; the server re-checks on save.
+                // Offline / timeout: no verdict; the server re-checks on save.
                 if (!controller.signal.aborted) setServer({ key });
             }
         }, delay);
@@ -119,33 +103,27 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
     const settled = active && server?.key === key;
     const serverResult = settled ? server?.result : undefined;
 
-    const local = React.useMemo(
-        () =>
-            active && trimmed.length >= MIN_SUGGEST_LENGTH
-                ? findSimilarOrganizations(known, trimmed, { excludeId: organizationId, limit: SUGGESTION_LIMIT })
-                : [],
-        [active, trimmed, known, organizationId]
-    );
+    // Suggestions: the answer for this text, else (while it is pending) the last answer for this record's check.
+    const sameRecord = server?.key.startsWith(`${organizationId ?? ''}\u0000`) ?? false;
+    const shownResult = serverResult ?? (active && sameRecord ? server?.result : undefined);
 
     const suggestions = React.useMemo<OrganizationNameSuggestion[]>(() => {
         if (!active || trimmed.length < MIN_SUGGEST_LENGTH) return [];
-        const serverIds = new Set((serverResult?.suggestions ?? []).map((s) => s.id));
         const byId = new Map<string, OrganizationNameSuggestion>();
-        for (const m of local) {
-            // Once the server has answered, a cached "same organization" it doesn't confirm is stale (deleted / renamed).
-            if (serverResult && isDuplicateMatchKind(m.matchKind) && !serverIds.has(m.record.id)) continue;
-            byId.set(m.record.id, { record: fromOrganization(m.record), matchKind: m.matchKind, score: m.score, reason: m.reason, matchedField: m.matchedField });
-        }
-        for (const match of serverResult?.suggestions ?? []) {
-            if (byId.has(match.id)) continue;
+        for (const match of shownResult?.suggestions ?? []) {
+            if (byId.has(match.id) || match.id === organizationId) continue;
             const matchedField = match.matchedField ?? 'organizationName';
-            const { score, reason } = compareOrganizationNames(trimmed, matchedField === 'tradeName' ? (match.tradeName ?? '') : match.organizationName);
-            byId.set(match.id, { record: fromServerMatch(match), matchKind: match.matchKind, score: score || 0.75, reason, matchedField });
+            const compared = compareOrganizationNames(trimmed, matchedField === 'tradeName' ? (match.tradeName ?? '') : match.organizationName);
+            const { score, reason } = compared;
+            // A kept answer for older text: how each match compares with this text is worked out here (as the browser
+            // did before), until the current answer arrives.
+            const matchKind = shownResult === serverResult || compared.matchKind === 'none' ? match.matchKind : compared.matchKind;
+            byId.set(match.id, { record: fromServerMatch(match), matchKind, score: score || 0.75, reason, matchedField });
         }
         return [...byId.values()]
             .sort((a, b) => b.score - a.score || a.record.organizationName.localeCompare(b.record.organizationName))
             .slice(0, SUGGESTION_LIMIT);
-    }, [active, trimmed, local, serverResult]);
+    }, [active, trimmed, shownResult, serverResult, organizationId]);
 
     const duplicate = React.useMemo<OrganizationNameDuplicate | null>(() => {
         if (!active) return null;
@@ -170,18 +148,9 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
                     duplicateOrganizationMessage(matchKind, record.organizationName, { field: matchedField, tradeName: record.tradeName }),
             };
         }
-        const top = local[0];
-        if (!top || !isDuplicateMatchKind(top.matchKind)) return null;
-        return {
-            matchKind: top.matchKind,
-            matchedField: top.matchedField,
-            record: fromOrganization(top.record),
-            message: duplicateOrganizationMessage(top.matchKind, top.record.organizationName, {
-                field: top.matchedField,
-                tradeName: top.record.tradeName,
-            }),
-        };
-    }, [active, serverResult, suggestions, local]);
+        // No verdict until the server answers for this text.
+        return null;
+    }, [active, serverResult, suggestions]);
 
     const isChecking = active && !settled;
     const checkNow = React.useCallback(() => {

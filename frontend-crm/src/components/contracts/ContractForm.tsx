@@ -27,9 +27,10 @@ import {
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
-import { contractService } from '@/services';
-import { useContacts, useOpportunities, useOrganizations } from '@/hooks/queries';
-import { isPickableContact } from '@/components/common/lookup';
+import { contactService, contractService, opportunityService } from '@/services';
+import { useQueryClient } from '@tanstack/react-query';
+import { resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import {
     CommonFormLayout,
     AppToast,
@@ -98,6 +99,10 @@ interface OrganizationRef {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** Resolve order: records of this organization (name contains, as the opportunity picker's filter) first. */
+const preferOrganization = (org: OrganizationRef) =>
+    org.name.trim() ? { conditions: { organizationName: { op: 'contains' as const, value: org.name.trim() } } } : null;
+
 /** Whether a contact / opportunity is on file under `org`: by id when both have one, else by name. */
 const inOrganization = (record: { organizationId?: string; organizationName: string }, org: OrganizationRef) =>
     record.organizationId && org.id ? record.organizationId === org.id : sameName(record.organizationName, org.name);
@@ -106,24 +111,11 @@ const inOrganization = (record: { organizationId?: string; organizationName: str
 const allOutside = (records: { organizationId?: string; organizationName: string }[], org: OrganizationRef) =>
     records.length > 0 && records.every((r) => Boolean(r.organizationName) && !inOrganization(r, org));
 
-/** `items` narrowed to the chosen organization's when it has any, else all of them (as tickets do for contacts). */
-function narrowToOrganization<T extends { organizationId?: string; organizationName: string }>(items: T[], org: OrganizationRef): T[] {
-    const inOrg = org.name.trim() ? items.filter((i) => inOrganization(i, org)) : [];
-    return inOrg.length > 0 ? inOrg : items;
-}
-
-const uniqueNames = (names: string[]) => Array.from(new Set(names.filter((n) => n.trim())));
-
 export interface ContractFormProps {
     mode?: 'create' | 'edit' | 'view';
     contractId?: string;
     initialData?: Partial<ContractFormData>;
 }
-
-// Stable fallbacks while the lists load, so memoized suggestions don't recompute every render.
-const EMPTY_ORGANIZATIONS: ExtendedOrganization[] = [];
-const EMPTY_CONTACTS: Contact[] = [];
-const EMPTY_OPPORTUNITIES: Opportunity[] = [];
 
 export default function ContractForm({ mode = 'create', contractId, initialData }: ContractFormProps) {
     const router = useRouter();
@@ -154,20 +146,17 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const organizationName = useWatch({ control, name: 'organizationName' });
     const organizationId = useWatch({ control, name: 'organizationId' });
 
-    const { data: organizations = EMPTY_ORGANIZATIONS } = useOrganizations();
-    const { data: contacts = EMPTY_CONTACTS } = useContacts();
-    const { data: opportunities = EMPTY_OPPORTUNITIES } = useOpportunities();
-    const organizationNames = useMemo(() => uniqueNames(organizations.map((o) => o.organizationName)), [organizations]);
+    const contactName = useWatch({ control, name: 'contact' });
+    const queryClient = useQueryClient();
+    const editable = mode !== 'view';
 
-    // Contact suggestions narrow to the chosen organization's contacts when it has any. Contacts who left their job
-    // aren't offered (the Contact Search popup's Left Job filter is locked to No).
-    const contactNames = useMemo(
-        () =>
-            uniqueNames(
-                narrowToOrganization(contacts.filter(isPickableContact), { id: organizationId, name: organizationName ?? '' }).map((c) => c.name)
-            ),
-        [contacts, organizationId, organizationName]
-    );
+    // Suggestions come from the server for what the fields say (CRM-153: no whole-table download). Organization
+    // suggestions include the same / similar legal names (the organization picker's fuzzy match).
+    const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true, enabled: editable });
+
+    // Contact suggestions narrow to the chosen organization's contacts when it has any (by its id when linked, else
+    // its exact name). Contacts who left their job aren't offered (the Contact Search popup's Left Job filter is locked to No).
+    const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationId, organizationName, enabled: editable });
     // Opportunity suggestions and picker open on the chosen organization's opportunities.
     const opportunityFilters = useMemo(() => (organizationName?.trim() ? { organizationName } : undefined), [organizationName]);
 
@@ -260,25 +249,44 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         setValue('opportunityId', '', dirty);
     };
 
-    /** Every contact the field could mean: the linked one, else each contact of that name. */
-    const currentContacts = (): Contact[] => {
-        const id = getValues('contactId');
-        const name = getValues('contact')?.trim() ?? '';
-        if (id) return contacts.filter((c) => c.id === id);
-        return name ? contacts.filter((c) => sameName(c.name, name)) : [];
+    /**
+     * Every contact the field could mean: the linked one, else the contacts of that name (asked of the server, at most
+     * five, those of `org` first, so one on file under `org` is always among them).
+     */
+    const currentContacts = (id: string, name: string, org: OrganizationRef): Promise<Contact[]> => {
+        if (id) return contactService.rows([id]);
+        return name ? resolveLookupRecords(queryClient, 'contact', name, { limit: 5, prefer: preferOrganization(org) }) : Promise.resolve([]);
     };
 
-    const currentOpportunities = (): Opportunity[] => {
-        const id = getValues('opportunityId');
-        const label = getValues('opportunity')?.trim() ?? '';
-        if (id) return opportunities.filter((o) => o.id === id);
-        return label ? opportunities.filter((o) => sameName(opportunityLabel(o), label)) : [];
+    /** The same for the opportunity: the linked one, else those labelled so (`opportunityLabel`, matched on the server). */
+    const currentOpportunities = (id: string, label: string, org: OrganizationRef): Promise<Opportunity[]> => {
+        if (id) return opportunityService.rows([id]);
+        return label ? resolveLookupRecords(queryClient, 'opportunity', label, { limit: 5, prefer: preferOrganization(org) }) : Promise.resolve([]);
     };
 
-    /** After the organization changed: a contact or opportunity on file under another organization no longer applies. */
+    /**
+     * After the organization changed: a contact or opportunity on file under another organization no longer applies.
+     * The records are asked of the server; when the answer arrives each field is cleared only if it (and the
+     * organization) still hold what was asked about.
+     */
     const dropRecordsOutside = (org: OrganizationRef) => {
-        if (allOutside(currentContacts(), org)) clearContact();
-        if (allOutside(currentOpportunities(), org)) clearOpportunity();
+        const contactId = getValues('contactId') ?? '';
+        const contact = getValues('contact')?.trim() ?? '';
+        const opportunityId = getValues('opportunityId') ?? '';
+        const opportunity = getValues('opportunity')?.trim() ?? '';
+        const unchanged = () => sameName(getValues('organizationName') ?? '', org.name);
+        void currentContacts(contactId, contact, org)
+            .then((records) => {
+                if (!unchanged() || (getValues('contactId') ?? '') !== contactId || !sameName(getValues('contact') ?? '', contact)) return;
+                if (allOutside(records, org)) clearContact();
+            })
+            .catch(() => {});
+        void currentOpportunities(opportunityId, opportunity, org)
+            .then((records) => {
+                if (!unchanged() || (getValues('opportunityId') ?? '') !== opportunityId || !sameName(getValues('opportunity') ?? '', opportunity)) return;
+                if (allOutside(records, org)) clearOpportunity();
+            })
+            .catch(() => {});
     };
 
     const handleOrganizationPicked = (org: ExtendedOrganization) => {

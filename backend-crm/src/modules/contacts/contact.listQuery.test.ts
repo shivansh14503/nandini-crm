@@ -46,3 +46,16 @@ describe('contact list search', () => {
         assert.ok(sql?.values.includes('+919811010004'));
     });
 });
+
+describe('contact list derived columns', () => {
+    it('sorts by Location and by the organization\'s Customer Type, over the organizations the user may view', async () => {
+        const { sortExprFor } = await import('./contact.listQuery.js');
+        const configs = { fieldsByModule: { contacts: [] }, categories: [] } as unknown as ContactParts['configs'];
+        const type = sortExprFor('organizationCustomerType', { configs, user: user('palak') })!;
+        assert.match(type.sql, /ISNULL\(\[o\]\.\[customerType\], ''\)/);
+        assert.match(type.sql, /\[o\]\.\[id\] = \[c\]\.\[organizationId\]/);
+        assert.match(type.sql, /\[o\]\.\[organizationName\] = LTRIM\(RTRIM\(\[c\]\.\[organizationName\]\)\)/);
+        assert.match(sortExprFor('location', { configs, user: user('palak') })?.sql ?? '', /CONCAT_WS/);
+        assert.equal(sortExprFor('name', { configs, user: user('palak') }), null);
+    });
+});

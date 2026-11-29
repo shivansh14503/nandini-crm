@@ -48,6 +48,9 @@ async function patternsOf(invalidate: () => Promise<void>): Promise<string[]> {
     return patterns;
 }
 
+/** A user who sees every record (only such a user shares the cached unfiltered record lookups). */
+const admin = { id: 1, username: 'admin', role: 'Admin' };
+
 const matches = (pattern: string, key: string) =>
     new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`).test(key);
 
@@ -58,8 +61,8 @@ describe('cached reads', () => {
         const reads = watchReads((key) => (key.startsWith(CACHE_KEYS.search('')) ? { results: {} } : key.includes('form-configs') ? {} : []));
         await lookupService.users({});
         await lookupService.users({ includeInactive: 'true' });
-        await lookupService.organizations({});
-        await lookupService.contacts({ limit: '20' });
+        await lookupService.organizations({}, admin);
+        await lookupService.contacts({ limit: '20' }, admin);
         await lookupService.products({});
         await lookupService.partnerCompanies();
         await lookupService.partnerContacts({});
@@ -78,7 +81,7 @@ describe('cached reads', () => {
             ['cache:lookups:contacts:20', 'contact writes', () => cacheService.invalidateEntityCaches('contacts')],
             ['cache:lookups:products:50', 'product writes', () => cacheService.invalidateEntityCaches('products')],
             ['cache:lookups:partner-companies', 'partner company writes', invalidatePartnerCaches],
-            ['cache:lookups:partner-contacts', 'partner company writes', invalidatePartnerCaches],
+            ['cache:lookups:partner-contacts:v2', 'partner company writes', invalidatePartnerCaches],
             ['cache:address-master:cities:IN-DL:20', 'city admin writes', () => invalidateCityCaches()],
             ['cache:lookups:form-configs:active', 'form-config writes', invalidateFormConfigCaches],
             ['cache:lookups:form-configs:all', 'form-config writes', invalidateFormConfigCaches],
@@ -111,7 +114,7 @@ describe('cached reads', () => {
 
     it('keeps the default placeholder for single-query reads', async () => {
         const reads = watchReads((key) => (key.includes('form-configs') ? {} : []));
-        await lookupService.organizations({});
+        await lookupService.organizations({}, admin);
         await formConfigService.getAllConfigs();
         assert.deepEqual(
             reads.map((read) => read.placeholderTtlSeconds),
