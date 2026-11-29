@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
+import { compressionMiddleware } from './middlewares/compression.js';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
@@ -73,8 +74,9 @@ import { startMailConfigRefresh, stopMailConfigRefresh } from './modules/email/e
 
 const app: Express = express();
 
-// Behind Azure App Service / a reverse proxy, trust one hop so req.ip (rate limiting, sessions) is the client's.
-if (ENV.IS_PRODUCTION) app.set('trust proxy', 1);
+// req.ip (rate limits, sessions, audit) is the client's, not a proxy's: behind Azure App Service / a reverse proxy
+// one hop in production, and in development the Next.js `/api` proxy on this machine (TRUST_PROXY overrides both).
+app.set('trust proxy', ENV.TRUST_PROXY);
 
 // ── Global Middleware ──────────────────────────────────────────────────────────
 // First: a request id (X-Request-Id, log req.id) and the audit context every audit entry reads its who / where from.
@@ -90,6 +92,10 @@ app.use(
             return callback(new Error(`CORS blocked for origin: ${origin}`));
         },
         credentials: true,
+        // Browsers cache a preflight for 2 h (Chrome caps it there), so a cross-origin frontend (NEXT_PUBLIC_API_URL
+        // or direct mode) sends one OPTIONS per endpoint and method, not one per request. Same-origin calls (the
+        // Next.js /api proxy) send none.
+        maxAge: 7200,
         // The frontend reads the server's PDF file name, rate-limit retry hints and the request id (error reference).
         exposedHeaders: ['Content-Disposition', 'Retry-After', REQUEST_ID_HEADER],
     }),
@@ -105,6 +111,9 @@ app.use(
         serializers: { req: serializeRequestForLog },
     }),
 );
+// JSON and text responses of 1 KB and more go out compressed (CRM-154); event streams and already-compressed
+// downloads (PDF, xlsx, zip, images) are left alone (middlewares/compression.ts).
+app.use(compressionMiddleware());
 // Calendar webhooks from Google / Microsoft (Calendar Phase 2 P2-7): no session, signature-verified; mounted before the
 // cookie and body parsers with their own (Google: headers only; Graph: JSON ≤ 256 KB), their own rate limit.
 app.use('/api/webhooks', calendarWebhookRouter);

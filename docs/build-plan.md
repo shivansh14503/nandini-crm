@@ -54,6 +54,32 @@ Each phase lists exit criteria so "done" is unambiguous.
       the server through the shared engine in `modules/shared/listQuery/` (`POST /api/<module>/query`, `/summary`,
       `/export`, `/ids`). Next: a server count for the Filter dialog's live "N match" line, and moving the remaining
       full-table callers (lookups, Scorecard preview, related-record columns) to paged or narrowed requests.
+- [x] **Owner-scoped list indexes** (performance point 9, CRM-160). Every scoped module now has both halves of
+      row-level access indexed, `(isDeleted, assignedTo, createdAt)` and `(isDeleted, createdBy, createdAt)`, as Lead
+      had (migration `20270101090000_owner_list_created_by_indexes`; database design §5).
+
+- [x] **Render and query extras** (CRM-162, 2026-11-29). The React Compiler is on in the frontend
+      (`reactCompiler: true`, `babel-plugin-react-compiler` 1.0); list endpoints run the COUNT and the page query in
+      parallel (`Promise.all`) instead of one after the other inside an array `prisma.$transaction`.
+
+- [x] **Same-origin API and compression** (performance point 2, CRM-154). The browser calls `/api/...` on the app's
+      own origin and the Next.js server forwards it to `BACKEND_URL` (no CORS preflight per request;
+      `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_API_MODE=direct` keep direct calls). The API compresses responses of 1 KB
+      and more (not event streams or compressed downloads), caches preflights for 2 h, and reads the client IP behind
+      the proxy through `TRUST_PROXY` (system-design §2, §9).
+
+- [x] **Smaller first-load JavaScript** (performance point 5, CRM-156, 2026-11-29). `config/constants.ts` no longer
+      pulls the address master; the session-expired dialog, background-import cards, import wizard and column chooser
+      load on demand; Inter replaces two unused Geist fonts. `/login` first load 515 → 363 KiB gzip, `/leads`
+      797 → 766 KiB (system design §8.1a). Next: the lead/contact forms still bring the address master and
+      libphonenumber into list pages.
+
+- [x] **Cheaper global search** (performance point 10, CRM-161). The results page no longer runs an exact COUNT
+      next to its id query: one `TOP 1001` id query per module gives the ids, a count capped at 1,000 and a `more`
+      flag ("1,000+"), halving its queries; the navbar suggestions already read only the top 3 per module, in
+      parallel. Also fixed product results, which selected a removed `isActive` column and failed every search that
+      reached products. Next: a search index table (prefix / token lookups) and opening "View all" on the module's own
+      server-side list once its search covers the same fields.
 
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)

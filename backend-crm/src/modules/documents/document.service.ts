@@ -51,7 +51,7 @@ export const documentService = {
         }
         const where: Prisma.DocumentWhereInput = { AND: and };
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.document.count({ where }),
             prisma.document.findMany({ where, include: DOCUMENT_INCLUDE, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);

@@ -804,7 +804,7 @@ export const activityService = {
         const page = parsePagination(query, ACTIVITY_SORT_FIELDS);
         const filters = activityListQuerySchema.parse(query ?? {});
         const where = listWhere(filters, page.search, user, new Date());
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.activity.count({ where }),
             prisma.activity.findMany({ where, include: WITH_ATTENDEES, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);

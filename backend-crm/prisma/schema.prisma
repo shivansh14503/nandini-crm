@@ -390,6 +390,10 @@ model Organization {
   @@index([isDeleted, createdAt])
   /// List filter (status, owner) under row-level access scoping.
   @@index([isDeleted, accountStatus, assignedTo])
+  /// Scoped lists ("mine" / row-level access) sorted by creation date (CRM-160).
+  @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 /// Emails owned by exactly one Organization, Contact, Lead or Referral (one FK set per row).
@@ -479,6 +483,8 @@ model Contact {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 // ── Referrals ──────────────────────────────────────────────────────────────────
@@ -520,6 +526,10 @@ model Referral {
   @@index([assignedTo])
   @@index([status])
   @@index([isDeleted, createdAt])
+  /// Scoped lists ("mine" / row-level access) sorted by creation date (CRM-160).
+  @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 // â”€â”€ Leads â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -782,6 +792,8 @@ model Opportunity {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 model OpportunityLineItem {
@@ -916,6 +928,8 @@ model Quotation {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
   /// Contact renames write the name through to linked quotations.
   @@index([contactId])
 }
@@ -1006,6 +1020,8 @@ model Ticket {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
   /// Contact renames write the name through to linked tickets.
   @@index([contactId])
 }
@@ -1074,6 +1090,8 @@ model Contract {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
 }
 
 // ── Activities ──────────────────────────────────────────────────────────────────
@@ -1228,6 +1246,8 @@ model Activity {
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
+  /// The other half of row-level access (records the user created), as on Lead (CRM-160).
+  @@index([isDeleted, createdBy, createdAt])
   /// Occurrences of a series in time order (series edits, the nightly sync window).
   @@index([seriesId, startAt])
   /// P3-1 nightly sweep: video links still `requested` (equality column first).

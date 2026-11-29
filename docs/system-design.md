@@ -51,10 +51,41 @@ flowchart LR
 | Background jobs | BullMQ workers | inside the API (`RUN_WORKERS=true`) or a separate `npm run worker` process |
 | Outgoing email | nodemailer 10 (MIT-0) → Google Workspace SMTP relay (or a mailbox with an app password) | the mail worker (morning summary); the API for an admin's test send. Off until `MAIL_ENABLED=true` (§5.2) |
 
-The two apps are deployed independently. The frontend calls the API directly from the browser (no Next.js
-API routes / BFF). It resolves the API URL as `NEXT_PUBLIC_API_URL`, or else
-`<page protocol>//<page hostname>:NEXT_PUBLIC_API_PORT` so one build works on localhost, LAN IPs and the server IP
-(`frontend-crm/src/config/env.ts`).
+The two apps are deployed independently (no Next.js API routes / BFF).
+
+**How the browser reaches the API (CRM-154).** By default every call is **same-origin**: the browser requests
+`/api/...` on the app's own address and the Next.js server forwards it unchanged to the backend (a `beforeFiles`
+rewrite in `frontend-crm/next.config.ts`; `frontend-crm/src/config/env.ts` resolves the API base to `''`). Same-origin
+requests need no CORS preflight, so the custom `X-CRM-Client` / `X-CRM-Page` headers no longer cost an `OPTIONS`
+round trip per call, and one build still works on localhost, LAN IPs and the server IP.
+
+| Variable (frontend) | When read | Effect |
+| --- | --- | --- |
+| `BACKEND_URL` | `next build` / `next dev` (baked into the rewrites) | Where `/api/*` is forwarded. Unset: `http://localhost:NEXT_PUBLIC_API_PORT` |
+| `API_PROXY_TIMEOUT_MS` | build | Longest wait for a forwarded response (default 300 000; Next's own 30 s is too short for big exports) |
+| `NEXT_PUBLIC_API_URL` | build (inlined) | A separate API address the browser calls **directly** (cross-origin, CORS applies). Existing deployments that set it keep working unchanged |
+| `NEXT_PUBLIC_API_MODE=direct` | build (inlined) | The old direct calls to `<page protocol>//<page hostname>:NEXT_PUBLIC_API_PORT` |
+| `NEXT_PUBLIC_API_PORT` | build | The API port for the two defaults above (default 8008) |
+
+Details of the forwarding:
+
+- Forwarded bodies are capped at 20 MB (`experimental.proxyClientMaxBodySize`; the largest API parser is 15 MB, record
+  file uploads), and the wait at `API_PROXY_TIMEOUT_MS`.
+- **Client IP.** Next.js adds no `X-Forwarded-For` to a rewritten request by itself, so `frontend-crm/src/proxy.ts`
+  (matcher `/api/:path*`) passes the visitor's address on (or the one a load balancer in front already set). The API
+  reads it only from proxies it trusts (`TRUST_PROXY`, §9); otherwise every visitor would share the Next.js server's
+  IP in rate limits and audit entries.
+- **Compression.** The API compresses its own responses (§3.2); the Next.js server passes a compressed body on as
+  is and gzips any other compressible response itself, unless it carries `Cache-Control: no-transform`.
+- **Streaming.** Responses are piped, not buffered. A `text/event-stream` response must not be compressed on the way
+  or each event waits in the gzip buffer: the API's compression filter skips it and marks it
+  `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, which keeps the Next.js proxy and an nginx in
+  front from buffering it. (The list "streaming" in `useList`, TanStack `streamedQuery`, is a sequence of ordinary
+  paged JSON requests and needs nothing special.)
+- **Cookies.** The `token` cookie has no `Domain` (host-only) and `Path=/`; through the proxy the browser stores it
+  for the app's own host, and cookies ignore ports, so a session started under the old direct calls carries over.
+  `SameSite=None; Secure` in production / `Lax` in development is unchanged and still works for a cross-origin
+  `NEXT_PUBLIC_API_URL` (production needs https either way).
 
 ## 3. Backend design
 
@@ -107,8 +138,10 @@ sequenceDiagram
     S-->>B: 200 { success: true, data, message }
 ```
 
-Order of global middleware (`src/app.ts`): `helmet` → `cors` (credentials, LAN origins allowed) → `pino-http`
-→ `cookie-parser` → routers that need bigger bodies (`/api/import` 10 MB, `/api/pdf-*` 2 MB) → `express.json` (1 MB)
+Order of global middleware (`src/app.ts`): `helmet` → `cors` (credentials, LAN origins allowed, preflights cached
+for 2 h with `Access-Control-Max-Age: 7200`) → `pino-http` → `compression` (CRM-154: gzip / brotli for responses of
+1 KB and more; never `text/event-stream`, PDFs, Office files, zips, images, audio or video;
+`middlewares/compression.ts`) → `/api/webhooks` → `cookie-parser` → routers that need bigger bodies (`/api/import` 10 MB, `/api/pdf-*` 2 MB) → `express.json` (1 MB)
 → `/api/health` → module routers → `notFoundHandler` → `errorHandler`.
 
 ### 3.3 Startup and shutdown
@@ -151,6 +184,7 @@ comes from these places instead:
 | --- | --- | --- |
 | HTTP requests | Interleaved on the event loop while each awaits I/O (SQL, Redis) | Node / OS |
 | SQL Server | Connection pool inside the mssql driver adapter; each interactive transaction holds one connection | Pool default; tx `maxWait` 5 s, `timeout` 15 s |
+| List pages (`list()` in the module services, the list engine) | The COUNT and the page query run side by side with `Promise.all`, each on its own pool connection; a read-only page needs no shared snapshot, so they are not wrapped in an array `$transaction` (which would run them one after the other on one connection; CRM-162) | Pool default |
 | bcrypt (login) | Runs on libuv's thread pool (4 threads by default), so hashing doesn't block the loop | 12 rounds |
 | BullMQ import worker | Async job loop on the same event loop (or the separate worker process) | **concurrency 1** |
 | BullMQ audit worker | Same | **concurrency 5** |
@@ -224,7 +258,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   (expired after the 8 h TTL, revoked, signed out in another tab). What happens depends on whether unsaved edits are on
   screen (`utils/unsavedWork.ts`: `useFormDraftGuard`, `useLeaveGuard` and Document Series hold a claim while dirty):
   - **Unsaved edits**: `AuthContext` keeps the user and sets `sessionExpired`, so the page and its draft stay mounted,
-    and `components/auth/SessionExpiredDialog` (root layout, blocking) asks for the password of the same account and
+    and `components/auth/SessionExpiredDialog` (blocking; mounted on demand by `SessionExpiredGate` in the root layout) asks for the password of the same account and
     signs in again in place (`reauthenticate`, which also checks the returned user id); the user then saves. Signing in
     from another tab also clears it (checked on tab focus, same user id only). Either way every active React Query is
     refetched (`invalidateQueries`). While the dialog is up, `apiClient` holds the session (`setSessionOnHold`): every
@@ -384,7 +418,8 @@ contract-tested.
 
 **Other protections**
 
-- `helmet` headers; CORS allows `CLIENT_ORIGIN` and private LAN origins only (any origin in dev).
+- `helmet` headers; CORS allows `CLIENT_ORIGIN` and private LAN origins only (any origin in dev). Same-origin calls
+  through the Next.js `/api` proxy (§2) don't use CORS at all; direct calls cache their preflight for 2 h.
 - Zod validation on every body/query/param; sort fields are whitelisted so arbitrary column names never reach Prisma.
 - Admin form configuration (required fields, option lists, formats) is re-enforced server-side by
   `customFieldValidator.ts`, so API clients and stale tabs can't bypass it.
@@ -760,7 +795,7 @@ organization / contact found by number or exact name, the form's pre-filled defa
 carries one line item or copies the opportunity's) and saved through `createQuotationRecord`, `createContractRecord`,
 `createReferralRecord` or the activity create path (`insertActivityRow`); see the API plan's `/import/:entity`. The browser polls `GET /api/import/jobs/:importId` every second until the job ends. Polling lives in an app-wide
 tracker (`frontend-crm/src/services/importTracker.ts`), not in the wizard, so closing the wizard mid-import moves it
-to a background card (`BackgroundImports`, kept across reloads in sessionStorage) and the module's lists still refresh
+to a background card (`BackgroundImports`, kept across reloads in sessionStorage; its cards and window, `BackgroundImportsPanel`, load only while a background import exists) and the module's lists still refresh
 (`notifyCrmUpdate`) when it finishes. Every finished import raises a snackbar, and the module's list
 (`CommonMasterView` with `importEntity`) switches to its largest page size on the first page so the new rows are in view.
 List page size: every `CommonMasterView` list starts at the smallest rows-per-page option that fits all its
@@ -1503,7 +1538,7 @@ flowchart LR
 | **Soft delete** | Core entities set `isDeleted` / `deletedAt`; lists and lookups always filter `isDeleted = false`. |
 | **Denormalised names** | Contacts, opportunities, quotations, tickets and contracts store the organization/contact *name* next to the id (for sort/search). `shared/nameSync.ts` writes renames through to all live linked rows in the same transaction. City names are written through the same way when an admin renames a city. |
 | **Audit trail / revisions** | Every create/update/delete stores a field-level diff in `AuditLog` (append-only ledger table, kept forever, with who / where / how per entry — [database design §4.16](database-design.md#416-auditlog)); `GET /api/audit-logs/:entityType/:entityId` turns it into a revision timeline. `GET /api/admin/audit-logs` queries the whole log for admins (filters, keyset paging, labelled entry, facets, stats, per-user activity for the Users tab) for Admin › Audit Log. From an entry an admin can **undo** an update (the `from` values go back through the module's own update, inside `runAsRevertOf` so its entry is written as `REVERT`; fields changed since are left alone) or **restore** a deleted record (`<module>Service.restore`, uniqueness checked again), each once; **export** the current filter to CSV / Excel; and **verify integrity** against ledger digests kept outside the database ([build plan Phase 11](build-plan.md)). |
-| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products, partner companies), access-scoped, with smart detection of entity codes, phone numbers and GSTIN prefixes. |
+| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products, partner companies), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GSTIN prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which Azure SQL setups don't guarantee); record numbers and GSTINs match by prefix. A search index table is a possible follow-up. |
 | **Table filters** | Each user's recent (last 10) and saved filters per module are stored in `TableFilter`. The Filter dialog's fields come from the module's form config (every active, visible field, numbers / amounts as at least / at most / exactly, countries as a country list), plus every list column that isn't a form field through the column's `filter` spec (`DataTableColumn.filter`, e.g. the lead Rating, Quote Created / Sent, Grand Total, record numbers), plus the audit fields (Date Created / Modified, Created By, Age, Unmodified Since). A column without a spec is logged in development, so the dialog stays in step with the table (as of 2026-11-27). |
 | **Email verification** | Free checks (syntax, typo of a common provider, disposable domain, DNS — the domain lookup is cached in Redis for a day) then QuickEmailVerification for the mailbox. **The database is the record of checked addresses**: an address saved on any lead / contact / organization with a result is never sent to the provider again from a form or a save, and there is no periodic re-check. Invalid addresses are never stored: the form refuses to save once its on-blur check said "invalid" (toast, no second call), and the save check rejects them server-side. No Redis cache of results; a 30-minute in-process memory of recent provider answers makes the on-blur check, the save check and the post-save background check of one new address cost one credit (lost on restart or across API instances, costing at most one extra credit). Admins re-check addresses in bulk under Settings › Email Validation; an `EmailValidationRun` is processed in the API process (one run at a time, cancellable, resumed at startup). Small runs call the single-address API per address and stop when the provider runs out of credits. Runs of at least `EMAIL_VERIFICATION_LIST_API_MIN` (default 1,000, the provider's own cut-off) use its **List API**: the free checks run first (8 at a time, failures decided for free), the rest are uploaded as one CSV (`POST /v1/bulk-verify`; credits for the whole list are taken at upload, "unknown" results refunded), the job is polled (`GET /v1/bulk-verify/status/{id}`, every 2 / 5 / 15 min by list size; no callback URL, so the API needn't be reachable from the internet; status `ready` = waiting for credits), then the safe-to-send / valid / invalid reports are downloaded and written onto the records (safe to send = valid, valid only = risky, invalid = invalid, unknown = undecided; reasons from the full report when its columns are recognised) and the job is deleted at the provider. **Every result that changes an address on a record is audited** (`EMAIL_CHECK` on the record, from / to result + reason; bulk runs by the admin who started them with the run id as request id, the post-save check by `system`; re-checks that confirm the stored result write nothing). Env: `EMAIL_VERIFICATION_ENABLED`, `QUICKEMAILVERIFICATION_API_KEY`, `EMAIL_VERIFICATION_LIST_API_MIN`. |
 | **Activity write path** (as of 2026-11-26, Calendar Phase 2 P2-3a) | Activity **inserts and updates**, CRM and system, go through two functions in `activity.service.ts`: `insertActivityRow` and `updateActivityRow` (links, owner, attendee sync, completion stamps, `remindAt`, `revision`, audit), told who writes by an `ActivityWriter` (`actor` username, `user`). Delete, bulk delete and restore write the row themselves but call the same write hook (below). Three writes bypass both the functions and the hook: an invitee's RSVP (`respond`, attendee row only; it still runs the post-commit step), the organization / contact rename write-through (`shared/nameSync.ts`, `updateMany`) and the reminder claim (`notification.reminders.ts`, `reminderSentAt` only). CRM saves (`activityService`) pass the signed-in user: the form-configuration check, the past-start rule, the active-owner check, the related-record access check and the activity's locks apply. **System writes** (`activity.system.ts`: `insertSystemActivity` / `applySystemPatch`, for follow-up activities (P2-4), calendar changes (P2-5) and imports (P2-8)) pass `user: null`: the owner is taken verbatim (a lead owned by a deactivated user still saves), and the past-start, admin-required, related-access, deleted organization / contact (a system write copies the links of the record it mirrors; as of 2026-11-26, P2-4) and lock checks are skipped; locking, schedule rules, attendee checks, audit (`changedBy` = actor), `revision` and `remindAt` stay. Only system writes may set columns the API can't (`rowData`, typed `ActivityRowData`: every column except the API's fields and the computed ones, so P2-4's `origin` and P2-8's organizer columns (`iCalUid`, `syncKey`, `organizerEmail`, `organizerName`, `externalOrganizer`; no migration of their own) join it) and re-align `createdBy` on a patch; both land in the row before the audit entry and the hook. They run inside the caller's transaction with configuration loaded before it (`loadFollowUpContext()`: activity config + calendar settings). Insert, update, delete, bulk delete and restore, CRM or system, call the **write hook** `activityWriteHook.onWrite(tx, { before, after, actor, now, markSync, config })` (`activity.writeHook.ts`) inside its transaction: it runs the calendar outbox (`markActivityForSync`, §5.4) unless `markSync` is false (as of 2026-11-26, P2-3b). After commit, callers run `runActivityPostCommit` (reminder, notifications, and the calendar push wake-up unless `skipPush`). **Locks** (`activityLocks.lockFor(row)` / `lockedFieldsFor(row)` in `activity.access.ts`: the follow-up lock (P2-4), else, since P2-8 (as of 2026-11-26), the outside-organizer lock `EXTERNAL_EVENT_LOCKED` on `subject`, `startAt`, `endAt`, `allDay`, `location`, `attendees`, `assignedTo` (and `videoMeeting`, P3-1) of an `externalOrganizer` meeting, which still allows deleting it (= detaching its calendar links); a change of its type to Task / Note is refused with the same code before anything is derived from it (as of 2026-11-27); audit undo / revert of such a row is refused with the same reason): a CRM update gets `409` with the lock's code when it asks to change a locked field (sends it with another value than the stored one, `requestedChanges`) and the field changes; a field the server refreshes on its own (the related record's label, re-read on every save) or one sent back with its stored value passes; a delete of a lock that refuses deletion gets `409`, and a bulk delete leaves such rows alone and lists them in `skipped: [{ id, reason }]` (an optional field of `BulkDeleteResult`, present only when something was skipped). |
@@ -1533,6 +1568,30 @@ frontend-crm/src/
   lib/pdf-document/    synced copy of the backend PDF block model
   theme/               MUI theme + CSS colour tokens (light = blue, dark = green)
 ```
+
+### 8.1a First-load JavaScript (CRM-156)
+
+Everything the root layout mounts, and everything `config/constants.ts` imports, ships with every page, so both stay
+small. Rules:
+
+- **`config/constants.ts` imports nothing heavy.** The deprecated `INDIAN_STATES` / `COUNTRIES` lists, which need the
+  ISO 3166 address master (`data/addressMaster.ts`, 249 countries / 5,046 states), live in `config/addressOptions.ts`.
+- **Root-layout UI that is rarely shown loads on demand** (`next/dynamic`, `ssr: false`) behind a tiny always-mounted
+  watcher: `SessionExpiredGate` mounts `SessionExpiredDialog` the first time `sessionExpired` is set (then keeps it
+  mounted for its transitions) and prefetches its chunk at idle once someone is signed in, so an expiry hours later
+  (after a deploy, or offline) never depends on a fresh chunk download; `BackgroundImports` keeps the tracker subscription and the finished-import snackbar and
+  loads `BackgroundImportsPanel` (corner cards, expanded window) only while a background import exists.
+- **List-page extras load on first open**: `DataImportModal` is a thin wrapper that fetches `DataImportWizard` (papaparse,
+  mapping, preview) when a list's Import button opens it; the DataTable barrel's `ColumnVisibilityPopover` is
+  `LazyColumnVisibilityPopover`, which fetches the real popover (@dnd-kit) the first time the Columns button opens it
+  and keeps it mounted afterwards. Import the real modules directly only from code that is itself loaded on demand.
+- **One font**: Inter through `next/font/google` (variable, latin, `display: swap`) in `app/layout.tsx`, exposed as
+  `--font-inter`, which `theme.ts` puts first in `typography.fontFamily`. Monospace text uses the system stack.
+
+Measured with `next build` (Turbopack, scripts referenced by the prerendered HTML, gzip -9), 2026-11-29:
+`/login` 1,648 KiB raw / 515 KiB gzip → 1,120 KiB / 363 KiB (28 → 25 files, fonts 2 → 1);
+`/leads` 2,523 KiB / 797 KiB → 2,417 KiB / 766 KiB (papaparse, @dnd-kit, the import wizard and the session dialog no
+longer in it; the address master and libphonenumber remain there through the lead form).
 
 ### 8.2 Data flow
 
@@ -1616,6 +1675,12 @@ frontend-crm/src/
   explicitly: `form-configs`, `drawer-layouts` and `master-data` (users, Nature of Call, partners).
 - **Bootstrap:** after sign-in, `CrmDataBootstrap` prefetches lightweight masters (users, Nature of Call, partners);
   on sign-out it clears the whole query cache.
+- **React Compiler** (2026-11-29, CRM-162): `reactCompiler: true` in `next.config.ts` (`babel-plugin-react-compiler`
+  1.0, a dev dependency) memoizes components and hooks at build time, so a parent re-render no longer re-renders
+  children whose props didn't change, without hand-written `useMemo` / `useCallback`. It runs in the default `infer`
+  mode with the default panic threshold: a component the compiler can't prove safe is left as written, never a build
+  error. The compiler's lint rules already run through `eslint-plugin-react-hooks` (recommended, via
+  `eslint-config-next`). Production builds take longer to compile (about 35-46 s instead of about 16 s on the dev box).
 - **Theme:** MUI `cssVariables` with class-based colour schemes; see the root `CLAUDE.md` for the token rules.
 - **Filter pills follow the dropdowns:** a list's quick-view pills, scorecard cards and Filter dialog options read
   the same admin dropdown configuration as the forms (`useFormConfigs`, refreshed on the `form-configs` sync event
@@ -1990,7 +2055,8 @@ and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New
 ```mermaid
 flowchart TB
     U["Users (LAN / internet)"] --> FE["Next.js server :8007<br/>npm run build && npm start"]
-    U --> API["API :8008<br/>npm run build && npm run start:prod<br/>RUN_WORKERS=false"]
+    FE -- "/api/* (same-origin rewrite)" --> API["API :8008<br/>npm run build && npm run start:prod<br/>RUN_WORKERS=false"]
+    U -. "only with NEXT_PUBLIC_API_URL / direct mode" .-> API
     WRK["Worker process<br/>npm run worker:prod"] 
     API --> SQL[("Azure SQL / SQL Server")]
     API --> R[("Redis")]
@@ -2001,7 +2067,14 @@ flowchart TB
 ```
 
 - Production requires `JWT_SECRET` (≥ 32 chars) — the env schema refuses to start without it.
-- Behind a proxy (Azure App Service), `trust proxy` is set to 1 hop so rate limits see the client IP.
+- `trust proxy` (`TRUST_PROXY`) decides whose `X-Forwarded-For` the API believes, so rate limits and audit entries see
+  the client IP. Unset: 1 hop in production, `loopback` in development (the frontend's `/api` proxy on the same
+  machine). Same-origin deployments (§2) count the Next.js server: Next.js and the API on one machine = 1, also with
+  a load balancer in front of Next.js (Next.js passes the balancer's header on unchanged); Next.js reaching the API
+  through another load balancer (`BACKEND_URL` a public address, e.g. two App Services) = `TRUST_PROXY=2`.
+- The frontend's `BACKEND_URL` (where `/api` is forwarded, §2) is read at `next build`: build with the production
+  value. The API port then only needs to be reachable from the Next.js server, not from browsers (unless
+  `NEXT_PUBLIC_API_URL` / direct mode is used, or calendar webhooks reach the API at `PUBLIC_API_URL`).
 - `BOOKING_SIGNING_KEY` (optional, ≥ 32 chars, same on every API instance): signs booking-page slot tokens; unset =
   derived from `JWT_SECRET` (§3.6 Public booking pages). The public page needs the `trust proxy` setting above, or
   every visitor shares one IP rate limit.

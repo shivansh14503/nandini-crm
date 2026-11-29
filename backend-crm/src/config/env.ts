@@ -21,6 +21,13 @@ const envSchema = z
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
         PORT: z.coerce.number().int().positive().default(8008),
         CLIENT_ORIGIN: z.url().default('http://localhost:8007'),
+        /**
+         * Express `trust proxy`: which proxies in front of the API may report the client's address (X-Forwarded-For),
+         * for rate limits and audit IPs. A hop count (`1`, `2`), `true` / `false`, or addresses / names such as
+         * `loopback` or `loopback, 10.0.0.0/8`. Unset: 1 hop in production, `loopback` in development (the Next.js
+         * `/api` proxy on the same machine).
+         */
+        TRUST_PROXY: optionalText,
         LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
         JWT_SECRET: z.string().min(1).optional(),
@@ -270,11 +277,20 @@ const webhooksOffReason: WebhooksOffReason | null = !publicApiUrl
             ? 'key_missing'
             : null;
 
+/** TRUST_PROXY as Express takes it: a hop count, a boolean, or a list of addresses / subnets / names. */
+export function parseTrustProxy(value: string | undefined, isProduction: boolean): number | boolean | string {
+    if (value === undefined) return isProduction ? 1 : 'loopback';
+    if (/^\d+$/.test(value)) return Number(value);
+    if (value === 'true' || value === 'false') return value === 'true';
+    return value;
+}
+
 export const ENV = {
     NODE_ENV: env.NODE_ENV,
     IS_PRODUCTION: env.NODE_ENV === 'production',
     PORT: env.PORT,
     CLIENT_ORIGIN: env.CLIENT_ORIGIN,
+    TRUST_PROXY: parseTrustProxy(env.TRUST_PROXY, env.NODE_ENV === 'production'),
     LOG_LEVEL: env.LOG_LEVEL,
     JWT_SECRET: env.JWT_SECRET ?? DEV_JWT_SECRET,
     /** True when the insecure development secret is in use (logged as a warning at startup). */

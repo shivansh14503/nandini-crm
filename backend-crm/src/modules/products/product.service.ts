@@ -92,7 +92,7 @@ export const productService = {
             ];
         }
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.product.count({ where }),
             prisma.product.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);

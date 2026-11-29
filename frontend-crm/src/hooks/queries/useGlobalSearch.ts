@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
     emptySearchResults,
     searchCrm,
+    type GlobalSearchMore,
     type GlobalSearchResponse,
     type GlobalSearchResults,
     type GlobalSearchTotals,
@@ -15,6 +16,7 @@ export function useGlobalSearch(
 ): {
     results: GlobalSearchResults;
     totals?: GlobalSearchTotals;
+    more?: GlobalSearchMore;
     ids?: GlobalSearchResponse['ids'];
     isFetching: boolean;
     isLoading: boolean;
@@ -35,6 +37,7 @@ export function useGlobalSearch(
     return {
         results: remote.data?.results ?? emptySearchResults(),
         totals: remote.data?.totals,
+        more: remote.data?.more,
         ids: remote.data?.ids,
         isFetching: remote.isFetching,
         isLoading: remote.isLoading,

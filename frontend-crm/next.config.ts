@@ -1,12 +1,31 @@
 import type { NextConfig } from "next";
 
+/**
+ * Same-origin API (CRM-154): the browser calls `/api/...` on this app's own origin and the Next.js server forwards
+ * it to the backend, so requests need no CORS preflight. `BACKEND_URL` is read when `next build` / `next dev` loads
+ * this file (rewrites are written into the build), so set it at build time. Unset, it is the API on this machine.
+ */
+const BACKEND_URL = (
+  process.env.BACKEND_URL || `http://localhost:${process.env.NEXT_PUBLIC_API_PORT || "8008"}`
+).replace(/\/+$/, "");
+
+/** Longest wait for a forwarded API response (Next's default of 30 s is shorter than a large PDF or export). */
+const API_PROXY_TIMEOUT_MS = Number(process.env.API_PROXY_TIMEOUT_MS) || 300_000;
+
 const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
     agentUpgrade: "security",
+    proxyTimeout: API_PROXY_TIMEOUT_MS,
+    // Forwarded request bodies: Next keeps only the first 10 MB by default, but the API accepts up to 15 MB
+    // (record file uploads as base64, imports), so allow a little more than the largest backend parser.
+    proxyClientMaxBodySize: "20mb",
   },
   cacheComponents: true,
+  // React Compiler (babel-plugin-react-compiler): memoizes components and hooks at build time, so fewer
+  // re-renders without hand-written useMemo / useCallback. Components it can't prove safe are skipped, not failed.
+  reactCompiler: true,
   partialPrefetching: true,
   turbopack: {
     rules: {
@@ -17,6 +36,20 @@ const nextConfig: NextConfig = {
     },
   },
   allowedDevOrigins: ['103.30.73.127', '10.0.32.127'],
+  // Forward every browser API call to the backend (before any page, so the root `[...slug]` route never sees
+  // `/api/...`). Calls made straight to NEXT_PUBLIC_API_URL skip this.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/api/:path*",
+          destination: `${BACKEND_URL}/api/:path*`,
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async redirects() {
     return [
       {

@@ -59,8 +59,13 @@ export interface GlobalSearchResult {
 
 export interface GlobalSearchResponse {
     results: Record<GlobalSearchCategory, GlobalSearchResult[]>;
-    /** Total matches per category; only when requested (`totals=true`). */
+    /**
+     * Matches per category, counted up to `MAX_IDS_PER_MODULE` (no exact COUNT: past the cap `more` is true and the
+     * UI shows "1,000+"); only when requested (`totals=true`).
+     */
     totals?: Record<GlobalSearchCategory, number>;
+    /** True for a category with more than `MAX_IDS_PER_MODULE` matches; sent with `totals`. */
+    more?: Record<GlobalSearchCategory, boolean>;
     /**
      * Ids of every match per category, most recently updated first (up to `MAX_IDS_PER_MODULE`); only when requested
      * (`ids=true`). The results page shows these rows in each module's own list table.
@@ -68,7 +73,10 @@ export interface GlobalSearchResponse {
     ids?: Record<GlobalSearchCategory, string[]>;
 }
 
-/** Cap on the ids returned per module with `ids=true`. */
+/**
+ * Cap on the ids returned, and on the matches counted, per module with `ids=true` / `totals=true`. One query reads
+ * at most one id past it (`TOP 1001`), which gives the ids, the capped total and `more` together.
+ */
 export const MAX_IDS_PER_MODULE = 1000;
 
 const flag = z.preprocess((v) => v === true || v === 'true' || v === '1', z.boolean()).default(false);
@@ -95,7 +103,7 @@ export const searchQuerySchema = z.object({
 const SEARCH_CACHE_TTL_SECONDS = 30;
 /**
  * Placeholder lifetime of a guarded search read (the default is 90 s). Search is the slowest cached read: a document
- * series query, then up to 27 queries (9 modules x rows / total / ids) queued on the driver's 10-connection pool,
+ * series query, then up to 18 queries (9 modules x rows / matching ids) queued on the driver's 10-connection pool,
  * each allowed 15 s, after a cold connect of up to 30 s, so it can outlast 90 s. A read that outlives its placeholder
  * is only left uncached, and a placeholder left behind by a crash only stops that one query being cached, so a
  * generous lifetime costs nothing.
@@ -212,7 +220,10 @@ interface Context {
 
 interface Found {
     rows: GlobalSearchResult[];
+    /** Matches up to MAX_IDS_PER_MODULE. */
     total: number;
+    /** More than MAX_IDS_PER_MODULE matches. */
+    more: boolean;
     ids: string[];
 }
 
@@ -229,21 +240,32 @@ const numbered = <T>(ctx: Context, module: SeriesModule, clause: T): T[] =>
 const ownCode = <T>(ctx: Context, prefix: EntityCodePrefix, module: SeriesModule, clause: T): T[] | null =>
     ctx.t.code?.prefix === prefix && ctx.shown.has(module) ? [clause] : null;
 
+/** The ids of a TOP MAX_IDS_PER_MODULE + 1 read: at most MAX_IDS_PER_MODULE of them, their count and whether more matched. */
+export function capMatches(matches: { id: string }[]): { ids: string[]; total: number; more: boolean } {
+    const more = matches.length > MAX_IDS_PER_MODULE;
+    const ids = (more ? matches.slice(0, MAX_IDS_PER_MODULE) : matches).map((r) => r.id);
+    return { ids, total: ids.length, more };
+}
+
+/**
+ * One module's display rows (`take`, for the navbar suggestions) and, for the results page, its matching ids. The
+ * ids query (`findIds`: TOP MAX_IDS_PER_MODULE + 1, most recently updated first) also gives the capped total and
+ * `more`, so no COUNT over every match is run.
+ */
 async function collect<W, R>(
     ctx: Context,
     where: W | null,
     find: (where: W) => Promise<R[]>,
-    count: (where: W) => Promise<number>,
     findIds: (where: W) => Promise<{ id: string }[]>,
     map: (row: R) => GlobalSearchResult,
 ): Promise<Found> {
-    if (!where) return { rows: [], total: 0, ids: [] };
-    const [rows, total, ids] = await Promise.all([
+    if (!where) return { rows: [], total: 0, more: false, ids: [] };
+    const [rows, matches] = await Promise.all([
         ctx.take > 0 ? find(where) : Promise.resolve([]),
-        ctx.withTotal ? count(where) : Promise.resolve(0),
-        ctx.withIds ? findIds(where) : Promise.resolve([]),
+        ctx.withTotal || ctx.withIds ? findIds(where) : Promise.resolve([]),
     ]);
-    return { rows: rows.map(map), total, ids: ids.map((r) => r.id) };
+    const { ids, total, more } = capMatches(matches);
+    return { rows: rows.map(map), total, more, ids: ctx.withIds ? ids : [] };
 }
 
 const recent = { updatedAt: 'desc' } as const;
@@ -296,8 +318,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.lead.count({ where: w }),
-            (w) => prisma.lead.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.lead.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (l) => {
                 const subtitle = joinParts(l.organizationName, shown ? l.leadCode : '');
                 return {
@@ -360,8 +381,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.opportunity.count({ where: w }),
-            (w) => prisma.opportunity.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.opportunity.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (o) => {
                 const { title, subtitle } = shown
                     ? { title: o.opportunityCode, subtitle: joinParts(o.opportunityName, o.organizationName) }
@@ -429,8 +449,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.quotation.count({ where: w }),
-            (w) => prisma.quotation.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.quotation.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (q) => {
                 const { title, subtitle } = shown
                     ? { title: q.quotationCode, subtitle: joinParts(q.quotationTitle, q.organizationName) }
@@ -506,8 +525,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.organization.count({ where: w }),
-            (w) => prisma.organization.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.organization.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (o) => {
                 const subtitle = joinParts(
                     o.tradeName && o.tradeName !== o.organizationName ? o.tradeName : '',
@@ -578,8 +596,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.contact.count({ where: w }),
-            (w) => prisma.contact.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.contact.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (c) => {
                 const email = c.emailAddress.find((e) => e.isPrimary)?.email ?? c.emailAddress[0]?.email;
                 const subtitle = joinParts(email, c.organizationName, shown ? c.contactCode : '');
@@ -643,8 +660,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.ticket.count({ where: w }),
-            (w) => prisma.ticket.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.ticket.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (k) => {
                 const { title, subtitle } = shown
                     ? { title: k.ticketNumber, subtitle: joinParts(k.ticketSubject, k.organizationName) }
@@ -710,8 +726,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.contract.count({ where: w }),
-            (w) => prisma.contract.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.contract.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (c) => {
                 const { title, subtitle } = shown
                     ? { title: c.contractNumber, subtitle: joinParts(c.contractTitle, c.organizationName) }
@@ -755,13 +770,12 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
             (w) =>
                 prisma.product.findMany({
                     where: w,
-                    select: { id: true, productCode: true, productName: true, productCategory: true, manufacturer: true, hsnCode: true, isActive: true },
+                    select: { id: true, productCode: true, productName: true, productCategory: true, manufacturer: true, hsnCode: true, status: true },
                     orderBy: recent,
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.product.count({ where: w }),
-            (w) => prisma.product.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.product.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (p) => {
                 const subtitle = joinParts(shown ? p.productCode : '', p.productCategory);
                 return {
@@ -769,7 +783,8 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     category: 'products',
                     title: p.productName,
                     subtitle,
-                    meta: p.isActive ? undefined : 'Inactive',
+                    // Products carry a Status (Active / Inactive), not an isActive flag like partner companies.
+                    meta: p.status === 'Active' ? undefined : p.status,
                     match: findMatch(t, [p.productName, subtitle], [
                         ['Manufacturer', p.manufacturer],
                         ['HSN', p.hsnCode],
@@ -833,8 +848,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     skip: ctx.skip,
                     take: ctx.take,
                 }),
-            (w) => prisma.partnerCompany.count({ where: w }),
-            (w) => prisma.partnerCompany.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE }),
+            (w) => prisma.partnerCompany.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (p) => {
                 const subtitle = joinParts(p.natureOfPartner, p.city);
                 const emails = [...new Set([p.email, ...parseEmails(p.emailAddressJson)].filter((e): e is string => Boolean(e)))];
@@ -876,11 +890,13 @@ export function hideUnviewable(response: GlobalSearchResponse, user: AuthUser): 
     const out: GlobalSearchResponse = {
         results: { ...response.results },
         ...(response.totals ? { totals: { ...response.totals } } : {}),
+        ...(response.more ? { more: { ...response.more } } : {}),
         ...(response.ids ? { ids: { ...response.ids } } : {}),
     };
     for (const c of hidden) {
         out.results[c] = [];
         if (out.totals) out.totals[c] = 0;
+        if (out.more) out.more[c] = false;
         if (out.ids) out.ids[c] = [];
     }
     return out;
@@ -903,11 +919,15 @@ async function runSearch(
     const found = await Promise.all(categories.map((c) => MODULES[c](ctx)));
 
     const response: GlobalSearchResponse = { results: perCategory(() => []) };
-    if (options.totals) response.totals = perCategory(() => 0);
+    if (options.totals) {
+        response.totals = perCategory(() => 0);
+        response.more = perCategory(() => false);
+    }
     if (options.ids) response.ids = perCategory(() => []);
     categories.forEach((c, i) => {
         response.results[c] = found[i].rows;
         if (response.totals) response.totals[c] = found[i].total;
+        if (response.more) response.more[c] = found[i].more;
         if (response.ids) response.ids[c] = found[i].ids;
     });
     return response;
@@ -915,8 +935,8 @@ async function runSearch(
 
 export const searchService = {
     /**
-     * Up to `limit` matches per category (one category and a page of it with `category` / `page`), plus total
-     * counts with `totals=true` and every matching id with `ids=true`. Cached briefly; a blank query returns nothing.
+     * Up to `limit` matches per category (one category and a page of it with `category` / `page`), plus match counts
+     * capped at MAX_IDS_PER_MODULE (`more` past it) with `totals=true` and the matching ids with `ids=true`. Cached briefly; a blank query returns nothing.
      */
     async search(query: unknown, user: AuthUser): Promise<GlobalSearchResponse> {
         return hideUnviewable(await this.searchAll(query), user);
@@ -928,7 +948,7 @@ export const searchService = {
         if (!q) {
             return {
                 results: perCategory(() => []),
-                ...(totals ? { totals: perCategory(() => 0) } : {}),
+                ...(totals ? { totals: perCategory(() => 0), more: perCategory(() => false) } : {}),
                 ...(ids ? { ids: perCategory((): string[] => []) } : {}),
             };
         }

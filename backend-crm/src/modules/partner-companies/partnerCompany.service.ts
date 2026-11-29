@@ -103,7 +103,7 @@ export const partnerCompanyService = {
             ];
         }
 
-        const [total, rows] = await prisma.$transaction([
+        const [total, rows] = await Promise.all([
             prisma.partnerCompany.count({ where }),
             prisma.partnerCompany.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
         ]);
