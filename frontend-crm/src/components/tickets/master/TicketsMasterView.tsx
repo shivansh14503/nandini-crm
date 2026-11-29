@@ -113,6 +113,8 @@ export function TicketsMasterView() {
         module: 'tickets',
         // Only the search results filter in the browser; the list sends `criteria` to the server.
         rows: embeddedInSearch ? scopeRows : undefined,
+        // The dialog's live count and the "N match" chip come from the server (POST /count).
+        serverCount: embeddedInSearch ? undefined : ticketService.count,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);

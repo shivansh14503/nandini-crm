@@ -47,6 +47,11 @@ export interface UseTableFilterOptions<T> {
     onSortChange?: (sort: FilterSort) => void;
     /** Called whenever the applied filter changes, e.g. to go back to the first page. */
     onChange?: () => void;
+    /**
+     * A list that filters on the server: counts what criteria keep (the module's `POST /count`), for the dialog's
+     * live "N matching records" line and the applied filter's "N match" chip.
+     */
+    serverCount?: (criteria: Pick<FilterCriteria, 'conditions'>, signal?: AbortSignal) => Promise<number>;
 }
 
 export interface TableFilterController<T = unknown> {
@@ -80,6 +85,8 @@ export interface TableFilterController<T = unknown> {
     clean: (criteria: FilterCriteria) => FilterCriteria;
     /** How many loaded records a draft filter would keep (live count in the dialog); null when unknown. */
     countMatches: (criteria: FilterCriteria) => number | null;
+    /** On a list that filters on the server: counts a draft there (the dialog debounces and shows "Counting…"). */
+    serverCount?: (criteria: Pick<FilterCriteria, 'conditions'>, signal?: AbortSignal) => Promise<number>;
 }
 
 /**
@@ -99,6 +106,7 @@ export interface UseFilterControllerOptions<T> {
     rows?: T[];
     onSortChange?: (sort: FilterSort) => void;
     onChange?: () => void;
+    serverCount?: UseTableFilterOptions<T>['serverCount'];
 }
 
 const NO_ROWS: never[] = [];
@@ -107,7 +115,7 @@ const NO_ROWS: never[] = [];
  * The Filter dialog's state for any field set: useTableFilter for the module lists, or a screen whose filter runs on
  * the server (Admin › Audit Log), which passes no `rows` and sends `criteria` with its own requests.
  */
-export function useFilterController<T>({ module, title, fields, rows, onSortChange, onChange }: UseFilterControllerOptions<T>): TableFilterController<T> {
+export function useFilterController<T>({ module, title, fields, rows, onSortChange, onChange, serverCount }: UseFilterControllerOptions<T>): TableFilterController<T> {
     const serverSide = rows === undefined;
     // In the global search results the list starts unfiltered and leaves the list page's applied filter alone.
     const embedded = Boolean(useSearchScope());
@@ -193,6 +201,15 @@ export function useFilterController<T>({ module, title, fields, rows, onSortChan
         [criteria, setCriteria]
     );
 
+    // The applied filter's count on a server-side list (the "N match" chip).
+    const appliedConditions = criteria?.conditions;
+    const appliedCount = useQuery({
+        queryKey: ['table-filter-count', module, appliedConditions ?? null] as const,
+        queryFn: ({ signal }) => serverCount!({ conditions: appliedConditions! }, signal),
+        enabled: serverSide && Boolean(serverCount) && Boolean(appliedConditions),
+        staleTime: 30 * 1000,
+    });
+
     const filteredRows = useMemo(() => (rows ? applyCriteria(rows, criteria, fields.byKey) : (NO_ROWS as T[])), [rows, criteria, fields.byKey]);
 
     return {
@@ -202,7 +219,7 @@ export function useFilterController<T>({ module, title, fields, rows, onSortChan
         criteria,
         activeCount: activeConditionCount(criteria),
         filteredRows,
-        matchCount: serverSide ? null : filteredRows.length,
+        matchCount: serverSide ? (appliedCount.data ?? null) : filteredRows.length,
         isOpen,
         open: useCallback(() => setIsOpen(true), []),
         close: useCallback(() => setIsOpen(false), []),
@@ -220,5 +237,6 @@ export function useFilterController<T>({ module, title, fields, rows, onSortChan
         },
         clean,
         countMatches: (c) => (rows ? applyCriteria(rows, c, fields.byKey).length : null),
+        serverCount: serverSide ? serverCount : undefined,
     };
 }
