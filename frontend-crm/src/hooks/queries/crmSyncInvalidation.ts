@@ -16,7 +16,8 @@ import { COMPANY_FORMATS_QUERY_KEY } from './useCompanyFormats';
 import { COMPANY_SETTINGS_QUERY_KEY } from './useCompanySettings';
 import { ROLES_QUERY_KEY } from './useRoles';
 import { SECURITY_GROUPS_QUERY_KEY } from './useSecurityGroups';
-import { isSavedRecord, writeRecordToCache } from './recordCache';
+import { GLOBAL_SEARCH_QUERY_KEY } from './useGlobalSearch';
+import { findCachedListRow, isSavedRecord, writeRecordToCache } from './recordCache';
 
 /**
  * What a CRM write (`notifyCrmUpdate`, this tab or another) refreshes (CRM-157). A module write refreshes that
@@ -28,7 +29,7 @@ import { isSavedRecord, writeRecordToCache } from './recordCache';
  */
 export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDetail): void {
     const { entity } = detail;
-    const invalidate = (queryKey: readonly unknown[], refetchType?: 'all') => void queryClient.invalidateQueries({ queryKey, refetchType });
+    const invalidate = (queryKey: readonly unknown[], refetchType?: 'all' | 'none') => void queryClient.invalidateQueries({ queryKey, refetchType });
 
     // Admin form / dropdown changes only affect the configuration queries.
     if (entity === FORM_CONFIG_SYNC_ENTITY) return invalidate(FORM_CONFIGS_QUERY_KEY);
@@ -61,6 +62,8 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     if (entity === LEAD_CONVERSION_SYNC_ENTITY) {
         LEAD_CONVERSION_WRITES.forEach((key) => invalidate(queryKeys[key].all));
         invalidate(auditLogKeys.all);
+        invalidate(GLOBAL_SEARCH_QUERY_KEY);
+        invalidate(queryKeys.related.all, NONE);
         return;
     }
 
@@ -72,15 +75,40 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
         // Namespaces without list / detail levels (notifications, users, integrations, booking links…) are small.
         invalidate(keys.all);
     } else {
+        // Before the cache takes the saved record: a rename is told apart by the name the cache held.
+        const renamed = renamedRecord(queryClient, key, keys, detail);
         refreshModule(queryClient, keys, detail);
+        // Records that copy this one's name (organization / contact / referral renames, nameSync.ts on the server):
+        // forms and drawers read the cached record (CRM-157), so a rename refetches the copies on screen; any other
+        // write of the module only marks them stale (refetched when next shown).
+        NAME_COPIED_INTO[key]?.forEach((copy) => {
+            invalidate(queryKeys[copy].details(), renamed ? undefined : NONE);
+            invalidate(queryKeys[copy].lists(), renamed ? undefined : NONE);
+        });
+        // Global search hits show names and drop deleted records; the Related tabs on screen refresh themselves
+        // (useRelatedRecords), the others are marked stale so they refetch when next opened.
+        invalidate(GLOBAL_SEARCH_QUERY_KEY);
+        invalidate(queryKeys.related.all, NONE);
     }
 
     // Opportunities write their document (Documentation section): the Documents list follows them.
     if (key === 'opportunities') invalidate(queryKeys.documents.all);
     // Products show how many opportunities carry them (Usage): line item and stage changes move the counts.
     if (key === 'opportunities') invalidate(queryKeys.products.all);
-    // The Opportunities list rows carry Quote Created / Quote Sent (worked out on the server from quotations).
-    if (key === 'quotations') invalidate(queryKeys.opportunities.lists());
+    // The Opportunities list rows carry Quote Created / Quote Sent (worked out on the server from quotations), and a
+    // new quotation moves its opportunity to "Proposal/Price Quote" (quotation.service advanceOpportunityStage,
+    // audited on the opportunity). The opportunity's form reads its cached record (CRM-157): it must not keep (and
+    // save back) the old Sales Stage.
+    if (key === 'quotations') {
+        invalidate(queryKeys.opportunities.lists());
+        const opportunityId = quotationOpportunityId(detail.record);
+        if (opportunityId) {
+            invalidate(queryKeys.opportunities.detail(opportunityId));
+            invalidate(auditLogKeys.entity('opportunities', opportunityId));
+        } else {
+            invalidate(queryKeys.opportunities.details());
+        }
+    }
     // The Contacts list rows carry Location (worked out on the server from the contact's organization).
     if (key === 'organizations') invalidate(queryKeys.contacts.lists());
     // Lead / opportunity saves write their follow-up activity (Calendar Phase 2 P2-4): every activity query (lists,
@@ -96,6 +124,41 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
 export const LEAD_CONVERSION_SYNC_ENTITY = 'leadConversion';
 const LEAD_CONVERSION_WRITES: readonly QueryEntity[] = ['leads', 'organizations', 'contacts', 'opportunities', 'documents', 'products', 'activities'];
 
+/** `refetchType` that only marks queries stale: they refetch when next shown, nothing is fetched now. */
+const NONE = 'none' as const;
+
+type EntityModule = { [K in QueryEntity]: (typeof queryKeys)[K] extends EntityQueryKeys ? K : never }[QueryEntity];
+
+/** Modules whose rows store a copy of a record's name, and the field holding that name (backend shared/nameSync.ts). */
+const NAME_COPIED_INTO: Partial<Record<QueryEntity, readonly EntityModule[]>> = {
+    organizations: ['contacts', 'opportunities', 'quotations', 'tickets', 'contracts', 'activities'],
+    contacts: ['opportunities', 'quotations', 'tickets', 'contracts', 'activities'],
+    referrals: ['leads', 'opportunities'],
+};
+const NAME_FIELD: Partial<Record<QueryEntity, string>> = { organizations: 'organizationName', contacts: 'name', referrals: 'name' };
+
+/**
+ * Whether this tab's write renamed the record (only for modules whose name other records copy). Compared with the
+ * cached record or list row; an update of a record this tab had no copy of counts as a rename. Other tabs (no record)
+ * can't tell: false.
+ */
+function renamedRecord(queryClient: QueryClient, key: QueryEntity, keys: EntityQueryKeys, { id, record }: CrmSyncEventDetail): boolean {
+    const field = NAME_FIELD[key];
+    if (!field || !id || !isSavedRecord(record)) return false;
+    const before =
+        (queryClient.getQueryData(keys.detail(id)) as Record<string, unknown> | null | undefined) ??
+        findCachedListRow<Record<string, unknown>>(queryClient, keys, id);
+    if (!before || !(field in before)) return true;
+    return before[field] !== (record as Record<string, unknown>)[field];
+}
+
+/** The opportunity a saved quotation belongs to, when the write's answer is on hand (this tab). */
+function quotationOpportunityId(record: unknown): string | undefined {
+    if (!isSavedRecord(record)) return undefined;
+    const opportunityId = (record as { opportunityId?: unknown }).opportunityId;
+    return typeof opportunityId === 'string' && opportunityId ? opportunityId : undefined;
+}
+
 /** Second key segments that a record write never changes: the detail (handled by id) and fixed settings. */
 const NOT_REFRESHED_BY_WRITES = new Set(['detail', 'meta', 'video-options']);
 
@@ -110,8 +173,11 @@ function isEntityKeys(keys: unknown): keys is EntityQueryKeys {
  * always refresh: sort, filter, pill membership and counts can change.
  */
 function refreshModule(queryClient: QueryClient, keys: EntityQueryKeys, { id, record }: CrmSyncEventDetail): void {
-    if (isSavedRecord(record)) writeRecordToCache(queryClient, keys, record);
-    else if (id) void queryClient.invalidateQueries({ queryKey: keys.detail(id) });
+    if (isSavedRecord(record)) {
+        writeRecordToCache(queryClient, keys, record);
+        // The write answered for another id than it was sent to: refresh the one it was sent to as well.
+        if (id && id !== record.id) void queryClient.invalidateQueries({ queryKey: keys.detail(id) });
+    } else if (id) void queryClient.invalidateQueries({ queryKey: keys.detail(id) });
     else void queryClient.invalidateQueries({ queryKey: keys.details() });
 
     void queryClient.invalidateQueries({

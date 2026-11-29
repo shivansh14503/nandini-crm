@@ -70,6 +70,10 @@ Each phase lists exit criteria so "done" is unambiguous.
       sync events for an unknown entity no longer refresh the whole app (`applyCrmUpdate`, system design §8.2).
       LeadForm, ContactForm, ReferralForm and ProductForm read fields with `useWatch` instead of `watch()` during
       render.
+      Follow-up (cache-and-sync review): because forms now read the cached record, writes that change other
+      records on the server refresh those records too: a quotation write refreshes its opportunity (Sales Stage),
+      organization / contact / referral renames refresh the records that copy the name, and module writes refresh
+      global search and mark Related tabs stale.
 - [x] **Owner-scoped list indexes** (performance point 9, CRM-160). Every scoped module now has both halves of
       row-level access indexed, `(isDeleted, assignedTo, createdAt)` and `(isDeleted, createdBy, createdAt)`, as Lead
       had (migration `20270101090000_owner_list_created_by_indexes`; database design §5).

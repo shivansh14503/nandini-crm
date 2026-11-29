@@ -1758,8 +1758,18 @@ longer in it; the address master and libphonenumber remain there through the lea
   - **Audit:** the record's own revision trail (`auditLogKeys.entity`) refetches if on screen; other trails are
     marked stale without a refetch (`refetchType: 'none'`).
   - **Other modules it changes:** opportunity writes → Documents and Products (usage); quotation writes →
-    Opportunities lists (Quote Created / Sent); organization writes → Contacts lists (Location); lead / opportunity
-    writes → every activity query (follow-ups); contract writes → the calendar feed.
+    Opportunities lists (Quote Created / Sent) and the quotation's opportunity record and revision trail (a new
+    quotation moves it to "Proposal/Price Quote"; without the saved record, every cached opportunity record), so the
+    opportunity form never shows, and saves back, the old Sales Stage; organization writes → Contacts lists
+    (Location); lead / opportunity writes → every activity query (follow-ups); contract writes → the calendar feed.
+  - **Name copies:** records that store a copy of another record's name (backend `shared/nameSync.ts`):
+    organization → contacts, opportunities, quotations, tickets, contracts, activities; contact → opportunities,
+    quotations, tickets, contracts, activities; referral → leads, opportunities. Their records and lists refetch on
+    screen when this tab's save changed the name (compared with the cached copy); any other write of those modules
+    (and every write from another tab) only marks them stale, so a form or drawer opened later reads them again.
+  - **Global search and Related tabs:** every module write refreshes the global search results (`['globalSearch']`)
+    and marks every Related tab stale (`queryKeys.related.all`, `refetchType: 'none'`); the Related tabs on screen
+    refetch through `useRelatedRecords`.
   - **Entities without keys of their own** are mapped: `form-configs`, `drawer-layouts`, `master-data` (users,
     Nature of Call), `company-formats`, `company-settings` (also opportunity / quotation totals), `/api/admin/roles`
     (roles, Admin › Users, masters), `/api/admin/security-groups` (groups, Admin › Users) and `leadConversion` (leads,
