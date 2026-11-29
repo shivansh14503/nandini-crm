@@ -4,7 +4,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ReferralForm from '@/components/referrals/ReferralForm';
 
 export default function NewReferralPage() {
@@ -12,7 +12,7 @@ export default function NewReferralPage() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading..." />;
+    if (loading) return <PendingPage variant="form" label="Loading..." />;
     if (!user) return null;
 
     return (

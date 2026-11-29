@@ -6,7 +6,7 @@ import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
 import { AppBreadcrumbs } from '@/components/common/AppBreadcrumbs';
 import { AccountDetailsCard } from '@/components/dashboard/AccountDetailsCard';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 
 export default function DashboardPage() {
@@ -15,7 +15,7 @@ export default function DashboardPage() {
     useRequireAuth();
 
     if (loading) {
-        return <LoadingScreen message="Loading dashboard..." />;
+        return <PendingPage variant="page" label="Loading dashboard..." />;
     }
 
     if (!user) {

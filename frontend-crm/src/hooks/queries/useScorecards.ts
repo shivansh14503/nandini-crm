@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { scorecardService } from '@/services/scorecard.service';
 import type { CrmModuleKey } from '@/types/formConfig.types';
 import type { SaveScorecardPayload, ScorecardConfig } from '@/types/scorecard.types';
@@ -6,13 +6,16 @@ import type { SaveScorecardPayload, ScorecardConfig } from '@/types/scorecard.ty
 export const SCORECARDS_QUERY_KEY = ['scorecards'] as const;
 const SCORECARDS_STALE_MS = 5 * 60 * 1000;
 
+/** The shared query (also started at app start-up by CrmDataBootstrap, alongside the session check). */
+export const scorecardsQueryOptions = queryOptions({
+    queryKey: SCORECARDS_QUERY_KEY,
+    queryFn: () => scorecardService.listAll(),
+    staleTime: SCORECARDS_STALE_MS,
+});
+
 /** Every module's scorecard (one small request shared by list screens, columns and drawers). */
 export function useScorecards() {
-    return useQuery({
-        queryKey: SCORECARDS_QUERY_KEY,
-        queryFn: () => scorecardService.listAll(),
-        staleTime: SCORECARDS_STALE_MS,
-    });
+    return useQuery(scorecardsQueryOptions);
 }
 
 /** The module's scorecard; null when the admin hasn't configured one (the screen keeps its built-in cards). */

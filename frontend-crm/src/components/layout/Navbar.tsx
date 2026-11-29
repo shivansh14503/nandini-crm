@@ -46,6 +46,7 @@ import { useShowBookingLinks } from './useShowBookingLinks';
 import { useDropdown } from './useDropdown';
 import { UserAvatar, displayName } from '@/components/common/UserAvatar';
 import type { User } from '@/types/auth.types';
+import { Bone } from '@/components/common/skeletons';
 
 /**
  * Narrowest viewport (px) where the pills fit beside the full search box, Create button and user name. From `lg`
@@ -619,9 +620,12 @@ const SCROLL_BACKDROP_HEIGHT = FLOAT_INSET + NAVBAR_HEIGHT + 20;
 
 export function Navbar() {
     const router = useRouter();
-    const { user, logout } = useAuth();
+    const { user, loading, logout } = useAuth();
+    // Until the session check answers (the page frame renders right away, CRM-155), the nav pills, Create button and
+    // user menu are placeholders: never items, or a Create list, the user may not be allowed to see.
+    const pending = loading && !user;
     // Admin-only items (Integrations) are left out for everyone else.
-    const navGroups = navGroupsFor(user);
+    const navGroups = pending ? [] : navGroupsFor(user);
     // A docked detail drawer: end the bar 12px short of it and switch the right-side controls to icons.
     const panelWidth = useRightPanelWidth();
     const docked = panelWidth > 0;
@@ -781,9 +785,9 @@ export function Navbar() {
 
                     {/* Nav pills (the menu drawer below `lg`) */}
                     <Box sx={{ display: { xs: 'none', lg: 'flex' }, alignItems: 'center', gap: 0.5 }}>
-                        {navGroups.map((item) => (
-                            <NavPill key={item.label} item={item} />
-                        ))}
+                        {pending
+                            ? [64, 56, 64, 72, 70].map((w, i) => <Bone key={i} width={w} height={14} sx={{ mx: 1.5 }} />)
+                            : navGroups.map((item) => <NavPill key={item.label} item={item} />)}
                     </Box>
                 </Box>
 
@@ -794,7 +798,11 @@ export function Navbar() {
                     <GlobalSearch compact={compact} />
 
                     {/* Create button */}
-                    <CreateButton compact={compact || isPhone} />
+                    {pending ? (
+                        <Bone width={compact || isPhone ? 36 : 96} height={34} sx={{ borderRadius: '8px', flexShrink: 0 }} />
+                    ) : (
+                        <CreateButton compact={compact || isPhone} />
+                    )}
 
                     {/* Light / dark (in the menu drawer on phones) */}
                     <Box sx={{ display: { xs: 'none', sm: 'flex' } }}>
@@ -817,6 +825,7 @@ export function Navbar() {
 
                     {/* User menu */}
                     {user && <UserMenu user={user} onLogout={handleLogout} compact={compact || isPhone} />}
+                    {pending && <Bone variant="circular" width={32} height={32} sx={{ flexShrink: 0 }} />}
                 </Box>
             </Toolbar>
         </AppBar>

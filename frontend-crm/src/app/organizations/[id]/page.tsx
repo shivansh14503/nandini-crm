@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import OrganizationForm from '@/components/organizations/OrganizationForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useOrganization } from '@/hooks/queries';
@@ -22,7 +22,7 @@ function OrganizationDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading organization..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading organization..." />;
     if (!user) return null;
 
     return (
@@ -40,7 +40,7 @@ function OrganizationDetailContent() {
 
 export default function OrganizationDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading organization..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading organization..." />}>
             <OrganizationDetailContent />
         </Suspense>
     );

@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import TicketForm from '@/components/tickets/TicketForm';
 
 function EditTicketContent() {
@@ -16,7 +16,7 @@ function EditTicketContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading ticket..." />;
+    if (loading) return <PendingPage variant="form" label="Loading ticket..." />;
     if (!user) return null;
 
     return (
@@ -31,7 +31,7 @@ function EditTicketContent() {
 
 export default function EditTicketPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading ticket..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading ticket..." />}>
             <EditTicketContent />
         </Suspense>
     );

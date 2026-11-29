@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { CreateQuoteForm } from '@/components/quotations/CreateQuoteForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useQuotation } from '@/hooks/queries';
@@ -24,7 +24,7 @@ function QuotationDetailContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading quotation..." />;
+    if (loading) return <PendingPage variant="detail" label="Loading quotation..." />;
     if (!user) return null;
 
     return (
@@ -42,7 +42,7 @@ function QuotationDetailContent() {
 
 export default function QuotationDetailPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading quotation..." />}>
+        <Suspense fallback={<PendingPage variant="detail" label="Loading quotation..." />}>
             <QuotationDetailContent />
         </Suspense>
     );

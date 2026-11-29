@@ -62,6 +62,20 @@ Each phase lists exit criteria so "done" is unambiguous.
       (`reactCompiler: true`, `babel-plugin-react-compiler` 1.0); list endpoints run the COUNT and the page query in
       parallel (`Promise.all`) instead of one after the other inside an array `prisma.$transaction`.
 
+- [x] **A useful prerendered shell** (performance point 3, CRM-155, 2026-11-29). `src/proxy.ts` now also sends page
+      requests without the session cookie to `/login?next=…` before any HTML (public pages excepted), and pages show
+      the real navbar over a page-shaped skeleton (`PendingPage`, `AdminPageShell`) instead of a full-screen loader
+      while the session check runs, so the Partial Prerendering shell of `/leads` and every other page is the app's
+      frame (system design §8.2). Next: render list filter bars and record headers before the user is known.
+
+- [x] **Start-up requests in parallel, configuration kept across reloads** (performance point 7, CRM-158,
+      2026-11-29). Form & dropdown configs, scorecards, lookup masters, display formats and the record-number modules
+      start alongside `GET /api/auth/me` instead of after it, and that configuration is kept in `localStorage`
+      (`@tanstack/react-query-persist-client`, allow-listed configuration queries only, never the lookup masters or
+      other record data, busted by build id and user id, cleared on sign-out and on 401, refreshed in the background
+      on every load) so a reload paints it at once (system design §8.2). A combined `GET /api/bootstrap` was
+      left out: the requests already run in parallel.
+
 - [x] **Same-origin API and compression** (performance point 2, CRM-154). The browser calls `/api/...` on the app's
       own origin and the Next.js server forwards it to `BACKEND_URL` (no CORS preflight per request;
       `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_API_MODE=direct` keep direct calls). The API compresses responses of 1 KB

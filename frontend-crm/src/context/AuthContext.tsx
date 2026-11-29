@@ -6,6 +6,7 @@ import { authService } from '../services/auth.service';
 import { ApiClientError, setSessionOnHold, subscribeApiErrors } from '../services/apiClient';
 import type { AcceptSetPasswordLinkPayload, User, LoginPayload } from '../types/auth.types';
 import { hasUnsavedWork, subscribeUnsavedWork } from '../utils/unsavedWork';
+import { claimQueryCache, clearQueryCache } from '../lib/queryPersistence';
 
 interface AuthContextType {
     user: User | null;
@@ -98,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      */
     const resumeSession = useCallback(
         (signedIn: User) => {
+            claimQueryCache(queryClient, signedIn.id);
             userRef.current = signedIn;
             setUser(signedIn);
             setError(null);
@@ -137,6 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const refreshUser = useCallback(async () => {
         try {
             const res = await authService.getMe();
+            claimQueryCache(queryClient, res.user.id);
             setUser(res.user);
             setError(null);
             markSignedIn();
@@ -146,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } finally {
             setLoading(false);
         }
-    }, [handleSessionEnded]);
+    }, [handleSessionEnded, queryClient]);
 
     const updateUser = useCallback((patch: Partial<User>) => {
         setUser((current) => (current ? { ...current, ...patch } : current));
@@ -214,6 +217,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .getMe()
             .then((res) => {
                 if (active) {
+                    // The cached configuration (restored from this browser, CRM-158) must be this user's before
+                    // anything renders for them.
+                    claimQueryCache(queryClient, res.user.id);
                     setUser(res.user);
                     setError(null);
                     markSignedIn();
@@ -233,10 +239,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return () => {
             active = false;
         };
-    }, []);
+    }, [queryClient]);
 
     // The login response's user has the /me shape (name and photo included), so the navbar is complete at once.
     const signedIn = (signedInUser: User) => {
+        claimQueryCache(queryClient, signedInUser.id);
         setUser(signedInUser);
         setError(null);
         setSignedOutByUser(false);
@@ -271,6 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // /login?next=/profile race between them.
     const logout = async () => {
         markSignedOut();
+        clearQueryCache();
         setSignedOutByUser(true);
         try {
             await authService.logout();

@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ROUTES } from '@/config/constants';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { AdminPageShell } from '@/components/pdf/admin/AdminPageShell';
 import { ScorecardsAdminView } from '@/components/settings/scorecards/ScorecardsAdminView';
 import { CRM_MODULE_KEYS, type CrmModuleKey } from '@/types/formConfig.types';
@@ -25,7 +25,7 @@ function ListScorecardsContent() {
 
 export default function ListScorecardsPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading list scorecards..." />}>
+        <Suspense fallback={<PendingPage variant="page" label="Loading list scorecards..." />}>
             <ListScorecardsContent />
         </Suspense>
     );

@@ -15,6 +15,14 @@ import { COMPANY_FORMATS_SYNC_ENTITY } from '@/services/companyFormats.service';
 import { COMPANY_FORMATS_QUERY_KEY } from '@/hooks/queries/useCompanyFormats';
 import { COMPANY_SETTINGS_SYNC_ENTITY } from '@/services/companySettings.service';
 import { COMPANY_SETTINGS_QUERY_KEY } from '@/hooks/queries/useCompanySettings';
+import { ApiClientError } from '@/services/apiClient';
+
+/**
+ * One retry for a failed query, but never after a 401: the session has ended (or never existed, e.g. a start-up
+ * request sent alongside the session check, CRM-158), and asking again only repeats the answer.
+ */
+const retryUnlessSignedOut = (failureCount: number, error: unknown) =>
+    failureCount < 1 && !(error instanceof ApiClientError && error.status === 401);
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
     const [queryClient] = useState(
@@ -25,7 +33,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
                         staleTime: 60 * 1000,
                         gcTime: 5 * 60 * 1000,
                         refetchOnWindowFocus: false,
-                        retry: 1,
+                        retry: retryUnlessSignedOut,
                     },
                 },
             })

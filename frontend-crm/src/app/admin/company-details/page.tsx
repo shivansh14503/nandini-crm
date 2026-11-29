@@ -8,6 +8,7 @@ export default function CompanyDetailsPage() {
     return (
         <AdminPageShell
             loadingMessage="Loading company details..."
+            loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Company Details' }]}
             deniedMessage="Only administrators can change company details. Ask an Admin or Super Admin for access."
             maxWidth="lg"

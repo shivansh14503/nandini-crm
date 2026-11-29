@@ -4,7 +4,7 @@ import { Box } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { FormCustomizationView } from '@/components/settings/form-customization/FormCustomizationView';
 
@@ -13,7 +13,7 @@ export default function FormCustomizationPage() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading form customization..." />;
+    if (loading) return <PendingPage variant="page" label="Loading form customization..." />;
     if (!user) return null;
 
     return (

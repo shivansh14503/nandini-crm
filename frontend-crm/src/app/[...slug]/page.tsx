@@ -19,7 +19,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
 import { AppBreadcrumbs } from '@/components/common/AppBreadcrumbs';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { ROUTES } from '@/config/constants';
 
@@ -34,7 +34,7 @@ function DynamicCrmPageContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading page..." />;
+    if (loading) return <PendingPage variant="page" label="Loading page..." />;
     if (!user) return null;
 
     return (
@@ -170,7 +170,7 @@ function DynamicCrmPageContent() {
 
 export default function DynamicCrmPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading page..." />}>
+        <Suspense fallback={<PendingPage variant="page" label="Loading page..." />}>
             <DynamicCrmPageContent />
         </Suspense>
     );

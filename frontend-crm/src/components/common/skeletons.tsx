@@ -225,14 +225,12 @@ export function FormCardSkeleton({ sx }: { sx?: SxProps<Theme> }) {
 
 export type PageSkeletonVariant = 'list' | 'detail' | 'form' | 'page';
 
-/** The whole screen (navbar + body) while auth / route data loads. */
-export function PageSkeleton({ variant = 'page', label }: { variant?: PageSkeletonVariant; label?: string }) {
-    let body: React.ReactNode;
+/** What sits under a page's breadcrumbs (filter bar + table, record, form card, or header card + table). */
+export function ContentSkeleton({ variant = 'page' }: { variant?: PageSkeletonVariant }) {
     if (variant === 'list') {
-        body = (
-            <Box sx={{ px: { xs: 2, md: 3 }, py: 2 }}>
-                <BreadcrumbsSkeleton />
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 2 }}>
+        return (
+            <>
+                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.25, mb: 2 }}>
                     {[96, 120, 96].map((w, i) => (
                         <Bone key={i} width={w} height={32} sx={{ borderRadius: '999px' }} />
                     ))}
@@ -241,34 +239,51 @@ export function PageSkeleton({ variant = 'page', label }: { variant?: PageSkelet
                     <Bone width={120} height={36} sx={{ borderRadius: '8px' }} />
                 </Box>
                 <TableSkeleton columns={7} />
-            </Box>
-        );
-    } else {
-        body = (
-            <Container maxWidth="xl" sx={{ pt: 2.5, pb: 4 }}>
-                <BreadcrumbsSkeleton />
-                {variant === 'detail' && <RecordDetailSkeleton />}
-                {variant === 'form' && <FormCardSkeleton />}
-                {variant === 'page' && (
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <Box sx={{ ...cardSx, p: { xs: 2, md: 3 } }}>
-                            <RecordHeaderSkeleton />
-                        </Box>
-                        <TableSkeleton rows={5} columns={5} toolbar={false} />
-                    </Box>
-                )}
-            </Container>
+            </>
         );
     }
+    if (variant === 'detail') return <RecordDetailSkeleton />;
+    if (variant === 'form') return <FormCardSkeleton />;
     return (
-        <Box
-            role="status"
-            aria-busy="true"
-            aria-label={label ?? 'Loading'}
-            sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)', display: 'flex', flexDirection: 'column' }}
-        >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Box sx={{ ...cardSx, p: { xs: 2, md: 3 } }}>
+                <RecordHeaderSkeleton />
+            </Box>
+            <TableSkeleton rows={5} columns={5} toolbar={false} />
+        </Box>
+    );
+}
+
+/**
+ * The page body below the navbar (breadcrumbs, then `ContentSkeleton`) while a page waits for the session check or
+ * its route. `PendingPage` puts it under the real Navbar; `PageSkeleton` under a navbar placeholder.
+ */
+export function PageBodySkeleton({ variant = 'page', label }: { variant?: PageSkeletonVariant; label?: string }) {
+    const content = (
+        <>
+            <BreadcrumbsSkeleton />
+            <ContentSkeleton variant={variant} />
+        </>
+    );
+    return (
+        <Box role="status" aria-busy="true" aria-label={label ?? 'Loading'} sx={{ flex: 1, minWidth: 0 }}>
+            {variant === 'list' ? (
+                <Box sx={{ px: { xs: 2, md: 3 }, py: 2 }}>{content}</Box>
+            ) : (
+                <Container maxWidth="xl" sx={{ pt: 2.5, pb: 4 }}>
+                    {content}
+                </Container>
+            )}
+        </Box>
+    );
+}
+
+/** The whole screen (navbar placeholder + body) while auth / route data loads. */
+export function PageSkeleton({ variant = 'page', label }: { variant?: PageSkeletonVariant; label?: string }) {
+    return (
+        <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)', display: 'flex', flexDirection: 'column' }}>
             <NavbarSkeleton />
-            {body}
+            <PageBodySkeleton variant={variant} label={label} />
         </Box>
     );
 }

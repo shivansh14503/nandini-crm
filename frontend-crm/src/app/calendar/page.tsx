@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
 import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 
 // FullCalendar (and the Temporal polyfill it needs) loads only on this route.
@@ -20,7 +21,7 @@ function CalendarContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading calendar..." />;
+    if (loading) return <PendingPage variant="page" label="Loading calendar..." />;
     if (!user) return null;
 
     return (
@@ -34,7 +35,7 @@ function CalendarContent() {
 
 export default function CalendarPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading calendar..." />}>
+        <Suspense fallback={<PendingPage variant="page" label="Loading calendar..." />}>
             <CalendarContent />
         </Suspense>
     );

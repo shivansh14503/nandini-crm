@@ -8,6 +8,7 @@ export default function CompanyFormatsPage() {
     return (
         <AdminPageShell
             loadingMessage="Loading company formats..."
+            loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Company Formats' }]}
             deniedMessage="Only administrators can change company formats. Ask an Admin or Super Admin for access."
             maxWidth="lg"

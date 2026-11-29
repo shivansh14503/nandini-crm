@@ -72,7 +72,7 @@ Details of the forwarding:
 - Forwarded bodies are capped at 20 MB (`experimental.proxyClientMaxBodySize`; the largest API parser is 15 MB, record
   file uploads), and the wait at `API_PROXY_TIMEOUT_MS`.
 - **Client IP.** Next.js adds no `X-Forwarded-For` to a rewritten request by itself, so `frontend-crm/src/proxy.ts`
-  (matcher `/api/:path*`) passes the visitor's address on (or the one a load balancer in front already set). The API
+  (for `/api/...`) passes the visitor's address on (or the one a load balancer in front already set). The API
   reads it only from proxies it trusts (`TRUST_PROXY`, §9); otherwise every visitor would share the Next.js server's
   IP in rate limits and audit entries.
 - **Compression.** The API compresses its own responses (§3.2); the Next.js server passes a compressed body on as
@@ -1597,10 +1597,32 @@ longer in it; the address master and libphonenumber remain there through the lea
 
 - **Rendering:** pages are client components (`'use client'`). Each page reads `useAuth()` and redirects to `/login`
   when unauthenticated; the root `/` page checks the `token` cookie server-side and redirects to dashboard or login.
-  There is no Next.js middleware.
+- **Signed-out visitors and the prerendered shell (CRM-155).** `cacheComponents` (Partial Prerendering) serves every
+  page's static shell at once, so the shell is the real frame, not a spinner:
+  - `src/proxy.ts` (Next.js 16 proxy, formerly middleware) redirects a page request without the `token` cookie
+    (`COOKIE.NAME` in `backend-crm/src/config/env.ts`) to `/login?next=<path and query>` (same `safeNextPath` rules
+    as the client guard) before any HTML is sent. Public pages pass without it: `/`, `/login`, `/forgot-password`,
+    `/set-password`, `/book/<slug>`. `/login` with a cookie behaves as before (the page goes on to the dashboard once
+    the session check answers). Only the cookie's presence is checked; the session itself is still checked by
+    `GET /api/auth/me`, and `useRequireAuth` still sends a rejected or ended session (401 mid-session included) to
+    `/login?next=`. Off when `NEXT_PUBLIC_API_URL` points the browser at another host (the cookie then never reaches
+    Next.js). Next's assets, `/images/…`, `/icons/…` and paths with a file extension are not matched.
+  - Pages no longer return a full-screen `LoadingScreen` while the session check runs: they return
+    `<PendingPage variant label>` (`components/layout/PendingPage.tsx`), the real `Navbar` over a skeleton of the
+    page body (`PageBodySkeleton`, list / detail / form / page), from both the `if (loading)` branch and the page's
+    own `<Suspense>` fallback (pages that read `useParams` / `useSearchParams` suspend while prerendered). Admin pages
+    get the same from `AdminPageShell`: navbar, real breadcrumbs and a `ContentSkeleton` (`loadingVariant`) until the
+    user is known. Until then the Navbar shows placeholders for its nav pills, Create button and user menu, so it
+    never lists modules or create actions the user may not have. Permission-gated content (the list, record, form,
+    the admin view or its "admins only" note) renders only once the user is known; the API enforces access anyway.
+  - Inside a page, the sections already load on their own: list scorecards (`ModuleScorecardSummary loading`), the
+    table (`loading`), the record form (`recordLoading`), the follow-up history panel and the related-modules dock
+    each show their own skeleton from their own query, so each appears as its data lands. No `useSuspenseQuery`
+    was introduced. `quotations/[id]/print` (no navbar, spinner), `/set-password` and the `/connected-calendars`
+    redirect keep `LoadingScreen`.
 - **API access:** `services/apiClient.ts` wraps `fetch` with `credentials: 'include'`, JSON headers, a 30 s timeout
   (GETs retried once on timeout, to ride out a cold database) and `ApiClientError` normalisation.
-- **Server state:** TanStack Query (stale 60 s, gc 5 min, no refetch on focus, 1 retry). `createEntityHooks` gives
+- **Server state:** TanStack Query (stale 60 s, gc 5 min, no refetch on focus, 1 retry except after a 401). `createEntityHooks` gives
   every entity `useList`, `usePaginatedList`, `useDetail`, `useCreate`, `useUpdate`, `useDelete`. `useList` streams
   (`experimental_streamedQuery` over `service.streamAll`): on first load the list renders page 1's rows as soon as
   they arrive while the remaining pages load in parallel batches of four (`isFetching` stays true until the last);
@@ -1708,9 +1730,33 @@ longer in it; the address master and libphonenumber remain there through the lea
   audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped
   explicitly: `form-configs`, `drawer-layouts` and `master-data` (users, Nature of Call). Partner lookups sit under
   `partnerCompanies › list`, so partner company writes refresh them.
-- **Bootstrap:** after sign-in, `CrmDataBootstrap` prefetches lightweight masters (users, Nature of Call; partner
-  companies and contacts are no longer loaded at start, CRM-153);
-  on sign-out it clears the whole query cache.
+- **Bootstrap (CRM-158):** `CrmDataBootstrap` starts the configuration every screen needs at app start-up,
+  alongside `GET /api/auth/me` rather than after it: form & dropdown configs, list scorecards, the record-number
+  modules (`document-series/shown-modules`), the lookup masters (users, Nature of Call; partner companies and contacts are no longer loaded at start, CRM-153) and the company
+  display formats. The requests carry the session cookie, so they need nothing from the session check; they go out
+  before it answers only when someone signed in on this browser before and did not sign out (`hasQueryCacheOwner`),
+  so `/login` and `/book/<slug>` send none. A start-up request answered 401 is not retried (`QueryProvider`'s retry
+  skips 401s) and is discarded: the session check also fails, the cache is cleared and the page guard goes to
+  `/login?next=`. On sign-out or a session that ended it clears the whole query cache and the stored copy below.
+  There is no combined `GET /api/bootstrap`: the five requests already run in parallel over one connection, so a
+  combined endpoint would mostly duplicate the existing routes.
+- **Configuration kept across reloads (CRM-158):** `lib/queryPersistence.ts` keeps the slow-changing
+  configuration queries in `localStorage` (`crm.queryCache`) with `@tanstack/react-query-persist-client` and the
+  sync-storage persister (throttled to one write a second, entries older than 24 h dropped). Only an allow-list is
+  written (`PERSISTED_QUERY_KEYS` through `dehydrateOptions.shouldDehydrateQuery`): `form-configs`,
+  `drawer-layouts`, `scorecards`, `company-formats`, `company-settings` and `document-series/shown-modules`; never
+  record data (lists, records, activities, notifications, search, and the lookup `masters`, whose users
+  carry names, phones and emails: they are fetched on every load, alongside the session check). Its buster
+  is `<build id>:<user id>`: the build id is `NEXT_PUBLIC_CRM_BUILD_ID` (`next.config.ts`: `CRM_BUILD_ID`, else the
+  git commit, else the package version plus the build time), so a new build discards it, and the user id is the last signed-in user
+  (`crm.queryCache.owner`). On load the copy is restored for that user only, then copied into the module stores that
+  non-React code reads (form configs, display formats); persisted queries keep `gcTime` = 24 h. When the
+  session check or a sign-in answers with a different user, `claimQueryCache` drops the restored queries and the
+  stored copy before that user is set, so one person's configuration is never shown to another. Sign-out and any
+  ended session (401) remove it (`clearQueryCache`). Permissions are not cached: they come with `/api/auth/me` on
+  every load. Restored entries are painted at once but marked stale (`invalidateQueries`, `refetchType: 'none'`),
+  so the start-up prefetches and the first observers always refresh them in the background: an admin's change made
+  while the tab was closed shows on the next load, not after the queries' `staleTime`.
 - **React Compiler** (2026-11-29, CRM-162): `reactCompiler: true` in `next.config.ts` (`babel-plugin-react-compiler`
   1.0, a dev dependency) memoizes components and hooks at build time, so a parent re-render no longer re-renders
   children whose props didn't change, without hand-written `useMemo` / `useCallback`. It runs in the default `infer`

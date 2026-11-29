@@ -6,7 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
-import { LoadingScreen } from '@/components/common/LoadingScreen';
+import { PendingPage } from '@/components/layout/PendingPage';
 import ReferralForm from '@/components/referrals/ReferralForm';
 
 function EditReferralContent() {
@@ -16,7 +16,7 @@ function EditReferralContent() {
 
     useRequireAuth();
 
-    if (loading) return <LoadingScreen message="Loading referral..." />;
+    if (loading) return <PendingPage variant="form" label="Loading referral..." />;
     if (!user) return null;
 
     return (
@@ -32,7 +32,7 @@ function EditReferralContent() {
 
 export default function EditReferralPage() {
     return (
-        <Suspense fallback={<LoadingScreen message="Loading referral..." />}>
+        <Suspense fallback={<PendingPage variant="form" label="Loading referral..." />}>
             <EditReferralContent />
         </Suspense>
     );
