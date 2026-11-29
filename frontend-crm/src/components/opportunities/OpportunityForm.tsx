@@ -18,7 +18,9 @@ import { setSaveFlash, useSaveFlash } from '@/utils/saveFlash';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
-import { useRhfForm } from '../forms/rhf';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
+import { LineItemsPending } from '../forms/LineItemsPending';
+import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { ROUTES } from '@/config/constants';
 import { leadSourceDetailIssues } from '@/utils/leadSource';
 import { commissionIssues, documentationIssues, opportunityFormSchema, opportunityNotApplicableFields } from '../../validations';
@@ -217,37 +219,25 @@ export default function OpportunityForm({
         },
     ];
 
-    // Populate data when editing
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(opportunityId));
-    useEffect(() => {
-        if (!opportunityId) return;
-        let active = true;
-        opportunityService
-            .getById(opportunityId)
-            .then((found) => {
-                if (active && found) {
-                    // Every edit records a fresh customer response, so the edit form starts without one.
-                    reset(mode === 'edit' ? { ...found, customerResponse: '', remarks: '' } : found);
-                    savedFollowupType.current = found.followupType ?? '';
-                    setRecordCode(found.opportunityCode ?? '');
-                    setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [opportunityId, reset, mode]);
+    // The saved opportunity, through the query its page and drawer share (CRM-157): from a list, its row draws the form
+    // at once and the record refreshes it; a refresh keeps what the user has changed. List rows carry no line items
+    // (CRM-159): the Line items tab and Save wait for the record itself (`load.complete`).
+    const opportunityQuery = useOpportunity(opportunityId, { placeholderFromList: true });
+    const load = useRecordFormSync(opportunityId, opportunityQuery, (found, { keepEdits }) => {
+        // Every edit records a fresh customer response, so the edit form starts without one.
+        reset(mode === 'edit' ? { ...found, customerResponse: '', remarks: '' } : found, keepEdits ? KEEP_USER_EDITS : undefined);
+        savedFollowupType.current = found.followupType ?? '';
+        setRecordCode(found.opportunityCode ?? '');
+        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+    });
 
     // A lead conversion lands on the new opportunity's detail page with its message (see ConvertLeadForm).
     useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_DETAIL(opportunityId) : '', (flash) => showToast(flash.message, flash.severity));
 
     // ── Submit Logic with Validation ──────────────────────────────────────────
     const handleSave = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its lean list row (no line items).
+        if (!load.complete) return;
         try {
             let saved: { id: string } | undefined;
             let message = '';
@@ -284,8 +274,9 @@ export default function OpportunityForm({
         <FormProvider {...methods}>
             <FormConfigProvider module="opportunities">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
                     isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={OPPORTUNITY_FORM_TABS}
                     activeTab={activeTab}
@@ -321,7 +312,7 @@ export default function OpportunityForm({
                     </div>
 
                     <div hidden={activeTab !== 'line_items'}>
-                        <OpportunityLineItemsSection />
+                        {load.complete ? <OpportunityLineItemsSection /> : <LineItemsPending load={load} />}
                         <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
                     </div>
                 </CommonFormLayout>

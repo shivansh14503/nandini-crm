@@ -1651,7 +1651,8 @@ longer in it; the address master and libphonenumber remain there through the lea
   "Select all matching" (`POST /ids`) fetch at most 10,000 matching rows / ids, with a warning past that. The table
   inside the global search results still filters its few matched rows in the browser (`use<Module>SearchResults`).
   Keys sit under `<module> › list`, so every write of the module refreshes them; quotation writes also refresh the
-  Opportunities list and organization writes the Contacts list (`QueryProvider`).
+  Opportunities list and organization writes the Contacts list (`QueryProvider` › `applyCrmUpdate`). A save also
+  patches the saved record into the cached pages at once (CRM-157, "Cross-tab sync" below).
   Activities joined the engine on 2026-11-29 (CRM-153, `activity.listQuery.ts`): `ActivitiesMasterView` pages,
   counts, exports and selects on the server like the others. Its load window (Last 30 days – next 60 days …) is sent
   as the condition `window` (`between` two business days, inclusive) next to the dialog's conditions, `?status=` as a
@@ -1740,11 +1741,49 @@ longer in it; the address master and libphonenumber remain there through the lea
   item, so a 50-row page at three lines a record sheds about 62 KB before compression (about 26 KB gzipped).
   Long text, custom fields and audit fields stay on every module's rows: any form field can be a column, and the
   cell clamps rather than truncates.
-- **Cross-tab sync:** every write calls `notifyCrmUpdate(entity)`, which fires a window event and a
-  `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
-  audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped
-  explicitly: `form-configs`, `drawer-layouts` and `master-data` (users, Nature of Call). Partner lookups sit under
-  `partnerCompanies › list`, so partner company writes refresh them.
+- **Cross-tab sync:** every write calls `notifyCrmUpdate(entity, id?, record?)`, which fires a window event and a
+  `BroadcastChannel('crm_sync_channel')` message (the record never crosses tabs; other tabs get the entity and id).
+  `QueryProvider` hands each event to `applyCrmUpdate` (`hooks/queries/crmSyncInvalidation.ts`, CRM-157), which
+  refreshes only what the write changed, never every query of the app:
+  - **The written record:** a create / update in this tab carries the saved record the API returned
+    (`createCrudService`, `activityService.updateScoped` for one occurrence), which goes straight into
+    `queryKeys.<module>.detail(id)` (`setQueryData`, merged over the cached copy) and into every cached list page
+    that shows the row (`patchCachedListRows`: only the row's own keys, so a lean row stays lean). Other tabs, deletes
+    and writes without an answer invalidate `detail(id)`; a write without an id (bulk delete, import, bulk status,
+    a series edit) invalidates the module's `details()`.
+  - **The module's lists:** everything else under the module's key except `detail`, `meta` and `video-options`
+    (list pages, summaries, Filter dialog counts, rows by id, lookups, search rows) is invalidated: sort, filter, pill
+    membership and counts can change. On-screen queries refetch now; hidden ones are only marked stale and refetch
+    when next shown (`refetchType: 'active'`).
+  - **Audit:** the record's own revision trail (`auditLogKeys.entity`) refetches if on screen; other trails are
+    marked stale without a refetch (`refetchType: 'none'`).
+  - **Other modules it changes:** opportunity writes → Documents and Products (usage); quotation writes →
+    Opportunities lists (Quote Created / Sent); organization writes → Contacts lists (Location); lead / opportunity
+    writes → every activity query (follow-ups); contract writes → the calendar feed.
+  - **Entities without keys of their own** are mapped: `form-configs`, `drawer-layouts`, `master-data` (users,
+    Nature of Call), `company-formats`, `company-settings` (also opportunity / quotation totals), `/api/admin/roles`
+    (roles, Admin › Users, masters), `/api/admin/security-groups` (groups, Admin › Users) and `leadConversion` (leads,
+    organizations, contacts, opportunities, documents, products, activities, audit trails). Any other unknown entity
+    refreshes nothing. Partner lookups sit under `partnerCompanies › list`, so partner company writes refresh them.
+  The `createEntityHooks` mutations (`useCreate`, `useUpdate`, `useDelete`, `useBulkDelete`) no longer invalidate
+  anything themselves: the service's `notifyCrmUpdate` does it once.
+- **Record forms read the record's query (CRM-157):** the entity forms (Lead, Opportunity, Quotation
+  (`CreateQuoteForm` edit / view), Contact, Organization, Product, Ticket, Contract, Partner Company, Referral,
+  Activity; Documents have no edit form) load their record through the same query as the record page and drawer
+  (`useLead(id, { placeholderFromList: true })`…, key `queryKeys.<module>.detail(id)`), not a direct `getById` in an
+  effect, so the page, its drawer and its form share one request. `placeholderFromList` shows the record's row from
+  any cached list of the module (`findCachedListRow`) until the record arrives, so a record opened from a list
+  draws at once. `useRecordFormSync` (`components/forms/rhf`) puts the values on the form before paint: a plain
+  `reset` for the first values of a record id, and `reset(values, KEEP_USER_EDITS)` (`keepDirtyValues`, `keepDirty`,
+  errors, touched and submit state kept) for the record replacing its list row and for background refreshes, so a
+  refresh never wipes what the user typed. Structural sharing keeps an unchanged refetch from resetting anything.
+  List rows can be lean (no line items on opportunity / quotation rows, CRM-159), so Save stays off on an edit form
+  until the record itself has loaded (`recordSaveGate`, plus a guard in each save handler), and the Opportunity and
+  Quotation forms show `LineItemsPending` (skeleton, or "Couldn't load the line items" with Try again) instead of
+  their Line items until then: a save can never send values built from a list row. A new quotation from an
+  opportunity reads the opportunity through `queryClient.fetchQuery(opportunityDetailQuery(id))`, so an opportunity
+  already in the cache is not fetched again. Render-path field reads use `useWatch` (never `methods.watch()` during
+  render) so the React Compiler can memoize the forms safely.
 - **Bootstrap (CRM-158):** `CrmDataBootstrap` starts the configuration every screen needs at app start-up,
   alongside `GET /api/auth/me` rather than after it: form & dropdown configs, list scorecards, the record-number
   modules (`document-series/shown-modules`), the lookup masters (users, Nature of Call; partner companies and contacts are no longer loaded at start, CRM-153) and the company
@@ -1848,8 +1887,9 @@ longer in it; the address master and libphonenumber remain there through the lea
   3-day / day views then draw the picked colleagues' merged busy blocks as faint background bands. Colours are theme
   tokens only (`text-muted`, `warning-main`, `error-main`, brand outline).
 - **Cache:** the calendar feed is `['activities', 'calendar', …]`; contract writes invalidate it (renewals), and lead /
-  opportunity writes invalidate every activity query (`queryKeys.activities.all`, `QueryProvider`), since their saves
-  write follow-up activities (P2-4).
+  opportunity writes invalidate every activity query (`queryKeys.activities.all`, `QueryProvider` › `applyCrmUpdate`),
+  since their saves write follow-up activities (P2-4). Activity writes refresh their own lists, calendar and busy
+  times but not `meta` or `video-options`.
 
 ### 8.4 Notifications (navbar bell)
 

@@ -58,14 +58,18 @@ export const activityService = {
      */
     updateScoped: async (id: string, data: Partial<ActivityFormData> & { repeat?: RepeatRule | null }, scope: SeriesScope = 'this'): Promise<Activity> => {
         const res = await apiClient.put<ApiResponse<Activity>>(`${ENDPOINT}/${encodeURIComponent(id)}`, data, { params: { scope } });
-        notifyCrmUpdate(ENDPOINT, id);
+        // One occurrence: the saved activity goes into the cache. A series edit (or a repeat change) touches other
+        // occurrences too, so every cached activity refreshes.
+        if (scope === 'this' && data.repeat === undefined) notifyCrmUpdate(ENDPOINT, id, res.data);
+        else notifyCrmUpdate(ENDPOINT);
         return res.data;
     },
 
     /** Delete of an occurrence: this one, this and following, or all events of its series. */
     deleteScoped: async (id: string, scope: SeriesScope = 'this'): Promise<void> => {
         await apiClient.delete<ApiResponse<unknown>>(`${ENDPOINT}/${encodeURIComponent(id)}`, { params: { scope } });
-        notifyCrmUpdate(ENDPOINT, id);
+        // A series delete removes other occurrences too.
+        notifyCrmUpdate(ENDPOINT, scope === 'this' ? id : undefined);
     },
 
     /** Business timezone, default durations per Followup Type, reminders and statuses (cache it: staleTime Infinity). */

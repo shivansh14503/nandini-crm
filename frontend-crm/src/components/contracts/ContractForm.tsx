@@ -28,6 +28,8 @@ import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
 import { contactService, contractService, opportunityService } from '@/services';
+import { useContract } from '@/hooks/queries/useContracts';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
@@ -169,30 +171,17 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         },
     ];
 
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(contractId));
-    useEffect(() => {
-        if (!contractId) return;
-        let active = true;
-        contractService
-            .getById(contractId)
-            .then((found) => {
-                if (active && found) {
-                    const values = { ...DEFAULT_CONTRACT_FORM, ...found };
-                    setContractNumber(found.contractNumber);
-                    setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-                    filledTerm.current = autoFilledTerm(values);
-                    reset(values);
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [contractId, reset]);
+    // The saved contract, through the query its page and drawer share (CRM-157): from a list, its row draws the form
+    // at once and the record refreshes it; a refresh keeps what the user has changed.
+    const contractQuery = useContract(contractId, { placeholderFromList: true });
+    const load = useRecordFormSync(contractId, contractQuery, (found, { keepEdits }) => {
+        const values = { ...DEFAULT_CONTRACT_FORM, ...found };
+        setContractNumber(found.contractNumber);
+        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+        reset(values, keepEdits ? KEEP_USER_EDITS : undefined);
+        // From the values now on the form (the user's own dates stay through a refresh).
+        filledTerm.current = autoFilledTerm(keepEdits ? getValues() : values);
+    });
 
     // Typing another name into a lookup unlinks its record, so the API resolves the new name instead of keeping
     // the old link. Only the user's edits ('change' events) count: picking a record (from the list or by an exact
@@ -325,6 +314,8 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     };
 
     const submit = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             let saved: { id: string } | undefined;
             let message = '';
@@ -352,7 +343,8 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         <FormProvider {...methods}>
             <FormConfigProvider module="contracts">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
+                    {...recordSaveGate(mode, load)}
                     isDirty={isDirty}
                     breadcrumbItems={defaultBreadcrumbs}
                     tabs={CONTRACT_FORM_TABS}

@@ -13,6 +13,12 @@ export const CRM_SYNC_CHANNEL_NAME = 'crm_sync_channel';
 export interface CrmSyncEventDetail {
     entity?: string;
     id?: string;
+    /**
+     * The record as the API returned it from the write (create / update), in this tab only: QueryProvider writes it
+     * into the record's detail cache and the cached list pages instead of asking the server again. Never broadcast to
+     * other tabs (they refresh the record by `id`).
+     */
+    record?: unknown;
     timestamp: number;
 }
 
@@ -29,9 +35,10 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
 /**
  * Dispatches a global notification indicating that a CRM record was created,
  * updated, or deleted. Automatically alerts all open drawers, master views,
- * and background tabs.
+ * and background tabs. Pass the saved `record` the API returned (create / update) so this tab's caches take it
+ * as is (see `CrmSyncEventDetail.record`).
  */
-export function notifyCrmUpdate(entity?: string, id?: string): void {
+export function notifyCrmUpdate(entity?: string, id?: string, record?: unknown): void {
     if (typeof window === 'undefined') return;
 
     const detail: CrmSyncEventDetail = {
@@ -41,12 +48,13 @@ export function notifyCrmUpdate(entity?: string, id?: string): void {
     };
 
     try {
-        window.dispatchEvent(new CustomEvent(CRM_SYNC_EVENT, { detail }));
+        window.dispatchEvent(new CustomEvent(CRM_SYNC_EVENT, { detail: record === undefined ? detail : { ...detail, record } }));
     } catch {
         // Fallback for environments where CustomEvent might fail
     }
 
     try {
+        // Other tabs get the id only and refetch the record themselves.
         syncChannel?.postMessage(detail);
     } catch {
         // Fallback if BroadcastChannel was closed or failed

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { FormProvider } from 'react-hook-form';
+import { FormProvider, useWatch } from 'react-hook-form';
 import { Divider } from '@mui/material';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
@@ -17,7 +17,8 @@ import { setSaveFlash } from '@/utils/saveFlash';
 import { productFormSchema } from '@/validations';
 import { ACTIVE_PRODUCT_STATUS, type ProductFormData } from '@/types/product.types';
 import { productService } from '@/services';
-import { useProductManufacturers } from '@/hooks/queries/useProducts';
+import { useProduct, useProductManufacturers } from '@/hooks/queries/useProducts';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
 import { FORM_CONFIGS_QUERY_KEY, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { PRODUCT_CATEGORIES } from '@/types/lead.types';
 
@@ -113,9 +114,9 @@ export default function ProductForm({
             dropdownDefaults: { enabled: mode === 'create', keep: initialData },
         });
 
-    const { reset, watch, formState } = methods;
+    const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
-    const productName = watch('productName');
+    const productName = useWatch({ control, name: 'productName' });
     const [recordCode, setRecordCode] = useState('');
     // The saved Status (with Inactive Since and who set it), shown by the Status section.
     const [savedStatus, setSavedStatus] = useState<SavedProductStatus | null>(null);
@@ -150,31 +151,18 @@ export default function ProductForm({
         },
     ];
 
-    // Populate data when editing
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(productId));
-    useEffect(() => {
-        if (!productId) return;
-        let active = true;
-        productService
-            .getById(productId)
-            .then((found) => {
-                if (active && found) {
-                    reset({ ...DEFAULT_FORM, ...found });
-                    setRecordCode(found.productCode ?? '');
-                    setSavedStatus({ status: found.status, inactiveSince: found.inactiveSince, inactivatedBy: found.inactivatedBy });
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [productId, reset]);
+    // The saved product, through the query its page and drawer share (CRM-157): from a list, its row draws the form at
+    // once and the record refreshes it; a refresh keeps what the user has changed.
+    const productQuery = useProduct(productId, { placeholderFromList: true });
+    const load = useRecordFormSync(productId, productQuery, (found, { keepEdits }) => {
+        reset({ ...DEFAULT_FORM, ...found }, keepEdits ? KEEP_USER_EDITS : undefined);
+        setRecordCode(found.productCode ?? '');
+        setSavedStatus({ status: found.status, inactiveSince: found.inactiveSince, inactivatedBy: found.inactivatedBy });
+    });
 
     const handleSave = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             let saved: { id: string } | undefined;
             let message = '';
@@ -203,8 +191,9 @@ export default function ProductForm({
         <FormProvider {...methods}>
             <FormConfigProvider module="products">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
                     isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={PRODUCT_FORM_TABS}
                     activeTab="overview"

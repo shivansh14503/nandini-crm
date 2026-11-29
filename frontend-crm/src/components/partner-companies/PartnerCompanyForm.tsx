@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type FieldErrors, type Path } from 'react-hook-form';
@@ -32,6 +32,8 @@ import {
 } from '@/components/forms';
 import { ROUTES } from '@/config/constants';
 import { ApiClientError, partnerCompanyService } from '@/services';
+import { usePartnerCompany } from '@/hooks/queries/usePartnerCompanies';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
 import { NATURE_OF_PARTNER_OPTIONS, type PartnerCompanyFormData } from '@/types/partner.types';
 import { normalizeAddressFields } from '@/utils/address';
 import { focusFormField } from '@/utils/formFocus';
@@ -167,27 +169,13 @@ export default function PartnerCompanyForm({
         },
     ];
 
-    // Load the saved record when editing / viewing.
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(partnerCompanyId));
-    useEffect(() => {
-        if (!partnerCompanyId) return;
-        let active = true;
-        partnerCompanyService
-            .getById(partnerCompanyId)
-            .then((found) => {
-                if (!active || !found) return;
-                // Also becomes the values "Discard & Leave" resets to.
-                reset(toFormValues(found));
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [partnerCompanyId, reset]);
+    // The saved partner company, through the query its page and drawer share (CRM-157): from a list, its row draws
+    // the form at once and the record refreshes it; a refresh keeps what the user has changed. The reset values also
+    // become what "Discard & Leave" resets to.
+    const partnerCompanyQuery = usePartnerCompany(partnerCompanyId, { placeholderFromList: true });
+    const load = useRecordFormSync(partnerCompanyId, partnerCompanyQuery, (found, { keepEdits }) => {
+        reset(toFormValues(found), keepEdits ? KEEP_USER_EDITS : undefined);
+    });
 
     // After a validation-driven tab switch, focus the field once the new tab is visible.
     useEffect(() => {
@@ -218,6 +206,8 @@ export default function PartnerCompanyForm({
     };
 
     const handleValid = async (values: PartnerCompanyFormData) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             const editing = mode === 'edit' && Boolean(partnerCompanyId);
             const saved = editing
@@ -259,7 +249,8 @@ export default function PartnerCompanyForm({
         <FormProvider {...methods}>
             <FormConfigProvider module="partner-companies">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
+                    {...recordSaveGate(mode, load)}
                     isDirty={isDirty}
                     onDiscard={() => setActiveTab('company_info')}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}

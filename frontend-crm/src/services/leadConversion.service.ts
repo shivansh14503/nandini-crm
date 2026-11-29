@@ -175,7 +175,7 @@ export function buildConvertLeadDefaults(lead: Lead): ConvertLeadFormValues {
  */
 export async function convertLead(leadId: string, values: ConvertLeadFormValues): Promise<LeadConversionResult> {
     const res = await apiClient.post<ApiResponse<LeadConversionResult>>(`${leadService.endpoint}/${encodeURIComponent(leadId)}/convert`, values);
-    // Up to four entities changed; 'leadConversion' has no query keys of its own, so every cache refreshes.
+    // Up to four entities changed: QueryProvider maps 'leadConversion' to each of them (crmSyncInvalidation.ts).
     notifyCrmUpdate('leadConversion', leadId);
     return res.data;
 }

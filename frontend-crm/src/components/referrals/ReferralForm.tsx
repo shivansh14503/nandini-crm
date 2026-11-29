@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FormProvider, type Path, type UseFormReturn } from 'react-hook-form';
+import { FormProvider, useWatch, type Path, type UseFormReturn } from 'react-hook-form';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
 import ContactPhoneOutlinedIcon from '@mui/icons-material/ContactPhoneOutlined';
 
@@ -15,6 +15,7 @@ import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { ROUTES } from '@/config/constants';
 import { referralService } from '@/services';
+import { useReferral } from '@/hooks/queries/useReferrals';
 import { referralFormSchema } from '@/validations';
 import { FIELD_MAX_LENGTH } from '@/config/fieldLimits';
 import { CONTACT_DEPARTMENTS, CONTACT_DESIGNATIONS } from '@/types/contact.types';
@@ -29,6 +30,7 @@ import {
     SectionLabel,
     useRhfForm,
 } from '@/components/forms';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 
@@ -135,9 +137,9 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
     const router = useRouter();
 
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useReferralRhfForm(mode, initialData);
-    const { reset, watch, formState } = methods;
+    const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
-    const referralName = watch('name');
+    const referralName = useWatch({ control, name: 'name' });
     const [audit, setAudit] = useState<RecordAuditStamp>();
 
     const verb = mode === 'view' ? 'View' : 'Edit';
@@ -147,29 +149,17 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
         { label: mode !== 'create' ? (referralName ? `${verb}: ${referralName}` : `${verb} Referral`) : 'Create Referral' },
     ];
 
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(referralId));
-    useEffect(() => {
-        if (!referralId) return;
-        let active = true;
-        referralService
-            .getById(referralId)
-            .then((found) => {
-                if (active && found) {
-                    reset({ ...REFERRAL_DEFAULT_FORM, ...found });
-                    setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [referralId, reset]);
+    // The saved referral, through the query its page and drawer share (CRM-157): from a list, its row draws the form
+    // at once and the record refreshes it; a refresh keeps what the user has changed.
+    const referralQuery = useReferral(referralId, { placeholderFromList: true });
+    const load = useRecordFormSync(referralId, referralQuery, (found, { keepEdits }) => {
+        reset({ ...REFERRAL_DEFAULT_FORM, ...found }, keepEdits ? KEEP_USER_EDITS : undefined);
+        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+    });
 
     const handleSave = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             const updated = referralId ? await referralService.update(referralId, values) : null;
             const saved = updated ?? (await referralService.create(values));
@@ -190,8 +180,9 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
         <FormProvider {...methods}>
             <FormConfigProvider module="referrals">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
                     isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={REFERRAL_FORM_TABS}
                     activeTab="overview"
