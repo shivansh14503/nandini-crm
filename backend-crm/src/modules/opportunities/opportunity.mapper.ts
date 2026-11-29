@@ -1,7 +1,7 @@
 import type { Opportunity, OpportunityLineItem, Prisma } from '../../generated/prisma/client.js';
 import { decimalToNumber, fromDateOnly, fromOptionalDateOnly, nullable, parseCustomFields, parseStringArray, serializeCustomFields, stringifyStringArray, text, toDateOnly, toIso } from '../../utils/mappers.js';
 import { partnerCompanyFor } from '../shared/leadSource.js';
-import { toGstType, toLineItemDtos, type GstType, type LineItemDto, type LineItemTotals } from '../shared/lineItems.js';
+import { toGstType, toLineItemDtos, toLineItemProducts, type GstType, type LineItemDto, type LineItemProductDto, type LineItemTotals } from '../shared/lineItems.js';
 import { toRecordFileDto, type RecordFileDto } from '../files/recordFile.service.js';
 import type { OpportunityDocumentRow } from '../documents/document.sync.js';
 import { defaultCommissionType, hasCommission, type OpportunityInput } from './opportunity.validator.js';
@@ -81,6 +81,19 @@ export interface OpportunityDto {
     updatedBy: string;
     /** Admin-defined custom field values keyed by FormFieldDefinition.fieldKey. */
     customFields: Record<string, unknown>;
+}
+
+/**
+ * A list row (CRM-159, lean list responses): the record without its line items, plus each line's product (the
+ * Products column and filter, related-record matching). The drawer loads the full record by id.
+ */
+export type OpportunityListDto = Omit<OpportunityDto, 'lineItems'> & { lineItemProducts: LineItemProductDto[] };
+
+export type OpportunityListRowSource = Omit<OpportunityRow, 'lineItems'> & { lineItems?: { productId: string | null; productName: string }[] };
+
+export function toOpportunityListDto(row: OpportunityListRowSource): OpportunityListDto {
+    const { lineItems: _full, ...dto } = toOpportunityDto({ ...row, lineItems: undefined });
+    return { ...dto, lineItemProducts: toLineItemProducts(row.lineItems) };
 }
 
 export function toOpportunityDto(row: OpportunityRow): OpportunityDto {

@@ -130,6 +130,8 @@ export const quotationListQuerySchema = z.object({
     /** Only quotations assigned to the signed-in user. */
     mine: booleanQuery,
     createdWithinDays: createdWithinDaysQuery,
+    /** Rows with their full line items (`withLineItems=true`). Default: lean rows without them (CRM-159). */
+    withLineItems: booleanQuery,
 });
 
 export const QUOTATION_SORT_FIELDS = [

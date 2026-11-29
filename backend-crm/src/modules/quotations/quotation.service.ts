@@ -17,7 +17,7 @@ import { assertReference } from '../shared/references.js';
 import { assertNotInPast, type PastCheck } from '../../validators/notInPast.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { toQuotationData, toQuotationDto, type QuotationDto, type QuotationLinks } from './quotation.mapper.js';
+import { toQuotationData, toQuotationDto, toQuotationListDto, type QuotationDto, type QuotationLinks, type QuotationListDto } from './quotation.mapper.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
 import {
     QUOTATION_ALIAS_PAIRS,
@@ -27,9 +27,11 @@ import {
     type QuotationInput,
 } from './quotation.validator.js';
 
-/** What every quotation row (list, detail, list engine) carries: its lines and the linked opportunity's number. */
+/** What a full quotation row (detail, search hits, CSV export) carries: its lines and the linked opportunity's number. */
 export const quotationInclude = { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } } } as const;
 const include = quotationInclude;
+/** Lean list rows (CRM-159): no line items. */
+export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } } } as const;
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -161,7 +163,8 @@ export const quotationService = {
         return rows.map(toQuotationDto);
     },
 
-    async list(query: unknown, user: AuthUser): Promise<PaginatedResult<QuotationDto>> {
+    /** Lean rows (`QuotationListDto`, no line items) unless `withLineItems=true` asks for full ones. */
+    async list(query: unknown, user: AuthUser): Promise<PaginatedResult<QuotationDto | QuotationListDto>> {
         const page = parsePagination(query, QUOTATION_SORT_FIELDS);
         const filters = quotationListQuerySchema.parse(query ?? {});
 
@@ -187,11 +190,14 @@ export const quotationService = {
             ];
         }
 
-        const [total, rows] = await Promise.all([
+        const window = { where, orderBy: [page.orderBy, { id: 'asc' as const }], skip: page.skip, take: page.take };
+        const [total, data] = await Promise.all([
             prisma.quotation.count({ where }),
-            prisma.quotation.findMany({ where, include, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
+            filters.withLineItems
+                ? prisma.quotation.findMany({ ...window, include }).then((rows) => rows.map(toQuotationDto))
+                : prisma.quotation.findMany({ ...window, include: quotationListInclude }).then((rows) => rows.map(toQuotationListDto)),
         ]);
-        return { data: rows.map(toQuotationDto), total, page: page.page, limit: page.limit };
+        return { data, total, page: page.page, limit: page.limit };
     },
 
     async getById(id: string, user: AuthUser): Promise<QuotationDto> {

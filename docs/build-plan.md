@@ -54,6 +54,12 @@ Each phase lists exit criteria so "done" is unambiguous.
       the server through the shared engine in `modules/shared/listQuery/` (`POST /api/<module>/query`, `/summary`,
       `/export`, `/ids`). Next: a server count for the Filter dialog's live "N match" line, and moving the remaining
       full-table callers (lookups, Scorecard preview, related-record columns) to paged or narrowed requests.
+- [x] **Lean list responses** (performance point 8, CRM-159, 2026-11-29). Opportunity and quotation list rows
+      (`POST /query` and `GET /`) no longer carry line items (≈ 415 bytes per line); opportunities carry
+      `lineItemProducts` for the Products column. Line items stay on `GET /:id`, search hits and the CSV export;
+      `GET /?withLineItems=true` for the Drawer Layout preview; the related records endpoint reads full rows on the
+      server (`fullRows`). A drawer whose record load fails shows an error and Try again on its Line items instead
+      of loading forever. Long text and custom fields stay (any form field can be a column).
 - [x] **Owner-scoped list indexes** (performance point 9, CRM-160). Every scoped module now has both halves of
       row-level access indexed, `(isDeleted, assignedTo, createdAt)` and `(isDeleted, createdBy, createdAt)`, as Lead
       had (migration `20270101090000_owner_list_created_by_indexes`; database design §5).

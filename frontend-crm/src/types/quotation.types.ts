@@ -114,7 +114,11 @@ export interface QuotationFormData {
     // ── Tab 2: Line Items ─────────────────────────────────────────
     /** The quotation's currency (`Indian Rupee: ₹`); opportunities have none. */
     currency: string;
-    lineItems: QuotationLineItem[];
+    /**
+     * The quote's lines. Only on the full record (`GET /:id`, global search hits, the CSV export, `withLineItems=true`):
+     * list rows are lean (CRM-159) and leave them out.
+     */
+    lineItems?: QuotationLineItem[];
     lumpSumDiscount: number;
     /** Round Off checkbox (on by default). */
     roundOff: boolean;

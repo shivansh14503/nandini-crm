@@ -8,7 +8,7 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { assertHasLineItems, assertLumpSumWithinTotal, calculateLineItems, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
+import { assertHasLineItems, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
@@ -22,7 +22,7 @@ import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDelet
 import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { resolveReferredBy, type ReferredByValue } from '../shared/referredBy.js';
-import { toOpportunityData, toOpportunityDto, type OpportunityDto } from './opportunity.mapper.js';
+import { toOpportunityData, toOpportunityDto, toOpportunityListDto, type OpportunityDto, type OpportunityListDto } from './opportunity.mapper.js';
 import { assertRecordFile } from '../files/recordFile.service.js';
 import { OPPORTUNITY_DOCUMENT_INCLUDE, syncOpportunityDocument } from '../documents/document.sync.js';
 import { loadFollowUpContext } from '../activities/activity.system.js';
@@ -51,9 +51,11 @@ import {
     type OpportunityInput,
 } from './opportunity.validator.js';
 
-/** What every opportunity row loads (line items, the Documentation document): the list rows too (opportunity.listQuery.ts). */
+/** What a full opportunity row loads (line items, the Documentation document): the record, search hits and the CSV export. */
 export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
 const include = opportunityInclude;
+/** Lean list rows (CRM-159): each line's product only, not the full line items. */
+export const opportunityListInclude = { lineItems: lineItemProductsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -236,7 +238,8 @@ export const opportunityService = {
         return rows.map(toOpportunityDto);
     },
 
-    async list(query: unknown, user: AuthUser): Promise<PaginatedResult<OpportunityDto>> {
+    /** Lean rows (`OpportunityListDto`, no line items) unless `withLineItems=true` asks for full ones. */
+    async list(query: unknown, user: AuthUser): Promise<PaginatedResult<OpportunityDto | OpportunityListDto>> {
         const page = parsePagination(query, OPPORTUNITY_SORT_FIELDS);
         const filters = opportunityListQuerySchema.parse(query ?? {});
 
@@ -269,11 +272,14 @@ export const opportunityService = {
             ];
         }
 
-        const [total, rows] = await Promise.all([
+        const window = { where, orderBy: [page.orderBy, { id: 'asc' as const }], skip: page.skip, take: page.take };
+        const [total, data] = await Promise.all([
             prisma.opportunity.count({ where }),
-            prisma.opportunity.findMany({ where, include, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
+            filters.withLineItems
+                ? prisma.opportunity.findMany({ ...window, include }).then((rows) => rows.map(toOpportunityDto))
+                : prisma.opportunity.findMany({ ...window, include: opportunityListInclude }).then((rows) => rows.map(toOpportunityListDto)),
         ]);
-        return { data: rows.map(toOpportunityDto), total, page: page.page, limit: page.limit };
+        return { data, total, page: page.page, limit: page.limit };
     },
 
     async getById(id: string, user: AuthUser): Promise<OpportunityDto> {

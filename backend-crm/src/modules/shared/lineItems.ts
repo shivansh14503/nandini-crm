@@ -315,3 +315,19 @@ export function toLineItemDtos(rows: readonly (OpportunityLineItem | QuotationLi
 }
 
 export const lineItemsInclude = { orderBy: { sortOrder: 'asc' } } as const;
+
+/**
+ * All a list row carries of its line items (CRM-159, lean list responses): each line's catalogue product, in line
+ * order. The full lines come with the record (`GET /:id`) and the CSV export.
+ */
+export interface LineItemProductDto {
+    productId: string;
+    productName: string;
+}
+
+/** Loads just the columns `toLineItemProducts` reads. */
+export const lineItemProductsInclude = { select: { productId: true, productName: true }, orderBy: { sortOrder: 'asc' } } as const;
+
+export function toLineItemProducts(rows: readonly { productId: string | null; productName: string }[] | undefined): LineItemProductDto[] {
+    return (rows ?? []).map((row) => ({ productId: row.productId ?? '', productName: row.productName }));
+}

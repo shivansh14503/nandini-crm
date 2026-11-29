@@ -82,6 +82,17 @@ export interface QuotationDto {
     customFields: Record<string, unknown>;
 }
 
+/**
+ * A list row (CRM-159, lean list responses): the quotation without its line items, which no list column uses. The
+ * drawer loads the full record by id; the CSV export loads full rows.
+ */
+export type QuotationListDto = Omit<QuotationDto, 'lineItems'>;
+
+export function toQuotationListDto(row: Omit<QuotationRow, 'lineItems'>): QuotationListDto {
+    const { lineItems: _full, ...dto } = toQuotationDto({ ...row, lineItems: undefined });
+    return dto;
+}
+
 export function toQuotationDto(row: QuotationRow): QuotationDto {
     const quotationDate = toDateOnly(row.quotationDate);
     return {

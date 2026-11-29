@@ -11,7 +11,7 @@ import { shownNumberModules } from '../document-series/documentSeries.service.js
 import { detectEntityCode, gstSearchPrefix, panSearch, phoneSearch, phoneWhere, type PhoneSearch } from '../shared/searchTerms.js';
 import { contactRowsByIds } from '../contacts/contact.listQuery.js';
 import { leadService } from '../leads/lead.service.js';
-import { opportunityRowsByIds } from '../opportunities/opportunity.listQuery.js';
+import { opportunityFullRowsByIds } from '../opportunities/opportunity.listQuery.js';
 import { organizationService } from '../organizations/organization.service.js';
 import { partnerCompanyService } from '../partner-companies/partnerCompany.service.js';
 import { productService } from '../products/product.service.js';
@@ -982,8 +982,9 @@ export const searchRecordsSchema = z.object({
 
 const RECORD_LOADERS: Record<GlobalSearchCategory, (ids: string[], user: AuthUser) => Promise<{ id: string }[]>> = {
     leads: (ids) => leadService.listByIds(ids),
-    // The list rows (with Quote Created / Quote Sent), the shape POST /api/opportunities/query returns (CRM-153).
-    opportunities: (ids, user) => opportunityRowsByIds(ids, user),
+    // Full rows (line items included, CRM-159) with Quote Created / Quote Sent, as POST /api/opportunities/query
+    // returns them (CRM-153) plus the lines the drawer shows.
+    opportunities: (ids, user) => opportunityFullRowsByIds(ids, user),
     quotations: (ids) => quotationService.listByIds(ids),
     organizations: (ids, user) => organizationService.listByIds(ids, user),
     // The list rows (with Location and the organization's Customer Type), as POST /api/contacts/query (CRM-153).

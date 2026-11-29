@@ -1725,6 +1725,21 @@ longer in it; the address master and libphonenumber remain there through the lea
   opportunity suggestions, and the Activities Attendees picker (contacts), list only the records the user may view
   in that module (none without View), where they used to list every record. Product lookups are the catalogue for
   any signed-in user (no Products › View needed), partner lookups the active partner masters.
+- **Lean list rows** (2026-11-29, CRM-159): list responses carry no line items. Opportunity and quotation rows from
+  `POST /query`, `/rows`, `/resolve` and the plain `GET /` list leave out `lineItems` (opportunities carry
+  `lineItemProducts`, each line's product, for the Products column and its server-searched Product filter);
+  `GET /:id`, global search hits and `POST /export` keep full rows. The engine takes a `fullRowsByIds` next to
+  `rowsByIds` (the export and `fullRows`); the related records endpoint (`modules/related`) loads the record and an
+  organization's quotations through `fullRows`, so its Products tab reads the lines from the database as before.
+  `GET /?withLineItems=true` asks for full rows where a browser list needs the lines (the Drawer Layout preview,
+  `previewRecords.ts`). The drawers already load the record by id with the row as placeholder; until it arrives the
+  Line items and Totals blocks say "Loading line items…" instead of "No line items", and if that load fails
+  (after its retries) they say "Couldn't load the line items." with a Try again button (`LayoutCtx.fullRecord`,
+  passed by the Opportunity and Quotation drawers). On CRM_TEST (1 quotation, 2 lines; no opportunities) the
+  quotation row went from 3,332 to 2,502 bytes (1,449 to 1,101 gzipped), about 415 bytes (175 gzipped) per line
+  item, so a 50-row page at three lines a record sheds about 62 KB before compression (about 26 KB gzipped).
+  Long text, custom fields and audit fields stay on every module's rows: any form field can be a column, and the
+  cell clamps rather than truncates.
 - **Cross-tab sync:** every write calls `notifyCrmUpdate(entity)`, which fires a window event and a
   `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
   audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped

@@ -9,8 +9,8 @@ import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { clipLabel } from '../shared/opportunityLabel.js';
 import { FIELD_MAX_LENGTH } from '../../config/fieldLimits.js';
 import { CLOSED_STAGES } from './opportunity.followUp.js';
-import { toOpportunityDto, type OpportunityDto } from './opportunity.mapper.js';
-import { opportunityInclude } from './opportunity.service.js';
+import { toOpportunityDto, toOpportunityListDto, type OpportunityDto, type OpportunityListDto } from './opportunity.mapper.js';
+import { opportunityInclude, opportunityListInclude } from './opportunity.service.js';
 
 /**
  * Server-side Opportunities list (performance point 1, CRM-152) on the shared list engine (listEngine.ts): the
@@ -116,8 +116,12 @@ const outcomeSql = () => {
     return Prisma.sql`(CASE WHEN ${stage} = 'Closed Won' THEN 'Won' WHEN ${stage} = 'Closed Lost' THEN 'Lost' ELSE 'Open' END)`;
 };
 
-/** List row: the DTO plus the derived Quote Created / Quote Sent flags (the columns, their filters and the CSV). */
-export type OpportunityListRow = OpportunityDto & { quoteCreated: boolean; quoteSent: boolean };
+/** The derived Quote Created / Quote Sent flags (the columns, their filters and the CSV). */
+type QuoteFlags = { quoteCreated: boolean; quoteSent: boolean };
+/** List row (CRM-159, lean): the record without its line items (each line's product only), plus the quote flags. */
+export type OpportunityListRow = OpportunityListDto & QuoteFlags;
+/** Full row (CSV export, search hits, the related endpoint): the full record (line items included) plus the quote flags. */
+export type OpportunityFullRow = OpportunityDto & QuoteFlags;
 
 /** Quote Created / Quote Sent of each id, over the live quotations `user` may see. */
 export async function quoteFlagsByOpportunity(ids: string[], user: AuthUser): Promise<Map<string, { created: boolean; sent: boolean }>> {
@@ -132,12 +136,9 @@ export async function quoteFlagsByOpportunity(ids: string[], user: AuthUser): Pr
     return out;
 }
 
-/** List rows for `ids` (in that order) with the quote flags; no access filter (the callers scope the ids). */
-export async function opportunityRowsByIds(ids: string[], user: AuthUser): Promise<OpportunityListRow[]> {
-    const [rows, flags] = await Promise.all([
-        loadRowsByIds(ids, (chunk) => prisma.opportunity.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: opportunityInclude }), toOpportunityDto),
-        quoteFlagsByOpportunity(ids, user),
-    ]);
+/** `rows` with each one's Quote Created / Quote Sent flags. */
+async function withQuoteFlags<Dto extends { id: string }>(ids: string[], user: AuthUser, load: Promise<Dto[]>): Promise<(Dto & QuoteFlags)[]> {
+    const [rows, flags] = await Promise.all([load, quoteFlagsByOpportunity(ids, user)]);
     return rows.map((dto) => {
         const f = flags.get(dto.id);
         return { ...dto, quoteCreated: f?.created ?? false, quoteSent: f?.sent ?? false };
@@ -161,6 +162,24 @@ export function opportunityLabelCandidateSql(value: string): Prisma.Sql {
     return Prisma.sql`(${col(O, 'opportunityName')} = ${value} OR (${nameless} AND (${col(O, 'organizationName')} = ${value}${categories})))`;
 }
 
+/**
+ * List rows for `ids` (in that order) with the quote flags: lean (CRM-159), each line's product only, no full line
+ * items (the drawer loads the record by id). No access filter (the callers scope the ids).
+ */
+export function opportunityRowsByIds(ids: string[], user: AuthUser): Promise<OpportunityListRow[]> {
+    const live = (chunk: string[]) => prisma.opportunity.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: opportunityListInclude });
+    return withQuoteFlags(ids, user, loadRowsByIds(ids, live, toOpportunityListDto));
+}
+
+/**
+ * Full rows for `ids` (line items included) with the quote flags: the CSV export, global search hits and the
+ * related records endpoint's record (its Products tab reads the lines). No access filter (the callers scope the ids).
+ */
+export function opportunityFullRowsByIds(ids: string[], user: AuthUser): Promise<OpportunityFullRow[]> {
+    const live = (chunk: string[]) => prisma.opportunity.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: opportunityInclude });
+    return withQuoteFlags(ids, user, loadRowsByIds(ids, live, toOpportunityDto));
+}
+
 /** Card totals the form doesn't know: Commission Amount counts only while Commission is Yes (the other built-ins are columns). */
 function amountExprFor(key: string): Prisma.Sql | null {
     if (key === 'builtin.commissionAmount') {
@@ -169,7 +188,7 @@ function amountExprFor(key: string): Prisma.Sql | null {
     return null;
 }
 
-const engine = createListQueries<OpportunityListRow, OpportunityExtra>({
+const engine = createListQueries<OpportunityListRow, OpportunityExtra, OpportunityFullRow>({
     formModule: 'opportunities',
     permissionModule: 'opportunities',
     table: '[dbo].[Opportunity]',
@@ -200,6 +219,7 @@ const engine = createListQueries<OpportunityListRow, OpportunityExtra>({
         if (!fields.has('opportunityCode')) fields.set('opportunityCode', textField('opportunityCode', { scalar: col(O, 'opportunityCode') }));
     },
     rowsByIds: opportunityRowsByIds,
+    fullRowsByIds: opportunityFullRowsByIds,
     resolver: {
         candidateSql: opportunityLabelCandidateSql,
         labelOf: opportunityDtoLabel,

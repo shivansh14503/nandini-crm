@@ -55,6 +55,7 @@ type AnyQueries = {
     alias: string;
     permissionModule: PermissionModule;
     rows: (body: unknown, user: AuthUser) => Promise<unknown[]>;
+    fullRows: (body: unknown, user: AuthUser) => Promise<unknown[]>;
     pageWhere: (where: Prisma.Sql, body: unknown, user: AuthUser) => Promise<PaginatedResult<unknown>>;
     countWhere: (where: Prisma.Sql, user: AuthUser) => Promise<number>;
 };
@@ -255,7 +256,8 @@ async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<{ 
         SELECT TOP (${MAX_ROWS_BY_IDS}) [q].[id] FROM [dbo].[Quotation] AS [q]
         WHERE [q].[isDeleted] = 0 AND [q].[organizationId] = ${ctx.orgId} AND ${accessScopeSql(user, 'quotations', 'q')}
         ORDER BY [q].[createdAt] DESC, [q].[id] ASC`);
-    const quotes = await quotationListQueries.rows({ ids: found.map((r) => r.id) }, user);
+    // Full rows: list rows leave the line items out (CRM-159).
+    const quotes = await quotationListQueries.fullRows({ ids: found.map((r) => r.id) }, user);
     const items = quotes.flatMap((q) => (q.lineItems ?? []) as unknown as LineItemRef[]);
     return { items, distinct: true };
 }
@@ -339,11 +341,14 @@ export interface RelatedModuleSummary {
     rows: unknown[];
 }
 
-/** The record (its list row) when it exists and the user may view it; 404 otherwise. */
+/**
+ * The record (its full row: an opportunity's or quotation's line items feed the Products tab, and list rows leave
+ * them out, CRM-159) when it exists and the user may view it; 404 otherwise.
+ */
 async function loadRecord(entityType: RelatedEntityType, id: string, user: AuthUser): Promise<Record<string, unknown>> {
     const queries = ENTITY_QUERIES[entityType];
     if (!canDo(user, queries.permissionModule, 'view')) throw HttpError.notFound('Record not found');
-    const [row] = await queries.rows({ ids: [id] }, user);
+    const [row] = await queries.fullRows({ ids: [id] }, user);
     if (!row) throw HttpError.notFound('Record not found');
     return row as Record<string, unknown>;
 }
