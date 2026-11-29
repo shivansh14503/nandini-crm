@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import type { KeepStateOptions } from 'react-hook-form';
+import type { FieldValues, KeepStateOptions, Path, UseFormReturn } from 'react-hook-form';
 
 /**
  * `reset` options for a record that refreshed under an open form: the fields the user changed keep their values (and
@@ -16,6 +16,23 @@ export const KEEP_USER_EDITS: KeepStateOptions = {
     keepIsSubmitted: true,
     keepSubmitCount: true,
 };
+
+/**
+ * `values` for a `KEEP_USER_EDITS` reset, with every list the user has changed (line items) kept whole. RHF keeps dirty
+ * values per leaf (`lineItems.2.rate`), so a refresh would otherwise mix the user's lines with the record's: a removed
+ * line coming back, or one line's edit landing on a list the record reordered. Use it for forms whose lists are written
+ * with `setValue` (not registered fields, which RHF already keeps whole).
+ */
+export function keepEditedLists<V extends FieldValues>(values: V, form: Pick<UseFormReturn<V>, 'getValues' | 'getFieldState'>): V {
+    const current = form.getValues();
+    let next: V | undefined;
+    for (const key of Object.keys(current)) {
+        if (!Array.isArray(current[key]) || !form.getFieldState(key as Path<V>).isDirty) continue;
+        next ??= { ...values };
+        (next as Record<string, unknown>)[key] = current[key];
+    }
+    return next ?? values;
+}
 
 /** The parts of a record's `useQuery` result (`useLead(id, { placeholderFromList: true })`…) the form reads. */
 export interface RecordFormQuery<T> {

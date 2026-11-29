@@ -1735,7 +1735,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   `GET /?withLineItems=true` asks for full rows where a browser list needs the lines (the Drawer Layout preview,
   `previewRecords.ts`). The drawers already load the record by id with the row as placeholder; until it arrives the
   Line items and Totals blocks say "Loading line items…" instead of "No line items", and if that load fails
-  (after its retries) they say "Couldn't load the line items." with a Try again button (`LayoutCtx.fullRecord`,
+  (after its retries) or finds the record gone they say "Couldn't load the line items." with a Try again button (`LayoutCtx.fullRecord`,
   passed by the Opportunity and Quotation drawers). On CRM_TEST (1 quotation, 2 lines; no opportunities) the
   quotation row went from 3,332 to 2,502 bytes (1,449 to 1,101 gzipped), about 415 bytes (175 gzipped) per line
   item, so a 50-row page at three lines a record sheds about 62 KB before compression (about 26 KB gzipped).
@@ -1783,10 +1783,15 @@ longer in it; the address master and libphonenumber remain there through the lea
   (`useLead(id, { placeholderFromList: true })`…, key `queryKeys.<module>.detail(id)`), not a direct `getById` in an
   effect, so the page, its drawer and its form share one request. `placeholderFromList` shows the record's row from
   any cached list of the module (`findCachedListRow`) until the record arrives, so a record opened from a list
-  draws at once. `useRecordFormSync` (`components/forms/rhf`) puts the values on the form before paint: a plain
+  draws at once. Picker items cached under `lists()` (`suggestions`, `lookup-all`, `lookup-name`, `lookup-ids`: a
+  few columns only) are never used as the placeholder. `useRecordFormSync` (`components/forms/rhf`) puts the values on the form before paint: a plain
   `reset` for the first values of a record id, and `reset(values, KEEP_USER_EDITS)` (`keepDirtyValues`, `keepDirty`,
   errors, touched and submit state kept) for the record replacing its list row and for background refreshes, so a
-  refresh never wipes what the user typed. Structural sharing keeps an unchanged refetch from resetting anything.
+  refresh never wipes what the user typed. RHF keeps dirty values per leaf, so the Opportunity and Quotation forms
+  pass the refreshed values through `keepEditedLists` first: line items the user changed are kept whole (with their
+  totals), never merged line by line with the record's (a removed line coming back). Structural sharing keeps an
+  unchanged refetch from resetting anything. A record page stays mounted while hidden, so a save leaves no field
+  marked as edited (each form resets to the saved values; OrganizationForm too).
   List rows can be lean (no line items on opportunity / quotation rows, CRM-159), so Save stays off on an edit form
   until the record itself has loaded (`recordSaveGate`, plus a guard in each save handler), and the Opportunity and
   Quotation forms show `LineItemsPending` (skeleton, or "Couldn't load the line items" with Try again) instead of

@@ -30,8 +30,8 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
     const quotation = freshQuotation ?? initialQuotation;
 
     // Header, badges and tabs come from the Quotations drawer layout (Admin › Form Customization › Drawer Layout).
-    // A list row has no line items (CRM-159): if the record's load fails, its Line items say so instead of loading.
-    const view = useLayoutDrawerProps('quotations', quotation, QUOTATION_FORM_TABS, { failed: isError && !freshQuotation, retry: () => void refetch() });
+    // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.
+    const view = useLayoutDrawerProps('quotations', quotation, QUOTATION_FORM_TABS, { failed: freshQuotation === null || (isError && !freshQuotation), retry: () => void refetch() });
 
     if (!quotation) return null;
 

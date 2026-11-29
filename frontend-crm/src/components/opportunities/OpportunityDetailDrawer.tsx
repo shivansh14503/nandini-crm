@@ -40,8 +40,8 @@ export function OpportunityDetailDrawer({
     const opp = freshOpp ?? opportunity;
 
     // Header, badges and tabs come from the Opportunities drawer layout (Admin › Form Customization › Drawer Layout).
-    // A list row has no line items (CRM-159): if the record's load fails, its Line items say so instead of loading.
-    const view = useLayoutDrawerProps('opportunities', opp, OPPORTUNITY_FORM_TABS, { failed: isError && !freshOpp, retry: () => void refetch() });
+    // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.
+    const view = useLayoutDrawerProps('opportunities', opp, OPPORTUNITY_FORM_TABS, { failed: freshOpp === null || (isError && !freshOpp), retry: () => void refetch() });
 
     const { data: linkedOrgById } = useOrganization(
         open && opp?.organizationId ? opp.organizationId : undefined

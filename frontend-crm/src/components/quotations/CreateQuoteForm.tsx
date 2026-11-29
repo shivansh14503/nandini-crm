@@ -18,7 +18,7 @@ import { setSaveFlash } from '@/utils/saveFlash';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton, RecordDetailSkeleton } from '../common/skeletons';
 import { type FormTabDefinition } from '../common/Drawer';
-import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, withDefaultAssignee, withDropdownDefaults } from '@/components/forms';
+import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm, withDefaultAssignee, withDropdownDefaults } from '@/components/forms';
 import { LineItemsPending } from '@/components/forms/LineItemsPending';
 import { useQueryClient } from '@tanstack/react-query';
 import { useQuotation } from '@/hooks/queries/useQuotations';
@@ -286,10 +286,10 @@ export function CreateQuoteForm({
     const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
     const load = useRecordFormSync(editedId, quotationQuery, (found, { keepEdits }) => {
         setQuotation(found);
-        reset(
-            normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...initialData }, QUOTATION_ADDRESS_PAIRS),
-            keepEdits ? KEEP_USER_EDITS : undefined
-        );
+        const values = normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...initialData }, QUOTATION_ADDRESS_PAIRS);
+        // A refresh keeps the user's line items whole (with their totals), never mixed line by line with the record's.
+        if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
+        else reset(values);
     });
     const loading = isEdit ? load.loading : creatingFromOpportunity;
     const quotationMissing = Boolean(editedId) && quotationQuery.data === null;

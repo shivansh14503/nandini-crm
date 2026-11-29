@@ -521,6 +521,9 @@ export default function OrganizationForm({
                 }
             } else if (mode === 'edit' && organizationId) {
                 await organizationService.update(organizationId, currentData as OrganizationFormData);
+                // Saved: nothing is an edit any more. The page stays mounted (hidden) and the saved record refreshes it;
+                // fields left marked as edits would keep these values over later changes when it is shown again.
+                methods.reset(currentData as OrganizationFormData);
                 setIsDirty(false);
                 setSaveFlash({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization updated successfully!', severity: 'success', recordId: organizationId });
                 router.push(ROUTES.ORGANIZATIONS);

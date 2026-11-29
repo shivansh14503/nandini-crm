@@ -17,12 +17,20 @@ function rowsOf(data: unknown): CachedRow[] | undefined {
 }
 
 /**
- * The record's row in any cached list of the module (`queryKeys.<module>.lists()`: list pages, rows by id, lookups),
+ * Queries under `lists()` that hold picker items (`recordLookupService`: id, label and a few columns), not list rows:
+ * never a record's placeholder.
+ */
+const LOOKUP_ITEM_QUERIES = new Set(['suggestions', 'lookup-all', 'lookup-name', 'lookup-ids']);
+
+/**
+ * The record's row in any cached list of the module (`queryKeys.<module>.lists()`: list pages, rows by id, resolved records),
  * or undefined. A list row may be lean (opportunity and quotation rows carry no line items, CRM-159): use it only as
  * a placeholder until the record itself loads.
  */
 export function findCachedListRow<T>(queryClient: QueryClient, keys: EntityQueryKeys, id: string): T | undefined {
-    for (const [, data] of queryClient.getQueriesData({ queryKey: keys.lists() })) {
+    for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: keys.lists() })) {
+        // Picker items are a few columns only: a form drawn from one would show the record's other fields empty.
+        if (LOOKUP_ITEM_QUERIES.has(String(queryKey[2]))) continue;
         const row = rowsOf(data)?.find((r) => r != null && r.id === id);
         if (row) return row as T;
     }

@@ -18,7 +18,7 @@ import { setSaveFlash, useSaveFlash } from '@/utils/saveFlash';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
-import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
+import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
 import { LineItemsPending } from '../forms/LineItemsPending';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { ROUTES } from '@/config/constants';
@@ -225,7 +225,10 @@ export default function OpportunityForm({
     const opportunityQuery = useOpportunity(opportunityId, { placeholderFromList: true });
     const load = useRecordFormSync(opportunityId, opportunityQuery, (found, { keepEdits }) => {
         // Every edit records a fresh customer response, so the edit form starts without one.
-        reset(mode === 'edit' ? { ...found, customerResponse: '', remarks: '' } : found, keepEdits ? KEEP_USER_EDITS : undefined);
+        const values: OpportunityFormData = mode === 'edit' ? { ...found, customerResponse: '', remarks: '' } : found;
+        // A refresh keeps the user's line items whole (with their totals), never mixed line by line with the record's.
+        if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
+        else reset(values);
         savedFollowupType.current = found.followupType ?? '';
         setRecordCode(found.opportunityCode ?? '');
         setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
