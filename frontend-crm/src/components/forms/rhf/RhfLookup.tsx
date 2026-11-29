@@ -1,27 +1,24 @@
 'use client';
 
 import { formatPersonName } from '@/utils/personName';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FormHelperText } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField } from '../FormField';
 import { LookupField } from '../LookupField';
 import { LOOKUP_FIELD_SIZE, resolveFieldSize, type FieldSize } from '../fieldSizing';
-import {
-    RecordLookupModal,
-    LOOKUP_DISPLAY_VALUE,
-    currentContactsFirst,
-    findLookupRecord,
-    isPickableContact,
-    useActiveReferrals,
-} from '@/components/common/lookup';
+import { RecordLookupModal, LOOKUP_DISPLAY_VALUE } from '@/components/common/lookup';
+import { isServerResolvedLookupKind, resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
 import { findCrmUser, formatCrmUserDisplay, getAssignableUserNames, getPartnerCompanies } from '@/services/masterData.store';
-import { useContacts, useOpportunities, useOrganizations } from '@/hooks/queries';
+import { useLookupSuggestions, type LookupSuggestionKind } from '@/hooks/queries/useRecordLookups';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import type { LookupCopy, LookupFilterValues, LookupKind, LookupRecordMap } from '@/types/lookup.types';
-import { opportunityLabel } from '@/utils/opportunityLabel';
+import { splitMulti, type LookupCopy, type LookupFilterValues, type LookupKind, type LookupRecordMap } from '@/types/lookup.types';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
+
+/** How long typing must pause before typed text is resolved to its record. */
+const RESOLVE_TYPING_DELAY_MS = 250;
 
 export interface RhfLookupProps<T extends FieldValues, K extends LookupKind = LookupKind> {
     name: FieldPath<T>;
@@ -117,62 +114,82 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     const size = resolveFieldSize(name, 'lookup', fieldSize ?? LOOKUP_FIELD_SIZE);
     // Subscribes to the user directory so suggestions fill in once it loads (API mode).
     const { users, partnerCompanies } = useMasterData();
-    // Records feed both inline suggestions (when no explicit `options`) and exact-match auto-population.
-    const { data: organizations } = useOrganizations(undefined, {
-        enabled: kind === 'organization' && (!options || Boolean(onSelectRecord)),
+    // Suggestions come from the server as the user types (GET /api/lookups/*, Active referrals from the list engine):
+    // no field downloads a whole table (CRM-153). Asked once the field is focused, so forms and drawers in view mode
+    // ask nothing; the previous suggestions stay while the next arrive.
+    const [interacted, setInteracted] = useState(false);
+    const suggestionKind: LookupSuggestionKind | null =
+        kind === 'organization' || kind === 'contact' || kind === 'opportunity' || kind === 'referral' ? kind : null;
+    const excludeKey = excludeValues?.map((v) => v.trim().toLowerCase()).filter(Boolean).join('\u0000') ?? '';
+    const excludedCount = excludeKey ? excludeKey.split('\u0000').length : 0;
+    const opportunityOrg = lookupFilters?.organizationName?.trim() ?? '';
+    // A picker whose Customer Type is locked (Partner Company: Partner) suggests those organizations only.
+    const lockedCustomerTypes = useMemo(() => splitMulti(lockedLookupFilters?.customerType), [lockedLookupFilters?.customerType]);
+    const serverSuggestions = useLookupSuggestions(suggestionKind ?? 'organization', displayValue, {
+        enabled: Boolean(suggestionKind) && !options && interacted && !disabled,
+        // Room for the excluded names, so up to 50 still show.
+        limit: 50 + excludedCount,
+        // Organizations: names containing the text, then the same / similar legal names (as LookupField did).
+        similar: kind === 'organization' || undefined,
+        customerType: kind === 'organization' && lockedCustomerTypes.length ? lockedCustomerTypes : undefined,
+        // Opportunities of the form's organization (contains, as the picker's filter); contacts who left their job aren't offered.
+        organizationName: kind === 'opportunity' ? opportunityOrg || undefined : undefined,
+        pickable: kind === 'contact' ? true : undefined,
     });
-    const { data: contacts } = useContacts(undefined, {
-        enabled: kind === 'contact' && (!options || Boolean(onSelectRecord)),
-    });
-    const { data: allOpportunities } = useOpportunities(undefined, {
-        enabled: kind === 'opportunity' && (!options || Boolean(onSelectRecord)),
-    });
-    const { referrals } = useActiveReferrals(kind === 'referral' && (!options || Boolean(onSelectRecord)));
-    // The chosen organization's opportunities first (same "contains" match as the picker's filter), so a label
-    // that several organizations share resolves to the one on this form.
-    const opportunityOrg = lookupFilters?.organizationName?.trim().toLowerCase() ?? '';
-    const opportunities = useMemo(() => {
-        if (!allOpportunities || !opportunityOrg) return allOpportunities;
-        const ofOrg = (o: LookupRecordMap['opportunity']) => (o.organizationName ?? '').toLowerCase().includes(opportunityOrg);
-        return [...allOpportunities.filter(ofOrg), ...allOpportunities.filter((o) => !ofOrg(o))];
-    }, [allOpportunities, opportunityOrg]);
-    // Exact-match pool: contacts still in their job first, so a name shared with someone who left resolves to the
-    // contact the suggestions offer.
-    const matchContacts = useMemo(() => contacts && currentContactsFirst(contacts), [contacts]);
-    const excludeKey = excludeValues?.map((v) => v.trim().toLowerCase()).join('\u0000') ?? '';
+    const serverNames = suggestionKind && !options ? serverSuggestions.names : undefined;
     const suggestions = useMemo(() => {
         // User fields always suggest active users by full name; caller-supplied username lists are ignored.
         if (kind === 'user') return getAssignableUserNames();
         if (options) return options;
         if (kind === 'partnerCompany') return getPartnerCompanies().map((p) => p.partnerName);
-        const names =
-            kind === 'organization'
-                ? (organizations ?? []).map((o) => o.organizationName)
-                : kind === 'contact'
-                  ? // Contacts who left their job aren't offered, as in the Contact Search popup.
-                    (contacts ?? []).filter(isPickableContact).map((c) => c.name)
-                  : kind === 'opportunity'
-                    ? (allOpportunities ?? [])
-                          .filter((o) => !opportunityOrg || (o.organizationName ?? '').toLowerCase().includes(opportunityOrg))
-                          .map(opportunityLabel)
-                    : kind === 'referral'
-                      ? referrals.map((r) => r.name)
-                      : undefined;
-        if (!names) return undefined;
+        if (!serverNames) return undefined;
         const excluded = new Set(excludeKey ? excludeKey.split('\u0000') : []);
-        const seen = new Set<string>();
-        return names.filter((n) => {
-            const key = n?.trim().toLowerCase();
-            if (!key || excluded.has(key) || seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
+        return excluded.size ? serverNames.filter((n) => !excluded.has(n.trim().toLowerCase())).slice(0, 50) : serverNames;
         // `users` is the re-render trigger for user suggestions; getAssignableUsernames reads the same directory.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [options, kind, users, partnerCompanies, organizations, contacts, allOpportunities, referrals, opportunityOrg, excludeKey]);
+    }, [options, kind, users, partnerCompanies, serverNames, excludeKey]);
+    const serverMatched = Boolean(serverNames);
+
+    // Typed text → its record (to fill sibling fields): organizations, contacts, opportunities and referrals ask the
+    // server (POST /api/<module>/resolve). A picked suggestion is resolved at once, typing once it pauses; an answer
+    // only applies while the field still holds the text it was asked for.
+    const queryClient = useQueryClient();
+    const latestValueRef = useRef<string | null>(null);
+    const resolveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const onSelectRecordRef = useRef(onSelectRecord);
+    useEffect(() => {
+        onSelectRecordRef.current = onSelectRecord;
+    }, [onSelectRecord]);
+    useEffect(
+        () => () => {
+            if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
+            latestValueRef.current = null;
+        },
+        []
+    );
+    const resolveTyped = useCallback(
+        (next: string, immediate: boolean) => {
+            if (!kind) return;
+            if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
+            latestValueRef.current = next;
+            const run = () => {
+                resolveLookupRecordValue(queryClient, kind, next, { preferOrganization: opportunityOrg })
+                    .then((match) => {
+                        if (match && latestValueRef.current === next) onSelectRecordRef.current?.(match);
+                    })
+                    .catch(() => undefined);
+            };
+            if (immediate) run();
+            else resolveTimerRef.current = setTimeout(run, RESOLVE_TYPING_DELAY_MS);
+        },
+        [kind, queryClient, opportunityOrg]
+    );
 
     const handleSelect = (record: LookupRecordMap[K]) => {
         if (!kind) return;
+        // A pick supersedes any typed text still being resolved.
+        if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
+        latestValueRef.current = null;
         const display =
             kind === 'user' && userValueField === 'name'
                 ? (record as LookupRecordMap['user']).name
@@ -190,16 +207,28 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         const matchedUser = freeText && found && found.name.toLowerCase() !== next.toLowerCase() ? undefined : found;
         field.onChange(matchedUser?.status === 'Active' ? matchedUser.username : next);
         if (!next.trim()) {
+            latestValueRef.current = null;
+            if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
             if (value.trim()) onClearRecord?.();
             return;
         }
         if (!kind || !onSelectRecord || next === displayValue) return;
-        const match = findLookupRecord(kind, next, { organizations, contacts: matchContacts, opportunities, referrals });
-        if (match) onSelectRecord(match);
+        if (!isServerResolvedLookupKind(kind)) {
+            // Master data (users, nature of calls, partner masters) resolves at once, as before.
+            void resolveLookupRecordValue(queryClient, kind, next).then((match) => {
+                if (match) onSelectRecord(match);
+            });
+            return;
+        }
+        // A suggestion picked from the list (its exact label) resolves at once; typed text once typing pauses.
+        const key = next.trim().toLowerCase();
+        resolveTyped(next, Boolean(suggestions?.some((n) => n.trim().toLowerCase() === key)));
     };
 
     return (
         <FormField name={name} label={label} required={required} hint={hint} size={size} fit={null} viewValue={storesUsername ? displayValue : undefined}>
+            {/* `display: contents` keeps the layout; focusing the field starts its server suggestions. */}
+            <span style={{ display: 'contents' }} onFocus={suggestionKind && !interacted ? () => setInteracted(true) : undefined}>
             <LookupField
                 value={displayValue}
                 onChange={handleChange}
@@ -210,11 +239,14 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
                 required={required}
                 disabled={disabled}
                 onLookupClick={kind ? () => setModalOpen(true) : onLookupClick}
-                matchMode={kind === 'organization' || kind === 'partnerCompany' ? 'organization' : 'substring'}
+                // Server suggestions are already matched to the text (contains, then similar legal names).
+                matchMode={serverMatched ? 'none' : kind === 'organization' || kind === 'partnerCompany' ? 'organization' : 'substring'}
+                optionsLoading={serverMatched && serverSuggestions.isFetching}
                 maxLength={maxLength}
                 // Away colleagues stay suggested; the chip says so (out of office until …, on leave), as in the picker.
                 optionAdornment={kind === 'user' ? (option) => <UserAwayChip user={findCrmUser(option)} /> : undefined}
             />
+            </span>
             {fieldState.error && (
                 <FormHelperText error sx={{ mx: 1.75 }}>
                     {fieldState.error.message}

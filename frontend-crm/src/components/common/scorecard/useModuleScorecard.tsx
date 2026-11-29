@@ -55,6 +55,19 @@ export interface ModuleScorecardState<T> {
 const NO_ROWS: never[] = [];
 
 /**
+ * The total a scorecard's cards show, as a server-side list asks its summary for it (`sumBy`): the admin's amount
+ * field, else one of the screen's built-in totals, else its default total (as buildScorecardCards); null for none.
+ * Shared by the list screens and Admin › List Scorecards' preview so both ask for the same summary.
+ */
+export function scorecardSumBy(scorecard: ResolvedScorecard | null | undefined, module: CrmModuleKey): string | null {
+    if (!scorecard) return null;
+    if (scorecard.currencyField) return scorecard.currencyField.fieldKey;
+    const amounts = scorecardAmountsOf(module);
+    if (!amounts?.length) return null;
+    return (amounts.find((a) => a.key === scorecard.config.currencyFieldKey) ?? amounts[0]).key;
+}
+
+/**
  * Which scorecard a list uses (the admin's saved one, else the screen's default; null when none or switched off).
  * `useModuleScorecard` reads it; lists that count on the server (Leads) read it first to ask for counts by its
  * field.
@@ -78,13 +91,7 @@ export function useScorecardResolution(module: CrmModuleKey) {
     // What a server-side list asks its summary for: the field the cards count by, and the total they show (the
     // admin's amount field, else one of the screen's built-in totals, else its default total; as buildScorecardCards).
     const groupBy = scorecard?.field.fieldKey ?? null;
-    const sumBy = useMemo(() => {
-        if (!scorecard) return null;
-        if (scorecard.currencyField) return scorecard.currencyField.fieldKey;
-        const amounts = scorecardAmountsOf(module);
-        if (!amounts?.length) return null;
-        return (amounts.find((a) => a.key === scorecard.config.currencyFieldKey) ?? amounts[0]).key;
-    }, [scorecard, module]);
+    const sumBy = useMemo(() => scorecardSumBy(scorecard, module), [scorecard, module]);
     return { scorecard, hidden, savedConfig, defaultConfig, loading, groupBy, sumBy };
 }
 

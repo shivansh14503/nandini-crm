@@ -37,7 +37,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { OpportunityFilterTab, OpportunitySortField } from './master';
 import { OpportunityDetailDrawer } from './OpportunityDetailDrawer';
 import { useSearchScope } from '../search/SearchScope';
-import { opportunityProductNames, opportunityQuoteCreated, opportunityQuoteSent, useOpportunityColumns, useQuotesByOpportunity } from './opportunityColumns';
+import { opportunityProductNames, opportunityQuoteCreated, opportunityQuoteSent, useOpportunityColumns } from './opportunityColumns';
 import { useOpportunitiesSearchResults } from './master/useOpportunitiesSearchResults';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportList, exportMoney, exportUser } from '@/utils/exportCells';
@@ -59,12 +59,10 @@ export function OpportunitiesMasterView() {
     // On the global search results page the table shows the matched records (any owner) instead of this list:
     // those few rows are filtered, sorted and paged here (useOpportunitiesSearchResults below). The list itself
     // pages, filters and counts on the server (POST /api/opportunities/query and /summary), so it never downloads
-    // every opportunity (or every quotation: its rows carry Quote Created / Quote Sent).
+    // every opportunity (or every quotation: its rows, and the search results', carry Quote Created / Quote Sent).
     const searchScope = useSearchScope();
     const embeddedInSearch = Boolean(searchScope);
     const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Opportunity[];
-    // Only the search results work out the quote flags from the loaded quotations (same cached query as the columns).
-    const quotesByOpp = useQuotesByOpportunity({ enabled: embeddedInSearch });
     const bulkDeleteMutation = useBulkDeleteOpportunities();
     const [activeTab, setActiveTab] = useResetTab<OpportunityFilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
@@ -78,7 +76,7 @@ export function OpportunitiesMasterView() {
     const [drawerOppId, setDrawerOppId] = useState<string | null>(null);
     // ── Declarative Column Definitions ────────────────────────────────────────
     const openDrawerRecord = useCallback((record: Opportunity) => setDrawerOppId(record.id), []);
-    const columns = useOpportunityColumns(openDrawerRecord, { loadQuotes: embeddedInSearch });
+    const columns = useOpportunityColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Opportunity>({
         module: 'opportunities',
         // Only the search results filter in the browser; the list sends `criteria` to the server.
@@ -295,7 +293,7 @@ export function OpportunitiesMasterView() {
     const csvColumns = useMemo<CsvColumn<Opportunity>[]>(
         () => [
             { header: 'User', value: (o) => exportUserNames(o.assignedTo) },
-            { header: 'Quote Created', value: (o) => (opportunityQuoteCreated(o, quotesByOpp) ? 'Yes' : 'No') },
+            { header: 'Quote Created', value: (o) => (opportunityQuoteCreated(o) ? 'Yes' : 'No') },
             ...(showNumber('opportunity') ? [{ header: 'Opp Number', value: (o: Opportunity) => o.opportunityCode }] : []),
             { header: 'Name', value: (o) => o.opportunityName || o.organizationName || (showNumber('opportunity') ? o.opportunityCode : '') },
             { header: 'Organization Name', value: (o) => o.organizationName },
@@ -308,7 +306,7 @@ export function OpportunitiesMasterView() {
             { header: 'Sales Stage', value: (o) => o.salesStage },
             { header: 'Actual (Before Tax)', value: (o) => exportMoney(opportunityAmountBeforeTax(o)) },
             { header: 'Latest Remarks', value: (o) => o.remarks },
-            { header: 'Quote Sent', value: (o) => (opportunityQuoteSent(o, quotesByOpp) ? 'Yes' : 'No') },
+            { header: 'Quote Sent', value: (o) => (opportunityQuoteSent(o) ? 'Yes' : 'No') },
             { header: 'Date Created', value: (o) => exportDateTime(o.createdAt) },
             { header: 'Contact', value: (o) => o.contact },
             { header: 'Contact Number', value: (o) => o.contactNumber },
@@ -335,7 +333,7 @@ export function OpportunitiesMasterView() {
             { header: 'Created By', value: (o) => exportUser(o.createdBy) },
             { header: 'Last Updated', value: (o) => exportDateTime(o.updatedAt) },
         ],
-        [quotesByOpp, showNumber, leadSourceLabel, customerResponseLabel]
+        [showNumber, leadSourceLabel, customerResponseLabel]
     );
     const exportConfig: MasterExportConfig<Opportunity> = {
         fileName: 'opportunities',

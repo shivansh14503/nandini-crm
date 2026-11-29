@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Box, Divider, Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -31,10 +31,13 @@ import {
     PartnerCompanyLookup,
     ReferredByLookup,
 } from '@/components/forms';
-import { useContacts, useOrganizations } from '@/hooks/queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { resolveLookupRecords } from '@/hooks/queries/useRecordLookups';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { isPickableContact } from '@/components/common/lookup';
+import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
+import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import type { Contact } from '@/types/contact.types';
-import type { ExtendedOrganization } from '@/types/organization.types';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import {
     OPPORTUNITY_SALES_STAGES,
@@ -69,8 +72,6 @@ export interface OpportunityBasicSectionProps {
 const sectionDividerSx = { my: 3.5, borderColor: 'var(--mui-palette-border-light)' } as const;
 
 // Stable fallbacks while the lists load, so memoized suggestions don't recompute every render.
-const EMPTY_ORGANIZATIONS: ExtendedOrganization[] = [];
-const EMPTY_CONTACTS: Contact[] = [];
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const primaryEmail = (c: Contact) => (c.emailAddress.find((e) => e.isPrimary) ?? c.emailAddress[0])?.email ?? '';
@@ -134,11 +135,19 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     };
     const productCategory = useWatch({ control, name: 'productCategory' }) ?? [];
 
-    // Organizations and contacts from the CRM (as on the Ticket form). Contact suggestions narrow to the chosen
-    // organization's people when it has any on file.
-    const { data: organizations = EMPTY_ORGANIZATIONS } = useOrganizations(undefined, { enabled: editable });
-    const { data: contacts = EMPTY_CONTACTS } = useContacts(undefined, { enabled: editable });
+    // Organizations and contacts from the CRM (as on the Ticket form), asked of the server for what the fields say
+    // (CRM-153: no whole-table download). Contact suggestions narrow to the chosen organization's people when it has
+    // any on file.
+    const queryClient = useQueryClient();
     const organizationName = useWatch({ control, name: 'organizationName' }) ?? '';
+    const contactName = useWatch({ control, name: 'contact' }) ?? '';
+    const settledOrganizationName = useDebouncedValue(organizationName.trim(), 250);
+    // Namesakes at the chosen organization first (the one the locks and the pick take).
+    const preferOrganization = settledOrganizationName
+        ? { conditions: { organizationName: { op: 'contains' as const, value: settledOrganizationName } } }
+        : null;
+    const contactRecords = useFieldRecords('contact', contactName, { enabled: editable, limit: 5, prefer: preferOrganization });
+    const contacts = contactRecords.records;
     const commission = useWatch({ control, name: 'commission' });
     const commissionAmount = useWatch({ control, name: 'commissionAmount' });
     const commissionType = useWatch({ control, name: 'commissionType' });
@@ -158,12 +167,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
         setValue('commissionType', typeForAmount, { shouldDirty: true, shouldValidate: Boolean(commissionType) });
     }, [editable, typeForAmount, commissionType, setValue]);
     // Contacts who left their job aren't offered (the Contact Search popup's Left Job filter is locked to No).
-    const contactNames = useMemo(() => {
-        const pickable = contacts.filter(isPickableContact);
-        const org = organizationName.trim().toLowerCase();
-        const inOrg = org ? pickable.filter((c) => (c.organizationName ?? '').trim().toLowerCase() === org) : [];
-        return (inOrg.length > 0 ? inOrg : pickable).map((c) => c.name);
-    }, [contacts, organizationName]);
+    const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationName, enabled: editable });
 
     // Number, email and organization taken from the picked contact are locked (as Convert Lead locks the lead's values).
     const locks = usePickedContactLocks<F>(control, contacts, { contact: 'contact', number: 'contactNumber', email: 'contactEmail', organization: 'organizationName' });
@@ -173,30 +177,54 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     // A contact who belongs to a different organization no longer applies: once the typed name is an organization
     // on file, a contact of another organization is cleared. Only once the name is edited: a saved record opens as it is.
     const savedOrganizationName = formState.defaultValues?.organizationName ?? '';
+    const organizationEdited = editable && !sameName(organizationName, savedOrganizationName);
+    // Is the typed name an organization on file? Asked once typing pauses (exact name only, as before).
+    const organizationRecords = useFieldRecords('organization', organizationName, { enabled: organizationEdited, limit: 5 });
+    // The organization name this check last ran for, so it runs once per name (not again when the contact changes).
+    const checkedOrganizationRef = useRef('');
     useEffect(() => {
-        if (!editable || sameName(organizationName, savedOrganizationName)) return;
+        if (!organizationEdited) return;
         const typed = organizationName.trim();
-        if (!typed || !organizations.some((o) => sameName(o.organizationName, typed))) return;
+        if (!typed || checkedOrganizationRef.current === typed) return;
+        // Wait for the answers for this exact text (a late answer for older text is ignored).
+        if (organizationRecords.settledFor !== typed || settledOrganizationName !== typed) return;
         const currentContact = getValues('contact')?.trim();
+        if (currentContact && contactRecords.settledFor !== currentContact) return;
+        checkedOrganizationRef.current = typed;
+        if (!organizationRecords.records.some((o) => sameName(o.organizationName, typed))) return;
         if (!currentContact) return;
-        const match = contacts.find((c) => sameName(c.name, currentContact));
+        const match = contactRecords.records.find((c) => sameName(c.name, currentContact));
         if (match?.organizationName && !sameName(match.organizationName, typed)) {
             setValue('contact', '', { shouldDirty: true });
             setValue('contactNumber', '', { shouldDirty: true, shouldValidate: true });
             setValue('contactEmail', '', { shouldDirty: true, shouldValidate: true });
         }
-    }, [editable, organizationName, savedOrganizationName, organizations, contacts, getValues, setValue]);
+    }, [organizationEdited, organizationName, settledOrganizationName, organizationRecords, contactRecords, getValues, setValue]);
 
     // Picking a contact fills in their number, email and organization. When people at several companies share the
     // name, the one at the organization already chosen wins (the suggestions list that organization's people first),
     // unless they left their job: the pickers don't offer them, so they never replace the contact picked.
     const handleContactPicked = (picked: Contact) => {
         const org = getValues('organizationName')?.trim();
+        const fill = (contact: Contact) => {
+            setValue('contactNumber', contact.mobile || '', touch);
+            setValue('contactEmail', primaryEmail(contact), touch);
+            if (contact.organizationName) setValue('organizationName', contact.organizationName, touch);
+        };
         const atOrg = (c: Contact) => isPickableContact(c) && sameName(c.name, picked.name) && sameName(c.organizationName ?? '', org ?? '');
-        const contact = (org && contacts.find(atOrg)) || picked;
-        setValue('contactNumber', contact.mobile || '', touch);
-        setValue('contactEmail', primaryEmail(contact), touch);
-        if (contact.organizationName) setValue('organizationName', contact.organizationName, touch);
+        if (!org || atOrg(picked)) return fill(picked);
+        // A namesake at the chosen organization? Ask the server for that name's contacts (that organization's first).
+        void resolveLookupRecords(queryClient, 'contact', picked.name, {
+            limit: 5,
+            prefer: { conditions: { organizationName: { op: 'contains', value: org } } },
+        })
+            .then((found) => found.find(atOrg))
+            .catch(() => undefined)
+            .then((namesake) => {
+                // Ignore the answer when the Contact field moved on meanwhile.
+                if (!sameName(getValues('contact') ?? '', picked.name)) return;
+                fill(namesake ?? picked);
+            });
     };
 
     const handleContactCleared = () => {

@@ -26,7 +26,7 @@ import type { ContactFilterTab } from './types';
 import { ContactDetailDrawer } from '../ContactDetailDrawer';
 import { useSearchScope } from '../../search/SearchScope';
 import { useContactsSearchResults } from './useContactsSearchResults';
-import { contactPhoneText, contactPrimaryEmail, useContactColumns, useContactLocation } from './contactColumns';
+import { contactLocation, contactPhoneText, contactPrimaryEmail, useContactColumns } from './contactColumns';
 import { wasModified } from '../../common/Drawer/RecordAuditFooter';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDateTime, exportList, exportUser, exportYesNo } from '@/utils/exportCells';
@@ -100,11 +100,9 @@ export function ContactsMasterView() {
     const [drawerContactId, setDrawerContactId] = useState<string | null>(null);
     // ── Declarative Column Definitions ──────────────────────────────────────
     const openDrawerRecord = useCallback((record: Contact) => setDrawerContactId(record.id), []);
-    // The list's rows carry their Location from the server; only the search results match it against the
-    // organizations in the browser, so only they load them.
-    const columns = useContactColumns(openDrawerRecord, { enabled: embeddedInSearch });
-    const locationOf = useContactLocation({ enabled: embeddedInSearch });
-    const csvColumns = useMemo(() => contactCsvColumns(locationOf), [locationOf]);
+    // Every row (the list's and global search's) carries its Location from the server.
+    const columns = useContactColumns(openDrawerRecord);
+    const csvColumns = useMemo(() => contactCsvColumns(contactLocation), []);
     const tableFilter = useTableFilter<Contact>({
         module: 'contacts',
         // Only the search results filter in the browser; the list sends `criteria` to the server.

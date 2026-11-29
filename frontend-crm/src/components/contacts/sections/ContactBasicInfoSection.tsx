@@ -1,13 +1,10 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { useFormContext } from 'react-hook-form';
+import React from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { FormGrid, RhfTextField, RhfPhoneField, RhfLookup, RhfCheckbox, RhfSelect } from '@/components/forms';
-import { useOrganizations } from '@/hooks/queries';
+import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import type { ContactFormData } from '@/types/contact.types';
-import type { ExtendedOrganization } from '@/types/organization.types';
-
-const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
 
 /**
  * Basic contact identity & organization association, plus primary-contact and left-job status.
@@ -15,9 +12,10 @@ const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
  * `mobileNotice`: the records already using the mobile number (see `ExistingRecordMatches`).
  */
 export function ContactBasicInfoSection({ mobileNotice }: { mobileNotice?: React.ReactNode } = {}) {
-    const { setValue } = useFormContext<ContactFormData>();
-    const { data: organizations = NO_ORGANIZATIONS } = useOrganizations();
-    const organizationNames = useMemo(() => organizations.map((o) => o.organizationName), [organizations]);
+    const { setValue, control } = useFormContext<ContactFormData>();
+    // Server suggestions for the typed name, same / similar legal names included (CRM-153: no whole-table download).
+    const organizationName = useWatch({ control, name: 'organizationName' }) ?? '';
+    const { names: organizationNames } = useLookupSuggestions('organization', organizationName, { similar: true });
 
     return (
         <FormGrid columns={3}>

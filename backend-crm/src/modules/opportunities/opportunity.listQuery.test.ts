@@ -58,3 +58,17 @@ test('LIKE wildcards in the search are escaped', () => {
     const sql = searchSql('50%_off', parts(false))!;
     assert.ok(sql.values.every((v) => v === '%50[%][_]off%'));
 });
+
+test('the picker label is the name, else the product categories, else the organization (clipped to 200)', async () => {
+    const { opportunityDtoLabel, opportunityLabelCandidateSql } = await import('./opportunity.listQuery.js');
+    assert.equal(opportunityDtoLabel({ opportunityName: 'Renewal', productCategory: ['Tally'], organizationName: 'ACME' }), 'Renewal');
+    assert.equal(opportunityDtoLabel({ opportunityName: '', productCategory: ['Tally', 'AMC'], organizationName: 'ACME' }), 'Tally, AMC');
+    assert.equal(opportunityDtoLabel({ opportunityName: '', productCategory: [], organizationName: 'ACME' }), 'ACME');
+    assert.equal(opportunityDtoLabel({ opportunityName: 'x'.repeat(250), productCategory: [], organizationName: '' }).length, 200);
+
+    // Candidates: the name, or a nameless deal's organization / first product category (confirmed in code).
+    const sql = opportunityLabelCandidateSql('Tally, AMC');
+    assert.match(sql.sql, /\[o\]\.\[opportunityName\] = \?/);
+    assert.match(sql.sql, /\[o\]\.\[productCategoryJson\] LIKE \?/);
+    assert.deepEqual(sql.values, ['Tally, AMC', 'Tally, AMC', '%Tally%']);
+});

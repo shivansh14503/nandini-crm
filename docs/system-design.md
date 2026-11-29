@@ -1565,6 +1565,51 @@ frontend-crm/src/
   inside the global search results still filters its few matched rows in the browser (`use<Module>SearchResults`).
   Keys sit under `<module> › list`, so every write of the module refreshes them; quotation writes also refresh the
   Opportunities list and organization writes the Contacts list (`QueryProvider`).
+  Activities joined the engine on 2026-11-29 (CRM-153, `activity.listQuery.ts`): `ActivitiesMasterView` pages,
+  counts, exports and selects on the server like the others. Its load window (Last 30 days – next 60 days …) is sent
+  as the condition `window` (`between` two business days, inclusive) next to the dialog's conditions, `?status=` as a
+  `status` condition (intersected with the dialog's Status), the pills as `mine` / `today` / `overdue` / `next7` and
+  `type:<Followup Type value>` (a type pill whose option is no longer active falls back to "All"), and it always
+  sends a sort (`startAt` by default). The dialog's "N match" count (`POST /count`) counts every activity the filter
+  keeps, not only the window. Bulk delete reads the selected rows (`POST /rows`) to leave out invitations and
+  follow-ups, since a selection can span pages.
+- **No whole-table downloads outside the lists** (CRM-153): pickers, forms, drawers and admin previews read the
+  same engine (or small lookups) instead of `use<Module>()` / `service.getAll()` over a whole table. Shared pieces
+  in `hooks/queries`, all keyed under `<module> › list` unless noted:
+  - `listEngine.ts`: the module → list API / query keys registry (`listEngineApi`, `listEngineListsKey`), the 11
+    list modules plus Activities and Documents.
+  - `useServerLookupRows(module, { criteria, search, pill, sortBy, sortOrder, baseCriteria })`: `useInfiniteQuery`
+    over `POST /query`, 50 rows a page, with the picker's record count from `baseCriteria`. `useServerLookupModal`
+    feeds `GenericLookupModal`'s server mode (`server` prop: rows, total, `onLoadMore`, `onQueryChange`; typed
+    filters reach the server after 250 ms, selects and sort at once) from a preset's `serverSpec` in
+    `lookupConfigs.tsx` (`toCriteria(filters)` with the browser predicate's matching, a fixed pill such as Active
+    referrals / products, column → sort key). Pickers without a spec (users, Nature of Call, partners) stay in
+    client mode over the master data.
+  - `useLookupSuggestions(kind, text, opts)`: type-ahead names from `GET /api/lookups/{organizations|contacts|
+    opportunities|products}` (referrals: `POST /referrals/query`, Active), debounced 250 ms, `keepPreviousData`;
+    `LookupField matchMode="none"` shows them as matched by the server, `optionsLoading` shows "Loading…".
+  - `resolveLookupRecord` / `useResolveLookupRecord(kind)` / `useResolvedLookupRecord(kind, value)`: the record a
+    typed value names (`POST /<module>/resolve`, `criteria` / `prefer`), the server twin of `findLookupRecord`.
+  - `useRecordsByIds(module, ids)` (`POST /rows`, keyed by sorted ids) and `useModuleListSummary(module, body)`
+    (`POST /summary`, same key as the list screen's; `scorecardSumBy` in `useModuleScorecard.tsx` gives `sumBy`).
+    Admin › List Scorecards' preview (`ScorecardPreview`) counts this way for every module, Activities included
+    (no pill, no filter, every record the admin may see; the Leads built-in cards group by `status`); a field the
+    server falls back from (its summary echoes another `groupBy`) shows every card at 0 instead of a skeleton.
+  - `useRelatedRecords(entityType, id)` / `useRelatedPage(...)` over `GET /api/related/...` (keys `related › type ›
+    id`, refreshed on any CRM write through `subscribeCrmUpdates`, since a Related tab spans modules). A record's
+    Related dock (`RecordWorkspace` → `useRelatedModulesForEntity`) reads its badge counts and the first 25 rows of
+    each module from one summary request; the Related table (`RelatedRecordsTableView`) shows those rows at once,
+    then pages, searches (debounced 250 ms, the module's own search box rules) and sorts the opened module on the
+    server (25 / 50 / 100 a page). Only Activities and History are still filled from the record's own lists
+    (`useRelatedDatasets`, loaded for the opened tab only).
+  - Derived list columns read the row only: Quote Created / Quote Sent (`opportunityQuoteCreated` / `Sent`) and the
+    contact Location (`contactLocation`) come from the server on every row source (`/query`, `/rows`,
+    `POST /search/records`, `/api/related`), so no column hook loads quotations or organizations. The Opportunities
+    Product filter still loads the product catalogue for its options (the Filter dialog has no async options yet).
+  - The Filter dialog's server count (`POST /count`) is keyed by `tableFilterCountKey(scope, conditions)` under the
+    module's list key, so writes refresh the "N match" chip and the dialog's live count.
+  Lookups of organizations, contacts and opportunities are access-scoped (Redis cache only for View = All), so a
+  picker never offers a record the user could not open.
 - **Cross-tab sync:** every write calls `notifyCrmUpdate(entity)`, which fires a window event and a
   `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
   audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped

@@ -4,7 +4,9 @@ import { validateRequest } from '../../middlewares/validateRequest.js';
 import { idParamSchema } from '../../validators/common.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { busyLimiter } from '../calendar-sync/busy.rateLimit.js';
+import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { activityController } from './activity.controller.js';
+import { activityListQueries } from './activity.listQuery.js';
 
 /**
  * /api/activities (calls, meetings, tasks, notes … linked to at most one CRM record; docs/api-plan.md › Activities)
@@ -26,6 +28,10 @@ import { activityController } from './activity.controller.js';
  *   GET    /video-options ?owner (username; default the caller) → { owner, calendarProvider, options: [{ value: meet |
  *                           teams | zoom, label, available, reason? }] } — the Video meeting choices the owner's company
  *                           calendar allows (Calendar Phase 3, P3-1: Google → Meet, Microsoft 365 → Teams, Zoom later)
+ *   POST   /query         { page, limit, search, sortBy, sortOrder, criteria, pill, card } → one page (pill: mine | today |
+ *                           overdue | next7 | type:<Followup Type>; criteria.conditions.window { op: 'between', value,
+ *                           value2 } = the load window in business days, inclusive). Also /summary, /export, /ids, /count,
+ *                           /rows (shared/listQuery/listEngine.ts; CRM-153)
  *   GET    /              ?page&limit&search&sortBy&sortOrder&followupType&status&excludeStatus&assignedTo&mine
  *                           &attending&relatedModule&relatedId&organizationId&contactId&rollup&from&to&overdue
  *                           &createdWithinDays
@@ -79,6 +85,9 @@ router.post('/:id/response', validateRequest({ params: idParamSchema }), activit
 router.post('/:id/conference/retry', requirePermission('activities', 'edit'), validateRequest({ params: idParamSchema }), activityController.retryConference);
 router.post('/:id/calendar-sync/retry', requirePermission('activities', 'edit'), validateRequest({ params: idParamSchema }), activityController.retryCalendarSync);
 router.post('/:id/calendar-sync/send-invites', requirePermission('activities', 'edit'), validateRequest({ params: idParamSchema }), activityController.sendCalendarInvites);
+// Server-side list (CRM-153; activity.listQuery.ts on shared/listQuery/listEngine.ts): /query, /summary, /export, /ids,
+// /count, /rows. Rows are the GET list's views (with `viewer`); invitations count like the GET list.
+registerListQueryRoutes(router, 'activities', activityListQueries);
 registerCrudRoutes(router, activityController, 'activities');
 
 export default router;

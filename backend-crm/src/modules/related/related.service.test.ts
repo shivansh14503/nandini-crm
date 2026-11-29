@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { AuthUser } from '../../types/user.types.js';
+import type { ProductDto } from '../products/product.mapper.js';
+import { composeProductRow, relatedContextOf, relatedWhere, RELATED_MODULES_OF } from './related.service.js';
+
+const admin: AuthUser = { id: 1, username: 'admin', role: 'Admin' };
+
+describe('relatedContextOf (the drawer\'s extractEntityContext)', () => {
+    it('takes an organization\'s own id and name as its links', () => {
+        const ctx = relatedContextOf('organization', { id: 'o1', organizationName: ' ACME PVT LTD ', accountCode: 'ORG-1' });
+        assert.equal(ctx.orgId, 'o1');
+        assert.equal(ctx.orgName, 'acme pvt ltd');
+        assert.equal(ctx.contactId, '');
+        assert.equal(ctx.title, 'ACME PVT LTD');
+    });
+
+    it('takes a contact\'s own id / name and its organization link', () => {
+        const ctx = relatedContextOf('contact', { id: 'c1', name: 'Rajesh Sharma', organizationId: 'o1', organizationName: 'ACME' });
+        assert.equal(ctx.contactId, 'c1');
+        assert.equal(ctx.contactName, 'rajesh sharma');
+        assert.equal(ctx.orgId, 'o1');
+    });
+
+    it('falls back to the title for the organization name, as the drawer did', () => {
+        const ctx = relatedContextOf('ticket', { id: 't1', name: '', opportunityCode: '' });
+        assert.equal(ctx.orgName, '');
+        const opp = relatedContextOf('opportunity', { id: 'p1', opportunityCode: 'OPP-9', organizationName: '' });
+        assert.equal(opp.orgName, 'opp-9');
+        assert.equal(opp.oppId, 'p1');
+    });
+});
+
+describe('relatedWhere', () => {
+    it('lists only the modules the entity\'s Related tab shows', () => {
+        const ctx = relatedContextOf('lead', { id: 'l1', organizationName: 'ACME' });
+        assert.equal(RELATED_MODULES_OF.lead.length, 0);
+        assert.equal(relatedWhere('contacts', ctx, admin), null);
+    });
+
+    it('links by organization id when the record has one (the GET list filter), else by the name fallbacks', () => {
+        const linked = relatedWhere('contacts', relatedContextOf('ticket', { id: 't1', organizationId: 'o1', contactId: 'c1', contact: 'Ravi' }), admin)!;
+        assert.match(linked.sql, /^\[c\]\.\[organizationId\] = \?$/);
+        assert.deepEqual(linked.values, ['o1']);
+
+        const unlinked = relatedWhere('contacts', relatedContextOf('ticket', { id: 't1', organizationName: 'ACME', contactId: 'c1', contact: 'Ravi' }), admin)!;
+        assert.match(unlinked.sql, /\[c\]\.\[id\] = \?/);
+        assert.match(unlinked.sql, /LTRIM\(RTRIM\(\[c\]\.\[name\]\)\) = \?/);
+        assert.match(unlinked.sql, /LTRIM\(RTRIM\(\[c\]\.\[organizationName\]\)\) = \?/);
+        assert.deepEqual(unlinked.values, ['c1', 'ravi', 'acme']);
+    });
+
+    it('a contact\'s opportunities, quotations, tickets and contracts are by contact id only', () => {
+        const ctx = relatedContextOf('contact', { id: 'c1', name: 'Ravi', organizationId: 'o1' });
+        for (const [module, alias] of [['opportunities', 'o'], ['quotations', 'q'], ['tickets', 't'], ['contracts', 'ct']] as const) {
+            const where = relatedWhere(module, ctx, admin)!;
+            assert.equal(where.sql, `[${alias}].[contactId] = ?`);
+            assert.deepEqual(where.values, ['c1']);
+        }
+    });
+
+    it('a product\'s quotations and opportunities hold it on a line item', () => {
+        const ctx = relatedContextOf('product', { id: 'p1', productName: 'Tally' });
+        assert.match(relatedWhere('quotations', ctx, admin)!.sql, /\[dbo\]\.\[QuotationLineItem\] AS \[li\] WHERE \[li\]\.\[quotationId\] = \[q\]\.\[id\] AND \[li\]\.\[productId\] = \?/);
+        assert.match(relatedWhere('opportunities', ctx, admin)!.sql, /\[dbo\]\.\[OpportunityLineItem\]/);
+        const orgs = relatedWhere('organizations', ctx, admin)!;
+        assert.match(orgs.sql, /\[o\]\.\[id\] IN \(SELECT \[q\]\.\[organizationId\]/);
+        assert.match(orgs.sql, /\[o\]\.\[id\] IN \(SELECT \[op\]\.\[organizationId\]/);
+    });
+
+    it('an opportunity\'s quotations and contracts are by opportunity id; an organization\'s leads by its exact name', () => {
+        const opp = relatedContextOf('opportunity', { id: 'p1', organizationId: 'o1' });
+        assert.equal(relatedWhere('quotations', opp, admin)!.sql, '[q].[opportunityId] = ?');
+        assert.equal(relatedWhere('contracts', opp, admin)!.sql, '[ct].[opportunityId] = ?');
+        const leads = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: 'ACME ' }), admin)!;
+        assert.deepEqual(leads.values, ['ACME', 'acme']);
+    });
+
+    it('a quotation without an organization link finds its opportunity by id or number, else by organization name', () => {
+        const ctx = relatedContextOf('quotation', { id: 'q1', opportunityId: 'p1', opportunityCode: 'OPP-1', organizationName: 'ACME' });
+        const where = relatedWhere('opportunities', ctx, admin)!;
+        assert.deepEqual(where.values, ['p1', 'opp-1', 'acme']);
+    });
+});
+
+describe('composeProductRow', () => {
+    const product = { id: 'p1', productName: 'Tally Prime', productCode: 'PRD-1', status: 'Inactive' } as unknown as ProductDto;
+
+    it('lays the line item over its catalogue product with the number and status', () => {
+        const row = composeProductRow({ id: 'li1', productId: 'p1', productName: 'Tally Prime', quantity: 2 }, product, 'li1');
+        assert.equal(row.id, 'li1');
+        assert.equal(row.serialNumber, 'PRD-1');
+        assert.equal(row.status, 'Inactive');
+        assert.equal(row.quantity, 2);
+    });
+
+    it('a typed product without a catalogue match counts as Active', () => {
+        const row = composeProductRow({ id: 'li2', productId: '', productName: 'Custom work' }, undefined, 'li2');
+        assert.equal(row.serialNumber, '-');
+        assert.equal(row.status, 'Active');
+    });
+});

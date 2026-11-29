@@ -24,6 +24,21 @@ import { fmtMoney } from '@/utils/formats';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { splitMulti } from '@/types/lookup.types';
 import type { LookupColumn, LookupCopy, LookupFilterField, LookupFilterValues, LookupSearchPredicate } from '@/types/lookup.types';
+import type { FilterCondition, FilterCriteria } from '@/components/common/TableFilter/types';
+
+/**
+ * How a picker runs on the server (GenericLookupModal's server mode over `POST /api/<module>/query`, CRM-153): its
+ * filter values as list criteria with the same matching as `searchPredicate` (text filters contain, case-insensitive;
+ * "Any Number" on digits; multiselects keep the picked values), plus a fixed quick view pill and the server sort key
+ * of each sortable column.
+ */
+export interface LookupServerSpec {
+    toCriteria: (filters: LookupFilterValues) => Pick<FilterCriteria, 'conditions'>;
+    /** Quick view pill always applied (e.g. Active referrals only). */
+    pill?: string;
+    /** Server sort key by column id; `null`: the server can't sort by it. Columns not listed sort by their id. */
+    sortBy?: Record<string, string | null>;
+}
 
 export interface LookupPreset<T> {
     title: string;
@@ -35,6 +50,35 @@ export interface LookupPreset<T> {
     showSearchBox?: boolean;
     emptyMessage?: string;
     recordLabel?: { one: string; other: string };
+    /** Present when the picker can run on the server (organizations, contacts, opportunities, products, referrals). */
+    serverSpec?: LookupServerSpec;
+}
+
+// ─── Server criteria helpers ──────────────────────────────────────────────────
+
+type Conditions = Record<string, FilterCondition>;
+
+/** Builds list criteria from filter values, leaving out the empty ones. */
+function criteriaOf(build: (add: { contains: (key: string, value?: string) => void; anyOf: (key: string, multi?: string) => void }) => void) {
+    const conditions: Conditions = {};
+    build({
+        contains: (key, value) => {
+            const v = value?.trim();
+            if (v) conditions[key] = { op: 'contains', value: v };
+        },
+        anyOf: (key, multi) => {
+            const values = splitMulti(multi);
+            if (values.length) conditions[key] = { op: 'in', values };
+        },
+    });
+    return { conditions };
+}
+
+/** A picker's filter values (its locked ones applied) as list criteria (null when none applies), e.g. for `POST /resolve` or a count. */
+export function lookupCriteria(spec: LookupServerSpec | undefined, filters: LookupFilterValues | undefined): Pick<FilterCriteria, 'conditions'> | null {
+    if (!spec || !filters) return null;
+    const criteria = spec.toCriteria(filters);
+    return Object.keys(criteria.conditions).length ? criteria : null;
 }
 
 /** A preset with a field's own wording (see LookupCopy) applied; unchanged without one. */
@@ -216,6 +260,16 @@ export const ORGANIZATION_LOOKUP_PRESET: LookupPreset<ExtendedOrganization> = {
         if (q && !includesQuery(q, o.organizationName, o.customerType, o.natureOfBusiness, o.typeOfEntity, userName(o.assignedTo))) return false;
         return true;
     },
+    serverSpec: {
+        toCriteria: (f) =>
+            criteriaOf(({ contains, anyOf }) => {
+                contains('organizationName', f.organizationName);
+                anyOf('customerType', f.customerType);
+                anyOf('natureOfBusiness', f.natureOfBusiness);
+                anyOf('typeOfEntity', f.typeOfEntity);
+                anyOf('assignedTo', f.assignedTo);
+            }),
+    },
 };
 
 /** Filter order of the partner-only organization picker (Partner Company Search). */
@@ -251,6 +305,14 @@ export function partnerOrganizationPreset(
             if (natures.length && !natures.includes(o.natureOfPartner ?? '')) return false;
             if (q && !includesQuery(q, o.organizationName, o.customerType, natureLabel(o.natureOfPartner ?? ''), o.typeOfEntity, userName(o.assignedTo))) return false;
             return preset.searchPredicate(o, { ...f, natureOfBusiness: '' }, '');
+        },
+        serverSpec: preset.serverSpec && {
+            ...preset.serverSpec,
+            toCriteria: (f) => {
+                const criteria = preset.serverSpec!.toCriteria({ ...f, natureOfBusiness: '' });
+                const natures = splitMulti(f.natureOfPartner);
+                return natures.length ? { conditions: { ...criteria.conditions, natureOfPartner: { op: 'in', values: natures } } } : criteria;
+            },
         },
     };
 }
@@ -334,6 +396,19 @@ export const CONTACT_LOOKUP_PRESET: LookupPreset<ContactLookupRow> = {
         if (owners.length && !owners.includes(c.assignedTo)) return false;
         return true;
     },
+    serverSpec: {
+        toCriteria: (f) =>
+            criteriaOf(({ contains, anyOf }) => {
+                contains('name', f.name);
+                contains('anyNumber', f.anyNumber);
+                contains('organizationName', f.organizationName);
+                contains('anyEmail', f.anyEmail);
+                anyOf('leftJob', f.leftJob);
+                anyOf('assignedTo', f.assignedTo);
+            }),
+        // The organization's Customer Type comes with each row (`organizationCustomerType`).
+        sortBy: { customerType: 'organizationCustomerType' },
+    },
 };
 
 /**
@@ -380,6 +455,15 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
         const owners = splitMulti(f.assignedTo);
         if (owners.length && !owners.includes(o.assignedTo)) return false;
         return includesQuery(q, opportunityLabel(o), o.organizationName, o.contact, o.opportunityCode);
+    },
+    // The search box goes to the list's own search (name, organization, contact, number…).
+    serverSpec: {
+        toCriteria: (f) =>
+            criteriaOf(({ contains, anyOf }) => {
+                contains('organizationName', f.organizationName);
+                anyOf('salesStage', f.salesStage);
+                anyOf('assignedTo', f.assignedTo);
+            }),
     },
 };
 
@@ -528,6 +612,17 @@ export const REFERRAL_LOOKUP_PRESET: LookupPreset<Referral> = {
         if (!matchesAnyNumber(f.anyNumber, r.mobile, r.officePhone)) return false;
         return matchesAnyEmail(f.anyEmail, r.emailAddress);
     },
+    serverSpec: {
+        toCriteria: (f) =>
+            criteriaOf(({ contains }) => {
+                contains('name', f.name);
+                contains('anyNumber', f.anyNumber);
+                contains('anyEmail', f.anyEmail);
+            }),
+        // Referred By offers Active referrals only.
+        pill: 'active',
+        sortBy: { email: null },
+    },
 };
 
 // ─── Products (line items) ────────────────────────────────────────────────────
@@ -569,5 +664,15 @@ export const PRODUCT_LOOKUP_PRESET: LookupPreset<Product> = {
     searchPredicate: (p, f) => {
         if (f.productCategory && p.productCategory !== f.productCategory) return false;
         return containsText(p.productName, f.productName?.trim());
+    },
+    serverSpec: {
+        toCriteria: (f) =>
+            criteriaOf(({ contains, anyOf }) => {
+                anyOf('productCategory', f.productCategory);
+                contains('productName', f.productName);
+            }),
+        // The catalog offers Active products only (status is never empty on the server).
+        pill: 'status:Active',
+        sortBy: { description: null },
     },
 };

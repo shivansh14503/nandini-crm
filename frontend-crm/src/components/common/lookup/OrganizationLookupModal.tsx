@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { useOrganizations } from '@/hooks/queries';
+import { useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { EntityLookupModalProps } from '@/types/lookup.types';
@@ -11,8 +11,6 @@ import { useDropdownOptionLabel, useDropdownOptionsGetter } from '@/hooks/querie
 import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
 import { splitMulti, type LookupFilterValues } from '@/types/lookup.types';
-
-const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
 
 /** Admin list of a partner's Nature of Partner (shared by partner companies and partner organizations). */
 const PARTNER_NATURE_CATEGORY = 'partner_nature';
@@ -32,8 +30,12 @@ export function OrganizationLookupModal({
     lockedFilterValues,
     copy,
 }: EntityLookupModalProps<ExtendedOrganization>) {
-    // Shared, cache-invalidated query: organizations created elsewhere show up without reopening.
-    const { data: organizations = NO_ORGANIZATIONS, isLoading } = useOrganizations();
+    // The field's text names an organization (exact name, as the picker highlights it): asked only while open.
+    const typedValue = (selectedValue ?? '').trim();
+    const resolved = useResolvedLookupRecord('organization', typedValue, { enabled: open });
+    // The popup opens once that answer is in, so it starts with the right filters (seeded name or not).
+    const resolving = open && Boolean(typedValue) && resolved.data === undefined && !resolved.isError;
+    const dialogOpen = open && !resolving;
     // The user directory loads after module import, so "Assigned to" options are built from it here, not in the preset.
     const { users } = useMasterData();
     // Partner organizations only (Customer Type locked to Partner, as for a Partner Company): filter and show their
@@ -54,18 +56,28 @@ export function OrganizationLookupModal({
         return preset.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: userOptions } : f));
     }, [users, preset]);
 
-    const selectedId = organizations.find((o) => o.organizationName === selectedValue)?.id;
+    // Rows come a page at a time from POST /api/organizations/query, filtered and sorted on the server, and only
+    // while the popup is open (no whole-table download). Under the organizations list key: new ones show up.
+    const server = useServerLookupModal('organizations', {
+        open: dialogOpen,
+        spec: preset.serverSpec,
+        filterFields,
+        lockedFilterValues,
+    });
+
+    // Resolve also matches a legal name written differently; the picker highlights an exact name only, as before.
+    const exact = resolved.data && resolved.data.organizationName.trim().toLowerCase() === typedValue.toLowerCase() ? resolved.data : undefined;
+    const selectedId = exact?.id;
     // Text already typed in the field seeds the name filter; an exact pick just highlights its row instead. The field's
     // own filters apply on top; locked ones (Customer Type = Partner for a Partner Company) can't be changed.
-    const typed = selectedId ? '' : (selectedValue ?? '').trim();
+    const typed = selectedId ? '' : typedValue;
     const startFilters = typed || initialFilterValues ? { ...initialFilterValues, ...(typed ? { organizationName: typed } : {}) } : undefined;
     return (
         <GenericLookupModal<ExtendedOrganization>
-            open={open}
+            open={dialogOpen}
             onClose={onClose}
             onSelect={onSelect}
-            data={open ? organizations : NO_ORGANIZATIONS}
-            loading={isLoading}
+            server={server}
             selectedId={selectedId}
             {...preset}
             filterFields={filterFields}

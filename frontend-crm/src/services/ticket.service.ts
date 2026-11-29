@@ -14,6 +14,6 @@ const baseTicketService = createCrudService<Ticket, TicketFormData, Partial<Tick
 
 export const ticketService = {
     ...baseTicketService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<Ticket, TicketListPill, TicketListBucket>('/api/tickets'),
 };

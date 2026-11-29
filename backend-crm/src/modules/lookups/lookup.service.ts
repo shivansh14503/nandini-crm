@@ -1,9 +1,16 @@
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import type { AuthUser } from '../../types/user.types.js';
 import { normalizePlaceName } from '../../utils/cityMaster.js';
-import { booleanQuery } from '../../validators/common.js';
+import { compareOrganizationNames } from '../../utils/organizationName.js';
+import { parseStringArray } from '../../utils/mappers.js';
+import { booleanQuery, csvQuery } from '../../validators/common.js';
+import { organizationNameCandidates } from '../organizations/organization.listQuery.js';
+import { opportunityDtoLabel } from '../opportunities/opportunity.listQuery.js';
+import { accessLevel, buildAccessScopeWhere, type PermissionModule } from '../shared/accessControl.js';
+import { accessScopeSql } from '../shared/listQuery/listQuery.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { OUT_OF_OFFICE_SELECT, outOfOfficeOf, type OutOfOfficeColumns, type OutOfOfficeDto } from '../preferences/preferences.dto.js';
 import { ACTIVE_PRODUCT_STATUS } from '../products/product.validator.js';
@@ -11,7 +18,12 @@ import { photoUrlOf } from '../profile/profile.dto.js';
 
 /**
  * Data for the frontend's lookup modals and pickers (`LookupRecordMap`): compact projections of the big
- * entities (search + limit) and full lists of the small masters. Cached in Redis. Lists that CRM writes change
+ * entities (search + limit) and full lists of the small masters. Cached in Redis.
+ *
+ * Access (CRM-153): organizations, contacts and opportunities are the records the user may view in that module
+ * (Admin › Roles, the same row scope as the module's list); a role without View there gets an empty list. Only a
+ * user who sees every record (View = All) shares the cached unfiltered list. Products are the catalogue (no owner
+ * column) and stay open to every signed-in user, as before. Lists that CRM writes change
  * (organizations, contacts, products, partner companies and their contacts, cities) are dropped by those writes
  * (`cache:lookups:<entity>*`, `cache:address-master:cities:*`) and read with `getOrSetGuarded`, so a list read while
  * a write commits is never cached; so does the user directory (company emails are edited on Admin › API Integrations).
@@ -118,6 +130,8 @@ export interface ContactLookupDto {
     email: string;
     designation: string;
     assignedTo: string;
+    /** 'Yes' when the contact left the organization (pickers don't offer them). */
+    leftJob: string;
 }
 
 export interface ProductLookupDto {
@@ -129,11 +143,87 @@ export interface ProductLookupDto {
     hsnCode: string;
     mrp: string;
     taxRate: string;
+    description: string;
+    status: string;
 }
 
-export const contactsLookupQuerySchema = lookupQuerySchema.extend({ organizationId: z.string().trim().max(50).optional() });
-export const productsLookupQuerySchema = lookupQuerySchema.extend({ productCategory: z.string().trim().max(100).optional() });
-export const partnerContactsQuerySchema = z.object({ partnerCompany: z.string().trim().max(200).optional() });
+export interface OpportunityLookupDto {
+    id: string;
+    opportunityCode: string;
+    opportunityName: string;
+    /** How pickers show it (frontend `opportunityLabel`): name, else product categories, else organization. */
+    label: string;
+    productCategory: string[];
+    organizationName: string;
+    organizationId: string;
+    contact: string;
+    contactId: string;
+    tallySerialNo: string;
+    salesStage: string;
+    assignedTo: string;
+}
+
+/** `match=name`: the search matches the record's label only (what a picker's suggestions show); default any column. */
+const matchSchema = z.enum(['any', 'name']).catch('any').default('any');
+
+export const organizationsLookupQuerySchema = lookupQuerySchema.extend({
+    /** Customer Type(s), case-insensitive (`?customerType=Partner`, csv or repeated). */
+    customerType: csvQuery,
+    match: matchSchema,
+    /**
+     * After the names containing the search, organizations whose legal name is the same or similar (the browser's
+     * `filterOrganizationOptions`: "abc private limited" also finds "ABC Pvt Ltd"). Implies `match=name`.
+     */
+    similar: booleanQuery,
+});
+export const contactsLookupQuerySchema = lookupQuerySchema.extend({
+    organizationId: z.string().trim().max(50).optional(),
+    /** The organization's exact name (trimmed, case-insensitive), for contacts linked by name only. */
+    organizationName: z.string().trim().max(200).optional().catch(undefined),
+    /** Leave out contacts who left their job (`leftJob = 'Yes'`), as the pickers do. */
+    pickable: booleanQuery,
+    match: matchSchema,
+});
+/** Most ids one `GET /lookups/products?ids=` takes. */
+export const MAX_PRODUCT_LOOKUP_IDS = 100;
+export const productsLookupQuerySchema = lookupQuerySchema.extend({
+    productCategory: z.string().trim().max(100).optional(),
+    /** These products (csv, at most 100), whatever their status: labels / rates of the products already on a record. */
+    // Its own list parser: the shared `csvQuery` stops at 50 items.
+    ids: z
+        .union([z.string(), z.array(z.string())])
+        .transform((value) =>
+            (Array.isArray(value) ? value : value.split(','))
+                .map((id) => id.trim())
+                .filter(Boolean)
+                .slice(0, MAX_PRODUCT_LOOKUP_IDS),
+        )
+        .optional(),
+    /** The product of this exact name (trimmed, case-insensitive), whatever its status. */
+    name: z.string().trim().max(200).optional().catch(undefined),
+    match: matchSchema,
+});
+export const opportunitiesLookupQuerySchema = lookupQuerySchema.extend({
+    organizationId: z.string().trim().max(50).optional(),
+    /** Organization name contains (case-insensitive), as the opportunity picker's organization filter. */
+    organizationName: z.string().trim().max(200).optional().catch(undefined),
+    match: matchSchema,
+});
+export const partnerCompaniesQuerySchema = z.object({
+    search: z.string().trim().max(100).optional().catch(undefined),
+    limit: z.coerce.number().int().min(1).max(200).optional().catch(undefined),
+});
+export const partnerContactsQuerySchema = z.object({
+    partnerCompany: z.string().trim().max(200).optional(),
+    partnerCompanyId: z.string().trim().max(50).optional(),
+    search: z.string().trim().max(100).optional().catch(undefined),
+    limit: z.coerce.number().int().min(1).max(200).optional().catch(undefined),
+});
+
+/** Records of `module` the user may view, as a Prisma `where` part (AND it). */
+const scopeOf = (user: AuthUser, module: PermissionModule) => buildAccessScopeWhere(user, 'assignedTo', module, 'view');
+/** Whether the user sees every record of `module` (and so may share the cached unfiltered list). */
+const seesAll = (user: AuthUser, module: PermissionModule) => accessLevel(user, module, 'view') === 'all';
 export const addressMasterQuerySchema = z.object({
     country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, { message: 'country must be an ISO 3166-1 alpha-2 code.' }).optional(),
 });
@@ -165,6 +255,22 @@ export function invalidateUserLookupCaches(): Promise<void> {
     return cacheService.invalidatePattern(`${CACHE_KEYS.lookups('users')}:*`);
 }
 
+function toOrganizationLookupDto(o: Prisma.OrganizationGetPayload<object>): OrganizationLookupDto {
+    return {
+        id: o.id,
+        accountCode: o.accountCode,
+        organizationName: o.organizationName,
+        mailingName: o.mailingName ?? '',
+        tradeName: o.tradeName ?? '',
+        billingCity: o.billingCity ?? '',
+        billingState: o.billingState ?? '',
+        customerType: o.customerType ?? '',
+        accountStatus: o.accountStatus,
+        gstNumber: o.gstNumber ?? '',
+        assignedTo: o.assignedTo ?? '',
+    };
+}
+
 export const lookupService = {
     async users(query: unknown): Promise<CrmUserDto[]> {
         const { includeInactive } = usersQuerySchema.parse(query ?? {});
@@ -183,51 +289,78 @@ export const lookupService = {
         });
     },
 
-    async organizations(query: unknown): Promise<OrganizationLookupDto[]> {
-        const { search, limit } = lookupQuerySchema.parse(query ?? {});
-        const load = async () => {
-            const where: Prisma.OrganizationWhereInput = {
-                isDeleted: false,
-                ...withSearch(search, [
-                    { organizationName: { contains: search } },
-                    { accountCode: { contains: search } },
-                    { tradeName: { contains: search } },
-                    { gstNumber: { contains: search } },
-                    { billingCity: { contains: search } },
-                ]),
-            };
-            const rows = await prisma.organization.findMany({ where, orderBy: { organizationName: 'asc' }, take: limit });
-            return rows.map((o) => ({
-                id: o.id,
-                accountCode: o.accountCode,
-                organizationName: o.organizationName,
-                mailingName: o.mailingName ?? '',
-                tradeName: o.tradeName ?? '',
-                billingCity: o.billingCity ?? '',
-                billingState: o.billingState ?? '',
-                customerType: o.customerType ?? '',
-                accountStatus: o.accountStatus,
-                gstNumber: o.gstNumber ?? '',
-                assignedTo: o.assignedTo ?? '',
-            }));
+    async organizations(query: unknown, user: AuthUser): Promise<OrganizationLookupDto[]> {
+        const { search, limit, customerType, match, similar } = organizationsLookupQuerySchema.parse(query ?? {});
+        const nameOnly = match === 'name' || Boolean(similar);
+        const where: Prisma.OrganizationWhereInput = {
+            isDeleted: false,
+            AND: [
+                scopeOf(user, 'organizations'),
+                customerType?.length ? { customerType: { in: customerType } } : {},
+                search
+                    ? nameOnly
+                        ? { organizationName: { contains: search } }
+                        : {
+                              OR: [
+                                  { organizationName: { contains: search } },
+                                  { accountCode: { contains: search } },
+                                  { tradeName: { contains: search } },
+                                  { gstNumber: { contains: search } },
+                                  { billingCity: { contains: search } },
+                              ],
+                          }
+                    : {},
+            ],
         };
-        // Only the unfiltered list is cached; searches are cheap and too varied to be worth caching.
-        return search ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`organizations:${limit}`), ENTITY_TTL_SECONDS, load);
+        const load = async () => {
+            const rows = await prisma.organization.findMany({ where, orderBy: { organizationName: 'asc' }, take: limit });
+            if (!similar || !search || rows.length >= limit) return rows.map(toOrganizationLookupDto);
+            // Then the same / similar legal names that don't contain the text, closest first.
+            const scope = Prisma.sql`[o].[isDeleted] = 0 AND ${accessScopeSql(user, 'organizations', 'o')}${
+                customerType?.length ? Prisma.sql` AND [o].[customerType] IN (${Prisma.join(customerType)})` : Prisma.empty
+            }`;
+            const have = new Set(rows.map((r) => r.id));
+            const q = search.toLowerCase();
+            const close = (await organizationNameCandidates(search, scope))
+                .filter((c) => !have.has(c.id) && !c.organizationName.toLowerCase().includes(q))
+                .map((c) => ({ id: c.id, ...compareOrganizationNames(search, c.organizationName) }))
+                .filter((c) => c.matchKind !== 'none')
+                .sort((a, b) => b.score - a.score)
+                .slice(0, limit - rows.length);
+            const extra = close.length ? await prisma.organization.findMany({ where: { id: { in: close.map((c) => c.id) } } }) : [];
+            const byId = new Map(extra.map((r) => [r.id, r]));
+            return [...rows, ...close.map((c) => byId.get(c.id)).filter((r): r is NonNullable<typeof r> => Boolean(r))].map(toOrganizationLookupDto);
+        };
+        // Only the unfiltered list of a user who sees every organization is cached; searches are cheap and too varied.
+        const cacheable = !search && !customerType?.length && seesAll(user, 'organizations');
+        return cacheable ? cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`organizations:${limit}`), ENTITY_TTL_SECONDS, load) : load();
     },
 
-    async contacts(query: unknown): Promise<ContactLookupDto[]> {
-        const { search, limit, organizationId } = contactsLookupQuerySchema.parse(query ?? {});
+    async contacts(query: unknown, user: AuthUser): Promise<ContactLookupDto[]> {
+        const { search, limit, organizationId, organizationName, pickable, match } = contactsLookupQuerySchema.parse(query ?? {});
         const load = async () => {
             const where: Prisma.ContactWhereInput = {
                 isDeleted: false,
-                ...(organizationId ? { organizationId } : {}),
-                ...withSearch(search, [
-                    { name: { contains: search } },
-                    { contactCode: { contains: search } },
-                    { mobile: { contains: search } },
-                    { organizationName: { contains: search } },
-                    { emailAddress: { some: { email: { contains: search } } } },
-                ]),
+                AND: [
+                    scopeOf(user, 'contacts'),
+                    organizationId ? { organizationId } : {},
+                    // '=' ignores trailing spaces and case (collation); names are stored trimmed.
+                    organizationName ? { organizationName } : {},
+                    pickable ? { NOT: { leftJob: 'Yes' } } : {},
+                    search
+                        ? match === 'name'
+                            ? { name: { contains: search } }
+                            : {
+                                  OR: [
+                                      { name: { contains: search } },
+                                      { contactCode: { contains: search } },
+                                      { mobile: { contains: search } },
+                                      { organizationName: { contains: search } },
+                                      { emailAddress: { some: { email: { contains: search } } } },
+                                  ],
+                              }
+                        : {},
+                ],
             };
             const rows = await prisma.contact.findMany({
                 where,
@@ -245,27 +378,113 @@ export const lookupService = {
                 email: (c.emailAddress.find((e) => e.isPrimary) ?? c.emailAddress[0])?.email ?? '',
                 designation: c.designation ?? '',
                 assignedTo: c.assignedTo,
+                leftJob: c.leftJob ?? 'No',
             }));
         };
-        return search || organizationId ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`contacts:${limit}`), ENTITY_TTL_SECONDS, load);
+        const cacheable = !search && !organizationId && !organizationName && !pickable && seesAll(user, 'contacts');
+        return cacheable ? cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`contacts:${limit}`), ENTITY_TTL_SECONDS, load) : load();
+    },
+
+    /** Opportunities the user may view (never cached: always narrowed by the user's scope or a search). */
+    async opportunities(query: unknown, user: AuthUser): Promise<OpportunityLookupDto[]> {
+        const { search, limit, organizationId, organizationName, match } = opportunitiesLookupQuerySchema.parse(query ?? {});
+        const nameless: Prisma.OpportunityWhereInput = { OR: [{ opportunityName: null }, { opportunityName: '' }] };
+        const where: Prisma.OpportunityWhereInput = {
+            isDeleted: false,
+            AND: [
+                scopeOf(user, 'opportunities'),
+                organizationId ? { organizationId } : {},
+                organizationName ? { organizationName: { contains: organizationName } } : {},
+                search
+                    ? match === 'name'
+                        ? {
+                              // The label: the name, else (nameless) the product categories or the organization.
+                              OR: [
+                                  { opportunityName: { contains: search } },
+                                  { AND: [nameless, { OR: [{ productCategoryJson: { contains: search } }, { organizationName: { contains: search } }] }] },
+                              ],
+                          }
+                        : {
+                              OR: [
+                                  { opportunityName: { contains: search } },
+                                  { opportunityCode: { contains: search } },
+                                  { organizationName: { contains: search } },
+                                  { contact: { contains: search } },
+                                  { productCategoryJson: { contains: search } },
+                              ],
+                          }
+                    : {},
+            ],
+        };
+        const rows = await prisma.opportunity.findMany({
+            where,
+            select: {
+                id: true,
+                opportunityCode: true,
+                opportunityName: true,
+                productCategoryJson: true,
+                organizationName: true,
+                organizationId: true,
+                contact: true,
+                contactId: true,
+                tallySerialNo: true,
+                salesStage: true,
+                assignedTo: true,
+            },
+            // Newest first, as the opportunity list (and so the old in-browser suggestions) ordered them.
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take: limit,
+        });
+        return rows.map((o) => {
+            const productCategory = parseStringArray(o.productCategoryJson);
+            const opportunityName = o.opportunityName ?? '';
+            return {
+                id: o.id,
+                opportunityCode: o.opportunityCode,
+                opportunityName,
+                label: opportunityDtoLabel({ opportunityName, productCategory, organizationName: o.organizationName ?? '' }),
+                productCategory,
+                organizationName: o.organizationName ?? '',
+                organizationId: o.organizationId ?? '',
+                contact: o.contact ?? '',
+                contactId: o.contactId ?? '',
+                tallySerialNo: o.tallySerialNo ?? '',
+                salesStage: o.salesStage ?? '',
+                assignedTo: o.assignedTo ?? '',
+            };
+        });
     },
 
     async products(query: unknown): Promise<ProductLookupDto[]> {
-        const { search, limit, productCategory } = productsLookupQuerySchema.parse(query ?? {});
+        const { search, limit, productCategory, ids, name, match } = productsLookupQuerySchema.parse(query ?? {});
+        // Products already on a record (ids) or a typed name: any status. Otherwise only what can be picked.
+        const byKey = Boolean(ids?.length || name);
         const load = async () => {
             const where: Prisma.ProductWhereInput = {
                 isDeleted: false,
                 // Only Active products can be picked (line items keep an inactive product they already have).
-                status: ACTIVE_PRODUCT_STATUS,
+                ...(byKey ? {} : { status: ACTIVE_PRODUCT_STATUS }),
+                ...(ids?.length ? { id: { in: ids } } : {}),
+                ...(name ? { productName: name } : {}),
                 ...(productCategory ? { productCategory } : {}),
-                ...withSearch(search, [
-                    { productName: { contains: search } },
-                    { productCode: { contains: search } },
-                    { productCategory: { contains: search } },
-                    { hsnCode: { contains: search } },
-                ]),
+                ...withSearch(
+                    search,
+                    match === 'name'
+                        ? [{ productName: { contains: search } }]
+                        : [
+                              { productName: { contains: search } },
+                              { productCode: { contains: search } },
+                              { productCategory: { contains: search } },
+                              { hsnCode: { contains: search } },
+                          ],
+                ),
             };
-            const rows = await prisma.product.findMany({ where, orderBy: { productName: 'asc' }, take: limit });
+            const rows = await prisma.product.findMany({
+                where,
+                orderBy: { productName: 'asc' },
+                // Every asked-for id comes back (at most 100), whatever `limit` says.
+                take: ids?.length ? Math.max(limit, ids.length) : limit,
+            });
             return rows.map((p) => ({
                 id: p.id,
                 productCode: p.productCode,
@@ -275,9 +494,11 @@ export const lookupService = {
                 hsnCode: p.hsnCode ?? '',
                 mrp: p.mrp?.toString() ?? '',
                 taxRate: p.taxRate ?? '',
+                description: p.description ?? '',
+                status: p.status,
             }));
         };
-        return search || productCategory ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);
+        return search || productCategory || byKey ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);
     },
 
     /** `NatureOfCallItem[]` (active entries). */
@@ -292,8 +513,20 @@ export const lookupService = {
         );
     },
 
-    /** `PartnerCompany[]` (active). */
-    async partnerCompanies() {
+    /**
+     * `PartnerCompany[]` (active). `?search` (partner name contains, case-insensitive) and `?limit` narrow it; without
+     * them the whole (small, cached) master, as before.
+     */
+    async partnerCompanies(query?: unknown) {
+        const { search, limit } = partnerCompaniesQuerySchema.parse(query ?? {});
+        const all = await this.allPartnerCompanies();
+        const q = search?.toLowerCase();
+        const matched = q ? all.filter((p) => p.partnerName.toLowerCase().includes(q)) : all;
+        return limit ? matched.slice(0, limit) : matched;
+    },
+
+    /** The cached active partner companies. */
+    async allPartnerCompanies() {
         return cacheService.getOrSetGuarded(CACHE_KEYS.lookups('partner-companies'), MASTER_TTL_SECONDS, async () => {
             const rows = await prisma.partnerCompany.findMany({ where: { isActive: true, isDeleted: false }, orderBy: { partnerName: 'asc' } });
             return rows.map((p) => ({
@@ -310,10 +543,14 @@ export const lookupService = {
         });
     },
 
-    /** `PartnerCompanyContact[]` (active), optionally for one partner company (by name). */
+    /**
+     * `PartnerCompanyContact[]` (active), optionally for one partner company (by name or id), `?search` (name, mobile
+     * or email contains, case-insensitive) and `?limit`.
+     */
     async partnerContacts(query: unknown) {
-        const { partnerCompany } = partnerContactsQuerySchema.parse(query ?? {});
-        const all = await cacheService.getOrSetGuarded(CACHE_KEYS.lookups('partner-contacts'), MASTER_TTL_SECONDS, async () => {
+        const { partnerCompany, partnerCompanyId, search, limit } = partnerContactsQuerySchema.parse(query ?? {});
+        // v2 key: the rows gained partnerCompanyId (an older cached list without it is never read).
+        const all = await cacheService.getOrSetGuarded(CACHE_KEYS.lookups('partner-contacts:v2'), MASTER_TTL_SECONDS, async () => {
             const rows = await prisma.partnerCompanyContact.findMany({
                 where: { isActive: true, partnerCompany: { isActive: true, isDeleted: false } },
                 include: { partnerCompany: { select: { partnerName: true } } },
@@ -324,15 +561,22 @@ export const lookupService = {
                 name: c.name,
                 designation: c.designation ?? '',
                 partnerCompany: c.partnerCompany.partnerName,
+                partnerCompanyId: c.partnerCompanyId,
                 mobile: c.mobile ?? '',
                 officePhone: c.officePhone ?? undefined,
                 email: c.email ?? '',
                 location: c.location ?? '',
             }));
         });
-        if (!partnerCompany) return all;
-        const target = partnerCompany.toLowerCase();
-        return all.filter((c) => c.partnerCompany.toLowerCase() === target);
+        const target = partnerCompany?.toLowerCase();
+        const q = search?.toLowerCase();
+        const matched = all.filter(
+            (c) =>
+                (!target || c.partnerCompany.toLowerCase() === target) &&
+                (!partnerCompanyId || c.partnerCompanyId === partnerCompanyId) &&
+                (!q || [c.name, c.mobile, c.email].some((v) => (v ?? '').toLowerCase().includes(q))),
+        );
+        return limit ? matched.slice(0, limit) : matched;
     },
 
     /** ISO 3166 countries and subdivisions (`CountryMasterItem` / `StateRegionMasterItem`); `?country=IN` narrows subdivisions. */

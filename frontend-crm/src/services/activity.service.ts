@@ -18,6 +18,23 @@ import type {
 import { apiClient } from './apiClient';
 import { createCrudService } from './base.service';
 import { notifyCrmUpdate } from './crmSync';
+import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+
+/**
+ * Quick view pill of the Activities list (`'all'` = none): `type:<value>` is one per active Followup Type option
+ * (an option no longer active counts as "All").
+ */
+export type ActivityListPill = 'mine' | 'today' | 'overdue' | 'next7' | `type:${string}`;
+/** The Activities list has no built-in cards (only an admin's scorecard). */
+export type ActivityListBucket = never;
+/**
+ * The Activities list on the server (CRM-153). Send the loaded date range as
+ * `criteria.conditions.window = { op: 'between', value: 'YYYY-MM-DD', value2: 'YYYY-MM-DD' }` and always
+ * `sortBy: 'startAt'` (the default order puts notes, which have no start, first).
+ */
+export type ActivityListQuery = ListQuery<ActivityListPill, ActivityListBucket>;
+export type ActivityListSummaryQuery = ListSummaryQuery<ActivityListPill>;
+export type ActivityListSummary = ListSummary<ActivityListPill>;
 
 const ENDPOINT = '/api/activities';
 
@@ -28,6 +45,11 @@ const csv = (values: readonly string[] | undefined) => (values && values.length 
 
 export const activityService = {
     ...crud,
+    /**
+     * Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids,
+     * /count, /rows): the role's View scope plus activities the user is invited to.
+     */
+    ...createListQueryApi<Activity, ActivityListPill, ActivityListBucket>(ENDPOINT),
 
     /**
      * Update of an occurrence of a recurring activity (Calendar Phase 4): `scope` = this | following | all; `repeat`

@@ -147,4 +147,9 @@ export const productListQueries = createListQueries<ProductDto, { showNumber: bo
     // No owner column: every product is visible to anyone with Products › View.
     accessSql: () => Prisma.sql`1 = 1`,
     rowsByIds: productRowsByIds,
+    // A line item's typed product name: the catalog product of that exact name (any status; the caller narrows).
+    resolver: {
+        candidateSql: (value) => Prisma.sql`${col(P, 'productName')} = ${value}`,
+        labelOf: (row) => row.productName,
+    },
 });

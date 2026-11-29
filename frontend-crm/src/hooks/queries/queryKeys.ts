@@ -37,6 +37,16 @@ export const queryKeys = {
     products: createEntityKeys('products'),
     partnerCompanies: createEntityKeys('partner-companies'),
     referrals: createEntityKeys('referrals'),
+    /**
+     * A record's Related tab (`GET /api/related/:entityType/:id`): spans modules, so `useRelatedRecords` refreshes it
+     * on any CRM write (crmSync), not through one module's key.
+     */
+    related: {
+        all: ['related'] as const,
+        record: (entityType: string, id: string) => ['related', entityType, id] as const,
+        summary: (entityType: string, id: string, params: object) => ['related', entityType, id, 'summary', params] as const,
+        page: (entityType: string, id: string, module: string, params: object) => ['related', entityType, id, 'page', module, params] as const,
+    },
     pdfTemplates: {
         ...createEntityKeys('pdf-templates'),
         /** Field registry + line-item columns of a module (custom fields included). */
@@ -106,4 +116,17 @@ export function queryEntityFromSync(entity?: string): QueryEntity | undefined {
         ?.toLowerCase()
         .replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
     return name && name in queryKeys ? (name as QueryEntity) : undefined;
+}
+
+/**
+ * Key of a Filter dialog's server count (`POST /<module>/count`): under the module's `lists()` key, so the module's
+ * writes (which invalidate `all`) refresh the "N matching records" line and the "N match" chip. Shared by the
+ * applied filter's count and the dialog's draft count, so applying a draft that was counted asks nothing again.
+ * Screens without query keys (Admin › Audit Log) get a key of their own.
+ */
+export function tableFilterCountKey(scope: string, conditions: unknown) {
+    const entity = queryEntityFromSync(scope);
+    const keys = entity ? (queryKeys[entity] as Partial<EntityQueryKeys>) : undefined;
+    const base: readonly unknown[] = keys?.lists ? keys.lists() : ['table-filter', scope];
+    return [...base, 'filter-count', conditions ?? null] as const;
 }

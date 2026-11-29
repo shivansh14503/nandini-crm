@@ -39,6 +39,7 @@ import { activeConditionCount, describeCriteria } from './applyFilter';
 import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef, type SavedTableFilter } from './types';
 import type { TableFilterController } from './useTableFilter';
 import { fmtCount, fmtInstantDay, useDisplayFormats } from '@/utils/formats';
+import { tableFilterCountKey } from '@/hooks/queries/queryKeys';
 
 export interface FilterSortOption {
     field: string;
@@ -120,7 +121,7 @@ function FilterDialog({ controller, sortOptions }: TableFilterModalProps) {
     const debouncedDraft = useDebouncedValue(cleaned, 400);
     const serverCount = controller.serverCount;
     const draftCountQuery = useQuery({
-        queryKey: ['table-filter-count', controller.module, debouncedDraft.conditions] as const,
+        queryKey: tableFilterCountKey(controller.module, debouncedDraft.conditions),
         queryFn: ({ signal }) => serverCount!({ conditions: debouncedDraft.conditions }, signal),
         enabled: Boolean(serverCount) && controller.isOpen && activeConditionCount(debouncedDraft) > 0,
         staleTime: 30 * 1000,

@@ -15,7 +15,8 @@ import type { Opportunity } from '@/types/opportunity.types';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { AppToast } from '@/components/common/AppToast';
-import { useOpportunity, useOrganization, useOrganizations, useQuotations } from '@/hooks/queries';
+import { useOpportunity, useOrganization, usePaginatedQuotations } from '@/hooks/queries';
+import { useResolvedLookupRecord } from '@/hooks/queries/useRecordLookups';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 
 export interface OpportunityDetailDrawerProps {
@@ -44,11 +45,13 @@ export function OpportunityDetailDrawer({
     const { data: linkedOrgById } = useOrganization(
         open && opp?.organizationId ? opp.organizationId : undefined
     );
-    const { data: organizations } = useOrganizations(undefined, {
-        enabled: Boolean(open && opp && !opp.organizationId && opp.organizationName),
+    // Not linked by id: the organization of that exact name (POST /organizations/resolve, CRM-153).
+    const { data: orgByName } = useResolvedLookupRecord('organization', opp?.organizationName, {
+        enabled: Boolean(open && opp && !opp.organizationId),
     });
-    const { data: linkedQuotes } = useQuotations(
-        opp?.id ? { opportunityId: opp.id } : undefined,
+    // Only whether a quotation exists: one row of the opportunity's quotations (total = how many).
+    const { data: linkedQuotes, isPlaceholderData: quotesLoading } = usePaginatedQuotations(
+        opp?.id ? { opportunityId: opp.id, page: 1, limit: 1 } : undefined,
         { enabled: Boolean(open && opp?.id) }
     );
 
@@ -75,11 +78,9 @@ export function OpportunityDetailDrawer({
     // Check whether the linked Organization has a complete address
     const linkedOrg =
         linkedOrgById ??
-        organizations?.find(
-            (o) =>
-                o.organizationName.trim().toLowerCase() ===
-                opp.organizationName.trim().toLowerCase()
-        );
+        (orgByName && orgByName.organizationName.trim().toLowerCase() === (opp.organizationName ?? '').trim().toLowerCase()
+            ? orgByName
+            : undefined);
 
     const billingStreet = (linkedOrg?.billingStreet || linkedOrg?.billingAddress || '').trim();
     const billingCity = (linkedOrg?.billingCity || '').trim();
@@ -90,8 +91,8 @@ export function OpportunityDetailDrawer({
         billingStreet && billingCity && billingState && billingPostalCode
     );
 
-    const existingQuote = linkedQuotes?.[0];
-    const isQuoteCreated = Boolean(existingQuote);
+    // While another opportunity's answer is still on screen, don't claim a quote exists.
+    const isQuoteCreated = !quotesLoading && (linkedQuotes?.total ?? linkedQuotes?.data?.length ?? 0) > 0;
 
     const handleCreateQuote = () => {
         if (!hasAddress) {

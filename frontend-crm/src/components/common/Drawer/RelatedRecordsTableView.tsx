@@ -33,6 +33,7 @@ import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 import {
     ColumnVisibilityPopover,
     DataTable,
+    DataTablePagination,
     MAX_PINNED_COLUMNS,
     isCrmModuleKey,
     useColumnVisibility,
@@ -54,10 +55,17 @@ import type { Product } from '@/types/product.types';
 import { RecordLink } from '../RecordLink';
 import { ROUTES } from '@/config/constants';
 import {
+    RELATED_FIRST_ROWS,
+    relatedRecordId,
+    relatedRowForModule,
+    relatedServerModule,
+    relatedSummaryOptions,
     resolveRelatedRecordsForModule,
     useRelatedDatasets,
     type CrmEntityType,
 } from '@/config/relatedModules.config';
+import { useRelatedPage, useRelatedRecords } from '@/hooks/queries/useRelatedRecords';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { glassSurfaceSx, GLASS_SHADOW, GLASS_RADIUS, FLOAT_INSET, NAVBAR_HEIGHT } from '@/theme/glass';
 import { moduleKeyFrom, moduleTableTintVars } from '@/theme/moduleColors';
@@ -397,10 +405,11 @@ export function RelatedRecordsTableView({
     const [now] = useState(() => Date.now());
     const moduleColumns: Record<string, DataTableColumn<never>[]> = {
         leads: useLeadColumns(openRecord),
-        opportunities: useOpportunityColumns(openRecord, { enabled: open && moduleKey === 'opportunities' }),
+        // No Filter dialog here, so no Product filter options (rows carry Quote Created / Quote Sent from the server).
+        opportunities: useOpportunityColumns(openRecord, { loadProductOptions: false }),
         quotations: useQuotationColumns(openRecord),
         organizations: useOrganizationColumns(openRecord),
-        contacts: useContactColumns(openRecord, { enabled: open && moduleKey === 'contacts' }),
+        contacts: useContactColumns(openRecord),
         tickets: useTicketColumns(openRecord, now),
         contracts: useContractColumns(openRecord),
         products: useProductColumns(openRecord, catalogueProductId),
@@ -451,25 +460,56 @@ export function RelatedRecordsTableView({
     } = useColumnVisibility<RelatedRow>(allColumns, `related_${moduleKey}`);
     const [columnAnchorEl, setColumnAnchorEl] = useState<HTMLElement | null>(null);
 
-    const datasets = useRelatedDatasets(entityType, entityData, open);
+    // Contacts, opportunities, quotations, leads, organizations, products / line items, tickets and contracts are
+    // matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module, CRM-153); only
+    // the record's own activities and history are filled here.
+    const serverModule = relatedServerModule(entityType, moduleKey);
+    const recordId = relatedRecordId(entityData, parentRecordId);
+    const [page, setPage] = useState(0);
+    const [rowsPerPage, setRowsPerPage] = useState(RELATED_FIRST_ROWS);
+    const debouncedSearch = useDebouncedValue(searchQuery.trim(), 250);
+    // No column picked: newest first, as the related summary's first rows (line items keep their own order).
+    const serverSort =
+        sortField !== ''
+            ? { sortBy: sortField, sortOrder }
+            : serverModule === 'products'
+              ? {}
+              : { sortBy: 'createdAt', sortOrder: 'desc' as const };
+    const pageQuery = useRelatedPage<RelatedRow>(
+        entityType,
+        recordId,
+        serverModule ?? 'contacts',
+        { page: page + 1, limit: rowsPerPage, search: debouncedSearch || undefined, ...serverSort },
+        { enabled: open && Boolean(serverModule) }
+    );
+    // The sidebar's cached summary (same request) shows the first page at once while the page itself loads.
+    const summaryQuery = useRelatedRecords(entityType, recordId, { ...relatedSummaryOptions, enabled: open && Boolean(serverModule) });
+    const summaryModule =
+        serverModule && summaryQuery.data?.id === recordId && summaryQuery.data.entityType === entityType
+            ? summaryQuery.data.modules[serverModule]
+            : undefined;
+    const isFirstView = page === 0 && rowsPerPage === RELATED_FIRST_ROWS && !debouncedSearch && sortField === '';
+    const pageData = pageQuery.data && !pageQuery.isPlaceholderData ? pageQuery.data : undefined;
+    const serverPage = pageData ?? (isFirstView && summaryModule ? { data: summaryModule.rows as RelatedRow[], total: summaryModule.count } : pageQuery.data);
+    const serverRows = useMemo(() => (serverPage?.data ?? []).map((row) => relatedRowForModule(moduleKey, row)), [serverPage?.data, moduleKey]);
+    const serverTotal = serverPage?.total ?? 0;
+    // A write that removed the last rows of the last page: step back to the new last page.
+    const lastPage = Math.max(0, Math.ceil(serverTotal / rowsPerPage) - 1);
+    if (serverModule && pageData && page > lastPage) setPage(lastPage);
 
-    const rawRecords = useMemo(
+    const datasets = useRelatedDatasets(entityType, entityData, open && !serverModule, moduleKey);
+    const localRecords = useMemo(
         () =>
-            resolveRelatedRecordsForModule(
-                moduleKey,
-                parentEntityTitle,
-                parentRecordId,
-                entityData,
-                entityType,
-                datasets
-            ),
-        [moduleKey, parentEntityTitle, parentRecordId, entityData, entityType, datasets]
+            serverModule
+                ? []
+                : resolveRelatedRecordsForModule(moduleKey, parentEntityTitle, parentRecordId, entityData, entityType, datasets),
+        [serverModule, moduleKey, parentEntityTitle, parentRecordId, entityData, entityType, datasets]
     );
 
     const filteredAndSortedRecords = useMemo(() => {
+        if (serverModule) return serverRows;
         const q = searchQuery.trim().toLowerCase();
-        let list = rawRecords;
-
+        let list = localRecords;
         if (q) {
             list = list.filter((row) =>
                 Object.values(row).some((v) =>
@@ -479,7 +519,6 @@ export function RelatedRecordsTableView({
                 )
             );
         }
-
         if (sortField) {
             list = [...list].sort((a, b) => {
                 const valA = String(a[sortField] ?? '').toLowerCase();
@@ -489,9 +528,11 @@ export function RelatedRecordsTableView({
                 return 0;
             });
         }
-
         return list;
-    }, [rawRecords, searchQuery, sortField, sortOrder]);
+    }, [serverModule, serverRows, localRecords, searchQuery, sortField, sortOrder]);
+    const recordCount = serverModule ? serverTotal : filteredAndSortedRecords.length;
+    // First load only: later pages keep the previous rows on screen while the next one loads.
+    const loading = Boolean(serverModule) && !serverPage && (pageQuery.isLoading || pageQuery.isFetching);
 
     if (!open) {
         return null;
@@ -504,6 +545,7 @@ export function RelatedRecordsTableView({
             setSortField(field);
             setSortOrder('asc');
         }
+        setPage(0);
     };
 
     // A collapsed drawer slides fully off-screen, so the table keeps only the standard inset from the viewport edge.
@@ -563,7 +605,7 @@ export function RelatedRecordsTableView({
                         {moduleTitle}
                     </Typography>
                     <Chip
-                        label={filteredAndSortedRecords.length}
+                        label={recordCount}
                         size="small"
                         sx={{
                             height: 19,
@@ -614,7 +656,10 @@ export function RelatedRecordsTableView({
                         <SearchIcon sx={{ fontSize: 14, color: 'var(--mui-palette-text-muted)', mr: 0.6 }} />
                         <InputBase
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setPage(0);
+                            }}
                             placeholder={`Filter ${moduleTitle.toLowerCase()}...`}
                             sx={{
                                 fontSize: '0.73rem',
@@ -720,8 +765,26 @@ export function RelatedRecordsTableView({
                     emptyTitle={`No ${moduleTitle.toLowerCase()} records found`}
                     emptyDescription={`No linked ${moduleTitle.toLowerCase()} records matched for ${parentEntityTitle || 'this record'}.`}
                     minHeight={240}
+                    loading={loading}
                 />
             </Box>
+            {serverModule && (
+                <Box sx={{ flexShrink: 0 }}>
+                    <DataTablePagination
+                        page={Math.min(page, lastPage)}
+                        rowsPerPage={rowsPerPage}
+                        totalCount={serverTotal}
+                        onPageChange={setPage}
+                        onRowsPerPageChange={(size) => {
+                            setRowsPerPage(size);
+                            setPage(0);
+                        }}
+                        pageSizeOptions={[RELATED_FIRST_ROWS, 50, 100]}
+                        entityLabel={moduleTitle}
+                        hideWhenEmpty
+                    />
+                </Box>
+            )}
         </Box>
     );
 }

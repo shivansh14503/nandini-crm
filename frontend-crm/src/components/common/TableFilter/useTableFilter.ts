@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { tableFilterService } from '@/services/tableFilter.service';
+import { tableFilterCountKey } from '@/hooks/queries/queryKeys';
 import { moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
 import { activeConditionCount, applyCriteria, cleanCriteria } from './applyFilter';
 import { useTableFilterFields, type ModuleFilterFields } from './filterFields';
@@ -204,7 +205,8 @@ export function useFilterController<T>({ module, title, fields, rows, onSortChan
     // The applied filter's count on a server-side list (the "N match" chip).
     const appliedConditions = criteria?.conditions;
     const appliedCount = useQuery({
-        queryKey: ['table-filter-count', module, appliedConditions ?? null] as const,
+        // Under the module's list key: its writes refresh the count (shared with the dialog's draft count).
+        queryKey: tableFilterCountKey(module, appliedConditions ?? null),
         queryFn: ({ signal }) => serverCount!({ conditions: appliedConditions! }, signal),
         enabled: serverSide && Boolean(serverCount) && Boolean(appliedConditions),
         staleTime: 30 * 1000,

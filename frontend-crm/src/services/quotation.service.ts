@@ -160,7 +160,7 @@ export async function createQuotationFromOpportunity(opportunityId: string, valu
 
 export const quotationService = {
     ...baseQuotationService,
-    /** Server-side list: page, counts, export rows and ids (POST /query, /summary, /export, /ids). */
+    /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<Quotation, QuotationListPill, QuotationListBucket>('/api/quotations'),
     buildQuotationDefaultsFromOpportunity,
     createQuotationFromOpportunity,

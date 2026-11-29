@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import type { QueryClient } from '@tanstack/react-query';
+import { resolveLookupRecord, type ResolveLookupKind } from '@/hooks/queries/useRecordLookups';
 import {
     findCrmUser,
     getNatureOfCalls,
@@ -59,11 +61,15 @@ const findByCanonicalOrgName = (organizations: ExtendedOrganization[], value: st
     return canonical ? organizations.find((o) => canonicalizeOrgName(o.organizationName) === canonical) : undefined;
 };
 
+/**
+ * In-memory pools for `findLookupRecord`. Pickers no longer hold whole tables (CRM-153): RhfLookup resolves
+ * organizations, contacts, opportunities and referrals on the server with `resolveLookupRecordValue`.
+ */
 export interface LookupRecordPools {
     organizations?: ExtendedOrganization[];
     contacts?: Contact[];
     opportunities?: Opportunity[];
-    /** Active referrals (see useActiveReferrals). */
+    /** Active referrals. */
     referrals?: Referral[];
 }
 
@@ -93,6 +99,38 @@ export function findLookupRecord<K extends LookupKind>(
         case 'referral':
             return findByLabel(pools.referrals ?? [], (r) => r.name, value) as LookupRecordMap[K] | undefined;
     }
+}
+
+/** Kinds whose records live on the server (resolved with `POST /api/<module>/resolve`); the rest are master data. */
+const SERVER_RESOLVED: { [K in LookupKind]?: ResolveLookupKind } = {
+    organization: 'organization',
+    contact: 'contact',
+    opportunity: 'opportunity',
+    referral: 'referral',
+};
+
+/** Whether `kind`'s typed values are resolved on the server (async) rather than from master data. */
+export const isServerResolvedLookupKind = (kind: LookupKind): boolean => SERVER_RESOLVED[kind] !== undefined;
+
+/**
+ * The record a typed / autocompleted field value names, with the same rules as the pickers: organizations by exact
+ * name, else the same legal name written differently; contacts by name, still in their job first; opportunities by
+ * label, those of `preferOrganization` (contains) first; Active referrals by name. Those four ask the server (within
+ * the user's View scope, no table download); users, nature of calls and partner masters come from master data.
+ */
+export async function resolveLookupRecordValue<K extends LookupKind>(
+    queryClient: QueryClient,
+    kind: K,
+    value: string,
+    options: { preferOrganization?: string } = {}
+): Promise<LookupRecordMap[K] | undefined> {
+    const serverKind = SERVER_RESOLVED[kind];
+    if (!serverKind) return findLookupRecord(kind, value);
+    if (!value.trim()) return undefined;
+    const org = options.preferOrganization?.trim();
+    const prefer = serverKind === 'opportunity' && org ? { conditions: { organizationName: { op: 'contains' as const, value: org } } } : null;
+    const record = await resolveLookupRecord(queryClient, serverKind, value, { prefer });
+    return (record ?? undefined) as LookupRecordMap[K] | undefined;
 }
 
 export interface RecordLookupModalProps<K extends LookupKind> extends EntityLookupModalProps<LookupRecordMap[K]> {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Box, Divider } from '@mui/material';
 import { useFormContext, useWatch } from 'react-hook-form';
 
@@ -21,13 +21,10 @@ import {
 import type { QuotationFormData } from '@/types/quotation.types';
 import { normalizeLegacyStateName } from '@/data/addressMaster';
 import { normalizeCountryValue } from '@/utils/address';
-import { useContacts, useOrganizations } from '@/hooks/queries';
-import { currentContactsFirst, isPickableContact } from '@/components/common/lookup';
-import type { ExtendedOrganization } from '@/types/organization.types';
-import type { Contact } from '@/types/contact.types';
-
-const NO_ORGANIZATIONS: ExtendedOrganization[] = [];
-const NO_CONTACTS: Contact[] = [];
+import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { currentContactsFirst } from '@/components/common/lookup';
+import { sameName, useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 
 export function QuotationAddressSection() {
     const { control, setValue, getValues, getFieldState } = useFormContext<QuotationFormData>();
@@ -38,12 +35,20 @@ export function QuotationAddressSection() {
     const prevOrgRef = useRef(organizationName);
     const prevContactRef = useRef(contactName);
 
-    // Organization and Contact options
-    const { data: organizations = NO_ORGANIZATIONS } = useOrganizations();
-    const { data: contacts = NO_CONTACTS } = useContacts();
-    const orgOptions = useMemo(() => organizations.map((o) => o.organizationName), [organizations]);
-    // Contacts who left their job aren't offered, as in every contact picker.
-    const contactOptions = useMemo(() => contacts.filter(isPickableContact).map((c) => c.name), [contacts]);
+    // Organization and Contact options: server suggestions for the typed text (CRM-153: no whole-table download).
+    // Contacts who left their job aren't offered, as in every contact picker (`pickable`, the default).
+    const { names: orgOptions } = useLookupSuggestions('organization', organizationName ?? '');
+    const { names: contactOptions } = useLookupSuggestions('contact', contactName ?? '');
+    // The organization and the contacts the fields name, for the autofill and the locks below.
+    const orgRecords = useFieldRecords('organization', organizationName);
+    // The organization once typing pauses: a contact's answer isn't asked again on every keystroke of the organization.
+    const settledOrganizationName = useDebouncedValue((organizationName ?? '').trim(), 250);
+    const contactRecords = useFieldRecords('contact', contactName, {
+        limit: 5,
+        // Namesakes at this organization first, so the lock finds the one at the chosen organization.
+        prefer: settledOrganizationName ? { conditions: { organizationName: { op: 'contains', value: settledOrganizationName } } } : null,
+    });
+    const contacts = contactRecords.records;
     // Number and email filled from a picked contact are locked, as on Convert Lead.
     const contactLocks = usePickedContactLocks<QuotationFormData>(control, contacts, { contact: 'contact', number: 'contactNumber', email: 'contactEmail', organization: 'organizationName' });
 
@@ -58,13 +63,12 @@ export function QuotationAddressSection() {
     // ── When Organization changes, auto-fill gstNo & addresses ─────
     useEffect(() => {
         if (!organizationName || organizationName === prevOrgRef.current) return;
+        // Wait for the server's answer for this exact text (a late answer for older text is ignored).
+        if (orgRecords.settledFor !== organizationName.trim()) return;
         prevOrgRef.current = organizationName;
 
-        const org = organizations.find(
-            (o) =>
-                o.organizationName.trim().toLowerCase() ===
-                organizationName.trim().toLowerCase()
-        );
+        // Exact name only (resolve also returns the same legal name written differently; the form never filled from those).
+        const org = orgRecords.records.find((o) => sameName(o.organizationName, organizationName));
 
         if (org) {
             const opts = { shouldDirty: true, shouldValidate: true } as const;
@@ -88,18 +92,16 @@ export function QuotationAddressSection() {
             if (org.shippingCity) setValue('shippingCity', org.shippingCity, opts);
             if (org.shippingPostalCode) setValue('shippingPostalCode', org.shippingPostalCode, opts);
         }
-    }, [organizationName, organizations, setValue]);
+    }, [organizationName, orgRecords.settledFor, orgRecords.records, setValue]);
 
     // ── When Contact changes, auto-fill mobile & email ──────────────────────────
     useEffect(() => {
         if (!contactName || contactName === prevContactRef.current) return;
+        if (contactRecords.settledFor !== contactName.trim()) return;
         prevContactRef.current = contactName;
 
         // A namesake who left their job loses a tie to the contact still in it (the one the suggestions offer).
-        const contact = currentContactsFirst(contacts).find(
-            (c) =>
-                c.name.trim().toLowerCase() === contactName.trim().toLowerCase()
-        );
+        const contact = currentContactsFirst(contacts).find((c) => sameName(c.name, contactName));
 
         if (contact) {
             const opts = { shouldDirty: true, shouldValidate: true } as const;
@@ -107,7 +109,7 @@ export function QuotationAddressSection() {
             const email = contact.emailAddress?.[0]?.email;
             if (email) setValue('contactEmail', email, opts);
         }
-    }, [contactName, contacts, setValue]);
+    }, [contactName, contactRecords.settledFor, contacts, setValue]);
 
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>

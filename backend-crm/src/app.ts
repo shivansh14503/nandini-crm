@@ -25,6 +25,7 @@ import referralRouter from './modules/referrals/referral.routes.js';
 import partnerCompanyRouter from './modules/partner-companies/partnerCompany.routes.js';
 import searchRouter from './modules/search/search.routes.js';
 import lookupRouter from './modules/lookups/lookup.routes.js';
+import relatedRouter from './modules/related/related.routes.js';
 import cityRouter from './modules/cities/city.routes.js';
 import auditRouter from './modules/audit/audit.routes.js';
 import auditAdminRouter from './modules/audit/auditAdmin.routes.js';
@@ -145,6 +146,8 @@ app.use('/api/referrals', referralRouter);
 app.use('/api/partner-companies', partnerCompanyRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/lookups', lookupRouter);
+// A record drawer's Related tab: counts and pages of its related records (CRM-153).
+app.use('/api/related', relatedRouter);
 app.use('/api/cities', cityRouter);
 app.use('/api/audit-logs', auditRouter);
 app.use('/api/admin/audit-logs', auditAdminRouter);

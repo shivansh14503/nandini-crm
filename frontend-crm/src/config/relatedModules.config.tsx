@@ -18,27 +18,11 @@ import StickyNote2OutlinedIcon from '@mui/icons-material/StickyNote2Outlined';
 import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import type { RelatedModuleItem } from '@/components/common/Drawer/RelatedModulesSidebar';
 import type { AuditRevisionItem } from '@/components/common/Drawer/types';
-import {
-    useContacts,
-    useEntityAuditLogs,
-    useLeads,
-    useOpportunities,
-    useOrganizations,
-    useProducts,
-    useQuotations,
-    useTickets,
-    type AuditEntityType,
-} from '@/hooks/queries';
-import { useContracts } from '@/hooks/queries/useContracts';
+import { useEntityAuditLogs, type AuditEntityType } from '@/hooks/queries';
 import { useRecordActivities } from '@/hooks/queries/useActivities';
+import { useRelatedRecords } from '@/hooks/queries/useRelatedRecords';
+import { RELATED_MODULES_OF, type RelatedModuleKey, type RelatedSummary } from '@/services/related.service';
 import type { Activity, ActivityRelatedModule } from '@/types/activity.types';
-import type { Contract } from '@/types/contract.types';
-import type { Contact } from '@/types/contact.types';
-import type { Lead } from '@/types/lead.types';
-import type { Opportunity } from '@/types/opportunity.types';
-import type { ExtendedOrganization } from '@/types/organization.types';
-import { ACTIVE_PRODUCT_STATUS, INACTIVE_PRODUCT_STATUS, isActiveProduct, type Product } from '@/types/product.types';
-import type { Quotation } from '@/types/quotation.types';
 import type { Ticket } from '@/types/ticket.types';
 import { fmtInstantDay, getDisplayFormats } from '@/utils/formats';
 
@@ -54,15 +38,12 @@ export type CrmEntityType =
 
 export type RelatedRecordRow = Record<string, unknown>;
 
+/**
+ * The record's own lists that the browser still holds for the Related tab: its activities and its audit history.
+ * Every other related module (contacts, opportunities, quotations, leads, organizations, products / line items,
+ * tickets, contracts) is matched on the server (`GET /api/related`, CRM-153), so no whole table is downloaded.
+ */
 export interface RelatedRecordDatasets {
-    contacts?: Contact[];
-    opportunities?: Opportunity[];
-    quotations?: Quotation[];
-    leads?: Lead[];
-    organizations?: ExtendedOrganization[];
-    products?: Product[];
-    tickets?: Ticket[];
-    contracts?: Contract[];
     /** The record's activities (organizations and contacts roll up, as their Activities tab does). */
     activities?: Activity[];
     auditRevisions?: AuditRevisionItem[];
@@ -86,6 +67,41 @@ export function normalizeRelatedModuleKey(moduleId: string): string {
     return normalized;
 }
 
+/**
+ * The server module (`GET /api/related/:entityType/:id/:module`) behind a Related tab entry, or null when the tab is
+ * filled in the browser (activities, history) or has no rows (documents, partner contacts…).
+ */
+export function relatedServerModule(entityType: CrmEntityType | undefined, moduleId: string): RelatedModuleKey | null {
+    if (!entityType) return null;
+    const key = normalizeRelatedModuleKey(moduleId) as RelatedModuleKey;
+    return RELATED_MODULES_OF[entityType].includes(key) ? key : null;
+}
+
+/**
+ * First rows the record's related summary carries per module. The Related table's first page is the same size, so
+ * it shows them at once while its own page loads (`RelatedRecordsTableView`).
+ */
+export const RELATED_FIRST_ROWS = 25;
+
+/** The summary query options shared by the sidebar badges and the Related table (one cached request per record). */
+export const relatedSummaryOptions = { rows: RELATED_FIRST_ROWS } as const;
+
+/** A server row as the Related table shows it (tickets add the generic subject / status / priority / date keys). */
+export function relatedRowForModule(moduleKey: string, row: RelatedRecordRow): RelatedRecordRow {
+    if (moduleKey !== 'tickets') return row;
+    const t = row as unknown as Ticket;
+    return {
+        ...row,
+        subject: t.ticketSubject || t.problemReported,
+        status: t.ticketStatus,
+        priority: t.ticketPriority,
+        // Today's `5/9/2026` (device clock) until the company formats are saved, then the company date on the
+        // business clock.
+        dateCreated: getDisplayFormats().customized ? fmtInstantDay(t.createdAt) : new Date(t.createdAt).toLocaleDateString('en-IN'),
+        assignedTo: t.assignedTo,
+    };
+}
+
 const AUDIT_ENTITY_MAP: Record<CrmEntityType, AuditEntityType> = {
     organization: 'organizations',
     contact: 'contacts',
@@ -98,18 +114,9 @@ const AUDIT_ENTITY_MAP: Record<CrmEntityType, AuditEntityType> = {
 };
 
 interface ExtractedEntityContext {
-    entityType?: CrmEntityType;
     recordId: string;
     title: string;
-    orgId: string;
-    orgName: string;
-    contactId: string;
     contactName: string;
-    oppId: string;
-    oppCode: string;
-    productId: string;
-    productName: string;
-    lineItems: Array<Record<string, unknown>>;
 }
 
 function extractEntityContext(
@@ -133,57 +140,22 @@ function extractEntityContext(
             obj.opportunityCode ||
             ''
     ).trim();
-
-    const isOrg = entityType === 'organization' || ('accountCode' in obj && !('leadCode' in obj));
     const isContact = entityType === 'contact' || ('isPrimaryContact' in obj && 'organizationId' in obj);
-    const isOpp = entityType === 'opportunity' || 'opportunityCode' in obj;
-    const isProduct = entityType === 'product' || ('productCode' in obj && 'mrp' in obj);
-
-    const orgId = String(obj.organizationId || (isOrg ? recordId : '')).trim();
-    const orgName = String(obj.organizationName || (isOrg ? rawTitle : ''))
+    const contactName = String(obj.contact || (isContact ? obj.name || rawTitle : ''))
         .trim()
         .toLowerCase();
 
-    const contactId = String(obj.contactId || (isContact ? recordId : '')).trim();
-    const contactName = String(
-        obj.contact || (isContact ? obj.name || rawTitle : '')
-    )
-        .trim()
-        .toLowerCase();
+    return { recordId, title: rawTitle, contactName };
+}
 
-    const oppId = String(obj.opportunityId || (isOpp ? recordId : '')).trim();
-    const oppCode = String(obj.opportunityCode || '')
-        .trim()
-        .toLowerCase();
-
-    const productId = String(isProduct ? recordId : '').trim();
-    const productName = String(obj.productName || (isProduct ? rawTitle : ''))
-        .trim()
-        .toLowerCase();
-
-    const lineItems = Array.isArray(obj.lineItems)
-        ? (obj.lineItems as Array<Record<string, unknown>>)
-        : [];
-
-    return {
-        entityType,
-        recordId,
-        title: rawTitle,
-        orgId,
-        orgName: orgName || rawTitle.toLowerCase(),
-        contactId,
-        contactName,
-        oppId,
-        oppCode,
-        productId,
-        productName,
-        lineItems,
-    };
+/** The record's id (the page's / drawer's id first, else the record's own). */
+export function relatedRecordId(entityData?: unknown, parentRecordId = ''): string {
+    return extractEntityContext(undefined, entityData, '', parentRecordId).recordId;
 }
 
 /**
- * Resolves linked records for both `RelatedModulesSidebar` badge counts and `RelatedRecordsTableView`
- * table rows from live React Query datasets (no sync cache or fabricated mock entries).
+ * Rows of a Related tab entry that the browser fills (activities, history, conversion audit) from the record's own
+ * lists; [] for the others (server modules go through `GET /api/related`, see `relatedServerModule`).
  */
 export function resolveRelatedRecordsForModule(
     moduleId: string,
@@ -197,294 +169,6 @@ export function resolveRelatedRecordsForModule(
     const ctx = extractEntityContext(entityType, entityData, parentEntityTitle, parentRecordId);
 
     switch (moduleKey) {
-        case 'contacts': {
-            const contacts = datasets.contacts ?? [];
-            return contacts
-                .filter((c) => {
-                    if (
-                        ctx.entityType === 'opportunity' ||
-                        ctx.entityType === 'quotation' ||
-                        ctx.entityType === 'ticket' ||
-                        ctx.entityType === 'contract'
-                    ) {
-                        if (ctx.contactId && c.id === ctx.contactId) return true;
-                        if (ctx.contactName && c.name.trim().toLowerCase() === ctx.contactName) return true;
-                    }
-                    if (ctx.orgId && c.organizationId === ctx.orgId) return true;
-                    if (
-                        ctx.orgName &&
-                        c.organizationName &&
-                        c.organizationName.trim().toLowerCase() === ctx.orgName
-                    ) {
-                        return true;
-                    }
-                    return false;
-                })
-                .map((c) => ({ ...c }));
-        }
-
-        case 'opportunities': {
-            const opps = datasets.opportunities ?? [];
-            return opps
-                .filter((o) => {
-                    if ((ctx.entityType === 'quotation' || ctx.entityType === 'contract') && ctx.oppId && o.id === ctx.oppId) return true;
-                    if (
-                        ctx.entityType === 'quotation' &&
-                        ctx.oppCode &&
-                        o.opportunityCode.trim().toLowerCase() === ctx.oppCode
-                    ) {
-                        return true;
-                    }
-                    if (ctx.entityType === 'contact') {
-                        if (ctx.contactId && o.contactId === ctx.contactId) return true;
-                        if (
-                            ctx.contactName &&
-                            o.contact &&
-                            o.contact.trim().toLowerCase() === ctx.contactName
-                        ) {
-                            return true;
-                        }
-                    }
-                    if (ctx.entityType === 'product' && (ctx.productId || ctx.productName)) {
-                        return Boolean(
-                            o.lineItems?.some(
-                                (li) =>
-                                    (ctx.productId && li.productId === ctx.productId) ||
-                                    li.productName.trim().toLowerCase() === ctx.productName
-                            )
-                        );
-                    }
-                    if (ctx.orgId && o.organizationId === ctx.orgId) return true;
-                    if (
-                        ctx.orgName &&
-                        o.organizationName &&
-                        o.organizationName.trim().toLowerCase() === ctx.orgName
-                    ) {
-                        return true;
-                    }
-                    return false;
-                })
-                .map((o) => ({ ...o }));
-        }
-
-        case 'quotations': {
-            const quotes = datasets.quotations ?? [];
-            return quotes
-                .filter((q) => {
-                    if (ctx.entityType === 'opportunity') {
-                        if (ctx.recordId && q.opportunityId === ctx.recordId) return true;
-                        if (
-                            ctx.oppCode &&
-                            q.opportunityCode &&
-                            q.opportunityCode.trim().toLowerCase() === ctx.oppCode
-                        ) {
-                            return true;
-                        }
-                        return false;
-                    }
-                    if (ctx.entityType === 'contact') {
-                        if (ctx.recordId && q.contactId === ctx.recordId) return true;
-                        if (
-                            ctx.contactName &&
-                            q.contact &&
-                            q.contact.trim().toLowerCase() === ctx.contactName
-                        ) {
-                            return true;
-                        }
-                    }
-                    if (ctx.entityType === 'product' && (ctx.productId || ctx.productName)) {
-                        return Boolean(
-                            q.lineItems?.some(
-                                (li) =>
-                                    (ctx.productId && li.productId === ctx.productId) ||
-                                    li.productName.trim().toLowerCase() === ctx.productName
-                            )
-                        );
-                    }
-                    if (ctx.orgId && q.organizationId === ctx.orgId) return true;
-                    if (
-                        ctx.orgName &&
-                        q.organizationName &&
-                        q.organizationName.trim().toLowerCase() === ctx.orgName
-                    ) {
-                        return true;
-                    }
-                    return false;
-                })
-                .map((q) => ({ ...q }));
-        }
-
-        case 'leads': {
-            const leads = datasets.leads ?? [];
-            return leads
-                .filter(
-                    (l) =>
-                        ctx.orgName &&
-                        l.organizationName &&
-                        l.organizationName.trim().toLowerCase() === ctx.orgName
-                )
-                .map((l) => ({ ...l }));
-        }
-
-        case 'organizations': {
-            const orgs = datasets.organizations ?? [];
-            if (ctx.entityType === 'product' && (ctx.productId || ctx.productName)) {
-                const quotes = datasets.quotations ?? [];
-                const opps = datasets.opportunities ?? [];
-                const matchedOrgIds = new Set<string>();
-                const matchedOrgNames = new Set<string>();
-                quotes.forEach((q) => {
-                    if (
-                        q.lineItems?.some(
-                            (li) =>
-                                (ctx.productId && li.productId === ctx.productId) ||
-                                li.productName.trim().toLowerCase() === ctx.productName
-                        )
-                    ) {
-                        if (q.organizationId) matchedOrgIds.add(q.organizationId);
-                        if (q.organizationName) matchedOrgNames.add(q.organizationName.trim().toLowerCase());
-                    }
-                });
-                opps.forEach((o) => {
-                    if (
-                        o.lineItems?.some(
-                            (li) =>
-                                (ctx.productId && li.productId === ctx.productId) ||
-                                li.productName.trim().toLowerCase() === ctx.productName
-                        )
-                    ) {
-                        if (o.organizationId) matchedOrgIds.add(o.organizationId);
-                        if (o.organizationName) matchedOrgNames.add(o.organizationName.trim().toLowerCase());
-                    }
-                });
-                return orgs
-                    .filter(
-                        (org) =>
-                            matchedOrgIds.has(org.id) ||
-                            matchedOrgNames.has(org.organizationName.trim().toLowerCase())
-                    )
-                    .map((org) => ({ ...org }));
-            }
-
-            return orgs
-                .filter(
-                    (org) =>
-                        (ctx.orgId && org.id === ctx.orgId) ||
-                        (ctx.orgName && org.organizationName.trim().toLowerCase() === ctx.orgName)
-                )
-                .map((org) => ({ ...org }));
-        }
-
-        case 'products': {
-            const catalog = datasets.products ?? [];
-            if (ctx.lineItems.length > 0) {
-                return ctx.lineItems.map((li, idx) => {
-                    const matchedProduct = catalog.find(
-                        (p) =>
-                            p.id === li.productId ||
-                            p.productName.trim().toLowerCase() ===
-                                String(li.productName || '')
-                                    .trim()
-                                    .toLowerCase()
-                    );
-                    return {
-                        ...(matchedProduct || {}),
-                        ...li,
-                        id: String(li.id || matchedProduct?.id || `li-${idx}`),
-                        productName: String(li.productName || matchedProduct?.productName || '-'),
-                        serialNumber: String(matchedProduct?.productCode || '-'),
-                        status: isActiveProduct(matchedProduct) ? ACTIVE_PRODUCT_STATUS : INACTIVE_PRODUCT_STATUS,
-                    };
-                });
-            }
-
-            if (ctx.orgId || ctx.orgName) {
-                const linkedQuotes = (datasets.quotations ?? []).filter(
-                    (q) =>
-                        (ctx.orgId && q.organizationId === ctx.orgId) ||
-                        (ctx.orgName &&
-                            q.organizationName &&
-                            q.organizationName.trim().toLowerCase() === ctx.orgName)
-                );
-                const seenProducts = new Map<string, RelatedRecordRow>();
-                linkedQuotes.forEach((q) => {
-                    (q.lineItems || []).forEach((li, idx) => {
-                        const key = String(li.productId || li.productName || idx);
-                        if (!seenProducts.has(key)) {
-                            const matchedProduct = catalog.find(
-                                (p) =>
-                                    p.id === li.productId ||
-                                    p.productName.trim().toLowerCase() ===
-                                        String(li.productName || '')
-                                            .trim()
-                                            .toLowerCase()
-                            );
-                            seenProducts.set(key, {
-                                ...(matchedProduct || {}),
-                                ...li,
-                                id: String(matchedProduct?.id || li.id || key),
-                                productName: String(li.productName || matchedProduct?.productName || '-'),
-                                serialNumber: String(matchedProduct?.productCode || '-'),
-                                status: isActiveProduct(matchedProduct) ? ACTIVE_PRODUCT_STATUS : INACTIVE_PRODUCT_STATUS,
-                            });
-                        }
-                    });
-                });
-                return Array.from(seenProducts.values());
-            }
-
-            return [];
-        }
-
-        case 'tickets': {
-            const sameText = (a: string | undefined, b: string) =>
-                Boolean(b) && (a || '').trim().toLowerCase() === b;
-            return (datasets.tickets ?? [])
-                .filter((t) => {
-                    if (ctx.entityType === 'contact') {
-                        return (
-                            (ctx.contactId && t.contactId === ctx.contactId) ||
-                            sameText(t.contact, ctx.contactName)
-                        );
-                    }
-                    return (
-                        (ctx.orgId && t.organizationId === ctx.orgId) ||
-                        sameText(t.organizationName, ctx.orgName)
-                    );
-                })
-                .map((t) => ({
-                    ...t,
-                    subject: t.ticketSubject || t.problemReported,
-                    status: t.ticketStatus,
-                    priority: t.ticketPriority,
-                    // Today's `5/9/2026` (device clock) until the company formats are saved, then the company date
-                    // on the business clock.
-                    dateCreated: getDisplayFormats().customized ? fmtInstantDay(t.createdAt) : new Date(t.createdAt).toLocaleDateString('en-IN'),
-                    assignedTo: t.assignedTo,
-                }));
-        }
-
-        case 'contracts': {
-            const sameText = (a: string | undefined, b: string) =>
-                Boolean(b) && (a || '').trim().toLowerCase() === b;
-            return (datasets.contracts ?? [])
-                .filter((c) => {
-                    // A contract stores the opportunity's label, not its code, so only the link matches.
-                    if (ctx.entityType === 'opportunity') return Boolean(ctx.recordId) && c.opportunityId === ctx.recordId;
-                    if (ctx.entityType === 'contact') {
-                        return (
-                            (ctx.contactId && c.contactId === ctx.contactId) ||
-                            sameText(c.contact, ctx.contactName)
-                        );
-                    }
-                    return (
-                        (ctx.orgId && c.organizationId === ctx.orgId) ||
-                        sameText(c.organizationName, ctx.orgName)
-                    );
-                })
-                .map((c) => ({ ...c }));
-        }
-
         case 'history':
         case 'conversion_audit': {
             const revisions = datasets.auditRevisions ?? [];
@@ -504,118 +188,51 @@ export function resolveRelatedRecordsForModule(
             // Already the record's own list (useRecordActivities); rows keep the activity's keys for the table columns.
             return (datasets.activities ?? []).map((a) => ({ ...a }) as RelatedRecordRow);
 
-        case 'partner_contacts':
-        case 'member_organizations':
-        case 'documents':
-        case 'partner_company':
-        case 'security_groups':
-        case 'notes':
         default:
             return [];
     }
 }
 
 /**
- * Fetches the live datasets needed to compute related records and badge counts for an active drawer entity.
- * Queries are disabled when `enabled` is false or `entityData` is null.
+ * The record's own lists behind the Related tab entries the browser fills (activities, history). Pass `moduleId` to
+ * load only that entry's list (the Related table); leave it out to load both (the sidebar's badge counts).
  */
 export function useRelatedDatasets(
     entityType: CrmEntityType,
     entityData?: unknown,
-    enabled = true
+    enabled = true,
+    moduleId?: string
 ): RelatedRecordDatasets {
     const active = Boolean(enabled && entityData);
-    const ctx = useMemo(() => extractEntityContext(entityType, entityData), [entityType, entityData]);
-
-    const contactFilter = useMemo(
-        () => (ctx.orgId ? { organizationId: ctx.orgId } : undefined),
-        [ctx.orgId]
-    );
-    const oppFilter = useMemo(() => {
-        if (entityType === 'contact' && ctx.contactId) return { contactId: ctx.contactId };
-        if (entityType === 'product' && ctx.productId) return { productId: ctx.productId };
-        if (ctx.orgId) return { organizationId: ctx.orgId };
-        return undefined;
-    }, [entityType, ctx.contactId, ctx.productId, ctx.orgId]);
-
-    const quoteFilter = useMemo(() => {
-        if (entityType === 'opportunity' && ctx.recordId) return { opportunityId: ctx.recordId };
-        if (entityType === 'contact' && ctx.contactId) return { contactId: ctx.contactId };
-        if (entityType === 'product' && ctx.productId) return { productId: ctx.productId };
-        if (ctx.orgId) return { organizationId: ctx.orgId };
-        return undefined;
-    }, [entityType, ctx.recordId, ctx.contactId, ctx.productId, ctx.orgId]);
-
-    const ticketFilter = useMemo(() => {
-        if (entityType === 'contact' && ctx.contactId) return { contactId: ctx.contactId };
-        if (ctx.orgId) return { organizationId: ctx.orgId };
-        return undefined;
-    }, [entityType, ctx.contactId, ctx.orgId]);
-
-    const contractFilter = useMemo(() => {
-        if (entityType === 'opportunity' && ctx.recordId) return { opportunityId: ctx.recordId };
-        if (entityType === 'contact' && ctx.contactId) return { contactId: ctx.contactId };
-        if (ctx.orgId) return { organizationId: ctx.orgId };
-        return undefined;
-    }, [entityType, ctx.recordId, ctx.contactId, ctx.orgId]);
-
-    const leadFilter = useMemo(
-        () => (ctx.title && entityType === 'organization' ? { organizationName: ctx.title } : undefined),
-        [entityType, ctx.title]
-    );
-
-    const needsContacts = active && ['organization', 'opportunity', 'quotation', 'ticket', 'contract'].includes(entityType);
-    const needsOpps = active && ['organization', 'contact', 'quotation', 'product', 'contract'].includes(entityType);
-    const needsQuotes = active && ['organization', 'contact', 'opportunity', 'product'].includes(entityType);
-    const needsLeads = active && entityType === 'organization';
-    const needsOrgs = active && ['contact', 'opportunity', 'quotation', 'ticket', 'product', 'contract'].includes(entityType);
-    const needsProducts = active && ['organization', 'opportunity', 'quotation'].includes(entityType);
-    const needsTickets = active && ['organization', 'contact'].includes(entityType);
-    const needsContracts = active && ['organization', 'contact', 'opportunity'].includes(entityType);
+    const recordId = useMemo(() => extractEntityContext(entityType, entityData).recordId, [entityType, entityData]);
+    const moduleKey = moduleId ? normalizeRelatedModuleKey(moduleId) : undefined;
     const activityModule = ACTIVITY_MODULE_OF[entityType];
-    const needsActivities = active && Boolean(activityModule && ctx.recordId);
+    const needsActivities = active && Boolean(activityModule && recordId) && (!moduleKey || moduleKey === 'activities');
+    const needsAudit = active && Boolean(recordId) && (!moduleKey || moduleKey === 'history' || moduleKey === 'conversion_audit');
 
-    const { data: contacts } = useContacts(contactFilter, { enabled: needsContacts });
-    const { data: opportunities } = useOpportunities(oppFilter, { enabled: needsOpps });
-    const { data: quotations } = useQuotations(quoteFilter, { enabled: needsQuotes });
-    const { data: leads } = useLeads(leadFilter, { enabled: needsLeads });
-    const { data: organizations } = useOrganizations(undefined, { enabled: needsOrgs });
-    const { data: products } = useProducts(undefined, { enabled: needsProducts });
-    const { data: tickets } = useTickets(ticketFilter, { enabled: needsTickets });
-    const { data: contracts } = useContracts(contractFilter, { enabled: needsContracts });
-    const { data: activities } = useRecordActivities(activityModule ?? 'leads', ctx.recordId || undefined, { enabled: needsActivities });
-    const { data: auditRevisions } = useEntityAuditLogs(
-        AUDIT_ENTITY_MAP[entityType],
-        active && ctx.recordId ? ctx.recordId : undefined
-    );
+    const { data: activities } = useRecordActivities(activityModule ?? 'leads', recordId || undefined, { enabled: needsActivities });
+    const { data: auditRevisions } = useEntityAuditLogs(AUDIT_ENTITY_MAP[entityType], needsAudit ? recordId : undefined);
 
-    return useMemo(
-        () => ({
-            contacts,
-            opportunities,
-            quotations,
-            leads,
-            organizations,
-            products,
-            tickets,
-            contracts,
-            activities,
-            auditRevisions,
-        }),
-        [contacts, opportunities, quotations, leads, organizations, products, tickets, contracts, activities, auditRevisions]
-    );
+    return useMemo(() => ({ activities, auditRevisions }), [activities, auditRevisions]);
 }
 
+/**
+ * The Related tab entries of a record with their badge counts: server modules from the record's related summary
+ * (`GET /api/related`, 0 until it loads or when the role can't view the module), the others from `datasets`.
+ */
 export function getRelatedModulesForEntity(
     entityType: CrmEntityType,
     entityData?: unknown,
     onSelectModule?: (moduleId: string) => void,
-    datasets: RelatedRecordDatasets = {}
+    datasets: RelatedRecordDatasets = {},
+    summary?: RelatedSummary
 ): RelatedModuleItem[] {
     const ctx = extractEntityContext(entityType, entityData);
 
     const countFor = (moduleId: string): number => {
         if (!entityData) return 0;
+        const serverModule = relatedServerModule(entityType, moduleId);
+        if (serverModule) return summary?.modules[serverModule]?.count ?? 0;
         return resolveRelatedRecordsForModule(
             moduleId,
             ctx.title,
@@ -723,8 +340,9 @@ export function getRelatedModulesForEntity(
 }
 
 /**
- * React hook wrapper around `getRelatedModulesForEntity` that automatically subscribes to live React Query
- * datasets when `entityData` is non-null.
+ * React hook wrapper around `getRelatedModulesForEntity`: the record's related summary (counts and first rows of
+ * every server module, one request, refreshed on any CRM write) plus its activities and history, once `entityData`
+ * is non-null.
  */
 export function useRelatedModulesForEntity(
     entityType: CrmEntityType,
@@ -732,8 +350,15 @@ export function useRelatedModulesForEntity(
     onSelectModule?: (moduleId: string) => void
 ): RelatedModuleItem[] {
     const datasets = useRelatedDatasets(entityType, entityData, Boolean(entityData));
+    const recordId = relatedRecordId(entityData);
+    const { data: summary } = useRelatedRecords(entityType, recordId, {
+        ...relatedSummaryOptions,
+        enabled: Boolean(entityData) && RELATED_MODULES_OF[entityType].length > 0,
+    });
+    // The previous record's summary stays cached while the next loads: never count it for this one.
+    const current = summary && summary.entityType === entityType && summary.id === recordId ? summary : undefined;
     return useMemo(
-        () => (entityData ? getRelatedModulesForEntity(entityType, entityData, onSelectModule, datasets) : []),
-        [entityType, entityData, onSelectModule, datasets]
+        () => (entityData ? getRelatedModulesForEntity(entityType, entityData, onSelectModule, datasets, current) : []),
+        [entityType, entityData, onSelectModule, datasets, current]
     );
 }

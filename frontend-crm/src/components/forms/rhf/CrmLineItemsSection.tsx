@@ -28,7 +28,11 @@ import { FormField, fieldSx } from '../FormField';
 import { LookupField } from '../LookupField';
 import { ProductLookupModal } from '@/components/common/lookup/PresetLookupModals';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
-import { useProducts } from '@/hooks/queries/useProducts';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/hooks/queries/queryKeys';
+import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { recordLookupService, type ProductLookupItem } from '@/services/recordLookup.service';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
@@ -142,12 +146,92 @@ export const DEFAULT_LINE_ITEMS_VALUES: CrmLineItemsValues = {
 /** The totals the editor writes (with the lines), in the Summary Breakdown's order. */
 const WRITTEN_TOTALS = ['totalAmount', 'totalDiscount', 'subtotal', 'actualBeforeTax', 'totalTax', 'roundOffAmount', 'grandTotal'] as const;
 
-const NO_PRODUCTS: Product[] = [];
+/** What a line takes from a catalog product: a Product (the catalog popup) or a lookup suggestion (typed name). */
+type CatalogProduct = Pick<Product, 'id' | 'productName'> & { mrp?: string | null; taxRate?: string | null; description?: string | null; status?: string | null };
+
+const NO_PRODUCTS: ProductLookupItem[] = [];
 
 /** The catalog Rate of a product: its MRP (0 when it has none). */
-const catalogRate = (product: Product | undefined): number => Math.max(0, Number(product?.mrp) || 0);
+const catalogRate = (product: CatalogProduct | undefined): number => Math.max(0, Number(product?.mrp) || 0);
 /** The catalog GST of a product: its Tax Rate (blank when it has none). */
-const catalogTaxRate = (product: Product | undefined): string => normalizeTaxRate(product?.taxRate);
+const catalogTaxRate = (product: CatalogProduct | undefined): string => normalizeTaxRate(product?.taxRate);
+const sameProductName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+interface ProductNameInputProps {
+    value: string;
+    /** A typed name, with the active catalog product of exactly that name when one is known. */
+    onChange: (name: string, match: CatalogProduct | undefined) => void;
+    /** An active product of exactly the typed name arrived after the name was typed: fill the line from it. */
+    onExactMatch: (product: CatalogProduct) => void;
+    /** The product is already on another line (not offered again). */
+    isTaken: (product: CatalogProduct) => boolean;
+    /** The line's linked product id. */
+    productId?: string;
+    onLookupClick: () => void;
+    onClear: () => void;
+}
+
+/**
+ * A line's Product input. Suggestions are the server's active products matching the typed text (CRM-153: no catalog
+ * download), asked only once the input has been used. A typed exact name fills the line from that product: at once
+ * when it is among the suggestions, else when `GET /api/lookups/products?name=` answers (and the line still holds it).
+ */
+function ProductNameInput({ value, onChange, onExactMatch, isTaken, productId, onLookupClick, onClear }: ProductNameInputProps) {
+    const [used, setUsed] = useState(false);
+    // The name the user typed last (a saved line's name is never matched on its own, so opening a form changes nothing).
+    const [typed, setTyped] = useState<string | null>(null);
+    const suggestions = useLookupSuggestions('product', value, { enabled: used });
+    const options = useMemo(() => {
+        const seen = new Set<string>();
+        const out: string[] = [];
+        for (const p of suggestions.items) {
+            const key = p.productName.trim().toLowerCase();
+            if (!key || seen.has(key) || isTaken(p)) continue;
+            seen.add(key);
+            out.push(p.productName);
+        }
+        return out;
+    }, [suggestions.items, isTaken]);
+
+    // Exact name not among the suggestions: ask for it once typing pauses.
+    const settled = useDebouncedValue(typed ?? '', 250);
+    const awaitingExact = typed !== null && typed.trim() !== '' && typed === value && !productId;
+    const { data: named } = useQuery({
+        queryKey: [...queryKeys.products.lists(), 'lookup-name', settled.trim().toLowerCase()] as const,
+        queryFn: ({ signal }) => recordLookupService.products({ name: settled, limit: 5 }, signal),
+        enabled: awaitingExact && settled === typed,
+        staleTime: 30 * 1000,
+    });
+    useEffect(() => {
+        if (!awaitingExact || settled !== typed || !named) return;
+        // Same rule as a typed suggestion: an active product whose name is exactly the text.
+        const match = named.find((p) => isActiveProduct(p) && p.productName === typed);
+        if (match && !isTaken(match)) onExactMatch(match);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when the answer for the typed name arrives
+    }, [named, awaitingExact, settled, typed]);
+
+    return (
+        <LookupField
+            value={value}
+            onChange={(name) => {
+                setUsed(true);
+                setTyped(name);
+                const match = suggestions.items.find((p) => sameProductName(p.productName, name));
+                onChange(name, match && isActiveProduct(match) ? match : undefined);
+            }}
+            onInputChange={() => setUsed(true)}
+            options={options}
+            matchMode="none"
+            optionsLoading={suggestions.isFetching}
+            placeholder="Type or pick a product"
+            onLookupClick={onLookupClick}
+            lookupTooltip="Open Product Catalog"
+            onClear={onClear}
+            maxLength={FIELD_MAX_LENGTH.organizationName}
+            required
+        />
+    );
+}
 
 // Column template: [grip] Quantity | Product | Rate | Gross Amount | Discount | GST | Taxable Amount [| Action]
 const COLUMNS = 'minmax(76px, 0.6fr) minmax(220px, 2.4fr) minmax(112px, 1.1fr) minmax(120px, 1.1fr) minmax(140px, 1.1fr) minmax(104px, 0.9fr) minmax(132px, 1.2fr)';
@@ -260,13 +344,27 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
     const taxLabel = useDropdownOptionLabel(LINE_ITEM_TAX_RATE_CATEGORY);
 
     // ── Product Catalog ───────────────────────────────────────────────────────────
-    const { data: productData } = useProducts();
-    const allProducts = productData ?? NO_PRODUCTS;
-    const products = useMemo(() => allProducts.filter(isActiveProduct), [allProducts]);
-    const productById = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
+    // Only the products on the lines (any status), for their Rate / GST locks (CRM-153: no catalog download).
+    const lineProductIds = [...new Set(lines.map((line) => line.productId).filter((id): id is string => Boolean(id)))].sort();
+    const { data: lineProducts = NO_PRODUCTS, isFetching: lineProductsLoading } = useQuery({
+        queryKey: [...queryKeys.products.lists(), 'lookup-ids', lineProductIds] as const,
+        queryFn: ({ signal }) => recordLookupService.products({ ids: lineProductIds, limit: 100 }, signal),
+        enabled: !isView && lineProductIds.length > 0,
+        placeholderData: keepPreviousData,
+    });
+    // Products picked in this form: known at once, before the next answer above.
+    const [pickedProducts, setPickedProducts] = useState<ReadonlyMap<string, CatalogProduct>>(() => new Map());
+    const productById = useMemo(() => {
+        const map = new Map<string, CatalogProduct>(lineProducts.map((p) => [p.id, p]));
+        for (const [id, p] of pickedProducts) if (!map.has(id)) map.set(id, p);
+        return map;
+    }, [lineProducts, pickedProducts]);
     const productOf = (item: LineItem) => (item.productId ? productById.get(item.productId) : undefined);
     const rateLocked = (item: LineItem) => catalogRate(productOf(item)) > 0;
     const taxLocked = (item: LineItem) => Boolean(catalogTaxRate(productOf(item)));
+    // A linked product whose catalog values are still on their way: Rate and GST wait read-only (no flash of an
+    // editable field that then locks).
+    const lockPending = (item: LineItem) => Boolean(item.productId) && !productById.has(item.productId!) && lineProductsLoading;
     // Line whose Product Catalog popup is open.
     const [catalogLine, setCatalogLine] = useState<string | null>(null);
     // A product may be on only one line: the line (1-based) that already has a product, other than line `id`.
@@ -274,7 +372,8 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
         const index = lines.findIndex((line) => line.id !== id && isSameLineProduct(line, product));
         return index >= 0 ? index + 1 : undefined;
     };
-    const catalogEntry = (product: Product) => ({ productId: product.id, productName: product.productName });
+    const catalogEntry = (product: CatalogProduct) => ({ productId: product.id, productName: product.productName });
+    const isTakenFor = (id: string) => (product: CatalogProduct) => lineWithProduct(id, catalogEntry(product)) !== undefined;
     // Lines repeating an earlier line's product (records saved before the rule): shown at once, saving is blocked.
     const duplicateOf = new Map(duplicateLineItems(lines).map(({ index, firstIndex }) => [index, firstIndex + 1]));
 
@@ -329,10 +428,11 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
     });
 
     /** Fills the line from a catalog product: name, Rate (MRP), GST (Tax Rate) and, when empty, the description. */
-    const selectProduct = (id: string, product: Product) => {
+    const selectProduct = (id: string, product: CatalogProduct) => {
         const line = lines.find((item) => item.id === id);
         // Already on another line: the pickers don't offer it, so this only guards against a stale pick.
         if (!line || lineWithProduct(id, catalogEntry(product)) !== undefined) return;
+        setPickedProducts((known) => (known.get(product.id) === product ? known : new Map(known).set(product.id, product)));
         const previous = productOf(line);
         const rate = catalogRate(product);
         const taxRate = catalogTaxRate(product);
@@ -346,9 +446,11 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
         });
     };
 
-    /** A typed name: a catalog product's exact name fills the line from it; anything else is a typed product. */
-    const changeProductName = (id: string, name: string) => {
-        const match = products.find((p) => p.productName.trim().toLowerCase() === name.trim().toLowerCase());
+    /**
+     * A typed name: a catalog product's exact name fills the line from it; anything else is a typed product. `match`
+     * is the active product of that name (case-insensitive) among the suggestions, when there is one.
+     */
+    const changeProductName = (id: string, name: string, match: CatalogProduct | undefined) => {
         // A product already on another line keeps the typed name only, which shows the "already on line N" message.
         if (match && name === match.productName && lineWithProduct(id, catalogEntry(match)) === undefined) selectProduct(id, match);
         else updateLine(id, { productName: name, productId: '' });
@@ -488,10 +590,9 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
                                 ...(lineErrors?.[index] ?? {}),
                                 ...(firstLine !== undefined ? { productName: duplicateProductMessage(item.productName, firstLine) } : {}),
                             };
-                            // Products already on another line aren't offered again.
-                            const productOptions = products.filter((p) => lineWithProduct(item.id, catalogEntry(p)) === undefined).map((p) => p.productName);
                             const lockedRate = rateLocked(item);
                             const lockedTax = taxLocked(item);
+                            const pendingLock = lockPending(item);
                             const drag = getRowDragProps(item);
                             const taxChoices = item.taxRate && !taxOptions.includes(item.taxRate) ? [...taxOptions, item.taxRate] : taxOptions;
                             return (
@@ -548,16 +649,15 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
 
                                         {/* Product: type a name or pick from the Product Catalog popup */}
                                         <Box data-field={`lineItems.${index}.productName`} sx={{ minWidth: 0, ...(errs.productName ? errorOutlineSx : {}) }}>
-                                            <LookupField
+                                            {/* Products already on another line aren't offered again. */}
+                                            <ProductNameInput
                                                 value={item.productName || ''}
-                                                onChange={(name) => changeProductName(item.id, name)}
-                                                options={productOptions}
-                                                placeholder="Type or pick a product"
+                                                productId={item.productId}
+                                                onChange={(name, match) => changeProductName(item.id, name, match)}
+                                                onExactMatch={(product) => selectProduct(item.id, product)}
+                                                isTaken={isTakenFor(item.id)}
                                                 onLookupClick={() => setCatalogLine(item.id)}
-                                                lookupTooltip="Open Product Catalog"
                                                 onClear={() => clearProduct(item.id)}
-                                                maxLength={FIELD_MAX_LENGTH.organizationName}
-                                                required
                                             />
                                             {errs.productName && <FormHelperText error>{errs.productName}</FormHelperText>}
                                         </Box>
@@ -572,12 +672,12 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
                                                     value={lockedRate ? fmtNumber(item.rate, { maxDecimals: 2 }) : item.rate === 0 ? '' : item.rate}
                                                     placeholder="0"
                                                     onChange={(e) => {
-                                                        if (lockedRate) return;
+                                                        if (lockedRate || pendingLock) return;
                                                         updateLine(item.id, { rate: Math.max(0, parseFloat(e.target.value) || 0) });
                                                     }}
                                                     error={Boolean(errs.rate)}
                                                     slotProps={{
-                                                        htmlInput: { min: 0, step: 'any', readOnly: lockedRate, 'aria-label': LABELS.rate },
+                                                        htmlInput: { min: 0, step: 'any', readOnly: lockedRate || pendingLock, 'aria-label': LABELS.rate },
                                                         input: lockedRate
                                                             ? {
                                                                   startAdornment: (
@@ -658,7 +758,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
                                                     <Select
                                                         value={item.taxRate}
                                                         displayEmpty
-                                                        readOnly={lockedTax}
+                                                        readOnly={lockedTax || pendingLock}
                                                         IconComponent={lockedTax ? () => <LockOutlinedIcon sx={{ fontSize: 14, mr: 1.25, color: 'var(--mui-palette-text-muted)' }} /> : undefined}
                                                         onChange={(e) => updateLine(item.id, { taxRate: e.target.value })}
                                                         renderValue={(selected) =>

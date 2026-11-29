@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
@@ -16,7 +16,8 @@ import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 
-import { ModuleScorecardSummary, useModuleScorecard } from '../common/scorecard/useModuleScorecard';
+import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
+import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { CommonMasterView } from '../common/CommonMasterView';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, outlinedHeaderButtonSx, type MasterExportConfig } from '../common/MasterHeaderActions';
@@ -30,11 +31,17 @@ import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { findCrmUser } from '@/services/masterData.store';
 import { isFollowUpActivity, isVideoProvider, NOTE_TYPE, PLANNED_STATUS, TASK_TYPE, VIDEO_PROVIDER_LABELS, type Activity } from '@/types/activity.types';
-import { useActivities, useBulkDeleteActivitiesWithResult, useDeleteActivity, useDeleteActivityScoped } from '@/hooks/queries/useActivities';
+import { useBulkDeleteActivitiesWithResult, useDeleteActivity, useDeleteActivityScoped } from '@/hooks/queries/useActivities';
+import { queryKeys } from '@/hooks/queries/queryKeys';
+import { useServerListPage, useServerListSummary } from '@/hooks/queries/useServerList';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { activityService, type ActivityListPill, type ActivityListQuery } from '@/services/activity.service';
+import { summaryMatches } from '@/services/listQuery.service';
+import type { FilterCondition } from '../common/TableFilter/types';
 import { calendarRemovalNote } from './ActivitySyncStatus';
 import { useSeriesScopePrompt } from './SeriesScopeDialog';
-import { addDays, instantToZonedWallClock, zonedStartOfDay } from '@/utils/zonedTime';
-import { useSearchScope, useSearchScopedRows } from '../search/SearchScope';
+import { addDays, instantToZonedWallClock } from '@/utils/zonedTime';
+import { useSearchScope } from '../search/SearchScope';
 import { ActivityDetailDrawer } from './ActivityDetailDrawer';
 import { activityCalendarLabel, useActivityColumns } from './activityColumns';
 import { relatedModuleLabel } from './activityLinks';
@@ -96,6 +103,17 @@ const sortValue = (a: Activity, field: string): string | number => {
 
 const NO_RECORDS: Activity[] = [];
 
+/** The activities list's rows on the server live under this key: every activity write refreshes them. */
+const ACTIVITY_LISTS_KEY = queryKeys.activities.lists();
+
+/** A `?status=` value as a Filter condition, combined with the dialog's own Status condition (both must hold). */
+function statusCondition(status: string, own: FilterCondition | undefined): FilterCondition {
+    if (own?.op !== 'in' || !own.values?.length) return { op: 'in', values: [status] };
+    const kept = own.values.filter((v) => v.toLowerCase() === status.toLowerCase());
+    // The dialog asks for other statuses only: nothing matches both (a value no option has).
+    return { op: 'in', values: kept.length ? kept : ['\u0000'] };
+}
+
 /**
  * True when the signed-in user may change or delete the row: the list also holds activities they were only invited to
  * (`viewer.canEdit` false), which they may see and reply to, not edit. A row without viewer info keeps its actions
@@ -125,19 +143,19 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const activeWindow = ACTIVITY_WINDOWS.find((w) => w.id === windowId) ?? ACTIVITY_WINDOWS[0];
     const { timeZone } = clock;
     const todayKey = instantToZonedWallClock(clock.now(), timeZone).slice(0, 10);
-    const range = useMemo(
-        () => ({
-            from: zonedStartOfDay(addDays(todayKey, -activeWindow.back), timeZone).toISOString(),
-            to: zonedStartOfDay(addDays(todayKey, activeWindow.ahead + 1), timeZone).toISOString(),
-        }),
-        [todayKey, activeWindow, timeZone]
+    // The window as a Filter condition (business days, inclusive), as the server list engine reads it: activities
+    // whose time overlaps it, and notes written in it (as GET /api/activities?from&to did).
+    const windowCondition = useMemo<FilterCondition>(
+        () => ({ op: 'between', value: addDays(todayKey, -activeWindow.back), value2: addDays(todayKey, activeWindow.ahead) }),
+        [todayKey, activeWindow]
     );
 
-    // On the global search results page the table shows the matched records instead of this list.
-    const embeddedInSearch = Boolean(useSearchScope());
-    const { data: loaded = NO_RECORDS, refetch, isPending: listPending } = useActivities(range, { enabled: !embeddedInSearch });
-    const listLoading = !embeddedInSearch && listPending;
-    const allActivities = useSearchScopedRows(loaded);
+    // On the global search results page the table shows the matched records (filtered, sorted and paged here)
+    // instead of this list. The list itself pages, filters and counts on the server (POST /api/activities/query and
+    // /summary), so it never downloads the window's activities.
+    const searchScope = useSearchScope();
+    const embeddedInSearch = Boolean(searchScope);
+    const scopeRows = (searchScope?.rows ?? NO_RECORDS) as Activity[];
     const deleteMutation = useDeleteActivity();
     const deleteScopedMutation = useDeleteActivityScoped();
     // Recurring activities (Calendar Phase 4): deleting an occurrence asks this / following / all.
@@ -152,6 +170,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const [activeTab, setActiveTab] = useResetTab<ActivityFilterTab>(initialTab);
     const followupTypes = useDropdownPillOptions(FOLLOWUP_TYPE_CATEGORY_KEY, 'activities');
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -163,7 +182,10 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const columns = useActivityColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Activity>({
         module: 'activities',
-        rows: allActivities,
+        // Only the search results filter in the browser; the list sends `criteria` to the server.
+        rows: embeddedInSearch ? scopeRows : undefined,
+        // The dialog's live count and the "N match" chip come from the server (POST /count), over every activity.
+        serverCount: embeddedInSearch ? undefined : activityService.count,
         columns,
         onSortChange: (s) => {
             setSortField(s.field);
@@ -171,12 +193,18 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         },
         onChange: () => setPage(0),
     });
-    // ?status=… narrows the list (no pill: the status cards and the filter dialog cover statuses).
+    // What the server list filters by: the dialog's conditions, the load window and ?status=… (no pill: the status
+    // cards and the filter dialog cover statuses).
+    const criteria = useMemo(() => {
+        const conditions: Record<string, FilterCondition> = { ...(tableFilter.criteria?.conditions ?? {}), window: windowCondition };
+        if (status) conditions.status = statusCondition(status, tableFilter.criteria?.conditions.status);
+        return { conditions };
+    }, [tableFilter.criteria, windowCondition, status]);
+    /** Search results only: the matched records left by the Filter dialog and ?status=…. */
     const activities = useMemo(
         () => (status ? tableFilter.filteredRows.filter((a) => a.status.toLowerCase() === status.toLowerCase()) : tableFilter.filteredRows),
         [tableFilter.filteredRows, status]
     );
-    const drawerActivity = useMemo(() => (drawerId ? activities.find((a) => a.id === drawerId) ?? null : null), [activities, drawerId]);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
         open: false,
         message: '',
@@ -217,7 +245,15 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const handleBulkDelete = async () => {
         // Left out: activities the user was only invited to (one would fail the whole batch, 403), and lead /
         // opportunity follow-up activities (P2-4), which stay with their record (the API skips them too).
-        const byId = new Map(allActivities.map((a) => [a.id, a]));
+        let lookedUp: Activity[];
+        try {
+            // The selection can span pages ("Select all matching"): their rows come from the server (POST /rows).
+            lookedUp = embeddedInSearch ? scopeRows : await activityService.rows(selectedIds);
+        } catch {
+            setToast({ open: true, message: 'Failed to check the selected activities.', severity: 'error' });
+            return;
+        }
+        const byId = new Map(lookedUp.map((a) => [a.id, a]));
         let invited = 0;
         let followUps = 0;
         const ids = selectedIds.filter((id) => {
@@ -286,6 +322,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     };
 
     // ── Quick View Pills ──────────────────────────────────────────────────────
+    // The list counts and applies them on the server; the search results test their own rows with `predicates`.
     const now = clock.now();
     const nowMs = now.getTime();
     const weekAheadMs = nowMs + 7 * 24 * 60 * 60 * 1000;
@@ -313,8 +350,64 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         };
     }, [currentUsername, nowMs, weekAheadMs, todayKey, timeZone, type]);
 
+    /**
+     * A tab's server pill: the fixed ones as they are, a type tab as `type:<option value>` (the server names a pill
+     * after each active Followup Type option). A type whose option is no longer active has no pill: "All".
+     */
+    const serverPill = useCallback(
+        (tab: ActivityFilterTab): ActivityListPill | 'all' => {
+            if (tab === 'all' || tab === 'mine' || tab === 'today' || tab === 'overdue' || tab === 'next7') return tab;
+            const option = followupTypes.find(tab === 'type' ? type : (TYPE_PILLS[tab] ?? ''));
+            return option ? `type:${option.value}` : 'all';
+        },
+        [followupTypes, type]
+    );
+
+    // A selected type pill whose option was removed shows the whole list (its pill is gone).
+    const effectiveTab: ActivityFilterTab = TYPE_PILLS[activeTab] && !followupTypes.find(TYPE_PILLS[activeTab] ?? '') ? 'all' : activeTab;
+    const pill = serverPill(effectiveTab);
+
+    // ── Scorecard & counts ────────────────────────────────────────────────────
+    // Cards appear once an admin saves a scorecard (Admin › List Scorecards); the list counts them on the server, by
+    // the scorecard's field, over the active pill. The search results count their own rows.
+    const goToFirstPage = useCallback(() => setPage(0), []);
+    const resolution = useScorecardResolution('activities');
+    const groupBy = resolution.groupBy ?? 'status';
+    const sumBy = resolution.sumBy;
+    // Asked for once we know which field the cards count by (else a status count would be fetched, then replaced).
+    const summaryQuery = useServerListSummary(
+        ACTIVITY_LISTS_KEY,
+        activityService,
+        { criteria, pill, groupBy, sumBy },
+        { enabled: !embeddedInSearch && !resolution.loading }
+    );
+    // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
+    const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
+    const pillSummary = summaryQuery.data;
+    const scorecardCounts = useMemo<ScorecardCounts | undefined>(
+        () => (summary && resolution.scorecard ? scorecardCountsFromSummary(summary) : undefined),
+        [summary, resolution.scorecard]
+    );
+    /** Search results only: the matched records in the active pill (what their cards count). */
+    const tabActivities = useMemo(
+        () => (!embeddedInSearch ? NO_RECORDS : effectiveTab === 'all' ? activities : activities.filter(predicates[effectiveTab])),
+        [embeddedInSearch, activities, effectiveTab, predicates]
+    );
+    const scorecard = useModuleScorecard<Activity>({
+        module: 'activities',
+        rows: tabActivities,
+        counts: embeddedInSearch ? undefined : scorecardCounts,
+        onActiveChange: goToFirstPage,
+    });
+    const { configured: scorecardConfigured, activeId: scorecardActiveId, matches: matchesScorecard } = scorecard;
+
     const filterItems: DataTableFilterItem<ActivityFilterTab>[] = useMemo(() => {
-        const count = (id: Exclude<ActivityFilterTab, 'all'>) => activities.filter(predicates[id]).length;
+        const count = (id: Exclude<ActivityFilterTab, 'all'>) => {
+            if (embeddedInSearch) return activities.filter(predicates[id]).length;
+            if (id === 'mine' && !currentUsername) return 0;
+            const key = serverPill(id);
+            return key === 'all' ? (pillSummary?.total ?? 0) : (pillSummary?.pills[key] ?? 0);
+        };
         // A type pill whose option an admin removed is left out; a renamed option shows its new label.
         const typePill = (id: Exclude<ActivityFilterTab, 'all'>, plural: string, icon: React.ReactElement) => {
             const option = followupTypes.find(TYPE_PILLS[id] ?? '');
@@ -341,22 +434,34 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
                 ? [{ id: 'type' as const, label: typeLabel(type) || type, icon: <FilterAltOutlinedIcon sx={{ fontSize: 16 }} />, count: count('type') }]
                 : []),
         ];
-    }, [activities, predicates, initialTab, type, typeLabel, followupTypes]);
+    }, [embeddedInSearch, activities, predicates, currentUsername, serverPill, pillSummary, initialTab, type, typeLabel, followupTypes]);
 
-    /** Activities in the active pill view: the scorecard counts these. */
-    // A selected type pill whose option was removed shows the whole list (its pill is gone).
-    const effectiveTab: ActivityFilterTab = TYPE_PILLS[activeTab] && !followupTypes.find(TYPE_PILLS[activeTab] ?? '') ? 'all' : activeTab;
-    const tabActivities = useMemo(
-        () => (effectiveTab === 'all' ? activities : activities.filter(predicates[effectiveTab])),
-        [activities, effectiveTab, predicates]
+    // ── The page from the server ──────────────────────────────────────────────
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<Omit<ActivityListQuery, 'page' | 'limit'>>(
+        () => ({
+            search: search || undefined,
+            // Always a sort: without one the server would order notes (no start time) by an empty value.
+            sortBy: sortField || 'startAt',
+            sortOrder,
+            criteria,
+            pill,
+            bucket: 'all',
+            card: scorecardConfigured && scorecardActiveId !== SCORECARD_ALL_ID ? { fieldKey: groupBy, value: scorecardActiveId } : null,
+        }),
+        [search, sortField, sortOrder, criteria, pill, scorecardConfigured, scorecardActiveId, groupBy]
     );
+    const pageQuery = useServerListPage(ACTIVITY_LISTS_KEY, activityService, { ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const { refetch: refetchPage } = pageQuery;
+    const refetch = useCallback(async () => {
+        const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
+        return pageResult;
+    }, [refetchPage, summaryQuery]);
+    const listLoading = !embeddedInSearch && pageQuery.isPending;
 
-    const goToFirstPage = useCallback(() => setPage(0), []);
-    const scorecard = useModuleScorecard<Activity>({ module: 'activities', rows: tabActivities, onActiveChange: goToFirstPage });
-
-    // ── Filter & Sort ─────────────────────────────────────────────────────────
-    const { matches: matchesScorecard } = scorecard;
+    // ── Search results: filter & sort in the browser ──────────────────────────
     const filtered = useMemo(() => {
+        if (!embeddedInSearch) return NO_RECORDS;
         const q = searchQuery.toLowerCase().trim();
         const result = tabActivities.filter((a) => {
             if (!matchesScorecard(a)) return false;
@@ -382,9 +487,31 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
             const diff = typeof vx === 'number' && typeof vy === 'number' ? vx - vy : String(vx).localeCompare(String(vy), undefined, { numeric: true });
             return diff * dir;
         });
-    }, [tabActivities, matchesScorecard, searchQuery, sortField, sortOrder]);
+    }, [embeddedInSearch, tabActivities, matchesScorecard, searchQuery, sortField, sortOrder]);
 
-    const paginated = useMemo(() => filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage), [filtered, page, rowsPerPage]);
+    const paginated = useMemo(
+        () => (embeddedInSearch ? filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage) : (pageQuery.data?.data ?? NO_RECORDS)),
+        [embeddedInSearch, filtered, page, rowsPerPage, pageQuery.data]
+    );
+    const totalCount = embeddedInSearch ? filtered.length : (pageQuery.data?.total ?? 0);
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (embeddedInSearch || pageQuery.isPlaceholderData || !pageQuery.data) return;
+        const lastPage = Math.max(0, Math.ceil(pageQuery.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [embeddedInSearch, pageQuery.data, pageQuery.isPlaceholderData, page, rowsPerPage]);
+
+    // The drawer shows the activity from the page (the search results: from every matched row); else it loads it by id.
+    const drawerActivity = useMemo(
+        () => (drawerId ? ((embeddedInSearch ? scopeRows : paginated).find((a) => a.id === drawerId) ?? null) : null),
+        [drawerId, embeddedInSearch, scopeRows, paginated]
+    );
+
+    /** A note for the export's result message (the export hit the row limit). */
+    const exportNoteRef = useRef<string | null>(null);
 
     // ── CSV export ─────────────────────────────────────────────────────────────
     // The table's columns in its order and words (labels, not stored values; user names, not usernames), then the
@@ -426,10 +553,23 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const exportConfig: MasterExportConfig<Activity> = {
         fileName: 'activities',
         noun: { singular: 'activity', plural: 'activities' },
-        // Selected rows if any, else every activity matching the current view (loaded window, pill, search, filters; all pages).
-        rows: () => selectedOrAll(filtered, selectedIds, allActivities),
+        // Selected rows if any, else every activity matching the current view (window, pill, card, search, filters; all
+        // pages), in table order. The list asks the server for them; the search results already hold theirs.
+        rows: async () => {
+            if (embeddedInSearch) return selectedOrAll(filtered, selectedIds, scopeRows);
+            const res = await activityService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
+            // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
+            exportNoteRef.current = res.truncated
+                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching activities fit in one export; narrow the filter to export the rest.`
+                : null;
+            return res.data;
+        },
         columns: csvColumns,
-        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+        onNotify: (message, severity) => {
+            const note = exportNoteRef.current;
+            exportNoteRef.current = null;
+            setToast(note && severity === 'success' ? { open: true, message: `${message} ${note}`, severity: 'warning' } : { open: true, message, severity });
+        },
     };
 
 
@@ -446,7 +586,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
             importEntity="activities"
             loading={listLoading}
             breadcrumbItems={[{ label: 'Activities', href: pageTitle ? ROUTES.ACTIVITIES : undefined }, ...(pageTitle ? [{ label: pageTitle }] : [])]}
-            summary={<ModuleScorecardSummary state={scorecard} loading={listLoading} />}
+            summary={<ModuleScorecardSummary state={scorecard} loading={!embeddedInSearch && !summary} />}
             filterConfig={{
                 filters: filterItems,
                 activeFilter: effectiveTab,
@@ -524,12 +664,29 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
                 },
                 searchPlaceholder: 'Search by subject, related record, organization, contact, attendee...',
                 pageIds: paginated.map((r) => r.id),
-                allIds: filtered.map((r) => r.id),
+                allIds: embeddedInSearch ? filtered.map((r) => r.id) : [],
+                onSelectAllMatching: embeddedInSearch
+                    ? undefined
+                    : () => {
+                          activityService
+                              .ids(view)
+                              .then((res) => {
+                                  setSelectedIds(res.ids);
+                                  if (res.truncated) {
+                                      setToast({
+                                          open: true,
+                                          message: `Selected the first ${res.ids.length.toLocaleString()} of ${res.total.toLocaleString()} matching activities (the limit for one selection).`,
+                                          severity: 'warning',
+                                      });
+                                  }
+                              })
+                              .catch(() => setToast({ open: true, message: 'Failed to select the matching activities.', severity: 'error' }));
+                      },
                 selectedIds,
                 onSelectedIdsChange: setSelectedIds,
                 page,
                 rowsPerPage,
-                totalRecords: filtered.length,
+                totalRecords: totalCount,
                 onPageChange: setPage,
                 onBulkDelete: handleBulkDelete,
             })}
@@ -560,7 +717,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
             pagination={{
                 page,
                 rowsPerPage,
-                totalCount: filtered.length,
+                totalCount,
                 entityLabel: 'Activities',
                 pageSizeOptions: [10, 25, 50],
                 onPageChange: setPage,

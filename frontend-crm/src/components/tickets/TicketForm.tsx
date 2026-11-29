@@ -30,8 +30,12 @@ import type { Contact } from '@/types/contact.types';
 import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
 import { ticketService } from '@/services';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
-import { useContacts, useMasterData, useOrganizations } from '@/hooks/queries';
-import { isPickableContact } from '@/components/common/lookup';
+import { useQueryClient } from '@tanstack/react-query';
+import { useMasterData } from '@/hooks/queries';
+import { resolveLookupRecord, resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
+import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import { formatAddressLine } from '@/utils/address';
 
 import {
@@ -122,8 +126,6 @@ export interface TicketFormProps {
 }
 
 // Stable fallbacks while the lists load, so memoized suggestions don't recompute every render.
-const EMPTY_ORGANIZATIONS: ExtendedOrganization[] = [];
-const EMPTY_CONTACTS: Contact[] = [];
 
 export default function TicketForm({ mode = 'create', initialData, ticketId, breadcrumbItems }: TicketFormProps) {
     const router = useRouter();
@@ -146,8 +148,17 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     const ticketSubject = useWatch({ control, name: 'ticketSubject' });
     const organizationName = useWatch({ control, name: 'organizationName' });
 
-    const { data: organizations = EMPTY_ORGANIZATIONS } = useOrganizations();
-    const { data: contacts = EMPTY_CONTACTS } = useContacts();
+    const contactName = useWatch({ control, name: 'contact' });
+    const editable = mode !== 'view';
+    const queryClient = useQueryClient();
+
+    // Organizations and contacts are asked of the server for what the fields say (CRM-153: no whole-table download).
+    // The contacts the Contact field names, namesakes at the chosen organization first.
+    const settledOrganizationName = useDebouncedValue((organizationName ?? '').trim(), 250);
+    const { records: contacts } = useFieldRecords('contact', contactName, {
+        limit: 5,
+        prefer: settledOrganizationName ? { conditions: { organizationName: { op: 'contains', value: settledOrganizationName } } } : null,
+    });
     // Number, email and organization taken from the picked contact are locked (as Convert Lead locks the lead's values).
     const contactLocks = usePickedContactLocks<TicketFormData>(methods.control, contacts, {
         contact: 'contact',
@@ -156,16 +167,12 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         organization: 'organizationName',
     });
     const { natureOfCalls, partnerCompanies, partnerContacts } = useMasterData();
-    const organizationNames = useMemo(() => organizations.map((o) => o.organizationName), [organizations]);
+    // Organization suggestions include the same / similar legal names (the organization picker's fuzzy match).
+    const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true, enabled: editable });
 
     // Narrow contact suggestions to the chosen organization when it has any contacts on file. Contacts who left their
     // job aren't offered (the Contact Search popup's Left Job filter is locked to No).
-    const contactNames = useMemo(() => {
-        const pickable = contacts.filter(isPickableContact);
-        const org = organizationName?.trim().toLowerCase();
-        const inOrg = org ? pickable.filter((c) => c.organizationName.trim().toLowerCase() === org) : [];
-        return (inOrg.length > 0 ? inOrg : pickable).map((c) => c.name);
-    }, [contacts, organizationName]);
+    const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationName, enabled: editable });
 
     const natureOfCallNames = useMemo(() => natureOfCalls.map((n) => n.name), [natureOfCalls]);
     const partnerCompanyNames = useMemo(() => partnerCompanies.map((p) => p.partnerName), [partnerCompanies]);
@@ -227,13 +234,23 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     const handleOrganizationPicked = (org: ExtendedOrganization) => {
         // Always overwrite: switching organizations must replace the previous one's address.
         setValue('accountAddress', organizationAddress(org), touch);
-        // A contact who belongs to a different organization no longer applies.
+        // A contact who belongs to a different organization no longer applies (asked of the server: the contacts of
+        // that name, this organization's first).
         const currentContact = getValues('contact')?.trim();
         if (currentContact) {
-            const match = contacts.find((c) => sameName(c.name, currentContact));
-            if (match && match.organizationName && !sameName(match.organizationName, org.organizationName)) {
-                clearContactFields();
-            }
+            void resolveLookupRecords(queryClient, 'contact', currentContact, {
+                limit: 5,
+                prefer: { conditions: { organizationName: { op: 'contains', value: org.organizationName.trim() } } },
+            })
+                .then((found) => {
+                    // The fields moved on while the answer was on its way: it no longer applies.
+                    if (!sameName(getValues('contact') ?? '', currentContact) || !sameName(getValues('organizationName') ?? '', org.organizationName)) return;
+                    const match = found.find((c) => sameName(c.name, currentContact));
+                    if (match && match.organizationName && !sameName(match.organizationName, org.organizationName)) {
+                        clearContactFields();
+                    }
+                })
+                .catch(() => {});
         }
     };
 
@@ -247,10 +264,18 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         setValue('contactNumber', contact.mobile || '', touch);
         setValue('contactEmail', primaryEmail(contact), touch);
         if (contact.organizationName) {
-            setValue('organizationName', contact.organizationName, touch);
-            const org = organizations.find((o) => sameName(o.organizationName, contact.organizationName));
-            // No directory record for the contact's organization: don't leave a previous one's address behind.
-            setValue('accountAddress', org ? organizationAddress(org) : '', touch);
+            const orgName = contact.organizationName;
+            setValue('organizationName', orgName, touch);
+            // The organization of that exact name, for its address (asked of the server).
+            void resolveLookupRecord(queryClient, 'organization', orgName)
+                .catch(() => null)
+                .then((found) => {
+                    // The organization changed while the answer was on its way: its own pick set the address.
+                    if (!sameName(getValues('organizationName') ?? '', orgName)) return;
+                    const org = found && sameName(found.organizationName, orgName) ? found : undefined;
+                    // No directory record for the contact's organization: don't leave a previous one's address behind.
+                    setValue('accountAddress', org ? organizationAddress(org) : '', touch);
+                });
         }
     };
 

@@ -71,12 +71,13 @@ limit is the only cap. Other text fields keep their `FIELD_MAX_LENGTH` limits.
 
 Plus module filters listed below. Multi-value filters accept repeated params or comma lists.
 
-### 1.2a Server-side lists (CRM-152)
+### 1.2a Server-side lists (CRM-152, CRM-153)
 
-Every list screen pages, filters, counts, sorts, searches and exports in SQL through four endpoints, built for each
+Every list screen pages, filters, counts, sorts, searches and exports in SQL through these endpoints, built for each
 module by the shared engine `backend-crm/src/modules/shared/listQuery/listEngine.ts` (`createListQueries` +
 `registerListQueryRoutes`, mounted before the CRUD routes). The screens no longer download the whole table; the
-plain `GET /` lists stay for lookups and other callers.
+plain `GET /` lists stay for other callers. Pickers and forms resolve records with `/rows`, `/resolve` and
+`GET /lookups/*` instead of downloading a module (CRM-153).
 
 | Endpoint | Permission | Body → response |
 | --- | --- | --- |
@@ -84,6 +85,9 @@ plain `GET /` lists stay for lookups and other callers.
 | `POST /summary` | View | `{ criteria, pill, groupBy, sumBy? }` → `{ groupBy, total, pills: { <pill>: n }, groups: [{ value, count, amount }], groupTotal, groupTotalAmount }` |
 | `POST /export` | Export | the query body (+ `ids` for a selection) → `{ data, total, truncated }` (≤ 10,000 rows, the list's order; a selection is limited only by row-level access) |
 | `POST /ids` | View | the query body → `{ ids, total, truncated }` (≤ 10,000, "Select all matching") |
+| `POST /count` | View | `{ criteria }` → `{ total }`: live records the user may view that the criteria keep (the Filter dialog's live "N matching records"; CRM-153) |
+| `POST /rows` | View | `{ ids: string[] (≤ 1,000, each ≤ 64) }` → `Dto[]`: the list rows (same shape as `/query`, derived fields included) of the ids that are live and visible to the caller, in the order asked; unknown / deleted / hidden ids are left out (CRM-153) |
+| `POST /resolve` | View | `{ value (trimmed, 1–200), criteria?, prefer?, limit? (1–5, default 1) }` → `Dto[]`: the records whose picker label is exactly `value` (trimmed, case-insensitive), best first (records `prefer` keeps, then the module's tie-break, then newest), among the live records the caller may view that `criteria` keeps. Only on modules with a label (below); not cached (CRM-153) |
 
 - `criteria` is the Filter dialog's (≤ 50 conditions, ≤ 1,000 picked values), compiled by `criteriaSql.ts`; unknown
   fields and incomplete conditions are ignored. Form fields, custom fields (`OPENJSON` on `customDataJson`),
@@ -96,13 +100,19 @@ plain `GET /` lists stay for lookups and other callers.
   …; `scorecard.validator.ts`).
 - `sortBy` is a column, a form field (custom number fields sort as numbers) or a module sort key; ties break by id.
 - Row-level access is the module's (`accessScopeSql`); "today" is the business timezone's.
+- `/resolve` labels (what a lookup field holds; replaces matching typed text against whole downloaded lists):
+  organizations `organizationName`, and when none matches exactly, the same legal name written differently
+  (`canonicalizeOrgName`: "ABC Private Limited" → "ABC Pvt Ltd"); contacts `name`, contacts still in their job
+  (`leftJob` ≠ `Yes`) first; opportunities the picker label (name, else product categories joined by `, `, else
+  organization, clipped to 200 like `opportunityLabel`); referrals `name`, Active referrals only; products
+  `productName` (any status).
 
 | Module | Pills | Buckets | Default `groupBy` | Notes |
 | --- | --- | --- | --- | --- |
 | `/leads` | `hot`, `followup_today`, `overdue`, `my_leads` | `new`, `in_process`, `converted`, `lost` | `status` | |
 | `/opportunities` | `open`, `followup_today`, `high_value`, `my_deals` | | `salesStage` | Rows carry `quoteCreated` / `quoteSent` (quotations the viewer may see); `sortBy: subtotal` = Actual (Before Tax); filters `outcome`, `products`, `quoteCreated`, `quoteSent`; `builtin.commissionAmount` counts Commission = Yes only |
 | `/quotations` | `high_value`, `my_quotes` | | `quoteStage` | Filters `revised`, `grandTotal`, `quotationCode` |
-| `/contacts` | `primary`, `my_contacts`, `recently_added` | | `designation` | Rows carry `location` (from the contact's organization); `location` filter and sort |
+| `/contacts` | `primary`, `my_contacts`, `recently_added` | | `designation` | Rows carry `location` (from the contact's organization) and `organizationCustomerType` (that organization's Customer Type, same matching: by `organizationId`, else by trimmed name, oldest wins, only organizations the viewer may view; `''` when none; CRM-153); `location` / `organizationCustomerType` filters (text / options) and sort keys |
 | `/organizations` | `recent` (the viewer's recently viewed), `my`, `distributor`, `enduser` | | `accountStatus` | |
 | `/products` | `recently_added`, `type:<value>` and `status:<value>` per active dropdown option | | `status` | Not row-scoped; rows carry the viewer's `usage`; `usage` filter |
 | `/tickets` | `my`, `open`, `high_priority`, `recently_added` | | `ticketStatus` | |
@@ -110,6 +120,7 @@ plain `GET /` lists stay for lookups and other callers.
 | `/partner-companies` | `mine`, `recently_added` | | `natureOfPartner` | Country and user columns sort by name |
 | `/referrals` | `active`, `inactive`, `my_referrals` | | `status` | Status normalised as shown (blank = Active) |
 | `/documents` | `my_documents`, `recent` | | `salesStage` | Access through the document's opportunity. Also `POST /files { ids }` → `[{ id, documentFile }]` of the visible ones, for "Download Selected Files" (View) |
+| `/activities` | `mine`, `today`, `overdue`, `next7`, `type:<value>` per active Followup Type option (`shared_followup_type`) | | `status` | CRM-153, `activity.listQuery.ts`. Rows are the GET list's views (with `viewer`); access = Activities › View scope **or** invited as an attendee (`activityScopeWhere`). The load window is the filter condition `window: { op: 'between', value: <first day>, value2: <last day> }` (business days, inclusive): activities overlapping it, and notes written in it (as `GET /?from&to`). Pills as the list computed them: `today` not a note, all-day spanning today or timed starting today; `overdue` Planned, not a note, end (else start) before now; `next7` Planned, not a note, starting in the next 7 × 24 h. Search: subject, type, related record label / number, organization, contact, location, remarks, owner (username, full name), attendees (name, email, colleague's full name). Sort keys: `startAt` (a note by `createdAt`), `endAt`, `assignedTo` / `createdBy` (full name), `attendees` (count) |
 
 ### 1.3 Standard CRUD block
 
@@ -386,13 +397,17 @@ for anyone who can view the activity. Admin › Audit Log can undo updates and r
 | Method | Path | Cache | Description |
 | --- | --- | --- | --- |
 | GET | `/search?q&limit=5` | 30 s, per access scope | `results: { leads, opportunities, quotations, organizations, contacts, tickets, contracts, products, partnerCompanies }`, each `[{ id, category, title, subtitle, meta?, href }]` |
+| POST | `/search/records` | never | `{ module, ids }` → the list rows of the matched records (the results page's tables). Opportunities carry `quoteCreated` / `quoteSent` and contacts `location` / `organizationCustomerType`, as on `POST /<module>/query` (CRM-153) |
+| GET | `/related/:entityType/:id?modules&rows` | never | A record drawer's Related tab (CRM-153, `modules/related`): `{ entityType, id, modules: { <module>: { allowed, count, rows } } }` for each related module the tab lists (`organization`: tickets, contacts, contracts, leads, opportunities, products, quotations · `contact`: tickets, contracts, organizations, opportunities, quotations · `opportunity`: quotations, contracts, contacts, organizations, products · `quotation`: products, opportunities, organizations, contacts · `ticket`: organizations, contacts · `contract`: organizations, contacts, opportunities · `product`: quotations, opportunities, organizations · `lead`: none). `modules` csv narrows them; `rows` (0–100, default 20; 0 = counts only) = the first rows, newest first, as `POST /<module>/query` rows. Matching mirrors the drawer: by the record's link (organizationId / contactId / opportunityId / a line item's productId) when it has one, else the legacy name fallbacks (trimmed, case-insensitive). Each module counts only what the caller may view there; a module the role can't view is `{ allowed: false, count: 0, rows: [] }`. `products` rows are line items over their catalogue product (`serialNumber`, `status`), from the record's own lines or (organization) its quotations', one per product. The record itself must be visible to the caller, else `404` |
+| GET | `/related/:entityType/:id/:module?page&limit&search&sortBy&sortOrder` | never | One page of one related module (`{ data, total, page, limit }`): the module's list search box and sort keys (`products`: contains on any value, in memory). `404` for a module the entity doesn't list |
 | GET | `/lookups/users?includeInactive` | 5 min | User pickers: `[{ id, name, username, department, role, email, status, isGroupUser, onLeave, photoUrl, outOfOffice }]` (`photoUrl` = `/api/user-photos/<id>` or null; only the photo id is read; `outOfOffice` = `{ from, to, message }` (`YYYY-MM-DD`, inclusive) or null when unset or ended when the list was read: the client decides "active" against the business day). Dropped by profile name / photo / out-of-office changes and user writes (`cache:lookups:users*`) |
-| GET | `/lookups/organizations?search&limit` | 5 min (no search) | Compact organization list |
-| GET | `/lookups/contacts?search&limit&organizationId` | 5 min (no search/filter) | |
-| GET | `/lookups/products?search&limit&productCategory` | 5 min (no search/filter) | Active products |
+| GET | `/lookups/organizations?search&limit&customerType&match&similar` | 5 min (no search / filter, View = All only) | Compact organizations `[{ id, accountCode, organizationName, mailingName, tradeName, billingCity, billingState, customerType, accountStatus, gstNumber, assignedTo }]`, A to Z, **only those the caller may view** (Organizations › View scope; none without View; CRM-153). `customerType` csv / repeated (case-insensitive, e.g. `Partner`); `match=name` searches the legal name only (default `any`: name, number, trade name, GSTIN, city); `similar=true` (implies `match=name`) appends, after the names containing the search, organizations whose legal name is the same or similar (`compareOrganizationNames`, closest first), up to `limit` (≤ 200, default 50) |
+| GET | `/lookups/contacts?search&limit&organizationId&organizationName&pickable&match` | 5 min (no search / filter, View = All only) | Compact contacts `[{ id, contactCode, name, organizationName, organizationId?, mobile, email, designation, assignedTo, leftJob }]`, A to Z, **only those the caller may view** (Contacts › View scope; CRM-153). `organizationName` exact (trimmed, case-insensitive); `pickable=true` leaves out contacts who left their job (`leftJob = 'Yes'`); `match=name` searches the name only (default: name, number, mobile, organization, email). Also the activity Attendees picker, which is therefore scoped too |
+| GET | `/lookups/opportunities?search&limit&organizationId&organizationName&match` | never | Compact opportunities the caller may view (Opportunities › View scope; CRM-153), newest first: `[{ id, opportunityCode, opportunityName, label, productCategory[], organizationName, organizationId, contact, contactId, tallySerialNo, salesStage, assignedTo }]`; `label` = the picker text (`opportunityLabel`). `organizationName` contains; `match=name` searches the label (name, else a nameless deal's product categories / organization); default also number and contact |
+| GET | `/lookups/products?search&limit&productCategory&match&ids&name` | 5 min (no search / filter) | Compact products `[{ id, productCode, productName, productCategory, type, hsnCode, mrp, taxRate, description, status }]`, A to Z. Active products only, except `ids` (csv, ≤ 100, all returned) and `name` (exact, trimmed, case-insensitive), which return any status (a record's existing lines). `match=name` searches the product name only. The catalogue is not row-scoped: any signed-in user |
 | GET | `/lookups/nature-of-calls` | 1 h | |
-| GET | `/lookups/partner-companies` | 1 h | |
-| GET | `/lookups/partner-contacts?partnerCompany` | 1 h | |
+| GET | `/lookups/partner-companies?search&limit` | 1 h (the whole list; filtered per request) | Active partner companies; `search` = partner name contains (case-insensitive); without parameters the whole list, as before |
+| GET | `/lookups/partner-contacts?partnerCompany&partnerCompanyId&search&limit` | 1 h (the whole list; filtered per request) | Active contacts of active partner companies, rows also carry `partnerCompanyId` (CRM-153); `search` = name, mobile or email contains |
 | GET | `/lookups/address-master?country=IN` | 24 h | `{ countries, subdivisions }` |
 | GET | `/lookups/cities?country&state&search&limit` | 24 h (no search) | City picker |
 | GET | `/lookups/form-configs?includeInactive` | 1 h | Same payload as `GET /form-configs` |
