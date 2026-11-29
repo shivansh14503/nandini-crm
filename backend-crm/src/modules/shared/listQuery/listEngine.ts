@@ -55,7 +55,7 @@ export interface ListParts<X = unknown> {
     extra: X;
 }
 
-export interface ListModuleDef<Dto, X = unknown> {
+export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
     /** Form-config module (its fields become filters, sort keys and card fields). Omit for a module without a form. */
     formModule?: CrmModuleKey;
     /** Permission module (access scope and route guards). */
@@ -83,8 +83,13 @@ export interface ListModuleDef<Dto, X = unknown> {
     defaultSort?: string;
     /** The search box (null = no search condition). */
     searchSql: (search: string, parts: ListParts<X>, user: AuthUser) => Prisma.Sql | null;
-    /** Full list rows for `ids`, in that order (missing ids dropped). */
+    /** List rows for `ids`, in that order (missing ids dropped): what the table and the drawer's first paint use. */
     rowsByIds: (ids: string[], user: AuthUser) => Promise<Dto[]>;
+    /**
+     * Full rows when the list rows are lean (CRM-159: e.g. no line items on a page): the CSV export and `fullRows`
+     * (the related records endpoint's record). Default: `rowsByIds`.
+     */
+    fullRowsByIds?: (ids: string[], user: AuthUser) => Promise<ExportDto[]>;
     /** Module data the predicates need (loaded once per request). */
     loadExtra?: (user: AuthUser) => Promise<X>;
     /** Module filter fields on top of the form fields (column filters, pseudo fields). */
@@ -194,9 +199,10 @@ export async function loadRowsByIds<Row extends { id: string }, Dto>(
     return ids.map((id) => byId.get(id)).filter((r): r is Awaited<Dto> => r !== undefined) as Dto[];
 }
 
-export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) {
+export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListModuleDef<Dto, X, ExportDto>) {
     const { shape } = def;
     const A = shape.alias;
+    const fullRowsByIds = def.fullRowsByIds ?? (def.rowsByIds as unknown as (ids: string[], user: AuthUser) => Promise<ExportDto[]>);
     const FROM = Prisma.raw(`${def.table} AS [${A}]`);
     const dynamicPills = typeof def.pills === 'function';
     const pillSchema = (dynamicPills ? z.string().trim().min(1).max(250) : asEnum(def.pills as readonly string[])).catch('all').default('all');
@@ -363,7 +369,7 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
         },
 
         /** Every matching record (up to MAX_EXPORT_ROWS), or just `ids`, in the list's order, for the CSV export. */
-        async exportRows(body: unknown, user: AuthUser): Promise<{ data: Dto[]; total: number; truncated: boolean }> {
+        async exportRows(body: unknown, user: AuthUser): Promise<{ data: ExportDto[]; total: number; truncated: boolean }> {
             const input = exportBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
             const orderBy = order(parts, input);
@@ -373,14 +379,14 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
                 if (input.ids.length === 0) return { data: [], total: 0, truncated: false };
                 const scoped = andAll([live, access(user), inJsonList(col(A, 'id'), input.ids)]);
                 const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${scoped} ORDER BY ${orderBy}`);
-                const data = await def.rowsByIds(
+                const data = await fullRowsByIds(
                     rows.map((r) => r.id),
                     user,
                 );
                 return { data, total: data.length, truncated: false };
             }
             const { total, ids } = await idWindow(rowsWhere(user, parts, input), orderBy, 0, MAX_EXPORT_ROWS);
-            return { data: await def.rowsByIds(ids, user), total, truncated: total > ids.length };
+            return { data: await fullRowsByIds(ids, user), total, truncated: total > ids.length };
         },
 
         /** How many records a Filter dialog draft keeps (its live "N matching records" line). */
@@ -400,6 +406,15 @@ export function createListQueries<Dto, X = unknown>(def: ListModuleDef<Dto, X>) 
         async rows(body: unknown, user: AuthUser): Promise<Dto[]> {
             const input = rowsBodySchema.parse(body ?? {});
             return def.rowsByIds(await visibleIds(user, input.ids), user);
+        },
+
+        /**
+         * `rows`, but full (`fullRowsByIds`: e.g. with line items, CRM-159). Server-side callers only (the related
+         * records endpoint reads the record's lines and an organization's quotation lines).
+         */
+        async fullRows(body: unknown, user: AuthUser): Promise<ExportDto[]> {
+            const input = rowsBodySchema.parse(body ?? {});
+            return fullRowsByIds(await visibleIds(user, input.ids), user);
         },
 
         /**

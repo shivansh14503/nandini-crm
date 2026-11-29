@@ -1,7 +1,7 @@
 'use client';
 
 import { NO_PAST_DATES } from '@/utils/pastDates';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
@@ -29,6 +29,8 @@ import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
 import { ticketService } from '@/services';
+import { useTicket } from '@/hooks/queries/useTickets';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMasterData } from '@/hooks/queries';
@@ -193,28 +195,14 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         },
     ];
 
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(ticketId));
-    useEffect(() => {
-        if (!ticketId) return;
-        let active = true;
-        ticketService
-            .getById(ticketId)
-            .then((found) => {
-                if (active && found) {
-                    setTicketNumber(found.ticketNumber);
-                    setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-                    reset({ ...DEFAULT_TICKET_FORM, ...found });
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [ticketId, reset]);
+    // The saved ticket, through the query its page and drawer share (CRM-157): from a list, its row draws the form at
+    // once and the record refreshes it; a refresh keeps what the user has changed.
+    const ticketQuery = useTicket(ticketId, { placeholderFromList: true });
+    const load = useRecordFormSync(ticketId, ticketQuery, (found, { keepEdits }) => {
+        setTicketNumber(found.ticketNumber);
+        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+        reset({ ...DEFAULT_TICKET_FORM, ...found }, keepEdits ? KEEP_USER_EDITS : undefined);
+    });
 
     const touch = { shouldDirty: true, shouldValidate: true } as const;
     const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -312,6 +300,8 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     };
 
     const submit = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             let saved: { id: string } | undefined;
             let message = '';
@@ -345,7 +335,8 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         <FormProvider {...methods}>
             <FormConfigProvider module="tickets">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
+                    {...recordSaveGate(mode, load)}
                     isDirty={isDirty}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={TICKET_FORM_TABS}

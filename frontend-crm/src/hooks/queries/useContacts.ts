@@ -5,6 +5,9 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const contactHooks = createEntityHooks(queryKeys.contacts, contactService);
 
+/** Query options for one record (`queryClient.fetchQuery`), shared with the record page and forms. */
+export const contactDetailQuery = contactHooks.detailQuery;
+
 export const usePaginatedContacts = contactHooks.usePaginatedList;
 export const useContact = contactHooks.useDetail;
 export const useCreateContact = contactHooks.useCreate;

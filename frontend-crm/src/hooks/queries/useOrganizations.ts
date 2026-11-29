@@ -5,6 +5,9 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const organizationHooks = createEntityHooks(queryKeys.organizations, organizationService);
 
+/** Query options for one record (`queryClient.fetchQuery`), shared with the record page and forms. */
+export const organizationDetailQuery = organizationHooks.detailQuery;
+
 export const usePaginatedOrganizations = organizationHooks.usePaginatedList;
 export const useOrganization = organizationHooks.useDetail;
 export const useCreateOrganization = organizationHooks.useCreate;

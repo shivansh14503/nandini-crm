@@ -23,3 +23,4 @@ export * from './CrmLineItemsSection';
 export * from './usePickedContactLocks';
 export * from './RhfFileUpload';
 export * from './RhfSuggestField';
+export * from './useRecordFormSync';

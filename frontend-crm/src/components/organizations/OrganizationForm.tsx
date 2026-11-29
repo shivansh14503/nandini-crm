@@ -42,6 +42,8 @@ import type { FormStepwise } from '@/components/forms/formStepwise';
 import { useDropdownDefaults, withDropdownDefaults } from '@/components/forms/rhf/useDropdownDefaults';
 import { useTaxIdDuplicateCheck } from '@/components/forms/rhf/useTaxIdDuplicateCheck';
 import { withDefaultAssignee } from '@/components/forms/rhf/useRhfForm';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
+import { useOrganization } from '@/hooks/queries/useOrganizations';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 
 // ─── Single Source of Truth for Organization Form Tabs ──────────────────────────
@@ -344,48 +346,35 @@ export default function OrganizationForm({
         return () => cancelAnimationFrame(frame);
     }, [activeTab]);
 
-    // Populate data when editing
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(organizationId));
-    useEffect(() => {
-        if (!organizationId) return;
-        let active = true;
-        organizationService
-            .getById(organizationId)
-            .then((found) => {
-                if (active && found) {
-                    const normalized: OrganizationFormData = normalizeAddressFields<OrganizationFormData>({
-                        ...found,
-                        accountStatus: found.accountStatus === 'Inactive' ? 'Inactive' : 'Active',
-                        billingAddress: found.billingAddress || found.billingStreet || '',
-                        shippingAddress: found.shippingAddress || found.shippingStreet || '',
-                        gstNumber: found.gstNumber || '',
-                        // Mailing name always mirrors the organization name; older records may lack a trade name.
-                        mailingName: found.organizationName,
-                        tradeName: found.tradeName || found.organizationName,
-                    }, ORGANIZATION_ADDRESS_PAIRS);
-                    setAudit({
-                        createdAt: found.createdAt,
-                        createdBy: found.createdBy,
-                        updatedAt: found.updatedAt,
-                        updatedBy: found.updatedBy,
-                        assignedTo: found.assignedTo,
-                    });
-                    baselineRef.current = { ...DEFAULT_FORM, ...normalized };
-                    setRecordCode(found.accountCode ?? '');
-                    setPersistedStatus(normalized.accountStatus);
-                    setForm((prev) => ({ ...prev, ...normalized }));
-                    methods.reset(normalized);
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [organizationId, methods]);
+    // The saved organization, through the query its page and drawer share (CRM-157): from a list, its row draws the
+    // form at once and the record refreshes it. A refresh keeps what the user has changed: RHF keeps the dirty fields
+    // and the local mirror takes the merged values.
+    const organizationQuery = useOrganization(organizationId, { placeholderFromList: true });
+    const load = useRecordFormSync(organizationId, organizationQuery, (found, { keepEdits }) => {
+        const normalized: OrganizationFormData = normalizeAddressFields<OrganizationFormData>({
+            ...found,
+            accountStatus: found.accountStatus === 'Inactive' ? 'Inactive' : 'Active',
+            billingAddress: found.billingAddress || found.billingStreet || '',
+            shippingAddress: found.shippingAddress || found.shippingStreet || '',
+            gstNumber: found.gstNumber || '',
+            // Mailing name always mirrors the organization name; older records may lack a trade name.
+            mailingName: found.organizationName,
+            tradeName: found.tradeName || found.organizationName,
+        }, ORGANIZATION_ADDRESS_PAIRS);
+        setAudit({
+            createdAt: found.createdAt,
+            createdBy: found.createdBy,
+            updatedAt: found.updatedAt,
+            updatedBy: found.updatedBy,
+            assignedTo: found.assignedTo,
+        });
+        baselineRef.current = { ...DEFAULT_FORM, ...normalized };
+        setRecordCode(found.accountCode ?? '');
+        setPersistedStatus(normalized.accountStatus);
+        methods.reset(normalized, keepEdits ? KEEP_USER_EDITS : undefined);
+        const shown = keepEdits ? methods.getValues() : normalized;
+        setForm((prev) => ({ ...prev, ...shown }));
+    });
 
     // ── Field updaters ────────────────────────────────────────────────────────
     const set = useCallback(
@@ -503,7 +492,8 @@ export default function OrganizationForm({
     };
 
     const handleSubmit = async (redirectAfter: boolean) => {
-        if (isLocked) return;
+        // Only the record itself is saved over, never values built from its list row.
+        if (isLocked || !load.complete) return;
         const currentData = buildSubmitData();
         const [firstIssue] = collectIssues(currentData);
         if (firstIssue) {
@@ -531,6 +521,9 @@ export default function OrganizationForm({
                 }
             } else if (mode === 'edit' && organizationId) {
                 await organizationService.update(organizationId, currentData as OrganizationFormData);
+                // Saved: nothing is an edit any more. The page stays mounted (hidden) and the saved record refreshes it;
+                // fields left marked as edits would keep these values over later changes when it is shown again.
+                methods.reset(currentData as OrganizationFormData);
                 setIsDirty(false);
                 setSaveFlash({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization updated successfully!', severity: 'success', recordId: organizationId });
                 router.push(ROUTES.ORGANIZATIONS);
@@ -557,12 +550,13 @@ export default function OrganizationForm({
 
     // While dirty, CommonFormLayout asks "Keep Editing" / "Discard & Leave" before this runs.
     const handleDiscard = () => router.push(ROUTES.ORGANIZATIONS);
+    const saveGate = recordSaveGate(mode, load);
 
     return (
         <FormProvider {...methods}>
             <FormConfigProvider module="organizations">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
                     isDirty={isDirty}
                     onDiscard={handleGuardDiscard}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
@@ -589,8 +583,8 @@ export default function OrganizationForm({
                         backHref: ROUTES.ORGANIZATIONS,
                         audit,
                     }}
-                    saveDisabled={isLocked}
-                    saveDisabledTooltip="Only Admins can edit inactive organizations"
+                    saveDisabled={isLocked || saveGate.saveDisabled}
+                    saveDisabledTooltip={isLocked ? 'Only Admins can edit inactive organizations' : saveGate.saveDisabledTooltip}
                     banner={
                         isLocked ? (
                             <Alert severity="warning" sx={{ mb: 2.5, borderRadius: '8px' }}>

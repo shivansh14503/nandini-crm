@@ -8,7 +8,7 @@ import type { DrawerLayoutModule } from '@/lib/drawer-layout';
 import type { SeriesModule } from '@/types/documentSeries.types';
 import type { DrawerBadgeItem, FormTabDefinition } from '../types';
 import { RatingBadge } from '@/components/common/RatingBadge';
-import { LayoutTabSections, useDrawerLayout, useLayoutCtx, useLayoutHeader } from './DrawerLayoutRenderer';
+import { LayoutTabSections, useDrawerLayout, useLayoutCtx, useLayoutHeader, type FullRecordLoad } from './DrawerLayoutRenderer';
 
 export interface LayoutDrawerProps {
     title: string;
@@ -45,13 +45,14 @@ export function useHiddenDrawerValues(module: DrawerLayoutModule): ReadonlySet<s
 /**
  * EntityDetailDrawer props for a record from the module's drawer layout (the admin's, or the built-in one): header,
  * badges, and one tab per form tab that has sections. `formTabs` supplies the icons of the form's built-in tabs. The
- * record number is left out while Document Series hides it.
+ * record number is left out while Document Series hides it. `fullRecord` is how the drawer's load of the record by id
+ * went, when `record` may still be a lean list row (opportunities and quotations, CRM-159).
  */
-export function useLayoutDrawerProps(module: DrawerLayoutModule, record: unknown, formTabs: readonly FormTabDefinition[]): LayoutDrawerProps {
+export function useLayoutDrawerProps(module: DrawerLayoutModule, record: unknown, formTabs: readonly FormTabDefinition[], fullRecord?: FullRecordLoad): LayoutDrawerProps {
     const { layout } = useDrawerLayout(module);
     const hidden = useHiddenDrawerValues(module);
     const configs = useFormConfigs();
-    const ctx = useLayoutCtx(module, record, layout, hidden);
+    const ctx = { ...useLayoutCtx(module, record, layout, hidden), fullRecord };
     const header = useLayoutHeader(layout, ctx);
 
     const tabs = useMemo(() => {

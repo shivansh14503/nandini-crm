@@ -9,7 +9,7 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import { RecordLink } from '../common/RecordLink';
 import { documentNumberColumn, type DataTableColumn } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
-import type { Opportunity } from '@/types/opportunity.types';
+import type { Opportunity, OpportunityLineItem } from '@/types/opportunity.types';
 import { opportunityAmountBeforeTax } from './master/stageScorecard';
 import { recordLookupService } from '@/services/recordLookup.service';
 import type { ColumnFilterSpec } from '../common/TableFilter/types';
@@ -58,9 +58,14 @@ export function opportunityQuoteSent(o: Opportunity): boolean {
     return o.quoteSent ?? false;
 }
 
+/** Each line's product: from the full lines, else from a lean list row's `lineItemProducts` (CRM-159). */
+export function opportunityLineProducts(o: Opportunity): Pick<OpportunityLineItem, 'productId' | 'productName'>[] {
+    return o.lineItems ?? o.lineItemProducts ?? [];
+}
+
 /** The catalogue product names on the deal's line items, without repeats (the Products column). */
 export function opportunityProductNames(o: Opportunity): string[] {
-    return [...new Set((o.lineItems ?? []).map((li) => li.productName).filter(Boolean))];
+    return [...new Set(opportunityLineProducts(o).map((li) => li.productName).filter(Boolean))];
 }
 
 /**
@@ -181,7 +186,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                 sortable: false,
                 defaultHidden: true,
                 minWidth: 200,
-                filter: { kind: 'options', label: 'Product', ...productFilterOptions, getValue: (o) => (o.lineItems ?? []).map((li) => li.productId).filter(Boolean) },
+                filter: { kind: 'options', label: 'Product', ...productFilterOptions, getValue: (o) => opportunityLineProducts(o).map((li) => li.productId).filter(Boolean) },
                 render: (o) => {
                     const names = opportunityProductNames(o);
                     return <Typography sx={plainCellSx}>{names.length ? names.join(', ') : '-'}</Typography>;

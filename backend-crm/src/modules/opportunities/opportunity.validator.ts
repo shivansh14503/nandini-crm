@@ -190,6 +190,11 @@ export const opportunityListQuerySchema = z.object({
     minGrandTotal: z.coerce.number().min(0).optional(),
     nextFollowupDate: optionalDate('Next Followup Date'),
     createdWithinDays: createdWithinDaysQuery,
+    /**
+     * Rows with their full line items (`withLineItems=true`). Default: lean rows (CRM-159) that carry each line's
+     * product only (`lineItemProducts`); the record's lines come with `GET /:id`.
+     */
+    withLineItems: booleanQuery,
 });
 
 export const OPPORTUNITY_SORT_FIELDS = [

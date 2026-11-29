@@ -7,6 +7,8 @@ const opportunityHooks = createEntityHooks(queryKeys.opportunities, opportunityS
 
 export const usePaginatedOpportunities = opportunityHooks.usePaginatedList;
 export const useOpportunity = opportunityHooks.useDetail;
+/** The opportunity's detail query (same key and fetch as `useOpportunity`), for `queryClient.fetchQuery`. */
+export const opportunityDetailQuery = opportunityHooks.detailQuery;
 export const useCreateOpportunity = opportunityHooks.useCreate;
 export const useUpdateOpportunity = opportunityHooks.useUpdate;
 export const useDeleteOpportunity = opportunityHooks.useDelete;

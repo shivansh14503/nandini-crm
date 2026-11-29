@@ -26,8 +26,9 @@ const MAX_PAGES = 100;
 const PARALLEL_PAGES = 4;
 
 /**
- * CRUD client for a backend entity endpoint. Writes broadcast `notifyCrmUpdate(endpoint)`, which invalidates the
- * entity's React Query cache in this tab and in other open tabs.
+ * CRUD client for a backend entity endpoint. Writes broadcast `notifyCrmUpdate(endpoint, id, record)`: QueryProvider
+ * writes the saved record into this tab's detail cache and list pages and refreshes the entity's lists (other open
+ * tabs refresh the record by id).
  */
 export function createCrudService<T, CreateDto = Partial<T>, UpdateDto = Partial<CreateDto>>(
     endpoint: string
@@ -85,13 +86,15 @@ export function createCrudService<T, CreateDto = Partial<T>, UpdateDto = Partial
 
         create: async (data: CreateDto): Promise<T> => {
             const res = await apiClient.post<ApiResponse<T>>(cleanEndpoint, data);
-            notifyCrmUpdate(cleanEndpoint);
+            // The new record goes into this tab's cache as returned (QueryProvider), so opening it asks nothing.
+            notifyCrmUpdate(cleanEndpoint, undefined, res.data);
             return res.data;
         },
 
         update: async (id: string, data: UpdateDto): Promise<T> => {
             const res = await apiClient.put<ApiResponse<T>>(`${cleanEndpoint}/${encodeURIComponent(id)}`, data);
-            notifyCrmUpdate(cleanEndpoint, id);
+            // The saved record replaces the cached one (detail and list rows) instead of being fetched again.
+            notifyCrmUpdate(cleanEndpoint, id, res.data);
             return res.data;
         },
 

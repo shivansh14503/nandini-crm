@@ -18,7 +18,13 @@ import { setSaveFlash } from '@/utils/saveFlash';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton, RecordDetailSkeleton } from '../common/skeletons';
 import { type FormTabDefinition } from '../common/Drawer';
-import { useRhfForm, withDefaultAssignee, withDropdownDefaults } from '@/components/forms';
+import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm, withDefaultAssignee, withDropdownDefaults } from '@/components/forms';
+import { LineItemsPending } from '@/components/forms/LineItemsPending';
+import { useQueryClient } from '@tanstack/react-query';
+import { useQuotation } from '@/hooks/queries/useQuotations';
+import { opportunityDetailQuery } from '@/hooks/queries/useOpportunities';
+import { organizationDetailQuery } from '@/hooks/queries/useOrganizations';
+import { contactDetailQuery } from '@/hooks/queries/useContacts';
 import { useAuth } from '@/context/AuthContext';
 import { getFormConfigs } from '@/services/masterData.store';
 import { findCategory } from '@/utils/formConfig';
@@ -27,7 +33,6 @@ import { ROUTES } from '@/config/constants';
 import type { Opportunity } from '@/types/opportunity.types';
 import type { Quotation, QuotationFormData } from '@/types/quotation.types';
 import {
-    opportunityService,
     organizationService,
     contactService,
     quotationService,
@@ -258,9 +263,8 @@ export function CreateQuoteForm({
     const [quotation, setQuotation] = useState<Quotation | null>(null);
     const showNumber = useShowRecordNumber();
     const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
-    const [loading, setLoading] = useState<boolean>(() =>
-        mode !== 'create' ? Boolean(quotationId) : Boolean(opportunityId)
-    );
+    // A new quotation from an opportunity: true until the opportunity (and its organization / contact) has loaded.
+    const [creatingFromOpportunity, setCreatingFromOpportunity] = useState<boolean>(() => mode === 'create' && Boolean(opportunityId));
     const [activeTab, setActiveTab] = useResetTab<QuotationTabKey>('overview');
     const [addressPrepopulated, setAddressPrepopulated] = useState(true);
 
@@ -277,51 +281,43 @@ export function CreateQuoteForm({
     const { reset, handleSubmit, formState } = methods;
     const { isDirty, isSubmitting } = formState;
 
+    // The saved quotation (edit / view), through the query its page and drawer share (CRM-157): from a list, its row
+    // draws the form at once and the record refreshes it; a refresh keeps what the user has changed. List rows carry
+    // no line items (CRM-159): the Line items tab and Save wait for the record itself (`load.complete`).
+    const editedId = isEdit ? quotationId : undefined;
+    const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
+    const load = useRecordFormSync(editedId, quotationQuery, (found, { keepEdits }) => {
+        setQuotation(found);
+        const values = normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...initialData }, QUOTATION_ADDRESS_PAIRS);
+        // A refresh keeps the user's line items whole (with their totals), never mixed line by line with the record's.
+        if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
+        else reset(values);
+    });
+    const loading = isEdit ? load.loading : creatingFromOpportunity;
+    const quotationMissing = Boolean(editedId) && quotationQuery.data === null;
+    const quotationLoadError = Boolean(editedId) && quotationQuery.isError && quotationQuery.data === undefined ? quotationQuery.error : null;
     useEffect(() => {
-        let active = true;
-
-        if (isEdit) {
-            if (!quotationId) return;
-
-            quotationService
-                .getById(quotationId)
-                .then((found) => {
-                    if (!active) return;
-                    if (!found) {
-                        showToast('Quotation record not found.', 'error');
-                        setTimeout(() => router.push(ROUTES.QUOTATIONS), 1200);
-                        return;
-                    }
-                    setQuotation(found);
-                    reset(
-                        normalizeAddressFields<QuotationFormData>(
-                            { ...EMPTY_DEFAULTS, ...found, ...initialData },
-                            QUOTATION_ADDRESS_PAIRS
-                        )
-                    );
-                })
-                .catch((err) => {
-                    if (active) {
-                        showToast(
-                            err instanceof Error ? err.message : 'Failed to load quotation details.',
-                            'error'
-                        );
-                    }
-                })
-                .finally(() => {
-                    if (active) setLoading(false);
-                });
-
-            return () => {
-                active = false;
-            };
+        if (quotationMissing) {
+            showToast('Quotation record not found.', 'error');
+            const timer = setTimeout(() => router.push(ROUTES.QUOTATIONS), 1200);
+            return () => clearTimeout(timer);
         }
+        if (quotationLoadError) {
+            showToast(quotationLoadError instanceof Error ? quotationLoadError.message : 'Failed to load quotation details.', 'error');
+        }
+    }, [quotationMissing, quotationLoadError, router, showToast]);
+
+    const queryClient = useQueryClient();
+    useEffect(() => {
+        if (isEdit) return;
+        let active = true;
 
         // Create mode: load from opportunity
         if (!opportunityId) return;
 
-        opportunityService
-            .getById(opportunityId)
+        // Through the opportunity's own query: opened from its page or drawer, it is already in the cache.
+        queryClient
+            .fetchQuery(opportunityDetailQuery(opportunityId))
             .then(async (found) => {
                 if (!active) return;
                 if (!found) {
@@ -337,12 +333,12 @@ export function CreateQuoteForm({
                 const orgName = (found.organizationName ?? '').trim();
                 const [org, contact] = await Promise.all([
                     found.organizationId
-                        ? organizationService.getById(found.organizationId)
+                        ? queryClient.fetchQuery(organizationDetailQuery(found.organizationId)).then((o) => o ?? undefined)
                         : organizationService
                               .resolve({ value: orgName, limit: 5 })
                               .then((orgs) => orgs.find((o) => sameText(o.organizationName, orgName))),
                     found.contactId
-                        ? contactService.getById(found.contactId)
+                        ? queryClient.fetchQuery(contactDetailQuery(found.contactId)).then((c) => c ?? undefined)
                         : contactService
                               .resolve({
                                   value: found.contact ?? '',
@@ -381,13 +377,13 @@ export function CreateQuoteForm({
                 }
             })
             .finally(() => {
-                if (active) setLoading(false);
+                if (active) setCreatingFromOpportunity(false);
             });
 
         return () => {
             active = false;
         };
-    }, [isEdit, quotationId, opportunityId, initialData, reset, router, showToast, username]);
+    }, [isEdit, opportunityId, initialData, reset, showToast, username, queryClient]);
 
     const defaultBreadcrumbs: BreadcrumbItem[] = isEdit
         ? [
@@ -434,6 +430,8 @@ export function CreateQuoteForm({
     );
 
     const onValidSubmit = async (values: QuotationFormData) => {
+        // Only the record itself is saved over, never values built from its lean list row (no line items).
+        if (!load.complete) return;
         try {
             if (isEdit && quotationId) {
                 const updated = await quotationService.update(quotationId, values);
@@ -505,6 +503,7 @@ export function CreateQuoteForm({
             <FormConfigProvider module="quotations">
                 <CommonFormLayout
                     isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={QUOTATION_FORM_TABS}
                     activeTab={activeTab}
@@ -556,7 +555,7 @@ export function CreateQuoteForm({
                     </div>
 
                     <div hidden={activeTab !== 'line_items'}>
-                        <QuotationLineItemsSection />
+                        {load.complete ? <QuotationLineItemsSection /> : <LineItemsPending load={load} />}
                         <DynamicModuleCustomFields module="quotations" tabKey="line_items" />
                     </div>
 

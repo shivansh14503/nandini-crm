@@ -17,12 +17,14 @@ type AnyRecord = Record<string, unknown>;
 export function usePreviewRecords(module: DrawerLayoutModule): AnyRecord[] {
     const page = { page: 1, limit: 25 };
     const on = (m: DrawerLayoutModule) => ({ enabled: module === m });
+    // List rows leave the line items out (CRM-159); the preview shows them in the Line items block.
+    const withLines = { ...page, withLineItems: true };
     const lists: Record<DrawerLayoutModule, { data?: { data?: unknown[] } }> = {
         leads: usePaginatedLeads(page, on('leads')),
         contacts: usePaginatedContacts(page, on('contacts')),
         organizations: usePaginatedOrganizations(page, on('organizations')),
-        opportunities: usePaginatedOpportunities(page, on('opportunities')),
-        quotations: usePaginatedQuotations(page, on('quotations')),
+        opportunities: usePaginatedOpportunities(withLines, on('opportunities')),
+        quotations: usePaginatedQuotations(withLines, on('quotations')),
         products: usePaginatedProducts(page, on('products')),
         tickets: usePaginatedTickets(page, on('tickets')),
         contracts: usePaginatedContracts(page, on('contracts')),

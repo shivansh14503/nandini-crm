@@ -30,6 +30,8 @@ import { useDropdownOptionMeta, useFormConfigs, useModuleFormConfig } from '@/ho
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
 import { useMyPreferences } from '@/hooks/queries/useProfile';
 import { activityService } from '@/services/activity.service';
+import { useActivity } from '@/hooks/queries/useActivities';
+import { KEEP_USER_EDITS, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
 import {
     ACTIVITY_NOT_APPLICABLE,
     ACTIVITY_REMINDERS,
@@ -209,28 +211,16 @@ export function useActivityForm({ mode, activityId, prefill }: UseActivityFormOp
     const { reset } = form.methods;
 
     const [activity, setActivity] = useState<Activity>();
-    const [recordLoading, setRecordLoading] = useState(Boolean(activityId));
-    useEffect(() => {
-        if (!activityId) return;
-        let active = true;
-        activityService
-            .getById(activityId)
-            .then((found) => {
-                if (!active || !found) return;
-                const values = activityToFormValues(found, found.timeZone || clock.timeZone);
-                setLoadedSchedule({ allDay: values.allDay, startAt: values.startAt });
-                setActivity(found);
-                reset(values);
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per record; the zone comes with it
-    }, [activityId, reset]);
+    // The saved activity, through the query its page and drawer share (CRM-157): from a list, its row draws the form
+    // at once and the record refreshes it; a refresh keeps what the user has changed.
+    const activityQuery = useActivity(activityId, { placeholderFromList: true });
+    const load = useRecordFormSync(activityId, activityQuery, (found, { keepEdits }) => {
+        const values = activityToFormValues(found, found.timeZone || clock.timeZone);
+        setLoadedSchedule({ allDay: values.allDay, startAt: values.startAt });
+        setActivity(found);
+        reset(values, keepEdits ? KEEP_USER_EDITS : undefined);
+    });
+    const recordLoading = load.loading;
 
     /**
      * Creates or updates the activity from the form's values. Recurring activities (Calendar Phase 4): `repeat` is sent
@@ -238,6 +228,8 @@ export function useActivityForm({ mode, activityId, prefill }: UseActivityFormOp
      */
     const save = useCallback(
         async (values: ActivityFormValues, recurrence?: { repeat?: RepeatRule | null; scope?: SeriesScope }): Promise<Activity> => {
+            // Only the record itself is saved over, never values built from its list row.
+            if (!load.complete) throw new Error('The activity is still loading. Try again in a moment.');
             const payload = formValuesToPayload(values, activity?.timeZone || clock.timeZone);
             const withRepeat = recurrence && recurrence.repeat !== undefined ? { ...payload, repeat: recurrence.repeat } : payload;
             const scoped = Boolean(recurrence && (recurrence.scope || recurrence.repeat !== undefined));
@@ -250,10 +242,10 @@ export function useActivityForm({ mode, activityId, prefill }: UseActivityFormOp
             reset(values);
             return saved;
         },
-        [activity?.timeZone, clock.timeZone, mode, activityId, reset]
+        [activity?.timeZone, clock.timeZone, mode, activityId, reset, load.complete]
     );
 
-    return { ...form, clock, durationOf, activity, recordLoading, save };
+    return { ...form, clock, durationOf, activity, recordLoading, load, save };
 }
 
 /**

@@ -82,7 +82,13 @@ export interface OpportunityFormData {
     documentFile?: RecordFile | null;
 
     // Line Items Tab (no currency: it is set per quotation)
-    lineItems: OpportunityLineItem[];
+    /**
+     * The deal's lines. Only on the full record (`GET /:id`, global search hits, the CSV export, `withLineItems=true`):
+     * list rows are lean (CRM-159) and carry `lineItemProducts` instead.
+     */
+    lineItems?: OpportunityLineItem[];
+    /** List rows only: each line's catalogue product, in line order (the Products column and filter). */
+    lineItemProducts?: Pick<OpportunityLineItem, 'productId' | 'productName'>[];
     lumpSumDiscount: number;
     /** Round Off checkbox (on by default). */
     roundOff: boolean;

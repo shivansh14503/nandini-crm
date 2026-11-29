@@ -9,7 +9,8 @@ import { quotationListQueries } from './quotation.listQuery.js';
 /**
  * /api/quotations
  *   GET    /             ?page&limit&search&sortBy&sortOrder&status&quoteStage&opportunityId&organizationId
- *                         &contactId&productId&assignedTo&mine&createdWithinDays
+ *                         &contactId&productId&assignedTo&mine&createdWithinDays&withLineItems
+ *                         (lean rows without lineItems unless withLineItems=true)
  *   POST   /query        { page, limit, search, sortBy, sortOrder, criteria, pill, card } → one page
  *   POST   /summary      { criteria, pill, groupBy, sumBy } → pill counts + card counts (quotation.listQuery.ts on
  *                         shared/listQuery/listEngine.ts; sumBy takes a form field or a builtin.* total)

@@ -6,8 +6,8 @@ import { booleanField, col, escapeLike, likeContains, numberField, textField } f
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import type { ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
-import { toQuotationDto } from './quotation.mapper.js';
-import { quotationInclude } from './quotation.service.js';
+import { toQuotationDto, toQuotationListDto } from './quotation.mapper.js';
+import { quotationInclude, quotationListInclude } from './quotation.service.js';
 
 /**
  * Server-side Quotations list (performance point 1, CRM-152) on the shared list engine (listEngine.ts): the
@@ -87,7 +87,15 @@ export const quotationListQueries = createListQueries({
         if (!fields.has('grandTotal')) fields.set('grandTotal', numberField('grandTotal', col(Q, 'grandTotal')));
         if (!fields.has('revised')) fields.set('revised', booleanField('revised', revisedSql));
     },
+    // A page carries lean rows (no line items, CRM-159; the drawer loads the record by id); the CSV export and the
+    // related records endpoint full ones.
     rowsByIds: (ids) =>
+        loadRowsByIds(
+            ids,
+            (chunk) => prisma.quotation.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: quotationListInclude }),
+            toQuotationListDto
+        ),
+    fullRowsByIds: (ids) =>
         loadRowsByIds(
             ids,
             (chunk) => prisma.quotation.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: quotationInclude }),

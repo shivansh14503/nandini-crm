@@ -8,7 +8,8 @@ import { opportunityListQueries } from './opportunity.listQuery.js';
 /**
  * /api/opportunities
  *   GET    /             ?page&limit&search&sortBy&sortOrder&salesStage&excludeSalesStage&organizationId&contactId
- *                         &productId&assignedTo&mine&minGrandTotal&nextFollowupDate&createdWithinDays
+ *                         &productId&assignedTo&mine&minGrandTotal&nextFollowupDate&createdWithinDays&withLineItems
+ *                         (lean rows without lineItems unless withLineItems=true; lineItemProducts instead)
  *   POST   /query        { page, limit, search, sortBy, sortOrder, criteria, pill, card } → one page of the list
  *                         (rows carry quoteCreated / quoteSent; sortBy `subtotal` = Actual (Before Tax))
  *   POST   /summary      { criteria, pill, groupBy, sumBy } → pill counts + card counts (sumBy: a form field or a

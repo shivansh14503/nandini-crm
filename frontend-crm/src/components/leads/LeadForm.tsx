@@ -7,7 +7,7 @@ import { followUpEditIssues, followUpSlotIssues, type FollowUpDecision } from '.
 import { useLeadRatingConfig } from '@/utils/leadRating';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { useRouter } from 'next/navigation';
-import { FormProvider, type Path } from 'react-hook-form';
+import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
@@ -16,11 +16,12 @@ import { AppToast } from '../common/AppToast';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
-import { useRhfForm, useTaxIdDuplicateCheck } from '../forms/rhf';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useTaxIdDuplicateCheck } from '../forms/rhf';
 import { ROUTES } from '@/config/constants';
 import { leadFormSchema } from '../../validations';
 import type { LeadFormData } from '@/types/lead.types';
 import { ApiClientError, leadService } from '@/services';
+import { useLead } from '@/hooks/queries/useLeads';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { normalizeAddressFields } from '@/utils/address';
 import { activityOnlyTypeIssues } from '@/utils/followupTypes';
@@ -198,9 +199,9 @@ export default function LeadForm({
     });
     // Leads carry a GSTIN only (no PAN); flag one another open lead uses as soon as it's fully typed.
     useTaxIdDuplicateCheck(methods, { owner: 'lead', excludeId: leadId, fields: ['gstNumber'], enabled: mode !== 'view' });
-    const { reset, watch, formState } = methods;
+    const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
-    const leadName = watch('name');
+    const leadName = useWatch({ control, name: 'name' });
 
     const defaultBreadcrumbs: BreadcrumbItem[] = [
         { label: 'Sales' },
@@ -208,34 +209,21 @@ export default function LeadForm({
         { label: mode !== 'create' ? (leadName ? `${mode === 'view' ? 'View' : 'Edit'}: ${leadName}` : `${mode === 'view' ? 'View' : 'Edit'} Lead`) : 'Create Lead' },
     ];
 
-    // Populate data when editing
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(leadId));
-    useEffect(() => {
-        if (!leadId) return;
-        let active = true;
-        leadService
-            .getById(leadId)
-            .then((found) => {
-                if (active && found) {
-                    const loaded = normalizeAddressFields(found, LEAD_ADDRESS_PAIRS);
-                    // A follow-up is recorded with a fresh response and remarks; left empty, the edit changes details only.
-                    reset(mode === 'edit' ? { ...loaded, customerResponse: '', remarks: '' } : loaded);
-                    setSaved({ status: found.status ?? '', rating: found.rating ?? '', followupType: found.followupType ?? '' });
-                    setRecordCode(found.leadCode ?? '');
-                    setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [leadId, reset, mode]);
+    // The saved lead, through the query its page and drawer share (CRM-157): from a list, its row draws the form at
+    // once and the record refreshes it; a refresh keeps what the user has changed.
+    const leadQuery = useLead(leadId, { placeholderFromList: true });
+    const load = useRecordFormSync(leadId, leadQuery, (found, { keepEdits }) => {
+        const loaded = normalizeAddressFields(found, LEAD_ADDRESS_PAIRS);
+        // A follow-up is recorded with a fresh response and remarks; left empty, the edit changes details only.
+        reset(mode === 'edit' ? { ...loaded, customerResponse: '', remarks: '' } : loaded, keepEdits ? KEEP_USER_EDITS : undefined);
+        setSaved({ status: found.status ?? '', rating: found.rating ?? '', followupType: found.followupType ?? '' });
+        setRecordCode(found.leadCode ?? '');
+        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+    });
 
     const handleSave = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             const editing = mode === 'edit' && Boolean(leadId);
             const isClosing = ratingConfig.closingStatuses.has(values.status ?? '');
@@ -290,8 +278,9 @@ export default function LeadForm({
         <FormProvider {...methods}>
             <FormConfigProvider module="leads">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
                     isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={LEAD_FORM_TABS}
                     activeTab={activeTab}

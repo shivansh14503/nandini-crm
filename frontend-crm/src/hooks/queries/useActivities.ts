@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { activityService } from '@/services/activity.service';
 import type { PaginationParams } from '@/types/api.types';
 import type { ActivityMeta, ActivityRelatedModule, BusyTimes, BusyTimesParams, CalendarFeed, CalendarFeedParams, SeriesScope, VideoOptions } from '@/types/activity.types';
@@ -16,20 +16,14 @@ export const useBulkDeleteActivities = activityHooks.useBulkDelete;
 
 /** Bulk delete that returns the API's answer (`skipped` follow-up activities), for the list's toast. */
 export function useBulkDeleteActivitiesWithResult() {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: (ids: string[]) => activityService.bulkDelete(ids),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.activities.all }),
-    });
+    // The service's notifyCrmUpdate refreshes the activity queries (QueryProvider).
+    return useMutation({ mutationFn: (ids: string[]) => activityService.bulkDelete(ids) });
 }
 
 /** Delete of an occurrence of a recurring activity with its scope (this / following / all; Calendar Phase 4). */
 export function useDeleteActivityScoped() {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: ({ id, scope }: { id: string; scope: SeriesScope }) => activityService.deleteScoped(id, scope),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.activities.all }),
-    });
+    // The service's notifyCrmUpdate refreshes the activity queries (QueryProvider).
+    return useMutation({ mutationFn: ({ id, scope }: { id: string; scope: SeriesScope }) => activityService.deleteScoped(id, scope) });
 }
 
 /** Business timezone, default durations, reminders and statuses: fixed for the session, so never refetched. */

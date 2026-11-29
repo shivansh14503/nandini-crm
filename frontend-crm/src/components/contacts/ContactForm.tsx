@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FormProvider, type Path } from 'react-hook-form';
+import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { ApiClientError } from '@/services/apiClient';
 import { Divider } from '@mui/material';
 
@@ -20,6 +20,8 @@ import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
 import type { ContactFormData } from '@/types/contact.types';
 import { contactService } from '@/services';
+import { useContact } from '@/hooks/queries/useContacts';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
 import { contactFormSchema } from '../../validations';
 
 import { CommonFormLayout } from '../common/CommonFormLayout';
@@ -98,17 +100,19 @@ export default function ContactForm({
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
         assigneeField: 'assignedTo',
     });
-    const { reset, watch, formState } = methods;
+    const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
-    const contactName = watch('name');
+    const contactName = useWatch({ control, name: 'name' });
+    const mobile = useWatch({ control, name: 'mobile' });
+    const emailAddress = useWatch({ control, name: 'emailAddress' });
     const [audit, setAudit] = useState<RecordAuditStamp>();
     const [recordCode, setRecordCode] = useState('');
     const showNumber = useShowRecordNumber();
 
     // Leads / contacts / organizations already using this mobile or these emails, listed as links under the fields.
     const { mobileMatches, emailMatches } = useExistingRecordCheck({
-        mobile: watch('mobile'),
-        emailAddress: watch('emailAddress'),
+        mobile,
+        emailAddress,
         excludeId: contactId,
         owner: 'contact',
         enabled: mode !== 'view',
@@ -131,31 +135,18 @@ export default function ContactForm({
         { label: mode !== 'create' ? (contactName ? `${mode === 'view' ? 'View' : 'Edit'}: ${contactName}` : `${mode === 'view' ? 'View' : 'Edit'} Contact`) : 'Create Contact' },
     ];
 
-    // Populate data when editing
-    // True until the saved record arrives (view / edit), so the form shows skeleton fields, not empty ones.
-    const [recordLoading, setRecordLoading] = useState(Boolean(contactId));
-    useEffect(() => {
-        if (!contactId) return;
-        let active = true;
-        contactService
-            .getById(contactId)
-            .then((found) => {
-                if (active && found) {
-                    reset({ ...DEFAULT_FORM, ...found });
-                    setRecordCode(found.contactCode ?? '');
-                    setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (active) setRecordLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [contactId, reset]);
+    // The saved contact, through the query its page and drawer share (CRM-157): from a list, its row draws the form at
+    // once and the record refreshes it; a refresh keeps what the user has changed.
+    const contactQuery = useContact(contactId, { placeholderFromList: true });
+    const load = useRecordFormSync(contactId, contactQuery, (found, { keepEdits }) => {
+        reset({ ...DEFAULT_FORM, ...found }, keepEdits ? KEEP_USER_EDITS : undefined);
+        setRecordCode(found.contactCode ?? '');
+        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+    });
 
     const handleSave = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         try {
             // With an id this is an edit: update (API mode reports a missing record as an error instead of
             // silently creating a duplicate). Only the mock store returns null for an unknown id.
@@ -191,8 +182,9 @@ export default function ContactForm({
         <FormProvider {...methods}>
             <FormConfigProvider module="contacts">
                 <CommonFormLayout
-                    loading={recordLoading}
+                    loading={load.loading}
                     isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={CONTACT_FORM_TABS}
                     activeTab="overview"

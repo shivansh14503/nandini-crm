@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Box, Chip, IconButton, Tooltip, Typography, type SxProps, type Theme } from '@mui/material';
+import { Box, Button, Chip, IconButton, Tooltip, Typography, type SxProps, type Theme } from '@mui/material';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import StarOutlineRoundedIcon from '@mui/icons-material/StarOutlineRounded';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
@@ -55,6 +55,19 @@ export interface LayoutCtx {
     placed: Set<string>;
     /** Values not to show at all (e.g. the record number when Document Series hides it). */
     hidden: ReadonlySet<string>;
+    /**
+     * The drawer's load of the full record by id (`GET /:id`), when `record` may be a lean list row (CRM-159): a
+     * failed load turns the Line items / Totals "Loading line items…" into an error with a retry.
+     */
+    fullRecord?: FullRecordLoad;
+}
+
+/** How the drawer's `GET /:id` of the record went (see `LayoutCtx.fullRecord`). */
+export interface FullRecordLoad {
+    /** The load failed (after its retries) and no full record is on hand. */
+    failed: boolean;
+    /** Ask again. */
+    retry?: () => void;
 }
 
 export function placedFieldsOf(layout: DrawerLayoutDocument): Set<string> {
@@ -515,11 +528,68 @@ function moneyFor(ctx: LayoutCtx): (value: number) => string {
 
 const smallLabelSx: SxProps<Theme> = { fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' };
 
+/**
+ * A lean list row (CRM-159: list responses leave the line items out) shown while the drawer loads the full record by
+ * id: its lines aren't known yet, which is not the same as having none.
+ */
+function lineItemsPending(ctx: LayoutCtx): boolean {
+    return LINE_ITEM_MODULES.includes(ctx.module) && Boolean(ctx.record) && !Array.isArray(ctx.record?.lineItems);
+}
+
+/** Instead of the lines while they are pending: "Loading line items…", or once the record's load failed an error and a retry. */
+function LineItemsLoading({ ctx }: { ctx: LayoutCtx }) {
+    const load = ctx.fullRecord;
+    if (!load?.failed) return <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>Loading line items…</Typography>;
+    return (
+        <Box
+            role="alert"
+            sx={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 1,
+                p: 1.5,
+                borderRadius: '8px',
+                border: '1px solid var(--mui-palette-error-softBorder)',
+                backgroundColor: 'var(--mui-palette-error-soft)',
+            }}
+        >
+            <Typography sx={{ flex: '1 1 180px', minWidth: 0, fontSize: '0.82rem', color: 'var(--mui-palette-error-main)' }}>
+                Couldn&apos;t load the line items.
+            </Typography>
+            {load.retry && (
+                <Button
+                    size="small"
+                    onClick={load.retry}
+                    sx={{
+                        minHeight: 32,
+                        textTransform: 'none',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        border: '1px solid var(--mui-palette-border-main)',
+                        color: 'var(--crm-slate-700)',
+                        backgroundColor: 'var(--mui-palette-background-paper)',
+                        transition: 'all 0.15s ease',
+                        '&:hover': {
+                            borderColor: 'var(--crm-blue-300)',
+                            backgroundColor: 'var(--mui-palette-primary-soft)',
+                            color: 'var(--crm-text-blue-700)',
+                        },
+                    }}
+                >
+                    Try again
+                </Button>
+            )}
+        </Box>
+    );
+}
+
 function LineItemsBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'lineItems' }>; ctx: LayoutCtx }) {
     const items = lineItemsOf(ctx);
     const taxLabel = useDropdownOptionLabel(LINE_ITEM_TAX_RATE_CATEGORY);
     const money = moneyFor(ctx);
     const currency = ctx.module === 'quotations' && typeof ctx.record?.currency === 'string' ? ctx.record.currency.trim() : '';
+    if (lineItemsPending(ctx)) return <LineItemsLoading ctx={ctx} />;
     if (items.length === 0) {
         return (
             <Box sx={{ p: 2.5, textAlign: 'center', backgroundColor: 'var(--mui-palette-background-subtle)', borderRadius: '8px', border: '1px dashed var(--mui-palette-border-main)' }}>
@@ -582,6 +652,7 @@ function TotalsBody({ ctx }: { ctx: LayoutCtx }) {
     const money = moneyFor(ctx);
     // The Summary Breakdown, as on the record's Line Items (Jira CRM-111).
     const lines = lineItemSummaryLines({ ...(ctx.record ?? {}), lineItems: lineItemsOf(ctx) } as Partial<LineItemsValues>);
+    if (lineItemsPending(ctx)) return <LineItemsLoading ctx={ctx} />;
     if (lines.length === 0) return <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>No line items yet.</Typography>;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>

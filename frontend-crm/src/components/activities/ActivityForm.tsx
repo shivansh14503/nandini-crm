@@ -9,7 +9,7 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 import { setSaveFlash } from '@/utils/saveFlash';
-import { CommonFormLayout, AppToast } from '@/components/forms';
+import { CommonFormLayout, AppToast, recordSaveGate } from '@/components/forms';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { isExternallyOrganized, isFollowUpActivity, NOTE_TYPE, PLANNED_STATUS, type Activity } from '@/types/activity.types';
 import type { ActivityFormValues } from '@/validations/activity.schema';
@@ -72,7 +72,7 @@ function seriesHint(activity: Activity): string {
 export default function ActivityForm({ mode = 'create', activityId, initialData, returnTo = ROUTES.ACTIVITIES, onSaved }: ActivityFormProps) {
     const router = useRouter();
     const { user } = useAuth();
-    const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise, clock, durationOf, activity, recordLoading, save } = useActivityForm({
+    const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise, clock, durationOf, activity, recordLoading, load, save } = useActivityForm({
         mode,
         activityId,
         prefill: initialData,
@@ -94,7 +94,10 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
         { label: mode === 'create' ? 'New Activity' : `${mode === 'view' ? 'View' : 'Edit'}: ${subject || 'Activity'}` },
     ];
 
+    const saveGate = recordSaveGate(mode, load);
     const submit = createSubmitHandler(async (values) => {
+        // Only the record itself is saved over, never values built from its list row.
+        if (!load.complete) return;
         const ownerChange = ownerChangeNote(activity, values, user?.username);
         if (ownerChange && !window.confirm(ownerChange)) return;
         const repeat = canRepeat ? repeatState.repeat : null;
@@ -158,8 +161,8 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
                     onSave={mode === 'view' ? () => router.push(ROUTES.ACTIVITY_EDIT(activityId!)) : submit}
                     submitting={isSubmitting}
                     saveLabel={mode === 'view' ? 'Edit Activity' : mode === 'edit' ? 'Update Activity' : 'Save Activity'}
-                    saveDisabled={mode !== 'create' && !canEdit}
-                    saveDisabledTooltip="Only the owner and their managers can change this activity."
+                    saveDisabled={(mode !== 'create' && !canEdit) || saveGate.saveDisabled}
+                    saveDisabledTooltip={mode !== 'create' && !canEdit ? 'Only the owner and their managers can change this activity.' : saveGate.saveDisabledTooltip}
                     stepwise={stepwise}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
                     recordView={{

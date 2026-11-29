@@ -5,6 +5,9 @@ import { useServerListPage, useServerListSummary } from './useServerList';
 
 const leadHooks = createEntityHooks(queryKeys.leads, leadService);
 
+/** Query options for one record (`queryClient.fetchQuery`), shared with the record page and forms. */
+export const leadDetailQuery = leadHooks.detailQuery;
+
 export const usePaginatedLeads = leadHooks.usePaginatedList;
 export const useLead = leadHooks.useDetail;
 export const useCreateLead = leadHooks.useCreate;
