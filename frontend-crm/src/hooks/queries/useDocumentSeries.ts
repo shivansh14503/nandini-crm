@@ -1,10 +1,17 @@
 import { useCallback } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentSeriesService } from '@/services/documentSeries.service';
 import type { SaveDocumentSeriesPayload, SeriesModule } from '@/types/documentSeries.types';
 
 export const DOCUMENT_SERIES_QUERY_KEY = ['document-series'] as const;
 export const SHOWN_NUMBER_MODULES_QUERY_KEY = ['document-series', 'shown-modules'] as const;
+
+/** Which modules show record numbers (also started at app start-up by CrmDataBootstrap). */
+export const shownNumberModulesQueryOptions = queryOptions({
+    queryKey: SHOWN_NUMBER_MODULES_QUERY_KEY,
+    queryFn: () => documentSeriesService.getShownModules(),
+    staleTime: 60 * 1000,
+});
 
 export function useDocumentSeries() {
     return useQuery({ queryKey: DOCUMENT_SERIES_QUERY_KEY, queryFn: () => documentSeriesService.get(), staleTime: 30 * 1000 });
@@ -26,10 +33,6 @@ export function useSaveDocumentSeries() {
  * for show their numbers; the rest keep them in the backend. Hidden while loading or when the check fails.
  */
 export function useShowRecordNumber(): (module: SeriesModule) => boolean {
-    const { data } = useQuery({
-        queryKey: SHOWN_NUMBER_MODULES_QUERY_KEY,
-        queryFn: () => documentSeriesService.getShownModules(),
-        staleTime: 60 * 1000,
-    });
+    const { data } = useQuery(shownNumberModulesQueryOptions);
     return useCallback((module: SeriesModule) => data?.includes(module) ?? false, [data]);
 }

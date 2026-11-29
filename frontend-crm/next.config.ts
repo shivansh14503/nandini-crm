@@ -1,4 +1,19 @@
 import type { NextConfig } from "next";
+import { execSync } from "node:child_process";
+
+/**
+ * Identifies this build to the browser (NEXT_PUBLIC_CRM_BUILD_ID): the configuration kept across reloads
+ * (src/lib/queryPersistence.ts, CRM-158) is discarded when it changes. CRM_BUILD_ID wins (set it in CI / deploys);
+ * otherwise the git commit, else the package version (when built through npm).
+ */
+function buildId(): string {
+  if (process.env.CRM_BUILD_ID) return process.env.CRM_BUILD_ID;
+  try {
+    return execSync("git rev-parse --short=12 HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch {
+    return process.env.npm_package_version || "dev";
+  }
+}
 
 /**
  * Same-origin API (CRM-154): the browser calls `/api/...` on this app's own origin and the Next.js server forwards
@@ -14,6 +29,9 @@ const API_PROXY_TIMEOUT_MS = Number(process.env.API_PROXY_TIMEOUT_MS) || 300_000
 
 const nextConfig: NextConfig = {
   /* config options here */
+  env: {
+    NEXT_PUBLIC_CRM_BUILD_ID: buildId(),
+  },
   experimental: {
     agentFeedback: true,
     agentUpgrade: "security",

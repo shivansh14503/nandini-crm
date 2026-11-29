@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { formConfigService } from '@/services/formConfig.service';
 import { getFormConfigs } from '@/services/masterData.store';
 import type { CrmModuleKey, FieldType, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
@@ -19,6 +19,13 @@ import {
 export const FORM_CONFIGS_QUERY_KEY = ['form-configs'] as const;
 const FORM_CONFIGS_STALE_MS = 5 * 60 * 1000;
 
+/** The shared query (also started at app start-up by CrmDataBootstrap, alongside the session check). */
+export const formConfigsQueryOptions = queryOptions({
+    queryKey: FORM_CONFIGS_QUERY_KEY,
+    queryFn: () => formConfigService.getAllConfigs(),
+    staleTime: FORM_CONFIGS_STALE_MS,
+});
+
 /**
  * Replaces the saved configuration for everything rendered inside it: the admin builder provides its unsaved
  * draft so the Live Preview (and every hook below) shows changes before they are saved.
@@ -31,21 +38,13 @@ export const FormConfigsOverrideContext = createContext<FormConfigsPayload | nul
  */
 export function useFormConfigs(): FormConfigsPayload | null {
     const override = useContext(FormConfigsOverrideContext);
-    const { data } = useQuery({
-        queryKey: FORM_CONFIGS_QUERY_KEY,
-        queryFn: () => formConfigService.getAllConfigs(),
-        staleTime: FORM_CONFIGS_STALE_MS,
-    });
+    const { data } = useQuery(formConfigsQueryOptions);
     return override ?? data ?? getFormConfigs();
 }
 
 /** Same query, with loading / error state for the admin builder. */
 export function useFormConfigsQuery() {
-    return useQuery({
-        queryKey: FORM_CONFIGS_QUERY_KEY,
-        queryFn: () => formConfigService.getAllConfigs(),
-        staleTime: FORM_CONFIGS_STALE_MS,
-    });
+    return useQuery(formConfigsQueryOptions);
 }
 
 /**

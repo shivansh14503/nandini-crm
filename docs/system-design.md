@@ -1600,7 +1600,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   There is no Next.js middleware.
 - **API access:** `services/apiClient.ts` wraps `fetch` with `credentials: 'include'`, JSON headers, a 30 s timeout
   (GETs retried once on timeout, to ride out a cold database) and `ApiClientError` normalisation.
-- **Server state:** TanStack Query (stale 60 s, gc 5 min, no refetch on focus, 1 retry). `createEntityHooks` gives
+- **Server state:** TanStack Query (stale 60 s, gc 5 min, no refetch on focus, 1 retry except after a 401). `createEntityHooks` gives
   every entity `useList`, `usePaginatedList`, `useDetail`, `useCreate`, `useUpdate`, `useDelete`. `useList` streams
   (`experimental_streamedQuery` over `service.streamAll`): on first load the list renders page 1's rows as soon as
   they arrive while the remaining pages load in parallel batches of four (`isFetching` stays true until the last);
@@ -1628,8 +1628,30 @@ longer in it; the address master and libphonenumber remain there through the lea
   `BroadcastChannel('crm_sync_channel')` message. `QueryProvider` listens and invalidates that entity's queries (and
   audit logs) in this tab and every other open tab. Three entities without query keys of their own are mapped
   explicitly: `form-configs`, `drawer-layouts` and `master-data` (users, Nature of Call, partners).
-- **Bootstrap:** after sign-in, `CrmDataBootstrap` prefetches lightweight masters (users, Nature of Call, partners);
-  on sign-out it clears the whole query cache.
+- **Bootstrap (CRM-158):** `CrmDataBootstrap` starts the configuration every screen needs at app start-up,
+  alongside `GET /api/auth/me` rather than after it: form & dropdown configs, list scorecards, the record-number
+  modules (`document-series/shown-modules`), the lookup masters (users, Nature of Call, partners) and the company
+  display formats. The requests carry the session cookie, so they need nothing from the session check; they go out
+  before it answers only when someone signed in on this browser before and did not sign out (`hasQueryCacheOwner`),
+  so `/login` and `/book/<slug>` send none. A start-up request answered 401 is not retried (`QueryProvider`'s retry
+  skips 401s) and is discarded: the session check also fails, the cache is cleared and the page guard goes to
+  `/login?next=`. On sign-out or a session that ended it clears the whole query cache and the stored copy below.
+  There is no combined `GET /api/bootstrap`: the five requests already run in parallel over one connection, so a
+  combined endpoint would mostly duplicate the existing routes.
+- **Configuration kept across reloads (CRM-158):** `lib/queryPersistence.ts` keeps the slow-changing
+  configuration queries in `localStorage` (`crm.queryCache`) with `@tanstack/react-query-persist-client` and the
+  sync-storage persister (throttled to one write a second, entries older than 24 h dropped). Only an allow-list is
+  written (`PERSISTED_QUERY_KEYS` through `dehydrateOptions.shouldDehydrateQuery`): `form-configs`,
+  `drawer-layouts`, `scorecards`, `company-formats`, `company-settings`, `masters` and
+  `document-series/shown-modules`; never record data (lists, records, activities, notifications, search). Its buster
+  is `<build id>:<user id>`: the build id is `NEXT_PUBLIC_CRM_BUILD_ID` (`next.config.ts`: `CRM_BUILD_ID`, else the
+  git commit, else the package version), so a new build discards it, and the user id is the last signed-in user
+  (`crm.queryCache.owner`). On load the copy is restored for that user only, then copied into the module stores that
+  non-React code reads (masters, form configs, display formats); persisted queries keep `gcTime` = 24 h. When the
+  session check or a sign-in answers with a different user, `claimQueryCache` drops the restored queries and the
+  stored copy before that user is set, so one person's configuration is never shown to another. Sign-out and any
+  ended session (401) remove it (`clearQueryCache`). Permissions are not cached: they come with `/api/auth/me` on
+  every load. Stale restored entries still refetch in the background (the queries' own `staleTime`).
 - **React Compiler** (2026-11-29, CRM-162): `reactCompiler: true` in `next.config.ts` (`babel-plugin-react-compiler`
   1.0, a dev dependency) memoizes components and hooks at build time, so a parent re-render no longer re-renders
   children whose props didn't change, without hand-written `useMemo` / `useCallback`. It runs in the default `infer`
