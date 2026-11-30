@@ -392,7 +392,7 @@ export async function createOrganizationRecord(
             createdBy: user.username,
         },
     });
-    await replaceEmails(tx, { organizationId: row.id }, normalizeEmails(input.corporateEmails));
+    await replaceEmails(tx, { organizationId: row.id }, normalizeEmails(input.corporateEmails), { isNew: true });
 
     const saved = await tx.organization.findUniqueOrThrow({ where: { id: row.id }, include });
     const dto = toOrganizationDto(saved, { isMyAccount: saved.assignedTo === user.username, isRecentlyViewed: false });

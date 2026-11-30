@@ -512,10 +512,12 @@ export async function reconcileRecordFollowUp(
     actor: string,
     now: Date,
     opts: FollowUpWriteOptions,
+    { isNew = false }: { isNew?: boolean } = {},
 ): Promise<{ rows: ActivityCommitRow[] }> {
     assertContext(opts);
     if (!followUpActivitiesOn(opts.context)) return { rows: [] };
-    const open = await loadOpenFollowUp(tx, target.module, target.id);
+    // A record created in this transaction can't have a follow-up activity yet (CRM-170: one read less per created lead / opportunity).
+    const open = isNew ? null : await loadOpenFollowUp(tx, target.module, target.id);
     const change = planFollowUpChange(open, desiredFollowUp(target, opts.context), outcome, now);
     return { rows: await applyChange(tx, change, actor, now, opts) };
 }

@@ -1,3 +1,4 @@
+import { importMemo } from '../../services/importScope.js';
 import type { TransactionClient } from '../../config/prisma.js';
 import type { ActivityRow } from '../activities/activity.mapper.js';
 import type { ActivityConfig } from '../activities/activity.service.js';
@@ -142,7 +143,12 @@ export function isCreateEligible(row: ActivityRow, config: Pick<ActivityConfig, 
 }
 
 /** The owner's live calendar connection row (§8.3 step 2), read through `tx`; null when the owner isn't synced. */
-export async function ownerConnectionOf(db: Pick<OutboxDb, 'calendarConnection' | 'integrationProvider' | 'user'>, owner: string): Promise<{ id: string; provider: string } | null> {
+export function ownerConnectionOf(db: Pick<OutboxDb, 'calendarConnection' | 'integrationProvider' | 'user'>, owner: string): Promise<{ id: string; provider: string } | null> {
+    // An import reads each owner's connection once, not once per activity (CRM-170).
+    return importMemo(`calendarConnection:${owner.toLowerCase()}`, () => loadOwnerConnection(db, owner));
+}
+
+async function loadOwnerConnection(db: Pick<OutboxDb, 'calendarConnection' | 'integrationProvider' | 'user'>, owner: string): Promise<{ id: string; provider: string } | null> {
     const conn = await db.calendarConnection.findFirst({
         where: { username: owner, status: { in: [...LIVE_CONNECTION_STATUSES] } },
         orderBy: { enrolledAt: 'desc' },

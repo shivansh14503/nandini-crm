@@ -4,6 +4,7 @@ import { logger } from '../../config/logger.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { auditService } from '../../services/audit.service.js';
 import { runWithAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
+import { beginChunkRow, closeChunk, endChunkRow, finishChunk, openChunk, resetImportMemo, runInImportScope } from '../../services/importScope.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -415,7 +416,12 @@ function describeError(err: unknown): string[] {
 }
 
 /**
- * Imports rows one by one, each in its own transaction, so a bad row never undoes the good ones.
+ * Imports the rows in chunks: up to `CHUNK_MAX_ROWS` rows share one transaction, each behind its own savepoint, so a
+ * bad row is rolled back alone and never undoes the good ones (CRM-170). Inside a chunk the import scope
+ * (services/importScope.ts) saves round trips: settings are read once per import, Document Series numbers come from
+ * memory after one counter update, and the chunk's audit entries are inserted together before it commits.
+ * A chunk that fails as a whole (deadlock, a SQL error that dooms the transaction) is written again one row per
+ * transaction, as are rows that failed inside a chunk for a reason other than the row's own data.
  * Shared by the BullMQ import worker and the synchronous fallback used when Redis is unavailable.
  * Every audit entry it writes (one CREATE per row, then the IMPORT summary) is tagged source IMPORT with the import
  * id as its request id, plus the upload request's IP / browser / screen.
@@ -423,8 +429,85 @@ function describeError(err: unknown): string[] {
 export function processImport(data: ImportJobData, hooks: ImportHooks = {}): Promise<ImportResult> {
     return runWithAuditOrigin(
         { ...data.origin, source: 'IMPORT', requestId: data.importId, actorId: data.user.id, actorRole: data.user.role },
-        () => importRows(data, hooks),
+        () => runInImportScope(() => importRows(data, hooks)),
     );
+}
+
+/** Most rows written in one transaction. */
+const CHUNK_MAX_ROWS = 25;
+/** A chunk starts no new row once it has run this long, so the locks it holds (e.g. the number counter) stay short. */
+const CHUNK_MAX_MS = 1_500;
+/** A chunk's transaction may run this long (its rows stop starting after CHUNK_MAX_MS; the slowest row finishes). */
+const CHUNK_TIMEOUT_MS = 60_000;
+/** Cancel is checked (one Redis read) at most this often. */
+const CANCEL_CHECK_INTERVAL_MS = 1_000;
+
+interface BuiltRow {
+    row: ImportRow;
+    write: RowWriter;
+}
+
+type ChunkOutcome =
+    | { item: BuiltRow; status: 'created'; written: unknown }
+    | { item: BuiltRow; status: 'failed'; err: unknown }
+    /** Failed for a reason other than the row's data (e.g. a unique-index race): written again on its own. */
+    | { item: BuiltRow; status: 'retry' };
+
+/** Lock waits that timed out or lost a deadlock: not about the row's data, so the row is written again on its own (with retries). */
+const LOCK_ERROR_CODES: ReadonlySet<string | undefined> = new Set(['WRITE_CONFLICT', 'SERVER_BUSY']);
+
+/** The row's own data was refused (validation, a business rule): writing it again on its own would fail the same way. */
+const isRowDataError = (err: unknown) => err instanceof ZodError || (err instanceof HttpError && !LOCK_ERROR_CODES.has(err.code));
+
+/** One row in its own transaction, as before chunks (also retried once on a unique-index race, D45). */
+const writeAlone = (item: BuiltRow) => retryOnceOnUniqueViolation(() => runInTransaction(item.write));
+
+/**
+ * Writes the rows of `items` that fit in one chunk (see CHUNK_MAX_ROWS / CHUNK_MAX_MS) in one transaction.
+ * Returns each started row's outcome; rows it didn't reach are left for the next chunk. Null when the transaction
+ * failed as a whole: nothing of it was kept and the caller writes those rows one by one.
+ */
+async function writeChunk(items: BuiltRow[]): Promise<ChunkOutcome[] | null> {
+    try {
+        return await prisma.$transaction(
+            async (tx) => {
+                openChunk(tx);
+                const started = performance.now();
+                const outcomes: ChunkOutcome[] = [];
+                for (const item of items) {
+                    if (outcomes.length > 0 && performance.now() - started > CHUNK_MAX_MS) break;
+                    const savepoint = `import_row_${outcomes.length}`;
+                    await tx.$executeRawUnsafe(`SAVE TRANSACTION ${savepoint}`);
+                    beginChunkRow();
+                    try {
+                        const written = await item.write(tx);
+                        endChunkRow(true);
+                        outcomes.push({ item, status: 'created', written });
+                    } catch (err) {
+                        endChunkRow(false);
+                        // Throws when the error doomed the transaction: the whole chunk is then written row by row.
+                        await tx.$executeRawUnsafe(`ROLLBACK TRANSACTION ${savepoint}`);
+                        if (isRowDataError(err)) {
+                            outcomes.push({ item, status: 'failed', err });
+                        } else {
+                            // Commit what the chunk has and write this row on its own; the next rows start a new chunk.
+                            outcomes.push({ item, status: 'retry' });
+                            break;
+                        }
+                    }
+                }
+                await finishChunk(tx);
+                return outcomes;
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5_000, timeout: CHUNK_TIMEOUT_MS },
+        );
+    } catch (err) {
+        logger.warn({ err: (err as Error).message }, 'Import chunk failed; writing its rows one by one');
+        resetImportMemo();
+        return null;
+    } finally {
+        closeChunk();
+    }
 }
 
 async function importRows(data: ImportJobData, { onProgress, shouldCancel }: ImportHooks): Promise<ImportResult> {
@@ -442,29 +525,72 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
         lastReport = now;
         await onProgress({ processed, total, created, failed: failed.length, percent: total ? Math.floor((processed / total) * 100) : 100 });
     };
+    let lastCancelCheck = -Infinity;
+    const cancelRequested = async () => {
+        if (!shouldCancel || Date.now() - lastCancelCheck < CANCEL_CHECK_INTERVAL_MS) return false;
+        lastCancelCheck = Date.now();
+        return shouldCancel();
+    };
     const ctx = await loadImportContext(data);
     const followUpRows: ActivityCommitRow[] = [];
+    const succeeded = (written: unknown) => {
+        if (hasFollowUpRows(written)) followUpRows.push(...written.followUpRows);
+        created++;
+        processed++;
+    };
+    const rowFailed = (row: ImportRow, err: unknown) => {
+        failed.push({ rowNumber: row.rowNumber, errors: describeError(err) });
+        processed++;
+    };
+    const writeOneByOne = async (items: BuiltRow[]) => {
+        for (const item of items) {
+            try {
+                succeeded(await writeAlone(item));
+            } catch (err) {
+                rowFailed(item.row, err);
+            }
+        }
+    };
     // The context is loaded: tell the client the rows are starting (0 of N), not still queued.
     await report(true);
 
-    for (const row of data.rows) {
-        if (shouldCancel && (await shouldCancel())) {
+    let next = 0;
+    let pending: BuiltRow[] = [];
+    while (next < total || pending.length > 0) {
+        if (await cancelRequested()) {
             cancelled = true;
             break;
         }
-        try {
-            const write = build(row.values, data.user, ctx);
-            // D45: a unique-index refusal (a follow-up activity race) runs the row's transaction once more.
-            const written = await retryOnceOnUniqueViolation(() => runInTransaction(write));
-            if (hasFollowUpRows(written)) followUpRows.push(...written.followUpRows);
-            created++;
-        } catch (err) {
-            failed.push({ rowNumber: row.rowNumber, errors: describeError(err) });
+        // Check the next rows against the form rules; a row refused here fails without touching the database.
+        while (next < total && pending.length < CHUNK_MAX_ROWS) {
+            const row = data.rows[next++];
+            try {
+                pending.push({ row, write: build(row.values, data.user, ctx) });
+            } catch (err) {
+                rowFailed(row, err);
+            }
         }
-        processed++;
+        if (pending.length > 0) {
+            const outcomes = await writeChunk(pending);
+            if (!outcomes) {
+                await writeOneByOne(pending);
+                pending = [];
+            } else {
+                const retry: BuiltRow[] = [];
+                for (const outcome of outcomes) {
+                    if (outcome.status === 'created') succeeded(outcome.written);
+                    else if (outcome.status === 'failed') rowFailed(outcome.item.row, outcome.err);
+                    else retry.push(outcome.item);
+                }
+                await writeOneByOne(retry);
+                pending = pending.slice(outcomes.length);
+            }
+        }
         await report(processed === total);
     }
     if (cancelled) await report(true);
+    // Rows written again on their own finish after their chunk: list the failures in file order.
+    failed.sort((a, b) => a.rowNumber - b.rowNumber);
 
     if (created > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(data.entity));
     // Reminders and calendar push of the imported activities / records' follow-up activities (notify: false, so nobody

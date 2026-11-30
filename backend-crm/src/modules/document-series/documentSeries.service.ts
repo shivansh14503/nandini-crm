@@ -2,6 +2,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { ENV } from '../../config/env.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import { chunkCounters, importMemo, type ChunkCounter } from '../../services/importScope.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runInTransaction } from '../shared/transactions.js';
@@ -29,6 +30,8 @@ import { saveDocumentSeriesSchema } from './documentSeries.validator.js';
 const SETTINGS_ID = 1;
 /** Numbers already taken (imported or created under an older format) are skipped; this bounds the search. */
 const MAX_COLLISION_SKIPS = 1000;
+/** Inside an import chunk, existing codes of this many upcoming numbers are looked up in one query. */
+const TAKEN_PREFETCH = 50;
 
 type Db = TransactionClient | typeof prisma;
 
@@ -143,6 +146,28 @@ async function codeTaken(tx: TransactionClient, module: SeriesModule, code: stri
     }
 }
 
+/** Which of `codes` are already used by a record of `module` (one query; import chunks, `takeFromChunk`). */
+async function codesTaken(tx: TransactionClient, module: SeriesModule, codes: string[]): Promise<string[]> {
+    switch (module) {
+        case 'lead':
+            return (await tx.lead.findMany({ where: { leadCode: { in: codes } }, select: { leadCode: true } })).map((r) => r.leadCode);
+        case 'opportunity':
+            return (await tx.opportunity.findMany({ where: { opportunityCode: { in: codes } }, select: { opportunityCode: true } })).map((r) => r.opportunityCode);
+        case 'quotation':
+            return (await tx.quotation.findMany({ where: { quotationCode: { in: codes } }, select: { quotationCode: true } })).map((r) => r.quotationCode);
+        case 'organization':
+            return (await tx.organization.findMany({ where: { accountCode: { in: codes } }, select: { accountCode: true } })).map((r) => r.accountCode);
+        case 'contact':
+            return (await tx.contact.findMany({ where: { contactCode: { in: codes } }, select: { contactCode: true } })).map((r) => r.contactCode);
+        case 'ticket':
+            return (await tx.ticket.findMany({ where: { ticketNumber: { in: codes } }, select: { ticketNumber: true } })).map((r) => r.ticketNumber);
+        case 'contract':
+            return (await tx.contract.findMany({ where: { contractNumber: { in: codes } }, select: { contractNumber: true } })).map((r) => r.contractNumber);
+        case 'product':
+            return (await tx.product.findMany({ where: { productCode: { in: codes } }, select: { productCode: true } })).map((r) => r.productCode);
+    }
+}
+
 /**
  * Atomically takes the next number of a counter: the stored value + 1, or `startingNumber` when that is higher
  * (a brand-new counter, or an admin moving the series forward). Runs as a single MERGE under HOLDLOCK, so
@@ -171,10 +196,14 @@ async function takeNextNumber(tx: TransactionClient, key: string, startingNumber
  * Call it first inside the transaction that inserts the record.
  */
 export async function generateDocumentCode(tx: TransactionClient, module: SeriesModule, now = new Date()): Promise<string> {
-    const config = await loadConfig(tx);
+    // An import reads the configuration once, not once per row (CRM-170).
+    const config = await importMemo('documentSeries:config', () => loadConfig(tx));
     const { settings, rule } = effectiveFormat(config, module);
     const fy = financialYearOf(now, config.settings, ENV.BUSINESS_TIMEZONE);
     const key = counterKey(module, rule, fy);
+
+    const counters = chunkCounters(tx, storeChunkCounters);
+    if (counters) return takeFromChunk(tx, counters, module, key, (value) => formatDocumentNumber(settings, rule, fy, value), rule.startingNumber);
 
     for (let attempt = 0; attempt <= MAX_COLLISION_SKIPS; attempt++) {
         const value = await takeNextNumber(tx, key, rule.startingNumber);
@@ -188,6 +217,56 @@ export async function generateDocumentCode(tx: TransactionClient, module: Series
     throw HttpError.conflict(
         `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to raise the starting number in Document Series.`,
     );
+}
+
+/**
+ * A number inside an import chunk (several rows in one transaction): the chunk's first number of a counter comes
+ * from the database (`takeNextNumber`, which also locks the counter row until the chunk commits, so nobody else can
+ * take numbers meanwhile); the following ones are counted on in memory and `storeChunkCounters` stores the last one
+ * before commit. A row rolled back to its savepoint restores the counter (importScope.endChunkRow), so numbers stay
+ * gap-free. Existing codes are looked up for the next `TAKEN_PREFETCH` numbers at a time instead of one by one.
+ */
+async function takeFromChunk(
+    tx: TransactionClient,
+    counters: Map<string, ChunkCounter>,
+    module: SeriesModule,
+    key: string,
+    format: (value: number) => string,
+    startingNumber: number,
+): Promise<string> {
+    for (let attempt = 0; attempt <= MAX_COLLISION_SKIPS; attempt++) {
+        let counter = counters.get(key);
+        if (!counter) {
+            const value = await takeNextNumber(tx, key, startingNumber);
+            counter = { persisted: value, current: value, takenCodes: new Set(), prefetchedUpTo: value - 1 };
+            counters.set(key, counter);
+        } else {
+            counter.current = nextNumber(counter.current, startingNumber);
+        }
+        const value = counter.current;
+        const code = format(value);
+        if (code.length > MAX_CODE_LENGTH) {
+            throw new Error(`Generated ${module} number "${code}" exceeds ${MAX_CODE_LENGTH} characters`);
+        }
+        if (value > counter.prefetchedUpTo) {
+            const upcoming = Array.from({ length: TAKEN_PREFETCH }, (_, i) => format(value + i));
+            for (const taken of await codesTaken(tx, module, upcoming)) counter.takenCodes.add(taken);
+            counter.prefetchedUpTo = value + TAKEN_PREFETCH - 1;
+        }
+        if (!counter.takenCodes.has(code)) return code;
+    }
+    throw HttpError.conflict(
+        `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to raise the starting number in Document Series.`,
+    );
+}
+
+/** Stores the last number each counter handed out in an import chunk (before the chunk commits). */
+async function storeChunkCounters(tx: TransactionClient, counters: Map<string, ChunkCounter>): Promise<void> {
+    for (const [key, counter] of counters) {
+        if (counter.current <= counter.persisted) continue;
+        await tx.$executeRaw`UPDATE [dbo].[SequenceCounter] SET [currentValue] = ${counter.current} WHERE [prefix] = ${key} AND [currentValue] < ${counter.current}`;
+        counter.persisted = counter.current;
+    }
 }
 
 async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesConfigDto> {
@@ -240,8 +319,11 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
  * get numbers (original numbering), but those stay in the backend and are never displayed.
  */
 export async function shownNumberModules(db: Db = prisma): Promise<Set<SeriesModule>> {
-    const rows = await db.documentSeries.findMany({ select: { module: true } });
-    return new Set(rows.map((row) => row.module).filter(isSeriesModule));
+    // Read once per import (duplicate messages of many rows), every time elsewhere.
+    return importMemo('documentSeries:shown', async () => {
+        const rows = await db.documentSeries.findMany({ select: { module: true } });
+        return new Set(rows.map((row) => row.module).filter(isSeriesModule));
+    });
 }
 
 export const documentSeriesService = {

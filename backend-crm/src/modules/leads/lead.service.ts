@@ -119,12 +119,12 @@ export async function createLeadRecord(
     const row = await tx.lead.create({
         data: { ...(await resolveAddressPlaces(tx, 'lead', toLeadData({ ...input, assignedTo }))), ...rating, leadCode, createdBy: user.username },
     });
-    await replaceEmails(tx, { leadId: row.id }, normalizeEmails(input.emailAddress));
+    await replaceEmails(tx, { leadId: row.id }, normalizeEmails(input.emailAddress), { isNew: true });
 
     const dto = toLeadDto(await loadLead(tx, row.id));
     await auditService.record(tx, { entityType: 'Lead', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
     if (followUp) {
-        const { rows } = await reconcileRecordFollowUp(tx, leadFollowUpTarget(row, followUp.closingStatuses), NO_OUTCOME, user.username, new Date(), followUp);
+        const { rows } = await reconcileRecordFollowUp(tx, leadFollowUpTarget(row, followUp.closingStatuses), NO_OUTCOME, user.username, new Date(), followUp, { isNew: true });
         followUp.rows.push(...rows);
     }
     return dto;

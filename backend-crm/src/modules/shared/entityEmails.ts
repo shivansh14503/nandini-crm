@@ -78,10 +78,13 @@ export type EmailOwner = { organizationId: string } | { contactId: string } | { 
  * Replaces an owner's email list (delete + insert) inside the caller's transaction. Addresses that were already
  * on the record keep their verification result; an address already checked on another record takes that result
  * (an address in the database counts as checked); the rest start unchecked (see `queueEmailVerification`).
+ * `isNew`: the owner was created in this transaction, so it has no emails yet and the read and delete of its old
+ * list are skipped (CRM-170).
  */
-export async function replaceEmails(tx: TransactionClient, owner: EmailOwner, emails: readonly NormalizedEmail[]): Promise<void> {
+export async function replaceEmails(tx: TransactionClient, owner: EmailOwner, emails: readonly NormalizedEmail[], { isNew = false } = {}): Promise<void> {
+    if (isNew && emails.length === 0) return;
     const select = { email: true, verificationStatus: true, verificationReason: true, verifiedAt: true } as const;
-    const previous = await tx.entityEmail.findMany({ where: owner, select });
+    const previous = isNew ? [] : await tx.entityEmail.findMany({ where: owner, select });
     const verificationByEmail = new Map(previous.map(({ email, ...verification }) => [email, verification]));
     const unknown = emails.map((row) => row.email).filter((email) => !verificationByEmail.has(email));
     if (unknown.length > 0) {
@@ -94,7 +97,7 @@ export async function replaceEmails(tx: TransactionClient, owner: EmailOwner, em
             if (!verificationByEmail.has(email)) verificationByEmail.set(email, verification);
         }
     }
-    await tx.entityEmail.deleteMany({ where: owner });
+    if (!isNew) await tx.entityEmail.deleteMany({ where: owner });
     if (emails.length === 0) return;
     await tx.entityEmail.createMany({
         data: emails.map((row, index) => ({ ...row, ...verificationByEmail.get(row.email), ...owner, sortOrder: index })),

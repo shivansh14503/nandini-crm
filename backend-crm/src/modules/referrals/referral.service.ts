@@ -56,7 +56,7 @@ export async function createReferralRecord(tx: TransactionClient, input: Referra
     const row = await tx.referral.create({
         data: { ...toReferralData({ ...input, assignedTo }), createdBy: user.username },
     });
-    await replaceEmails(tx, { referralId: row.id }, normalizeEmails(input.emailAddress));
+    await replaceEmails(tx, { referralId: row.id }, normalizeEmails(input.emailAddress), { isNew: true });
 
     const dto = toReferralDto(await tx.referral.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Referral', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });

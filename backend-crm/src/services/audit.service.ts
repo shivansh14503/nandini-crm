@@ -14,6 +14,7 @@ import {
 } from './auditCatalog.js';
 import { currentAuditOrigin, currentRevertTarget, type AuditOrigin } from './auditContext.js';
 import { labelKey, resolveLabels } from './auditLabels.js';
+import { bufferAuditEntries, type BufferedAuditEntry } from './importScope.js';
 
 export type { AuditAction, AuditCategory, AuditEntityType, AuditSeverity } from './auditCatalog.js';
 
@@ -73,6 +74,12 @@ async function insertRows(client: TransactionClient, rows: Prisma.AuditLogCreate
     for (let i = 0; i < rows.length; i += INSERT_BATCH) await client.auditLog.createMany({ data: rows.slice(i, i + INSERT_BATCH) });
 }
 
+/** An import chunk's buffered entries, each stamped with the time its change was made (one label lookup, one insert). */
+async function insertBuffered(client: TransactionClient, buffered: BufferedAuditEntry<AuditEntry>[]): Promise<void> {
+    const rows = await toRows(client, buffered.map((b) => b.entry), currentAuditOrigin());
+    await insertRows(client, rows.map((row, i) => ({ ...row, createdAt: buffered[i].at })));
+}
+
 /** Full rows: catalog columns, record labels (one lookup per entity type), and the request / job origin. */
 async function toRows(client: TransactionClient, entries: AuditEntry[], origin: AuditOrigin | undefined): Promise<Prisma.AuditLogCreateManyInput[]> {
     const labels = await resolveLabels(client, entries);
@@ -118,12 +125,15 @@ async function toRows(client: TransactionClient, entries: AuditEntry[], origin: 
  */
 export const auditService = {
     async record(tx: TransactionClient, entry: AuditEntry): Promise<void> {
+        // An import chunk keeps the entry and inserts all of its rows' entries at once before it commits (CRM-170).
+        if (bufferAuditEntries(tx, [asRevert(entry)], insertBuffered)) return;
         await insertRows(tx, await toRows(tx, [asRevert(entry)], currentAuditOrigin()));
     },
 
     /** Any number of entries (inserted in batches), e.g. bulk deletes and bulk email checks. */
     async recordMany(tx: TransactionClient, entries: AuditEntry[]): Promise<void> {
         if (entries.length === 0) return;
+        if (bufferAuditEntries(tx, entries.map(asRevert), insertBuffered)) return;
         await insertRows(tx, await toRows(tx, entries.map(asRevert), currentAuditOrigin()));
     },
 

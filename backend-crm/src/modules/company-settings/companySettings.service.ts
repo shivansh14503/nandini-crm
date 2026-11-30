@@ -2,6 +2,7 @@ import { logger } from '../../config/logger.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import { importMemo } from '../../services/importScope.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { resolveSubdivision } from '../cities/addressPlaces.js';
@@ -63,7 +64,8 @@ export const companySettingsService = {
      */
     async companyState(): Promise<string> {
         try {
-            return (await cachedRow())?.companyState ?? '';
+            // An import reads it once, not once per row (CRM-170).
+            return (await importMemo('companySettings:row', cachedRow))?.companyState ?? '';
         } catch (err) {
             logger.warn({ err: (err as Error).message }, 'Company settings could not be read; GST is shown unsplit');
             return '';

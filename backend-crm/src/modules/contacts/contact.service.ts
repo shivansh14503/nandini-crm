@@ -103,7 +103,7 @@ export async function createContactRecord(tx: TransactionClient, input: ContactI
     const row = await tx.contact.create({
         data: { ...toContactData({ ...input, assignedTo }, organization), contactCode, createdBy: user.username },
     });
-    await replaceEmails(tx, { contactId: row.id }, normalizeEmails(input.emailAddress));
+    await replaceEmails(tx, { contactId: row.id }, normalizeEmails(input.emailAddress), { isNew: true });
     if (input.isPrimaryContact) await demoteOtherPrimaries(tx, row.id, organization.id, user);
 
     const dto = toContactDto(await tx.contact.findUniqueOrThrow({ where: { id: row.id }, include }));

@@ -51,12 +51,21 @@ export function sameDocument(row: Pick<Document, 'documentNo' | 'documentDate' |
  * details change, and deletes it when Add Document is No. Runs in the caller's transaction (which holds the
  * opportunity's lock).
  */
-export async function syncOpportunityDocument(tx: TransactionClient, opportunityId: string, input: DocumentationInput, user: AuthUser): Promise<void> {
+export async function syncOpportunityDocument(
+    tx: TransactionClient,
+    opportunityId: string,
+    input: DocumentationInput,
+    user: AuthUser,
+    { isNew = false } = {},
+): Promise<void> {
     const values = documentValues(input);
-    const existing = await tx.document.findUnique({
-        where: { opportunityId },
-        select: { id: true, documentNo: true, documentDate: true, documentFileId: true },
-    });
+    // An opportunity created in this transaction has no document yet.
+    const existing = isNew
+        ? null
+        : await tx.document.findUnique({
+              where: { opportunityId },
+              select: { id: true, documentNo: true, documentDate: true, documentFileId: true },
+          });
     if (!values) {
         if (existing) await tx.document.delete({ where: { id: existing.id } });
         return;

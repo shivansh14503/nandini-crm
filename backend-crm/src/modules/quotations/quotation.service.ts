@@ -78,8 +78,15 @@ async function prepareQuotationLines(tx: TransactionClient, quotationId: string 
     return prepareLineItems(tx, input.lineItems, linkedProductIds([...saved, ...fromOpportunity]));
 }
 
-async function replaceLineItems(tx: TransactionClient, quotationId: string, computed: ReturnType<typeof calculateLineItems>, knownProducts: Set<string>): Promise<void> {
-    await tx.quotationLineItem.deleteMany({ where: { quotationId } });
+async function replaceLineItems(
+    tx: TransactionClient,
+    quotationId: string,
+    computed: ReturnType<typeof calculateLineItems>,
+    knownProducts: Set<string>,
+    { isNew = false } = {},
+): Promise<void> {
+    // A quotation created in this transaction has no lines to delete yet.
+    if (!isNew) await tx.quotationLineItem.deleteMany({ where: { quotationId } });
     await tx.quotationLineItem.createMany({
         data: computed.items.map((item, index) => ({ ...toLineItemData(item, index, knownProducts), quotationId })),
     });
@@ -144,7 +151,7 @@ export async function createQuotationRecord(
     const row = await tx.quotation.create({
         data: { ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))), quotationCode, createdBy: user.username },
     });
-    await replaceLineItems(tx, row.id, computed, lines.knownProductIds);
+    await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));

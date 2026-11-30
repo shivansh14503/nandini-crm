@@ -132,8 +132,15 @@ async function prepareOpportunityLines(tx: TransactionClient, opportunityId: str
     return prepareLineItems(tx, input.lineItems, linkedProductIds(saved));
 }
 
-async function replaceLineItems(tx: TransactionClient, opportunityId: string, computed: ReturnType<typeof calculateLineItems>, knownProducts: Set<string>): Promise<void> {
-    await tx.opportunityLineItem.deleteMany({ where: { opportunityId } });
+async function replaceLineItems(
+    tx: TransactionClient,
+    opportunityId: string,
+    computed: ReturnType<typeof calculateLineItems>,
+    knownProducts: Set<string>,
+    { isNew = false } = {},
+): Promise<void> {
+    // An opportunity created in this transaction has no lines to delete yet.
+    if (!isNew) await tx.opportunityLineItem.deleteMany({ where: { opportunityId } });
     if (computed.items.length === 0) return;
     await tx.opportunityLineItem.createMany({
         data: computed.items.map((item, index) => ({ ...toLineItemData(item, index, knownProducts), opportunityId })),
@@ -198,8 +205,8 @@ export async function createOpportunityRecord(
     const row = await tx.opportunity.create({
         data: { ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType), opportunityCode, createdBy: user.username },
     });
-    await replaceLineItems(tx, row.id, computed, lines.knownProductIds);
-    await syncOpportunityDocument(tx, row.id, input, user);
+    await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
+    await syncOpportunityDocument(tx, row.id, input, user, { isNew: true });
 
     const dto = toOpportunityDto(await tx.opportunity.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Opportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
@@ -207,7 +214,7 @@ export async function createOpportunityRecord(
         const now = new Date();
         const target = opportunityFollowUpTarget(row);
         if (followUp.relinkFrom) followUp.rows.push(...(await relinkFollowUpActivity(tx, followUp.relinkFrom, target, user.username, now, followUp)).rows);
-        followUp.rows.push(...(await reconcileRecordFollowUp(tx, target, NO_OUTCOME, user.username, now, followUp)).rows);
+        followUp.rows.push(...(await reconcileRecordFollowUp(tx, target, NO_OUTCOME, user.username, now, followUp, { isNew: !followUp.relinkFrom })).rows);
     }
     return dto;
 }
