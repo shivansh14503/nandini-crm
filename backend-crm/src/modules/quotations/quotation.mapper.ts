@@ -1,5 +1,5 @@
 import type { Prisma, Quotation, QuotationLineItem } from '../../generated/prisma/client.js';
-import { decimalToNumber, fromDateOnly, nullable, parseCustomFields, serializeCustomFields, text, toDateOnly, toIso } from '../../utils/mappers.js';
+import { decimalToNumber, fromDateOnly, nullable, parseCustomFields, parseStringArray, serializeCustomFields, text, toDateOnly, toIso } from '../../utils/mappers.js';
 import { toGstType, toLineItemDtos, type GstType, type LineItemDto, type LineItemTotals } from '../shared/lineItems.js';
 import type { QuotationInput } from './quotation.validator.js';
 
@@ -30,6 +30,8 @@ export interface QuotationDto {
     paymentTerms: string;
     paymentTermsDescription: string;
     preparedFor: string;
+    /** The linked opportunity's Product Category, copied onto the quotation (read-only, set by the server). */
+    productCategory: string[];
     currency: string;
     lineItems: LineItemDto[];
     lumpSumDiscount: number;
@@ -113,6 +115,7 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         paymentTerms: text(row.paymentTerms),
         paymentTermsDescription: text(row.paymentTermsDescription),
         preparedFor: row.preparedFor,
+        productCategory: parseStringArray(row.productCategoryJson),
         currency: row.currency,
         lineItems: toLineItemDtos(row.lineItems),
         lumpSumDiscount: decimalToNumber(row.lumpSumDiscount),

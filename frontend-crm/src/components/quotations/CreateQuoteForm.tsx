@@ -93,6 +93,7 @@ const OVERVIEW_FIELD_KEYS = [
     'paymentTerms',
     'paymentTermsDescription',
     'preparedFor',
+    'productCategory',
 ];
 
 const LINE_ITEMS_FIELD_KEYS = [
@@ -141,6 +142,13 @@ function quotationFieldTab(path: string): QuotationTabKey | undefined {
     return undefined;
 }
 
+/**
+ * Fields the server fills in itself (Product Category, from the opportunity): an admin's Required switch doesn't
+ * apply, as no one types them. Mirrors QUOTATION_SERVER_SET_FIELDS of the backend quotation service.
+ */
+const SERVER_SET_FIELDS = ['productCategory'] as const;
+const quotationServerSetFields = () => SERVER_SET_FIELDS;
+
 /** Country/state pairs normalised to the ISO address master when address data is loaded. */
 const QUOTATION_ADDRESS_PAIRS = [
     ['billingCountry', 'billingState'],
@@ -165,6 +173,7 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     paymentTerms: '50% Advance & 50% on Delivery',
     paymentTermsDescription: '',
     preparedFor: 'Customer',
+    productCategory: [],
 
     // Tab 2: Line Items
     currency: 'Indian Rupee: ₹',
@@ -276,6 +285,7 @@ export function CreateQuoteForm({
             defaultValues: { ...EMPTY_DEFAULTS, ...initialData },
             dropdownDefaults: { enabled: mode === 'create', keep: initialData },
             assigneeField: 'assignedTo',
+            relaxedFields: quotationServerSetFields,
         });
 
     const { reset, handleSubmit, formState } = methods;

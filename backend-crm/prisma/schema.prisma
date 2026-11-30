@@ -849,6 +849,9 @@ model Quotation {
   paymentTerms                 String?  @db.NVarChar(100)
   paymentTermsDescription      String?  @db.NVarChar(Max)
   preparedFor                  String   @db.NVarChar(200)
+  /// The linked opportunity's Product Category (string[] as JSON), copied when the quotation is made from it or
+  /// linked to another opportunity. Read-only on the quotation (CRM-190).
+  productCategoryJson          String?  @db.NVarChar(Max)
 
   // Line-item totals (verified server-side)
   /// No DB default: Prisma writes SQL Server string defaults without the N prefix (â‚¹ â†’ ?). The API always sets it.

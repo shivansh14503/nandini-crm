@@ -110,6 +110,11 @@ export interface QuotationFormData {
     paymentTerms: string;
     paymentTermsDescription?: string;
     preparedFor: string;
+    /**
+     * Product Category of the opportunity the quotation is made from (same field and key as on opportunities).
+     * Read-only: the server copies it from the opportunity (CRM-190).
+     */
+    productCategory?: string[];
 
     // ── Tab 2: Line Items ─────────────────────────────────────────
     /** The quotation's currency (`Indian Rupee: ₹`); opportunities have none. */

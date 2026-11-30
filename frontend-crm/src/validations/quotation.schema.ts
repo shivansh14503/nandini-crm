@@ -27,6 +27,8 @@ export const quotationFormSchema = z.object({
     paymentTerms: optionalString,
     paymentTermsDescription: optionalLongText,
     preparedFor: requiredString('Prepared For'),
+    // Read-only: copied from the opportunity by the server (CRM-190).
+    productCategory: z.array(z.string()).optional(),
 
     // ── Tab 2: Line Items ─────────────────────────────────────────
     currency: optionalString.default('Indian Rupee: ₹'),

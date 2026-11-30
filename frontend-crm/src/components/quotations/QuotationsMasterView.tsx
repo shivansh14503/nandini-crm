@@ -62,6 +62,7 @@ function buildQuotationCsvColumns(showQuoteNumber: boolean, showOpportunityNumbe
         { header: 'Title', value: (q) => q.quotationTitle || q.quotationSubject || '' },
         { header: 'Opportunity', value: (q) => q.opportunity || (showOpportunityNumber ? q.opportunityCode : '') || '' },
         ...(showOpportunityNumber ? [{ header: 'Opportunity Number', value: (q: Quotation) => q.opportunityCode }] : []),
+        { header: 'Product Category', value: (q) => exportList(q.productCategory, ', ') },
         { header: 'Revised', value: (q) => exportYesNo(wasModified(q)) },
         { header: 'Quote Stage', value: (q) => String(q.quoteStage || q.status || 'Draft') },
         { header: 'Contact', value: (q) => q.contact },
