@@ -129,6 +129,7 @@ export function useProductColumns(openRecord: (record: Product) => void, product
                 id: 'mrp',
                 label: 'MRP (₹)',
                 sortable: true,
+                align: 'right',
                 minWidth: 100,
                 render: (p) => (
                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)' }}>

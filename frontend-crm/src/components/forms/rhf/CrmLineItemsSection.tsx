@@ -299,7 +299,9 @@ const computedSx = (strong = false) => ({
     '& .MuiInputBase-input': {
         fontWeight: strong ? 700 : 600,
         color: strong ? 'var(--crm-text-blue-900)' : 'var(--mui-palette-text-primary)',
-        textAlign: 'left' as const,
+        // Right-aligned like every other number in the row (this sx would otherwise beat the global data-numeric rule).
+        textAlign: 'right' as const,
+        fontVariantNumeric: 'tabular-nums',
         cursor: 'default',
     },
 });

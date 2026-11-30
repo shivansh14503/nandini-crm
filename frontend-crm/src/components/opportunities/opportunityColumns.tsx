@@ -266,6 +266,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                 label: 'ACTUAL (BEFORE TAX)',
                 sortable: true,
                 filter: { kind: 'number', label: 'Actual (Before Tax)', getValue: opportunityAmountBeforeTax },
+                align: 'right',
                 minWidth: 150,
                 render: (o) => (
                     <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
