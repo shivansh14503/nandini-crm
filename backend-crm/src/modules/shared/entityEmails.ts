@@ -104,5 +104,30 @@ export async function replaceEmails(tx: TransactionClient, owner: EmailOwner, em
     });
 }
 
+/**
+ * The email lists of records created in this transaction, in one lookup and one insert per batch (an import chunk's bulk
+ * save, CRM-179): each list as `replaceEmails(…, { isNew: true })` writes it.
+ */
+export async function insertEmailsOfNewRecords(tx: TransactionClient, lists: readonly { owner: EmailOwner; emails: readonly NormalizedEmail[] }[]): Promise<void> {
+    const addresses = [...new Set(lists.flatMap((list) => list.emails.map((row) => row.email)))];
+    if (addresses.length === 0) return;
+    const known = await tx.entityEmail.findMany({
+        where: { email: { in: addresses }, verificationStatus: { not: null } },
+        orderBy: { verifiedAt: 'desc' },
+        select: { email: true, verificationStatus: true, verificationReason: true, verifiedAt: true },
+    });
+    const verificationByEmail = new Map<string, Omit<(typeof known)[number], 'email'>>();
+    for (const { email, ...verification } of known) {
+        if (!verificationByEmail.has(email)) verificationByEmail.set(email, verification);
+    }
+    const rows = lists.flatMap(({ owner, emails }) =>
+        emails.map((row, index) => ({ ...row, ...verificationByEmail.get(row.email), ...owner, sortOrder: index })),
+    );
+    // 13 columns a row: stay under SQL Server's 2,100 parameters per statement.
+    for (let i = 0; i < rows.length; i += EMAIL_INSERT_BATCH) await tx.entityEmail.createMany({ data: rows.slice(i, i + EMAIL_INSERT_BATCH) });
+}
+
+const EMAIL_INSERT_BATCH = 150;
+
 /** Prisma `include` / `orderBy` fragment for loading a record's emails in display order. */
 export const emailsInclude = { orderBy: { sortOrder: 'asc' } } as const;

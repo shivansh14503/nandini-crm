@@ -10,9 +10,12 @@ import {
     finishChunk,
     importMemo,
     inImportScope,
+    markChunkCounters,
     openChunk,
     resetImportMemo,
+    restoreChunkCounters,
     runInImportScope,
+    setChunkRowTime,
     type BufferedAuditEntry,
     type ChunkCounter,
 } from './importScope.js';
@@ -158,3 +161,44 @@ describe('chunk counters', () => {
         });
     });
 });
+
+describe('bulk save support', () => {
+    const counter = (value: number): ChunkCounter => ({ persisted: value, current: value, takenCodes: new Set(), prefetchedUpTo: value });
+
+    it('stamps audit entries with the row time a bulk save sets, then with the call time again', async () => {
+        const flushed: BufferedAuditEntry<string>[] = [];
+        const at = new Date('2026-01-02T03:04:05.006Z');
+        await runInImportScope(async () => {
+            openChunk(tx);
+            beginChunkRow();
+            setChunkRowTime(at);
+            bufferAuditEntries(tx, ['a'], async (_c, b) => void flushed.push(...b));
+            setChunkRowTime(undefined);
+            bufferAuditEntries(tx, ['b'], async () => {});
+            endChunkRow(true);
+            await finishChunk(tx);
+            closeChunk();
+        });
+        assert.equal(flushed[0].at, at);
+        assert.notEqual(flushed[1].at, at);
+    });
+
+    it('gives back numbers taken since a mark; a counter first taken since restarts at its database number', async () => {
+        await runInImportScope(async () => {
+            openChunk(tx);
+            beginChunkRow();
+            const counters = chunkCounters(tx, async () => {})!;
+            counters.set('PRD', counter(5));
+            const mark = markChunkCounters();
+            counters.get('PRD')!.current = 7;
+            counters.set('LD', counter(10));
+            restoreChunkCounters(mark);
+            assert.equal(counters.get('PRD')!.current, 5);
+            // The next number of LD is 10 again (nextNumber(9) = 10), and nothing is stored for it (9 < persisted).
+            assert.equal(counters.get('LD')!.current, 9);
+            endChunkRow(true);
+            closeChunk();
+        });
+    });
+});
+

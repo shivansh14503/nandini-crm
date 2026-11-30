@@ -31,15 +31,23 @@ export interface ManufacturerSuggestionDto {
  * Editing a product doesn't run it, so renaming one to a name already in use is allowed (Jira CRM-108).
  */
 async function assertUniqueName(tx: TransactionClient, productName: string, excludeId?: string): Promise<void> {
-    await acquireLocks(tx, [`product:name:${productName.trim().toLowerCase()}`]);
+    await acquireLocks(tx, [productNameLockKey(productName)]);
     const duplicate = await tx.product.findFirst({
         where: { productName, isDeleted: false, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
         select: { productCode: true },
     });
     if (duplicate) {
-        const number = (await shownNumberModules(tx)).has('product') ? ` (${duplicate.productCode})` : '';
-        throw HttpError.conflict(`A product named "${productName}" already exists${number}.`);
+        throw await duplicateProductError(tx, productName, duplicate.productCode);
     }
+}
+
+/** The lock that makes "check the name, then insert" race-free. */
+export const productNameLockKey = (productName: string) => `product:name:${productName.trim().toLowerCase()}`;
+
+/** 409 for a name a live product already has (its number shown when products have a Document Series). */
+export async function duplicateProductError(tx: TransactionClient, productName: string, existingCode: string): Promise<HttpError> {
+    const number = (await shownNumberModules(tx)).has('product') ? ` (${existingCode})` : '';
+    return HttpError.conflict(`A product named "${productName}" already exists${number}.`);
 }
 
 /**
