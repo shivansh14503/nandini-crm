@@ -171,7 +171,7 @@ export function useLeadColumns(openRecord: (record: Lead) => void): DataTableCol
                         bg = 'var(--mui-palette-primary-soft)';
                         color = 'var(--crm-text-blue-800)';
                         border = 'var(--mui-palette-primary-softBorder)';
-                    } else if (l.status === 'Contacted' || l.status === 'In Discussion') {
+                    } else if (l.status === 'In Process' || l.status === 'Contacted' || l.status === 'In Discussion') {
                         bg = 'var(--crm-violet-50)';
                         color = 'var(--crm-violet-700)';
                         border = 'var(--crm-violet-200)';

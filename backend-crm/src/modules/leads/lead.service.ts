@@ -41,9 +41,11 @@ import {
 import {
     checkLeadDuplicatesQuerySchema,
     CONVERTED_STATUS,
+    IN_PROCESS_STATUS,
     LEAD_SORT_FIELDS,
     leadInputSchema,
     leadListQuerySchema,
+    NEW_STATUS,
     type LeadInput,
 } from './lead.validator.js';
 
@@ -90,6 +92,15 @@ export function assertStatusTransition(fromStatus: string | null, toStatus: stri
             { message: 'Leads are converted with the Convert action.', path: ['status'] },
         ]);
     }
+}
+
+/** Whether `value` is an active option of the lead Status dropdown (`lead_status`). */
+async function isLeadStatusActive(tx: TransactionClient, value: string): Promise<boolean> {
+    const option = await tx.dropdownOption.findFirst({
+        where: { value, isActive: true, category: { key: 'lead_status', deletedAt: null } },
+        select: { id: true },
+    });
+    return option !== null;
 }
 
 async function loadLead(tx: TransactionClient | typeof prisma, id: string) {
@@ -250,6 +261,11 @@ export const leadService = {
             const merged: Record<string, unknown> = { ...before, ...patch };
             // Retyping Referred By without picking a referral means "find it by name", not "keep the old link".
             if ('referredBy' in patch && !('referredById' in patch)) delete merged.referredById;
+            // A lead still in New moves to In Process once it is edited, unless the edit picks a status itself
+            // (the lead form preselects In Process, so its user can still keep New).
+            if (!('status' in patch) && (existing.status ?? '').trim() === NEW_STATUS && (await isLeadStatusActive(tx, IN_PROCESS_STATUS))) {
+                merged.status = IN_PROCESS_STATUS;
+            }
             const input = leadInputSchema.parse(merged);
             // The follow-up's date and time are checked by `planLeadEdit` (required only when one is scheduled).
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {

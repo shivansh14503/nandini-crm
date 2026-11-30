@@ -623,6 +623,9 @@ read-only on the lead DTO (a `rating` sent by a client is ignored).
 
 - `POST /leads`: `nextFollowupDate` + `nextFollowupTime` required and later than now (IST) → `400` on
   `nextFollowupDate` / `nextFollowupTime`. Rated by the new-lead rule.
+- Status (CRM-188): `POST /leads` without a `status` saves `New`. A `PATCH /leads/:id` of a lead still in `New` that
+  sends no `status` moves it to `In Process` (a system option of `lead_status`); a sent `status` is kept as sent. The
+  lead form's edit mode preselects `In Process` for a lead in `New`.
 - `PATCH /leads/:id`: with a non-blank `customerResponse` the edit records a follow-up and needs
   `followUpDecision: 'keep' | 'new'` (`400` on `followUpDecision`; not needed when the new status closes the lead).
   `keep`: the saved follow-up must still be later than now and unchanged; `new`: date + time later than now.

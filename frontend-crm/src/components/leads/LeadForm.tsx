@@ -19,7 +19,7 @@ import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useTaxIdDuplicateCheck } from '../forms/rhf';
 import { ROUTES } from '@/config/constants';
 import { leadFormSchema } from '../../validations';
-import type { LeadFormData } from '@/types/lead.types';
+import { LEAD_IN_PROCESS_STATUS, LEAD_NEW_STATUS, type LeadFormData } from '@/types/lead.types';
 import { ApiClientError, leadService } from '@/services';
 import { useLead } from '@/hooks/queries/useLeads';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
@@ -215,7 +215,9 @@ export default function LeadForm({
     const load = useRecordFormSync(leadId, leadQuery, (found, { keepEdits }) => {
         const loaded = normalizeAddressFields(found, LEAD_ADDRESS_PAIRS);
         // A follow-up is recorded with a fresh response and remarks; left empty, the edit changes details only.
-        reset(mode === 'edit' ? { ...loaded, customerResponse: '', remarks: '' } : loaded, keepEdits ? KEEP_USER_EDITS : undefined);
+        // Editing a lead still in New moves it to In Process (the server does the same for edits that send no status).
+        const status = mode === 'edit' && (loaded.status ?? '').trim() === LEAD_NEW_STATUS ? LEAD_IN_PROCESS_STATUS : loaded.status;
+        reset(mode === 'edit' ? { ...loaded, status, customerResponse: '', remarks: '' } : loaded, keepEdits ? KEEP_USER_EDITS : undefined);
         setSaved({ status: found.status ?? '', rating: found.rating ?? '', followupType: found.followupType ?? '' });
         setRecordCode(found.leadCode ?? '');
         setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
