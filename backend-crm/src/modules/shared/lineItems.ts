@@ -294,6 +294,29 @@ export async function assertLineItemsInCategories(
     if (issues.length > 0) throw HttpError.badRequest(issues[0].message, issues);
 }
 
+/**
+ * The selected Product Categories no line item holds (CRM-191): saving a record with a category whose lines were never
+ * added drops that category, and the caller tells the user which ones went. A line holds the category of its catalog
+ * product (deleted products keep theirs); typed products (no catalog link) hold none, as in the form's CRM-177 rule.
+ *
+ * Nothing is dropped when there are no lines (the "at least one line item" check refuses that save instead) or when
+ * no line holds any selected category (only typed products, or lines saved before CRM-173): dropping every category
+ * would leave the required Product Category empty.
+ */
+export async function unusedProductCategories(
+    tx: Pick<TransactionClient, 'product'>,
+    categories: readonly string[],
+    items: readonly Pick<LineItemInput, 'productId'>[],
+): Promise<string[]> {
+    if (categories.length === 0 || items.length === 0) return [];
+    const ids = [...new Set(items.map((item) => item.productId).filter((id): id is string => Boolean(id)))];
+    if (ids.length === 0) return [];
+    const found = await tx.product.findMany({ where: { id: { in: ids } }, select: { productCategory: true } });
+    const held = new Set(found.map((row) => categoryKey(row.productCategory)).filter(Boolean));
+    const unused = categories.filter((category) => !held.has(categoryKey(category)));
+    return unused.length === categories.length ? [] : unused;
+}
+
 /** `prepareLineItems` for callers that only need the existing product ids. */
 export async function resolveProductIds(tx: TransactionClient, items: readonly LineItemInput[], alreadyLinked: ReadonlySet<string> = new Set()): Promise<Set<string>> {
     return (await prepareLineItems(tx, items, alreadyLinked)).knownProductIds;

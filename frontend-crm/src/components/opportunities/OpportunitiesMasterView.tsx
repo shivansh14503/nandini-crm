@@ -474,6 +474,8 @@ export function OpportunitiesMasterView() {
                     open={toast.open}
                     message={toast.message}
                     severity={toast.severity}
+                    // A save that also dropped a Product Category (CRM-191) says more: give it time to be read.
+                    autoHideDuration={toast.severity === 'warning' ? 8000 : undefined}
                     onClose={() => setToast((prev) => ({ ...prev, open: false }))}
                 />
             }

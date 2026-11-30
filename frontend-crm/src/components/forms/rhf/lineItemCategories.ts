@@ -18,6 +18,9 @@ import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
  * - The server refuses a save that creates a mismatch (shared/lineItems.ts `assertLineItemsInCategories`); lines saved
  *   before the rule whose product was already outside the categories keep saving.
  *
+ * - Saving with a selected category that no line holds drops that category (CRM-191, enforced by the server), and the
+ *   form says which ones went (`removedCategoriesMessage`).
+ *
  * Typed products (no catalog link) belong to no category and are never counted.
  */
 
@@ -72,6 +75,17 @@ export function orphanedCategories(
         if (!hasCategory(kept, category) && !hasCategory(lost, category)) lost.push(category);
     }
     return lost;
+}
+
+/**
+ * The message for the categories a save dropped because no line item holds them (CRM-191, the server's
+ * `unusedProductCategories`): "Product Category 'AMC' was removed because no line item was added for it."
+ */
+export function removedCategoriesMessage(categories: readonly string[]): string {
+    const quoted = categories.map((category) => `'${category}'`);
+    if (quoted.length <= 1) return `Product Category ${quoted[0] ?? ''} was removed because no line item was added for it.`;
+    const list = `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}`;
+    return `Product Categories ${list} were removed because no line items were added for them.`;
 }
 
 /** The categories in `before` that `after` no longer has. */

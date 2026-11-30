@@ -15,6 +15,11 @@ export type OpportunityRow = Opportunity & {
 /** `Opportunity` from frontend-crm/src/types/opportunity.types.ts. */
 export interface OpportunityDto {
     id: string;
+    /**
+     * Only on a save's response (CRM-191): the Product Categories this save dropped because no line item holds them,
+     * for the "was removed" message. Never stored.
+     */
+    removedProductCategories?: string[];
     opportunityCode: string;
     opportunityName: string;
     productCategory: string[];

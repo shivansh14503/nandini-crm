@@ -2298,6 +2298,14 @@ without lines and imports write no opportunity lines, so neither is affected.
   category in the catalog since) keeps saving, so older records stay editable; the editor marks such a line
   "Product Category X isn't selected". Deleted catalog products are not checked. Categories compare trimmed and
   case-insensitive.
+- **A category without lines goes on save** (CRM-191): saving with a selected category that no line holds (picked, but
+  its lines never added) still saves, without that category. The server decides (`unusedProductCategories` in
+  shared/lineItems.ts, applied by `createOpportunityRecord` and by an edit that sends `lineItems`), so the API, the
+  form and Convert Lead / imports store the same thing; the save's response names the dropped categories in
+  `removedProductCategories` and the form's toast says "Product Category 'X' was removed because no line item was
+  added for it." (`removedCategoriesMessage`, warning toast on the list). Nothing is dropped when the save has no
+  lines (the "at least one line item" check refuses it) or when no line holds any selected category (only typed
+  products, or older lines outside the categories), so the required Product Category is never emptied by a save.
 - **Hidden field.** Product Category is a soft field: when an admin hides it in the Form Builder (inactive or not
   visible in the form), nothing on the form could change it, so neither the editor nor the server applies the rule
   (`followsProductCategory` in opportunity.service.ts, the same test in `CrmLineItemsSection`).

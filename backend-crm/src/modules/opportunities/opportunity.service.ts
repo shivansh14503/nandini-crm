@@ -8,7 +8,7 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { assertHasLineItems, assertLineItemsInCategories, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
+import { assertHasLineItems, assertLineItemsInCategories, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, unusedProductCategories, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
@@ -149,6 +149,17 @@ async function prepareOpportunityLines(tx: TransactionClient, opportunityId: str
     return prepareLineItems(tx, input.lineItems, linked);
 }
 
+/**
+ * Drops the selected Product Categories no line item holds (CRM-191) from `input` and returns them. Only while the
+ * lines follow the Product Category (`follow`) and the save sends lines.
+ */
+async function dropUnusedProductCategories(tx: TransactionClient, input: OpportunityInput, follow: boolean): Promise<string[]> {
+    if (!follow) return [];
+    const removed = await unusedProductCategories(tx, input.productCategory, input.lineItems);
+    if (removed.length > 0) input.productCategory = input.productCategory.filter((category) => !removed.includes(category));
+    return removed;
+}
+
 async function replaceLineItems(
     tx: TransactionClient,
     opportunityId: string,
@@ -211,6 +222,8 @@ export async function createOpportunityRecord(
     // Referred By must be an active referral (imports and Convert Lead name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input, referredByFrom));
     await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile');
+    // A selected Product Category without a line goes (CRM-191); the response names it.
+    const removedProductCategories = await dropUnusedProductCategories(tx, input, lookups.followProductCategory !== false);
     const lines = await prepareOpportunityLines(tx, null, input, lookups.followProductCategory === false ? null : []);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
@@ -238,7 +251,7 @@ export async function createOpportunityRecord(
         };
         followUp.rows.push(...(await reconcileRecordFollowUp(tx, target, NO_OUTCOME, user.username, now, followUp, { isNew: !followUp.relinkFrom, known })).rows);
     }
-    return dto;
+    return removedProductCategories.length > 0 ? { ...dto, removedProductCategories } : dto;
 }
 
 /**
@@ -404,6 +417,8 @@ export const opportunityService = {
             Object.assign(input, await resolveReferredBy(tx, input, existing));
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
             const followCategory = followsProductCategory(fieldConfig);
+            // A selected Product Category without a line goes when the edit sends the lines (CRM-191).
+            const removedProductCategories = 'lineItems' in patch ? await dropUnusedProductCategories(tx, input, followCategory) : [];
             const lines = 'lineItems' in patch ? await prepareOpportunityLines(tx, id, input, followCategory ? before.productCategory : null) : null;
             if (lines) input.lineItems = lines.items;
             // Product Category changed without the lines: its saved lines must still fit it (CRM-173).
@@ -439,7 +454,7 @@ export const opportunityService = {
             );
             const target = { ...opportunityFollowUpTarget(saved), derivedSubjectBefore: followUpSubject(opportunityFollowUpTarget(existing)) };
             const { rows } = await reconcileRecordFollowUp(tx, target, outcome, user.username, new Date(), { context, notify: true });
-            return { updated: after, rows };
+            return { updated: removedProductCategories.length > 0 ? { ...after, removedProductCategories } : after, rows };
         }));
 
         await cacheService.invalidateEntityCaches('opportunities');

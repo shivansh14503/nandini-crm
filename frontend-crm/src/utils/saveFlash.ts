@@ -11,7 +11,7 @@ export interface SaveFlash {
     /** List route the form returns to (e.g. `ROUTES.CONTACTS`); only that list picks the flash up. */
     listPath: string;
     message: string;
-    severity?: 'success' | 'error' | 'info';
+    severity?: 'success' | 'error' | 'info' | 'warning';
     /** Record to open in the list's drawer. */
     recordId?: string;
 }

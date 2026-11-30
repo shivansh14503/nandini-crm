@@ -108,6 +108,11 @@ export interface OpportunityFormData {
 
 export interface Opportunity extends OpportunityFormData {
     id: string;
+    /**
+     * Only on a save's response (CRM-191): the Product Categories the save dropped because no line item holds them.
+     * See `removedCategoriesMessage` (components/forms/rhf/lineItemCategories).
+     */
+    removedProductCategories?: string[];
     opportunityCode: string;
     createdAt: string;
     updatedAt: string;
