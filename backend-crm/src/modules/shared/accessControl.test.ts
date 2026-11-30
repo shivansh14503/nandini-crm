@@ -190,8 +190,9 @@ describe('assertAssigneeValid', () => {
 
     it('uses prefetched active usernames instead of querying', async () => {
         const { tx, calls } = fakeTx(users);
-        const activeUsernames = new Set(['mittal.sharma']);
-        assert.equal(await assertAssigneeValid(tx, 'mittal.sharma', { activeUsernames }), 'mittal.sharma');
+        const activeUsernames = new Map([['mittal.sharma', 'Mittal.Sharma']]);
+        // The stored spelling comes back, as with the per-row query.
+        assert.equal(await assertAssigneeValid(tx, 'MITTAL.sharma', { activeUsernames }), 'Mittal.Sharma');
         await assert.rejects(assertAssigneeValid(tx, 'sneha.rawat', { activeUsernames }), HttpError);
         assert.equal(calls.length, 0);
     });

@@ -199,6 +199,19 @@ describe('prepareLineItems', () => {
         const prepared = await prepareLineItems(tx, items, new Set(['p-mrp']));
         assert.deepEqual(prepared.items.map((i) => [i.rate, i.taxRate]), [[1200, '18%']]);
     });
+
+    it('uses product rows the caller already read instead of reading the catalog again, and reads it when they miss a line', async () => {
+        let reads = 0;
+        const counting = { product: { findMany: async () => (reads++, products) } } as unknown as TransactionClient;
+        const items = lineItemListSchema.parse([{ ...line, productId: 'p-mrp', rate: 1, taxRate: '18%' }]);
+        const fromRows = await prepareLineItems(counting, items, new Set(), [products[0]]);
+        assert.equal(reads, 0);
+        assert.deepEqual(fromRows.items, (await prepareLineItems(tx, items)).items);
+        assert.deepEqual([...fromRows.knownProductIds], ['p-mrp']);
+
+        await prepareLineItems(counting, items, new Set(), [products[1]]);
+        assert.equal(reads, 1);
+    });
 });
 
 describe('the same product on more than one line (CRM-166)', () => {

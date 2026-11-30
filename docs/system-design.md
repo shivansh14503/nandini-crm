@@ -776,7 +776,7 @@ flowchart LR
 
 | Queue | Producer | Worker concurrency | Attempts | Job retention | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `crm-import` | `POST /api/import/:entity` (job id = import id) | 1 | **1** (a retry would duplicate rows already created) | done 1 day / 500 jobs; failed 7 days | Reports `{ processed, total, created, failed, percent }` after each row (throttled to 250 ms); checks `import:cancel:<id>` before each row; result `{ total, processed, created, failed[], cancelled }` |
+| `crm-import` | `POST /api/import/:entity` (job id = import id) | 1 | **1** (a retry would duplicate rows already created) | done 1 day / 500 jobs; failed 7 days | Reports `{ processed, total, created, failed, percent }` after each chunk (throttled to 250 ms); checks `import:cancel:<id>` between chunks, at most once a second; result `{ total, processed, created, failed[], cancelled }` |
 | `crm-audit` | `auditService.enqueue` (login, login failed, logout, access denied, PDF generated, import summary); each job carries the request's audit origin | 5 | 5, exponential backoff from 1 s | done 1 h / 1000 jobs; failed 7 days | Data-change audits do **not** go through the queue (see below) |
 | `crm-audit-export` | `POST /api/admin/audit-logs/exports` over 5,000 entries (job id = export id) | 1 | 1 | done 1 day / 200 jobs; failed 7 days | Streams the matching entries newest first, 1,000 per query, to a CSV or a streaming Excel writer (`utils/xlsxWriter.ts`: constant memory; peak heap ~120 MB on a 169 k-entry export) under `AUDIT_EXPORT_DIR`; writes the `EXPORT` entry with the requesting admin's origin; files deleted after 24 h by the nightly ledger job |
 | `crm-audit-ledger` | Job scheduler `audit-ledger-digest`, cron `15 0 * * *` in `BUSINESS_TIMEZONE`; `POST /api/admin/audit-logs/integrity/verify` (job id `ledger-verify`) | 1 | 1 | removed when done | Nightly: saves a ledger digest outside the database (`AUDIT_DIGEST_DIR` + `AuditDigest`) and tidies old exports. Verify: `sys.sp_verify_database_ledger` against every digest file on a separate SQL connection with a long timeout (`AUDIT_VERIFY_TIMEOUT_MS`, default 30 min; ~100 s per million entries) and writes a `LEDGER_VERIFY` entry |
@@ -787,9 +787,28 @@ flowchart LR
 
 **Import flow:** the frontend wizard parses the CSV/XLSX in the browser (papaparse / xlsx), maps columns, validates
 rows client-side, then posts up to 5,000 mapped rows. The worker validates each row with the same Zod schema and
-form-config rules as the API, prefetches active usernames and organization names in bulk, and creates each row in
-its own transaction through the same `create<Entity>Record` function the API uses (so codes, links and audit rows are
-identical). Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
+form-config rules as the API, prefetches active usernames and organization names in bulk, and creates each row
+through the same `create<Entity>Record` function the API uses (so codes, links and audit rows are identical).
+**Chunks (CRM-170, as of 2026-11-30):** rows are written in chunks of up to 25 rows in one READ COMMITTED transaction
+(a chunk starts no new row after 1.5 s), each row behind its own `SAVE TRANSACTION`, so a refused row rolls back
+alone. `services/importScope.ts` (AsyncLocalStorage, active only inside `processImport`) saves round trips without
+changing the record helpers' signatures: `importMemo` reads settings and masters rows only read (Document Series
+configuration, company state, city lookups, Nature Of Call, calendar connections, the Manufacturer dropdown) once per
+import; Document Series numbers come from one counter `MERGE` per chunk and are counted on in memory (a row rolled
+back to its savepoint gives its number back, so numbers stay gap-free; existing codes are checked 50 at a time); the
+chunk's audit entries are inserted with one label lookup and one insert before commit, each keeping the time of its
+change. A chunk holds its counter row and the rows' app locks until it commits (≤ about 1.5 s plus one row), so a UI
+create in the same module can wait that long. A chunk whose transaction fails as a whole (deadlock, a SQL error that
+dooms it) is rewritten one row per transaction as before, and a row that failed inside a chunk for a reason other
+than its data (unique-index race, lock timeout or deadlock) is rewritten on its own after the chunk commits. Creates
+skip work that is provably empty for a brand-new record (`isNew`: old emails / line items / document, the open
+follow-up activity) and reuse what the import row already read in the same transaction (the linked opportunity /
+organization / contact / catalog products of a quotation, contract or activity; the just-created lead / opportunity
+as its follow-up's related record; active users from the per-import prefetch, stored in their saved spelling).
+Cancel is checked at most once a second. Measured on 55 rows (local SQL Server, round trips per row before → after):
+organizations 20 → 10, contacts 19 → 10, products 17 → 7, leads 29 → 12, opportunities 31 → 12, tickets 14 → 5,
+partner companies 10 → 5, quotations 39 → 19, contracts 14 → 6, referrals 15 → 9, activities 15 → 7. Every trip
+costs the network latency to SQL Server, so the API / worker should run close to the database. Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
 `imports/builders/<entity>.ts`: each row is resolved to the record the form would send (linked opportunity /
 organization / contact found by number or exact name, the form's pre-filled defaults for blank cells; a quotation row
 carries one line item or copies the opportunity's) and saved through `createQuotationRecord`, `createContractRecord`,

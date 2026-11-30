@@ -148,8 +148,11 @@ export interface AssigneeCheckOptions {
     previous?: string | null;
     /** Form field to flag on failure. */
     path?: OwnerField;
-    /** Lowercased usernames of active users, prefetched for bulk writes (imports) to skip the per-row query. */
-    activeUsernames?: ReadonlySet<string>;
+    /**
+     * Active users (lowercased username → username as stored), prefetched for bulk writes (imports) to skip the
+     * per-row query. The stored spelling is returned, as the per-row query does.
+     */
+    activeUsernames?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -169,7 +172,9 @@ export async function assertAssigneeValid(
     let exists: boolean;
     let stored = cleaned;
     if (options.activeUsernames) {
-        exists = options.activeUsernames.has(cleaned.toLowerCase());
+        const known = options.activeUsernames.get(cleaned.toLowerCase());
+        exists = known !== undefined;
+        if (known) stored = known;
     } else {
         const user = await tx.user.findFirst({ where: { username: cleaned, isActive: true }, select: { username: true } });
         exists = Boolean(user);

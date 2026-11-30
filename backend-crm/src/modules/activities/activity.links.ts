@@ -287,6 +287,20 @@ export function linksFromTarget(
 }
 
 /**
+ * Rows the caller already read inside the save's transaction (CRM-170: a bulk import, or the lead / opportunity a
+ * follow-up activity is created for), so `resolveActivityLinks` doesn't read them again. Each one is used only when it
+ * is the record the input names; the same checks then run on it.
+ *  • `related`: the target as its `RELATED_LOADERS` loader returns it (or `TARGET_MAPPERS` over the row just written).
+ *  • `organization` / `contact`: a live record (`isDeleted = false`) with its stored name, read in this transaction
+ *    or prefetched for this import (`PrefetchedLookups`).
+ */
+export interface KnownActivityLinks {
+    related?: TargetRow;
+    organization?: { id: string; name: string };
+    contact?: { id: string; name: string };
+}
+
+/**
  * Resolves the related record and the organization / contact links of a save, inside its transaction.
  *  • A newly picked record must exist, be live and be one the user can access (403 otherwise); its code and label
  *    are stored. An unchanged one is only re-read, to refresh its label (no access check, deleted is fine).
@@ -297,8 +311,15 @@ export function linksFromTarget(
  *    and the contact name to a live contact of it, as on contracts. A system write may keep a deleted organization /
  *    contact: it copies the links of the record it mirrors (an opportunity keeps pointing at a deleted contact, as
  *    its own saves allow), so its id counts as unchanged.
+ *  • `known`: rows the caller already holds (`KnownActivityLinks`), used instead of reading them again.
  */
-export async function resolveActivityLinks(tx: TransactionClient, input: ActivityInput, previous: PreviousLinks | undefined, user: AuthUser | null): Promise<ActivityLinks> {
+export async function resolveActivityLinks(
+    tx: TransactionClient,
+    input: ActivityInput,
+    previous: PreviousLinks | undefined,
+    user: AuthUser | null,
+    known: KnownActivityLinks = {},
+): Promise<ActivityLinks> {
     const changed = relatedChanged(input, previous);
     let related: Pick<ActivityLinks, 'relatedModule' | 'relatedId' | 'relatedTo' | 'relatedCode'> = {
         relatedModule: null,
@@ -309,7 +330,8 @@ export async function resolveActivityLinks(tx: TransactionClient, input: Activit
     let picked: TargetRow | null = null;
     if (input.relatedModule && input.relatedId) {
         const loader = RELATED_LOADERS[input.relatedModule];
-        const found = await loader.find(tx, input.relatedId);
+        const held = known.related?.module === input.relatedModule && known.related.id === input.relatedId ? known.related : null;
+        const found = held ?? (await loader.find(tx, input.relatedId));
         if (changed) {
             assertReference(found, input.relatedId, undefined, loader.label, 'relatedTo');
             if (user && !canAccessRecord(user, found, input.relatedModule, 'view')) throw HttpError.forbidden(LINK_FORBIDDEN_MESSAGE);
@@ -325,7 +347,10 @@ export async function resolveActivityLinks(tx: TransactionClient, input: Activit
     const keptId = (requested: string, previousId: string | null | undefined) => (user ? previousId : requested);
     const orgSelect = { id: true, organizationName: true, isDeleted: true } as const;
     let organization: ActivityLink;
-    if (input.organizationId) {
+    if (input.organizationId && known.organization?.id === input.organizationId) {
+        // A live organization passes `assertReference` whatever the previous id was.
+        organization = { id: known.organization.id, name: known.organization.name };
+    } else if (input.organizationId) {
         const org = await tx.organization.findUnique({ where: { id: input.organizationId }, select: orgSelect });
         assertReference(org, input.organizationId, keptId(input.organizationId, previous?.organizationId), 'organization', 'organizationName');
         organization = { id: org.id, name: org.organizationName };
@@ -340,7 +365,9 @@ export async function resolveActivityLinks(tx: TransactionClient, input: Activit
 
     const contactSelect = { id: true, name: true, isDeleted: true } as const;
     let contact: ActivityLink;
-    if (input.contactId) {
+    if (input.contactId && known.contact?.id === input.contactId) {
+        contact = { id: known.contact.id, name: known.contact.name };
+    } else if (input.contactId) {
         const found = await tx.contact.findUnique({ where: { id: input.contactId }, select: contactSelect });
         assertReference(found, input.contactId, keptId(input.contactId, previous?.contactId), 'contact', 'contact');
         contact = { id: found.id, name: found.name };

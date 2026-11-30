@@ -53,13 +53,21 @@ async function invalidateReferralCaches(synced?: NameSyncCounts): Promise<void> 
 export async function createReferralRecord(tx: TransactionClient, input: ReferralInput, user: AuthUser, lookups: PrefetchedLookups = {}): Promise<ReferralDto> {
     await assertUniqueMobile(tx, input.mobile);
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
-    const row = await tx.referral.create({
-        data: { ...toReferralData({ ...input, assignedTo }), createdBy: user.username },
-    });
-    await replaceEmails(tx, { referralId: row.id }, normalizeEmails(input.emailAddress), { isNew: true });
+    const data = { ...toReferralData({ ...input, assignedTo }), createdBy: user.username };
+    const emails = normalizeEmails(input.emailAddress);
+    // Without emails the create's own read-back already is the saved record (CRM-170: one read less per row);
+    // emails are written after the insert, so with them the record is read again once they are saved.
+    let saved: Prisma.ReferralGetPayload<{ include: typeof include }>;
+    if (emails.length === 0) {
+        saved = await tx.referral.create({ data, include });
+    } else {
+        const row = await tx.referral.create({ data });
+        await replaceEmails(tx, { referralId: row.id }, emails, { isNew: true });
+        saved = await tx.referral.findUniqueOrThrow({ where: { id: row.id }, include });
+    }
 
-    const dto = toReferralDto(await tx.referral.findUniqueOrThrow({ where: { id: row.id }, include }));
-    await auditService.record(tx, { entityType: 'Referral', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    const dto = toReferralDto(saved);
+    await auditService.record(tx, { entityType: 'Referral', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
     return dto;
 }
 

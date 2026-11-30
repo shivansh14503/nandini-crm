@@ -28,7 +28,7 @@ import { activityLocks, activityScopeWhere, canEditActivity, canViewActivity, ex
 import { assertOwnerCanHaveVideo, assertVideoMeetingAllowed, conferenceColumnsFor, ownerVideoForChange, retryColumnsFor, videoOptionsFor, type VideoOptions } from './activity.conference.js';
 import { normalizeAttendees, planAttendeeSync, syncAttendees, type StoredAttendee } from './activity.attendees.js';
 import { activityRangeWhere, calendarFeed, type CalendarFeed } from './activity.calendar.js';
-import { linkTargets, resolveActivityLinks, type LinkTarget, type PreviousLinks } from './activity.links.js';
+import { linkTargets, resolveActivityLinks, type KnownActivityLinks, type LinkTarget, type PreviousLinks } from './activity.links.js';
 import { conferenceViewOf, toActivityData, toActivityDto, type ActivityDto, type ActivityRow, type ActivityView } from './activity.mapper.js';
 import {
     ACTIVITY_FALLBACK_DURATION_MINUTES,
@@ -479,6 +479,13 @@ export interface ActivityWriter {
      * unchanged, so one deleted or deactivated since is kept, as an existing activity keeps it.
      */
     keep?: { links: PreviousLinks; attendees: readonly Pick<StoredAttendee, 'kind' | 'username' | 'contactId'>[] };
+    /**
+     * Inserts only: the related record, organization and contact the caller already read in this transaction (a bulk
+     * import row, the lead / opportunity a follow-up activity is created for), so they aren't read again (CRM-170).
+     */
+    known?: KnownActivityLinks;
+    /** CRM inserts from a bulk import: the active users prefetched for the import (`PrefetchedLookups`), for the owner check. */
+    activeUsernames?: ReadonlyMap<string, string>;
 }
 
 /** Activity columns of a series occurrence (Calendar Phase 4). */
@@ -519,29 +526,31 @@ export function assertDeletable(existing: ActivityRow): void {
  * invalidation and `runActivityPostCommit` are the caller's job. Activities are unnumbered (no document series).
  */
 export async function insertActivityRow(tx: TransactionClient, input: ActivityInput, schedule: Schedule, writer: ActivityWriter, now: Date): Promise<ActivityRow> {
-    const assignedTo = writer.user ? ((await assertAssigneeValid(tx, input.assignedTo)) ?? writer.user.username) : input.assignedTo;
+    const assignedTo = writer.user ? ((await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: writer.activeUsernames })) ?? writer.user.username) : input.assignedTo;
     const keep = writer.user ? undefined : writer.keep;
-    const links = await resolveActivityLinks(tx, input, keep?.links, writer.user);
+    const links = await resolveActivityLinks(tx, input, keep?.links, writer.user, writer.known);
     const attendees = await normalizeAttendees(tx, input.attendees, assignedTo, (keep?.attendees ?? []) as readonly StoredAttendee[]);
     const plan = planAttendeeSync(attendees, [], writer.actor, now);
     const withOwner = { ...input, assignedTo };
     const remindAt = remindAtOf(withOwner, schedule);
-    const row = await tx.activity.create({
-        data: {
-            ...toActivityData(withOwner, links, schedule),
-            // Video meeting (P3-1): requested with the event when one was picked (activity.conference.ts).
-            ...conferenceColumnsFor(withOwner, null),
-            ...(writer.user ? {} : writer.rowData),
-            ...writer.series,
-            timeZone: ENV.BUSINESS_TIMEZONE,
-            remindAt,
-            reminderSentAt: armedReminderSentAt(writer, withOwner, schedule, remindAt, now),
-            ...completionData(input.status, undefined, writer.actor, now),
-            createdBy: writer.createdBy ?? writer.actor,
-            attendees: { create: plan.create },
-        },
-        include: WITH_ATTENDEES,
-    });
+    const data = {
+        ...toActivityData(withOwner, links, schedule),
+        // Video meeting (P3-1): requested with the event when one was picked (activity.conference.ts).
+        ...conferenceColumnsFor(withOwner, null),
+        ...(writer.user ? {} : writer.rowData),
+        ...writer.series,
+        timeZone: ENV.BUSINESS_TIMEZONE,
+        remindAt,
+        reminderSentAt: armedReminderSentAt(writer, withOwner, schedule, remindAt, now),
+        ...completionData(input.status, undefined, writer.actor, now),
+        createdBy: writer.createdBy ?? writer.actor,
+    };
+    // Without attendees there is nothing to read back but the row itself (CRM-170: one query less per follow-up activity
+    // and imported activity); a new activity's attendees are exactly the ones created here.
+    const row: ActivityRow =
+        plan.create.length > 0
+            ? await tx.activity.create({ data: { ...data, attendees: { create: plan.create } }, include: WITH_ATTENDEES })
+            : { ...(await tx.activity.create({ data })), attendees: [] };
     const changes = writer.auditCreateChanges ?? toActivityDto(row);
     await auditService.record(tx, { entityType: 'Activity', entityId: row.id, action: 'CREATE', changedBy: writer.actor, changes });
     await afterActivityWrite(tx, null, row, writer, now);

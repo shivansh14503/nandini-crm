@@ -100,14 +100,23 @@ export async function createContactRecord(tx: TransactionClient, input: ContactI
     await assertUniqueMobile(tx, input.mobile);
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
     const organization = await resolveOrganization(tx, input, lookups);
-    const row = await tx.contact.create({
-        data: { ...toContactData({ ...input, assignedTo }, organization), contactCode, createdBy: user.username },
-    });
-    await replaceEmails(tx, { contactId: row.id }, normalizeEmails(input.emailAddress), { isNew: true });
-    if (input.isPrimaryContact) await demoteOtherPrimaries(tx, row.id, organization.id, user);
+    const data = { ...toContactData({ ...input, assignedTo }, organization), contactCode, createdBy: user.username };
+    const emails = normalizeEmails(input.emailAddress);
+    // Without emails the create's own read-back already is the saved record (CRM-170: one read less per row);
+    // emails are written after the insert, so with them the record is read again once they are saved. Demoting
+    // the other primaries never touches this row.
+    let saved: Prisma.ContactGetPayload<{ include: typeof include }>;
+    if (emails.length === 0) {
+        saved = await tx.contact.create({ data, include });
+    } else {
+        const row = await tx.contact.create({ data });
+        await replaceEmails(tx, { contactId: row.id }, emails, { isNew: true });
+        saved = await tx.contact.findUniqueOrThrow({ where: { id: row.id }, include });
+    }
+    if (input.isPrimaryContact) await demoteOtherPrimaries(tx, saved.id, organization.id, user);
 
-    const dto = toContactDto(await tx.contact.findUniqueOrThrow({ where: { id: row.id }, include }));
-    await auditService.record(tx, { entityType: 'Contact', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    const dto = toContactDto(saved);
+    await auditService.record(tx, { entityType: 'Contact', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
     return dto;
 }
 

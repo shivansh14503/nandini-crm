@@ -28,6 +28,7 @@ import { toOpportunityData, toOpportunityDto, toOpportunityListDto, type Opportu
 import { assertRecordFile } from '../files/recordFile.service.js';
 import { OPPORTUNITY_DOCUMENT_INCLUDE, syncOpportunityDocument } from '../documents/document.sync.js';
 import { loadFollowUpContext } from '../activities/activity.system.js';
+import { TARGET_MAPPERS } from '../activities/activity.links.js';
 import type { ActivityCommitRow } from '../activities/activity.service.js';
 import {
     afterFollowUpCommit,
@@ -214,7 +215,13 @@ export async function createOpportunityRecord(
         const now = new Date();
         const target = opportunityFollowUpTarget(row);
         if (followUp.relinkFrom) followUp.rows.push(...(await relinkFollowUpActivity(tx, followUp.relinkFrom, target, user.username, now, followUp)).rows);
-        followUp.rows.push(...(await reconcileRecordFollowUp(tx, target, NO_OUTCOME, user.username, now, followUp, { isNew: !followUp.relinkFrom })).rows);
+        // A new follow-up activity links this opportunity and its organization / contact, all read or written above.
+        const known = {
+            related: TARGET_MAPPERS.opportunities(row),
+            organization: links.organization.id ? { id: links.organization.id, name: links.organization.name } : undefined,
+            contact: links.contact.id ? { id: links.contact.id, name: links.contact.name } : undefined,
+        };
+        followUp.rows.push(...(await reconcileRecordFollowUp(tx, target, NO_OUTCOME, user.username, now, followUp, { isNew: !followUp.relinkFrom, known })).rows);
     }
     return dto;
 }

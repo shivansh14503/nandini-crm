@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import type { TransactionClient } from '../../config/prisma.js';
-import type { OpportunityLineItem, QuotationLineItem } from '../../generated/prisma/client.js';
+import type { OpportunityLineItem, Prisma, QuotationLineItem } from '../../generated/prisma/client.js';
 import { HttpError } from '../../utils/httpError.js';
 import { decimalToNumber } from '../../utils/mappers.js';
 import { optionalLongText, optionalText, requiredText } from '../../validators/common.js';
@@ -200,19 +200,31 @@ export interface PreparedLineItems {
     knownProductIds: Set<string>;
 }
 
+/** The Product Catalog columns `prepareLineItems` checks a line's product against. */
+export const LINE_PRODUCT_SELECT = { id: true, status: true, isDeleted: true, productName: true, mrp: true, taxRate: true } as const;
+export type LineProductRow = Prisma.ProductGetPayload<{ select: typeof LINE_PRODUCT_SELECT }>;
+
 /**
  * Checks the lines' products and applies the catalog's pricing. An Inactive product can't be newly added: only lines
  * whose product is in `alreadyLinked` (the record's own saved lines, or the opportunity a quotation is made from) may
  * keep one. A newly linked product with an MRP sets the line's Rate, and one with a Tax Rate sets its GST (the form
  * shows both as not editable); lines already linked keep the values they were saved with.
+ *
+ * `readProducts` are product rows the caller already read in this transaction (an import row looks its product up
+ * by code or name): when they cover every line's product, the catalog isn't read a second time.
  */
-export async function prepareLineItems(tx: TransactionClient, items: readonly LineItemInput[], alreadyLinked: ReadonlySet<string> = new Set()): Promise<PreparedLineItems> {
+export async function prepareLineItems(
+    tx: TransactionClient,
+    items: readonly LineItemInput[],
+    alreadyLinked: ReadonlySet<string> = new Set(),
+    readProducts: readonly LineProductRow[] = [],
+): Promise<PreparedLineItems> {
     const ids = [...new Set(items.map((item) => item.productId).filter((id): id is string => Boolean(id)))];
     if (ids.length === 0) return { items: [...items], knownProductIds: new Set() };
-    const found = await tx.product.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, status: true, isDeleted: true, productName: true, mrp: true, taxRate: true },
-    });
+    const covered = ids.every((id) => readProducts.some((row) => row.id === id));
+    const found = covered
+        ? readProducts.filter((row) => ids.includes(row.id))
+        : await tx.product.findMany({ where: { id: { in: ids } }, select: LINE_PRODUCT_SELECT });
     const inactive = new Map(found.filter((row) => !row.isDeleted && !isActiveProductStatus(row.status) && !alreadyLinked.has(row.id)).map((row) => [row.id, row.productName]));
     const issues = items.flatMap((item, index) => {
         const name = item.productId ? inactive.get(item.productId) : undefined;

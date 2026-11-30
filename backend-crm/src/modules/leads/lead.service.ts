@@ -24,6 +24,7 @@ import { resolveReferredBy } from '../shared/referredBy.js';
 import { toLeadData, toLeadDto, type LeadDto } from './lead.mapper.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
 import { loadFollowUpContext } from '../activities/activity.system.js';
+import { TARGET_MAPPERS } from '../activities/activity.links.js';
 import type { ActivityCommitRow } from '../activities/activity.service.js';
 import {
     afterFollowUpCommit,
@@ -116,15 +117,28 @@ export async function createLeadRecord(
     // Referred By must be an active referral (imports name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input));
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
-    const row = await tx.lead.create({
-        data: { ...(await resolveAddressPlaces(tx, 'lead', toLeadData({ ...input, assignedTo }))), ...rating, leadCode, createdBy: user.username },
-    });
-    await replaceEmails(tx, { leadId: row.id }, normalizeEmails(input.emailAddress), { isNew: true });
+    const data = { ...(await resolveAddressPlaces(tx, 'lead', toLeadData({ ...input, assignedTo }))), ...rating, leadCode, createdBy: user.username };
+    const emails = normalizeEmails(input.emailAddress);
+    // Without emails the create's own read-back already is the saved (live) lead (CRM-170: one read less per row);
+    // emails are written after the insert, so with them the lead is read again once they are saved.
+    let saved: Prisma.LeadGetPayload<{ include: typeof leadInclude }>;
+    if (emails.length === 0) {
+        saved = await tx.lead.create({ data, include: leadInclude });
+    } else {
+        const row = await tx.lead.create({ data });
+        await replaceEmails(tx, { leadId: row.id }, emails, { isNew: true });
+        saved = await loadLead(tx, row.id);
+    }
 
-    const dto = toLeadDto(await loadLead(tx, row.id));
-    await auditService.record(tx, { entityType: 'Lead', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    const dto = toLeadDto(saved);
+    await auditService.record(tx, { entityType: 'Lead', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
     if (followUp) {
-        const { rows } = await reconcileRecordFollowUp(tx, leadFollowUpTarget(row, followUp.closingStatuses), NO_OUTCOME, user.username, new Date(), followUp, { isNew: true });
+        // The follow-up activity links this lead: the row just written is what its link loader would read.
+        const known = { related: TARGET_MAPPERS.leads(saved) };
+        const { rows } = await reconcileRecordFollowUp(tx, leadFollowUpTarget(saved, followUp.closingStatuses), NO_OUTCOME, user.username, new Date(), followUp, {
+            isNew: true,
+            known,
+        });
         followUp.rows.push(...rows);
     }
     return dto;
