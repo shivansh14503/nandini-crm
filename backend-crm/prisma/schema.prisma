@@ -845,9 +845,14 @@ model Quotation {
   opportunity                  String   @db.NVarChar(200)
   company                      String   @db.NVarChar(100)
   validationPeriod             String?  @db.NVarChar(30)
+  /// Retired (Jira CRM-103): no longer shown, sent or written. Old values stay in the column.
   otherRef                     String?  @db.NVarChar(80)
   paymentTerms                 String?  @db.NVarChar(100)
+  /// Payment Terms Custom only (Jira CRM-98): the two add up to 100; NULL for every other option.
+  advancePercent               Decimal? @db.Decimal(5, 2)
+  deploymentPercent            Decimal? @db.Decimal(5, 2)
   paymentTermsDescription      String?  @db.NVarChar(Max)
+  /// Username of the user it is prepared by (Jira CRM-96). Older quotations may hold free text ('Customer').
   preparedFor                  String   @db.NVarChar(200)
 
   // Line-item totals (verified server-side)

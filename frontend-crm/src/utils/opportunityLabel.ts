@@ -21,3 +21,17 @@ export function clipLabel(value: string, maxLength: number): string {
  */
 export const opportunityLabel = (o: Pick<Opportunity, 'opportunityName' | 'productCategory' | 'organizationName'>): string =>
     clipLabel(o.opportunityName || (o.productCategory ?? []).join(', ') || o.organizationName, FIELD_MAX_LENGTH.title);
+
+/**
+ * A new opportunity's default Opportunity Title, and a new quotation's default Quotation Title (Jira CRM-105): the
+ * opportunity's Product Categories, comma-separated and cut to `maxLength`. Empty when it has none. Backend:
+ * `productCategoryTitle` in backend-crm/src/modules/shared/opportunityLabel.ts.
+ */
+export const productCategoryTitle = (categories: readonly string[] | null | undefined, maxLength: number): string =>
+    clipLabel(
+        (categories ?? [])
+            .map((c) => c.trim())
+            .filter(Boolean)
+            .join(', '),
+        maxLength,
+    );

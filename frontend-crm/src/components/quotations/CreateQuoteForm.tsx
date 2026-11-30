@@ -89,8 +89,9 @@ const OVERVIEW_FIELD_KEYS = [
     'opportunity',
     'company',
     'validationPeriod',
-    'otherRef',
     'paymentTerms',
+    'advancePercent',
+    'deploymentPercent',
     'paymentTermsDescription',
     'preparedFor',
 ];
@@ -161,10 +162,12 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     opportunity: '',
     company: 'Nandini Infosystems',
     validationPeriod: '30 Days',
-    otherRef: '',
-    paymentTerms: '50% Advance & 50% on Delivery',
+    paymentTerms: '50% Advance & 50% on Deployment',
+    advancePercent: '',
+    deploymentPercent: '',
     paymentTermsDescription: '',
-    preparedFor: 'Customer',
+    // The logged-in user on a new quotation (withPreparer); they can pick another name.
+    preparedFor: '',
 
     // Tab 2: Line Items
     currency: 'Indian Rupee: ₹',
@@ -236,6 +239,10 @@ function withAdminQuoteDefaults(values: QuotationFormData, keep?: Partial<Quotat
     return next;
 }
 
+/** Prepared For starts on the logged-in user on a new quotation (Jira CRM-96); a value already there is kept. */
+const withPreparer = (values: QuotationFormData, username: string | undefined): QuotationFormData =>
+    withDefaultAssignee(values, 'preparedFor', username);
+
 /** The first message in a (possibly nested) error tree, e.g. a line item's `lineItems.0.rate`. */
 function getFirstErrorText(errors: unknown): string | null {
     if (!errors || typeof errors !== 'object') return null;
@@ -273,7 +280,7 @@ export function CreateQuoteForm({
             schema: quotationFormSchema,
             noPastDates: NO_PAST_DATES.quotation,
             module: 'quotations',
-            defaultValues: { ...EMPTY_DEFAULTS, ...initialData },
+            defaultValues: mode === 'create' ? withPreparer({ ...EMPTY_DEFAULTS, ...initialData }, username) : { ...EMPTY_DEFAULTS, ...initialData },
             dropdownDefaults: { enabled: mode === 'create', keep: initialData },
             assigneeField: 'assignedTo',
         });
@@ -361,9 +368,12 @@ export function CreateQuoteForm({
 
                 // Assigned to follows the opportunity's owner; without one, the logged-in user.
                 reset(
-                    withDefaultAssignee(
-                        { ...withAdminQuoteDefaults(defaults, initialData), ...initialData },
-                        'assignedTo',
+                    withPreparer(
+                        withDefaultAssignee(
+                            { ...withAdminQuoteDefaults(defaults, initialData), ...initialData },
+                            'assignedTo',
+                            username
+                        ),
                         username
                     )
                 );

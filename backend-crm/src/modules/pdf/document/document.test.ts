@@ -184,10 +184,10 @@ describe('renderer', () => {
 
     it('drops empty hideIfEmpty blocks in the PDF but shows placeholders in the editor', () => {
         const field = createBlock('field', QUOTATION_FACTORY);
-        field.props.path = 'quotation.otherRef';
-        const empty = { quotation: { otherRef: '' } };
+        field.props.path = 'quotation.preparedFor';
+        const empty = { quotation: { preparedFor: '' } };
         assert.equal(renderBlock(field, empty, DEFAULT_THEME, pdf), '');
-        assert.match(renderBlock(field, empty, DEFAULT_THEME, editor), /Other Reference/);
+        assert.match(renderBlock(field, empty, DEFAULT_THEME, editor), /Prepared For/);
     });
 
     it('renders line-item columns in the configured order and widths', () => {

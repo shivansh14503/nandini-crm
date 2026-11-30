@@ -3,26 +3,10 @@ import type { LineItem } from './lineItem.types';
 
 export type QuotationStatus = 'Draft' | 'Sent' | 'Accepted' | 'Rejected';
 
-export type QuoteStage =
-    | 'Draft'
-    | 'Negotiation'
-    | 'Delivered'
-    | 'On Hold'
-    | 'Confirmed'
-    | 'Closed Accepted'
-    | 'Closed Lost'
-    | 'Closed Dead';
+/** The only quotation stages (Jira CRM-102), all system options of the Quote Stage dropdown. */
+export type QuoteStage = 'Draft' | 'Negotiation' | 'On Hold';
 
-export const QUOTE_STAGES: QuoteStage[] = [
-    'Draft',
-    'Negotiation',
-    'Delivered',
-    'On Hold',
-    'Confirmed',
-    'Closed Accepted',
-    'Closed Lost',
-    'Closed Dead',
-];
+export const QUOTE_STAGES: QuoteStage[] = ['Draft', 'Negotiation', 'On Hold'];
 
 export const QUOTE_COMPANIES: string[] = [
     'Nandini Infosystems',
@@ -56,35 +40,28 @@ export const TERMS_TEMPLATE_DESCRIPTIONS: Record<string, string> = {
         '1. Custom agreed terms and conditions between Nandini Infosystems and client.',
 };
 
-export const QUOTE_PAYMENT_TERMS: string[] = [
-    '100% Advance',
-    '50% Advance & 50% on Delivery',
-    'Net 15 Days',
-    'Net 30 Days',
-    'Against Delivery',
-];
+/** The Payment Terms option that asks for % on Advance and % on Deployment (Jira CRM-98; a system option). */
+export const CUSTOM_PAYMENT_TERMS = 'Custom';
+
+/** Payment Terms options (Jira CRM-97 / CRM-98). */
+export const QUOTE_PAYMENT_TERMS: string[] = ['100% Advance', '50% Advance & 50% on Deployment', CUSTOM_PAYMENT_TERMS];
 
 export const QUOTATION_PAYMENT_TERMS = QUOTE_PAYMENT_TERMS;
 
 export const PAYMENT_TERMS_DESCRIPTIONS: Record<string, string> = {
     '100% Advance':
         '100% Advance payment required prior to software delivery, license provisioning, or deployment commencement.',
-    '50% Advance & 50% on Delivery':
+    '50% Advance & 50% on Deployment':
         '50% Advance along with purchase order confirmation, remaining 50% upon successful delivery and software deployment.',
-    'Net 15 Days':
-        'Payment due within 15 calendar days from the date of final invoice delivery.',
-    'Net 30 Days':
-        'Payment due within 30 calendar days from the date of final invoice delivery.',
-    'Against Delivery':
-        'Full payment required immediately upon delivery and handover of software licensing.',
 };
 
-export const QUOTE_PREPARED_FOR_OPTIONS: string[] = [
-    'Customer',
-    'Partner',
-    'End User',
-    'Management',
-];
+/** The Payment Terms Description that Custom fills in for its two percentages. */
+export function customPaymentTermsDescription(advancePercent: string | undefined, deploymentPercent: string | undefined): string {
+    const advance = (advancePercent ?? '').trim();
+    const deployment = (deploymentPercent ?? '').trim();
+    if (!advance || !deployment) return '';
+    return `${advance}% Advance along with purchase order confirmation, remaining ${deployment}% upon successful delivery and software deployment.`;
+}
 
 /** Line items are the same on opportunities and quotations (Jira CRM-111). */
 export type QuotationLineItem = LineItem;
@@ -106,9 +83,12 @@ export interface QuotationFormData {
     opportunity: string;
     company: string;
     validationPeriod: string;
-    otherRef?: string;
     paymentTerms: string;
+    /** Payment Terms Custom only (Jira CRM-98): the two add up to 100. */
+    advancePercent?: string;
+    deploymentPercent?: string;
     paymentTermsDescription?: string;
+    /** Username of the user it is prepared by (Jira CRM-96); older quotations may hold free text. */
     preparedFor: string;
 
     // ── Tab 2: Line Items ─────────────────────────────────────────

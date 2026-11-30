@@ -615,10 +615,9 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'quote_stage',
         label: 'Quote Stage',
         module: 'quotations',
-        options: withSystem(
-            ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'],
-            ['Draft', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'],
-        ),
+        // Only these three (Jira CRM-102); migration 20270102090000_quotation_overview_cleanup moved the old stages.
+        description: 'Fixed options: Draft / Negotiation / On Hold.',
+        options: withSystem(['Draft', 'Negotiation', 'On Hold'], ['Draft', 'Negotiation', 'On Hold']),
     },
     { key: 'quote_company', label: 'Issuing Company', module: 'quotations', options: ['Nandini Infosystems', 'Nandini Infosys Pvt. Ltd.'] },
     {
@@ -662,22 +661,22 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'quote_payment_terms',
         label: 'Payment Terms',
         module: 'quotations',
-        description: "Each option's description pre-fills the Payment Terms Description.",
+        description:
+            "Each option's description pre-fills the Payment Terms Description. Custom asks for % on Advance and % on Deployment (Jira CRM-97 / CRM-98).",
         options: [
             {
                 value: '100% Advance',
                 meta: { description: '100% Advance payment required prior to software delivery, license provisioning, or deployment commencement.' },
             },
             {
-                value: '50% Advance & 50% on Delivery',
+                value: '50% Advance & 50% on Deployment',
                 meta: {
                     description:
                         '50% Advance along with purchase order confirmation, remaining 50% upon successful delivery and software deployment.',
                 },
             },
-            { value: 'Net 15 Days', meta: { description: 'Payment due within 15 calendar days from the date of final invoice delivery.' } },
-            { value: 'Net 30 Days', meta: { description: 'Payment due within 30 calendar days from the date of final invoice delivery.' } },
-            { value: 'Against Delivery', meta: { description: 'Full payment required immediately upon delivery and handover of software licensing.' } },
+            // System: the form and the API ask for the two percentages when it is picked.
+            { value: 'Custom', isSystem: true },
         ],
     },
 
@@ -827,7 +826,7 @@ export const DEFAULT_SELECTED_OPTIONS: Readonly<Record<string, readonly string[]
     quote_company: ['Nandini Infosystems'],
     quote_validation_period: ['30 Days'],
     quote_terms_template: ['Standard Terms & Conditions'],
-    quote_payment_terms: ['50% Advance & 50% on Delivery'],
+    quote_payment_terms: ['50% Advance & 50% on Deployment'],
     ticket_priority: ['Normal'],
     ticket_status: ['New'],
     ticket_source: ['Call'],
@@ -1012,6 +1011,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
 
     // ── Opportunities ──
     ...section('opportunities', 'basic', 'Primary Opportunity Details', [
+        // Starts as the Product Category on a new opportunity and can be changed (Jira CRM-105).
+        t('opportunityName', 'Opportunity Title'),
         // Plain text (no picker); the API links the organization of that name when there is one.
         t('organizationName', 'Organization name', { req: true }),
         t('contact', 'Contact', { type: 'lookup', req: true }),
@@ -1069,14 +1070,17 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('validationPeriod', 'Validation Period', 'quote_validation_period', { soft: true }),
         t('validUntil', 'Valid Until', { type: 'date', req: true }),
         sel('quoteStage', 'Quote Stage', 'quote_stage', { req: true }),
-        sel('preparedFor', 'Prepared For', undefined, { req: true }),
+        // The user it is prepared by picks their own name (Jira CRM-96): a user, as Assigned to.
+        t('preparedFor', 'Prepared For', { type: 'lookup', req: true }),
         t('assignedTo', 'Assigned to', { type: 'lookup', req: true }),
-        t('otherRef', 'Other Ref.'),
     ]),
     ...section('quotations', 'overview', 'Terms & Payment', [
         sel('termsAndCondition', 'Terms & Condition', 'quote_terms_template', { soft: true }),
         t('termsAndConditionDescription', 'Terms & Condition Description', { type: 'textarea' }),
         sel('paymentTerms', 'Payment Terms', 'quote_payment_terms', { soft: true }),
+        // Shown and required only when Payment Terms is Custom; the two add up to 100 (the form and the API enforce it).
+        t('advancePercent', '% on Advance', { type: 'percentage', lock: true }),
+        t('deploymentPercent', '% on Deployment', { type: 'percentage', lock: true }),
         t('paymentTermsDescription', 'Payment Terms Description', { type: 'textarea' }),
         t('remarks', 'Remarks', { type: 'textarea' }),
     ]),

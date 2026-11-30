@@ -335,7 +335,7 @@ required field for leads (closed leads have none).
 
 ### 4.5 `Opportunity` and `OpportunityLineItem`
 
-`Opportunity`: `opportunityCode` (UNIQUE), `opportunityName`, `productCategoryJson`, `contact`/`contactId`,
+`Opportunity`: `opportunityCode` (UNIQUE), `opportunityName` (Opportunity Title; a new opportunity without one takes its Product Categories, Jira CRM-105), `productCategoryJson`, `contact`/`contactId`,
 `organizationName`/`organizationId`, `contactNumber` (optional), `contactEmail`, `referredBy` + `referredById` / `partnerCompany` (as on leads: required for Lead Source CA / Reference and Partner), `type`, `salesStage`, `leadSource`,
 `leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
 billing (`tallySerialNo` — 9 digits starting with 7, checked by the API, `invoiceNo`, `invoiceDate`), `commission` (fixed `Yes` / `No`, default `No`) with
@@ -373,10 +373,13 @@ replaced the single-column `productId` index: product usage counts read distinct
 
 ### 4.6 `Quotation` and `QuotationLineItem`
 
-`Quotation`: `quotationCode` (UNIQUE), `quotationTitle`, `quoteStage` (default `Draft`), `quotationDate`,
+`Quotation`: `quotationCode` (UNIQUE), `quotationTitle`, `quoteStage` (default `Draft`; only Draft / Negotiation / On
+Hold since migration `20270102090000_quotation_overview_cleanup`, which moved quotations on the old stages to On Hold), `quotationDate`,
 `validUntil`, `validationPeriod`, `remarks`, terms (`termsAndCondition`, `termsAndConditionDescription`),
-payment terms, `assignedTo`, `opportunity` + `opportunityId` → `Opportunity`, `company`, `otherRef`,
-`preparedFor`, `currency` (the quotation's currency label, e.g. `US Dollar: $`; default `Indian Rupee: ₹`), totals
+payment terms (`paymentTerms`, `paymentTermsDescription`, and `advancePercent` / `deploymentPercent` DECIMAL(5,2), set
+only for Payment Terms Custom and adding up to 100, Jira CRM-98), `assignedTo`, `opportunity` + `opportunityId` →
+`Opportunity`, `company`, `preparedFor` (username of the user it is prepared by, Jira CRM-96; older rows may hold free
+text such as `Customer`), `otherRef` (retired by Jira CRM-103: no longer read or written, old values kept), `currency` (the quotation's currency label, e.g. `US Dollar: $`; default `Indian Rupee: ₹`), totals
 (same set as Opportunity), customer snapshot (`organizationName`/`Id`, `contact`/`Id`,
 `contactNumber`, `contactEmail`, `mailingName`, `gstNumber`), billing address (required) and shipping address (with city
 FKs), legacy alias columns (`status`, `quotationSubject`, `notes`, `termsAndConditions`), `customDataJson`,
