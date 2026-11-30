@@ -28,7 +28,7 @@ import { FormField, fieldSx } from '../FormField';
 import { LookupField } from '../LookupField';
 import { ProductLookupModal } from '@/components/common/lookup/PresetLookupModals';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -71,7 +71,7 @@ import {
     type GstType,
 } from '@/lib/line-items';
 import { LINE_ITEM_DISCOUNT_TYPES, type LineItemDiscountType } from '@/lib/line-items/lineItemMath';
-import { categoriesAfterLineRemoved, hasCategory, LINE_ITEM_CATEGORY_FIELD, useLineProducts, WRITTEN_LINE_TOTALS } from './lineItemCategories';
+import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCategories, useLineProducts, WRITTEN_LINE_TOTALS } from './lineItemCategories';
 
 /**
  * Line items of opportunities and quotations (Jira CRM-111): one editor, one set of fields, labels, API keys and
@@ -90,8 +90,8 @@ import { categoriesAfterLineRemoved, hasCategory, LINE_ITEM_CATEGORY_FIELD, useL
  *   (IGST when the customer's state differs from the Company State, else CGST + SGST), Round Off (a checkbox, on by
  *   default) and the Grand Total. The server recomputes all of it with the same math (lib/line-items/lineItemMath).
  * - On a record with a Product Category (opportunities, `productCategories`), the catalog and the suggestions offer
- *   only products of the selected categories, and removing a category's last line removes the category too
- *   (CRM-173, see ./lineItemCategories).
+ *   only products of the selected categories, and a change that leaves a category without a line removes the
+ *   category too (CRM-173 / CRM-177, see ./lineItemCategories).
  */
 
 export type CrmLineItem = LineItem;
@@ -123,8 +123,8 @@ export interface CrmLineItemsEditorProps {
      * product (records without a Product Category, e.g. quotations).
      */
     productCategories?: readonly string[];
-    /** The Product Category to store after a line's removal took its category's last line away. */
-    onProductCategoriesChange?: (next: string[]) => void;
+    /** Categories a line change left without a line (removed line, cleared or replaced product): take them out. */
+    onReleaseProductCategories?: (categories: string[]) => void;
 }
 
 export interface CrmLineItemsSectionProps {
@@ -376,8 +376,9 @@ export function CrmLineItemsEditor({
     gstType: liveGstType,
     gstHint,
     productCategories,
-    onProductCategoriesChange,
+    onReleaseProductCategories,
 }: CrmLineItemsEditorProps) {
+    const queryClient = useQueryClient();
     const isView = useFormMode().mode === 'view';
     // Amounts are formatted while rendering: re-render when the company formats change.
     useDisplayFormats();
@@ -444,15 +445,41 @@ export function CrmLineItemsEditor({
     const updateLine = (id: string, updates: Partial<LineItem>) =>
         commit(lines.map((item) => (item.id === id ? computeLineItem({ ...item, ...updates }) : item)));
     const addLine = () => commit([...lines, newLineItem()]);
+    /**
+     * CRM-177: the categories this change of the lines left without a line go from Product Category (the last one
+     * too). Products whose details haven't arrived yet are looked up first; `added` is a product just picked.
+     */
+    const releaseCategories = (before: readonly LineItem[], after: readonly LineItem[], added?: CatalogProduct) => {
+        if (!productCategories || !onReleaseProductCategories) return;
+        const ids = lineProductIdsOf([...before, ...after]);
+        if (ids.length === 0) return;
+        const known = new Map<string, string | null>();
+        for (const id of ids) {
+            const product = id === added?.id ? added : productById.get(id);
+            if (product) known.set(id, product.productCategory ?? null);
+        }
+        const release = () => {
+            const lost = orphanedCategories(before, after, (productId) => known.get(productId));
+            if (lost.length > 0) onReleaseProductCategories(lost);
+        };
+        const missing = ids.filter((id) => !known.has(id));
+        if (missing.length === 0) return release();
+        void queryClient
+            .fetchQuery({
+                queryKey: [...queryKeys.products.lists(), 'lookup-ids', missing] as const,
+                queryFn: ({ signal }) => recordLookupService.products({ ids: missing, limit: 100 }, signal),
+                staleTime: 30 * 1000,
+            })
+            .then((found) => {
+                for (const product of found) known.set(product.id, product.productCategory ?? null);
+            })
+            .catch(() => undefined)
+            .then(release);
+    };
     const removeLine = (id: string) => {
-        const removed = lines.find((item) => item.id === id);
         const remaining = lines.filter((item) => item.id !== id);
         commit(remaining);
-        // CRM-173: the category goes too once its last line is removed (a line whose product is still loading may be of it).
-        if (!removed || !productCategories || !onProductCategoriesChange) return;
-        const categoryOf = (item: LineItem) => (item.productId ? (productById.has(item.productId) ? (productOf(item)?.productCategory ?? null) : undefined) : null);
-        const next = categoriesAfterLineRemoved(productCategories, categoryOf(removed), remaining.map(categoryOf));
-        if (next !== productCategories) onProductCategoriesChange([...next]);
+        releaseCategories(lines, remaining);
     };
     /** A typed Discount: a percentage stays within 0–100, an amount within the line's Gross Amount. */
     const changeDiscount = (item: LineItem, typed: number) => {
@@ -486,14 +513,19 @@ export function CrmLineItemsEditor({
         const previous = productOf(line);
         const rate = catalogRate(product);
         const taxRate = catalogTaxRate(product);
-        updateLine(id, {
+        const updates: Partial<LineItem> = {
             productId: product.id,
             productName: product.productName,
             // A product without an MRP takes a typed Rate: keep one typed before, not the previous product's MRP.
             rate: rate > 0 ? rate : catalogRate(previous) > 0 ? 0 : line.rate,
             taxRate: taxRate || (catalogTaxRate(previous) ? '' : line.taxRate),
             ...(line.description?.trim() ? {} : { description: product.description || '' }),
-        });
+        };
+        updateLine(id, updates);
+        // A product of another category in place of the line's last product of a category: that category goes.
+        if (line.productId && line.productId !== product.id) {
+            releaseCategories(lines, lines.map((item) => (item.id === id ? { ...item, ...updates } : item)), product);
+        }
     };
 
     /**
@@ -508,12 +540,15 @@ export function CrmLineItemsEditor({
     const clearProduct = (id: string) => {
         const line = lines.find((item) => item.id === id);
         if (!line) return;
-        updateLine(id, {
+        const updates: Partial<LineItem> = {
             productName: '',
             productId: '',
             ...(rateLocked(line) ? { rate: 0 } : {}),
             ...(taxLocked(line) ? { taxRate: '' } : {}),
-        });
+        };
+        updateLine(id, updates);
+        // The Product field's × takes the product off the line: its category goes when no other line has it.
+        releaseCategories(lines, lines.map((item) => (item.id === id ? { ...item, ...updates } : item)));
     };
 
     /** A typed Lump Sum Discount: within 0 and the Total Taxable Amount. */
@@ -1083,7 +1118,7 @@ interface ProductCategoryValues {
 }
 
 function RhfLineItemsConnected({ withCurrency = false, followProductCategory = false }: { withCurrency?: boolean; followProductCategory?: boolean }) {
-    const { control, setValue } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
+    const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
     const { errors, isSubmitted } = useFormState({ control, name: 'lineItems' });
 
     const currency = useWatch({ control, name: 'currency' });
@@ -1119,9 +1154,15 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
         () => (following ? (Array.isArray(watchedCategories) ? watchedCategories : []) : undefined),
         [following, watchedCategories]
     );
-    const changeCategories = useCallback(
-        (next: string[]) => setValue(LINE_ITEM_CATEGORY_FIELD, next, { shouldDirty: true, shouldValidate: isSubmitted }),
-        [setValue, isSubmitted]
+    // Read at the time of the change (a release may wait for a product lookup): only the lost categories go.
+    const releaseCategories = useCallback(
+        (lost: string[]) => {
+            const current = getValues(LINE_ITEM_CATEGORY_FIELD);
+            const list = Array.isArray(current) ? current : [];
+            const next = list.filter((category) => !hasCategory(lost, category));
+            if (next.length !== list.length) setValue(LINE_ITEM_CATEGORY_FIELD, next, { shouldDirty: true, shouldValidate: isSubmitted || next.length === 0 });
+        },
+        [getValues, setValue, isSubmitted]
     );
 
     const handleChange = useCallback(
@@ -1146,7 +1187,7 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
             gstType={gstType}
             gstHint={gstHint}
             productCategories={productCategories}
-            onProductCategoriesChange={following ? changeCategories : undefined}
+            onReleaseProductCategories={following ? releaseCategories : undefined}
         />
     );
 }
