@@ -2244,6 +2244,9 @@ without lines and imports write no opportunity lines, so neither is affected.
   category in the catalog since) keeps saving, so older records stay editable; the editor marks such a line
   "Product Category X isn't selected". Deleted catalog products are not checked. Categories compare trimmed and
   case-insensitive.
+- **Hidden field.** Product Category is a soft field: when an admin hides it in the Form Builder (inactive or not
+  visible in the form), nothing on the form could change it, so neither the editor nor the server applies the rule
+  (`followsProductCategory` in opportunity.service.ts, the same test in `CrmLineItemsSection`).
 - Code: `components/forms/rhf/lineItemCategories.ts` (rules and the shared line products query),
   `CrmLineItemsEditor productCategories / onProductCategoriesChange`, `OpportunityLineItemsSection` (follows the
   form's `productCategory`).

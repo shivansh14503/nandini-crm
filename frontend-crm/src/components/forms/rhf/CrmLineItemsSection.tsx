@@ -41,6 +41,7 @@ import { isActiveProduct, type Product } from '@/types/product.types';
 import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
 import { FIELD_MAX_LENGTH, FIELD_SIZE_WIDTH } from '../fieldSizing';
 import { useFormMode } from '@/context/FormModeContext';
+import { isHiddenField, useFormConfigContext } from '@/context/FormConfigContext';
 import { CrmLineItemsReadOnly } from './CrmLineItemsReadOnly';
 import { LongTextInput } from '../LongTextInput';
 import { fmtMoney, fmtNumber, useDisplayFormats } from '@/utils/formats';
@@ -1110,9 +1111,13 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
     };
 
     const watchedCategories = useWatch({ control, name: LINE_ITEM_CATEGORY_FIELD });
+    // An admin may hide Product Category (Form Builder): then nothing on the form can change it, so the lines don't follow it.
+    const categoryField = useFormConfigContext()?.systemFields.get(LINE_ITEM_CATEGORY_FIELD);
+    // Same test as the server's `followsProductCategory` (a tombstoned field counts as absent there, so it follows).
+    const following = followProductCategory && !(categoryField && !categoryField.isDeleted && isHiddenField(categoryField));
     const productCategories = useMemo(
-        () => (followProductCategory ? (Array.isArray(watchedCategories) ? watchedCategories : []) : undefined),
-        [followProductCategory, watchedCategories]
+        () => (following ? (Array.isArray(watchedCategories) ? watchedCategories : []) : undefined),
+        [following, watchedCategories]
     );
     const changeCategories = useCallback(
         (next: string[]) => setValue(LINE_ITEM_CATEGORY_FIELD, next, { shouldDirty: true, shouldValidate: isSubmitted }),
@@ -1141,7 +1146,7 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
             gstType={gstType}
             gstHint={gstHint}
             productCategories={productCategories}
-            onProductCategoriesChange={followProductCategory ? changeCategories : undefined}
+            onProductCategoriesChange={following ? changeCategories : undefined}
         />
     );
 }

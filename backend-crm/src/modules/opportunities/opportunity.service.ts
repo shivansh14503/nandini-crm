@@ -10,7 +10,7 @@ import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { assertHasLineItems, assertLineItemsInCategories, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
-import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
@@ -128,13 +128,23 @@ async function savedLineProductIds(tx: TransactionClient, opportunityId: string 
 }
 
 /**
- * The opportunity's lines checked against the Product Catalog (Inactive products, catalog Rate / GST for newly added
- * products, and the Product Category rule of CRM-173). Lines already saved on the opportunity keep the values they
- * were saved with. `before`: the saved Product Category of an edited opportunity.
+ * The lines follow the Product Category (CRM-173) while it is on the form: an admin may hide it in the Form Builder
+ * (it is a soft field), and then nothing on the form could change it.
  */
-async function prepareOpportunityLines(tx: TransactionClient, opportunityId: string | null, input: OpportunityInput, before?: readonly string[]): Promise<PreparedLineItems> {
+export function followsProductCategory(config: Pick<ModuleFieldConfig, 'fields'>): boolean {
+    const field = config.fields.find((f) => f.fieldKey === 'productCategory');
+    return !field || (!field.isDeleted && field.isActive && field.isVisibleInForm);
+}
+
+/**
+ * The opportunity's lines checked against the Product Catalog (Inactive products, catalog Rate / GST for newly added
+ * products, and the Product Category rule of CRM-173 when `before` is given: the saved Product Category of an edited
+ * opportunity, `[]` for a new one; `null` skips the rule). Lines already saved on the opportunity keep the values
+ * they were saved with.
+ */
+async function prepareOpportunityLines(tx: TransactionClient, opportunityId: string | null, input: OpportunityInput, before: readonly string[] | null): Promise<PreparedLineItems> {
     const linked = await savedLineProductIds(tx, opportunityId);
-    await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before }, linked);
+    if (before) await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before }, linked);
     return prepareLineItems(tx, input.lineItems, linked);
 }
 
@@ -180,7 +190,8 @@ export async function createOpportunityRecord(
     tx: TransactionClient,
     input: OpportunityInput,
     user: AuthUser,
-    lookups: PrefetchedLookups = {},
+    /** `followProductCategory: false`: the Product Category field is hidden, so the lines don't follow it (CRM-173). */
+    lookups: PrefetchedLookups & { followProductCategory?: boolean } = {},
     /** Convert Lead: the lead's own Referred By, which carries over even when it is a legacy typed name. */
     referredByFrom?: ReferredByValue,
     followUp?: OpportunityFollowUpWrite,
@@ -192,7 +203,7 @@ export async function createOpportunityRecord(
     // Referred By must be an active referral (imports and Convert Lead name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input, referredByFrom));
     await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile');
-    const lines = await prepareOpportunityLines(tx, null, input);
+    const lines = await prepareOpportunityLines(tx, null, input, lookups.followProductCategory === false ? null : []);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
     // GST: IGST or CGST + SGST by the organization's state and the company's (Summary Breakdown, CRM-111).
@@ -314,10 +325,11 @@ export const opportunityService = {
         // Task and Note are Followup Types of Activities only.
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
         const context = await loadFollowUpContext();
+        const followProductCategory = followsProductCategory(await loadModuleFieldConfig('opportunities'));
         const { created, rows } = await retryOnceOnUniqueViolation(() =>
             runInTransaction(async (tx) => {
                 const rows: ActivityCommitRow[] = [];
-                const created = await createOpportunityRecord(tx, input, user, {}, undefined, { context, notify: true, rows });
+                const created = await createOpportunityRecord(tx, input, user, { followProductCategory }, undefined, { context, notify: true, rows });
                 return { created, rows };
             }),
         );
@@ -377,10 +389,11 @@ export const opportunityService = {
             // A Referred By the opportunity already has (a legacy typed name, or a referral since made Inactive) stays.
             Object.assign(input, await resolveReferredBy(tx, input, existing));
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
-            const lines = 'lineItems' in patch ? await prepareOpportunityLines(tx, id, input, before.productCategory) : null;
+            const followCategory = followsProductCategory(fieldConfig);
+            const lines = 'lineItems' in patch ? await prepareOpportunityLines(tx, id, input, followCategory ? before.productCategory : null) : null;
             if (lines) input.lineItems = lines.items;
             // Product Category changed without the lines: its saved lines must still fit it (CRM-173).
-            else if ('productCategory' in patch) {
+            else if (followCategory && 'productCategory' in patch) {
                 await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before: before.productCategory }, await savedLineProductIds(tx, id));
             }
             // Checked when the edit sends the lines or the lump sum (older records keep taking unrelated edits).
