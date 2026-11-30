@@ -1,5 +1,3 @@
-import { FIELD_MAX_LENGTH } from '../../config/fieldLimits.js';
-import { productCategoryTitle } from '../shared/opportunityLabel.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -181,8 +179,6 @@ export async function createOpportunityRecord(
 ): Promise<OpportunityDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const opportunityCode = await generateEntityCode(tx, 'OPP');
-    // No Opportunity Title (Convert Lead, imports, an emptied form field): its Product Categories (Jira CRM-105).
-    if (!input.opportunityName?.trim()) input.opportunityName = productCategoryTitle(input.productCategory, FIELD_MAX_LENGTH.organizationName) || undefined;
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, lookups);
     // Referred By must be an active referral (imports and Convert Lead name one; the form picks one).

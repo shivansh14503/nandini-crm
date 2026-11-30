@@ -42,8 +42,8 @@ export interface QuotationSource {
     stage: string;
     opportunityName: string;
     opportunityCode: string;
-    /** Full name of the user it is prepared by (older quotations: the text they stored). */
     preparedFor: string;
+    otherRef: string;
     validationPeriod: string;
     issuingCompany: string;
     currency: string;
@@ -174,6 +174,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         opportunityName: source.opportunityName,
         opportunityCode: source.opportunityCode,
         preparedFor: source.preparedFor,
+        otherRef: source.otherRef,
         validationPeriod: source.validationPeriod,
         issuingCompany: source.issuingCompany,
         currency,
@@ -261,13 +262,6 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
     const user = row.assignedTo
         ? await prisma.user.findUnique({ where: { username: row.assignedTo }, select: { username: true, fullName: true, phone: true, email: true } })
         : null;
-    // Prepared For holds a username (Jira CRM-96): print the user's name.
-    const preparer =
-        row.preparedFor === row.assignedTo
-            ? user
-            : row.preparedFor
-              ? await prisma.user.findUnique({ where: { username: row.preparedFor }, select: { fullName: true } })
-              : null;
 
     const shown = await shownNumberModules();
     return {
@@ -281,7 +275,8 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
         stage: row.quoteStage,
         opportunityName: row.opportunity,
         opportunityCode: shown.has('opportunity') ? (row.opportunityRecord?.opportunityCode ?? '') : '',
-        preparedFor: preparer?.fullName || row.preparedFor,
+        preparedFor: row.preparedFor,
+        otherRef: text(row.otherRef),
         validationPeriod: text(row.validationPeriod),
         issuingCompany: row.company,
         currency: row.currency,

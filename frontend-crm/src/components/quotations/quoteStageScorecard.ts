@@ -12,7 +12,12 @@ export const QUOTE_STAGE_CATEGORY = 'quote_stage';
 const QUOTE_STAGE_COLORS: Readonly<Record<string, string>> = {
     Draft: 'Sky',
     Negotiation: 'Yellow',
+    Delivered: 'Violet',
     'On Hold': 'Orange',
+    Confirmed: 'Green',
+    'Closed Accepted': 'Teal',
+    'Closed Lost': 'Red',
+    'Closed Dead': 'Slate',
 };
 
 /**

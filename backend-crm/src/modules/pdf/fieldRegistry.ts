@@ -53,6 +53,7 @@ const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     f('opportunityName', 'quotation.opportunityName', 'Opportunity', 'Quotation', 'text', false),
     f('opportunityCode', 'quotation.opportunityCode', 'Opportunity No.', 'Quotation', 'text', false),
     f('preparedFor', 'quotation.preparedFor', 'Prepared For', 'Quotation', 'text', false),
+    f('otherRef', 'quotation.otherRef', 'Other Reference', 'Quotation', 'text', false),
     f('validationPeriod', 'quotation.validationPeriod', 'Validation Period', 'Quotation', 'text', false),
     f('issuingCompany', 'quotation.issuingCompany', 'Issuing Company', 'Quotation', 'text', false),
     f('currency', 'quotation.currency', 'Currency', 'Quotation', 'text', false),

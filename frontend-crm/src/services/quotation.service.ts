@@ -9,8 +9,6 @@ import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQ
 import { DEFAULT_COUNTRY_CODE, normalizeLegacyStateName } from '../data/addressMaster';
 import { normalizeCountryValue } from '../utils/address';
 import { notifyCrmUpdate } from './crmSync';
-import { FIELD_MAX_LENGTH } from '../config/fieldLimits';
-import { productCategoryTitle } from '../utils/opportunityLabel';
 
 /** Quick view pill of the Quotations list (`'all'` = none); the quote stage lives on the stage cards. */
 export type QuotationListPill = 'high_value' | 'my_quotes';
@@ -84,9 +82,7 @@ export function buildQuotationDefaultsFromOpportunity(
     const mappedLineItems: QuotationLineItem[] = (opportunity.lineItems ?? []).map((item) => toLineItem({ ...item }));
 
 
-    const opportunityTitle = opportunity.opportunityName || opportunity.organizationName || 'B-Softwares';
-    // The opportunity's Product Categories (Jira CRM-105), editable on the form; else the opportunity's title.
-    const quoteTitle = productCategoryTitle(opportunity.productCategory, FIELD_MAX_LENGTH.title) || opportunityTitle;
+    const quoteTitle = opportunity.opportunityName || opportunity.organizationName || 'B-Softwares';
 
     return {
         // Tab 1: Overview
@@ -99,15 +95,13 @@ export function buildQuotationDefaultsFromOpportunity(
         termsAndConditionDescription: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
         assignedTo: opportunity.assignedTo || '',
 
-        opportunity: opportunityTitle,
+        opportunity: quoteTitle,
         company: 'Nandini Infosystems',
         validationPeriod: '30 Days',
-        paymentTerms: '50% Advance & 50% on Deployment',
-        advancePercent: '',
-        deploymentPercent: '',
-        paymentTermsDescription: PAYMENT_TERMS_DESCRIPTIONS['50% Advance & 50% on Deployment'],
-        // The logged-in user, set by the form (Jira CRM-96).
-        preparedFor: '',
+        otherRef: '',
+        paymentTerms: '50% Advance & 50% on Delivery',
+        paymentTermsDescription: PAYMENT_TERMS_DESCRIPTIONS['50% Advance & 50% on Delivery'],
+        preparedFor: 'Customer',
 
         // Tab 2: Line Items
         // Opportunities have no currency (₹); the quotation's can be changed on its Line Items tab.

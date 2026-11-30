@@ -9,7 +9,6 @@ import {
     optionalEmail,
     optionalGst,
     optionalPhone,
-    optionalPercentString,
     optionalPostalCode,
     optionalText,
     optionalUpperText,
@@ -21,11 +20,10 @@ import {
 } from '../../validators/common.js';
 import { requiredLineItemListSchema, roundOffSchema } from '../shared/lineItems.js';
 
-/** QUOTE_STAGES from frontend-crm/src/types/quotation.types.ts: the only stages (Jira CRM-102). */
-export const QUOTE_STAGES = ['Draft', 'Negotiation', 'On Hold'] as const;
-
-/** The Payment Terms option that asks for % on Advance and % on Deployment (Jira CRM-98; a system option). */
-export const CUSTOM_PAYMENT_TERMS = 'Custom';
+/** QUOTE_STAGES / QUOTATION_STATUSES from frontend-crm/src/types/quotation.types.ts. */
+export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'] as const;
+/** `status` accepts QuotationStatus or a QuoteStage (frontend type `QuotationStatus | QuoteStage`). */
+const STATUS_VALUES = ['Draft', 'Sent', 'Accepted', 'Rejected', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'] as const;
 
 /** Legacy aliases on `QuotationFormData`; the first key of each pair is stored. */
 export const QUOTATION_ALIAS_PAIRS: [canonical: string, alias: string][] = [
@@ -39,21 +37,6 @@ function normalizeAliases(value: unknown): unknown {
         input[canonical] = input[canonical] || input[alias] || undefined;
     }
     return input;
-}
-
-/**
- * Payment Terms Custom asks for % on Advance and % on Deployment, which add up to 100 (Jira CRM-98). Same rules as
- * `customPaymentIssues` in frontend-crm/src/validations/quotation.schema.ts.
- */
-export function customPaymentIssues(quote: { paymentTerms?: string; advancePercent?: string; deploymentPercent?: string }): { path: string[]; message: string }[] {
-    if (quote.paymentTerms !== CUSTOM_PAYMENT_TERMS) return [];
-    const issues: { path: string[]; message: string }[] = [];
-    if (quote.advancePercent === undefined) issues.push({ path: ['advancePercent'], message: '% on Advance is required for Custom payment terms.' });
-    if (quote.deploymentPercent === undefined) issues.push({ path: ['deploymentPercent'], message: '% on Deployment is required for Custom payment terms.' });
-    if (issues.length === 0 && Math.round((Number(quote.advancePercent) + Number(quote.deploymentPercent)) * 100) !== 10000) {
-        issues.push({ path: ['deploymentPercent'], message: '% on Advance and % on Deployment must add up to 100.' });
-    }
-    return issues;
 }
 
 /** `QuotationFormData` rules from frontend-crm/src/validations/quotation.schema.ts. */
@@ -75,12 +58,9 @@ export const quotationInputSchema = z.preprocess(
             opportunity: requiredText('Opportunity', L.organizationName),
             company: requiredText('Company', L.option),
             validationPeriod: optionalText('Validation Period', 30),
+            otherRef: optionalText('Other Ref.', L.shortText),
             paymentTerms: optionalText('Payment Terms', L.option),
-            // Payment Terms Custom only: both required and adding up to 100 (cleared for any other option).
-            advancePercent: optionalPercentString('% on Advance'),
-            deploymentPercent: optionalPercentString('% on Deployment'),
             paymentTermsDescription: optionalLongText(),
-            // The username of the user it is prepared by (Jira CRM-96).
             preparedFor: requiredText('Prepared For', L.organizationName),
 
             // Line items
@@ -129,7 +109,6 @@ export const quotationInputSchema = z.preprocess(
                 // An empty shipping country falls back to the billing country (as in the frontend schema).
                 refinePostalCodeForCountry(ctx, 'shippingPostalCode', quote.shippingPostalCode, quote.shippingCountry || quote.billingCountry);
             }
-            for (const issue of customPaymentIssues(quote)) ctx.addIssue({ code: 'custom', ...issue });
             if (quote.validUntil < quote.quotationDate) {
                 ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'Valid Until cannot be before the Quotation Date.' });
             }
