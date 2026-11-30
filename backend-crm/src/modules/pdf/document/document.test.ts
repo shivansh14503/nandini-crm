@@ -68,11 +68,11 @@ describe('system templates', () => {
             assert.match(out.body, /QT-00042/);
             assert.match(out.body, /₹3,22,081\.00/);
             assert.match(out.body, /Rupees Three Lakh Twenty Two Thousand Eighty One Only/);
-            // The Summary Breakdown (Jira CRM-111): one CGST and one SGST line per GST rate.
+            // The Summary Breakdown (Jira CRM-111): one CGST and one SGST line, combined over every GST rate, no percentage (CRM-184).
             assert.match(out.body, />Total Taxable Amount<\/th>/);
             assert.match(out.body, />Actual \(Before Tax\)<\/th><td[^>]*>₹2,72,950\.00</);
-            assert.match(out.body, />Add: CGST @ 9%<\/th><td[^>]*>₹24,565\.50</);
-            assert.match(out.body, />Add: SGST @ 9%<\/th><td[^>]*>₹24,565\.50</);
+            assert.match(out.body, />Add: CGST<\/th><td[^>]*>₹24,565\.50</);
+            assert.match(out.body, />Add: SGST<\/th><td[^>]*>₹24,565\.50</);
             assert.doesNotMatch(out.body, /GST \(a row per rate\)/);
             // Line item columns as on the quotation form (Jira CRM-111).
             assert.match(out.body, /<th[^>]*>Rate<\/th>/);

@@ -4,7 +4,7 @@ import { decimalToNumber, parseCustomFields, text } from '../../../utils/mappers
 import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { lineItemsInclude } from '../../shared/lineItems.js';
-import { GST_TYPE_LABELS, lineItemSummary, sumTax, taxRowLines, toDiscountType, toGstType, type GstType } from '../../shared/lineItemMath.js';
+import { GST_TYPE_LABELS, lineItemSummary, summaryTaxLines, sumTax, toDiscountType, toGstType, type GstType } from '../../shared/lineItemMath.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import type { DisplayFormats } from '../../company-formats/core/displayFormats.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
@@ -124,9 +124,9 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     }));
 
     const t = source.totals;
-    // The per-rate GST lines ("Add: IGST @ 18%"), recomputed from the saved lines with the saved options.
+    // The GST rows ("Add: IGST", or "Add: CGST" and "Add: SGST", combined over every rate), recomputed from the saved lines with the saved options.
     const summary = lineItemSummary(source.lineItems, { lumpSumDiscount: t.lumpSumDiscount, roundOff: t.roundOff, gstType: t.gstType });
-    const taxRows = summary.taxes.flatMap((row) => taxRowLines(row, t.gstType)).map((line) => ({ ...line, amountFormatted: money(line.amount) }));
+    const taxRows = summaryTaxLines(summary.taxes, t.gstType).map((line) => ({ ...line, amountFormatted: money(line.amount) }));
     const signed = (value: number) => (value > 0 ? `+ ${money(value)}` : value < 0 ? `- ${money(-value)}` : money(0));
     const igst = sumTax(summary.taxes, 'igst');
     const cgst = sumTax(summary.taxes, 'cgst');

@@ -234,7 +234,7 @@ function totalsHtml(block: BlockOf<'totals'>, ctx: RenderContext, theme: Theme, 
         .filter((row) => row.visible)
         .filter((row) => opts.mode === 'editor' || !row.hideIfZero || Number(totals[row.key] ?? 0) !== 0)
         .map((row) => {
-            // One "Add: IGST @ 18%" (or CGST + SGST) line per GST rate, from totals.taxRows.
+            // One "Add: IGST" line (or "Add: CGST" and "Add: SGST"), combined over every GST rate, from totals.taxRows.
             if (row.key === 'taxes') {
                 const taxRows = Array.isArray(totals.taxRows) ? totals.taxRows.filter(isRecord) : [];
                 if (taxRows.length === 0) return opts.mode === 'editor' ? line('taxes', row.label, '') : '';

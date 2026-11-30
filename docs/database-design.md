@@ -399,6 +399,10 @@ out their totals with one shared module (`backend-crm/src/modules/shared/lineIte
    none, plain GST when no Company State is set. The customer's state is the shipping state, else the billing state
    (the billing one when "copy address from billing" is on): a quotation's own address, an opportunity's
    organization's. States compare ignoring case and accents, with ISO codes (`IN-GJ`) and old names (`Orissa`) accepted.
+   The Summary Breakdown (form, view page, drawers, PDF) never splits GST by rate or shows a percentage: one
+   `Add: IGST` row, or one `Add: CGST` and one `Add: SGST` row (`Add: GST` while the state is unknown), each the sum
+   over every rate, so CGST + SGST equal `totalTax` exactly (Jira CRM-184). Nothing new is stored; old records show
+   the same way.
 4. `grandTotal` = actual + GST, rounded to the nearest rupee (0.50 up) while `roundOff` is on; `roundOffAmount` holds
    the difference.
 

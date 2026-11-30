@@ -8,7 +8,7 @@ import {
     lineItemTotals,
     normalizeTaxRate,
     roundMoney,
-    taxRowLines,
+    summaryTaxLines,
     toDiscountType,
     toGstType,
     toRoundOff,
@@ -53,7 +53,7 @@ export function lineDiscountText(item: Pick<LineItem, 'discount' | 'discountType
 
 /**
  * Record totals, in the Summary Breakdown's order (Jira CRM-111): `subtotal` is the Total Taxable Amount, then the
- * Lump Sum Discount, Actual (Before Tax), a GST line per rate (`taxRowLines`), Round Off and the Grand Total.
+ * Lump Sum Discount, Actual (Before Tax), the GST rows (one IGST, or CGST and SGST, combined over every rate: `summaryTaxLines`), Round Off and the Grand Total.
  * Gross Amount and Discount stay as totals of the lines (scorecards, PDF fields) but are not in the summary.
  */
 export const LINE_ITEM_TOTAL_LABELS = {
@@ -199,7 +199,7 @@ export function lineItemSummaryLines(value: Partial<LineItemsValues>, gstTypeOve
     const lumpSumDiscount = Number(value.lumpSumDiscount) || 0;
     const computed = lineItemSummary(items, { lumpSumDiscount, roundOff, gstType });
     const stored = (key: keyof LineItemTotals): number => (typeof value[key] === 'number' && Number.isFinite(value[key]) ? (value[key] as number) : computed[key]);
-    const taxLines = computed.taxes.flatMap((row) => taxRowLines(row, gstType).map((line) => ({ key: `${line.key}-${row.rate}`, label: line.label, amount: line.amount, tone: 'tax' as const })));
+    const taxLines = summaryTaxLines(computed.taxes, gstType).map((line) => ({ key: line.key, label: line.label, amount: line.amount, tone: 'tax' as const }));
     return [
         { key: 'subtotal', label: LINE_ITEM_TOTAL_LABELS.subtotal, amount: stored('subtotal'), tone: 'strong' },
         ...(lumpSumDiscount > 0 ? [{ key: 'lumpSumDiscount', label: LINE_ITEM_TOTAL_LABELS.lumpSumDiscount, amount: lumpSumDiscount, tone: 'minus' as const }] : []),
