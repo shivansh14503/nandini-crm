@@ -54,6 +54,7 @@ export function TableRowActions({
             {viewHref && (
                 <Tooltip title={viewTooltip}>
                     <IconButton
+                        aria-label={viewTooltip}
                         size="small"
                         component={Link}
                         href={viewHref}
@@ -73,6 +74,7 @@ export function TableRowActions({
             {(onEdit || editHref) && (
                 <Tooltip title={editTooltip}>
                     <IconButton
+                        aria-label={editTooltip}
                         size="small"
                         {...(editHref ? { component: Link, href: editHref } : {})}
                         onClick={(e: React.MouseEvent) => {
@@ -94,6 +96,7 @@ export function TableRowActions({
             {onDelete && (
                 <Tooltip title={deleteTooltip}>
                     <IconButton
+                        aria-label={deleteTooltip}
                         size="small"
                         onClick={(e) => {
                             e.stopPropagation();

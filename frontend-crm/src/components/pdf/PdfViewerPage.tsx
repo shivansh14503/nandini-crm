@@ -116,7 +116,7 @@ export function PdfViewerPage(props: PdfViewerPageProps) {
                 </Tooltip>
             </Box>
 
-            <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', p: { xs: 1, md: 2 } }}>
+            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', p: { xs: 1, md: 2 } }}>
                 {error ? (
                     <Box sx={{ maxWidth: 640, width: '100%', mx: 'auto', mt: 4 }}>
                         <ErrorAlert id="pdf-viewer-error" error={error} />

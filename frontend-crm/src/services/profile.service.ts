@@ -70,12 +70,20 @@ export const profileService = {
     },
 };
 
+/** Smaller copies the API serves (`?size=`, backend PHOTO_THUMB_SIZES); stored photos are 256 × 256. */
+const PHOTO_THUMB_SIZES = [64, 128] as const;
+
 /**
  * Absolute URL of a profile photo (`/api/user-photos/<id>`), sent with the session cookie. Undefined when there
  * is no photo; absolute URLs pass through.
+ *
+ * `displaySize` (px) asks the API for the smallest copy that is still sharp at 2× (a 32 px avatar loads a 64 px
+ * image instead of the full 256 px photo); larger avatars get the photo as stored.
  */
-export function photoSrc(url: string | null | undefined): string | undefined {
+export function photoSrc(url: string | null | undefined, displaySize?: number): string | undefined {
     if (!url) return undefined;
     if (/^(https?:|data:|blob:)/i.test(url)) return url;
-    return `${ENV.API_URL}${url}`;
+    const thumb = displaySize ? PHOTO_THUMB_SIZES.find((size) => size >= displaySize * 2) : undefined;
+    const query = thumb && url.startsWith('/api/user-photos/') && !url.includes('?') ? `?size=${thumb}` : '';
+    return `${ENV.API_URL}${url}${query}`;
 }

@@ -60,6 +60,7 @@ export function DataTablePagination({
                         </Typography>
                         <FormControl size="small">
                             <Select
+                                inputProps={{ 'aria-label': 'Rows per page' }}
                                 value={rowsPerPage}
                                 onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
                                 sx={{
@@ -261,6 +262,7 @@ export function DataTablePagination({
                     Rows per page:
                 </Typography>
                 <Select
+                    inputProps={{ 'aria-label': 'Rows per page' }}
                     size="small"
                     value={rowsPerPage}
                     onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
@@ -287,6 +289,7 @@ export function DataTablePagination({
 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <IconButton
+                        aria-label="Previous page"
                         size="small"
                         disabled={page === 0}
                         onClick={() => onPageChange(page - 1)}
@@ -311,6 +314,7 @@ export function DataTablePagination({
                     </Typography>
 
                     <IconButton
+                        aria-label="Next page"
                         size="small"
                         disabled={page >= totalPages - 1}
                         onClick={() => onPageChange(page + 1)}

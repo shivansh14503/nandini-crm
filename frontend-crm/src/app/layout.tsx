@@ -55,7 +55,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}
               <SessionExpiredGate />
-              {children}
+              {/* The page's main landmark (screen readers, Lighthouse). `display: contents` keeps it out of the layout,
+                  so every page lays itself out exactly as before; pages must not add a second <main>. */}
+              <main id="main-content" className="contents">
+                {children}
+              </main>
               {/* Imports left running after their wizard closed: live progress, then the list refreshes (cards load on demand). */}
               <BackgroundImports />
             </AuthProvider>

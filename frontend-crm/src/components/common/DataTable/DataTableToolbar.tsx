@@ -88,6 +88,7 @@ export function DataTableToolbar({
                             sx={{ p: 0.5, color: 'var(--mui-palette-text-muted)', '&.Mui-checked': { color: 'var(--crm-text-blue-600)' } }}
                         />
                         <IconButton
+                            aria-label="Selection options"
                             size="small"
                             onClick={(e) => setSelectMenuAnchor(e.currentTarget)}
                             sx={{ p: 0.2, color: 'var(--mui-palette-text-muted)' }}
@@ -276,7 +277,7 @@ export function DataTableToolbar({
                                 ),
                                 endAdornment: searchQuery ? (
                                     <InputAdornment position="end">
-                                        <IconButton size="small" onClick={() => onSearchChange('')} sx={{ p: 0.2 }}>
+                                        <IconButton aria-label="Clear search" size="small" onClick={() => onSearchChange('')} sx={{ p: 0.2 }}>
                                             <ClearIcon sx={{ fontSize: 14, color: 'var(--mui-palette-text-muted)' }} />
                                         </IconButton>
                                     </InputAdornment>
@@ -305,6 +306,7 @@ export function DataTableToolbar({
 
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             <IconButton
+                                aria-label="Previous page"
                                 size="small"
                                 disabled={currentPage === 1}
                                 onClick={() => onPageChange(Math.max(1, currentPage - 1))}
@@ -342,6 +344,7 @@ export function DataTableToolbar({
                                 {currentPage}
                             </Box>
                             <IconButton
+                                aria-label="Next page"
                                 size="small"
                                 disabled={currentPage >= totalPages}
                                 onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
@@ -362,6 +365,7 @@ export function DataTableToolbar({
                                 &gt;
                             </IconButton>
                             <IconButton
+                                aria-label="Last page"
                                 size="small"
                                 disabled={currentPage >= totalPages}
                                 onClick={() => onPageChange(totalPages)}

@@ -1,7 +1,7 @@
 import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../../utils/httpError.js';
 import { decodeBase64, detectImageMime, type ImageMime } from '../pdf/pdfAsset.service.js';
-import { PHOTO_MAX_BASE64_CHARS, PHOTO_MAX_BYTES, PHOTO_MAX_LABEL, PHOTO_MIME_TYPES, type PhotoUploadInput } from './profile.validator.js';
+import { PHOTO_MAX_BASE64_CHARS, PHOTO_MAX_BYTES, PHOTO_MAX_LABEL, PHOTO_MIME_TYPES, type PhotoThumbSize, type PhotoUploadInput } from './profile.validator.js';
 
 /** Checking an uploaded profile photo (PUT /api/me/photo) before it is stored. No database access. */
 
@@ -33,4 +33,44 @@ export function preparePhoto(input: Pick<PhotoUploadInput, 'mimeType' | 'data'>)
     const detected = detectImageMime(data);
     if (!detected) throw invalidImage();
     return { data, mimeType: detected };
+}
+
+/** Resized copies kept in memory: photo ids never change content (a new upload is a new id), so entries never go stale. */
+const THUMB_CACHE_MAX = 500;
+const thumbCache = new Map<string, { data: Buffer; mimeType: string }>();
+
+/**
+ * The photo (`load`ed only when no resized copy is cached) scaled down to `size` × `size` (cover crop, WebP). Photos already that small come back unchanged; a photo
+ * sharp can't read is served as stored rather than failing the avatar.
+ */
+export async function photoThumbnail(
+    id: string,
+    size: PhotoThumbSize,
+    load: () => Promise<{ data: Buffer; mimeType: string }>,
+): Promise<{ data: Buffer; mimeType: string }> {
+    const key = `${id}:${size}`;
+    const cached = thumbCache.get(key);
+    if (cached) {
+        // Refresh its place so the least recently used entry is the one dropped.
+        thumbCache.delete(key);
+        thumbCache.set(key, cached);
+        return cached;
+    }
+    // A missing photo throws here (404), before anything is cached.
+    const photo = await load();
+    let result = photo;
+    try {
+        const { default: sharp } = await import('sharp');
+        const image = sharp(photo.data, { failOn: 'error' });
+        const meta = await image.metadata();
+        if ((meta.width ?? 0) > size || (meta.height ?? 0) > size) {
+            const data = await image.resize(size, size, { fit: 'cover' }).webp({ quality: 82 }).toBuffer();
+            result = { data, mimeType: 'image/webp' };
+        }
+    } catch {
+        result = photo;
+    }
+    thumbCache.set(key, result);
+    if (thumbCache.size > THUMB_CACHE_MAX) thumbCache.delete(thumbCache.keys().next().value as string);
+    return result;
 }
