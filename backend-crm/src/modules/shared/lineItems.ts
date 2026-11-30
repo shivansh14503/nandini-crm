@@ -243,6 +243,57 @@ export async function prepareLineItems(
     return { items: priced, knownProductIds: new Set(found.map((row) => row.id)) };
 }
 
+const categoryKey = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
+
+export const productOutsideCategoriesMessage = (name: string, category: string) =>
+    `${name} is in Product Category ${category}, which isn't selected. Add ${category} to Product Category first.`;
+export const productWithoutCategoryMessage = (name: string) =>
+    `${name} has no Product Category in the Product Catalog, so it can't be added. Give it a category in the Product Catalog first.`;
+
+/** The record's Product Category values: what this save sends and what it was saved with (none on a create). */
+export interface LineItemCategoryRule {
+    selected: readonly string[];
+    before?: readonly string[];
+}
+
+/**
+ * Line items follow the record's Product Category (CRM-173): every line's catalog product must be in one of the
+ * selected categories. The save may not create a mismatch: a newly linked product outside them is refused, and so is
+ * a category removed while its lines stay. A line the record already had whose product was outside its saved
+ * categories (saved before the rule, or the product moved category in the catalog since) keeps saving, so older
+ * records stay editable. Typed products (no catalog link) and deleted catalog products are not checked.
+ */
+export async function assertLineItemsInCategories(
+    tx: TransactionClient,
+    items: readonly Pick<LineItemInput, 'productId'>[],
+    rule: LineItemCategoryRule,
+    alreadyLinked: ReadonlySet<string> = new Set(),
+): Promise<void> {
+    const ids = [...new Set(items.map((item) => item.productId).filter((id): id is string => Boolean(id)))];
+    if (ids.length === 0) return;
+    const found = await tx.product.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, isDeleted: true, productName: true, productCategory: true },
+    });
+    const selected = new Set(rule.selected.map(categoryKey).filter(Boolean));
+    const before = new Set((rule.before ?? []).map(categoryKey).filter(Boolean));
+    const refused = new Map<string, string>();
+    for (const product of found) {
+        if (product.isDeleted) continue;
+        const category = categoryKey(product.productCategory);
+        if (category && selected.has(category)) continue;
+        // Already on the record and already outside its saved categories: a mismatch this save didn't create.
+        if (alreadyLinked.has(product.id) && !(category && before.has(category))) continue;
+        const shown = product.productCategory?.trim() ?? '';
+        refused.set(product.id, shown ? productOutsideCategoriesMessage(product.productName, shown) : productWithoutCategoryMessage(product.productName));
+    }
+    const issues = items.flatMap((item, index) => {
+        const message = item.productId ? refused.get(item.productId) : undefined;
+        return message ? [{ message, path: ['lineItems', String(index), 'productName'] }] : [];
+    });
+    if (issues.length > 0) throw HttpError.badRequest(issues[0].message, issues);
+}
+
 /** `prepareLineItems` for callers that only need the existing product ids. */
 export async function resolveProductIds(tx: TransactionClient, items: readonly LineItemInput[], alreadyLinked: ReadonlySet<string> = new Set()): Promise<Set<string>> {
     return (await prepareLineItems(tx, items, alreadyLinked)).knownProductIds;

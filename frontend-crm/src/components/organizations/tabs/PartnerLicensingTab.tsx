@@ -90,6 +90,7 @@ export function PartnerLicensingTab({ form, set }: PartnerLicensingTabProps) {
                                 endAdornment: inputValue ? (
                                     <InputAdornment position="end">
                                         <IconButton
+                                            aria-label="Clear"
                                             size="small"
                                             onClick={handleClearInput}
                                             sx={{ color: 'var(--crm-gray-400)' }}
@@ -262,6 +263,7 @@ export function PartnerLicensingTab({ form, set }: PartnerLicensingTabProps) {
                                     <TableCell align="right" sx={{ py: 1.2 }}>
                                         {!isView && (
                                         <IconButton
+                                            aria-label="Remove partner"
                                             size="small"
                                             onClick={() => handleRemovePartner(index)}
                                             sx={{

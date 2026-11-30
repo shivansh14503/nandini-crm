@@ -194,6 +194,7 @@ export function QuickCreateDrawer({ open, onClose, onSave }: QuickCreateDrawerPr
                     </Box>
                 </Box>
                 <IconButton
+                    aria-label="Close"
                     size="small"
                     onClick={onClose}
                     sx={{

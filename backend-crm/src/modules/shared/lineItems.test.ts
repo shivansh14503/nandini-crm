@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     assertHasLineItems,
+    assertLineItemsInCategories,
     assertLumpSumWithinTotal,
     assertTotalsMatch,
     calculateLineItems,
@@ -223,5 +224,43 @@ describe('the same product on more than one line (CRM-166)', () => {
         const { totals } = calculateLineItems(parsed, { gstType: 'IGST' });
         assert.equal(totals.totalAmount, 400);
         assert.equal(totals.grandTotal, 472);
+    });
+});
+
+describe('line items follow the Product Category (CRM-173)', () => {
+    const catalog = [
+        { id: 'p-tally', isDeleted: false, productName: 'Tally Silver', productCategory: 'Tally Software' },
+        { id: 'p-amc', isDeleted: false, productName: 'Tally AMC', productCategory: 'AMC' },
+        { id: 'p-none', isDeleted: false, productName: 'Loose Item', productCategory: null },
+        { id: 'p-gone', isDeleted: true, productName: 'Old Item', productCategory: 'Retired' },
+    ];
+    const tx = { product: { findMany: async () => catalog } } as unknown as TransactionClient;
+    const lines = (...ids: string[]) => ids.map((productId) => ({ productId }));
+
+    it('accepts products of the selected categories (case-insensitive), typed products and deleted catalog products', async () => {
+        await assertLineItemsInCategories(tx, [...lines('p-tally', 'p-amc', 'p-gone'), { productId: '' }], { selected: [' tally software', 'AMC'] });
+    });
+
+    it('refuses a newly added product outside the selected categories, naming the category to add', async () => {
+        await assert.rejects(assertLineItemsInCategories(tx, lines('p-tally', 'p-amc'), { selected: ['Tally Software'] }), (err: Error) => {
+            assert.match(err.message, /Tally AMC is in Product Category AMC, which isn't selected/);
+            return true;
+        });
+    });
+
+    it('refuses a new product without a category', async () => {
+        await assert.rejects(assertLineItemsInCategories(tx, lines('p-none'), { selected: ['AMC'] }), /has no Product Category/);
+    });
+
+    it('refuses removing a category while its lines stay', async () => {
+        const rule = { selected: ['Tally Software'], before: ['Tally Software', 'AMC'] };
+        await assert.rejects(assertLineItemsInCategories(tx, lines('p-tally', 'p-amc'), rule, new Set(['p-tally', 'p-amc'])));
+    });
+
+    it('keeps a saved line that was already outside the saved categories (older records stay editable)', async () => {
+        const rule = { selected: ['Tally Software'], before: ['Tally Software'] };
+        await assertLineItemsInCategories(tx, lines('p-tally', 'p-amc', 'p-none'), rule, new Set(['p-amc', 'p-none']));
+        // …but the same product newly added is refused.
+        await assert.rejects(assertLineItemsInCategories(tx, lines('p-tally', 'p-amc'), rule, new Set()));
     });
 });

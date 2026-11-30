@@ -109,7 +109,7 @@ const documentFileRef = z.preprocess(
  * (docs/field-locking-policy.md) are required here; the rest are enforced from the form configuration.
  */
 export const opportunityInputSchema = z.object({
-    opportunityName: optionalText('Opportunity Title', L.organizationName),
+    opportunityName: optionalText('Opportunity Name', L.organizationName),
     productCategory: stringList('Product Category', 30, L.option).default([]),
     contact: requiredPersonName('Contact Person', L.personName),
     contactId: optionalText('Contact', 50),

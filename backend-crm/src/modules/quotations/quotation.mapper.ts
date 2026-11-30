@@ -1,7 +1,7 @@
 import type { Prisma, Quotation, QuotationLineItem } from '../../generated/prisma/client.js';
-import { decimalToNumber, decimalToString, fromDateOnly, nullable, parseCustomFields, serializeCustomFields, text, toDateOnly, toIso } from '../../utils/mappers.js';
+import { decimalToNumber, fromDateOnly, nullable, parseCustomFields, serializeCustomFields, text, toDateOnly, toIso } from '../../utils/mappers.js';
 import { toGstType, toLineItemDtos, type GstType, type LineItemDto, type LineItemTotals } from '../shared/lineItems.js';
-import { CUSTOM_PAYMENT_TERMS, type QuotationInput } from './quotation.validator.js';
+import type { QuotationInput } from './quotation.validator.js';
 
 export type QuotationRow = Quotation & {
     lineItems?: QuotationLineItem[];
@@ -26,12 +26,9 @@ export interface QuotationDto {
     opportunity: string;
     company: string;
     validationPeriod: string;
+    otherRef: string;
     paymentTerms: string;
-    /** Payment Terms Custom only (Jira CRM-98): '' otherwise. */
-    advancePercent: string;
-    deploymentPercent: string;
     paymentTermsDescription: string;
-    /** Username of the user it is prepared by (Jira CRM-96). */
     preparedFor: string;
     currency: string;
     lineItems: LineItemDto[];
@@ -112,9 +109,8 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         opportunity: row.opportunity,
         company: row.company,
         validationPeriod: text(row.validationPeriod),
+        otherRef: text(row.otherRef),
         paymentTerms: text(row.paymentTerms),
-        advancePercent: decimalToString(row.advancePercent),
-        deploymentPercent: decimalToString(row.deploymentPercent),
         paymentTermsDescription: text(row.paymentTermsDescription),
         preparedFor: row.preparedFor,
         currency: row.currency,
@@ -194,7 +190,6 @@ export function toQuotationData(
               country: input.shippingCountry ?? billing.country,
           };
 
-    const custom = input.paymentTerms === CUSTOM_PAYMENT_TERMS;
     return {
         customDataJson: serializeCustomFields(input.customFields),
         quotationTitle: input.quotationTitle,
@@ -208,10 +203,8 @@ export function toQuotationData(
         opportunity: input.opportunity,
         company: input.company,
         validationPeriod: nullable(input.validationPeriod),
+        otherRef: nullable(input.otherRef),
         paymentTerms: nullable(input.paymentTerms),
-        // Kept only while Payment Terms is Custom.
-        advancePercent: custom ? (input.advancePercent ?? null) : null,
-        deploymentPercent: custom ? (input.deploymentPercent ?? null) : null,
         paymentTermsDescription: nullable(input.paymentTermsDescription),
         preparedFor: input.preparedFor,
         currency: input.currency ?? DEFAULT_CURRENCY,

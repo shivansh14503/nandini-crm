@@ -100,12 +100,11 @@ Fields not listed are ○ Free today and stay ○ Free.
 | Quotation Date | 🔒R | 🔒 | Logic: PDF, validity |
 | Validation Period | 🔒R | ⭐ | Printed on PDF only; Valid Until is entered on its own |
 | Valid Until | 🔒R | 🔒 | Logic: expiry, PDF |
-| Quote Stage | 🔒R | 🔒 | Logic: stage on list / PDF. Only Draft / Negotiation / On Hold (system options, Jira CRM-102) |
-| Prepared For | 🔒R | 🔒 | The user who prepared it picks their own name (a user lookup, starts on the logged-in user; Jira CRM-96); printed on the PDF by name |
+| Quote Stage | 🔒R | 🔒 | Logic: stage on list / PDF |
+| Prepared For | 🔒R | 🔒 | PDF addressee |
 | Assigned to | 🔒R | 🔒 | Ownership |
 | Terms & Condition | 🔒R | ⭐ | Printed on PDF; blank when empty |
-| Payment Terms | 🔒R | ⭐ | Printed on PDF; blank when empty. 100% Advance / 50% Advance & 50% on Deployment / Custom (Jira CRM-97) |
-| % on Advance / % on Deployment | 🔒 | 🔒 | Shown and required only for Payment Terms Custom; add up to 100 (Jira CRM-98) |
+| Payment Terms | 🔒R | ⭐ | Printed on PDF; blank when empty |
 | Contact | 🔒R | 🔒 | Relation (typing doesn't suggest contacts who left their job, as in every contact picker) |
 | Billing Street / City / State / PIN / Country | 🔒R | 🔒 | PDF "bill to"; tax state |
 

@@ -351,7 +351,6 @@ function opportunitiesLayout(): DrawerLayoutDocument {
             basic: [
                 sec('s-client', 'CLIENT ORGANIZATION', 'subtle', 2, [
                     f('b-org', 'organizationName', 'emphasis', { ...full, ...bare, copy: true }),
-                    f('b-title', 'opportunityName', 'standard'),
                     f('b-code', 'opportunityCode', 'standard', { label: 'Deal Ref' }),
                     f('b-type', 'type', 'standard'),
                 ]),
@@ -433,12 +432,10 @@ function quotationsLayout(): DrawerLayoutDocument {
                     f('b-opp', 'opportunity', 'standard'),
                     f('b-company', 'company', 'standard'),
                     f('b-owner', 'assignedTo', 'standard'),
+                    f('b-ref', 'otherRef', 'standard'),
                 ]),
                 sec('s-terms', 'PAYMENT & COMMERCIAL TERMS', 'card', 1, [
                     f('b-pay', 'paymentTerms', 'standard'),
-                    // Payment Terms Custom only (empty otherwise, so they fold away).
-                    f('b-adv', 'advancePercent', 'standard'),
-                    f('b-dep', 'deploymentPercent', 'standard'),
                     f('b-paydesc', 'paymentTermsDescription', 'quote', bare),
                     f('b-tc', 'termsAndCondition', 'standard'),
                     f('b-tcdesc', 'termsAndConditionDescription', 'quote', bare),

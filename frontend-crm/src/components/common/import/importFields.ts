@@ -96,13 +96,13 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
     'partner-companies': { natureOfPartner: 'Other', assignedTo: YOU },
     // Mirrors backend-crm/src/modules/imports/builders/quotations.ts: what the form pre-fills from the opportunity.
     quotations: {
-        quotationTitle: "the opportunity's Product Category (else its name)",
+        quotationTitle: "the opportunity's name",
         company: "the dropdown's default option (else the first one)",
         quoteStage: "the dropdown's default option (else the first one)",
         quotationDate: 'today',
         validationPeriod: "the dropdown's default option",
         validUntil: 'Quotation Date + Validation Period (30 days)',
-        preparedFor: YOU,
+        preparedFor: 'Customer',
         assignedTo: "the opportunity's Assigned to (else you)",
         termsAndCondition: "the dropdown's default option",
         termsAndConditionDescription: "the chosen option's description",

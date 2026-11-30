@@ -23,10 +23,10 @@ export interface UserAvatarProps {
 
 /**
  * A user's profile photo, or their initials on the brand gradient (blue in light mode, green in dark mode).
- * The photo is loaded with the session cookie from the API host.
+ * The photo is loaded with the session cookie from the API host, at a size that fits the avatar.
  */
 export function UserAvatar({ name, photoUrl, size = 32, sx }: UserAvatarProps) {
-    const src = photoSrc(photoUrl);
+    const src = photoSrc(photoUrl, size);
     return (
         <Avatar
             src={src}

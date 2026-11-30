@@ -4,7 +4,6 @@ import React, { useEffect, useRef } from 'react';
 import { Box, Divider, Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { productCategoryTitle } from '@/utils/opportunityLabel';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import MonetizationOnOutlinedIcon from '@mui/icons-material/MonetizationOnOutlined';
@@ -38,6 +37,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { isPickableContact } from '@/components/common/lookup';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
+import { useProductCategoryLineGuard } from '@/components/forms/rhf/useProductCategoryLineGuard';
 import type { Contact } from '@/types/contact.types';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import {
@@ -135,18 +135,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
         if (CLOSED_STAGES.has(previous)) onSuspendChange(false);
     };
     const productCategory = useWatch({ control, name: 'productCategory' }) ?? [];
-    // Opportunity Title starts as the Product Category on a new opportunity and follows it until the user types a
-    // title of their own (Jira CRM-105). The API does the same for an opportunity saved without one.
-    const categoryTitle = productCategoryTitle(productCategory, FIELD_MAX_LENGTH.organizationName);
-    const autoTitleRef = useRef<string | null>(null);
-    useEffect(() => {
-        if (mode !== 'create') return;
-        const current = getValues('opportunityName') ?? '';
-        if ((current === '' || current === autoTitleRef.current) && current !== categoryTitle) {
-            setValue('opportunityName', categoryTitle, { shouldDirty: true, shouldValidate: true });
-        }
-        autoTitleRef.current = categoryTitle;
-    }, [mode, categoryTitle, getValues, setValue]);
 
     // Organizations and contacts from the CRM (as on the Ticket form), asked of the server for what the fields say
     // (CRM-153: no whole-table download). Contact suggestions narrow to the chosen organization's people when it has
@@ -245,8 +233,12 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
         setValue('contactEmail', '', touch);
     };
 
+    // Line items follow the Product Category (CRM-173): removing a category that still has lines asks first.
+    const categoryGuard = useProductCategoryLineGuard();
+
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
+            {categoryGuard.dialog}
             {/* ══════════════════════════════════════════════════════════════════════ */}
             {/* PRIMARY OPPORTUNITY DETAILS                                           */}
             {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -256,14 +248,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                 sx={{ mb: 2.5 }}
             />
             <FormGrid columns={3}>
-                <RhfTextField<F>
-                    name="opportunityName"
-                    label="Opportunity Title"
-                    hint="Starts as the Product Category"
-                    placeholder="e.g. Biz Analyst"
-                    maxLength={FIELD_MAX_LENGTH.organizationName}
-                />
-
                 {/* ── Customer ── */}
                 <LockedInputs locked={locks.organization}>
                     {/* Plain text, not an organization picker: the API still links the opportunity to the organization
@@ -420,6 +404,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     hint={`${productCategory.length} category selected`}
                     options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
                     placeholder="Search and select products..."
+                    onBeforeChange={categoryGuard.onBeforeChange}
                 />
             </FormGrid>
 

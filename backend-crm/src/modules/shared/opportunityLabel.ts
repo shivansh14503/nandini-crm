@@ -26,12 +26,3 @@ export function opportunityLabel(
     const label = opportunity.opportunityName || parseStringArray(opportunity.productCategoryJson).join(', ') || opportunity.organizationName;
     return clipLabel(label, maxLength);
 }
-
-/**
- * An opportunity's default Opportunity Title, and a new quotation's default Quotation Title (Jira CRM-105): its Product
- * Categories, comma-separated and cut to `maxLength`. Empty when it has none. Frontend: `productCategoryTitle`.
- */
-export function productCategoryTitle(categories: readonly string[] | string | null | undefined, maxLength: number): string {
-    const list = typeof categories === 'string' || categories === null || categories === undefined ? parseStringArray(categories) : categories;
-    return clipLabel(list.map((c) => c.trim()).filter(Boolean).join(', '), maxLength);
-}
