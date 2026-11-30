@@ -353,6 +353,7 @@ function OverviewTabInner({
                         ) : (
                         <FormControl size="small" sx={{ minWidth: 84 }}>
                             <Select
+                                inputProps={{ 'aria-label': 'Provide support' }}
                                 value={form.provideSupport}
                                 onChange={(e) =>
                                     set('provideSupport', e.target.value as 'Yes' | 'No')

@@ -110,7 +110,7 @@ const inputSx = {
 
 function PageFrame({ children }: { children: React.ReactNode }) {
     return (
-        <Box component="main" sx={{ minHeight: '100dvh', backgroundColor: 'var(--mui-palette-background-default)', px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 4 } }}>
+        <Box sx={{ minHeight: '100dvh', backgroundColor: 'var(--mui-palette-background-default)', px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 4 } }}>
             <Box sx={{ maxWidth: 960, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Image src="/images/NIPL-Updated-Logo-Large.png" alt={APP_CONFIG.logoAlt} width={28} height={28} style={{ objectFit: "contain" }} />

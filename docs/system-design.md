@@ -1596,6 +1596,21 @@ Measured with `next build` (Turbopack, scripts referenced by the prerendered HTM
 `/leads` 2,523 KiB / 797 KiB → 2,417 KiB / 766 KiB (papaparse, @dnd-kit, the import wizard and the session dialog no
 longer in it; the address master and libphonenumber remain there through the lead form).
 
+### 8.1b Lighthouse basics: landmark, robots.txt, contrast, names, avatar size (CRM-167)
+
+- **One `<main>`**: the root layout wraps every page in `<main id="main-content" class="contents">` (`display: contents`,
+  so it adds no box and no page changed its layout). Pages must not render a second `component="main"`.
+- **`public/robots.txt`** is plain text, `Disallow: /` (the CRM is sign-in only; booking pages already send
+  `noindex`). The proxy matcher skips paths with a file extension, so it is served as a static file.
+- **Table header text** uses `var(--crm-slate-600)` (`#475569` / `#A9B6C8`): on the module-tinted header band
+  (`moduleTableTintVars`, 12 % of the module colour over paper) it measures at least 6.2:1 in both modes for every
+  module; `text-secondary` measured 3.9:1 on the violet / indigo bands.
+- **Accessible names**: every `IconButton` carries an `aria-label` (a string `Tooltip` title also counts), and every
+  `Select` without a linked `InputLabel` gets `inputProps={{ 'aria-label': … }}` (`StyledSelect` uses its label).
+- **Avatars load a fitting size**: `UserAvatar` passes its diameter to `photoSrc(url, size)`, which adds `?size=64` /
+  `?size=128` (smallest that is sharp at 2×) to `/api/user-photos/<id>`; the API scales the stored 256 px photo with
+  sharp (API plan, `/user-photos/:id`).
+
 ### 8.2 Data flow
 
 - **Rendering:** pages are client components (`'use client'`). Each page reads `useAuth()` and redirects to `/login`

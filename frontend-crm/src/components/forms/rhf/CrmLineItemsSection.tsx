@@ -511,7 +511,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
             {withCurrency && (
                 <FormField name="currency" label="Currency" size="sm" hint="Currency of this quotation" sx={{ mb: 3 }}>
                     <FormControl size="small" fullWidth sx={fieldSx}>
-                        <Select value={currency} onChange={(e) => onChange('currency', e.target.value)}>
+                        <Select inputProps={{ 'aria-label': 'Currency' }} value={currency} onChange={(e) => onChange('currency', e.target.value)}>
                             {[...new Set([...QUOTATION_CURRENCIES, currency ?? DEFAULT_CURRENCY])].map((cur) => (
                                 <MenuItem key={cur} value={cur}>
                                     {cur}

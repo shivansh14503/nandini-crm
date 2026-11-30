@@ -72,6 +72,7 @@ export function StyledSelect({
             disabled={disabled}
         >
             <Select
+                inputProps={{ 'aria-label': label?.replace(/\s*\*$/, '') || placeholder }}
                 displayEmpty
                 disabled={disabled}
                 value={value}
