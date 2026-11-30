@@ -1092,17 +1092,8 @@ export function useLineItemGst(customer: CustomerAddressValues, source: GstCusto
     if (company.isPending || organizationLoading) return { gstType: undefined, gstHint: '' };
 
     const gstType = gstTypeFor(companyState, customerState);
-    if (!stateKey(companyState)) return { gstType, gstHint: 'GST: set the Company State in Admin › Company Details to split it into IGST or CGST + SGST.' };
-    if (!stateKey(customerState)) {
-        const whose = fromOrganization
-            ? organization
-                ? `${organization.organizationName} has no state in its shipping or billing address`
-                : organizationName
-                  ? `${organizationName} isn't a saved organization, so its state is unknown`
-                  : 'no organization is picked yet'
-            : 'the shipping and billing addresses have no state';
-        return { gstType, gstHint: `GST: ${whose}. Add the state to split it into IGST or CGST + SGST.` };
-    }
+    // Plain GST (either state unknown) shows no explanatory line under the summary (CRM-182).
+    if (!stateKey(companyState) || !stateKey(customerState)) return { gstType, gstHint: '' };
     return {
         gstType,
         gstHint:
