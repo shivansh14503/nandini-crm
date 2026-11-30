@@ -205,31 +205,46 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
         // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when the answer for the typed name arrives
     }, [named, awaitingExact, settled, typed]);
 
+    // A long name is cut off with an ellipsis in the input, so hovering shows it in full.
     return (
-        <LookupField
-            value={value}
-            onChange={(name) => {
-                setUsed(true);
-                setTyped(name);
-                const match = suggestions.items.find((p) => sameProductName(p.productName, name));
-                onChange(name, match && isActiveProduct(match) ? match : undefined);
-            }}
-            onInputChange={() => setUsed(true)}
-            options={options}
-            matchMode="none"
-            optionsLoading={suggestions.isFetching}
-            placeholder="Type or pick a product"
-            onLookupClick={onLookupClick}
-            lookupTooltip="Open Product Catalog"
-            onClear={onClear}
-            maxLength={FIELD_MAX_LENGTH.organizationName}
-            required
-        />
+        <Tooltip title={value.length > 28 ? value : ''} placement="top" enterDelay={400} disableInteractive>
+            <Box sx={{ minWidth: 0 }}>
+                <LookupField
+                    value={value}
+                    onChange={(name) => {
+                        setUsed(true);
+                        setTyped(name);
+                        const match = suggestions.items.find((p) => sameProductName(p.productName, name));
+                        onChange(name, match && isActiveProduct(match) ? match : undefined);
+                    }}
+                    onInputChange={() => setUsed(true)}
+                    options={options}
+                    matchMode="none"
+                    optionsLoading={suggestions.isFetching}
+                    placeholder="Type or pick a product"
+                    onLookupClick={onLookupClick}
+                    lookupTooltip="Open Product Catalog"
+                    onClear={onClear}
+                    maxLength={FIELD_MAX_LENGTH.organizationName}
+                    required
+                />
+            </Box>
+        </Tooltip>
     );
 }
 
 // Column template: [grip] Quantity | Product | Rate | Gross Amount | Discount | GST | Taxable Amount [| Action]
-const COLUMNS = 'minmax(76px, 0.6fr) minmax(220px, 2.4fr) minmax(112px, 1.1fr) minmax(120px, 1.1fr) minmax(140px, 1.1fr) minmax(104px, 0.9fr) minmax(132px, 1.2fr)';
+// Each column is sized to its content: Quantity, Discount and GST hold a few characters so they stay narrow (capped),
+// the amounts share the rest evenly, and Product takes the most room so long catalog names fit (full name on hover).
+const COLUMNS = [
+    'minmax(72px, 84px)', // Quantity
+    'minmax(260px, 4fr)', // Product
+    'minmax(112px, 1fr)', // Rate
+    'minmax(120px, 1fr)', // Gross Amount
+    'minmax(112px, 128px)', // Discount (value + % / ₹ picker)
+    'minmax(92px, 108px)', // GST
+    'minmax(128px, 1fr)', // Taxable Amount
+].join(' ');
 const GRIP_COLUMN = '32px';
 const ACTION_COLUMN = '56px';
 
@@ -523,7 +538,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
 
                 {/* The lines scroll sideways inside this box on narrow screens, never the page. */}
                 <Box sx={{ overflowX: 'auto', mb: 2 }}>
-                    <Box sx={{ minWidth: showActions ? 1120 : 960 }}>
+                    <Box sx={{ minWidth: showActions ? 1120 : 1000 }}>
                         <Box
                             sx={{
                                 display: 'grid',
