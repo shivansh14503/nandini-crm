@@ -2,7 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import { booleanField, col, escapeLike, likeContains, numberField, textField } from '../shared/listQuery/criteriaSql.js';
+import { anyValue, booleanField, col, escapeLike, likeContains, numberField, textField } from '../shared/listQuery/criteriaSql.js';
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import type { ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
@@ -24,6 +24,8 @@ export const QUOTATION_SHAPE: ModuleTableShape = {
     dayColumns: new Set(['quotationDate', 'validUntil']),
     bitColumns: new Set(['roundOff', 'copyAddressFromBilling', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    // Product Category (copied from the opportunity) is a JSON list, filtered element by element as on opportunities.
+    specialSource: (key) => (key === 'productCategory' ? { jsonArray: col(Q, 'productCategoryJson') } : undefined),
 };
 
 /** Quick view pills of the Quotations list (`'all'` = none). */
@@ -52,7 +54,8 @@ function pillSql(pill: string, user: AuthUser): Prisma.Sql | null {
 
 /**
  * The search box: a quotation number prefix (`QT-0042`), else contains on the title, subject, organization,
- * contact and opportunity name, plus the quotation / opportunity numbers when the document series shows them.
+ * contact, opportunity name and Product Category, plus the quotation / opportunity numbers when the document series
+ * shows them.
  */
 export function quotationSearchSql(search: string, parts: Pick<QuotationParts, 'extra'>): Prisma.Sql | null {
     // The number fast path only while numbers are shown (the browser searched the number only then).
@@ -62,6 +65,8 @@ export function quotationSearchSql(search: string, parts: Pick<QuotationParts, '
     const columns = ['quotationTitle', 'quotationSubject', 'organizationName', 'contact', 'opportunity'];
     if (parts.extra.shownNumbers.has('quotation')) columns.push('quotationCode');
     const contains = columns.map((c) => Prisma.sql`${col(Q, c)} LIKE ${like}`);
+    // Product categories element by element (a LIKE on the JSON text would also match its quotes and commas).
+    contains.push(anyValue({ jsonArray: col(Q, 'productCategoryJson') }, (value) => Prisma.sql`${value} LIKE ${like}`));
     if (parts.extra.shownNumbers.has('opportunity')) {
         contains.push(
             Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[Opportunity] AS [qo] WHERE [qo].[id] = ${col(Q, 'opportunityId')} AND [qo].[opportunityCode] LIKE ${like})`

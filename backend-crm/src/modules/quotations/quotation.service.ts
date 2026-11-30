@@ -44,6 +44,12 @@ const include = quotationInclude;
 /** Lean list rows (CRM-159): no line items. */
 export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } } } as const;
 
+/**
+ * Form fields the server fills in itself (Product Category, from the opportunity): the admin's form settings (e.g. a
+ * Required switch) don't apply to them, as no one types them.
+ */
+export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory']);
+
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
@@ -58,8 +64,11 @@ const asRecord = (value: unknown): Record<string, unknown> =>
  * uses them instead of reading them again. Leave a record out when it wasn't read that way.
  */
 export interface VerifiedQuotationRecords {
-    /** The opportunity, with its saved line items' products (the lines a quotation made from it may keep). */
-    opportunity?: { id: string; lineItems: readonly { productId: string | null }[] };
+    /**
+     * The opportunity, with its saved line items' products (the lines a quotation made from it may keep) and its
+     * Product Category (copied onto the quotation).
+     */
+    opportunity?: { id: string; productCategoryJson: string | null; lineItems: readonly { productId: string | null }[] };
     organization?: { id: string };
     contact?: { id: string };
     /** Catalog products of the quotation's lines. */
@@ -68,6 +77,26 @@ export interface VerifiedQuotationRecords {
 
 /** A live link the caller already verified, as `findUnique` would return it. */
 const verifiedRow = (verified: { id: string } | undefined, id: string) => (verified?.id === id ? { id, isDeleted: false } : undefined);
+
+/**
+ * The quotation's Product Category (CRM-190): a copy of its opportunity's, taken when the quotation is made from
+ * the opportunity or linked to another one (none without an opportunity). Read-only on the quotation, so whatever
+ * a client sends is ignored. Returns undefined when the stored value stays as it is.
+ */
+async function opportunityCategories(
+    tx: TransactionClient,
+    links: QuotationLinks,
+    previous: { opportunityId: string | null } | undefined,
+    verified: VerifiedQuotationRecords = {},
+): Promise<{ productCategoryJson: string | null } | undefined> {
+    if (previous && previous.opportunityId === links.opportunityId) return undefined;
+    if (!links.opportunityId) return { productCategoryJson: null };
+    const opportunity =
+        verified.opportunity?.id === links.opportunityId
+            ? verified.opportunity
+            : await tx.opportunity.findUnique({ where: { id: links.opportunityId }, select: { productCategoryJson: true } });
+    return { productCategoryJson: opportunity?.productCategoryJson ?? null };
+}
 
 /**
  * Validates the opportunity / organization / contact references. A quotation is an issued document, so the
@@ -193,7 +222,12 @@ export async function createQuotationRecord(
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, verified);
     const row = await tx.quotation.create({
-        data: { ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))), quotationCode, createdBy: user.username },
+        data: {
+            ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
+            ...(await opportunityCategories(tx, links, undefined, verified)),
+            quotationCode,
+            createdBy: user.username,
+        },
     });
     await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
@@ -260,7 +294,7 @@ export const quotationService = {
 
     async create(body: unknown, user: AuthUser): Promise<QuotationDto> {
         const input = quotationInputSchema.parse(body);
-        input.customFields = await validateModulePayload('quotations', asPayload(body), input.customFields);
+        input.customFields = await validateModulePayload('quotations', asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_SERVER_SET_FIELDS });
         assertNotInPast(quotationPastChecks(input));
         assertTotalsMatch(asRecord(body), calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType: await quotationGstType(input) }).totals);
 
@@ -287,6 +321,7 @@ export const quotationService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                notApplicableKeys: QUOTATION_SERVER_SET_FIELDS,
             });
             assertNotInPast(quotationPastChecks(input, before));
             const gstType = await quotationGstType(input);
@@ -301,7 +336,11 @@ export const quotationService = {
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
             await tx.quotation.update({
                 where: { id },
-                data: { ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))), updatedBy: user.username },
+                data: {
+                    ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
+                    ...(await opportunityCategories(tx, links, existing)),
+                    updatedBy: user.username,
+                },
             });
             if (lines) await replaceLineItems(tx, id, computed, lines.knownProductIds);
 

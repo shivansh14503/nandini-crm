@@ -100,6 +100,8 @@ const OPPORTUNITY_SELECT = {
     remarks: true,
     lumpSumDiscount: true,
     roundOff: true,
+    // Copied onto the quotation (createQuotationRecord), as from the form.
+    productCategoryJson: true,
     lineItems: lineItemsInclude,
 } as const;
 

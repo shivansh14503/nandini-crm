@@ -6,6 +6,7 @@ import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import { RecordLink } from '../common/RecordLink';
+import { ProductCategoryChips } from '../common/ProductCategoryChips';
 import { documentNumberColumn, type DataTableColumn } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import type { Opportunity, OpportunityLineItem } from '@/types/opportunity.types';
@@ -132,29 +133,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                 label: 'PRODUCT CATEGORY',
                 sortable: false,
                 minWidth: 170,
-                render: (o) => (
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {o.productCategory && o.productCategory.length > 0 ? (
-                            o.productCategory.map((cat, idx) => (
-                                <Chip
-                                    key={idx}
-                                    label={cat}
-                                    size="small"
-                                    sx={{
-                                        height: 20,
-                                        fontSize: '0.66rem',
-                                        fontWeight: 600,
-                                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                                        color: 'var(--crm-text-blue-700)',
-                                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                                    }}
-                                />
-                            ))
-                        ) : (
-                            <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>-</Typography>
-                        )}
-                    </Box>
-                ),
+                render: (o) => <ProductCategoryChips values={o.productCategory} />,
             },
             {
                 // The catalogue products on the deal's line items (filtered by product id).

@@ -102,6 +102,8 @@ export function buildQuotationDefaultsFromOpportunity(
         paymentTerms: '50% Advance & 50% on Delivery',
         paymentTermsDescription: PAYMENT_TERMS_DESCRIPTIONS['50% Advance & 50% on Delivery'],
         preparedFor: 'Customer',
+        // Shown read-only; the server copies it from the opportunity when the quotation is saved.
+        productCategory: opportunity.productCategory ?? [],
 
         // Tab 2: Line Items
         // Opportunities have no currency (₹); the quotation's can be changed on its Line Items tab.

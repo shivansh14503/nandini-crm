@@ -430,6 +430,8 @@ function quotationsLayout(): DrawerLayoutDocument {
                 ]),
                 sec('s-deal', 'DEAL & RELATIONSHIP DETAILS', 'card', 2, [
                     f('b-opp', 'opportunity', 'standard'),
+                    // Copied from the opportunity (CRM-190).
+                    f('b-category', 'productCategory', 'chips', full),
                     f('b-company', 'company', 'standard'),
                     f('b-owner', 'assignedTo', 'standard'),
                     f('b-ref', 'otherRef', 'standard'),

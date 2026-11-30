@@ -13,6 +13,7 @@ import { wasModified } from '../common/Drawer/RecordAuditFooter';
 import { formatDateTime } from '@/utils/date';
 import { fmtMoney } from '@/utils/formats';
 import { RecordLink } from '../common/RecordLink';
+import { ProductCategoryChips } from '../common/ProductCategoryChips';
 
 export type QuotationFilterTab = 'all' | 'high_value' | 'my_quotes';
 /** Any column's field key: the table sorts on `row[sortField]`, including columns added from the form. */
@@ -91,6 +92,14 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                         <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-text-blue-600)' }}>{label}</Typography>
                     );
                 },
+            },
+            {
+                // Copied from the opportunity the quotation was made from (CRM-190); same column as on Opportunities.
+                id: 'productCategory',
+                label: 'PRODUCT CATEGORY',
+                sortable: false,
+                minWidth: 170,
+                render: (row) => <ProductCategoryChips values={row.productCategory} />,
             },
             {
                 // Derived: the quotation was edited after it was first saved.

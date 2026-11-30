@@ -20,6 +20,8 @@ test('free text matches title, subject, organization, contact and opportunity; n
     for (const c of ['quotationTitle', 'quotationSubject', 'organizationName', 'contact', 'opportunity']) assert.match(hidden.sql, new RegExp(`\\[q\\]\\.\\[${c}\\] LIKE`));
     assert.doesNotMatch(hidden.sql, /quotationCode/);
     assert.doesNotMatch(hidden.sql, /Opportunity\]/);
+    // Product Category (copied from the opportunity, CRM-190) element by element.
+    assert.match(hidden.sql, /OPENJSON\(CASE WHEN ISJSON\(\[q\]\.\[productCategoryJson\]\)/);
 
     const shown = quotationSearchSql('acme', parts(['quotation', 'opportunity']))!;
     assert.match(shown.sql, /\[q\]\.\[quotationCode\] LIKE/);

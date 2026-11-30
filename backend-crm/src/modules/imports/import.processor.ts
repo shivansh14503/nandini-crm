@@ -28,6 +28,7 @@ import { bulkCreateOrganizations } from '../organizations/organization.import.js
 import { bulkCreateContacts } from '../contacts/contact.import.js';
 import { bulkCreateProducts } from '../products/product.import.js';
 import { buildQuotationImportRow, loadQuotationDropdownDefaults } from './builders/quotations.js';
+import { QUOTATION_SERVER_SET_FIELDS } from '../quotations/quotation.service.js';
 import type { QuotationDropdownDefaults } from './builders/quotations.values.js';
 import { buildContractImportRow, loadContractDropdownDefaults } from './builders/contracts.js';
 import type { ContractDropdownDefaults } from './builders/contracts.values.js';
@@ -384,7 +385,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
     quotations: (v, user, ctx) => {
         if (!ctx.quotationDefaults) throw new Error('Quotation import context has no dropdown defaults.');
         return buildQuotationImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups, dropdownDefaults: ctx.quotationDefaults }, (raw, customFields) =>
-            checkRow(ctx, raw, customFields),
+            checkRow(ctx, raw, customFields, undefined, QUOTATION_SERVER_SET_FIELDS),
         );
     },
     // One row = one contract, linked to its organization / contact / opportunity by name or number: builders/contracts.ts.
