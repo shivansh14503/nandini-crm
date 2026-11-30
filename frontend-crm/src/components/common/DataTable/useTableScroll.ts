@@ -9,8 +9,6 @@ const INTERACTIVE_SELECTOR =
 
 /** Pixels the pointer must travel before a left-button press becomes a pan (below it, it stays a click). */
 const DRAG_THRESHOLD = 5;
-/** Pixels per animation frame while an arrow button is held. */
-const HOLD_SPEED = 14;
 
 /** Nearest vertically scrollable ancestor, else the document's scrolling element. */
 function findScrollParent(el: HTMLElement): HTMLElement | null {
@@ -24,48 +22,21 @@ function findScrollParent(el: HTMLElement): HTMLElement | null {
 export interface TableScrollState {
     /** Ref for the scrolling container. */
     setContainer: (el: HTMLDivElement | null) => void;
-    canScrollLeft: boolean;
-    canScrollRight: boolean;
     /** True while the user is panning the table with the mouse. */
     isPanning: boolean;
     /** Pointer-down handler for the container (left-drag on empty areas, or middle-button hold, pans the table). */
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
-    /** Starts scrolling in a direction until `stopHold` is called (press-and-hold arrow buttons). */
-    startHold: (direction: -1 | 1) => void;
-    stopHold: () => void;
 }
 
 /**
- * Horizontal scrolling helpers for wide tables: tracks whether there is more to the left / right, scrolls
- * continuously while an arrow button is held, and lets the user grab-and-drag the table (left button on a
- * non-interactive area, or holding the middle / scroll-wheel button anywhere).
+ * Horizontal scrolling helpers for wide tables: hands the wheel back to the page at the table's top / bottom, and
+ * lets the user grab-and-drag the table (left button on a non-interactive area, or holding the middle /
+ * scroll-wheel button anywhere).
  */
 export function useTableScroll(): TableScrollState {
     const [el, setEl] = useState<HTMLDivElement | null>(null);
-    const [canScrollLeft, setCanScrollLeft] = useState(false);
-    const [canScrollRight, setCanScrollRight] = useState(false);
     const [isPanning, setIsPanning] = useState(false);
-    const holdFrame = useRef<number | null>(null);
     const cleanupPan = useRef<(() => void) | null>(null);
-
-    const update = useCallback(() => {
-        if (!el) return;
-        const max = el.scrollWidth - el.clientWidth;
-        setCanScrollLeft(el.scrollLeft > 1);
-        setCanScrollRight(el.scrollLeft < max - 1);
-    }, [el]);
-
-    useEffect(() => {
-        if (!el) return;
-        el.addEventListener('scroll', update, { passive: true });
-        const observer = new ResizeObserver(update);
-        observer.observe(el);
-        if (el.firstElementChild) observer.observe(el.firstElementChild);
-        return () => {
-            el.removeEventListener('scroll', update);
-            observer.disconnect();
-        };
-    }, [el, update]);
 
     // Wheel hand-off: once the table is at its top / bottom, keep scrolling the page. Browsers "latch" a wheel
     // gesture to the element it started in, so without this the page only moves after the cursor leaves the table.
@@ -91,25 +62,6 @@ export function useTableScroll(): TableScrollState {
         el.addEventListener('wheel', onWheel, { passive: false });
         return () => el.removeEventListener('wheel', onWheel);
     }, [el]);
-
-    const stopHold = useCallback(() => {
-        if (holdFrame.current !== null) cancelAnimationFrame(holdFrame.current);
-        holdFrame.current = null;
-    }, []);
-
-    const startHold = useCallback(
-        (direction: -1 | 1) => {
-            if (!el) return;
-            stopHold();
-            const step = () => {
-                el.scrollLeft += direction * HOLD_SPEED;
-                const atEnd = direction < 0 ? el.scrollLeft <= 0 : el.scrollLeft >= el.scrollWidth - el.clientWidth;
-                holdFrame.current = atEnd ? null : requestAnimationFrame(step);
-            };
-            step();
-        },
-        [el, stopHold]
-    );
 
     const onPointerDown = useCallback(
         (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -173,13 +125,7 @@ export function useTableScroll(): TableScrollState {
         [el]
     );
 
-    useEffect(
-        () => () => {
-            stopHold();
-            cleanupPan.current?.();
-        },
-        [stopHold]
-    );
+    useEffect(() => () => cleanupPan.current?.(), []);
 
-    return { setContainer: setEl, canScrollLeft, canScrollRight, isPanning, onPointerDown, startHold, stopHold };
+    return { setContainer: setEl, isPanning, onPointerDown };
 }
