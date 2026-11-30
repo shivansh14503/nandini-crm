@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react';
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { FilterCriteria } from '@/components/common/TableFilter/types';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { keepPreviousWithinScope } from './keepPreviousWithinScope';
 import { contactService, type ContactListRow } from '@/services/contact.service';
 import type { ResolveQuery } from '@/services/listQuery.service';
 import { opportunityService } from '@/services/opportunity.service';
@@ -183,7 +184,9 @@ export function useLookupSuggestions<K extends LookupSuggestionKind>(kind: K, te
         queryKey: [...SUGGESTION_KEYS[kind], 'suggestions', kind, search, params] as const,
         queryFn: ({ signal }) => fetchSuggestions(kind, search, { ...rest, customerType: params.customerType }, signal),
         enabled,
-        placeholderData: keepPreviousData,
+        // Keep the previous suggestions while the text changes, never across a change of the other options (e.g. a
+        // product line's Product Category): another category's products must not show or be matched (CRM-180).
+        placeholderData: keepPreviousWithinScope(params),
         staleTime: 30 * 1000,
     });
     const items = query.data ?? (NO_ITEMS as LookupSuggestionItemMap[K][]);

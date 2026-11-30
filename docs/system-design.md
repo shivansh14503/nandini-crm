@@ -1723,7 +1723,9 @@ longer in it; the address master and libphonenumber remain there through the lea
     opportunities|products|partner-companies|partner-contacts}` (referrals: `POST /referrals/query`, Active as the
     list shows it, so a legacy blank status counts as Active, in the picker and in `/resolve` too; the old browser pool
     asked `?status=Active` and left those out),
-    debounced 250 ms, `keepPreviousData`; `LookupField matchMode="none"` shows them as matched by the server,
+    debounced 250 ms; the previous suggestions stay while the text changes but never across a change of the other
+    options (`keepPreviousWithinScope(params)`, CRM-180: another Product Category's products are never shown or
+    matched); `LookupField matchMode="none"` shows them as matched by the server,
     `optionsLoading` shows "Loading…". `useOrgContactSuggestions` narrows a form's contact suggestions to its
     organization when it has any contacts: by name (Ticket, Opportunity), or by id plus the contacts tied to it by
     name only (Contract: `organizationId` and `organizationName` together). The Ticket form's partner contact
@@ -2254,6 +2256,13 @@ without lines and imports write no opportunity lines, so neither is affected.
   `GET /api/lookups/products?productCategories=<csv>`; a typed exact catalog name of another category stays a typed
   product with a hint to add the category. With no category selected the catalog shows nothing and the editor says
   to pick one on the Basic tab. Products without a category in the catalog can't be picked.
+- **No stale catalog rows** (CRM-180). The popup's first page loads as soon as a category is picked
+  (`useServerLookupModal prefetch`: while closed it keeps the popup's opening query loaded under the same key), so it
+  opens straight on the new category's products. Picker queries keep the previous rows on screen while the next ones
+  load only within one scope (`useServerLookupRows` keys on `{ criteria: baseCriteria, pill }` and uses
+  `keepPreviousWithinScope`, `hooks/queries/keepPreviousWithinScope.ts`): a search, filter or sort change keeps them,
+  a new scope (other categories, other locked filters in any picker) shows the loading state instead, with fresh
+  pages and infinite scroll.
 - **A category's last line goes, the category goes** (CRM-177): any line change that leaves a category without a
   line removes it from Product Category, the last one too (the field's required check then asks for one again).
   That is the Remove line ×, the Product field's clear ×, and picking a product of another category on a line;
