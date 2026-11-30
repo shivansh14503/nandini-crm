@@ -37,6 +37,8 @@ export interface MultiAutocompleteInputProps {
     placeholder?: string;
     error?: boolean;
     inputRef?: React.Ref<HTMLInputElement>;
+    /** Read-only: the chips show, nothing can be added or removed (a value the system fills in). */
+    disabled?: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function MultiAutocompleteInput({
     placeholder = 'Search and select...',
     error,
     inputRef,
+    disabled,
 }: MultiAutocompleteInputProps) {
     const display = (v: string) => optionLabels?.[v] ?? v;
     const isRemoved = (v: string) => !options.includes(v);
@@ -65,6 +68,7 @@ export function MultiAutocompleteInput({
             {...tabSelect}
             multiple
             disableCloseOnSelect
+            disabled={disabled}
             options={allOptions}
             value={[...value]}
             onChange={(_, next) => onChange(next)}
@@ -96,7 +100,8 @@ export function MultiAutocompleteInput({
             renderValue={(values, getItemProps) =>
                 values.map((option, index) => {
                     const { key, ...itemProps } = getItemProps({ index });
-                    const removed = isRemoved(option);
+                    // A read-only value shows its chips as they are (no "removed" marking, nothing to remove).
+                    const removed = !disabled && isRemoved(option);
                     const chip = (
                         <Chip
                             key={key}
@@ -143,6 +148,8 @@ export interface RhfMultiAutocompleteProps<T extends FieldValues> {
      * change itself afterwards).
      */
     onBeforeChange?: (next: string[], previous: string[]) => boolean;
+    /** Read-only in the create / edit form too (a value the system fills in); view mode is read-only anyway. */
+    disabled?: boolean;
 }
 
 /**
@@ -159,6 +166,7 @@ export function RhfMultiAutocomplete<T extends FieldValues>({
     placeholder = 'Search and select...',
     size = 'full',
     onBeforeChange,
+    disabled,
 }: RhfMultiAutocompleteProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     const selected: string[] = Array.isArray(field.value) ? field.value : [];
@@ -194,6 +202,7 @@ export function RhfMultiAutocomplete<T extends FieldValues>({
                 placeholder={override ? (override.placeholder ?? '') : placeholder}
                 error={Boolean(fieldState.error)}
                 inputRef={field.ref}
+                disabled={disabled}
             />
             {fieldState.error && <FormHelperText error>{fieldState.error.message}</FormHelperText>}
         </FormField>

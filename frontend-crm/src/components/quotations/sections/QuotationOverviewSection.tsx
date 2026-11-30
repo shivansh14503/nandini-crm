@@ -12,6 +12,7 @@ import {
     RhfTextField,
     RhfSelect,
     RhfLookup,
+    RhfMultiAutocomplete,
 } from '@/components/forms';
 import {
     QUOTE_STAGES,
@@ -34,6 +35,7 @@ export function QuotationOverviewSection() {
     const termsMeta = useDropdownOptionMeta('quote_terms_template');
     const paymentMeta = useDropdownOptionMeta('quote_payment_terms');
     const { control, setValue, getValues } = useFormContext<QuotationFormData>();
+    const productCategories = useWatch({ control, name: 'productCategory' }) ?? [];
 
     const quotationDate = useWatch({ control, name: 'quotationDate' });
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
@@ -124,6 +126,15 @@ export function QuotationOverviewSection() {
                     required
                     disabled
                     hint="Parent Opportunity"
+                />
+                {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities). */}
+                <RhfMultiAutocomplete<QuotationFormData>
+                    name="productCategory"
+                    label="Product Category"
+                    disabled
+                    options={productCategories}
+                    placeholder="From the opportunity"
+                    hint="From the opportunity"
                 />
                 <RhfSelect<QuotationFormData>
                     name="company"

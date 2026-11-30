@@ -363,6 +363,9 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                             required={isEdit}
                             hint={isEdit && stage ? `Options for ${stage}` : 'From the last follow-up'}
                             options={customerResponseOptions}
+                            // Already the admin's list, narrowed to the Sales Stage (Response Rules): the field's
+                            // whole list would offer responses the stage doesn't allow (CRM-192).
+                            keepOptions
                             placeholder="Select customer response"
                             onValueChange={onPickResponse}
                         />

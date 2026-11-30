@@ -20,6 +20,11 @@ export interface StyledSelectProps {
     disabled?: boolean;
     /** Width cap for standalone use; omit inside a {@link FormField}, which sizes its children. */
     fieldSize?: FieldSize;
+    /**
+     * `options` are already the admin's list, narrowed by the form (e.g. the Customer Responses that fit the Sales
+     * Stage): keep them instead of the field's whole configured list. Labels still come from the configuration.
+     */
+    keepOptions?: boolean;
 }
 
 /**
@@ -38,13 +43,14 @@ export function StyledSelect({
     required,
     disabled,
     fieldSize,
+    keepOptions = false,
 }: StyledSelectProps) {
     const { mode } = useFormMode();
     const fieldName = useCurrentFieldName();
     // The prompt the select shows when empty (also what the form builder offers as the field's placeholder).
     const codedPlaceholder = basePlaceholder || (label ? `Select ${label.replace(/\s*\*$/, '')}` : 'Select an option');
     const override = useFieldOverride(fieldName, { label: label ?? '', options: baseOptions, placeholder: codedPlaceholder });
-    const options = override?.options ?? baseOptions;
+    const options = keepOptions ? baseOptions : (override?.options ?? baseOptions);
     const optionLabels = override?.optionLabels ?? baseOptionLabels;
     const placeholder = override ? override.placeholder : codedPlaceholder;
     const display = (v: string) => optionLabels?.[v] ?? v;
