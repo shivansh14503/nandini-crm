@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { ThemeRegistry } from "@/theme/ThemeRegistry";
 import { QueryProvider } from "@/context/QueryProvider";
@@ -13,10 +13,14 @@ import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { COLOR_SCHEME_DEFAULT_MODE, COLOR_SCHEME_STORAGE_KEY } from "@/theme/colorScheme";
 
-// The app font (theme.ts typography.fontFamily reads --font-inter). Self-hosted by next/font, variable weights.
-const inter = Inter({
+// The app font (theme.ts typography.fontFamily reads --font-inter): Inter, variable weights 100–900, latin, kept in
+// the repo (app/fonts, SIL OFL) so a build never downloads it. next/font/google fetched it from Google Fonts on every
+// cold build, and a failed download broke the dev build ("Can't resolve '@vercel/turbopack-next/internal/font/google/font'").
+const inter = localFont({
+  src: "./fonts/InterVariable-latin.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-inter",
-  subsets: ["latin"],
   display: "swap",
 });
 
@@ -30,6 +34,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       className={`${inter.variable} h-full antialiased`}
+      // globals.css sets `scroll-behavior: smooth` on <html>; this tells Next.js to switch it off while it scrolls
+      // to the top on a route change, so navigating never animates a long scroll.
+      data-scroll-behavior="smooth"
       // InitColorSchemeScript adds the `.light` / `.dark` class before React hydrates.
       suppressHydrationWarning
     >
