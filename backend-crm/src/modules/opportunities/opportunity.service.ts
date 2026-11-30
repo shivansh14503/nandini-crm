@@ -8,7 +8,7 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { assertHasLineItems, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
+import { assertHasLineItems, assertLineItemsInCategories, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
@@ -121,13 +121,21 @@ async function resolveLinks(
     return { organization, contact };
 }
 
+/** Product ids on the opportunity's saved lines (none for a new one). */
+async function savedLineProductIds(tx: TransactionClient, opportunityId: string | null): Promise<Set<string>> {
+    const saved = opportunityId ? await tx.opportunityLineItem.findMany({ where: { opportunityId }, select: { productId: true } }) : [];
+    return linkedProductIds(saved);
+}
+
 /**
  * The opportunity's lines checked against the Product Catalog (Inactive products, catalog Rate / GST for newly added
- * products). Lines already saved on the opportunity keep the values they were saved with.
+ * products, and the Product Category rule of CRM-173). Lines already saved on the opportunity keep the values they
+ * were saved with. `before`: the saved Product Category of an edited opportunity.
  */
-async function prepareOpportunityLines(tx: TransactionClient, opportunityId: string | null, input: OpportunityInput): Promise<PreparedLineItems> {
-    const saved = opportunityId ? await tx.opportunityLineItem.findMany({ where: { opportunityId }, select: { productId: true } }) : [];
-    return prepareLineItems(tx, input.lineItems, linkedProductIds(saved));
+async function prepareOpportunityLines(tx: TransactionClient, opportunityId: string | null, input: OpportunityInput, before?: readonly string[]): Promise<PreparedLineItems> {
+    const linked = await savedLineProductIds(tx, opportunityId);
+    await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before }, linked);
+    return prepareLineItems(tx, input.lineItems, linked);
 }
 
 async function replaceLineItems(tx: TransactionClient, opportunityId: string, computed: ReturnType<typeof calculateLineItems>, knownProducts: Set<string>): Promise<void> {
@@ -369,8 +377,12 @@ export const opportunityService = {
             // A Referred By the opportunity already has (a legacy typed name, or a referral since made Inactive) stays.
             Object.assign(input, await resolveReferredBy(tx, input, existing));
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
-            const lines = 'lineItems' in patch ? await prepareOpportunityLines(tx, id, input) : null;
+            const lines = 'lineItems' in patch ? await prepareOpportunityLines(tx, id, input, before.productCategory) : null;
             if (lines) input.lineItems = lines.items;
+            // Product Category changed without the lines: its saved lines must still fit it (CRM-173).
+            else if ('productCategory' in patch) {
+                await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before: before.productCategory }, await savedLineProductIds(tx, id));
+            }
             // Checked when the edit sends the lines or the lump sum (older records keep taking unrelated edits).
             if (lines || 'lumpSumDiscount' in patch) assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
             // The GST split follows the organization's and the company's state at every save.

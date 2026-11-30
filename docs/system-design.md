@@ -2220,6 +2220,34 @@ descriptions, the follow-up history and the activity drawer use it too. PDFs pri
 and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New long text fields follow
 `.claude/rules/long-text-fields.md`.
 
+### 8.12 Line items follow the Product Category (CRM-173)
+
+On a record with both a Product Category (`productCategory`, the shared `shared_product_category` dropdown the
+Product Catalog uses) and line items, which today is opportunities only, the lines follow the selected categories.
+Quotations have no Product Category of their own and keep the whole catalog; Convert Lead creates opportunities
+without lines and imports write no opportunity lines, so neither is affected.
+
+- **Picking.** The Product Catalog popup (`ProductLookupModal productCategories`) lists Active products of the selected
+  categories only, and its Product Category filter lists only them ("All" = all of them). Typed suggestions ask
+  `GET /api/lookups/products?productCategories=<csv>`; a typed exact catalog name of another category stays a typed
+  product with a hint to add the category. With no category selected the catalog shows nothing and the editor says
+  to pick one on the Basic tab. Products without a category in the catalog can't be picked.
+- **Removing a line** with its remove (×) button removes its category too once no other line of that category is
+  left (removing one of two lines of a category keeps it). A line whose product is still loading counts as possibly
+  of that category, and the last category always stays (the field is required). Typed products have no category.
+- **Removing a category** that still has lines asks first (`useProductCategoryLineGuard`): "Remove Category & Lines"
+  removes it with its lines and recomputes the totals; "Keep Category" changes nothing.
+- **Server.** `assertLineItemsInCategories` (shared/lineItems.ts) refuses a save that creates a mismatch, `400` on
+  `lineItems.<n>.productName`: a newly linked product outside the selected categories (or without a category), or a
+  category removed while its lines stay (checked when the edit sends `lineItems` or `productCategory`). A line the
+  record already had whose product was outside its saved categories (saved before CRM-173, or the product moved
+  category in the catalog since) keeps saving, so older records stay editable; the editor marks such a line
+  "Product Category X isn't selected". Deleted catalog products are not checked. Categories compare trimmed and
+  case-insensitive.
+- Code: `components/forms/rhf/lineItemCategories.ts` (rules and the shared line products query),
+  `CrmLineItemsEditor productCategories / onProductCategoriesChange`, `OpportunityLineItemsSection` (follows the
+  form's `productCategory`).
+
 ## 9. Deployment topology
 
 ```mermaid

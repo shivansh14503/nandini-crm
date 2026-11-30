@@ -202,6 +202,8 @@ export function contactOrganizationWhere(organizationId?: string, organizationNa
 export const MAX_PRODUCT_LOOKUP_IDS = 100;
 export const productsLookupQuerySchema = lookupQuerySchema.extend({
     productCategory: z.string().trim().max(100).optional(),
+    /** Active products of any of these categories (csv): a line item's picker on a record with a Product Category (CRM-173). */
+    productCategories: csvQuery,
     /** These products (csv, at most 100), whatever their status: labels / rates of the products already on a record. */
     // Its own list parser: the shared `csvQuery` stops at 50 items.
     ids: z
@@ -470,7 +472,7 @@ export const lookupService = {
     },
 
     async products(query: unknown): Promise<ProductLookupDto[]> {
-        const { search, limit, productCategory, ids, name, match, anyStatus } = productsLookupQuerySchema.parse(query ?? {});
+        const { search, limit, productCategory, productCategories, ids, name, match, anyStatus } = productsLookupQuerySchema.parse(query ?? {});
         // Products already on a record (ids), a typed name or `anyStatus`: any status. Otherwise only what can be picked.
         const byKey = Boolean(ids?.length || name || anyStatus);
         const load = async () => {
@@ -481,6 +483,7 @@ export const lookupService = {
                 ...(ids?.length ? { id: { in: ids } } : {}),
                 ...(name ? { productName: name } : {}),
                 ...(productCategory ? { productCategory } : {}),
+                ...(productCategories?.length ? { productCategory: { in: productCategories } } : {}),
                 ...withSearch(
                     search,
                     match === 'name'
@@ -512,7 +515,7 @@ export const lookupService = {
                 status: p.status,
             }));
         };
-        return search || productCategory || byKey ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);
+        return search || productCategory || productCategories?.length || byKey ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);
     },
 
     /** `NatureOfCallItem[]` (active entries). */

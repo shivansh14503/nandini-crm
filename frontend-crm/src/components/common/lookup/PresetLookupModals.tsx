@@ -13,7 +13,7 @@ import type { NatureOfCallItem } from '@/types/ticket.types';
 import { OPPORTUNITY_SALES_STAGES, type Opportunity } from '@/types/opportunity.types';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
-import type { EntityLookupModalProps } from '@/types/lookup.types';
+import type { EntityLookupModalProps, LookupFilterValues } from '@/types/lookup.types';
 import type { ListSummaryQuery } from '@/services/listQuery.service';
 import { GenericLookupModal } from './GenericLookupModal';
 import {
@@ -179,21 +179,52 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
 /** The catalog's Product Category options: the categories of Active products, counted on the server. */
 const ACTIVE_PRODUCT_CATEGORIES: ListSummaryQuery = { pill: 'status:Active', groupBy: 'productCategory' };
 
+export interface ProductLookupModalProps extends EntityLookupModalProps<Product> {
+    /**
+     * The record's Product Category (CRM-173): only Active products of these categories are offered, and the
+     * Product Category filter lists only them. An empty list offers nothing (pick a category first). Undefined:
+     * the whole catalog (records without a Product Category, e.g. quotations).
+     */
+    productCategories?: readonly string[];
+}
+
+const sameCategory = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** The product catalog (active products) for picking a line item's product. */
-export function ProductLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<Product>) {
-    // Category options: the distinct categories of Active products (POST /api/products/summary), not the rows.
-    const { data: summary } = useModuleListSummary('products', ACTIVE_PRODUCT_CATEGORIES, { enabled: open });
+export function ProductLookupModal({ open, onClose, onSelect, selectedValue, productCategories }: ProductLookupModalProps) {
+    const restricted = productCategories !== undefined;
+    const allowed = React.useMemo(() => [...new Set((productCategories ?? []).map((c) => c.trim()).filter(Boolean))], [productCategories]);
+    // Category options: the distinct categories of Active products (POST /api/products/summary), not the rows; on a
+    // record with a Product Category, its categories.
+    const { data: summary } = useModuleListSummary('products', ACTIVE_PRODUCT_CATEGORIES, { enabled: open && !restricted });
     const filterFields = React.useMemo(() => {
-        const categories =
-            summary?.groupBy === 'productCategory'
-                ? [...new Set(summary.groups.map((g) => g.value).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-                : [];
+        const categories = restricted
+            ? [...allowed].sort((a, b) => a.localeCompare(b))
+            : summary?.groupBy === 'productCategory'
+              ? [...new Set(summary.groups.map((g) => g.value).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+              : [];
         return PRODUCT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'productCategory' ? { ...f, options: [{ value: '', label: 'All' }, ...categories.map((c) => ({ value: c, label: c }))] } : f));
-    }, [summary]);
+    }, [summary, restricted, allowed]);
+
+    // The picked category filter, else every allowed category ("All" never reaches past the record's categories).
+    const spec = React.useMemo(() => {
+        const base = PRODUCT_LOOKUP_PRESET.serverSpec!;
+        if (!restricted) return base;
+        return {
+            ...base,
+            toCriteria: (f: LookupFilterValues) => {
+                const criteria = base.toCriteria(f);
+                const picked = f.productCategory?.trim();
+                const values = picked && allowed.some((c) => sameCategory(c, picked)) ? [picked] : allowed;
+                return { conditions: { ...criteria.conditions, productCategory: { op: 'in' as const, values } } };
+            },
+        };
+    }, [restricted, allowed]);
 
     // Pages of Active products (POST /api/products/query, pill status:Active), only while open. Under the products
-    // list key, so products added elsewhere show up without reopening.
-    const server = useServerLookupModal('products', { open, spec: PRODUCT_LOOKUP_PRESET.serverSpec, filterFields });
+    // list key, so products added elsewhere show up without reopening. Nothing loads without a category to show.
+    const canList = !restricted || allowed.length > 0;
+    const server = useServerLookupModal('products', { open: open && canList, spec, filterFields });
 
     // The Active product the line names (exact name, any page), else an exact name among the loaded rows, as the
     // other record pickers resolve their highlight.
@@ -203,6 +234,11 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue }: E
     const selectedId = !selected
         ? undefined
         : (resolvedActive?.id ?? server.rows.find((p) => isActiveProduct(p) && p.productName.trim().toLowerCase() === selected)?.id);
+    const subtitle = !restricted
+        ? PRODUCT_LOOKUP_PRESET.subtitle
+        : allowed.length
+          ? `Products of ${allowed.join(', ')}. To add a product of another category, add that category to Product Category first.`
+          : 'Select a Product Category first: the catalog shows the products of the selected categories.';
     return (
         <GenericLookupModal<Product>
             open={open}
@@ -211,6 +247,8 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue }: E
             server={server}
             selectedId={selectedId}
             {...PRODUCT_LOOKUP_PRESET}
+            subtitle={subtitle}
+            emptyMessage={canList ? PRODUCT_LOOKUP_PRESET.emptyMessage : 'Select a Product Category on the Basic tab to see its products.'}
             filterFields={filterFields}
         />
     );

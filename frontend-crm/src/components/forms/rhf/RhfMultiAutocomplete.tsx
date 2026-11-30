@@ -138,6 +138,11 @@ export interface RhfMultiAutocompleteProps<T extends FieldValues> {
     hint?: React.ReactNode;
     placeholder?: string;
     size?: FieldSize;
+    /**
+     * Runs before a change is stored: return false to keep the current values (e.g. to confirm first and store the
+     * change itself afterwards).
+     */
+    onBeforeChange?: (next: string[], previous: string[]) => boolean;
 }
 
 /**
@@ -153,6 +158,7 @@ export function RhfMultiAutocomplete<T extends FieldValues>({
     hint,
     placeholder = 'Search and select...',
     size = 'full',
+    onBeforeChange,
 }: RhfMultiAutocompleteProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     const selected: string[] = Array.isArray(field.value) ? field.value : [];
@@ -178,7 +184,10 @@ export function RhfMultiAutocomplete<T extends FieldValues>({
         <FormField name={name} label={baseLabel} required={required} hint={hint} size={size}>
             <MultiAutocompleteInput
                 value={selected}
-                onChange={field.onChange}
+                onChange={(next: string[]) => {
+                    if (onBeforeChange && !onBeforeChange(next, selected)) return;
+                    field.onChange(next);
+                }}
                 onBlur={field.onBlur}
                 options={options}
                 optionLabels={optionLabels}
