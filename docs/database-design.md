@@ -525,7 +525,8 @@ Per the project's rules, deletes in the form builder are permanent (no reset/res
 Option `metaJson` keys the app reads: `ratingRule` on the options of the list the leads Customer Response field
 uses (`{ rule: followUpGap | daysSinceResponse | unansweredCalls, hot, warm }` or `{ rule: always, rating }`),
 `opportunityStages` (Sales Stage values; absent = every open stage) and `noFollowUp: true` on the options of the list
-the opportunities Customer Response field uses (`opportunity_customer_response`; the leads use their own `lead_customer_response`),
+the opportunities Customer Response field uses (`opportunity_customer_response`; the leads use their own `lead_customer_response`;
+the opportunity edit form offers only the options that fit the picked Sales Stage: `RhfSelect keepOptions`, CRM-192),
 `closesLead: true` on lead Status options (all validated by the API), and `durationMinutes` / `icon` on
 `shared_followup_type` options (an activity's default length and its calendar icon; seeded on the built-in types and
 kept across a rename; an option without them falls back to 30 minutes and the generic icon).
