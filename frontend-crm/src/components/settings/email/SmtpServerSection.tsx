@@ -144,7 +144,7 @@ export function SmtpServerSection({
                         onChange={(e) => onChange({ smtpPort: e.target.value })}
                         error={Boolean(errors.smtpPort)}
                         helperText={errors.smtpPort || undefined}
-                        slotProps={{ htmlInput: { min: 1, max: 65535 } }}
+                        slotProps={{ htmlInput: { min: 1, max: 65535, 'data-align': 'start' } }}
                         sx={inputSx}
                         disabled={!host}
                     />

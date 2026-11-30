@@ -132,3 +132,15 @@ input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
 }
+
+/* ── Numeric Inputs ───────────────────────────────────────────────────────── */
+/* Numbers line up on the right in every input that holds a quantity, amount, rate, percentage or count: every
+   `type="number"` field (Form Builder Number / Amount / Percentage fields included) and read-only computed values
+   marked `data-numeric` (e.g. line item Gross / Taxable Amount). The placeholder follows the value. Digit-only
+   identifiers (phone, PIN code, bank account, GST / PAN, OTP, SMTP port) are text inputs or opt out with
+   `data-align="start"`, so they stay left-aligned. */
+input[type="number"]:not([data-align="start"]),
+input[data-numeric] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
