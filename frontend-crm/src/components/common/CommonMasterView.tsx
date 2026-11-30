@@ -625,7 +625,9 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
                         display: 'flex',
                         flexDirection: 'column',
                         flex: embedded ? 'none' : 1,
-                        overflow: 'hidden',
+                        // clip, not hidden: rounds the corners without becoming a scroll box, so the table's
+                        // sideways scrollbar can stick to the bottom of the window (DataTable).
+                        overflow: 'clip',
                         minWidth: 0,
                         width: '100%',
                         // The card stretches to the bottom of the window and grows with the table (page scroll).

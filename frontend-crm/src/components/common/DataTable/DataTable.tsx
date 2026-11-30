@@ -22,6 +22,7 @@ import { DataTableEmptyState } from './DataTableEmptyState';
 import { useDoubleClickCopy } from '../useDoubleClickCopy';
 import { TableRowActions } from './TableRowActions';
 import { useTableScroll } from './useTableScroll';
+import { FINE_POINTER_QUERY, useStickyScrollbar } from './useStickyScrollbar';
 import { useFrozenColumns } from './useFrozenColumns';
 import { TablePageScrollContext, pageScrollHeadSx, usePageScrollHeader } from './usePageScrollHeader';
 import { useDisplayFormats } from '@/utils/formats';
@@ -93,6 +94,28 @@ const wrappingCellSx = {
     '& .MuiBox-root, & .MuiTypography-root, & a': { minWidth: 0 },
     '& .MuiChip-label': { whiteSpace: 'nowrap !important' },
     '& svg, & .MuiChip-root, & .MuiCheckbox-root': { flexShrink: 0 },
+} as const;
+
+/** Scrollbar look shared by the table's scroll box and its pinned bottom rail. */
+const tableScrollbarSx = {
+    scrollbarWidth: 'auto',
+    scrollbarColor: 'var(--mui-palette-text-muted) var(--crm-slate-100)',
+    '&::-webkit-scrollbar': {
+        width: '10px',
+        height: '12px',
+    },
+    '&::-webkit-scrollbar-track': {
+        backgroundColor: 'var(--mui-palette-background-hover)',
+        borderRadius: '6px',
+    },
+    '&::-webkit-scrollbar-thumb': {
+        backgroundColor: 'var(--crm-slate-400)',
+        borderRadius: '6px',
+        border: '2px solid var(--mui-palette-border-light)',
+        '&:hover': {
+            backgroundColor: 'var(--crm-slate-500)',
+        },
+    },
 } as const;
 
 /** Press-and-hold arrow at one edge of the table; scrolls sideways for as long as it is held. */
@@ -221,6 +244,7 @@ export function DataTable<T>({
         [setContainer]
     );
     usePageScrollHeader(pageScroll, { wrapper: wrapperRef, container: containerRef, head: headRef });
+    const { setRail, scrollWidth: railWidth, overflowing: railOverflowing } = useStickyScrollbar(pageScroll, containerRef);
 
     // A single click opens the row only once it's clear no second click follows (a double-click selects a value).
     const pendingRowClick = React.useRef<number | null>(null);
@@ -400,24 +424,15 @@ export function DataTable<T>({
                 WebkitOverflowScrolling: 'touch',
                 cursor: isPanning ? 'grabbing' : undefined,
                 userSelect: isPanning ? 'none' : undefined,
-                scrollbarWidth: 'auto',
-                scrollbarColor: 'var(--mui-palette-text-muted) var(--crm-slate-100)',
-                '&::-webkit-scrollbar': {
-                    width: '10px',
-                    height: '12px',
-                },
-                '&::-webkit-scrollbar-track': {
-                    backgroundColor: 'var(--mui-palette-background-hover)',
-                    borderRadius: '6px',
-                },
-                '&::-webkit-scrollbar-thumb': {
-                    backgroundColor: 'var(--crm-slate-400)',
-                    borderRadius: '6px',
-                    border: '2px solid var(--mui-palette-border-light)',
-                    '&:hover': {
-                        backgroundColor: 'var(--crm-slate-500)',
+                ...tableScrollbarSx,
+                // Page scroll with a mouse: the sideways scrollbar is the rail pinned to the window's bottom edge
+                // (below), so the table's own one, under its last row, is hidden.
+                ...(pageScroll && {
+                    [FINE_POINTER_QUERY]: {
+                        scrollbarWidth: 'none',
+                        '&::-webkit-scrollbar:horizontal': { height: 0 },
                     },
-                },
+                }),
             }}
         >
             <Table
@@ -724,6 +739,30 @@ export function DataTable<T>({
                 </TableBody>
             </Table>
         </TableContainer>
+        {pageScroll && (
+            <Box
+                ref={setRail}
+                aria-hidden
+                // Scrolling the table is not a click away from an open record drawer.
+                data-keep-drawer-open
+                sx={{
+                    display: 'none',
+                    [FINE_POINTER_QUERY]: { display: railOverflowing ? 'block' : 'none' },
+                    // Sticks to the bottom of the window while the table is on screen; under the last row at the end.
+                    position: 'sticky',
+                    bottom: 0,
+                    zIndex: 3,
+                    width: '100%',
+                    overflowX: 'auto',
+                    overflowY: 'hidden',
+                    backgroundColor: 'var(--mui-palette-background-paper)',
+                    borderTop: '1px solid var(--mui-palette-border-light)',
+                    ...tableScrollbarSx,
+                }}
+            >
+                <Box sx={{ width: railWidth, height: '1px' }} />
+            </Box>
+        )}
         {copyToast}
         </Box>
     );
