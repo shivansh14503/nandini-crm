@@ -2305,6 +2305,19 @@ without lines and imports write no opportunity lines, so neither is affected.
   `CrmLineItemsEditor productCategories / onProductCategoriesChange`, `OpportunityLineItemsSection` (follows the
   form's `productCategory`).
 
+### 8.13 Numeric inputs are right-aligned (CRM-186)
+
+Every input that holds a quantity, amount, rate, percentage or count shows its value (and placeholder) on the right,
+with tabular digits. One rule in `src/app/globals.css` does it: `input[type="number"]` plus any input marked
+`data-numeric` (read-only computed values such as line item Gross / Taxable Amount and the locked MRP Rate). So every
+`RhfAmountField`, `RhfPercentageField`, `RhfTextField type="number"` and Form Builder Number / Amount / Percentage
+field gets it automatically, with prefixes (₹) and suffixes (%) kept as adornments. The line item GST % select lines up
+the same way.
+
+Digit-only identifiers stay left-aligned: phone, PIN code, bank account, GSTIN / PAN, OTP and time segments are text
+inputs (`numericOnly` / `inputMode`), and the SMTP port opts out with `data-align="start"`. A new number field that
+is really an identifier uses the same opt-out.
+
 ## 9. Deployment topology
 
 ```mermaid

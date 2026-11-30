@@ -829,7 +829,7 @@ export function CrmLineItemsEditor({
                                                     }}
                                                     error={Boolean(errs.rate)}
                                                     slotProps={{
-                                                        htmlInput: { min: 0, step: 'any', readOnly: lockedRate || pendingLock, 'aria-label': LABELS.rate },
+                                                        htmlInput: { min: 0, step: 'any', readOnly: lockedRate || pendingLock, 'data-numeric': true, 'aria-label': LABELS.rate },
                                                         input: lockedRate
                                                             ? {
                                                                   startAdornment: (
@@ -851,7 +851,7 @@ export function CrmLineItemsEditor({
                                             size="small"
                                             fullWidth
                                             value={fmtNumber(item.grossAmount, { maxDecimals: 2 })}
-                                            slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'aria-label': LABELS.grossAmount } }}
+                                            slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'data-numeric': true, 'aria-label': LABELS.grossAmount } }}
                                             sx={computedSx()}
                                         />
 
@@ -900,6 +900,8 @@ export function CrmLineItemsEditor({
                                                     <Select
                                                         value={item.taxRate}
                                                         displayEmpty
+                                                        // GST % lines up on the right like the other numbers in the row.
+                                                        sx={{ '& .MuiSelect-select': { textAlign: 'right' } }}
                                                         readOnly={lockedTax || pendingLock}
                                                         IconComponent={lockedTax ? () => <LockOutlinedIcon sx={{ fontSize: 14, mr: 1.25, color: 'var(--mui-palette-text-muted)' }} /> : undefined}
                                                         onChange={(e) => updateLine(item.id, { taxRate: e.target.value })}
@@ -924,7 +926,7 @@ export function CrmLineItemsEditor({
                                             size="small"
                                             fullWidth
                                             value={fmtNumber(item.taxableAmount, { maxDecimals: 2 })}
-                                            slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'aria-label': LABELS.taxableAmount } }}
+                                            slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'data-numeric': true, 'aria-label': LABELS.taxableAmount } }}
                                             sx={computedSx(true)}
                                         />
 
