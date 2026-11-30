@@ -153,7 +153,8 @@ describe('Summary Breakdown (CRM-111)', () => {
         assert.equal(gstTypeFor('Delhi', 'IN-DL'), 'CGST_SGST');
         assert.equal(gstTypeFor('Odisha', 'orissa'), 'CGST_SGST');
         assert.equal(gstTypeFor('Jammu & Kashmir', 'jammu and kashmir'), 'CGST_SGST');
-        assert.equal(gstTypeFor('Haryana', ''), 'CGST_SGST');
+        assert.equal(gstTypeFor('Haryana', ''), null);
+        assert.equal(gstTypeFor('Haryana', '  '), null);
         assert.equal(gstTypeFor('', 'Gujarat'), null);
         assert.equal(customerStateOf({ shippingState: 'Gujarat', billingState: 'Delhi' }), 'Gujarat');
         assert.equal(customerStateOf({ shippingState: ' ', billingState: 'Delhi' }), 'Delhi');

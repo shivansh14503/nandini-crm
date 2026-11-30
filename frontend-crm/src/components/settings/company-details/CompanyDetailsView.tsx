@@ -175,7 +175,8 @@ export function CompanyDetailsView() {
                     />
                     <Typography sx={hintSx}>
                         The customer&apos;s state is its shipping address state, or the billing state when no shipping state is filled. A customer in another
-                        state is charged IGST; one in the same state (or with no state) is charged CGST + SGST, half the GST rate each. Each record keeps the
+                        state is charged IGST; one in the same state is charged CGST + SGST, half the GST rate each. A customer with no state shows plain GST
+                        until its state is filled in. Each record keeps the
                         split it was saved with; records saved while no Company State was set take it when you save one.
                     </Typography>
                 </Box>

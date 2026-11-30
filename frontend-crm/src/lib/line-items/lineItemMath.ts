@@ -86,8 +86,8 @@ export function lineItemAmounts(item: Pick<LineItemMathInput, 'quantity' | 'rate
 // ── Summary breakdown (Jira CRM-111) ─────────────────────────────────────────
 
 /**
- * How GST is charged: `IGST` when the customer's state differs from the company's (Admin › Company Details), else
- * `CGST_SGST` (half the rate each). `null` while the company state isn't set: the tax shows as plain "GST".
+ * How GST is charged: `IGST` when the customer's state differs from the company's (Admin › Company Details),
+ * `CGST_SGST` (half the rate each) when it is the same. `null` while either state is unknown: the tax shows as plain "GST".
  */
 export const GST_TYPES = ['IGST', 'CGST_SGST'] as const;
 export type GstType = (typeof GST_TYPES)[number];
@@ -155,13 +155,12 @@ export function customerStateOf(address: { shippingState?: string | null; billin
 }
 
 /**
- * IGST when the customer's state differs from the company's, else CGST + SGST. A customer without a state is charged
- * like one in the company's state (the place of supply is then the supplier's location). `null` (plain GST) while the
- * company state isn't set.
+ * IGST when the customer's state differs from the company's, CGST + SGST when it is the same (Jira CRM-111, CRM-168).
+ * `null` (plain GST) while either state is unknown: no Company State in Admin › Company Details, or a customer whose
+ * shipping and billing addresses have no state. Neither state is assumed.
  */
 export function gstTypeFor(companyState: string | null | undefined, customerState: string | null | undefined): GstType | null {
-    if (!stateKey(companyState)) return null;
-    if (!stateKey(customerState)) return 'CGST_SGST';
+    if (!stateKey(companyState) || !stateKey(customerState)) return null;
     return sameState(companyState, customerState) ? 'CGST_SGST' : 'IGST';
 }
 

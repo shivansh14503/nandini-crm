@@ -195,7 +195,7 @@ and derived values (`salePrice`, `taxAmount`, `total`, the three amounts above) 
 exceed the Total Taxable Amount.") and `roundOff` (boolean, default `true`). Responses add, to the paisa: `totalAmount`
 (Gross Amount), `totalDiscount`, `subtotal` (Total Taxable Amount), `actualBeforeTax` (subtotal − lump sum),
 `totalTax` (GST over all rates), `gstType` (`IGST` | `CGST_SGST` | `null`, set by the API from the Company State and the
-customer's shipping / billing state on every save; `null` = no Company State), `roundOff`, `roundOffAmount` (signed) and
+customer's shipping state, else billing state, on every save: IGST when they differ, CGST + SGST when they match; `null` = plain GST while either state is unknown, no state is assumed, CRM-168), `roundOff`, `roundOffAmount` (signed) and
 `grandTotal` (actual + GST, rounded to the rupee while `roundOff`). Math in `docs/database-design.md` §4.6 "Summary
 Breakdown". A quotation `POST` / `PATCH` that sends totals disagreeing with its lines is `400`.
 

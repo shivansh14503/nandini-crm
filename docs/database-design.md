@@ -347,7 +347,7 @@ has a `Document` row (§4.24) with Document No, Document Date and the file, whic
 opportunity as `documentNo`, `documentDate`, `documentFile`; `No` deletes it), totals (`lumpSumDiscount`,
 `totalAmount` (Gross Amount), `totalDiscount`, `subtotal` (Total Taxable Amount), `actualBeforeTax` (Total Taxable
 Amount − Lump Sum Discount), `totalTax` (GST), `gstType` (NVARCHAR(10) NULL: `IGST`, `CGST_SGST`, or NULL = plain
-GST because no Company State was set when it was saved), `roundOff` (BIT, default 1: the Round Off checkbox),
+GST because no Company State or no customer state (shipping, else billing) was known when it was saved; CRM-168), `roundOff` (BIT, default 1: the Round Off checkbox),
 `roundOffAmount` (signed: what rounding the Grand Total to the rupee added or took off), `grandTotal` — recomputed
 server-side to the paisa, see "Summary Breakdown" below), `customDataJson`, audit/soft-delete. An opportunity has no currency (its amounts are in ₹):
 `currency` and `groupName` were dropped by `20261221090000_line_items` (Jira CRM-111).
