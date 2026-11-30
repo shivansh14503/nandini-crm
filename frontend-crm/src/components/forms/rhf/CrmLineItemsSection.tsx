@@ -36,6 +36,7 @@ import { recordLookupService, type ProductLookupItem } from '@/services/recordLo
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
+import { sameName, useFieldRecords } from './useFieldRecords';
 import { isActiveProduct, type Product } from '@/types/product.types';
 import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
 import { FIELD_MAX_LENGTH, FIELD_SIZE_WIDTH } from '../fieldSizing';
@@ -62,6 +63,7 @@ import {
     QUOTATION_CURRENCIES,
     roundMoney,
     roundOffText,
+    stateKey,
     taxRowLines,
     toGstType,
     toRoundOff,
@@ -105,7 +107,7 @@ export interface CrmLineItemsEditorProps {
     /** Quotations: shows the Currency picker and the amounts in that currency. Opportunities have no currency (₹). */
     withCurrency?: boolean;
     /**
-     * How GST is split: IGST, CGST + SGST, or null for plain GST (no Company State). Undefined while the company or
+     * How GST is split: IGST, CGST + SGST, or null for plain GST (no Company State or customer state). Undefined while the company or
      * customer state is still loading: the record's saved `gstType` is used until then.
      */
     gstType?: GstType | null;
@@ -123,6 +125,9 @@ export interface CrmLineItemsSectionProps {
     gstType?: GstType | null;
     gstHint?: string;
 }
+
+/** Whose address decides the GST split in a form: quotations their own, opportunities their organization's. */
+export type GstCustomerSource = 'record' | 'organization';
 
 export { parseTaxRate } from '@/lib/line-items';
 
@@ -940,30 +945,57 @@ function splitLineItemErrors(errors: FieldErrors<CrmLineItemsValues>['lineItems'
 /** The customer's address fields a form with line items may hold (quotations: their own; opportunities: none). */
 interface CustomerAddressValues {
     organizationId?: string;
+    organizationName?: string;
     billingState?: string;
     shippingState?: string;
     copyAddressFromBilling?: boolean;
 }
 
 /**
- * The GST split for a record: IGST when the customer's state (shipping, else billing) differs from the Company State,
- * CGST + SGST when it is the same (or the customer has none), plain GST while no Company State is set. Quotations use
- * their own address; opportunities their organization's. Undefined while either state is loading.
+ * The GST split for a record (Jira CRM-111, CRM-168): the customer's state is its shipping address's state, or the
+ * billing address's when no shipping state is filled. IGST when that state differs from the Company State
+ * (Admin › Company Details), CGST + SGST when it is the same, plain GST while either state is unknown (nothing is
+ * assumed). Quotations use their own address; opportunities the picked organization's, found by its saved id or,
+ * for a newly picked or changed organization, by its name (as the server links it on save). Undefined while loading.
  */
-export function useLineItemGst(customer: CustomerAddressValues, source: 'record' | 'organization'): { gstType: GstType | null | undefined; gstHint: string } {
+export function useLineItemGst(customer: CustomerAddressValues, source: GstCustomerSource): { gstType: GstType | null | undefined; gstHint: string } {
     const company = useCompanySettings();
-    const organizationId = source === 'organization' ? customer.organizationId || undefined : undefined;
-    const organization = useOrganization(organizationId);
+    const fromOrganization = source === 'organization';
+    const organizationName = (customer.organizationName ?? '').trim();
+    const organizationId = fromOrganization ? customer.organizationId || undefined : undefined;
+    const byId = useOrganization(organizationId);
+    // The saved id still names the organization in the field (an edit that keeps it, or a create from a record).
+    const idStillPicked = Boolean(organizationId && byId.data && (!organizationName || sameName(byId.data.organizationName, organizationName)));
+    const byName = useFieldRecords('organization', organizationName, {
+        enabled: fromOrganization && !idStillPicked && !(organizationId && byId.isPending),
+        limit: 1,
+    });
+    const organization = idStillPicked ? byId.data : byName.records.find((o) => sameName(o.organizationName, organizationName));
     const companyState = company.data?.companyState ?? '';
-    const address = source === 'organization' ? organization.data : customer;
-    const customerState = customerStateOf(address ?? null);
-    if (company.isPending || (organizationId && organization.isPending)) return { gstType: undefined, gstHint: '' };
+    const customerState = customerStateOf(fromOrganization ? (organization ?? null) : customer);
+
+    const organizationLoading =
+        fromOrganization && ((organizationId && byId.isPending) || (!idStillPicked && Boolean(organizationName) && byName.settledFor === undefined));
+    if (company.isPending || organizationLoading) return { gstType: undefined, gstHint: '' };
+
     const gstType = gstTypeFor(companyState, customerState);
-    if (!gstType) return { gstType, gstHint: 'Set the Company State in Admin › Company Details to charge IGST or CGST + SGST.' };
-    if (!customerState) return { gstType, gstHint: `CGST + SGST: the customer has no state, so ${companyState} is assumed.` };
+    if (!stateKey(companyState)) return { gstType, gstHint: 'GST: set the Company State in Admin › Company Details to split it into IGST or CGST + SGST.' };
+    if (!stateKey(customerState)) {
+        const whose = fromOrganization
+            ? organization
+                ? `${organization.organizationName} has no state in its shipping or billing address`
+                : organizationName
+                  ? `${organizationName} isn't a saved organization, so its state is unknown`
+                  : 'no organization is picked yet'
+            : 'the shipping and billing addresses have no state';
+        return { gstType, gstHint: `GST: ${whose}. Add the state to split it into IGST or CGST + SGST.` };
+    }
     return {
         gstType,
-        gstHint: gstType === 'IGST' ? `IGST: the customer is in ${customerState}, outside ${companyState}.` : `CGST + SGST: the customer is in ${companyState}, like the company.`,
+        gstHint:
+            gstType === 'IGST'
+                ? `IGST: the customer is in ${customerState}, outside ${companyState}.`
+                : `CGST + SGST: the customer is in ${customerState}, the same state as the company.`,
     };
 }
 
@@ -976,12 +1008,15 @@ function RhfLineItemsConnected({ withCurrency = false }: { withCurrency?: boolea
     const lumpSumDiscount = useWatch({ control, name: 'lumpSumDiscount' });
     const roundOff = useWatch({ control, name: 'roundOff' });
     const stored = useWatch({ control, name: ['gstType', ...WRITTEN_TOTALS] });
-    const [organizationId, billingState, shippingState, copyAddressFromBilling] = useWatch({
+    const [organizationId, organizationName, billingState, shippingState, copyAddressFromBilling] = useWatch({
         control,
-        name: ['organizationId', 'billingState', 'shippingState', 'copyAddressFromBilling'],
+        name: ['organizationId', 'organizationName', 'billingState', 'shippingState', 'copyAddressFromBilling'],
     });
     // Quotations (the ones with a currency) carry their own address; opportunities take their organization's.
-    const { gstType, gstHint } = useLineItemGst({ organizationId, billingState, shippingState, copyAddressFromBilling }, withCurrency ? 'record' : 'organization');
+    const { gstType, gstHint } = useLineItemGst(
+        { organizationId, organizationName, billingState, shippingState, copyAddressFromBilling },
+        withCurrency ? 'record' : 'organization',
+    );
 
     const currentValue: CrmLineItemsValues = {
         ...(withCurrency ? { currency: currency || DEFAULT_CURRENCY } : {}),
