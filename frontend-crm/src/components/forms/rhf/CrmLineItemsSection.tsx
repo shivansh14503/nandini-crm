@@ -28,11 +28,11 @@ import { FormField, fieldSx } from '../FormField';
 import { LookupField } from '../LookupField';
 import { ProductLookupModal } from '@/components/common/lookup/PresetLookupModals';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { recordLookupService, type ProductLookupItem } from '@/services/recordLookup.service';
+import { recordLookupService } from '@/services/recordLookup.service';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
@@ -41,6 +41,7 @@ import { isActiveProduct, type Product } from '@/types/product.types';
 import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
 import { FIELD_MAX_LENGTH, FIELD_SIZE_WIDTH } from '../fieldSizing';
 import { useFormMode } from '@/context/FormModeContext';
+import { isHiddenField, useFormConfigContext } from '@/context/FormConfigContext';
 import { CrmLineItemsReadOnly } from './CrmLineItemsReadOnly';
 import { LongTextInput } from '../LongTextInput';
 import { fmtMoney, fmtNumber, useDisplayFormats } from '@/utils/formats';
@@ -70,6 +71,7 @@ import {
     type GstType,
 } from '@/lib/line-items';
 import { LINE_ITEM_DISCOUNT_TYPES, type LineItemDiscountType } from '@/lib/line-items/lineItemMath';
+import { categoriesAfterLineRemoved, hasCategory, LINE_ITEM_CATEGORY_FIELD, useLineProducts, WRITTEN_LINE_TOTALS } from './lineItemCategories';
 
 /**
  * Line items of opportunities and quotations (Jira CRM-111): one editor, one set of fields, labels, API keys and
@@ -87,6 +89,9 @@ import { LINE_ITEM_DISCOUNT_TYPES, type LineItemDiscountType } from '@/lib/line-
  * - Summary Breakdown: Total Taxable Amount, Lump Sum Discount (typed), Actual (Before Tax), a GST line per rate
  *   (IGST when the customer's state differs from the Company State, else CGST + SGST), Round Off (a checkbox, on by
  *   default) and the Grand Total. The server recomputes all of it with the same math (lib/line-items/lineItemMath).
+ * - On a record with a Product Category (opportunities, `productCategories`), the catalog and the suggestions offer
+ *   only products of the selected categories, and removing a category's last line removes the category too
+ *   (CRM-173, see ./lineItemCategories).
  */
 
 export type CrmLineItem = LineItem;
@@ -113,6 +118,13 @@ export interface CrmLineItemsEditorProps {
     gstType?: GstType | null;
     /** One line under the GST rows saying why that split applies. */
     gstHint?: string;
+    /**
+     * The record's Product Category (CRM-173): only products of these categories can be picked. Undefined: any
+     * product (records without a Product Category, e.g. quotations).
+     */
+    productCategories?: readonly string[];
+    /** The Product Category to store after a line's removal took its category's last line away. */
+    onProductCategoriesChange?: (next: string[]) => void;
 }
 
 export interface CrmLineItemsSectionProps {
@@ -124,6 +136,8 @@ export interface CrmLineItemsSectionProps {
     withCurrency?: boolean;
     gstType?: GstType | null;
     gstHint?: string;
+    /** In a form: the lines follow the form's Product Category field (CRM-173). Opportunities. */
+    followProductCategory?: boolean;
 }
 
 /** Whose address decides the GST split in a form: quotations their own, opportunities their organization's. */
@@ -146,17 +160,22 @@ export const DEFAULT_LINE_ITEMS_VALUES: CrmLineItemsValues = {
 };
 
 /** The totals the editor writes (with the lines), in the Summary Breakdown's order. */
-const WRITTEN_TOTALS = ['totalAmount', 'totalDiscount', 'subtotal', 'actualBeforeTax', 'totalTax', 'roundOffAmount', 'grandTotal'] as const;
+const WRITTEN_TOTALS = WRITTEN_LINE_TOTALS;
 
 /** What a line takes from a catalog product: a Product (the catalog popup) or a lookup suggestion (typed name). */
-type CatalogProduct = Pick<Product, 'id' | 'productName'> & { mrp?: string | null; taxRate?: string | null; description?: string | null; status?: string | null };
-
-const NO_PRODUCTS: ProductLookupItem[] = [];
+type CatalogProduct = Pick<Product, 'id' | 'productName'> & {
+    mrp?: string | null;
+    taxRate?: string | null;
+    description?: string | null;
+    status?: string | null;
+    productCategory?: string | null;
+};
 
 /** The catalog Rate of a product: its MRP (0 when it has none). */
 const catalogRate = (product: CatalogProduct | undefined): number => Math.max(0, Number(product?.mrp) || 0);
 /** The catalog GST of a product: its Tax Rate (blank when it has none). */
 const catalogTaxRate = (product: CatalogProduct | undefined): string => normalizeTaxRate(product?.taxRate);
+const NO_SUGGESTIONS: never[] = [];
 const sameProductName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 interface ProductNameInputProps {
@@ -169,6 +188,8 @@ interface ProductNameInputProps {
     productId?: string;
     onLookupClick: () => void;
     onClear: () => void;
+    /** Only products of these categories are suggested and matched (CRM-173); none while it is empty. */
+    productCategories?: readonly string[];
 }
 
 /**
@@ -176,22 +197,24 @@ interface ProductNameInputProps {
  * download), asked only once the input has been used. A typed exact name fills the line from that product: at once
  * when it is among the suggestions, else when `GET /api/lookups/products?name=` answers (and the line still holds it).
  */
-function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupClick, onClear }: ProductNameInputProps) {
+function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupClick, onClear, productCategories }: ProductNameInputProps) {
     const [used, setUsed] = useState(false);
     // The name the user typed last (a saved line's name is never matched on its own, so opening a form changes nothing).
     const [typed, setTyped] = useState<string | null>(null);
-    const suggestions = useLookupSuggestions('product', value, { enabled: used });
+    const noCategory = productCategories !== undefined && productCategories.length === 0;
+    const suggestions = useLookupSuggestions('product', value, { enabled: used && !noCategory, productCategories });
+    const items = noCategory ? NO_SUGGESTIONS : suggestions.items;
     const options = useMemo(() => {
         const seen = new Set<string>();
         const out: string[] = [];
-        for (const p of suggestions.items) {
+        for (const p of items) {
             const key = p.productName.trim().toLowerCase();
             if (!key || seen.has(key)) continue;
             seen.add(key);
             out.push(p.productName);
         }
         return out;
-    }, [suggestions.items]);
+    }, [items]);
 
     // Exact name not among the suggestions: ask for it once typing pauses.
     const settled = useDebouncedValue(typed ?? '', 250);
@@ -202,13 +225,17 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
         enabled: awaitingExact && settled === typed,
         staleTime: 30 * 1000,
     });
+    const inCategories = (p: CatalogProduct) => productCategories === undefined || hasCategory(productCategories, p.productCategory);
     useEffect(() => {
         if (!awaitingExact || settled !== typed || !named) return;
-        // Same rule as a typed suggestion: an active product whose name is exactly the text.
-        const match = named.find((p) => isActiveProduct(p) && p.productName === typed);
+        // Same rule as a typed suggestion: an active product whose name is exactly the text (of a selected category).
+        const match = named.find((p) => isActiveProduct(p) && p.productName === typed && inCategories(p));
         if (match) onExactMatch(match);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when the answer for the typed name arrives
     }, [named, awaitingExact, settled, typed]);
+    // A typed catalog name of a category that isn't selected stays a typed product: say why it wasn't linked.
+    const outside =
+        awaitingExact && settled === typed && named ? named.find((p) => isActiveProduct(p) && p.productName === typed && !inCategories(p)) : undefined;
 
     // A long name is cut off with an ellipsis in the input, so hovering shows it in full.
     return (
@@ -219,20 +246,25 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
                     onChange={(name) => {
                         setUsed(true);
                         setTyped(name);
-                        const match = suggestions.items.find((p) => sameProductName(p.productName, name));
+                        const match = items.find((p) => sameProductName(p.productName, name));
                         onChange(name, match && isActiveProduct(match) ? match : undefined);
                     }}
                     onInputChange={() => setUsed(true)}
                     options={options}
                     matchMode="none"
-                    optionsLoading={suggestions.isFetching}
-                    placeholder="Type or pick a product"
+                    optionsLoading={!noCategory && suggestions.isFetching}
+                    placeholder={noCategory ? 'Select a Product Category first' : 'Type or pick a product'}
                     onLookupClick={onLookupClick}
                     lookupTooltip="Open Product Catalog"
                     onClear={onClear}
                     maxLength={FIELD_MAX_LENGTH.organizationName}
                     required
                 />
+                {outside && (
+                    <FormHelperText sx={{ color: 'var(--mui-palette-warning-main)' }}>
+                        {outside.productName} is in Product Category {outside.productCategory || '(none)'}. Add that category to Product Category to pick it.
+                    </FormHelperText>
+                )}
             </Box>
         </Tooltip>
     );
@@ -335,7 +367,17 @@ const SummaryRow = ({ label, value, color, strong, field }: { label: React.React
 // ══════════════════════════════════════════════════════════════════════
 // COMPONENT A: CrmLineItemsEditor (Pure Controlled UI — Zero RHF Hooks)
 // ══════════════════════════════════════════════════════════════════════
-export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCurrency = false, gstType: liveGstType, gstHint }: CrmLineItemsEditorProps) {
+export function CrmLineItemsEditor({
+    value,
+    onChange,
+    error,
+    lineErrors,
+    withCurrency = false,
+    gstType: liveGstType,
+    gstHint,
+    productCategories,
+    onProductCategoriesChange,
+}: CrmLineItemsEditorProps) {
     const isView = useFormMode().mode === 'view';
     // Amounts are formatted while rendering: re-render when the company formats change.
     useDisplayFormats();
@@ -360,13 +402,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
 
     // ── Product Catalog ───────────────────────────────────────────────────────────
     // Only the products on the lines (any status), for their Rate / GST locks (CRM-153: no catalog download).
-    const lineProductIds = [...new Set(lines.map((line) => line.productId).filter((id): id is string => Boolean(id)))].sort();
-    const { data: lineProducts = NO_PRODUCTS, isFetching: lineProductsLoading } = useQuery({
-        queryKey: [...queryKeys.products.lists(), 'lookup-ids', lineProductIds] as const,
-        queryFn: ({ signal }) => recordLookupService.products({ ids: lineProductIds, limit: 100 }, signal),
-        enabled: !isView && lineProductIds.length > 0,
-        placeholderData: keepPreviousData,
-    });
+    const { products: lineProducts, isFetching: lineProductsLoading } = useLineProducts(lines, !isView);
     // Products picked in this form: known at once, before the next answer above.
     const [pickedProducts, setPickedProducts] = useState<ReadonlyMap<string, CatalogProduct>>(() => new Map());
     const productById = useMemo(() => {
@@ -408,7 +444,16 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
     const updateLine = (id: string, updates: Partial<LineItem>) =>
         commit(lines.map((item) => (item.id === id ? computeLineItem({ ...item, ...updates }) : item)));
     const addLine = () => commit([...lines, newLineItem()]);
-    const removeLine = (id: string) => commit(lines.filter((item) => item.id !== id));
+    const removeLine = (id: string) => {
+        const removed = lines.find((item) => item.id === id);
+        const remaining = lines.filter((item) => item.id !== id);
+        commit(remaining);
+        // CRM-173: the category goes too once its last line is removed (a line whose product is still loading may be of it).
+        if (!removed || !productCategories || !onProductCategoriesChange) return;
+        const categoryOf = (item: LineItem) => (item.productId ? (productById.has(item.productId) ? (productOf(item)?.productCategory ?? null) : undefined) : null);
+        const next = categoriesAfterLineRemoved(productCategories, categoryOf(removed), remaining.map(categoryOf));
+        if (next !== productCategories) onProductCategoriesChange([...next]);
+    };
     /** A typed Discount: a percentage stays within 0–100, an amount within the line's Gross Amount. */
     const changeDiscount = (item: LineItem, typed: number) => {
         const max = item.discountType === 'amount' ? item.grossAmount : 100;
@@ -495,6 +540,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
         <Box sx={{ p: { xs: 2, md: 3 } }}>
             <ProductLookupModal
                 open={catalogLine !== null}
+                productCategories={productCategories}
                 onClose={() => setCatalogLine(null)}
                 selectedValue={catalogLine !== null ? lines.find((item) => item.id === catalogLine)?.productName : undefined}
                 onSelect={(product) => {
@@ -505,6 +551,13 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
             {error && (
                 <Alert severity="error" sx={{ mb: 3 }}>
                     {error}
+                </Alert>
+            )}
+            {productCategories && (
+                <Alert severity={productCategories.length ? 'info' : 'warning'} sx={{ mb: 3 }}>
+                    {productCategories.length
+                        ? `Products come from the selected Product Category: ${productCategories.join(', ')}. To add a product of another category, add it to Product Category on the Basic tab first.`
+                        : 'Select a Product Category on the Basic tab to add its products.'}
                 </Alert>
             )}
 
@@ -591,6 +644,9 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
                             const pendingLock = lockPending(item);
                             const drag = getRowDragProps(item);
                             const taxChoices = item.taxRate && !taxOptions.includes(item.taxRate) ? [...taxOptions, item.taxRate] : taxOptions;
+                            // A line saved before CRM-173 (or whose product changed category since) outside the selected categories.
+                            const lineCategory = productOf(item)?.productCategory;
+                            const offCategory = Boolean(productCategories && item.productId && productById.has(item.productId) && !hasCategory(productCategories, lineCategory));
                             return (
                                 <Box
                                     key={item.id}
@@ -652,8 +708,15 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
                                                 onExactMatch={(product) => selectProduct(item.id, product)}
                                                 onLookupClick={() => setCatalogLine(item.id)}
                                                 onClear={() => clearProduct(item.id)}
+                                                productCategories={productCategories}
                                             />
-                                            {errs.productName && <FormHelperText error>{errs.productName}</FormHelperText>}
+                                            {errs.productName ? (
+                                                <FormHelperText error>{errs.productName}</FormHelperText>
+                                            ) : offCategory ? (
+                                                <FormHelperText sx={{ color: 'var(--mui-palette-text-muted)' }}>
+                                                    {lineCategory ? `Product Category ${lineCategory} isn't selected` : 'This product has no Product Category'}
+                                                </FormHelperText>
+                                            ) : null}
                                         </Box>
 
                                         {/* Rate: the product's MRP (locked), or typed for a product without one */}
@@ -1014,8 +1077,13 @@ export function useLineItemGst(customer: CustomerAddressValues, source: GstCusto
     };
 }
 
-function RhfLineItemsConnected({ withCurrency = false }: { withCurrency?: boolean }) {
-    const { control, setValue } = useFormContext<CrmLineItemsValues & CustomerAddressValues>();
+/** The form's Product Category, when the lines follow it (CRM-173). */
+interface ProductCategoryValues {
+    productCategory?: string[];
+}
+
+function RhfLineItemsConnected({ withCurrency = false, followProductCategory = false }: { withCurrency?: boolean; followProductCategory?: boolean }) {
+    const { control, setValue } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
     const { errors, isSubmitted } = useFormState({ control, name: 'lineItems' });
 
     const currency = useWatch({ control, name: 'currency' });
@@ -1042,6 +1110,20 @@ function RhfLineItemsConnected({ withCurrency = false }: { withCurrency?: boolea
         ...Object.fromEntries(WRITTEN_TOTALS.map((key, i) => [key, stored[i + 1]])),
     };
 
+    const watchedCategories = useWatch({ control, name: LINE_ITEM_CATEGORY_FIELD });
+    // An admin may hide Product Category (Form Builder): then nothing on the form can change it, so the lines don't follow it.
+    const categoryField = useFormConfigContext()?.systemFields.get(LINE_ITEM_CATEGORY_FIELD);
+    // Same test as the server's `followsProductCategory` (a tombstoned field counts as absent there, so it follows).
+    const following = followProductCategory && !(categoryField && !categoryField.isDeleted && isHiddenField(categoryField));
+    const productCategories = useMemo(
+        () => (following ? (Array.isArray(watchedCategories) ? watchedCategories : []) : undefined),
+        [following, watchedCategories]
+    );
+    const changeCategories = useCallback(
+        (next: string[]) => setValue(LINE_ITEM_CATEGORY_FIELD, next, { shouldDirty: true, shouldValidate: isSubmitted }),
+        [setValue, isSubmitted]
+    );
+
     const handleChange = useCallback(
         <K extends keyof CrmLineItemsValues>(field: K, val: CrmLineItemsValues[K]) => {
             setValue(field as unknown as Path<CrmLineItemsValues>, val as unknown as PathValue<CrmLineItemsValues, Path<CrmLineItemsValues>>, {
@@ -1063,6 +1145,8 @@ function RhfLineItemsConnected({ withCurrency = false }: { withCurrency?: boolea
             withCurrency={withCurrency}
             gstType={gstType}
             gstHint={gstHint}
+            productCategories={productCategories}
+            onProductCategoriesChange={following ? changeCategories : undefined}
         />
     );
 }
@@ -1099,7 +1183,7 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
 
     // 3. If within a FormProvider, delegate to the RHF connected wrapper
     if (rhfContext) {
-        return <RhfLineItemsConnected withCurrency={withCurrency} />;
+        return <RhfLineItemsConnected withCurrency={withCurrency} followProductCategory={props.followProductCategory} />;
     }
 
     // 4. Fallback safe editor if neither context nor props are supplied

@@ -22,7 +22,7 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *                             contacts tied to that organization by name only
  *   GET /opportunities       ?search&limit&organizationId&organizationName&match → compact opportunities the caller
  *                             may view (Opportunities › View scope), with their picker label (CRM-153)
- *   GET /products            ?search&limit&productCategory&match (active products) | &ids (csv ≤ 100) | &name (exact)
+ *   GET /products            ?search&limit&productCategory&productCategories (csv)&match (active products) | &ids (csv ≤ 100) | &name (exact)
  *                             | &anyStatus=true: any status → compact products with description and status (catalogue: any signed-in user)
  *   GET /nature-of-calls                              → NatureOfCallItem[]
  *   GET /partner-companies   ?search&limit            → PartnerCompany[] (all active without them)

@@ -37,6 +37,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { isPickableContact } from '@/components/common/lookup';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
+import { useProductCategoryLineGuard } from '@/components/forms/rhf/useProductCategoryLineGuard';
 import type { Contact } from '@/types/contact.types';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import {
@@ -232,8 +233,12 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
         setValue('contactEmail', '', touch);
     };
 
+    // Line items follow the Product Category (CRM-173): removing a category that still has lines asks first.
+    const categoryGuard = useProductCategoryLineGuard();
+
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
+            {categoryGuard.dialog}
             {/* ══════════════════════════════════════════════════════════════════════ */}
             {/* PRIMARY OPPORTUNITY DETAILS                                           */}
             {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -399,6 +404,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     hint={`${productCategory.length} category selected`}
                     options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
                     placeholder="Search and select products..."
+                    onBeforeChange={categoryGuard.onBeforeChange}
                 />
             </FormGrid>
 

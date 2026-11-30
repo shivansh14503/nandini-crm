@@ -71,6 +71,8 @@ export interface LookupSuggestionOptions {
     pickable?: boolean;
     /** product: active products of this category. */
     productCategory?: string;
+    /** product: active products of any of these categories (a line item on a record with a Product Category, CRM-173). */
+    productCategories?: readonly string[];
     /** partnerContact: of the partner company named exactly so (trimmed, case-insensitive). */
     partnerCompany?: string;
 }
@@ -117,7 +119,7 @@ async function fetchSuggestions<K extends LookupSuggestionKind>(
         case 'opportunity':
             return (await recordLookupService.opportunities({ search: text, limit, match, organizationId: o.organizationId, organizationName: o.organizationName }, signal)) as LookupSuggestionItemMap[K][];
         case 'product':
-            return (await recordLookupService.products({ search: text, limit, match, productCategory: o.productCategory }, signal)) as LookupSuggestionItemMap[K][];
+            return (await recordLookupService.products({ search: text, limit, match, productCategory: o.productCategory, productCategories: o.productCategories }, signal)) as LookupSuggestionItemMap[K][];
         case 'referral': {
             const page = await referralService.query({
                 page: 1,
@@ -174,6 +176,7 @@ export function useLookupSuggestions<K extends LookupSuggestionKind>(kind: K, te
         organizationName: rest.organizationName?.trim() || undefined,
         pickable: kind === 'contact' ? (rest.pickable ?? true) : undefined,
         productCategory: rest.productCategory || undefined,
+        productCategories: kind === 'product' && rest.productCategories ? [...rest.productCategories].sort() : undefined,
         partnerCompany: kind === 'partnerContact' ? rest.partnerCompany?.trim() || undefined : undefined,
     };
     const query = useQuery({

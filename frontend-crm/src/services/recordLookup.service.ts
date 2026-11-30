@@ -108,6 +108,8 @@ export interface ProductLookupParams {
     limit?: number;
     /** Active products of this category. */
     productCategory?: string;
+    /** Active products of any of these categories (sent as csv). */
+    productCategories?: readonly string[];
     match?: LookupMatch;
     /** These products (at most 100), any status: labels / rates of the products already on a record. */
     ids?: readonly string[];
