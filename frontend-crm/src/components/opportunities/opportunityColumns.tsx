@@ -2,7 +2,6 @@
 
 import React, { useMemo } from 'react';
 import { Box, Chip, Typography } from '@mui/material';
-import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
@@ -99,6 +98,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                       documentNumberColumn<Opportunity>({
                           id: 'opportunityCode',
                           label: 'OPP NUMBER',
+                          locked: true,
                           getNumber: (o) => o.opportunityCode,
                           getHref: (o) => ROUTES.OPPORTUNITY_DETAIL(o.id),
                           onOpen: (o) => openRecord(o),
@@ -106,32 +106,9 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                   ]
                 : []),
             {
-                id: 'opportunityName',
-                locked: true,
-                label: 'NAME',
-                sortable: true,
-                minWidth: 180,
-                render: (o) => (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <TrendingUpOutlinedIcon sx={{ fontSize: 16, color: 'var(--crm-text-blue-600)', flexShrink: 0 }} />
-                        <RecordLink
-                            href={ROUTES.OPPORTUNITY_DETAIL(o.id)}
-                            onOpen={() => openRecord(o)}
-                            sx={{
-                                fontWeight: 700,
-                                color: 'var(--crm-text-blue-700)',
-                                fontSize: '0.82rem',
-                                cursor: 'pointer',
-                                '&:hover': { textDecoration: 'underline' },
-                            }}
-                        >
-                            {o.opportunityName || o.organizationName || (showNumber('opportunity') ? o.opportunityCode : '')}
-                        </RecordLink>
-                    </Box>
-                ),
-            },
-            {
                 id: 'organizationName',
+                // With record numbers hidden, the organization is what tells the deals apart (CRM-172).
+                locked: !showNumber('opportunity'),
                 label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 180,
