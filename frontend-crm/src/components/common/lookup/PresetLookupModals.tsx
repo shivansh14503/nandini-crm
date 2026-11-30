@@ -180,8 +180,7 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
 const ACTIVE_PRODUCT_CATEGORIES: ListSummaryQuery = { pill: 'status:Active', groupBy: 'productCategory' };
 
 /** The product catalog (active products) for picking a line item's product. */
-/** Product Catalog picker; `disabledReason` greys out products that can't be picked (already on another line item). */
-export function ProductLookupModal({ open, onClose, onSelect, selectedValue, disabledReason }: EntityLookupModalProps<Product> & { disabledReason?: (product: Product) => string | undefined }) {
+export function ProductLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<Product>) {
     // Category options: the distinct categories of Active products (POST /api/products/summary), not the rows.
     const { data: summary } = useModuleListSummary('products', ACTIVE_PRODUCT_CATEGORIES, { enabled: open });
     const filterFields = React.useMemo(() => {
@@ -211,7 +210,6 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, dis
             onSelect={onSelect}
             server={server}
             selectedId={selectedId}
-            disabledReason={disabledReason}
             {...PRODUCT_LOOKUP_PRESET}
             filterFields={filterFields}
         />
