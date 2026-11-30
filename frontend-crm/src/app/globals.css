@@ -144,3 +144,17 @@ input[data-numeric] {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* No spinner arrows on number inputs (CRM-187): the browser's up / down stepper is hidden on every `type="number"`
+   field (WebKit / Blink: Chrome, Edge, Safari; Firefox via `appearance: textfield`). Keyboard arrow up / down still
+   step the value, and `NumberInputWheelGuard` stops the mouse wheel from changing a focused field. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
