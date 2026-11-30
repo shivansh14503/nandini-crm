@@ -49,10 +49,7 @@ import {
     customerStateOf,
     currencySymbolOf,
     DEFAULT_CURRENCY,
-    duplicateLineItems,
-    duplicateProductMessage,
     GST_TYPE_LABELS,
-    isSameLineProduct,
     gstTypeFor,
     LINE_ITEM_DISCOUNT_TYPE_LABELS,
     LINE_ITEM_LABELS as LABELS,
@@ -163,8 +160,6 @@ interface ProductNameInputProps {
     onChange: (name: string, match: CatalogProduct | undefined) => void;
     /** An active product of exactly the typed name arrived after the name was typed: fill the line from it. */
     onExactMatch: (product: CatalogProduct) => void;
-    /** The product is already on another line (not offered again). */
-    isTaken: (product: CatalogProduct) => boolean;
     /** The line's linked product id. */
     productId?: string;
     onLookupClick: () => void;
@@ -176,7 +171,7 @@ interface ProductNameInputProps {
  * download), asked only once the input has been used. A typed exact name fills the line from that product: at once
  * when it is among the suggestions, else when `GET /api/lookups/products?name=` answers (and the line still holds it).
  */
-function ProductNameInput({ value, onChange, onExactMatch, isTaken, productId, onLookupClick, onClear }: ProductNameInputProps) {
+function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupClick, onClear }: ProductNameInputProps) {
     const [used, setUsed] = useState(false);
     // The name the user typed last (a saved line's name is never matched on its own, so opening a form changes nothing).
     const [typed, setTyped] = useState<string | null>(null);
@@ -186,12 +181,12 @@ function ProductNameInput({ value, onChange, onExactMatch, isTaken, productId, o
         const out: string[] = [];
         for (const p of suggestions.items) {
             const key = p.productName.trim().toLowerCase();
-            if (!key || seen.has(key) || isTaken(p)) continue;
+            if (!key || seen.has(key)) continue;
             seen.add(key);
             out.push(p.productName);
         }
         return out;
-    }, [suggestions.items, isTaken]);
+    }, [suggestions.items]);
 
     // Exact name not among the suggestions: ask for it once typing pauses.
     const settled = useDebouncedValue(typed ?? '', 250);
@@ -206,7 +201,7 @@ function ProductNameInput({ value, onChange, onExactMatch, isTaken, productId, o
         if (!awaitingExact || settled !== typed || !named) return;
         // Same rule as a typed suggestion: an active product whose name is exactly the text.
         const match = named.find((p) => isActiveProduct(p) && p.productName === typed);
-        if (match && !isTaken(match)) onExactMatch(match);
+        if (match) onExactMatch(match);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when the answer for the typed name arrives
     }, [named, awaitingExact, settled, typed]);
 
@@ -367,15 +362,6 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
     const lockPending = (item: LineItem) => Boolean(item.productId) && !productById.has(item.productId!) && lineProductsLoading;
     // Line whose Product Catalog popup is open.
     const [catalogLine, setCatalogLine] = useState<string | null>(null);
-    // A product may be on only one line: the line (1-based) that already has a product, other than line `id`.
-    const lineWithProduct = (id: string, product: Pick<LineItem, 'productId' | 'productName'>): number | undefined => {
-        const index = lines.findIndex((line) => line.id !== id && isSameLineProduct(line, product));
-        return index >= 0 ? index + 1 : undefined;
-    };
-    const catalogEntry = (product: CatalogProduct) => ({ productId: product.id, productName: product.productName });
-    const isTakenFor = (id: string) => (product: CatalogProduct) => lineWithProduct(id, catalogEntry(product)) !== undefined;
-    // Lines repeating an earlier line's product (records saved before the rule): shown at once, saving is blocked.
-    const duplicateOf = new Map(duplicateLineItems(lines).map(({ index, firstIndex }) => [index, firstIndex + 1]));
 
     // ── Writes: lines and the totals always change together ───────────────────────
     const writeTotals = (items: readonly LineItem[], options: { lumpSum: number; roundOff: boolean; gstType: GstType | null }) => {
@@ -430,8 +416,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
     /** Fills the line from a catalog product: name, Rate (MRP), GST (Tax Rate) and, when empty, the description. */
     const selectProduct = (id: string, product: CatalogProduct) => {
         const line = lines.find((item) => item.id === id);
-        // Already on another line: the pickers don't offer it, so this only guards against a stale pick.
-        if (!line || lineWithProduct(id, catalogEntry(product)) !== undefined) return;
+        if (!line) return;
         setPickedProducts((known) => (known.get(product.id) === product ? known : new Map(known).set(product.id, product)));
         const previous = productOf(line);
         const rate = catalogRate(product);
@@ -451,8 +436,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
      * is the active product of that name (case-insensitive) among the suggestions, when there is one.
      */
     const changeProductName = (id: string, name: string, match: CatalogProduct | undefined) => {
-        // A product already on another line keeps the typed name only, which shows the "already on line N" message.
-        if (match && name === match.productName && lineWithProduct(id, catalogEntry(match)) === undefined) selectProduct(id, match);
+        if (match && name === match.productName) selectProduct(id, match);
         else updateLine(id, { productName: name, productId: '' });
     };
 
@@ -493,10 +477,6 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
                 open={catalogLine !== null}
                 onClose={() => setCatalogLine(null)}
                 selectedValue={catalogLine !== null ? lines.find((item) => item.id === catalogLine)?.productName : undefined}
-                disabledReason={(product) => {
-                    const line = catalogLine !== null ? lineWithProduct(catalogLine, catalogEntry(product)) : undefined;
-                    return line !== undefined ? `Already on line ${line}` : undefined;
-                }}
                 onSelect={(product) => {
                     if (catalogLine !== null) selectProduct(catalogLine, product);
                     setCatalogLine(null);
@@ -585,11 +565,7 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
 
                         {orderedItems.map((item, idx) => {
                             const index = lines.findIndex((line) => line.id === item.id);
-                            const firstLine = duplicateOf.get(index);
-                            const errs = {
-                                ...(lineErrors?.[index] ?? {}),
-                                ...(firstLine !== undefined ? { productName: duplicateProductMessage(item.productName, firstLine) } : {}),
-                            };
+                            const errs = lineErrors?.[index] ?? {};
                             const lockedRate = rateLocked(item);
                             const lockedTax = taxLocked(item);
                             const pendingLock = lockPending(item);
@@ -649,13 +625,11 @@ export function CrmLineItemsEditor({ value, onChange, error, lineErrors, withCur
 
                                         {/* Product: type a name or pick from the Product Catalog popup */}
                                         <Box data-field={`lineItems.${index}.productName`} sx={{ minWidth: 0, ...(errs.productName ? errorOutlineSx : {}) }}>
-                                            {/* Products already on another line aren't offered again. */}
                                             <ProductNameInput
                                                 value={item.productName || ''}
                                                 productId={item.productId}
                                                 onChange={(name, match) => changeProductName(item.id, name, match)}
                                                 onExactMatch={(product) => selectProduct(item.id, product)}
-                                                isTaken={isTakenFor(item.id)}
                                                 onLookupClick={() => setCatalogLine(item.id)}
                                                 onClear={() => clearProduct(item.id)}
                                             />
