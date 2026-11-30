@@ -194,11 +194,12 @@ export function buildActivityImportRow(
         );
         await assertVideoMeetingAllowed(tx, { ...input, assignedTo: input.assignedTo || user.username }, null, config);
         // The save checks the records found above without reading them again (CRM-170): the related record as its loader
-        // read it, the organization and contact as found live (a related organization / contact is itself live).
+        // read it, the contact as found live, a related organization / contact itself. The Organization Name cell's
+        // organization may come from the import's prefetch (read before the rows), so the save still checks it is live.
         const live = related && !related.isDeleted ? related : null;
         const known: KnownActivityLinks = {
             related: related ?? undefined,
-            organization: organization ?? (live?.module === 'organizations' ? { id: live.id, name: live.organizationName } : undefined),
+            organization: live?.module === 'organizations' ? { id: live.id, name: live.organizationName } : undefined,
             contact: contact ?? (live?.module === 'contacts' ? { id: live.id, name: live.label } : undefined),
         };
         const writer = { ...crmWriter(user, config), known, activeUsernames: ctx.lookups.activeUsernames };

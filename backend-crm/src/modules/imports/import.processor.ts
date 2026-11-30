@@ -561,14 +561,17 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
             cancelled = true;
             break;
         }
-        // Check the next rows against the form rules; a row refused here fails without touching the database.
+        // Check the next rows against the form rules; a row refused here fails without touching the database. It is
+        // reported only once the rows before it are written, so a cancel never counts a later row ahead of them.
         while (next < total && pending.length < CHUNK_MAX_ROWS) {
-            const row = data.rows[next++];
+            const row = data.rows[next];
             try {
                 pending.push({ row, write: build(row.values, data.user, ctx) });
             } catch (err) {
+                if (pending.length > 0) break;
                 rowFailed(row, err);
             }
+            next++;
         }
         if (pending.length > 0) {
             const outcomes = await writeChunk(pending);
