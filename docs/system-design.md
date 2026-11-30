@@ -802,7 +802,9 @@ List page size: every `CommonMasterView` list starts at the smallest rows-per-pa
 (filtered) records (50 products → 50 per page), capped at the largest option offered (50, or 100 on Organizations),
 and re-picks it as the count changes (`useAutoPageSize`, applied in a layout effect from the count the list already
 has, so no extra request and no flicker). A size the user picks in the selector is saved per list in localStorage
-(`crm_rows_per_page_<tableId>`) and is never overridden; the post-import jump is not saved as a choice.
+(`crm_rows_per_page_<tableId>`) and is never overridden; the post-import jump is not saved as a choice. On a
+server-side list the auto size is known only after the first page answers, so a change of page size shows the
+loading skeleton until the resized page arrives, never the smaller page that came first (CRM-174).
 The background card has an expand button that reopens the import in the full-size window (live progress or results),
 which can be minimized back to the card. Rows that weren't imported download as an .xlsx (exceljs, loaded on click):
 exactly the uploaded file's columns plus a red-filled `Errors` column (a CSV can't carry colors); re-uploading that
@@ -1650,7 +1652,8 @@ longer in it; the address master and libphonenumber remain there through the lea
 - **Server-side lists** (2026-11-28, CRM-152): every list screen (Leads, Opportunities, Quotations, Contacts,
   Organizations, Products, Tickets, Contracts, Partner Companies, Referrals, Documents) asks `POST /api/<module>/query`
   for one page and `POST /summary` for the pill and card counts (`useServerListPage` / `useServerListSummary` in
-  `hooks/queries/useServerList.ts`, `keepPreviousData`; services spread `createListQueryApi`), sending the Filter
+  `hooks/queries/useServerList.ts`, `keepPreviousData` except across a page size change, which shows the skeleton
+  (CRM-174); services spread `createListQueryApi`), sending the Filter
   dialog's criteria (`useTableFilter` without `rows`), the pill, the selected card, the debounced search and the sort.
   The backend is one engine, `modules/shared/listQuery/listEngine.ts`: a module describes its table shape, pills
   (fixed, or one per active dropdown option), built-in cards, search box, extra filter fields, sort keys and row

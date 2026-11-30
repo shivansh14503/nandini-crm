@@ -15,8 +15,6 @@ import {
 import ArrowDropUpIcon from '@mui/icons-material/ArrowDropUp';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { DataTableProps, DataTableColumn } from './types';
 import { DataTableEmptyState } from './DataTableEmptyState';
 import { useDoubleClickCopy } from '../useDoubleClickCopy';
@@ -118,70 +116,6 @@ const tableScrollbarSx = {
     },
 } as const;
 
-/** Press-and-hold arrow at one edge of the table; scrolls sideways for as long as it is held. */
-function ScrollArrow({
-    direction,
-    visible,
-    onStart,
-    onStop,
-    offset = 0,
-}: {
-    direction: -1 | 1;
-    visible: boolean;
-    onStart: (direction: -1 | 1) => void;
-    onStop: () => void;
-    /** Distance from its edge, e.g. past the frozen columns. */
-    offset?: number;
-}) {
-    const Icon = direction < 0 ? ChevronLeftIcon : ChevronRightIcon;
-    return (
-        <Box
-            role="button"
-            aria-label={direction < 0 ? 'Scroll table left' : 'Scroll table right'}
-            tabIndex={-1}
-            // Scrolling the table is not a click away from an open record drawer.
-            data-keep-drawer-open
-            onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                onStart(direction);
-            }}
-            onPointerUp={onStop}
-            onPointerCancel={onStop}
-            onLostPointerCapture={onStop}
-            sx={{
-                position: 'absolute',
-                // Page-scrolled tables keep the arrows in the on-screen part of the table (usePageScrollHeader).
-                top: 'var(--table-arrow-top, 50%)',
-                // The right arrow clears the table's 10px vertical scrollbar.
-                [direction < 0 ? 'left' : 'right']: (direction < 0 ? 6 : 18) + offset,
-                transform: 'translateY(-50%)',
-                zIndex: 4,
-                width: 30,
-                height: 30,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: 'var(--mui-palette-background-paper)',
-                border: '1px solid var(--mui-palette-border-strong)',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.15)',
-                color: 'var(--crm-slate-700)',
-                cursor: 'pointer',
-                userSelect: 'none',
-                opacity: visible ? 1 : 0,
-                pointerEvents: visible ? 'auto' : 'none',
-                transition: 'opacity 0.15s ease, background-color 0.15s ease',
-                '&:hover': { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-blue-700)', borderColor: 'var(--crm-blue-300)' },
-                '&:active': { backgroundColor: 'var(--crm-blue-100)' },
-            }}
-        >
-            <Icon sx={{ fontSize: 20 }} />
-        </Box>
-    );
-}
-
 /**
  * Universal Production-Grade Enterprise Data Table.
  * Reusable across all CRM modules (Organizations, Contacts, Leads, Opportunities, Invoices, etc.).
@@ -229,11 +163,10 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
     // Cells format dates and amounts while rendering: re-render them when the company formats change.
     useDisplayFormats();
-    const { setContainer, canScrollLeft, canScrollRight, isPanning, onPointerDown, startHold, stopHold } = useTableScroll();
+    const { setContainer, isPanning, onPointerDown } = useTableScroll();
 
     // List pages scroll as a whole: no vertical scrollbar here, header docked under the navbar instead.
     const pageScroll = React.useContext(TablePageScrollContext);
-    const wrapperRef = React.useRef<HTMLDivElement | null>(null);
     const containerRef = React.useRef<HTMLDivElement | null>(null);
     const headRef = React.useRef<HTMLTableSectionElement | null>(null);
     const setContainerRef = React.useCallback(
@@ -243,7 +176,7 @@ export function DataTable<T>({
         },
         [setContainer]
     );
-    usePageScrollHeader(pageScroll, { wrapper: wrapperRef, container: containerRef, head: headRef });
+    usePageScrollHeader(pageScroll, { container: containerRef, head: headRef });
     const { setRail, scrollWidth: railWidth, overflowing: railOverflowing } = useStickyScrollbar(pageScroll, containerRef);
 
     // A single click opens the row only once it's clear no second click follows (a double-click selects a value).
@@ -267,7 +200,7 @@ export function DataTable<T>({
     const actionsSlot = pinnedCount > 0 && hasActions && actionsPosition === 'left' ? (selectable ? 1 : 0) : -1;
     const firstColumnSlot = pinnedCount > 0 ? (selectable ? 1 : 0) + (actionsSlot >= 0 ? 1 : 0) : 0;
     const frozenCount = pinnedCount > 0 ? firstColumnSlot + pinnedCount : 0;
-    const { registerHeaderCell, lefts, frozenWidth } = useFrozenColumns(
+    const { registerHeaderCell, lefts } = useFrozenColumns(
         frozenCount,
         `${columns.filter((c) => c.pinned).map((c) => c.id).join('|')}#${selectable}#${actionsSlot}`
     );
@@ -398,12 +331,9 @@ export function DataTable<T>({
 
     return (
         <Box
-            ref={wrapperRef}
             // Page scroll: grow with the rows (never squeezed into a scroll box of its own).
             sx={{ position: 'relative', flex: pageScroll ? '1 0 auto' : 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}
         >
-        <ScrollArrow direction={-1} visible={canScrollLeft} onStart={startHold} onStop={stopHold} offset={frozenWidth} />
-        <ScrollArrow direction={1} visible={canScrollRight} onStart={startHold} onStop={stopHold} />
         <TableContainer
             ref={setContainerRef}
             onPointerDown={onPointerDown}

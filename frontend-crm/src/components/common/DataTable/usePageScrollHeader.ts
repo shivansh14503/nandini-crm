@@ -52,8 +52,6 @@ const setVar = (el: HTMLElement, name: string, value: string) => {
 };
 
 interface PageScrollHeaderRefs {
-    /** Positioned box around the scroll container; holds the side-scroll arrows. */
-    wrapper: RefObject<HTMLElement | null>;
     /** The table's (horizontal-only) scroll container. */
     container: RefObject<HTMLElement | null>;
     head: RefObject<HTMLElement | null>;
@@ -61,7 +59,7 @@ interface PageScrollHeaderRefs {
 
 /**
  * Keeps a page-scrolled table usable: the header row stays docked under the navbar while its rows scroll past,
- * and the side-scroll arrows stay centred in the part of the table that is on screen.
+ * so column titles stay visible on long lists.
  *
  * CSS `position: sticky` can't do the header here: the container scrolls sideways (wide tables), which makes it
  * the header's sticky boundary, and it never scrolls vertically. So the header cells are shifted down instead,
@@ -69,7 +67,7 @@ interface PageScrollHeaderRefs {
  * This hook only feeds it where the docking starts and how far it can go (both change with layout, not scroll).
  * Browsers without scroll timelines get the shift from a scroll listener instead.
  */
-export function usePageScrollHeader(enabled: boolean, { wrapper, container, head }: PageScrollHeaderRefs) {
+export function usePageScrollHeader(enabled: boolean, { container, head }: PageScrollHeaderRefs) {
     const update = useCallback(() => {
         const box = container.current;
         const thead = head.current;
@@ -90,15 +88,7 @@ export function usePageScrollHeader(enabled: boolean, { wrapper, container, head
                 if (cell.style.transform !== transform) cell.style.transform = transform;
             });
         }
-
-        const outer = wrapper.current;
-        if (outer) {
-            const top = Math.max(rect.top, dockTop);
-            const bottom = Math.min(rect.bottom, window.innerHeight);
-            const arrowTop = bottom > top ? `${Math.round((top + bottom) / 2 - outer.getBoundingClientRect().top)}px` : '50%';
-            outer.style.setProperty('--table-arrow-top', arrowTop);
-        }
-    }, [enabled, wrapper, container, head]);
+    }, [enabled, container, head]);
 
     // Re-run after every render: new columns / rows bring new header cells or change the table's height.
     useLayoutEffect(update);
