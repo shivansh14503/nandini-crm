@@ -65,7 +65,7 @@ import {
     roundMoney,
     roundOffText,
     stateKey,
-    taxRowLines,
+    summaryTaxLines,
     toGstType,
     toRoundOff,
     type GstType,
@@ -562,7 +562,7 @@ export function CrmLineItemsEditor({
         commit(saved, { roundOff: next });
     };
     const lumpSumTooLarge = lumpSumDiscount > summary.subtotal;
-    const taxLines = summary.taxes.flatMap((row) => taxRowLines(row, gstType).map((line) => ({ ...line, id: `${row.rate}-${line.key}` })));
+    const taxLines = summaryTaxLines(summary.taxes, gstType).map((line) => ({ ...line, id: line.key }));
 
     if (isView) return <CrmLineItemsReadOnly value={value} withCurrency={withCurrency} gstType={gstType} />;
 

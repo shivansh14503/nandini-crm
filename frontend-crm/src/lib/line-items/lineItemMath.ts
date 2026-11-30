@@ -232,7 +232,8 @@ export const toRoundOff = (value: unknown): boolean => !(value === false || valu
  *   Lump Sum Discount    = typed (never more than the Total Taxable Amount)
  *   Actual (Before Tax)  = Total Taxable Amount − Lump Sum Discount
  *   GST                  = per rate: the lines' Taxable Amount at that rate less their share of the Lump Sum Discount
- *                          (shared in proportion, to the paisa), × the rate: IGST, or CGST and SGST at half the rate each
+ *                          (shared in proportion, to the paisa), × the rate: IGST, or CGST and SGST at half the rate each;
+ *                          shown as one combined IGST row, or one CGST and one SGST row, without rates (summaryTaxLines)
  *   Round Off            = the Grand Total to whole rupees (0.50 rounds up), when on
  *   Grand Total          = Actual (Before Tax) + GST + Round Off
  */
@@ -325,22 +326,21 @@ export const sumTax = (taxes: readonly LineItemTaxRow[], component: 'igst' | 'cg
 /** Name of the tax for a GST type: IGST, CGST / SGST, or plain GST while the company state isn't set. */
 export const GST_TYPE_LABELS: Record<GstType, string> = { IGST: 'IGST', CGST_SGST: 'CGST + SGST' };
 
-/** `18%`, `12.5%`: a rate as the GST rows show it. */
-export const formatRate = (rate: number): string => `${Math.round(rate * 100) / 100}%`;
-
 /**
- * The Summary Breakdown's GST rows of one rate, labelled and valued the same on the form, the view page, the drawers and
- * the PDF: `Add: IGST @ 18%`, or `Add: CGST @ 9%` and `Add: SGST @ 9%`, or `Add: GST @ 18%` without a company state.
+ * The Summary Breakdown's GST rows, labelled and valued the same on the form, the view page, the drawers and the PDF
+ * (Jira CRM-184): never split by rate and never showing a percentage. Either one `Add: IGST` row, or `Add: CGST` and
+ * `Add: SGST`, or `Add: GST` while the state is unknown, each the sum over every rate. The tax is still worked out per
+ * rate (CGST and SGST at half the rate each, to the paisa), so CGST + SGST add up exactly to the total GST.
  */
-export function taxRowLines(row: LineItemTaxRow, gstType: GstType | null): { key: 'igst' | 'cgst' | 'sgst'; label: string; amount: number }[] {
+export function summaryTaxLines(taxes: readonly LineItemTaxRow[], gstType: GstType | null): { key: 'igst' | 'cgst' | 'sgst'; label: string; amount: number }[] {
+    if (taxes.length === 0) return [];
     if (gstType === 'CGST_SGST') {
-        const half = formatRate(row.rate / 2);
         return [
-            { key: 'cgst', label: `Add: CGST @ ${half}`, amount: row.cgst },
-            { key: 'sgst', label: `Add: SGST @ ${half}`, amount: row.sgst },
+            { key: 'cgst', label: 'Add: CGST', amount: sumTax(taxes, 'cgst') },
+            { key: 'sgst', label: 'Add: SGST', amount: sumTax(taxes, 'sgst') },
         ];
     }
-    return [{ key: 'igst', label: `Add: ${gstType === 'IGST' ? 'IGST' : 'GST'} @ ${formatRate(row.rate)}`, amount: row.igst }];
+    return [{ key: 'igst', label: `Add: ${gstType === 'IGST' ? 'IGST' : 'GST'}`, amount: sumTax(taxes, 'igst') }];
 }
 
 /** A line nothing was entered on (no product, rate, discount, description or note): it is not saved. */

@@ -159,8 +159,8 @@ const RELABELLED_TOTAL_ROWS: Record<string, { from: readonly string[]; to: strin
 
 /**
  * The totals rows in the order of the line items' Summary Breakdown (Jira CRM-111): Total Taxable Amount, Lump Sum
- * Discount, Actual (Before Tax), the GST rows (`taxes`: one per rate, `Add: IGST @ 18%` or `Add: CGST @ 9%` and
- * `Add: SGST @ 9%`), Round Off and Grand Total. Gross Amount, Discount and the GST total stay available, hidden.
+ * Discount, Actual (Before Tax), the GST rows (`taxes`: one `Add: IGST` row, or `Add: CGST` and
+ * `Add: SGST`, combined over every rate), Round Off and Grand Total. Gross Amount, Discount and the GST total stay available, hidden.
  */
 export const SUMMARY_TOTAL_ROWS = [
     { key: 'totalAmount', label: 'Gross Amount', visible: false, hideIfZero: false },

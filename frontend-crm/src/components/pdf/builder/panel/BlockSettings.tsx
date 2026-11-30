@@ -388,7 +388,7 @@ function TotalsSettings({ block, set, disabled, accent }: Props<'totals'>) {
                     <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>Second tick box: hide the row when its amount is zero.</Typography>
                     {p.rows.some((row) => row.key === 'taxes') && (
                         <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>
-                            The GST rows print one line per GST rate (Add: IGST @ 18%, or Add: CGST @ 9% and Add: SGST @ 9%), labelled by the record.
+                            The GST rows print one Add: IGST line, or Add: CGST and Add: SGST, each combined over every GST rate.
                         </Typography>
                     )}
                 </Box>

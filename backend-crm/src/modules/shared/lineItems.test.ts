@@ -20,7 +20,7 @@ import {
     requiredLineItemListSchema,
     roundOffSchema,
 } from './lineItems.js';
-import { taxRowLines } from './lineItemMath.js';
+import { summaryTaxLines } from './lineItemMath.js';
 
 const line = { productName: 'TallyPrime Silver', quantity: 2, rate: 1000, discount: 10, taxRate: '18%' };
 
@@ -122,9 +122,31 @@ describe('Summary Breakdown (CRM-111)', () => {
         assert.deepEqual(s.taxes.map((t) => [t.cgst, t.sgst, t.igst]), [[9.05, 9.05, 0]]);
         assert.equal(s.grandTotal, 118.6);
         assert.equal(s.roundOffAmount, 0);
-        assert.deepEqual(taxRowLines(s.taxes[0], 'CGST_SGST').map((r) => r.label), ['Add: CGST @ 9%', 'Add: SGST @ 9%']);
-        assert.deepEqual(taxRowLines(s.taxes[0], 'IGST').map((r) => r.label), ['Add: IGST @ 18%']);
-        assert.deepEqual(taxRowLines(s.taxes[0], null).map((r) => r.label), ['Add: GST @ 18%']);
+        assert.deepEqual(summaryTaxLines(s.taxes, 'CGST_SGST').map((r) => r.label), ['Add: CGST', 'Add: SGST']);
+        assert.deepEqual(summaryTaxLines(s.taxes, 'IGST').map((r) => r.label), ['Add: IGST']);
+        assert.deepEqual(summaryTaxLines(s.taxes, null).map((r) => r.label), ['Add: GST']);
+    });
+
+    it('GST rows combine every rate into one IGST row, or one CGST and one SGST row, without percentages (CRM-184)', () => {
+        const mixed = [
+            { quantity: 1, rate: 100.5, discount: 0, taxRate: '18%' },
+            { quantity: 3, rate: 33.33, discount: 0, taxRate: '5%' },
+            { quantity: 1, rate: 10.1, discount: 0, taxRate: '12%' },
+        ];
+        const igst = lineItemSummary(mixed, { gstType: 'IGST', roundOff: false });
+        assert.equal(igst.taxes.length, 3);
+        assert.deepEqual(summaryTaxLines(igst.taxes, 'IGST'), [{ key: 'igst', label: 'Add: IGST', amount: igst.totalTax }]);
+        assert.equal(Math.round((igst.actualBeforeTax + igst.totalTax) * 100) / 100, igst.grandTotal);
+
+        const split = lineItemSummary(mixed, { gstType: 'CGST_SGST', lumpSumDiscount: 7.77 });
+        const rows = summaryTaxLines(split.taxes, 'CGST_SGST');
+        assert.deepEqual(rows.map((r) => r.label), ['Add: CGST', 'Add: SGST']);
+        assert.equal(rows[0].amount, rows[1].amount);
+        // CGST + SGST add up exactly to the GST, and the Grand Total still reconciles with Round Off.
+        assert.equal(Math.round((rows[0].amount + rows[1].amount) * 100), Math.round(split.totalTax * 100));
+        assert.equal(Math.round((split.actualBeforeTax + split.totalTax + split.roundOffAmount) * 100), Math.round(split.grandTotal * 100));
+
+        assert.deepEqual(summaryTaxLines([], 'IGST'), []);
     });
 
     it('Round Off rounds 0.50 up and is on unless turned off', () => {
