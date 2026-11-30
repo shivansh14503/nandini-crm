@@ -384,18 +384,6 @@ function UserMenu({
                         >
                             <ClickAwayListener onClickAway={handleClickAway}>
                                 <Box>
-                                    <Box sx={{ px: 2, py: 1.5, backgroundColor: 'var(--crm-gray-50)', display: 'flex', alignItems: 'center', gap: 1.25, maxWidth: 280 }}>
-                                        <UserAvatar name={name} photoUrl={user.photoUrl} size={36} />
-                                        <Box sx={{ minWidth: 0 }}>
-                                            <Typography noWrap sx={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--crm-gray-900)' }}>
-                                                {name}
-                                            </Typography>
-                                            <Typography noWrap sx={{ fontSize: '0.75rem', color: 'var(--crm-gray-500)' }}>
-                                                {user.role}
-                                            </Typography>
-                                        </Box>
-                                    </Box>
-                                    <Divider />
                                     <MenuList dense sx={{ py: 0.5 }}>
                                         <MenuItem
                                             id="my-profile-btn"
