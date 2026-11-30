@@ -64,7 +64,6 @@ import {
     QUOTATION_CURRENCIES,
     roundMoney,
     roundOffText,
-    stateKey,
     summaryTaxLines,
     toGstType,
     toRoundOff,
@@ -116,8 +115,6 @@ export interface CrmLineItemsEditorProps {
      * customer state is still loading: the record's saved `gstType` is used until then.
      */
     gstType?: GstType | null;
-    /** One line under the GST rows saying why that split applies. */
-    gstHint?: string;
     /**
      * The record's Product Category (CRM-173): only products of these categories can be picked. Undefined: any
      * product (records without a Product Category, e.g. quotations).
@@ -135,7 +132,6 @@ export interface CrmLineItemsSectionProps {
     error?: string;
     withCurrency?: boolean;
     gstType?: GstType | null;
-    gstHint?: string;
     /** In a form: the lines follow the form's Product Category field (CRM-173). Opportunities. */
     followProductCategory?: boolean;
 }
@@ -439,7 +435,6 @@ export function CrmLineItemsEditor({
     lineErrors,
     withCurrency = false,
     gstType: liveGstType,
-    gstHint,
     productCategories,
     onReleaseProductCategories,
 }: CrmLineItemsEditorProps) {
@@ -1053,7 +1048,6 @@ export function CrmLineItemsEditor({
                         ) : (
                             <SummaryRow label={`Add: ${gstType ? GST_TYPE_LABELS[gstType] : TOTAL_LABELS.totalTax}`} value={money(0)} color="var(--crm-text-blue-600)" />
                         )}
-                        {gstHint && <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', mt: -0.5 }}>{gstHint}</Typography>}
 
                         <SummaryRow
                             field="roundOff"
@@ -1126,7 +1120,7 @@ interface CustomerAddressValues {
  * assumed). Quotations use their own address; opportunities the picked organization's, found by its saved id or,
  * for a newly picked or changed organization, by its name (as the server links it on save). Undefined while loading.
  */
-export function useLineItemGst(customer: CustomerAddressValues, source: GstCustomerSource): { gstType: GstType | null | undefined; gstHint: string } {
+export function useLineItemGst(customer: CustomerAddressValues, source: GstCustomerSource): { gstType: GstType | null | undefined } {
     const company = useCompanySettings();
     const fromOrganization = source === 'organization';
     const organizationName = (customer.organizationName ?? '').trim();
@@ -1144,18 +1138,9 @@ export function useLineItemGst(customer: CustomerAddressValues, source: GstCusto
 
     const organizationLoading =
         fromOrganization && ((organizationId && byId.isPending) || (!idStillPicked && Boolean(organizationName) && byName.settledFor === undefined));
-    if (company.isPending || organizationLoading) return { gstType: undefined, gstHint: '' };
-
-    const gstType = gstTypeFor(companyState, customerState);
-    // Plain GST (either state unknown) shows no explanatory line under the summary (CRM-182).
-    if (!stateKey(companyState) || !stateKey(customerState)) return { gstType, gstHint: '' };
-    return {
-        gstType,
-        gstHint:
-            gstType === 'IGST'
-                ? `IGST: the customer is in ${customerState}, outside ${companyState}.`
-                : `CGST + SGST: the customer is in ${customerState}, the same state as the company.`,
-    };
+    if (company.isPending || organizationLoading) return { gstType: undefined };
+    // No explanatory line goes under the GST rows for any split (CRM-182, CRM-185).
+    return { gstType: gstTypeFor(companyState, customerState) };
 }
 
 /** The form's Product Category, when the lines follow it (CRM-173). */
@@ -1177,7 +1162,7 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
         name: ['organizationId', 'organizationName', 'billingState', 'shippingState', 'copyAddressFromBilling'],
     });
     // Quotations (the ones with a currency) carry their own address; opportunities take their organization's.
-    const { gstType, gstHint } = useLineItemGst(
+    const { gstType } = useLineItemGst(
         { organizationId, organizationName, billingState, shippingState, copyAddressFromBilling },
         withCurrency ? 'record' : 'organization',
     );
@@ -1231,7 +1216,6 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
             lineErrors={lineErrors}
             withCurrency={withCurrency}
             gstType={gstType}
-            gstHint={gstHint}
             productCategories={productCategories}
             onReleaseProductCategories={following ? releaseCategories : undefined}
         />
@@ -1253,7 +1237,7 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
 
     // 1. If explicit value and onChange are provided, render pure controlled component
     if (props.value && props.onChange) {
-        return <CrmLineItemsEditor value={props.value} onChange={props.onChange} error={props.error} withCurrency={withCurrency} gstType={props.gstType} gstHint={props.gstHint} />;
+        return <CrmLineItemsEditor value={props.value} onChange={props.onChange} error={props.error} withCurrency={withCurrency} gstType={props.gstType} />;
     }
 
     // 2. If legacy form & setField are provided, adapt without RHF
@@ -1265,7 +1249,7 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
             roundOff: toRoundOff(props.form.roundOff),
             gstType: props.form.gstType,
         };
-        return <CrmLineItemsEditor value={legacyValue} onChange={props.setField} error={props.error} withCurrency={withCurrency} gstType={props.gstType} gstHint={props.gstHint} />;
+        return <CrmLineItemsEditor value={legacyValue} onChange={props.setField} error={props.error} withCurrency={withCurrency} gstType={props.gstType} />;
     }
 
     // 3. If within a FormProvider, delegate to the RHF connected wrapper
