@@ -161,6 +161,14 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const salesStage = useWatch({ control, name: 'salesStage' });
     const addDocument = useWatch({ control, name: 'addDocument' });
     const needsDocument = salesStage === PO_SALES_STAGE;
+    // Add Document's value from before Sales Stage PO turned it Yes, put back when the stage moves off PO.
+    const documentBeforePoRef = useRef<string | null>(null);
+    // At Sales Stage PO, Add Document is Yes and locked (also on a record opened at PO with it still No).
+    useEffect(() => {
+        if (!editable || !needsDocument || addDocument === 'Yes') return;
+        documentBeforePoRef.current ??= addDocument || 'No';
+        setValue('addDocument', 'Yes', { shouldDirty: true, shouldValidate: true });
+    }, [editable, needsDocument, addDocument, setValue]);
     // Commission Type follows the amount and can't be edited: Self up to ₹1,000, Other above (the API sets it the same way).
     const typeForAmount = showCommissionType ? defaultCommissionType(commissionAmount) : '';
     useEffect(() => {
@@ -338,8 +346,18 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     options={getOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES)}
                     placeholder="Select Sales Stage"
                     onValueChange={(next, previous) => {
-                        // A PO needs its document: Add Document turns Yes so its fields open.
-                        if (next === PO_SALES_STAGE && getValues('addDocument') !== 'Yes') setValue('addDocument', 'Yes', touch);
+                        // A PO needs its document: Add Document turns Yes (locked) so its fields open. Leaving PO
+                        // unlocks it and clears the Yes the stage forced, back to its value from before PO (No).
+                        if (next === PO_SALES_STAGE) {
+                            const current = getValues('addDocument');
+                            if (current !== 'Yes') {
+                                documentBeforePoRef.current = current || 'No';
+                                setValue('addDocument', 'Yes', touch);
+                            }
+                        } else if (previous === PO_SALES_STAGE) {
+                            setValue('addDocument', documentBeforePoRef.current ?? 'No', touch);
+                            documentBeforePoRef.current = null;
+                        }
                         onStageChange(next, previous);
                     }}
                 />
@@ -561,15 +579,18 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                 sx={{ mb: 2.5 }}
             />
             <FormGrid columns={3}>
-                <RhfSelect<F>
-                    name="addDocument"
-                    label="Add Document"
-                    required={needsDocument}
-                    hint={needsDocument ? 'Required at Sales Stage PO' : 'Documents / PO attached'}
-                    options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
-                    placeholder="Select"
-                    fieldSize="sm"
-                />
+                {/* Locked to Yes at Sales Stage PO; editable at every other stage. */}
+                <LockedInputs locked={needsDocument}>
+                    <RhfSelect<F>
+                        name="addDocument"
+                        label="Add Document"
+                        required={needsDocument}
+                        hint={needsDocument ? 'Always Yes at Sales Stage PO' : 'Documents / PO attached'}
+                        options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
+                        placeholder="Select"
+                        fieldSize="sm"
+                    />
+                </LockedInputs>
 
                 {(addDocument === 'Yes' || harvest) && (
                     <RhfTextField<F>
