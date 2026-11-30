@@ -74,7 +74,7 @@ import { startMailConfigRefresh, stopMailConfigRefresh } from './modules/email/e
 
 const app: Express = express();
 
-// req.ip (rate limits, sessions, audit) is the client's, not a proxy's: behind Azure App Service / a reverse proxy
+// req.ip (rate limits, sessions, audit) is the client's, not a proxy's: behind a reverse proxy
 // one hop in production, and in development the Next.js `/api` proxy on this machine (TRUST_PROXY overrides both).
 app.set('trust proxy', ENV.TRUST_PROXY);
 

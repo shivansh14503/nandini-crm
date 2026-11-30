@@ -1,3 +1,4 @@
+import { importMemo } from '../../services/importScope.js';
 import type { TransactionClient } from '../../config/prisma.js';
 import { prisma } from '../../config/prisma.js';
 import type { CachedEntity } from '../../services/cache.service.js';
@@ -76,12 +77,15 @@ async function findCity(client: TransactionClient, memo: Memo, scope: { subdivis
     const key = `${scope.subdivisionCode ?? scope.countryIso2}|${searchName}`;
     let found = memo.get(key);
     if (!found) {
-        found = client.city.findFirst({
-            where: { searchName, isHidden: false, ...(scope.subdivisionCode ? { subdivisionCode: scope.subdivisionCode } : { countryIso2: scope.countryIso2 }) },
-            // Same name twice in a country without a state picked: the bigger city.
-            orderBy: [{ population: 'desc' }, { id: 'asc' }],
-            select: { id: true, cityName: true, subdivisionCode: true },
-        });
+        // The city list is a master an import only reads: one lookup per place for the whole import (CRM-170).
+        found = importMemo(`city:${key}`, () =>
+            client.city.findFirst({
+                where: { searchName, isHidden: false, ...(scope.subdivisionCode ? { subdivisionCode: scope.subdivisionCode } : { countryIso2: scope.countryIso2 }) },
+                // Same name twice in a country without a state picked: the bigger city.
+                orderBy: [{ population: 'desc' }, { id: 'asc' }],
+                select: { id: true, cityName: true, subdivisionCode: true },
+            }),
+        );
         memo.set(key, found);
     }
     return found;

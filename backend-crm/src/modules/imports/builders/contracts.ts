@@ -188,6 +188,11 @@ export function buildContractImportRow(
         input.customFields = checkRow(raw, customFields);
         // Historical Start / End / Bill Dates are fine; a reminder can't be set in the past.
         assertNotInPast(contractPastChecks(input).filter((check) => check.path === 'renewalReminderDate'));
-        return createContractRecord(tx, input, user, ctx.lookups);
+        // The contact and opportunity were just read live in this transaction: the create doesn't read them again
+        // (CRM-170). The organization may come from the import's prefetch, so the create still checks it is live.
+        return createContractRecord(tx, input, user, ctx.lookups, {
+            contact: contact?.id ? { id: contact.id, name: contact.name } : undefined,
+            opportunity: opportunity ?? undefined,
+        });
     };
 }

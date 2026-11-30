@@ -141,26 +141,39 @@ async function findNameCandidates(client: TransactionClient, name: string, exclu
 
 /**
  * Live organizations whose names match `name`, best first. An exact (case-insensitive, per the SQL collation)
- * match always leads, then canonical / core / prefix / fuzzy matches.
+ * match always leads, then canonical / core / prefix / fuzzy matches. `knownExact` is the caller's
+ * `findExactNameMatch` result, when it already has one.
  */
-async function rankNameMatches(client: TransactionClient, name: string, excludeId?: string): Promise<SimilarOrganizationResult<NameCandidate>[]> {
+async function rankNameMatches(
+    client: TransactionClient,
+    name: string,
+    excludeId?: string,
+    knownExact?: ExactNameMatch | null,
+): Promise<SimilarOrganizationResult<NameCandidate>[]> {
+    const exact = knownExact === undefined ? await findExactNameMatch(client, name, excludeId) : knownExact;
+    const candidates = await findNameCandidates(client, name, excludeId);
+    const ranked = findSimilarOrganizations(candidates, name, { limit: SUGGESTION_LIMIT + 1 }).filter((m) => m.record.id !== exact?.record.id);
+    const lead = exact ? [{ ...exact, score: 1 }] : [];
+    return [...lead, ...ranked].slice(0, SUGGESTION_LIMIT);
+}
+
+interface ExactNameMatch {
+    record: NameCandidate;
+    matchKind: 'exact';
+    matchedField: OrgNameMatchField;
+}
+
+/** The live organization whose legal name is exactly `name`; failing that, one whose trade name is. */
+async function findExactNameMatch(client: TransactionClient, name: string, excludeId?: string): Promise<ExactNameMatch | null> {
     const notSelf = excludeId ? { NOT: { id: excludeId } } : {};
     // Sequential on purpose: a transaction client runs one query at a time.
-    // Exact legal name first; failing that, an exact trade name.
     const exactName = await client.organization.findFirst({
         where: { organizationName: name, isDeleted: false, ...notSelf },
         select: NAME_CANDIDATE_SELECT,
     });
-    const exactTrade = exactName
-        ? null
-        : await client.organization.findFirst({ where: { tradeName: name, isDeleted: false, ...notSelf }, select: NAME_CANDIDATE_SELECT });
-    const exact = exactName ?? exactTrade;
-    const candidates = await findNameCandidates(client, name, excludeId);
-    const ranked = findSimilarOrganizations(candidates, name, { limit: SUGGESTION_LIMIT + 1 }).filter((m) => m.record.id !== exact?.id);
-    const lead = exact
-        ? [{ record: exact, matchKind: 'exact' as const, score: 1, matchedField: exactName ? ('organizationName' as const) : ('tradeName' as const) }]
-        : [];
-    return [...lead, ...ranked].slice(0, SUGGESTION_LIMIT);
+    if (exactName) return { record: exactName, matchKind: 'exact', matchedField: 'organizationName' };
+    const exactTrade = await client.organization.findFirst({ where: { tradeName: name, isDeleted: false, ...notSelf }, select: NAME_CANDIDATE_SELECT });
+    return exactTrade ? { record: exactTrade, matchKind: 'exact', matchedField: 'tradeName' } : null;
 }
 
 /** The live organization with the same legal name as `name` (exact or canonical), if any. */
@@ -169,7 +182,11 @@ async function findSameNamedOrganization(
     name: string,
     excludeId?: string,
 ): Promise<{ record: NameCandidate; matchKind: 'exact' | 'canonical'; matchedField: OrgNameMatchField } | null> {
-    const top = (await rankNameMatches(client, name, excludeId))[0];
+    // An exact match always ranks first, so the candidate query can't change the answer (CRM-170: one read less
+    // per duplicate row, e.g. a file imported twice).
+    const exact = await findExactNameMatch(client, name, excludeId);
+    if (exact) return exact;
+    const top = (await rankNameMatches(client, name, excludeId, null))[0];
     return top && isDuplicateMatchKind(top.matchKind) ? { record: top.record, matchKind: top.matchKind, matchedField: top.matchedField } : null;
 }
 
@@ -381,22 +398,28 @@ export async function createOrganizationRecord(
     await assertUnique(tx, input, gstFor(input));
     const assignedTo =
         (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames })) ?? user.username;
-    const row = await tx.organization.create({
-        data: {
-            ...(await resolveAddressPlaces(tx, 'organization', toOrganizationData(input, {
-                parentOrganizationId: await resolveParentId(tx, input.memberOf),
-                verification: resolveVerification(input, user),
-                assignedTo,
-            }))),
-            accountCode,
-            createdBy: user.username,
-        },
-    });
-    await replaceEmails(tx, { organizationId: row.id }, normalizeEmails(input.corporateEmails));
-
-    const saved = await tx.organization.findUniqueOrThrow({ where: { id: row.id }, include });
+    const data = {
+        ...(await resolveAddressPlaces(tx, 'organization', toOrganizationData(input, {
+            parentOrganizationId: await resolveParentId(tx, input.memberOf),
+            verification: resolveVerification(input, user),
+            assignedTo,
+        }))),
+        accountCode,
+        createdBy: user.username,
+    };
+    const emails = normalizeEmails(input.corporateEmails);
+    // Without emails the create's own read-back already is the saved record (CRM-170: one read less per row);
+    // emails are written after the insert, so with them the record is read again once they are saved.
+    let saved: OrganizationRow;
+    if (emails.length === 0) {
+        saved = await tx.organization.create({ data, include });
+    } else {
+        const row = await tx.organization.create({ data });
+        await replaceEmails(tx, { organizationId: row.id }, emails, { isNew: true });
+        saved = await tx.organization.findUniqueOrThrow({ where: { id: row.id }, include });
+    }
     const dto = toOrganizationDto(saved, { isMyAccount: saved.assignedTo === user.username, isRecentlyViewed: false });
-    await auditService.record(tx, { entityType: 'Organization', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Organization', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
     return dto;
 }
 

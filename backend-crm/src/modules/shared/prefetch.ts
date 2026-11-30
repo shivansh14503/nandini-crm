@@ -5,8 +5,8 @@ import type { prisma, TransactionClient } from '../../config/prisma.js';
  * the record helpers fall back to a live query when a lookup isn't supplied (or, for organizations, misses).
  */
 export interface PrefetchedLookups {
-    /** Lowercased usernames of active users. */
-    activeUsernames?: ReadonlySet<string>;
+    /** Active users: lowercased username → the username as stored (so imports save the stored spelling). */
+    activeUsernames?: ReadonlyMap<string, string>;
     /** Live organizations by lowercased, trimmed name (SQL Server compares names case-insensitively). */
     organizationsByName?: ReadonlyMap<string, OrganizationRef>;
 }
@@ -23,9 +23,9 @@ const IN_CHUNK_SIZE = 1000;
 
 export const organizationNameKey = (name: string) => name.trim().toLowerCase();
 
-export async function prefetchActiveUsernames(client: Client): Promise<Set<string>> {
+export async function prefetchActiveUsernames(client: Client): Promise<Map<string, string>> {
     const users = await client.user.findMany({ where: { isActive: true }, select: { username: true } });
-    return new Set(users.map((u) => u.username.toLowerCase()));
+    return new Map(users.map((u) => [u.username.toLowerCase(), u.username]));
 }
 
 /** Live organizations whose exact name is one of `names`, keyed by `organizationNameKey`. */

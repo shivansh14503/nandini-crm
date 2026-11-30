@@ -9,7 +9,7 @@ import { isActiveProductStatus } from '../../products/product.validator.js';
 import { createQuotationRecord } from '../../quotations/quotation.service.js';
 import { quotationInputSchema } from '../../quotations/quotation.validator.js';
 import { buildAccessScopeWhere } from '../../shared/accessControl.js';
-import { lineItemsInclude, normalizeTaxRate, toLineItemDtos } from '../../shared/lineItems.js';
+import { LINE_PRODUCT_SELECT, lineItemsInclude, normalizeTaxRate, toLineItemDtos } from '../../shared/lineItems.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../../shared/prefetch.js';
 import { buildImportPayload } from '../importValues.js';
 import {
@@ -168,7 +168,7 @@ async function findContact(tx: TransactionClient, cell: string, opportunity: Imp
 
 /** The catalog product a Product cell names: by product code, else by exact name (Active ones first). Null = typed. */
 async function findProduct(tx: TransactionClient, cell: string) {
-    const select = { id: true, productName: true, status: true, mrp: true, taxRate: true, description: true } as const;
+    const select = { ...LINE_PRODUCT_SELECT, description: true } as const;
     const byCode = await tx.product.findFirst({ where: { productCode: cell, isDeleted: false }, select });
     if (byCode) return byCode;
     const byName = await tx.product.findMany({ where: { productName: cell, isDeleted: false }, select, take: 10 });
@@ -177,8 +177,8 @@ async function findProduct(tx: TransactionClient, cell: string) {
     return onlyMatch(active.length ? active : byName, { label: 'Product', plural: 'products', hint: 'give its product code instead.', path: 'lineItems' }, cell);
 }
 
-/** The row's one line item, as picking (or typing) the product on the form fills it. */
-async function rowLineItem(tx: TransactionClient, cells: QuotationLineCells): Promise<Record<string, unknown>> {
+/** The row's one line item, as picking (or typing) the product on the form fills it, and its catalog product. */
+async function rowLineItem(tx: TransactionClient, cells: QuotationLineCells) {
     const product = await findProduct(tx, cells.product);
     const { discount, discountType } = discountCells(cells.discount, cells.discountType);
     const mrp = product?.mrp ? decimalToNumber(product.mrp) : 0;
@@ -188,7 +188,7 @@ async function rowLineItem(tx: TransactionClient, cells: QuotationLineCells): Pr
         const message = `Product '${cells.product}' was not found in the Product Catalog. Give its Rate and GST to quote it as a typed product.`;
         throw HttpError.badRequest(message, [{ path: ['lineItems', '0', 'productName'], message }]);
     }
-    return {
+    const line: Record<string, unknown> = {
         productId: product?.id,
         productName: product?.productName ?? cells.product,
         quantity: numberCell(cells.quantity) ?? QUOTATION_IMPORT_DEFAULTS.quantity,
@@ -199,6 +199,7 @@ async function rowLineItem(tx: TransactionClient, cells: QuotationLineCells): Pr
         description: cells.description || product?.description || undefined,
         note: cells.note || undefined,
     };
+    return { line, product };
 }
 
 /** The opportunity's line items, as the form copies them onto a new quotation. */
@@ -248,7 +249,8 @@ export function buildQuotationImportRow(
             ? firstOf(payload.contactEmail, contact?.emailAddress[0]?.email)
             : firstOf(payload.contactEmail, opportunity.contactEmail, contact?.emailAddress[0]?.email);
 
-        const lineItems = cells.product ? [await rowLineItem(tx, cells)] : opportunityLines(opportunity, opportunityCell);
+        const rowLine = cells.product ? await rowLineItem(tx, cells) : null;
+        const lineItems = rowLine ? [rowLine.line] : opportunityLines(opportunity, opportunityCell);
         const title = firstOf(opportunity.opportunityName, opportunity.organizationName);
         const quotationDate = firstOf(payload.quotationDate) || businessToday();
         const validationPeriod = firstOf(payload.validationPeriod, defaults.validationPeriod);
@@ -303,7 +305,14 @@ export function buildQuotationImportRow(
         };
         const input = quotationInputSchema.parse(raw);
         input.customFields = checkRow(raw, customFields);
-        const { opportunityAdvanced } = await createQuotationRecord(tx, input, user);
+        // The opportunity, organization, contact and product were just read live in this transaction, so the
+        // quotation's link and catalog checks use them instead of reading them again.
+        const { opportunityAdvanced } = await createQuotationRecord(tx, input, user, ctx.lookups, {
+            opportunity,
+            organization: organization ?? undefined,
+            contact: contact ?? undefined,
+            products: rowLine?.product ? [rowLine.product] : [],
+        });
         return { opportunityAdvanced };
     };
 }

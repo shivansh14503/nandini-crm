@@ -1,3 +1,4 @@
+import { importMemo } from '../../services/importScope.js';
 import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -30,7 +31,8 @@ const notFound = () => HttpError.notFound('Ticket not found');
  */
 async function resolveNatureOfCall(tx: TransactionClient, name: string | undefined, previous?: string | null): Promise<string | null> {
     if (!name) return null;
-    const entry = await tx.natureOfCall.findFirst({ where: { name }, select: { name: true, isActive: true } });
+    // An import looks each name up once (the master is only read by imports, CRM-170); keys ignore case like the column.
+    const entry = await importMemo(`natureOfCall:${name.toLowerCase()}`, () => tx.natureOfCall.findFirst({ where: { name }, select: { name: true, isActive: true } }));
     if (!entry || (!entry.isActive && entry.name !== previous)) {
         throw HttpError.badRequest('Select a Nature Of Call from the list.', [
             { message: 'Select a Nature Of Call from the list.', path: ['natureOfCall'] },
@@ -46,10 +48,14 @@ async function resolveNatureOfCall(tx: TransactionClient, name: string | undefin
 export async function resolveImportNatureOfCall(tx: TransactionClient, name: string | undefined): Promise<string> {
     const wanted = name?.trim();
     if (wanted) {
-        const entry = await tx.natureOfCall.findFirst({ where: { name: wanted, isActive: true }, select: { name: true } });
+        const entry = await importMemo(`natureOfCall:active:${wanted.toLowerCase()}`, () =>
+            tx.natureOfCall.findFirst({ where: { name: wanted, isActive: true }, select: { name: true } }),
+        );
         if (entry) return entry.name;
     }
-    const fallback = await tx.natureOfCall.findFirst({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } });
+    const fallback = await importMemo('natureOfCall:fallback', () =>
+        tx.natureOfCall.findFirst({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } }),
+    );
     if (!fallback) {
         throw HttpError.badRequest('No active Nature Of Call is configured; add one before importing tickets.', [
             { message: 'No active Nature Of Call is configured.', path: ['natureOfCall'] },

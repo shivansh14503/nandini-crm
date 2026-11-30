@@ -8,7 +8,7 @@ import { loadEmailLogContext } from './emailLog.ingest.js';
 
 /**
  * Housekeeping of logged emails (design note EL10). Every delete is bounded (batches of 500, short statements, no long
- * transaction on Azure SQL); copies and links go with their email (FK CASCADE).
+ * transaction on SQL Server); copies and links go with their email (FK CASCADE).
  *   - nightly (inside the 00:25 calendar nightly wake): emails older than the retention, at most 20 batches a night, then
  *     emails left without any copy for a day (a run that crashed between its rows; a purge already removes its own),
  *     then, while "Keep a short snippet" is off, snippets still stored (≤ 20 batches).

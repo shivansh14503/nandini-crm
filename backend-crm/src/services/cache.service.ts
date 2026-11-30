@@ -26,7 +26,7 @@ const SCAN_BATCH_SIZE = 200;
 const GUARD_PREFIX = 'pending:';
 /**
  * Default placeholder lifetime: longer than one database read can take (a cold connect is up to 30 s, the driver's
- * request timeout 15 s, and a paused Azure SQL Serverless database takes up to a minute to resume). A read that
+ * request timeout 15 s, and a busy SQL Server can take up to a minute to answer). A read that
  * outlives its placeholder is simply not cached (the compare-and-set finds no placeholder or another reader's); a
  * placeholder left behind by a crash keeps that one key uncached, never stale, until it expires.
  */

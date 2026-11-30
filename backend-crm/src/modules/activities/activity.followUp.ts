@@ -14,6 +14,7 @@ import { isActivityOnlyFollowupType } from '../shared/followupTypes.js';
 import { lockRecords } from '../shared/transactions.js';
 import { FOLLOW_UP_ORIGIN } from './activity.access.js';
 import { followUpSlotInstant } from './activity.calendar.js';
+import type { KnownActivityLinks } from './activity.links.js';
 import { allDayRange, type ActivityRow } from './activity.mapper.js';
 import { activityDurationMinutes, COMPLETED_STATUS, PLANNED_STATUS } from './activity.schedule.js';
 import { runActivityPostCommit, WITH_ATTENDEES, type ActivityCommitRow } from './activity.service.js';
@@ -485,17 +486,20 @@ async function applyChange(
     actor: string,
     now: Date,
     opts: FollowUpWriteOptions,
+    known?: KnownActivityLinks,
 ): Promise<ActivityCommitRow[]> {
     // A follow-up whose slot already passed shows as overdue; its reminder isn't sent late (backfill, restore, past slots).
     const base = { activityConfig: opts.context.activityConfig, notify: opts.notify ?? true, quietPastReminder: true };
+    // Inserts link the record itself: one its writer already holds isn't read again.
+    const insertBase = { ...base, known };
     const rows: ActivityCommitRow[] = [];
     if (change.complete) rows.push(await applySystemPatch(tx, change.complete.id, change.complete.fields, actor, now, base));
-    if (change.logCompleted) rows.push(await insertSystemActivity(tx, change.logCompleted.fields, actor, now, { ...base, createdBy: change.logCompleted.createdBy }));
+    if (change.logCompleted) rows.push(await insertSystemActivity(tx, change.logCompleted.fields, actor, now, { ...insertBase, createdBy: change.logCompleted.createdBy }));
     if (change.cancel) rows.push(await applySystemPatch(tx, change.cancel.id, { status: 'Cancelled' }, actor, now, base));
     if (change.patch) rows.push(await applySystemPatch(tx, change.patch.id, change.patch.fields, actor, now, { ...base, createdBy: change.patch.createdBy }));
     if (change.insert) {
         rows.push(
-            await insertSystemActivity(tx, change.insert.fields, actor, now, { ...base, createdBy: change.insert.createdBy, rowData: { origin: FOLLOW_UP_ORIGIN } }),
+            await insertSystemActivity(tx, change.insert.fields, actor, now, { ...insertBase, createdBy: change.insert.createdBy, rowData: { origin: FOLLOW_UP_ORIGIN } }),
         );
     }
     return rows;
@@ -504,6 +508,8 @@ async function applyChange(
 /**
  * Brings the record's follow-up activity in line with the record (spec §11.2), inside the record's transaction and
  * under its lock. Returns the activity writes for `afterFollowUpCommit`. A no-op when the switch is off (D44).
+ * `isNew`: the record was created in this transaction. `known`: the record (and its organization / contact) as its
+ * writer just wrote or read them, so a new follow-up activity doesn't read them again (`KnownActivityLinks`).
  */
 export async function reconcileRecordFollowUp(
     tx: TransactionClient,
@@ -512,12 +518,14 @@ export async function reconcileRecordFollowUp(
     actor: string,
     now: Date,
     opts: FollowUpWriteOptions,
+    { isNew = false, known }: { isNew?: boolean; known?: KnownActivityLinks } = {},
 ): Promise<{ rows: ActivityCommitRow[] }> {
     assertContext(opts);
     if (!followUpActivitiesOn(opts.context)) return { rows: [] };
-    const open = await loadOpenFollowUp(tx, target.module, target.id);
+    // A record created in this transaction can't have a follow-up activity yet (CRM-170: one read less per created lead / opportunity).
+    const open = isNew ? null : await loadOpenFollowUp(tx, target.module, target.id);
     const change = planFollowUpChange(open, desiredFollowUp(target, opts.context), outcome, now);
-    return { rows: await applyChange(tx, change, actor, now, opts) };
+    return { rows: await applyChange(tx, change, actor, now, opts, known) };
 }
 
 /**

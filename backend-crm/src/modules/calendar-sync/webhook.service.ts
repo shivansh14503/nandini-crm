@@ -24,7 +24,7 @@ import { isInsideSyncHours } from './syncHours.js';
  *   configured by domain, e.g. contoso.onmicrosoft.com, can't be compared with the GUID Graph sends; the clientState HMAC
  *   is the proof then). Constant-time compares throughout.
  * - **Quiet hours**: outside CALENDAR_SYNC_HOURS change notifications are acknowledged and dropped before any read, so
- *   a ping at night never wakes Azure SQL. Nothing is lost: the first poll of the morning pulls every person (their
+ *   a ping at night never reaches SQL Server. Nothing is lost: the first poll of the morning pulls every person (their
  *   last pull is older than the safety-net interval). Graph lifecycle notifications are processed at any hour (rare;
  *   dropping one would leave a dead channel marked active), but only once their clientState HMAC verified, so only a
  *   genuine one can read the database at night.

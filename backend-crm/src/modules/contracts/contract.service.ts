@@ -26,6 +26,16 @@ const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 const notFound = () => HttpError.notFound('Contract not found');
 
 /**
+ * Live records the caller already read in this transaction (the import looks them up by name to fill the row), so
+ * `resolveLinks` uses them instead of reading the same row again. Only pass rows read through `tx` with
+ * `isDeleted: false`.
+ */
+export interface VerifiedContractLinks {
+    contact?: { id: string; name: string };
+    opportunity?: { id: string; opportunityName: string | null; productCategoryJson: string | null; organizationName: string };
+}
+
+/**
  * Resolves the organization, contact and opportunity links. An explicit organization / contact id must reference an
  * existing record (whose name then wins); otherwise the typed organization name links to the live organization with
  * that name, and the contact name to a live contact of that organization. An opportunity is linked only by id
@@ -36,6 +46,7 @@ async function resolveLinks(
     input: ContractInput,
     previous?: { organizationId: string | null; contactId: string | null; opportunityId: string | null },
     lookups?: PrefetchedLookups,
+    verified: VerifiedContractLinks = {},
 ): Promise<ContractLinks> {
     const orgSelect = { id: true, organizationName: true, isDeleted: true } as const;
     let organization: ContractLink;
@@ -51,7 +62,10 @@ async function resolveLinks(
     const contactSelect = { id: true, name: true, isDeleted: true } as const;
     let contact: ContractLink;
     if (input.contactId) {
-        const found = await tx.contact.findUnique({ where: { id: input.contactId }, select: contactSelect });
+        const found =
+            verified.contact?.id === input.contactId
+                ? { ...verified.contact, isDeleted: false }
+                : await tx.contact.findUnique({ where: { id: input.contactId }, select: contactSelect });
         assertReference(found, input.contactId, previous?.contactId, 'contact', 'contact');
         contact = { id: found.id, name: found.name };
     } else if (organization.id) {
@@ -67,10 +81,13 @@ async function resolveLinks(
 
     let opportunity: ContractLink = { id: null, name: input.opportunity ?? '' };
     if (input.opportunityId) {
-        const found = await tx.opportunity.findUnique({
-            where: { id: input.opportunityId },
-            select: { id: true, isDeleted: true, opportunityName: true, productCategoryJson: true, organizationName: true },
-        });
+        const found =
+            verified.opportunity?.id === input.opportunityId
+                ? { ...verified.opportunity, isDeleted: false }
+                : await tx.opportunity.findUnique({
+                      where: { id: input.opportunityId },
+                      select: { id: true, isDeleted: true, opportunityName: true, productCategoryJson: true, organizationName: true },
+                  });
         assertReference(found, input.opportunityId, previous?.opportunityId, 'opportunity', 'opportunity');
         opportunity = { id: found.id, name: input.opportunity ?? opportunityLabel(found) };
     }
@@ -85,13 +102,20 @@ const renamesLink = (patch: Record<string, unknown>, before: ContractDto, key: '
     key in patch && nameKey(patch[key]) !== nameKey(before[key]);
 
 /**
- * Inserts a contract inside the caller's transaction (used by `create`); cache invalidation is the caller's job.
+ * Inserts a contract inside the caller's transaction (used by `create` and the import); cache invalidation is the
+ * caller's job. `verified`: see `VerifiedContractLinks`.
  */
-export async function createContractRecord(tx: TransactionClient, input: ContractInput, user: AuthUser, lookups: PrefetchedLookups = {}): Promise<ContractDto> {
+export async function createContractRecord(
+    tx: TransactionClient,
+    input: ContractInput,
+    user: AuthUser,
+    lookups: PrefetchedLookups = {},
+    verified: VerifiedContractLinks = {},
+): Promise<ContractDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const contractNumber = await generateEntityCode(tx, 'CTR');
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
-    const links = await resolveLinks(tx, input, undefined, lookups);
+    const links = await resolveLinks(tx, input, undefined, lookups, verified);
     const row = await tx.contract.create({
         data: { ...toContractData({ ...input, assignedTo }, links), contractNumber, createdBy: user.username },
     });

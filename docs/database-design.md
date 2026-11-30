@@ -10,7 +10,7 @@
 
 | | |
 | --- | --- |
-| Engine | Microsoft SQL Server / Azure SQL (schema `dbo`) |
+| Engine | Microsoft SQL Server (schema `dbo`) |
 | Access | Prisma 7 ORM through `@prisma/adapter-mssql`; a few raw SQL statements (`MERGE` for counters, `sp_getapplock` for locks, `OPENJSON`) |
 | Tables | **55** application tables + Prisma's `_prisma_migrations` |
 | Owned child tables ("sub tables") | 8: `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem`, `PartnerCompanyContact`, `DropdownOption`, `ActivityAttendee`, `UserPhoto`, `UserPreference` |
@@ -1290,7 +1290,7 @@ choice rows.
 
 - `AuditLog` keeps every row forever (an append-only ledger table, by decision). Growth estimate: ~60 users, a few
   thousand rows a day, a few GB a year after PAGE compression. **SQL Server Express caps database size** (50 GB on
-  SQL Server 2025), so production should run Standard edition or Azure SQL; if retention is ever wanted, a ledger table
+  SQL Server 2025), so production should run SQL Server Standard edition or higher; if retention is ever wanted, a ledger table
   can't be purged in place (drop and recreate with an archive copy).
 - Owner/creator columns are usernames without FKs; renaming a username would orphan ownership. Treat usernames as
   immutable until an id-based migration is done.

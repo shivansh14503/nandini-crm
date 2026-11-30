@@ -28,7 +28,7 @@ flowchart LR
     end
 
     CH["Headless Chromium<br/>(child processes)"]
-    SQL[("SQL Server / Azure SQL<br/>source of truth")]
+    SQL[("SQL Server<br/>source of truth")]
     RD[("Redis<br/>cache · sessions · rate limits · queues")]
     SMTP["SMTP<br/>(Google Workspace relay)"]
 
@@ -45,7 +45,7 @@ flowchart LR
 | --- | --- | --- |
 | Frontend | Next.js 16 (App Router), React 19, MUI v9 (CSS variables), Tailwind v4, TanStack Query 5, react-hook-form + Zod | `frontend-crm`, port **8007** |
 | API | Express 5, Zod 4, Prisma 7 (`@prisma/adapter-mssql`), pino logging, helmet, cors | `backend-crm`, port **8008** |
-| Database | Microsoft SQL Server / Azure SQL | external |
+| Database | Microsoft SQL Server (company server) | external |
 | Cache / queue broker | Redis (ioredis 6, BullMQ 6) | external, **optional** in dev |
 | PDF | Puppeteer 25 → headless Chromium | spawned by the API |
 | Background jobs | BullMQ workers | inside the API (`RUN_WORKERS=true`) or a separate `npm run worker` process |
@@ -151,8 +151,8 @@ for 2 h with `Access-Control-Max-Age: 7200`) → `pino-http` → `compression` (
 1. Start connecting to Redis **in the background** (never blocks startup).
 2. Check the generated Prisma client matches `prisma/schema.prisma` (every model and column; `prismaClientCheck.ts`).
    A client older than the schema (code updated without `npm install` / `npm run prisma:generate`) = exit 1 naming
-   the fix. Then connect to SQL Server, `SELECT 1`, up to 3 attempts 5 s apart (Azure SQL Serverless may be waking
-   up). Failure = exit 1.
+   the fix. Then connect to SQL Server, `SELECT 1`, up to 3 attempts 5 s apart (SQL Server may be starting or briefly
+   unreachable). Failure = exit 1.
 3. Start the optional DB keep-alive ping (`DB_KEEPALIVE_INTERVAL_MS`).
 4. Seed missing form-field / dropdown defaults (`seedFormConfigsSafely`), never overwriting admin edits.
    It also removes retired fields (`RETIRED_FIELD_LABELS`, e.g. "Zz Rename Check", CRM-108) in every module: a custom
@@ -247,7 +247,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   doesn't log everyone out.
 - `GET /api/auth/me` reads the user from the database on every call (name, first / last name, photo URL), so the JWT
   stays `{ id, username, role }` and a profile edit shows at once; a token whose user row is gone gets 401. If the
-  database can't answer (an outage, a paused Azure SQL resuming), it answers from the JWT with no name or photo and
+  database can't answer (an outage, SQL Server restarting), it answers from the JWT with no name or photo and
   logs a warning, so a database blip never signs anyone out. The login response's `user` has the same shape. The
   frontend's `refreshUser()` treats only a 401 as the session ending (handled as below).
 - **Frontend sign-in redirects** (`hooks/useRequireAuth.ts`, `context/AuthContext.tsx`, `utils/safeNextPath.ts`): every
@@ -720,8 +720,8 @@ matches key names whatever they hold), so the swap does nothing and the next rea
 written after the scan started belongs to a read that began after the commit, so missing it is harmless. A reader
 that finds another's placeholder reads the source and does not cache (it is never handed the placeholder). A read
 that outlives its placeholder is not cached either: the swap finds no placeholder or another reader's. Placeholders
-live 90 s (a cold connect is up to 30 s, the driver's request timeout 15 s, a paused Azure SQL Serverless database
-takes up to a minute to resume); search's live 180 s, because a search runs a document series query and then up to 27
+live 90 s (a cold connect is up to 30 s, the driver's request timeout 15 s, a busy SQL Server can take up to a
+minute to answer); search's live 180 s, because a search runs a document series query and then up to 27
 queries on a 10-connection pool. A placeholder left behind by a crash only keeps that key uncached, never stale,
 until it expires. Cost: one more round trip on a miss; a hit is the same single `GET`. Values are JSON (`null` and
 empty lists are cached; `undefined` is not). Redis down or a failed Redis call: the source, uncached, no error.
@@ -776,7 +776,7 @@ flowchart LR
 
 | Queue | Producer | Worker concurrency | Attempts | Job retention | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `crm-import` | `POST /api/import/:entity` (job id = import id) | 1 | **1** (a retry would duplicate rows already created) | done 1 day / 500 jobs; failed 7 days | Reports `{ processed, total, created, failed, percent }` after each row (throttled to 250 ms); checks `import:cancel:<id>` before each row; result `{ total, processed, created, failed[], cancelled }` |
+| `crm-import` | `POST /api/import/:entity` (job id = import id) | 1 | **1** (a retry would duplicate rows already created) | done 1 day / 500 jobs; failed 7 days | Reports `{ processed, total, created, failed, percent }` after each chunk (throttled to 250 ms); checks `import:cancel:<id>` between chunks, at most once a second; result `{ total, processed, created, failed[], cancelled }` |
 | `crm-audit` | `auditService.enqueue` (login, login failed, logout, access denied, PDF generated, import summary); each job carries the request's audit origin | 5 | 5, exponential backoff from 1 s | done 1 h / 1000 jobs; failed 7 days | Data-change audits do **not** go through the queue (see below) |
 | `crm-audit-export` | `POST /api/admin/audit-logs/exports` over 5,000 entries (job id = export id) | 1 | 1 | done 1 day / 200 jobs; failed 7 days | Streams the matching entries newest first, 1,000 per query, to a CSV or a streaming Excel writer (`utils/xlsxWriter.ts`: constant memory; peak heap ~120 MB on a 169 k-entry export) under `AUDIT_EXPORT_DIR`; writes the `EXPORT` entry with the requesting admin's origin; files deleted after 24 h by the nightly ledger job |
 | `crm-audit-ledger` | Job scheduler `audit-ledger-digest`, cron `15 0 * * *` in `BUSINESS_TIMEZONE`; `POST /api/admin/audit-logs/integrity/verify` (job id `ledger-verify`) | 1 | 1 | removed when done | Nightly: saves a ledger digest outside the database (`AUDIT_DIGEST_DIR` + `AuditDigest`) and tidies old exports. Verify: `sys.sp_verify_database_ledger` against every digest file on a separate SQL connection with a long timeout (`AUDIT_VERIFY_TIMEOUT_MS`, default 30 min; ~100 s per million entries) and writes a `LEDGER_VERIFY` entry |
@@ -787,9 +787,28 @@ flowchart LR
 
 **Import flow:** the frontend wizard parses the CSV/XLSX in the browser (papaparse / xlsx), maps columns, validates
 rows client-side, then posts up to 5,000 mapped rows. The worker validates each row with the same Zod schema and
-form-config rules as the API, prefetches active usernames and organization names in bulk, and creates each row in
-its own transaction through the same `create<Entity>Record` function the API uses (so codes, links and audit rows are
-identical). Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
+form-config rules as the API, prefetches active usernames and organization names in bulk, and creates each row
+through the same `create<Entity>Record` function the API uses (so codes, links and audit rows are identical).
+**Chunks (CRM-170, as of 2026-11-30):** rows are written in chunks of up to 25 rows in one READ COMMITTED transaction
+(a chunk starts no new row after 1.5 s), each row behind its own `SAVE TRANSACTION`, so a refused row rolls back
+alone. `services/importScope.ts` (AsyncLocalStorage, active only inside `processImport`) saves round trips without
+changing the record helpers' signatures: `importMemo` reads settings and masters rows only read (Document Series
+configuration, company state, city lookups, Nature Of Call, calendar connections, the Manufacturer dropdown) once per
+import; Document Series numbers come from one counter `MERGE` per chunk and are counted on in memory (a row rolled
+back to its savepoint gives its number back, so numbers stay gap-free; existing codes are checked 50 at a time); the
+chunk's audit entries are inserted with one label lookup and one insert before commit, each keeping the time of its
+change. A chunk holds its counter row and the rows' app locks until it commits (≤ about 1.5 s plus one row), so a UI
+create in the same module can wait that long. A chunk whose transaction fails as a whole (deadlock, a SQL error that
+dooms it) is rewritten one row per transaction as before, and a row that failed inside a chunk for a reason other
+than its data (unique-index race, lock timeout or deadlock) is rewritten on its own after the chunk commits. Creates
+skip work that is provably empty for a brand-new record (`isNew`: old emails / line items / document, the open
+follow-up activity) and reuse what the import row already read in the same transaction (the linked opportunity /
+organization / contact / catalog products of a quotation, contract or activity; the just-created lead / opportunity
+as its follow-up's related record; active users from the per-import prefetch, stored in their saved spelling).
+Cancel is checked at most once a second. Measured on 55 rows (local SQL Server, round trips per row before → after):
+organizations 20 → 10, contacts 19 → 10, products 17 → 7, leads 29 → 12, opportunities 31 → 12, tickets 14 → 5,
+partner companies 10 → 5, quotations 39 → 19, contracts 14 → 6, referrals 15 → 9, activities 15 → 7. Every trip
+costs the network latency to SQL Server, so the API / worker should run close to the database. Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
 `imports/builders/<entity>.ts`: each row is resolved to the record the form would send (linked opportunity /
 organization / contact found by number or exact name, the form's pre-filled defaults for blank cells; a quotation row
 carries one line item or copies the opportunity's) and saved through `createQuotationRecord`, `createContractRecord`,
@@ -1040,8 +1059,8 @@ domain and the outcome, never tokens, links or bodies.
 
 ### 5.3 When background jobs wake the database
 
-Today every periodic job is at night or in business hours, so Azure SQL Serverless can still auto-pause overnight
-(any frequent query prevents auto-pause and bills compute continuously; `DB_KEEPALIVE_INTERVAL_MS=0` by default).
+Today every periodic job is at night or in business hours, so SQL Server stays quiet overnight
+(`DB_KEEPALIVE_INTERVAL_MS=0` by default).
 The same list is next to `DB_KEEPALIVE_INTERVAL_MS` in `.env.example`.
 
 | When (business timezone) | Job |
@@ -1052,7 +1071,7 @@ The same list is next to `DB_KEEPALIVE_INTERVAL_MS` in `.env.example`.
 | 00:25 | Calendar nightly: connection reconcile / checks / digest, follow-up backfill, error-link retries, secrets expiring, leases, Outlook delta re-baseline (P2-5: rows whose window is over 30 days old get a full pull), stale video links failed (P3-1: still `requested` an hour after the last save), auto-complete of past imported meetings (P2-8, as of 2026-11-27: one indexed read, then ≤ 200 system writes per batch, only when there are any), logged-email retention (Calendar Phase 4, §5.5) (`crm-calendar-sync`; only reads when nothing is enrolled) |
 | 09:00 Mon–Sat | Morning summary email (only while mail is on; `crm-mail`) |
 | Every 15 min, 07:00–21:45 | Reminder sweep (contract renewals, missed reminders) |
-| Every `CALENDAR_POLL_MINUTES` (default 5) inside `CALENDAR_SYNC_HOURS` (default 07:00–22:00) | Calendar poll: outbox sweep + due connection checks + backfill recovery (three small indexed reads, P2-3c) + one `pull` job per synced person (P2-5, as of 2026-11-26). A pull with nothing new costs, per person, one lease claim / release, the `lastPulledAt` write and one provider list call; SQL is read per changed event only. The database is awake then anyway for the reminder sweep and users. Outside the hours nothing polls, so Azure SQL Serverless can pause overnight; changes made in a calendar at night come back with the first poll of the morning |
+| Every `CALENDAR_POLL_MINUTES` (default 5) inside `CALENDAR_SYNC_HOURS` (default 07:00–22:00) | Calendar poll: outbox sweep + due connection checks + backfill recovery (three small indexed reads, P2-3c) + one `pull` job per synced person (P2-5, as of 2026-11-26). A pull with nothing new costs, per person, one lease claim / release, the `lastPulledAt` write and one provider list call; SQL is read per changed event only. The database is awake then anyway for the reminder sweep and users. Outside the hours nothing polls, so SQL Server stays quiet overnight; changes made in a calendar at night come back with the first poll of the morning |
 | Calendar webhooks (P2-7, only with an https `PUBLIC_API_URL`) | **Inside `CALENDAR_SYNC_HOURS`**: per verified notification one indexed channel lookup and one `pull` job (debounced: pings within a 10 s bucket share one pending pull). People with a healthy channel are polled only every `CALENDAR_POLL_MINUTES_WITH_WEBHOOKS` (default 30) instead of every 5 minutes, so webhooks lower the daytime pull count. **Outside the hours** change notifications are answered without any database read (a forged one is refused before it too) and nothing is queued; the first poll of the morning pulls everyone. Only Microsoft lifecycle notifications (a subscription removed / needing reauthorization / missed notifications: rare) are handled at once at night, and only after their `clientState` HMAC verified without a read, so a forged lifecycle post can't wake the database either. Channel creation / renewal rides the poll ticks (≤ 20 people per tick) and the 00:25 nightly run (as of 2026-11-26) |
 | Every `EMAIL_LOG_POLL_MINUTES` (default 15) per enrolled mailbox, inside `CALENDAR_SYNC_HOURS`, only while email logging is on | Email logging (Calendar Phase 4, §5.5): rides the existing calendar poll tick (no new scheduler). Per tick one read of the company switch (form-config cache) and, while it is on, one indexed read of the due mailboxes; ≤ 25 `email-log` jobs. A run with no new mail costs a lease claim / release and one provider call; SQL per message only for messages to or from a CRM address. Off = no read at all beyond the cached switch. Retention rides the 00:25 nightly run (≤ 20 batches of 500 deletes) |
 | On demand | A person's **Sync now** (≥ 30 s apart), the silent pull when they open the calendar page (≥ 3 min apart), the admin's Sync now on People: one `pull` job each (P2-5) |
@@ -1383,7 +1402,7 @@ job and the sweep (connection checks and the nightly connection steps still run)
   for one more description-only push (no invitations re-sent). Owner changes: on a Planned activity the new owner's
   calendar gets a new request when it can make that kind of link, else `failed provider_unavailable`
   (`activities/activity.conference.ts`; one connection read, only when a meeting moves to a new owner).
-  **DB wakes (Azure SQL serverless):** nothing new scheduled outside the existing 00:25 nightly run (one indexed read);
+  **Night-time database load:** nothing new scheduled outside the existing 00:25 nightly run (one indexed read);
   at most 5 event reads and 5 small Activity reads per link request, only within ~30 s after a push that asked for a
   Meet, plus one extra push per link that becomes ready; Teams links usually come on the create answer.
 
@@ -1500,7 +1519,7 @@ re-run is idempotent. No unique error is ever caught inside a transaction.
 
 **Env vars** (`backend-crm/.env`): `EMAIL_LOG_ENABLED` (default `true`; `false` stops all email logging whatever the
 admin settings), `EMAIL_LOG_POLL_MINUTES` (5–120, default 15: how often each enrolled mailbox is checked inside
-`CALENDAR_SYNC_HOURS`). **Azure SQL serverless:** nothing runs outside `CALENDAR_SYNC_HOURS` except the 00:25 nightly
+`CALENDAR_SYNC_HOURS`). **Night-time database load:** nothing runs outside `CALENDAR_SYNC_HOURS` except the 00:25 nightly
 retention step (the database is awake then anyway); a shorter interval adds a few small reads per mailbox per tick.
 
 ## 6. PDF generation
@@ -1540,7 +1559,7 @@ flowchart LR
 | **Soft delete** | Core entities set `isDeleted` / `deletedAt`; lists and lookups always filter `isDeleted = false`. |
 | **Denormalised names** | Contacts, opportunities, quotations, tickets and contracts store the organization/contact *name* next to the id (for sort/search). `shared/nameSync.ts` writes renames through to all live linked rows in the same transaction. City names are written through the same way when an admin renames a city. |
 | **Audit trail / revisions** | Every create/update/delete stores a field-level diff in `AuditLog` (append-only ledger table, kept forever, with who / where / how per entry — [database design §4.16](database-design.md#416-auditlog)); `GET /api/audit-logs/:entityType/:entityId` turns it into a revision timeline. `GET /api/admin/audit-logs` queries the whole log for admins (filters, keyset paging, labelled entry, facets, stats, per-user activity for the Users tab) for Admin › Audit Log. From an entry an admin can **undo** an update (the `from` values go back through the module's own update, inside `runAsRevertOf` so its entry is written as `REVERT`; fields changed since are left alone) or **restore** a deleted record (`<module>Service.restore`, uniqueness checked again), each once; **export** the current filter to CSV / Excel; and **verify integrity** against ledger digests kept outside the database ([build plan Phase 11](build-plan.md)). |
-| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products, partner companies), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GSTIN prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which Azure SQL setups don't guarantee); record numbers and GSTINs match by prefix. A search index table is a possible follow-up. |
+| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products, partner companies), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GSTIN prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which not every SQL Server install has); record numbers and GSTINs match by prefix. A search index table is a possible follow-up. |
 | **Table filters** | Each user's recent (last 10) and saved filters per module are stored in `TableFilter`. The Filter dialog's fields come from the module's form config (every active, visible field, numbers / amounts as at least / at most / exactly, countries as a country list), plus every list column that isn't a form field through the column's `filter` spec (`DataTableColumn.filter`, e.g. the lead Rating, Quote Created / Sent, Grand Total, record numbers), plus the audit fields (Date Created / Modified, Created By, Age, Unmodified Since). A column without a spec is logged in development, so the dialog stays in step with the table (as of 2026-11-27). |
 | **List table scrolling** | List pages scroll as a whole (`TablePageScrollContext` from `CommonMasterView`): the table grows with its rows, its header docks under the navbar (`usePageScrollHeader`) and, with a mouse or trackpad, its horizontal scrollbar is a rail pinned to the bottom of the window (`useStickyScrollbar`, a `position: sticky` box kept in step with the table) instead of sitting under the last row. Touch screens keep swiping the table. The table card uses `overflow: clip` so the rail can stick (as of 2026-11-30, CRM-171). |
 | **Email verification** | Free checks (syntax, typo of a common provider, disposable domain, DNS — the domain lookup is cached in Redis for a day) then QuickEmailVerification for the mailbox. **The database is the record of checked addresses**: an address saved on any lead / contact / organization with a result is never sent to the provider again from a form or a save, and there is no periodic re-check. Invalid addresses are never stored: the form refuses to save once its on-blur check said "invalid" (toast, no second call), and the save check rejects them server-side. No Redis cache of results; a 30-minute in-process memory of recent provider answers makes the on-blur check, the save check and the post-save background check of one new address cost one credit (lost on restart or across API instances, costing at most one extra credit). Admins re-check addresses in bulk under Settings › Email Validation; an `EmailValidationRun` is processed in the API process (one run at a time, cancellable, resumed at startup). Small runs call the single-address API per address and stop when the provider runs out of credits. Runs of at least `EMAIL_VERIFICATION_LIST_API_MIN` (default 1,000, the provider's own cut-off) use its **List API**: the free checks run first (8 at a time, failures decided for free), the rest are uploaded as one CSV (`POST /v1/bulk-verify`; credits for the whole list are taken at upload, "unknown" results refunded), the job is polled (`GET /v1/bulk-verify/status/{id}`, every 2 / 5 / 15 min by list size; no callback URL, so the API needn't be reachable from the internet; status `ready` = waiting for credits), then the safe-to-send / valid / invalid reports are downloaded and written onto the records (safe to send = valid, valid only = risky, invalid = invalid, unknown = undecided; reasons from the full report when its columns are recognised) and the job is deleted at the provider. **Every result that changes an address on a record is audited** (`EMAIL_CHECK` on the record, from / to result + reason; bulk runs by the admin who started them with the run id as request id, the post-save check by `system`; re-checks that confirm the stored result write nothing). Env: `EMAIL_VERIFICATION_ENABLED`, `QUICKEMAILVERIFICATION_API_KEY`, `EMAIL_VERIFICATION_LIST_API_MIN`. |
@@ -1935,7 +1954,7 @@ longer in it; the address master and libphonenumber remain there through the lea
 - **Polling, no push:** `useUnreadNotificationCount` refetches every 60 s (`refetchInterval`), never in a background
   tab (`refetchIntervalInBackground: false`), and on window focus; the server answers from Redis
   (`cache:notifications:unread:{username}`). A reminder therefore shows within about a minute of its time. There is
-  no WebSocket / SSE infrastructure and the app may sit behind an Azure App Service proxy; at about 50 users this is
+  no WebSocket / SSE infrastructure and the app may sit behind a reverse proxy; at about 50 users this is
   under one request a second. SSE through Redis pub/sub can come later with the same endpoints.
 - **List:** loaded when the popover opens (`useNotifications`, an infinite query of 20 per page, newest first,
   "Show older" for the next cursor); each page also refreshes the badge with an unread count read from SQL (not the
@@ -2265,7 +2284,7 @@ flowchart TB
     FE -- "/api/* (same-origin rewrite)" --> API["API :8008<br/>npm run build && npm run start:prod<br/>RUN_WORKERS=false"]
     U -. "only with NEXT_PUBLIC_API_URL / direct mode" .-> API
     WRK["Worker process<br/>npm run worker:prod"] 
-    API --> SQL[("Azure SQL / SQL Server")]
+    API --> SQL[("SQL Server")]
     API --> R[("Redis")]
     WRK --> SQL
     WRK --> R
@@ -2395,8 +2414,8 @@ the credentials it already has.
    changes).
 2. The API must be reachable from the internet over **https with a publicly trusted certificate** (Google refuses
    self-signed and IP addresses; Graph needs TLS 1.2+) at `https://<host>/api/webhooks/google/calendar`,
-   `/api/webhooks/microsoft/calendar` and `/api/webhooks/microsoft/lifecycle` (the provider cards show them). On Azure
-   App Service: a custom domain with a managed certificate, HTTPS only on; if the App Service has access restrictions
+   `/api/webhooks/microsoft/calendar` and `/api/webhooks/microsoft/lifecycle` (the provider cards show them). Behind
+   the company's web server: a domain with a valid certificate, HTTPS only; if the server has access restrictions
    or sits behind a gateway / WAF, allow `POST /api/webhooks/*` from anywhere (Google and Microsoft publish no fixed
    source addresses; the CRM verifies every request by its HMAC instead) and keep request bodies up to 256 KB.
 3. Google: no domain verification is expected (Google's push notification guide no longer requires it). If Google
@@ -2404,7 +2423,7 @@ the credentials it already has.
    Cloud project's APIs & Services › Domain verification. Nothing else.
 4. Microsoft: nothing more than the calendar permission granted in §9.2.1 (subscriptions on `/users/{id}/events` use
    the same `Calendars.ReadWrite` / RBAC scope). Graph checks the address by sending a `validationToken` that must be
-   echoed within 10 s: the API answers it at once without touching the database, so a sleeping Azure SQL does not
+   echoed within 10 s: the API answers it at once without touching the database, so a slow database does not
    matter.
 5. Set `PUBLIC_API_URL=https://<host>` (no trailing slash) on the API **and** the worker, keep
    `CALENDAR_WEBHOOKS_ENABLED=true` (default), optionally `CALENDAR_POLL_MINUTES_WITH_WEBHOOKS` (default 30), restart
@@ -2435,11 +2454,11 @@ the credentials it already has.
 - *Microsoft tenant entered as a domain* (e.g. `contoso.onmicrosoft.com`): fine; Graph notifications carry the tenant
   GUID, which can only be compared when the Tenant ID is the GUID, so with a domain the `clientState` HMAC alone
   verifies them.
-- *Night-time changes*: notifications outside `CALENDAR_SYNC_HOURS` are acknowledged and not processed (so Azure SQL
-  can sleep); they come in with the first poll of the morning, or at once with Sync now.
+- *Night-time changes*: notifications outside `CALENDAR_SYNC_HOURS` are acknowledged and not processed (so SQL Server
+  stays quiet at night); they come in with the first poll of the morning, or at once with Sync now.
 - *Suspected abuse of the webhook URLs*: they are rate limited (600 / min / IP) and every request is HMAC-verified
   (a forged Google ping or Graph notification, lifecycle ones included, is refused before any database read, so abuse
-  can't wake Azure SQL at night); rotating the encryption key invalidates every channel token.
+  can't reach SQL Server at night); rotating the encryption key invalidates every channel token.
 
 ### 9.3 Outgoing email (Google Workspace SMTP relay)
 

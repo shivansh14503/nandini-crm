@@ -122,7 +122,7 @@ Each phase lists exit criteria so "done" is unambiguous.
 - [ ] **Run workers separately** — document and default production to `RUN_WORKERS=false` + `npm run worker:prod`.
 - [ ] **CI pipeline** — on every PR: `npm ci`, `prisma validate`, backend `typecheck` + `test`, frontend `lint` + `build`.
 - [ ] **Deployment artefacts** — Dockerfile for API (with Chromium, see README) and frontend; env checklist.
-- [ ] **Backups & migration runbook** — how `db:deploy` runs, rollback approach, Azure SQL backup retention.
+- [ ] **Backups & migration runbook** — how `db:deploy` runs, rollback approach, SQL Server backup schedule and retention.
 - [ ] **Fix stale docs** — README PDF section (Handlebars → block documents); `SequenceCounter` comment path; (the import route comment now lists all 11 import entities, 2026-11-28).
 
 Exit: an admin can manage users from the UI; CI is green on main; a fresh server can be deployed from the repo docs alone.
@@ -572,7 +572,7 @@ keeps wall-clock times); all-day activities are entered as business-timezone day
         `clientState` = `<conn>.<generation>.<HMAC>`). D26: a ping stamps Redis and queues `pull-<conn>-w<10 s bucket>`
         (2 s delay) unless that job is still pending; while it runs the stamp queues `pull-<conn>-n<stamp ms>` after
         it, once finished a fresh `…-w<bucket>-<ms>`. A refused replace backs off 6 h while the old channel delivers.
-        Outside `CALENDAR_SYNC_HOURS` change notifications are dropped unread (Azure SQL sleeps; the morning poll
+        Outside `CALENDAR_SYNC_HOURS` change notifications are dropped unread (SQL Server stays quiet; the morning poll
         covers them), lifecycle ones handled at any hour. Safety-net poll every `CALENDAR_POLL_MINUTES_WITH_WEBHOOKS`
         (default 30) for people with a healthy channel. `CALENDAR_WEBHOOKS_ENABLED` (default true), live only with an
         https `PUBLIC_API_URL`. Admin › API Integrations: server-wide state and interval, a webhook line per provider

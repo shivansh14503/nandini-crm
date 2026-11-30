@@ -9,10 +9,21 @@ import { HttpError } from '../../utils/httpError.js';
 import { daysAgo } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
-import { assertLumpSumWithinTotal, assertTotalsMatch, calculateLineItems, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, type PreparedLineItems } from '../shared/lineItems.js';
+import {
+    assertLumpSumWithinTotal,
+    assertTotalsMatch,
+    calculateLineItems,
+    lineItemsInclude,
+    linkedProductIds,
+    prepareLineItems,
+    toLineItemData,
+    type LineProductRow,
+    type PreparedLineItems,
+} from '../shared/lineItems.js';
 import { quotationGstType } from '../shared/lineItemGst.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, type PastCheck } from '../../validators/notInPast.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
@@ -42,23 +53,46 @@ const asRecord = (value: unknown): Record<string, unknown> =>
     value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
 /**
+ * Records the caller already read in this transaction, each found live (not deleted): an import row looks up its
+ * opportunity, organization, contact and catalog product before it saves the quotation, so `createQuotationRecord`
+ * uses them instead of reading them again. Leave a record out when it wasn't read that way.
+ */
+export interface VerifiedQuotationRecords {
+    /** The opportunity, with its saved line items' products (the lines a quotation made from it may keep). */
+    opportunity?: { id: string; lineItems: readonly { productId: string | null }[] };
+    organization?: { id: string };
+    contact?: { id: string };
+    /** Catalog products of the quotation's lines. */
+    products?: readonly LineProductRow[];
+}
+
+/** A live link the caller already verified, as `findUnique` would return it. */
+const verifiedRow = (verified: { id: string } | undefined, id: string) => (verified?.id === id ? { id, isDeleted: false } : undefined);
+
+/**
  * Validates the opportunity / organization / contact references. A quotation is an issued document, so the
  * names typed on it are kept as a snapshot; only the ids are checked.
  */
-async function resolveLinks(tx: TransactionClient, input: QuotationInput, previous?: QuotationLinks): Promise<QuotationLinks> {
+async function resolveLinks(tx: TransactionClient, input: QuotationInput, previous?: QuotationLinks, verified: VerifiedQuotationRecords = {}): Promise<QuotationLinks> {
     const links: QuotationLinks = { opportunityId: null, organizationId: null, contactId: null };
     if (input.opportunityId) {
-        const opportunity = await tx.opportunity.findUnique({ where: { id: input.opportunityId }, select: { id: true, isDeleted: true } });
+        const opportunity =
+            verifiedRow(verified.opportunity, input.opportunityId) ??
+            (await tx.opportunity.findUnique({ where: { id: input.opportunityId }, select: { id: true, isDeleted: true } }));
         assertReference(opportunity, input.opportunityId, previous?.opportunityId, 'opportunity', 'opportunity');
         links.opportunityId = opportunity.id;
     }
     if (input.organizationId) {
-        const organization = await tx.organization.findUnique({ where: { id: input.organizationId }, select: { id: true, isDeleted: true } });
+        const organization =
+            verifiedRow(verified.organization, input.organizationId) ??
+            (await tx.organization.findUnique({ where: { id: input.organizationId }, select: { id: true, isDeleted: true } }));
         assertReference(organization, input.organizationId, previous?.organizationId, 'organization', 'organizationName');
         links.organizationId = organization.id;
     }
     if (input.contactId) {
-        const contact = await tx.contact.findUnique({ where: { id: input.contactId }, select: { id: true, isDeleted: true } });
+        const contact =
+            verifiedRow(verified.contact, input.contactId) ??
+            (await tx.contact.findUnique({ where: { id: input.contactId }, select: { id: true, isDeleted: true } }));
         assertReference(contact, input.contactId, previous?.contactId, 'contact', 'contact');
         links.contactId = contact.id;
     }
@@ -70,16 +104,29 @@ async function resolveLinks(tx: TransactionClient, input: QuotationInput, previo
  * it was saved with) when the quotation already had it, or when the opportunity it is made from carries it; newly
  * added products take their Rate (MRP) and GST (Tax Rate) from the catalog.
  */
-async function prepareQuotationLines(tx: TransactionClient, quotationId: string | null, input: QuotationInput): Promise<PreparedLineItems> {
+async function prepareQuotationLines(
+    tx: TransactionClient,
+    quotationId: string | null,
+    input: QuotationInput,
+    verified: VerifiedQuotationRecords = {},
+): Promise<PreparedLineItems> {
     const saved = quotationId ? await tx.quotationLineItem.findMany({ where: { quotationId }, select: { productId: true } }) : [];
-    const fromOpportunity = input.opportunityId
-        ? await tx.opportunityLineItem.findMany({ where: { opportunityId: input.opportunityId }, select: { productId: true } })
-        : [];
-    return prepareLineItems(tx, input.lineItems, linkedProductIds([...saved, ...fromOpportunity]));
+    const verifiedOpportunity = input.opportunityId && verified.opportunity?.id === input.opportunityId ? verified.opportunity : undefined;
+    const fromOpportunity = !input.opportunityId
+        ? []
+        : (verifiedOpportunity?.lineItems ?? (await tx.opportunityLineItem.findMany({ where: { opportunityId: input.opportunityId }, select: { productId: true } })));
+    return prepareLineItems(tx, input.lineItems, linkedProductIds([...saved, ...fromOpportunity]), verified.products);
 }
 
-async function replaceLineItems(tx: TransactionClient, quotationId: string, computed: ReturnType<typeof calculateLineItems>, knownProducts: Set<string>): Promise<void> {
-    await tx.quotationLineItem.deleteMany({ where: { quotationId } });
+async function replaceLineItems(
+    tx: TransactionClient,
+    quotationId: string,
+    computed: ReturnType<typeof calculateLineItems>,
+    knownProducts: Set<string>,
+    { isNew = false } = {},
+): Promise<void> {
+    // A quotation created in this transaction has no lines to delete yet.
+    if (!isNew) await tx.quotationLineItem.deleteMany({ where: { quotationId } });
     await tx.quotationLineItem.createMany({
         data: computed.items.map((item, index) => ({ ...toLineItemData(item, index, knownProducts), quotationId })),
     });
@@ -94,7 +141,8 @@ async function advanceOpportunityStage(tx: TransactionClient, opportunityId: str
     const terminal: readonly string[] = [...CLOSED_SALES_STAGES, QUOTE_SALES_STAGE];
     if (terminal.includes(opportunity.salesStage)) return false;
 
-    await tx.opportunity.update({ where: { id: opportunityId }, data: { salesStage: QUOTE_SALES_STAGE, updatedBy: user.username } });
+    // updateMany: the updated row isn't needed, so Prisma doesn't read it back.
+    await tx.opportunity.updateMany({ where: { id: opportunityId }, data: { salesStage: QUOTE_SALES_STAGE, updatedBy: user.username } });
     await auditService.record(tx, {
         entityType: 'Opportunity',
         entityId: opportunityId,
@@ -124,27 +172,30 @@ const quotationPastChecks = (input: { quotationDate: string; validUntil: string 
 /**
  * Inserts a quotation (totals computed server-side) inside the caller's transaction and advances
  * the linked opportunity's stage. `create` verifies client totals first; the seed uses this directly.
- * Returns the DTO and whether the opportunity stage changed (for cache invalidation).
+ * Returns the DTO and whether the opportunity stage changed (for cache invalidation). Imports pass the active users
+ * read once per import (`lookups`) and the linked records each row already read (`verified`).
  */
 export async function createQuotationRecord(
     tx: TransactionClient,
     input: QuotationInput,
     user: AuthUser,
+    lookups: PrefetchedLookups = {},
+    verified: VerifiedQuotationRecords = {},
 ): Promise<{ quotation: QuotationDto; opportunityAdvanced: boolean }> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const quotationCode = await generateEntityCode(tx, 'QT');
-    const lines = await prepareQuotationLines(tx, null, input);
+    const lines = await prepareQuotationLines(tx, null, input, verified);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
     // GST: IGST or CGST + SGST by the quotation's address and the company's state (Summary Breakdown, CRM-111).
     const gstType = await quotationGstType(input);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo)) ?? user.username;
-    const links = await resolveLinks(tx, input);
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const links = await resolveLinks(tx, input, undefined, verified);
     const row = await tx.quotation.create({
         data: { ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))), quotationCode, createdBy: user.username },
     });
-    await replaceLineItems(tx, row.id, computed, lines.knownProductIds);
+    await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));

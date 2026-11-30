@@ -2,6 +2,7 @@ import type { TransactionClient } from '../../config/prisma.js';
 import { HttpError } from '../../utils/httpError.js';
 import type { CalendarSyncSettings } from '../integrations/calendarSyncSettings.js';
 import { lockRecords } from '../shared/transactions.js';
+import type { KnownActivityLinks } from './activity.links.js';
 import { toActivityDto } from './activity.mapper.js';
 import type { ActivityRelatedModule } from './activity.schedule.js';
 import {
@@ -111,6 +112,8 @@ export interface SystemWriteOptions {
      * (P2-4 follow-up activities: the backfill, restores, a follow-up saved in the past). Default false.
      */
     quietPastReminder?: boolean;
+    /** Inserts only: links the caller already read in this transaction (`ActivityWriter.known`). */
+    known?: KnownActivityLinks;
 }
 
 const systemWriter = (actor: string, opts: SystemWriteOptions): ActivityWriter => ({
@@ -121,6 +124,7 @@ const systemWriter = (actor: string, opts: SystemWriteOptions): ActivityWriter =
     markSync: opts.markSync ?? true,
     quietPastReminder: opts.quietPastReminder ?? false,
     config: opts.activityConfig,
+    known: opts.known,
 });
 
 /** Inserts an activity through the system write path (see the module comment). */

@@ -167,4 +167,25 @@ describe('resolveActivityLinks', () => {
         const missingTx = { organization: { findUnique: async () => null }, contact: { findUnique: async () => null } } as unknown as TransactionClient;
         await assert.rejects(resolveActivityLinks(missingTx, body, undefined, null), (err: unknown) => err instanceof HttpError && err.statusCode === 400);
     });
+
+    it('uses rows the caller already holds instead of reading them again, with the same result and checks', async () => {
+        const reads: string[] = [];
+        const counting = {
+            lead: { findUnique: async (args: { where: { id: string } }) => (reads.push('lead'), tx.lead.findUnique(args as never)) },
+            organization: { findUnique: async () => (reads.push('organization'), { id: 'o2', organizationName: 'GLOBEX', isDeleted: false }) },
+            contact: { findUnique: async () => (reads.push('contact'), { id: 'c1', name: 'Asha', isDeleted: false }) },
+        } as unknown as TransactionClient;
+        const body = input({ relatedModule: 'leads', relatedId: 'l1', organizationId: 'o2', contactId: 'c1' });
+        const read = await resolveActivityLinks(counting, body, undefined, owner);
+        assert.deepEqual(reads, ['lead', 'organization', 'contact']);
+        reads.length = 0;
+        const known = { related: TARGET_MAPPERS.leads(lead), organization: { id: 'o2', name: 'GLOBEX' }, contact: { id: 'c1', name: 'Asha' } };
+        assert.deepEqual(await resolveActivityLinks(counting, body, undefined, owner, known), read);
+        assert.deepEqual(reads, []);
+        // The related record's checks still run on the row passed in.
+        await assert.rejects(resolveActivityLinks(counting, body, undefined, exec, known), (err: unknown) => err instanceof HttpError && err.statusCode === 403);
+        // A row for another record than the input names is ignored.
+        await resolveActivityLinks(counting, body, undefined, owner, { related: { ...known.related, id: 'l2' }, organization: { id: 'o3', name: 'X' } });
+        assert.deepEqual(reads, ['lead', 'organization', 'contact']);
+    });
 });
