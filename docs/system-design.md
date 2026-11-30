@@ -2235,9 +2235,12 @@ without lines and imports write no opportunity lines, so neither is affected.
   `GET /api/lookups/products?productCategories=<csv>`; a typed exact catalog name of another category stays a typed
   product with a hint to add the category. With no category selected the catalog shows nothing and the editor says
   to pick one on the Basic tab. Products without a category in the catalog can't be picked.
-- **Removing a line** with its remove (×) button removes its category too once no other line of that category is
-  left (removing one of two lines of a category keeps it). A line whose product is still loading counts as possibly
-  of that category, and the last category always stays (the field is required). Typed products have no category.
+- **A category's last line goes, the category goes** (CRM-177): any line change that leaves a category without a
+  line removes it from Product Category, the last one too (the field's required check then asks for one again).
+  That is the Remove line ×, the Product field's clear ×, and picking a product of another category on a line;
+  removing one of two lines of a category keeps it, and typing over a product name removes nothing. Products whose
+  details haven't arrived yet are looked up (`GET /api/lookups/products?ids=`) before deciding. Typed products have
+  no category.
 - **Removing a category** that still has lines asks first (`useProductCategoryLineGuard`): "Remove Category & Lines"
   removes it with its lines and recomputes the totals; "Keep Category" changes nothing.
 - **Server.** `assertLineItemsInCategories` (shared/lineItems.ts) refuses a save that creates a mismatch, `400` on

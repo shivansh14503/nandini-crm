@@ -11,8 +11,9 @@ import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
  *
  * - The Product Catalog popup and the typed product suggestions offer only Active products of the selected categories.
  *   A product of another category needs its category added to Product Category first.
- * - Removing a line with its remove button also removes its category once no other line of that category is left
- *   (never the last category: Product Category is required).
+ * - A line change that leaves a category without a line (the Remove line ×, the Product field's clear ×, or picking
+ *   a product of another category on the line) removes that category, the last one too (CRM-177). Typing over a
+ *   product name removes nothing.
  * - Removing a category that still has lines asks first, then removes those lines with it.
  * - The server refuses a save that creates a mismatch (shared/lineItems.ts `assertLineItemsInCategories`); lines saved
  *   before the rule whose product was already outside the categories keep saving.
@@ -53,19 +54,24 @@ export function useLineProducts(lines: readonly Pick<LineItem, 'productId'>[], e
 }
 
 /**
- * The categories after a line of `removedCategory` was removed: without it once none of the `remaining` lines is of
- * that category. A remaining line whose product isn't known yet (`undefined`) might be, so the category stays; and the
- * last category always stays (Product Category is required). Unchanged → the same array.
+ * The categories a change of the lines left without a line (CRM-177): the categories of the products on the lines
+ * `before` that no line holds `after`. `categoryOf` gives a product's catalog category (null / undefined: none or
+ * unknown, which holds no category). Every such category goes, the last one too: Product Category's required check
+ * then asks for one again.
  */
-export function categoriesAfterLineRemoved(
-    categories: readonly string[],
-    removedCategory: string | null | undefined,
-    remaining: readonly (string | null | undefined)[],
-): readonly string[] {
-    if (!removedCategory || !hasCategory(categories, removedCategory)) return categories;
-    if (remaining.some((category) => category === undefined || sameCategory(category, removedCategory))) return categories;
-    const next = categories.filter((c) => !sameCategory(c, removedCategory));
-    return next.length > 0 ? next : categories;
+export function orphanedCategories(
+    before: readonly Pick<LineItem, 'productId'>[],
+    after: readonly Pick<LineItem, 'productId'>[],
+    categoryOf: (productId: string) => string | null | undefined,
+): string[] {
+    const categoriesOf = (lines: readonly Pick<LineItem, 'productId'>[]) =>
+        lines.map((line) => (line.productId ? categoryOf(line.productId) : null)).filter((c): c is string => Boolean(c?.trim()));
+    const kept = categoriesOf(after);
+    const lost: string[] = [];
+    for (const category of categoriesOf(before)) {
+        if (!hasCategory(kept, category) && !hasCategory(lost, category)) lost.push(category);
+    }
+    return lost;
 }
 
 /** The categories in `before` that `after` no longer has. */
