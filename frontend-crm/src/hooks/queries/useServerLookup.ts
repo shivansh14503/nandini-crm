@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { FilterCriteria } from '@/components/common/TableFilter/types';
 import type { LookupQueryState, LookupServerSource } from '@/components/common/lookup/GenericLookupModal';
 import type { LookupServerSpec } from '@/components/common/lookup/lookupConfigs';
 import type { ListQuery } from '@/services/listQuery.service';
 import type { LookupFilterField, LookupFilterValues } from '@/types/lookup.types';
+import { keepPreviousWithinScope } from './keepPreviousWithinScope';
 import { listEngineApi, listEngineListsKey, type ListEngineModule, type ListEngineRow } from './listEngine';
 
 /** Rows a lookup popup loads per page. */
@@ -51,7 +52,9 @@ const NO_ROWS: never[] = [];
 /**
  * Pages of a module's list for a picker (`POST /api/<module>/query`, 50 rows a page): the server filters, searches
  * and sorts, so a lookup popup never downloads the whole table. Keyed under `queryKeys.<module>.lists()`, so the
- * module's writes refresh it; the previous query's rows stay on screen while the next one loads.
+ * module's writes refresh it. The previous query's rows stay on screen while the next one loads only when the
+ * picker's scope (`baseCriteria` and `pill`) is unchanged: a search or filter change keeps them, a new scope (e.g.
+ * another Product Category on the record) shows the loading state instead of the old scope's rows (CRM-180).
  */
 export function useServerLookupRows<M extends ListEngineModule>(module: M, options: ServerLookupRowsOptions = {}): ServerLookupRows<ListEngineRow<M>> {
     const { criteria, search, pill, sortBy, sortOrder, baseCriteria, enabled = true, limit = LOOKUP_PAGE_SIZE } = options;
@@ -65,25 +68,27 @@ export function useServerLookupRows<M extends ListEngineModule>(module: M, optio
         sortBy,
         sortOrder,
     };
-    const pages = useInfiniteQuery({
-        queryKey: [...listsKey, 'lookup', body] as const,
-        queryFn: ({ pageParam }) => api.query({ ...body, page: pageParam }),
-        initialPageParam: 1,
-        getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.data.length, 0) < last.total && last.data.length > 0 ? all.length + 1 : undefined),
-        placeholderData: keepPreviousData,
-        enabled,
-    });
     const countBody: ListQuery = {
         page: 1,
         limit: 1,
         criteria: baseCriteria && Object.keys(baseCriteria.conditions).length ? { conditions: baseCriteria.conditions } : undefined,
         pill: pill ?? undefined,
     };
+    // What the picker can offer at all: the last key element, so rows of another scope are never kept on screen.
+    const scope = { criteria: countBody.criteria ?? null, pill: countBody.pill ?? null };
+    const pages = useInfiniteQuery({
+        queryKey: [...listsKey, 'lookup', body, scope] as const,
+        queryFn: ({ pageParam }) => api.query({ ...body, page: pageParam }),
+        initialPageParam: 1,
+        getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.data.length, 0) < last.total && last.data.length > 0 ? all.length + 1 : undefined),
+        placeholderData: keepPreviousWithinScope(scope),
+        enabled,
+    });
+    // The count is the scope itself: another scope's count is never shown.
     const count = useQuery({
         queryKey: [...listsKey, 'lookup-count', countBody] as const,
         queryFn: () => api.query(countBody),
         enabled: enabled && baseCriteria !== undefined,
-        placeholderData: keepPreviousData,
     });
 
     const rows = useMemo(() => pages.data?.pages.flatMap((p) => p.data) ?? (NO_ROWS as ListEngineRow<M>[]), [pages.data]);
@@ -117,6 +122,12 @@ export interface ServerLookupModalOptions<M extends ListEngineModule, T> {
     extraCriteria?: Criteria;
     /** Reshapes each row for the popup's columns (e.g. a contact's `organizationCustomerType` as `customerType`). */
     mapRow?: (row: ListEngineRow<M>) => T;
+    /**
+     * While closed, keep the popup's opening query (its first page) loaded and up to date, so it opens straight on its
+     * rows. For a picker whose scope follows the form (the Product Catalog of a record's Product Category, CRM-180):
+     * a new category's products load as soon as it is picked, not when the popup opens.
+     */
+    prefetch?: boolean;
 }
 
 /**
@@ -129,7 +140,7 @@ export interface ServerLookupModalOptions<M extends ListEngineModule, T> {
  */
 export function useServerLookupModal<M extends ListEngineModule, T = ListEngineRow<M>>(
     module: M,
-    { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow }: ServerLookupModalOptions<M, T>
+    { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow, prefetch = false }: ServerLookupModalOptions<M, T>
 ): LookupServerSource<T> {
     const [state, setState] = useState<LookupQueryState | null>(null);
     // Each open starts again from the popup's own first query (reset while rendering the close, not in an effect).
@@ -146,19 +157,29 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
         },
         [extraCriteria]
     );
-    const criteria = state && spec ? merge(spec.toCriteria(state.filters)) : null;
     const baseFilters = useMemo(() => ({ ...Object.fromEntries(filterFields.map((f) => [f.key, ''])), ...lockedFilterValues }), [filterFields, lockedFilterValues]);
+    // The query the popup opens with (GenericLookupModal's defaults: empty search, default filters, no sort): with
+    // `prefetch`, loaded while closed and until the popup sends its own, under the same key, so opening finds its rows.
+    const openingState = useMemo<LookupQueryState | null>(
+        () =>
+            prefetch
+                ? { search: '', filters: { ...Object.fromEntries(filterFields.map((f) => [f.key, f.defaultValue ?? ''])), ...lockedFilterValues }, sort: null }
+                : null,
+        [prefetch, filterFields, lockedFilterValues]
+    );
+    const current = state ?? openingState;
+    const criteria = current && spec ? merge(spec.toCriteria(current.filters)) : null;
     const baseCriteria = spec ? merge(spec.toCriteria(baseFilters)) : null;
-    const sortKey = state?.sort ? (spec?.sortBy && state.sort.id in spec.sortBy ? spec.sortBy[state.sort.id] : state.sort.id) : undefined;
+    const sortKey = current?.sort ? (spec?.sortBy && current.sort.id in spec.sortBy ? spec.sortBy[current.sort.id] : current.sort.id) : undefined;
 
     const result = useServerLookupRows(module, {
         criteria,
-        search: state?.search,
+        search: current?.search,
         pill: spec?.pill,
         sortBy: sortKey ?? undefined,
-        sortOrder: sortKey ? state?.sort?.dir : undefined,
+        sortOrder: sortKey ? current?.sort?.dir : undefined,
         baseCriteria,
-        enabled: open && state !== null && Boolean(spec),
+        enabled: (open || prefetch) && current !== null && Boolean(spec),
     });
     const rows = useMemo(() => (mapRow ? result.rows.map(mapRow) : (result.rows as unknown as T[])), [result.rows, mapRow]);
 
@@ -168,7 +189,7 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
         recordCount: result.recordCount,
         hasMore: result.hasMore,
         // Until the popup's first query arrives, and while a query with no rows on screen yet loads.
-        loading: (open && state === null) || result.isLoading || (result.isFetching && !result.isFetchingNextPage && rows.length === 0),
+        loading: (open && current === null) || result.isLoading || (result.isFetching && !result.isFetchingNextPage && rows.length === 0),
         onLoadMore: result.loadMore,
         onQueryChange: setState,
     };

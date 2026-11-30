@@ -221,10 +221,12 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
         };
     }, [restricted, allowed]);
 
-    // Pages of Active products (POST /api/products/query, pill status:Active), only while open. Under the products
-    // list key, so products added elsewhere show up without reopening. Nothing loads without a category to show.
+    // Pages of Active products (POST /api/products/query, pill status:Active). Under the products list key, so
+    // products added elsewhere show up without reopening. Nothing loads without a category to show. On a record with
+    // a Product Category the first page loads as soon as a category is picked (prefetch, CRM-180), so the popup opens
+    // on that category's products; it never shows another category's rows while they load.
     const canList = !restricted || allowed.length > 0;
-    const server = useServerLookupModal('products', { open: open && canList, spec, filterFields });
+    const server = useServerLookupModal('products', { open: open && canList, spec, filterFields, prefetch: restricted && canList });
 
     // The Active product the line names (exact name, any page), else an exact name among the loaded rows, as the
     // other record pickers resolve their highlight.
