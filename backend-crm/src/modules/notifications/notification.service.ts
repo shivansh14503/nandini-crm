@@ -10,8 +10,8 @@ import { ADMIN_INTEGRATIONS_ENTITY_MODULE, ADMIN_INTEGRATIONS_PAGE, PEOPLE_CALEN
 
 /**
  * The signed-in user's notifications (navbar bell). Personal rows: every query is limited to `username =` the caller,
- * nothing is audited. The unread count is cached in Redis (an open tab polls it every minute, which must not keep
- * Azure SQL Serverless awake). Every write to a user's notifications drops their cached count, the nightly job and
+ * nothing is audited. The unread count is cached in Redis (an open tab polls it every minute, which must not reach
+ * SQL Server every minute). Every write to a user's notifications drops their cached count, the nightly job and
  * every Redis reconnect drop them all, and a count read from SQL is cached only if no write dropped the key meanwhile
  * (`cacheService.getOrSetGuarded`). Opening the bell reads the count from SQL and caches that, and marking read
  * always drops the caller's count, so a user can always bring a wrong badge back in line.

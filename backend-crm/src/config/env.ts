@@ -36,7 +36,7 @@ const envSchema = z
 
         DATABASE_URL: z.string({ error: 'DATABASE_URL (or DB_SERVER + DB_* variables) is required.' }).min(1),
         REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
-        /** Ping the database this often so pooled connections (and Azure SQL Serverless) never go cold. 0 disables. */
+        /** Ping the database this often so pooled connections never go cold. 0 disables. */
         DB_KEEPALIVE_INTERVAL_MS: z.coerce.number().int().min(0).default(0),
 
         LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
@@ -173,8 +173,8 @@ const envSchema = z
             .transform((value) => value === 'true'),
         /**
          * Office hours of the calendar poll (Calendar Phase 2 P2-5), business timezone, `HH:MM-HH:MM` (start before end,
-         * same day). Background pulls and the Redis-down fallback run only inside them, so Azure SQL serverless can
-         * pause overnight; changes made in the calendar outside them arrive at the next start (or on Sync now).
+         * same day). Background pulls and the Redis-down fallback run only inside them, so SQL Server stays quiet
+         * overnight; changes made in the calendar outside them arrive at the next start (or on Sync now).
          */
         CALENDAR_SYNC_HOURS: z
             .preprocess(blankToUndefined, z.string().trim().default('07:00-22:00'))

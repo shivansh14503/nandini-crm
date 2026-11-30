@@ -39,7 +39,7 @@ import { runEmailLogNightly } from '../email-log/emailLog.maintenance.js';
  * the outbox sweep, the `enrolled` job, due connection checks, the Redis-down fallback and the nightly steps. Every
  * step logs and never throws to its scheduler, so one failing step doesn't stop the others.
  *
- * Database wake cadence (Azure SQL serverless): the poll tick (every CALENDAR_POLL_MINUTES, default 5, inside
+ * Database load cadence (SQL Server): the poll tick (every CALENDAR_POLL_MINUTES, default 5, inside
  * CALENDAR_SYNC_HOURS, default 07:00–22:00 business time, when the 15-minute reminder sweep keeps the database awake
  * anyway) makes three small indexed reads (the outbox sweep, due checks, rows `ok` without a first-sync backfill, P2-3c)
  * plus one pull per synced person (P2-5: a lease claim / release and a "last pulled" write each; a provider call that
