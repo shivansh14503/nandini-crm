@@ -161,6 +161,13 @@ const FORM_CONTENT_MAX_WIDTH = 1440;
  * 4. Bottom: Enterprise sticky action bar with local buffer status indicator, Cancel, and Save buttons.
  * 5. Toast: Standard enterprise notifications.
  */
+
+/** Scrolls the page to its start or end at once (`instant` beats the page-wide smooth scroll, which a late layout could cut short). */
+function scrollPageTo(edge: 'start' | 'end') {
+    const page = document.scrollingElement ?? document.documentElement;
+    window.scrollTo({ top: edge === 'end' ? page.scrollHeight : 0, behavior: 'instant' });
+}
+
 export function CommonFormLayout({
     breadcrumbs,
     breadcrumbItems,
@@ -297,9 +304,20 @@ export function CommonFormLayout({
         if (formCtx && !formCtx.getFieldState(path).error) formCtx.setError(path, { type: 'custom', message: issue.message });
         stepwise?.notify(issue.message);
     };
+    /**
+     * Next opened a tab: its first missing field. With nothing missing there, the last tab opens at the bottom of
+     * the form (totals and Save, the only step left) and any other tab at the top, so its optional fields are seen.
+     * Without this the page kept the old tab's scroll offset and the new tab opened somewhere in its middle.
+     */
     const focusFirstIssueOf = (tab: string | undefined) => () => {
         const first = orderedIssues().find((i) => issueTab(i.path) === tab);
-        if (first) focusFormField(first.path);
+        if (first) {
+            focusFormField(first.path);
+            return;
+        }
+        // One more frame so the new tab's late layout (auto-growing text areas, totals) is in the page height.
+        const last = tab !== undefined && stepTabIds.indexOf(tab) === stepTabIds.length - 1;
+        requestAnimationFrame(() => scrollPageTo(last ? 'end' : 'start'));
     };
     /** "Next": checks the open tab like Save (one field at a time); once it's complete, moves to the next tab's first missing field. */
     const handleNext = () => {
