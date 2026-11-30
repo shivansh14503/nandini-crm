@@ -346,6 +346,71 @@ const discountTypeSelectSx = {
     '&:hover': { color: 'var(--crm-text-blue-700)' },
 } as const;
 
+/**
+ * The Percentage / Amount picker. It sits inside the Discount field's end adornment, so MUI's default menu (centred
+ * under the tiny ₹ / % trigger, as wide as the trigger) lands half over the Discount input and the GST column. The
+ * menu is anchored to the whole Discount field instead: right edges aligned, at least as wide as the field, opening
+ * below it, or above it when the viewport has no room underneath. It renders in a portal, so the table's horizontal
+ * scroll container and the sticky scrollbar never clip it.
+ */
+function DiscountTypeSelect({
+    value,
+    onChange,
+    symbolOf,
+}: {
+    value: LineItemDiscountType;
+    onChange: (type: LineItemDiscountType) => void;
+    symbolOf: (type: LineItemDiscountType) => string;
+}) {
+    const [field, setField] = useState<HTMLElement | null>(null);
+    const [fieldWidth, setFieldWidth] = useState(0);
+    const [openUp, setOpenUp] = useState(false);
+    return (
+        <Select
+            variant="standard"
+            disableUnderline
+            value={value}
+            onOpen={(e) => {
+                const trigger = e.currentTarget as HTMLElement | null;
+                const root = trigger?.closest<HTMLElement>('.MuiTextField-root') ?? trigger;
+                if (root) {
+                    const rect = root.getBoundingClientRect();
+                    setOpenUp(window.innerHeight - rect.bottom < DISCOUNT_MENU_HEIGHT && rect.top > window.innerHeight - rect.bottom);
+                    setFieldWidth(rect.width);
+                }
+                setField(root);
+            }}
+            onChange={(e) => onChange(e.target.value as LineItemDiscountType)}
+            renderValue={(type) => symbolOf(type)}
+            inputProps={{ 'aria-label': `${LABELS.discount} type` }}
+            sx={discountTypeSelectSx}
+            MenuProps={{
+                ...(field ? { anchorEl: field } : {}),
+                anchorOrigin: { vertical: openUp ? 'top' : 'bottom', horizontal: 'right' },
+                transformOrigin: { vertical: openUp ? 'bottom' : 'top', horizontal: 'right' },
+                slotProps: {
+                    paper: {
+                        sx: {
+                            minWidth: fieldWidth ? `${fieldWidth}px !important` : undefined,
+                            maxWidth: 'calc(100vw - 32px)',
+                            [openUp ? 'mb' : 'mt']: 0.5,
+                        },
+                    },
+                },
+            }}
+        >
+            {LINE_ITEM_DISCOUNT_TYPES.map((type) => (
+                <MenuItem key={type} value={type}>
+                    {LINE_ITEM_DISCOUNT_TYPE_LABELS[type]} ({symbolOf(type)})
+                </MenuItem>
+            ))}
+        </Select>
+    );
+}
+
+/** Room the Percentage / Amount menu needs below the field before it opens upwards instead (two items + padding). */
+const DISCOUNT_MENU_HEIGHT = 112;
+
 const removeButtonSx = {
     ...actionButtonSx,
     '&:hover': {
@@ -815,21 +880,11 @@ export function CrmLineItemsEditor({
                                                     input: {
                                                         endAdornment: (
                                                             <InputAdornment position="end" sx={{ ml: 0.5 }}>
-                                                                <Select
-                                                                    variant="standard"
-                                                                    disableUnderline
+                                                                <DiscountTypeSelect
                                                                     value={item.discountType ?? 'percentage'}
-                                                                    onChange={(e) => changeDiscountType(item, e.target.value as LineItemDiscountType)}
-                                                                    renderValue={(type) => discountTypeSymbol(type)}
-                                                                    inputProps={{ 'aria-label': `${LABELS.discount} type` }}
-                                                                    sx={discountTypeSelectSx}
-                                                                >
-                                                                    {LINE_ITEM_DISCOUNT_TYPES.map((type) => (
-                                                                        <MenuItem key={type} value={type}>
-                                                                            {LINE_ITEM_DISCOUNT_TYPE_LABELS[type]} ({discountTypeSymbol(type)})
-                                                                        </MenuItem>
-                                                                    ))}
-                                                                </Select>
+                                                                    onChange={(type) => changeDiscountType(item, type)}
+                                                                    symbolOf={discountTypeSymbol}
+                                                                />
                                                             </InputAdornment>
                                                         ),
                                                     },
