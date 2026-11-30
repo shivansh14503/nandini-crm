@@ -295,7 +295,7 @@ export function OpportunitiesMasterView() {
             { header: 'User', value: (o) => exportUserNames(o.assignedTo) },
             { header: 'Quote Created', value: (o) => (opportunityQuoteCreated(o) ? 'Yes' : 'No') },
             ...(showNumber('opportunity') ? [{ header: 'Opp Number', value: (o: Opportunity) => o.opportunityCode }] : []),
-            { header: 'Opportunity Title', value: (o) => o.opportunityName || o.organizationName || (showNumber('opportunity') ? o.opportunityCode : '') },
+            { header: 'Name', value: (o) => o.opportunityName || o.organizationName || (showNumber('opportunity') ? o.opportunityCode : '') },
             { header: 'Organization Name', value: (o) => o.organizationName },
             { header: 'Product Category', value: (o) => exportList(o.productCategory, ', ') },
             { header: 'Products', value: (o) => exportList(opportunityProductNames(o), ', ') },

@@ -1,5 +1,4 @@
 import { ENV } from '../../../config/env.js';
-import { FIELD_MAX_LENGTH } from '../../../config/fieldLimits.js';
 import type { TransactionClient } from '../../../config/prisma.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import type { AuthUser } from '../../../types/user.types.js';
@@ -10,7 +9,6 @@ import { isActiveProductStatus } from '../../products/product.validator.js';
 import { createQuotationRecord } from '../../quotations/quotation.service.js';
 import { quotationInputSchema } from '../../quotations/quotation.validator.js';
 import { buildAccessScopeWhere } from '../../shared/accessControl.js';
-import { productCategoryTitle } from '../../shared/opportunityLabel.js';
 import { lineItemsInclude, normalizeTaxRate, toLineItemDtos } from '../../shared/lineItems.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../../shared/prefetch.js';
 import { buildImportPayload } from '../importValues.js';
@@ -49,6 +47,8 @@ import {
 
 /** Values a blank cell becomes when neither the opportunity nor an admin default supplies one. */
 export const QUOTATION_IMPORT_DEFAULTS = {
+    /** The form's Prepared For default (QUOTE_PREPARED_FOR_OPTIONS[0]). */
+    preparedFor: 'Customer',
     /** Valid Until = Quotation Date + this many days when the Validation Period isn't written as `<n> Days`. */
     validityDays: 30,
     /** A line item's Quantity. */
@@ -90,7 +90,6 @@ const firstOf = (...values: unknown[]): string => values.map(text).find(Boolean)
 const OPPORTUNITY_SELECT = {
     id: true,
     opportunityName: true,
-    productCategoryJson: true,
     organizationName: true,
     organizationId: true,
     contact: true,
@@ -251,8 +250,6 @@ export function buildQuotationImportRow(
 
         const lineItems = cells.product ? [await rowLineItem(tx, cells)] : opportunityLines(opportunity, opportunityCell);
         const title = firstOf(opportunity.opportunityName, opportunity.organizationName);
-        // As the form: the opportunity's Product Categories (Jira CRM-105), else its name.
-        const quotationTitle = firstOf(payload.quotationTitle, productCategoryTitle(opportunity.productCategoryJson, FIELD_MAX_LENGTH.title), title);
         const quotationDate = firstOf(payload.quotationDate) || businessToday();
         const validationPeriod = firstOf(payload.validationPeriod, defaults.validationPeriod);
         const termsAndCondition = firstOf(payload.termsAndCondition, defaults.termsAndCondition);
@@ -264,7 +261,7 @@ export function buildQuotationImportRow(
 
         const raw: Record<string, unknown> = {
             ...payload,
-            quotationTitle,
+            quotationTitle: firstOf(payload.quotationTitle, title),
             opportunity: title,
             opportunityId: opportunity.id,
             company: firstOf(payload.company, defaults.company),
@@ -272,8 +269,7 @@ export function buildQuotationImportRow(
             quotationDate,
             validationPeriod: validationPeriod || undefined,
             validUntil: firstOf(payload.validUntil) || validUntilFor(quotationDate, validationPeriod, QUOTATION_IMPORT_DEFAULTS.validityDays),
-            // As the form: the user doing it (Jira CRM-96).
-            preparedFor: firstOf(payload.preparedFor, user.username),
+            preparedFor: firstOf(payload.preparedFor, QUOTATION_IMPORT_DEFAULTS.preparedFor),
             assignedTo: firstOf(payload.assignedTo, opportunity.assignedTo, user.username),
             termsAndCondition: termsAndCondition || undefined,
             termsAndConditionDescription: termsDescription || undefined,
@@ -300,7 +296,7 @@ export function buildQuotationImportRow(
             lumpSumDiscount: cells.product ? 0 : decimalToNumber(opportunity.lumpSumDiscount),
             roundOff: opportunity.roundOff,
             status: QUOTATION_IMPORT_DEFAULTS.status,
-            quotationSubject: quotationTitle,
+            quotationSubject: firstOf(payload.quotationTitle, title),
             notes: text(opportunity.remarks) || undefined,
             termsAndConditions: termsDescription || undefined,
             customFields,

@@ -17,8 +17,6 @@ export const opportunityLineItemsSchema = lineItemListSchema({ required: true, r
  */
 export const opportunityFormSchema = z.object({
     // Basic Details
-    // Starts as the Product Category on a new opportunity, editable (Jira CRM-105).
-    opportunityName: optionalText('Opportunity Title', L.organizationName),
     productCategory: z.array(z.string()).default([]),
     contact: requiredText('Contact Person', L.personName),
     contactId: optionalString,

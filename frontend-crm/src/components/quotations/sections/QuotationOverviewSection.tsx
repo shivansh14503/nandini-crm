@@ -1,39 +1,30 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Box } from '@mui/material';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
+    FIELD_MAX_LENGTH,
     FormGrid,
     FormGridItem,
     SectionLabel,
     RhfTextField,
     RhfSelect,
     RhfLookup,
-    RhfPercentageField,
 } from '@/components/forms';
 import {
-    CUSTOM_PAYMENT_TERMS,
     QUOTE_STAGES,
     QUOTE_COMPANIES,
     QUOTE_VALIDATION_PERIODS,
     QUOTE_TERMS_TEMPLATES,
     QUOTE_PAYMENT_TERMS,
+    QUOTE_PREPARED_FOR_OPTIONS,
     TERMS_TEMPLATE_DESCRIPTIONS,
     PAYMENT_TERMS_DESCRIPTIONS,
-    customPaymentTermsDescription,
     type QuotationFormData,
 } from '@/types/quotation.types';
 import { useDropdownOptionMeta } from '@/hooks/queries/useFormConfigs';
-import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
-
-/** 100 minus a typed percentage (`'40'` → `'60'`), or null when it isn't one from 0 to 100. */
-function remainingPercent(value: string | undefined): string | null {
-    const text = (value ?? '').trim();
-    if (!/^\d+(\.\d{1,2})?$/.test(text) || Number(text) > 100) return null;
-    return String(Math.round((100 - Number(text)) * 100) / 100);
-}
 
 /** Select + its description stacked in one grid cell. */
 const termsColumnSx = { display: 'flex', flexDirection: 'column', gap: 2.5 } as const;
@@ -48,17 +39,12 @@ export function QuotationOverviewSection() {
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
     const termsAndCondition = useWatch({ control, name: 'termsAndCondition' });
     const paymentTerms = useWatch({ control, name: 'paymentTerms' });
-    const advancePercent = useWatch({ control, name: 'advancePercent' });
-    const deploymentPercent = useWatch({ control, name: 'deploymentPercent' });
-    const isCustomPayment = paymentTerms === CUSTOM_PAYMENT_TERMS;
-    // The form builder's hidden copy shows the Custom percentages anyway, so their hints reach the builder.
-    const harvest = useIsCodedDefaultsHarvest();
+    const organizationName = useWatch({ control, name: 'organizationName' });
+    const contactName = useWatch({ control, name: 'contact' });
 
     // Track previous values so we only overwrite descriptions when user changes the dropdown selection
     const prevTermsRef = useRef(termsAndCondition);
     const prevPaymentTermsRef = useRef(paymentTerms);
-    const prevAdvanceRef = useRef(advancePercent);
-    const prevPercentsRef = useRef(`${advancePercent ?? ''}|${deploymentPercent ?? ''}`);
 
     // ── Auto-calculate validUntil from quotationDate + validationPeriod ──────────
     useEffect(() => {
@@ -99,49 +85,25 @@ export function QuotationOverviewSection() {
     // ── Auto-populate Payment Terms Description template ─────────────────────────
     useEffect(() => {
         if (paymentTerms && paymentTerms !== prevPaymentTermsRef.current) {
-            if (paymentTerms === CUSTOM_PAYMENT_TERMS) {
-                // Custom: the description follows the two percentages (below).
-                setValue('paymentTermsDescription', customPaymentTermsDescription(getValues('advancePercent'), getValues('deploymentPercent')), {
+            const metaText = paymentMeta(paymentTerms)?.description;
+            const template = typeof metaText === 'string' && metaText ? metaText : PAYMENT_TERMS_DESCRIPTIONS[paymentTerms];
+            if (template) {
+                setValue('paymentTermsDescription', template, {
                     shouldDirty: true,
+                    shouldValidate: true,
                 });
-            } else {
-                // Any other option: no percentages are kept.
-                if (getValues('advancePercent') || getValues('deploymentPercent')) {
-                    setValue('advancePercent', '', { shouldDirty: true, shouldValidate: true });
-                    setValue('deploymentPercent', '', { shouldDirty: true, shouldValidate: true });
-                }
-                const metaText = paymentMeta(paymentTerms)?.description;
-                const template = typeof metaText === 'string' && metaText ? metaText : PAYMENT_TERMS_DESCRIPTIONS[paymentTerms];
-                if (template) {
-                    setValue('paymentTermsDescription', template, {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                    });
-                }
             }
             prevPaymentTermsRef.current = paymentTerms;
         }
-    }, [paymentTerms, setValue, getValues, paymentMeta]);
+    }, [paymentTerms, setValue, paymentMeta]);
 
-    // ── Custom payment terms: % on Deployment = 100 − % on Advance; the description follows both ──
-    useEffect(() => {
-        if (advancePercent === prevAdvanceRef.current) return;
-        prevAdvanceRef.current = advancePercent;
-        if (!isCustomPayment) return;
-        const rest = remainingPercent(advancePercent);
-        if (rest !== null && rest !== getValues('deploymentPercent')) {
-            setValue('deploymentPercent', rest, { shouldDirty: true, shouldValidate: true });
-        }
-    }, [advancePercent, isCustomPayment, getValues, setValue]);
-
-    useEffect(() => {
-        const key = `${advancePercent ?? ''}|${deploymentPercent ?? ''}`;
-        if (key === prevPercentsRef.current) return;
-        prevPercentsRef.current = key;
-        if (!isCustomPayment) return;
-        const description = customPaymentTermsDescription(advancePercent, deploymentPercent);
-        if (description) setValue('paymentTermsDescription', description, { shouldDirty: true, shouldValidate: true });
-    }, [advancePercent, deploymentPercent, isCustomPayment, setValue]);
+    // ── Dynamic Prepared For Options ─────────────────────────────────────────────
+    const preparedForOptions = useMemo(() => {
+        const set = new Set<string>(QUOTE_PREPARED_FOR_OPTIONS);
+        if (contactName) set.add(contactName);
+        if (organizationName) set.add(organizationName);
+        return Array.from(set);
+    }, [contactName, organizationName]);
 
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
@@ -206,14 +168,13 @@ export function QuotationOverviewSection() {
                     placeholder="Select Quote Stage"
                     hint="Default: Draft"
                 />
-                {/* The user preparing the quote picks their own name (Jira CRM-96); starts on the logged-in user. */}
-                <RhfLookup<QuotationFormData>
+                <RhfSelect<QuotationFormData>
                     name="preparedFor"
                     label="Prepared For"
                     required
-                    lookupType="user"
-                    placeholder="Select your name"
-                    hint="Pick your own name"
+                    options={preparedForOptions}
+                    placeholder="Select Target Entity"
+                    hint="Recipient role or linked entity"
                 />
                 <RhfLookup<QuotationFormData>
                     name="assignedTo"
@@ -222,6 +183,13 @@ export function QuotationOverviewSection() {
                     lookupType="user"
                     placeholder="Select Representative"
                     hint="Managing representative"
+                />
+                <RhfTextField<QuotationFormData>
+                    name="otherRef"
+                    label="Other Ref."
+                    placeholder="External PO, tender, or inquiry ref..."
+                    fieldSize="md"
+                    maxLength={FIELD_MAX_LENGTH.shortText}
                 />
             </FormGrid>
 
@@ -252,25 +220,6 @@ export function QuotationOverviewSection() {
                         placeholder="Select Payment Terms"
                         hint="Fills the description below"
                     />
-                    {/* Custom: the split between advance and deployment (Jira CRM-98), adding up to 100. */}
-                    {(isCustomPayment || harvest) && (
-                        <FormGrid columns={2}>
-                            <RhfPercentageField<QuotationFormData>
-                                name="advancePercent"
-                                label="% on Advance"
-                                required
-                                hint="Paid with the purchase order"
-                                placeholder="e.g. 40"
-                            />
-                            <RhfPercentageField<QuotationFormData>
-                                name="deploymentPercent"
-                                label="% on Deployment"
-                                required
-                                hint="Together with advance: 100%"
-                                placeholder="e.g. 60"
-                            />
-                        </FormGrid>
-                    )}
                     <RhfTextField<QuotationFormData>
                         name="paymentTermsDescription"
                         label="Payment Terms Description"
