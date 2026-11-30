@@ -411,6 +411,9 @@
   --crm-module-opportunities-text: #6D28D9;
   --crm-module-opportunities-soft: #F5F3FF;
   --crm-module-opportunities-border: #DDD6FE;
+  /* Solid fill with white text (View Opportunity button in the quotation drawer). */
+  --crm-module-opportunities-fill: #7C3AED;
+  --crm-module-opportunities-fill-hover: #6D28D9;
   /* quotations: Teal */
   --crm-module-quotations-main: #0D9488;
   --crm-module-quotations-text: #0F766E;
@@ -478,6 +481,8 @@
   --crm-module-opportunities-text: #C4B5FD;
   --crm-module-opportunities-soft: color-mix(in srgb, #7C3AED 16%, #151E2E);
   --crm-module-opportunities-border: color-mix(in srgb, #7C3AED 42%, #151E2E);
+  --crm-module-opportunities-fill: #6D28D9;
+  --crm-module-opportunities-fill-hover: #5B21B6;
   --crm-module-quotations-main: #2DD4BF;
   --crm-module-quotations-text: #5EEAD4;
   --crm-module-quotations-soft: color-mix(in srgb, #0D9488 16%, #151E2E);
