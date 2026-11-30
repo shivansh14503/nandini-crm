@@ -1585,7 +1585,9 @@ small. Rules:
   mapping, preview) when a list's Import button opens it; the DataTable barrel's `ColumnVisibilityPopover` is
   `LazyColumnVisibilityPopover`, which fetches the real popover (@dnd-kit) the first time the Columns button opens it
   and keeps it mounted afterwards. Import the real modules directly only from code that is itself loaded on demand.
-- **One font**: Inter through `next/font/google` (variable, latin, `display: swap`) in `app/layout.tsx`, exposed as
+- **One font**: Inter, self-hosted through `next/font/local` from `app/fonts/InterVariable-latin.woff2` (variable
+  100–900, latin, `display: swap`, SIL OFL in `app/fonts/OFL.txt`) in `app/layout.tsx`, so no build downloads it from
+  Google Fonts (a failed download broke the Turbopack dev build, CRM-164), exposed as
   `--font-inter`, which `theme.ts` puts first in `typography.fontFamily`. Monospace text uses the system stack.
 
 Measured with `next build` (Turbopack, scripts referenced by the prerendered HTML, gzip -9), 2026-11-29:
