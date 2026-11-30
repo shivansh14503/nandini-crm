@@ -89,8 +89,8 @@ export interface UniqueCheckResult {
 
 const SUGGESTION_LIMIT = 6;
 /** Upper bound on rows pulled for in-memory name comparison. */
-const NAME_CANDIDATE_LIMIT = 300;
-const NAME_CANDIDATE_SELECT = {
+export const NAME_CANDIDATE_LIMIT = 300;
+export const NAME_CANDIDATE_SELECT = {
     id: true,
     accountCode: true,
     organizationName: true,
@@ -100,7 +100,7 @@ const NAME_CANDIDATE_SELECT = {
     accountStatus: true,
     gstNumber: true,
 } as const satisfies Prisma.OrganizationSelect;
-type NameCandidate = Prisma.OrganizationGetPayload<{ select: typeof NAME_CANDIDATE_SELECT }>;
+export type NameCandidate = Prisma.OrganizationGetPayload<{ select: typeof NAME_CANDIDATE_SELECT }>;
 
 /** Words too common (or too often abbreviated) to narrow the candidate query on their own. */
 const NON_DISTINCTIVE_TOKENS = new Set([
@@ -181,17 +181,31 @@ async function findSameNamedOrganization(
     client: TransactionClient,
     name: string,
     excludeId?: string,
-): Promise<{ record: NameCandidate; matchKind: 'exact' | 'canonical'; matchedField: OrgNameMatchField } | null> {
+): Promise<SameNamedMatch | null> {
     // An exact match always ranks first, so the candidate query can't change the answer (CRM-170: one read less
     // per duplicate row, e.g. a file imported twice).
     const exact = await findExactNameMatch(client, name, excludeId);
     if (exact) return exact;
-    const top = (await rankNameMatches(client, name, excludeId, null))[0];
+    return duplicateAmongCandidates(await findNameCandidates(client, name, excludeId), name);
+}
+
+/**
+ * Without an exact match: the candidate (from `findNameCandidates`) that is the same legal name written differently,
+ * if the best-ranked one is (as `rankNameMatches` ranks them). Also used by the import's bulk save.
+ */
+export function duplicateAmongCandidates(candidates: NameCandidate[], name: string): SameNamedMatch | null {
+    const top = findSimilarOrganizations(candidates, name, { limit: SUGGESTION_LIMIT + 1 })[0];
     return top && isDuplicateMatchKind(top.matchKind) ? { record: top.record, matchKind: top.matchKind, matchedField: top.matchedField } : null;
 }
 
+export interface SameNamedMatch {
+    record: NameCandidate;
+    matchKind: 'exact' | 'canonical';
+    matchedField: OrgNameMatchField;
+}
+
 /** Duplicate message for a match, naming the trade name when that's what matched. */
-const sameNameMessage = (match: { record: NameCandidate; matchKind: 'exact' | 'canonical'; matchedField: OrgNameMatchField }) =>
+export const sameNameMessage = (match: SameNamedMatch) =>
     duplicateOrganizationMessage(match.matchKind, match.record.organizationName, { field: match.matchedField, tradeName: match.record.tradeName });
 
 const toSimilarMatch = ({ record, matchKind, matchedField }: SimilarOrganizationResult<NameCandidate>): SimilarOrganizationMatch => ({
@@ -220,6 +234,10 @@ export async function viewerFlags(user: AuthUser) {
 
 // ── Integrity checks (run inside the write transaction) ──────────────────────
 
+/** The name lock, keyed on the canonical name so "ABC Pvt Ltd" and "ABC Private Limited" queue behind each other. */
+export const organizationNameLockKey = (name: string) => `organization:name:${canonicalizeOrgName(name.trim()) || name.trim().toLowerCase()}`;
+export const organizationGstLockKey = (gstNumber: string) => `organization:gst:${gstNumber}`;
+
 /**
  * Name / GSTIN locks make "check, then write" race-free. The name lock is keyed on the canonical name, so
  * concurrent "ABC Pvt Ltd" and "ABC Private Limited" creates queue behind each other and the second is rejected.
@@ -231,8 +249,7 @@ async function assertUnique(
     { excludeId, checkName = true, previousPan }: { excludeId?: string; checkName?: boolean; previousPan?: string | null } = {},
 ): Promise<void> {
     const normalizedName = input.organizationName.trim();
-    const nameKey = canonicalizeOrgName(normalizedName) || normalizedName.toLowerCase();
-    await acquireLocks(tx, [checkName ? `organization:name:${nameKey}` : null, gstNumber && `organization:gst:${gstNumber}`]);
+    await acquireLocks(tx, [checkName ? organizationNameLockKey(normalizedName) : null, gstNumber && organizationGstLockKey(gstNumber)]);
     const notSelf = excludeId ? { NOT: { id: excludeId } } : {};
     const sameName = checkName ? await findSameNamedOrganization(tx, normalizedName, excludeId) : null;
     if (sameName) {
@@ -289,13 +306,13 @@ interface Verification {
 }
 
 /** Server-owned verification audit: stamped when switched on, cleared when switched off, kept otherwise. */
-function resolveVerification(input: OrganizationWriteInput, actor: AuthUser, existing?: { accountVerified: boolean } & Verification): Verification {
+export function resolveVerification(input: OrganizationWriteInput, actor: AuthUser, existing?: { accountVerified: boolean } & Verification): Verification {
     if (!input.accountVerified) return { verifiedAt: null, verifiedBy: null };
     if (existing?.accountVerified) return { verifiedAt: existing.verifiedAt, verifiedBy: existing.verifiedBy };
     return { verifiedAt: new Date(), verifiedBy: actor.username };
 }
 
-function toOrganizationData(
+export function toOrganizationData(
     input: OrganizationWriteInput,
     extras: { parentOrganizationId: string | null; verification: Verification; assignedTo: string | null },
 ): Omit<Prisma.OrganizationUncheckedCreateInput, 'accountCode' | 'createdBy'> {
@@ -322,7 +339,7 @@ function toOrganizationData(
         organizationName: input.organizationName,
         // Mailing / trade names follow the organization name until set explicitly (as in the form).
         mailingName: input.mailingName ?? input.organizationName,
-        tradeName: input.tradeName ?? input.organizationName,
+        tradeName: tradeNameOf(input),
         natureOfBusiness: nullable(input.natureOfBusiness),
         accountStatus: input.accountStatus,
         inactivityReason: input.accountStatus === 'Active' ? null : nullable(input.inactivityReason),
@@ -380,8 +397,11 @@ function toOrganizationData(
     };
 }
 
+/** Trade names follow the organization name until set explicitly (as in the form). */
+export const tradeNameOf = (input: Pick<OrganizationWriteInput, 'tradeName' | 'organizationName'>) => input.tradeName ?? input.organizationName;
+
 /** Unregistered organizations carry no GSTIN (the form clears it too). */
-const gstFor = (input: OrganizationWriteInput): string | null => (isGstRegistrationType(input.registrationType) ? (input.gstNumber ?? null) : null);
+export const gstFor = (input: OrganizationWriteInput): string | null => (isGstRegistrationType(input.registrationType) ? (input.gstNumber ?? null) : null);
 
 /**
  * Inserts an organization (code, uniqueness, parent link, emails, audit) inside the caller's transaction.

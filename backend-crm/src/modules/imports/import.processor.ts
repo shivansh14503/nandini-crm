@@ -23,6 +23,10 @@ import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { applyFollowUpPlan, assertDocumentation, assertPayeeBank, clearedKeys, createOpportunityRecord } from '../opportunities/opportunity.service.js';
 import { loadResponseRules, planOpportunityFollowUp, type ResponseRules } from '../opportunities/opportunity.followUp.js';
 import { buildImportPayload, splitDateTime } from './importValues.js';
+import { BulkFallback, isRowDataError, LOCK_ERROR_CODES, type BulkWriter } from './bulkSave.js';
+import { bulkCreateOrganizations } from '../organizations/organization.import.js';
+import { bulkCreateContacts } from '../contacts/contact.import.js';
+import { bulkCreateProducts } from '../products/product.import.js';
 import { buildQuotationImportRow, loadQuotationDropdownDefaults } from './builders/quotations.js';
 import type { QuotationDropdownDefaults } from './builders/quotations.values.js';
 import { buildContractImportRow, loadContractDropdownDefaults } from './builders/contracts.js';
@@ -109,6 +113,8 @@ export interface ImportHooks {
     onProgress?: (progress: ImportProgress) => Promise<void> | void;
     /** Checked before each row; true stops the import there (rows already written stay). */
     shouldCancel?: () => Promise<boolean> | boolean;
+    /** False writes every row through its module's create path, even for entities with a bulk save (comparison tests). */
+    bulkSave?: boolean;
 }
 
 /** Redis key the cancel endpoint sets for a running import; the worker checks it between rows. */
@@ -156,7 +162,14 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const orDefault = (value: unknown, fallback: string): string => text(value).trim() || fallback;
 const remarksOr = (value: unknown, fallback: string): string => (text(value).trim().length >= MIN_REMARKS_LENGTH ? text(value) : fallback);
 
-type RowWriter = (tx: TransactionClient) => Promise<unknown>;
+/**
+ * A row's write. Entities with a bulk save (`bulkWriters`) also carry the row's validated input, so a chunk of them can
+ * be written together.
+ */
+type RowWriter = ((tx: TransactionClient) => Promise<unknown>) & { bulkInput?: unknown };
+
+/** A row write that can also be saved in bulk with `input`. */
+const withBulkInput = (write: (tx: TransactionClient) => Promise<unknown>, input: unknown): RowWriter => Object.assign(write, { bulkInput: input });
 
 /** What a lead / opportunity row's write returns: the follow-up activity writes to run after its commit (activity rows: the activity itself). */
 interface FollowUpRows {
@@ -243,21 +256,21 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         const input = organizationInputSchema.parse(raw);
         assertNatureOfPartner(input);
         input.customFields = checkRow(ctx, raw, customFields);
-        return (tx) => createOrganizationRecord(tx, input, user, ctx.lookups);
+        return withBulkInput((tx) => createOrganizationRecord(tx, input, user, ctx.lookups), input);
     },
     contacts: (v, user, ctx) => {
         const { payload, customFields } = buildImportPayload(ctx.fieldConfig, v);
         const raw = { ...payload, assignedTo: orDefault(payload.assignedTo, user.username), customFields };
         const input = contactInputSchema.parse(raw);
         input.customFields = checkRow(ctx, raw, customFields);
-        return (tx) => createContactRecord(tx, input, user, ctx.lookups);
+        return withBulkInput((tx) => createContactRecord(tx, input, user, ctx.lookups), input);
     },
     products: (v, user, ctx) => {
         const { payload, customFields } = buildImportPayload(ctx.fieldConfig, { ...v, taxRate: normalizeTaxRate(v.taxRate) ?? '' });
         const raw = { ...payload, customFields };
         const input = productInputSchema.parse(raw);
         input.customFields = checkRow(ctx, raw, customFields);
-        return (tx) => createProductRecord(tx, input, user);
+        return withBulkInput((tx) => createProductRecord(tx, input, user), input);
     },
     leads: (v, user, ctx) => {
         const { payload, customFields } = buildImportPayload(ctx.fieldConfig, v);
@@ -406,6 +419,13 @@ const cacheInvalidators: Partial<Record<ImportEntity, () => Promise<void>>> = {
     },
 };
 
+/** Entities whose chunks are written in one bulk save (bulkSave.ts), and how. */
+const bulkWriters: Partial<Record<ImportEntity, (user: AuthUser, ctx: ImportContext) => BulkWriter<unknown>>> = {
+    organizations: (user, ctx) => bulkCreateOrganizations(user, ctx.lookups) as BulkWriter<unknown>,
+    contacts: (user, ctx) => bulkCreateContacts(user, ctx.lookups) as BulkWriter<unknown>,
+    products: (user) => bulkCreateProducts(user) as BulkWriter<unknown>,
+};
+
 /** Human-readable reasons for a failed row. */
 function describeError(err: unknown): string[] {
     if (err instanceof ZodError) return [...new Set(err.issues.map((issue) => issue.message))];
@@ -453,49 +473,80 @@ type ChunkOutcome =
     /** Failed for a reason other than the row's data (e.g. a unique-index race): written again on its own. */
     | { item: BuiltRow; status: 'retry' };
 
-/** Lock waits that timed out or lost a deadlock: not about the row's data, so the row is written again on its own (with retries). */
-const LOCK_ERROR_CODES: ReadonlySet<string | undefined> = new Set(['WRITE_CONFLICT', 'SERVER_BUSY']);
-
-/** The row's own data was refused (validation, a business rule): writing it again on its own would fail the same way. */
-const isRowDataError = (err: unknown) => err instanceof ZodError || (err instanceof HttpError && !LOCK_ERROR_CODES.has(err.code));
 
 /** One row in its own transaction, as before chunks (also retried once on a unique-index race, D45). */
 const writeAlone = (item: BuiltRow) => retryOnceOnUniqueViolation(() => runInTransaction(item.write));
 
+/** The rows of one chunk, row by row: each behind its own savepoint, until CHUNK_MAX_MS or a row to write again alone. */
+async function writeRowByRow(tx: TransactionClient, items: BuiltRow[]): Promise<ChunkOutcome[]> {
+    const started = performance.now();
+    const outcomes: ChunkOutcome[] = [];
+    for (const item of items) {
+        if (outcomes.length > 0 && performance.now() - started > CHUNK_MAX_MS) break;
+        const savepoint = `import_row_${outcomes.length}`;
+        await tx.$executeRawUnsafe(`SAVE TRANSACTION ${savepoint}`);
+        beginChunkRow();
+        try {
+            const written = await item.write(tx);
+            endChunkRow(true);
+            outcomes.push({ item, status: 'created', written });
+        } catch (err) {
+            endChunkRow(false);
+            // Throws when the error doomed the transaction: the whole chunk is then written row by row.
+            await tx.$executeRawUnsafe(`ROLLBACK TRANSACTION ${savepoint}`);
+            if (isRowDataError(err)) {
+                outcomes.push({ item, status: 'failed', err });
+            } else {
+                // Commit what the chunk has and write this row on its own; the next rows start a new chunk.
+                outcomes.push({ item, status: 'retry' });
+                break;
+            }
+        }
+    }
+    return outcomes;
+}
+
 /**
- * Writes the rows of `items` that fit in one chunk (see CHUNK_MAX_ROWS / CHUNK_MAX_MS) in one transaction.
- * Returns each started row's outcome; rows it didn't reach are left for the next chunk. Null when the transaction
- * failed as a whole: nothing of it was kept and the caller writes those rows one by one.
+ * The chunk's rows in one bulk save (bulkSave.ts), behind one savepoint. Null when it couldn't: everything it did is
+ * rolled back to the savepoint and the caller writes the rows one by one in the same transaction. A lock that timed
+ * out or deadlocked sends the first row to be written alone with retries, as a row by row chunk would.
  */
-async function writeChunk(items: BuiltRow[]): Promise<ChunkOutcome[] | null> {
+async function writeBulk(tx: TransactionClient, items: BuiltRow[], bulk: BulkWriter<unknown>): Promise<ChunkOutcome[] | null> {
+    await tx.$executeRawUnsafe('SAVE TRANSACTION import_bulk');
+    beginChunkRow();
+    try {
+        const results = await bulk(tx, items.map((item) => item.write.bulkInput));
+        if (results.length !== items.length) throw new Error(`Bulk save returned ${results.length} results for ${items.length} rows`);
+        const kept = results.some((r) => r.status === 'created');
+        endChunkRow(kept);
+        // Nothing kept: undo the counter MERGE too, so the next number isn't skipped.
+        if (!kept) await tx.$executeRawUnsafe('ROLLBACK TRANSACTION import_bulk');
+        return results.map((r, i) => ({ ...r, item: items[i] }));
+    } catch (err) {
+        endChunkRow(false);
+        // Throws when the error doomed the transaction: the whole chunk is then written row by row.
+        await tx.$executeRawUnsafe('ROLLBACK TRANSACTION import_bulk');
+        // A memo the bulk save filled may describe rows it just rolled back (e.g. a manufacturer it added).
+        resetImportMemo();
+        if (err instanceof HttpError && LOCK_ERROR_CODES.has(err.code)) return [{ item: items[0], status: 'retry' }];
+        if (!(err instanceof BulkFallback)) logger.warn({ err: (err as Error).message }, 'Import bulk save failed; writing the chunk row by row');
+        return null;
+    }
+}
+
+/**
+ * Writes the rows of `items` that fit in one chunk (see CHUNK_MAX_ROWS / CHUNK_MAX_MS) in one transaction: in one bulk
+ * save when the entity has one, else (or when it can't) row by row. Returns each started row's outcome; rows it didn't
+ * reach are left for the next chunk. Null when the transaction failed as a whole: nothing of it was kept and the
+ * caller writes those rows one by one.
+ */
+async function writeChunk(items: BuiltRow[], bulk: BulkWriter<unknown> | undefined): Promise<ChunkOutcome[] | null> {
     try {
         return await prisma.$transaction(
             async (tx) => {
                 openChunk(tx);
-                const started = performance.now();
-                const outcomes: ChunkOutcome[] = [];
-                for (const item of items) {
-                    if (outcomes.length > 0 && performance.now() - started > CHUNK_MAX_MS) break;
-                    const savepoint = `import_row_${outcomes.length}`;
-                    await tx.$executeRawUnsafe(`SAVE TRANSACTION ${savepoint}`);
-                    beginChunkRow();
-                    try {
-                        const written = await item.write(tx);
-                        endChunkRow(true);
-                        outcomes.push({ item, status: 'created', written });
-                    } catch (err) {
-                        endChunkRow(false);
-                        // Throws when the error doomed the transaction: the whole chunk is then written row by row.
-                        await tx.$executeRawUnsafe(`ROLLBACK TRANSACTION ${savepoint}`);
-                        if (isRowDataError(err)) {
-                            outcomes.push({ item, status: 'failed', err });
-                        } else {
-                            // Commit what the chunk has and write this row on its own; the next rows start a new chunk.
-                            outcomes.push({ item, status: 'retry' });
-                            break;
-                        }
-                    }
-                }
+                const canBulk = bulk && items.every((item) => item.write.bulkInput !== undefined);
+                const outcomes = (canBulk && (await writeBulk(tx, items, bulk))) || (await writeRowByRow(tx, items));
                 await finishChunk(tx);
                 return outcomes;
             },
@@ -510,7 +561,7 @@ async function writeChunk(items: BuiltRow[]): Promise<ChunkOutcome[] | null> {
     }
 }
 
-async function importRows(data: ImportJobData, { onProgress, shouldCancel }: ImportHooks): Promise<ImportResult> {
+async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkSave = true }: ImportHooks): Promise<ImportResult> {
     const build = rowBuilders[data.entity];
     const failed: ImportRowFailure[] = [];
     const total = data.rows.length;
@@ -532,6 +583,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
         return shouldCancel();
     };
     const ctx = await loadImportContext(data);
+    const bulk = bulkSave ? bulkWriters[data.entity]?.(data.user, ctx) : undefined;
     const followUpRows: ActivityCommitRow[] = [];
     const succeeded = (written: unknown) => {
         if (hasFollowUpRows(written)) followUpRows.push(...written.followUpRows);
@@ -574,7 +626,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel }: Imp
             next++;
         }
         if (pending.length > 0) {
-            const outcomes = await writeChunk(pending);
+            const outcomes = await writeChunk(pending, bulk);
             if (!outcomes) {
                 await writeOneByOne(pending);
                 pending = [];

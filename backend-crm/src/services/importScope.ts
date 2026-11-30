@@ -33,6 +33,8 @@ export interface ChunkCounter {
 
 interface RowState {
     audit: BufferedAuditEntry<unknown>[];
+    /** When the row's change happened, if the writer says so (bulk saves, see `setChunkRowTime`); else the time of each audit call. */
+    at?: Date;
     /** Counters as they were when the row started, restored if the row rolls back to its savepoint. */
     countersBefore: Map<string, ChunkCounter>;
 }
@@ -121,6 +123,35 @@ export function endChunkRow(kept: boolean): void {
     chunk.row = undefined;
 }
 
+/**
+ * A bulk save (several rows written by one set of statements, inside one chunk row) stamps each row's audit entries with
+ * that row's own time, so the audit log keeps the rows' order and spacing. Undefined goes back to the time of each call.
+ */
+export function setChunkRowTime(at: Date | undefined): void {
+    const row = storage.getStore()?.chunk?.row;
+    if (row) row.at = at;
+}
+
+/** The chunk's counters as they are now (`restoreChunkCounters` puts them back): a bulk save checks rows one by one in memory. */
+export function markChunkCounters(): Map<string, ChunkCounter> | undefined {
+    const chunk = storage.getStore()?.chunk;
+    return chunk ? cloneCounters(chunk.counters) : undefined;
+}
+
+/**
+ * Gives back the numbers handed out since `mark`, inside the same savepoint (a bulk-save row that failed its checks).
+ * A counter first taken since the mark keeps its database row (the MERGE stays until the savepoint rolls back), so it
+ * restarts at the number the database gave it.
+ */
+export function restoreChunkCounters(mark: Map<string, ChunkCounter> | undefined): void {
+    const chunk = storage.getStore()?.chunk;
+    if (!chunk || !mark) return;
+    for (const [key, counter] of chunk.counters) {
+        const before = mark.get(key);
+        counter.current = before ? before.current : counter.persisted - 1;
+    }
+}
+
 /** Runs the chunk's end-of-chunk work (counter updates first, then the buffered audit insert) inside its transaction. */
 export async function finishChunk(tx: TransactionClient): Promise<void> {
     const chunk = storage.getStore()?.chunk;
@@ -136,7 +167,7 @@ export async function finishChunk(tx: TransactionClient): Promise<void> {
 export function bufferAuditEntries<E>(tx: unknown, entries: E[], flush: (tx: TransactionClient, buffered: BufferedAuditEntry<E>[]) => Promise<void>): boolean {
     const chunk = activeChunk(tx);
     if (!chunk?.row) return false;
-    const at = new Date();
+    const at = chunk.row.at ?? new Date();
     chunk.row.audit.push(...entries.map((entry) => ({ entry, at })));
     if (!chunk.beforeCommit.has('audit')) {
         chunk.beforeCommit.set('audit', (client) => (chunk.audit.length ? flush(client, chunk.audit as BufferedAuditEntry<E>[]) : Promise.resolve()));

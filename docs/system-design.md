@@ -808,7 +808,27 @@ as its follow-up's related record; active users from the per-import prefetch, st
 Cancel is checked at most once a second. Measured on 55 rows (local SQL Server, round trips per row before → after):
 organizations 20 → 10, contacts 19 → 10, products 17 → 7, leads 29 → 12, opportunities 31 → 12, tickets 14 → 5,
 partner companies 10 → 5, quotations 39 → 19, contracts 14 → 6, referrals 15 → 9, activities 15 → 7. Every trip
-costs the network latency to SQL Server, so the API / worker should run close to the database. Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
+costs the network latency to SQL Server, so the API / worker should run close to the database.
+**Bulk save (CRM-179, as of 2026-11-30):** organizations, contacts and products write a whole chunk at once
+(`imports/bulkSave.ts`, `<module>/<module>.import.ts`) instead of one create per row. Behind one `SAVE TRANSACTION
+import_bulk`, the chunk takes its counter row first (as every create does), then every row's app locks in one call,
+then one set-based read (`OPENJSON` of the rows, values compared by SQL Server with `COLLATE DATABASE_DEFAULT`) that
+gives each row what its create path would look up (live namesakes, trade names, the organization name candidates in
+`findNameCandidates`' order and cap, GSTIN / PAN holders, the Member Of parent, a contact's mobile holder, a product's
+namesake and Manufacturer option) plus the earlier rows of the chunk with equal values. Rows are then checked in memory
+in file order with the create path's own checks and messages, against that read and the rows kept before them; a
+refused row gives its number back (`markChunkCounters` / `restoreChunkCounters`), so numbers stay gap-free. Kept rows
+are inserted with `createMany` (ids made in the app; each row its own increasing `createdAt`, so lists keep file
+order), with their emails (`insertEmailsOfNewRecords`), new Manufacturer options, primary-contact demotions, then read
+back once so the audit snapshot is the stored record; audit entries keep one time per row (`setChunkRowTime`). Anything
+the bulk save can't do (a database error, a code longer than allowed) rolls back to its savepoint, clears the import
+memo and writes the chunk row by row as above; a lock timeout or deadlock sends the chunk's first row to be written
+alone with retries. Import only: the UI and lead conversion keep their create paths. Round trips per chunk of up to 25
+rows: about 12 for organizations and contacts, 10 for products (10 rows through a proxy adding 70 ms per round trip:
+organizations 145 → 33 trips, contacts 146 → 32, products 111 → 39). A comparison import of tricky files (duplicates
+in the file and in the database, trade names, names written differently, GSTIN / PAN, parents in the same file,
+primary contacts, manufacturers, invalid rows, two chunks) stores the same rows, numbers, messages and audit entries
+both ways. Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
 `imports/builders/<entity>.ts`: each row is resolved to the record the form would send (linked opportunity /
 organization / contact found by number or exact name, the form's pre-filled defaults for blank cells; a quotation row
 carries one line item or copies the opportunity's) and saved through `createQuotationRecord`, `createContractRecord`,

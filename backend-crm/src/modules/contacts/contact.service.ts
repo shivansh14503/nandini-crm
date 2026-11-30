@@ -32,16 +32,31 @@ const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
 /** A mobile number identifies one live contact (lead conversion relies on this to find existing contacts). */
 async function assertUniqueMobile(tx: TransactionClient, mobile: string, excludeId?: string): Promise<void> {
-    await acquireLocks(tx, [`contact:mobile:${mobile}`]);
+    await acquireLocks(tx, [contactMobileLockKey(mobile)]);
     const duplicate = await tx.contact.findFirst({
         where: { mobile, isDeleted: false, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
         select: { contactCode: true, name: true },
     });
-    if (duplicate) {
-        const who = (await shownNumberModules(tx)).has('contact') ? `${duplicate.contactCode} · ${duplicate.name}` : duplicate.name;
-        throw HttpError.conflict(`A contact with mobile ${mobile} already exists (${who}).`);
-    }
+    if (duplicate) throw await duplicateMobileError(tx, mobile, duplicate);
 }
+
+export const contactMobileLockKey = (mobile: string) => `contact:mobile:${mobile}`;
+export const contactPrimaryLockKey = (organizationId: string) => `contact:primary:${organizationId}`;
+
+/** 409 for a mobile number a live contact already has (its number shown when contacts have a Document Series). */
+export async function duplicateMobileError(tx: TransactionClient, mobile: string, holder: { contactCode: string; name: string }): Promise<HttpError> {
+    const who = (await shownNumberModules(tx)).has('contact') ? `${holder.contactCode} · ${holder.name}` : holder.name;
+    return HttpError.conflict(`A contact with mobile ${mobile} already exists (${who}).`);
+}
+
+/** The audit entry of a primary contact demoted because `newPrimaryId` became its organization's primary contact. */
+export const demotedPrimaryEntry = (contactId: string, newPrimaryId: string, actor: AuthUser) => ({
+    entityType: 'Contact' as const,
+    entityId: contactId,
+    action: 'UPDATE' as const,
+    changedBy: actor.username,
+    changes: { isPrimaryContact: { from: true, to: false }, reason: `Primary contact changed to ${newPrimaryId}` },
+});
 
 /**
  * An explicit `organizationId` must point at a live organization, whose name then wins. Otherwise the typed
@@ -67,7 +82,7 @@ async function resolveOrganization(tx: TransactionClient, input: ContactInput, l
 /** Keeps one primary contact per organization: promoting this contact demotes the others (audited). */
 async function demoteOtherPrimaries(tx: TransactionClient, contactId: string, organizationId: string | null, actor: AuthUser): Promise<void> {
     if (!organizationId) return;
-    await acquireLocks(tx, [`contact:primary:${organizationId}`]);
+    await acquireLocks(tx, [contactPrimaryLockKey(organizationId)]);
     const others = await tx.contact.findMany({
         where: { organizationId, isPrimaryContact: true, isDeleted: false, NOT: { id: contactId } },
         select: { id: true },
@@ -78,16 +93,7 @@ async function demoteOtherPrimaries(tx: TransactionClient, contactId: string, or
         where: { id: { in: others.map((row) => row.id) } },
         data: { isPrimaryContact: false, updatedBy: actor.username },
     });
-    await auditService.recordMany(
-        tx,
-        others.map((row) => ({
-            entityType: 'Contact' as const,
-            entityId: row.id,
-            action: 'UPDATE' as const,
-            changedBy: actor.username,
-            changes: { isPrimaryContact: { from: true, to: false }, reason: `Primary contact changed to ${contactId}` },
-        })),
-    );
+    await auditService.recordMany(tx, others.map((row) => demotedPrimaryEntry(row.id, contactId, actor)));
 }
 
 /**
