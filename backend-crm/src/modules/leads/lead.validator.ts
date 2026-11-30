@@ -28,6 +28,7 @@ import { isGstRegistrationType } from '../shared/registrationType.js';
 /** LEAD_STATUSES from frontend-crm/src/types/lead.types.ts. */
 export const LEAD_STATUSES = [
     'New',
+    'In Process',
     'Contacted',
     'In Discussion',
     'Demo Scheduled',
@@ -38,6 +39,10 @@ export const LEAD_STATUSES = [
     'Unqualified / Lost',
 ] as const;
 export const CONVERTED_STATUS = 'Converted';
+/** A new lead's status (the `lead_status` default). */
+export const NEW_STATUS = 'New';
+/** Where a lead still in New moves when it is edited (system option of `lead_status`). */
+export const IN_PROCESS_STATUS = 'In Process';
 
 /**
  * Field rules shared by the lead form and bulk import. Only locked fields (docs/field-locking-policy.md) are

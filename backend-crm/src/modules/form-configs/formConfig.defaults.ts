@@ -360,10 +360,11 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'lead_status',
         label: 'Status',
         module: 'leads',
-        description: "'New' is the default and 'Converted' is set by the Convert action. Statuses with 'Closes the lead' on mark a lead Lost.",
+        description:
+            "'New' is the default and 'Converted' is set by the Convert action. Editing a lead still in 'New' moves it to 'In Process'. Statuses with 'Closes the lead' on mark a lead Lost.",
         options: withSystem(
-            ['New', 'Contacted', 'In Discussion', 'Demo Scheduled', 'Proposal Sent', 'Qualified', 'Negotiation', 'Converted', 'Unqualified / Lost'],
-            ['New', 'Converted'],
+            ['New', 'In Process', 'Contacted', 'In Discussion', 'Demo Scheduled', 'Proposal Sent', 'Qualified', 'Negotiation', 'Converted', 'Unqualified / Lost'],
+            ['New', 'In Process', 'Converted'],
         ).map((o) => (o.value === 'Unqualified / Lost' ? { ...o, meta: { closesLead: true } } : o)),
     },
     // Lead Type is how the lead came in. Hot / Warm / Cold is the lead's Rating (`Lead.rating`, set by the system).

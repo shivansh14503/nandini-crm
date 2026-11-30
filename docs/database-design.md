@@ -1284,6 +1284,8 @@ choice rows.
   also lower-cases `Users.email` and stops (THROW 50001, rolled back) when two active non-group users share an
   address: run `npm run calendar:check-emails` before deploying; after a stop, fix the users, run
   `npx prisma migrate resolve --rolled-back 20261127090000_calendar_connections` and deploy again.
+- `20270104090000_lead_status_in_process` adds the `In Process` system option to `lead_status`, right after `New`
+  (an existing "In Process" option of any case is made the system one instead).
 - `npm run seed` is idempotent: admin user, Nature of Call and partner masters, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
   `SEED_DEMO_DATA=true`.

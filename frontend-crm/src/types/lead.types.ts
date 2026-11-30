@@ -145,8 +145,14 @@ export const LEAD_TYPES: string[] = ['Inbound', 'Outbound', 'Marketing'];
 /** A lead's Rating (`Lead.rating`). Set by the system, never on a form; not the same thing as Lead Type. */
 export const LEAD_RATINGS = ['Hot', 'Warm', 'Cold'] as const;
 
+/** A new lead's status; a lead still in it moves to `LEAD_IN_PROCESS_STATUS` when it is edited. */
+export const LEAD_NEW_STATUS = 'New';
+/** System option of `lead_status`: preselected on the edit form of a lead still in New. */
+export const LEAD_IN_PROCESS_STATUS = 'In Process';
+
 export const LEAD_STATUSES: string[] = [
     'New',
+    'In Process',
     'Contacted',
     'In Discussion',
     'Demo Scheduled',
