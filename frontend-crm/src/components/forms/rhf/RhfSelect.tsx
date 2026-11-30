@@ -29,6 +29,8 @@ export interface RhfSelectProps<T extends FieldValues> {
     sx?: SxProps<Theme>;
     /** Called after the user picks an option, with the new value and the one it replaced. */
     onValueChange?: (next: string, previous: string) => void;
+    /** `options` are the admin's list already narrowed by the form: don't swap in the field's whole list (StyledSelect). */
+    keepOptions?: boolean;
 }
 
 /** React Hook Form bound dropdown built on the shared {@link StyledSelect}. */
@@ -45,13 +47,14 @@ export function RhfSelect<T extends FieldValues>({
     fieldSize,
     sx,
     onValueChange,
+    keepOptions = false,
 }: RhfSelectProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     const size = resolveFieldSize(name, 'select', fieldSize ?? resolveOptionsFieldSize(options));
     // Auto width fits the longest option the dropdown actually shows (admin-managed list when configured).
     const override = useFieldOverride(name, { label, options, placeholder });
     const fit: FieldContentFit = {
-        chars: Math.max(SELECT_PROMPT.length, longestOptionChars(override?.options ?? options, override?.optionLabels ?? optionLabels)),
+        chars: Math.max(SELECT_PROMPT.length, longestOptionChars(keepOptions ? options : (override?.options ?? options), override?.optionLabels ?? optionLabels)),
         chromePx: SELECT_ARROW_PX,
     };
     // A long "Select <label>" prompt would be cut off in a fitted / xs control; a bare "Select" stays readable.
@@ -68,6 +71,7 @@ export function RhfSelect<T extends FieldValues>({
                 }}
                 options={options}
                 optionLabels={optionLabels}
+                keepOptions={keepOptions}
                 disabledOptions={disabledOptions}
                 placeholder={placeholder && !(narrow && placeholder.length > fit.chars) ? placeholder : narrow ? SELECT_PROMPT : undefined}
                 disabled={disabled}
