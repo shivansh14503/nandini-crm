@@ -153,6 +153,12 @@ function ValueWatcher({ control, render }: { control: Control<FieldValues>; rend
  */
 const FORM_CONTENT_MAX_WIDTH = 1440;
 
+/** Scrolls the page to its start or end at once (`instant` beats the page-wide smooth scroll, which a late layout could cut short). */
+function scrollPageTo(edge: 'start' | 'end') {
+    const page = document.scrollingElement ?? document.documentElement;
+    window.scrollTo({ top: edge === 'end' ? page.scrollHeight : 0, behavior: 'instant' });
+}
+
 /**
  * CommonFormLayout provides a standard, consistent page layout for all Create/Edit forms across the CRM:
  * 1. Line 1: Route-aware Breadcrumbs (no redundant discard button).
@@ -161,13 +167,6 @@ const FORM_CONTENT_MAX_WIDTH = 1440;
  * 4. Bottom: Enterprise sticky action bar with local buffer status indicator, Cancel, and Save buttons.
  * 5. Toast: Standard enterprise notifications.
  */
-
-/** Scrolls the page to its start or end at once (`instant` beats the page-wide smooth scroll, which a late layout could cut short). */
-function scrollPageTo(edge: 'start' | 'end') {
-    const page = document.scrollingElement ?? document.documentElement;
-    window.scrollTo({ top: edge === 'end' ? page.scrollHeight : 0, behavior: 'instant' });
-}
-
 export function CommonFormLayout({
     breadcrumbs,
     breadcrumbItems,
