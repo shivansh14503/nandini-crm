@@ -14,10 +14,9 @@
     "opportunityCode": "OPP-1001",
     "company": "Nandini Infosystems",
     "validationPeriod": "30 Days",
-    "otherRef": "REF-2026-091",
-    "paymentTerms": "50% Advance & 50% on Delivery",
+    "paymentTerms": "50% Advance & 50% on Deployment",
     "paymentTermsDescription": "50% Advance along with purchase order confirmation, remaining 50% upon successful delivery and software deployment.",
-    "preparedFor": "Customer",
+    "preparedFor": "mittal.sharma",
     "currency": "Indian Rupee: ₹",
     "lineItems": [
       {

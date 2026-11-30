@@ -108,7 +108,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
             {
                 id: 'opportunityName',
                 locked: true,
-                label: 'NAME',
+                label: 'OPPORTUNITY TITLE',
                 sortable: true,
                 minWidth: 180,
                 render: (o) => (

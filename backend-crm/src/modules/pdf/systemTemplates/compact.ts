@@ -38,7 +38,7 @@ export const compactTemplate: SystemTemplate = {
                         field('customer.contactName', 'Attn'),
                         field('customer.gstNo', 'GSTIN'),
                     ],
-                    [details([['salesPerson.fullName', 'Sales Person'], ['salesPerson.phone', 'Phone'], ['quotation.otherRef', 'Reference']], { labelWidthPct: 45, valueBold: false })],
+                    [details([['salesPerson.fullName', 'Sales Person'], ['salesPerson.phone', 'Phone']], { labelWidthPct: 45, valueBold: false })],
                 ],
                 { padding: box(1.5, 0, 1.5, 0) },
             ),

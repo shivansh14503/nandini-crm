@@ -66,6 +66,8 @@ export interface OpportunityFormProps {
  * default option (Form Builder › Dropdowns), which `useRhfForm` applies over the values coded here.
  */
 const DEFAULT_OPPORTUNITY_FORM: OpportunityFormData = {
+    // Follows the Product Category until the user types a title (OpportunityBasicSection).
+    opportunityName: '',
     productCategory: ['Biz Analyst'],
     contact: '',
     organizationName: '',

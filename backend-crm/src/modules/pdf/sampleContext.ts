@@ -15,11 +15,10 @@ const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
     subject: 'Supply and installation of managed switches and Wi-Fi access points',
     date: '2026-11-05',
     validUntil: '2026-12-05',
-    stage: 'Delivered',
+    stage: 'Negotiation',
     opportunityName: 'Head Office Network Refresh',
     opportunityCode: 'OP-00117',
-    preparedFor: 'Mr. Rakesh Mehta',
-    otherRef: 'RFQ/IT/2026/118',
+    preparedFor: 'Ananya Iyer',
     validationPeriod: '30 Days',
     issuingCompany: 'Nandini Infosys Pvt. Ltd.',
     currency: 'Indian Rupee: ₹',
@@ -34,7 +33,7 @@ const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
     shipping: { street: 'Unit 3, Textile Market, Ring Road', city: 'Surat', state: 'Gujarat', postalCode: '395002', country: 'India' },
     salesPerson: { username: 'priya.s', fullName: 'Priya Sharma', phone: '+91 99099 88776', email: 'priya.sharma@nandini.example' },
     terms: {
-        paymentTerms: '50% Advance, 50% on Delivery',
+        paymentTerms: '50% Advance & 50% on Deployment',
         paymentTermsDescription: '50% advance along with the purchase order.\nBalance 50% within 7 days of delivery.',
         termsAndCondition: 'Standard Terms',
         termsAndConditionDescription:
