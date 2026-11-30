@@ -263,8 +263,14 @@ async function takeFromChunk(
 /** Stores the last number each counter handed out in an import chunk (before the chunk commits). */
 async function storeChunkCounters(tx: TransactionClient, counters: Map<string, ChunkCounter>): Promise<void> {
     for (const [key, counter] of counters) {
-        if (counter.current <= counter.persisted) continue;
-        await tx.$executeRaw`UPDATE [dbo].[SequenceCounter] SET [currentValue] = ${counter.current} WHERE [prefix] = ${key} AND [currentValue] < ${counter.current}`;
+        if (counter.current === counter.persisted) continue;
+        if (counter.current > counter.persisted) {
+            await tx.$executeRaw`UPDATE [dbo].[SequenceCounter] SET [currentValue] = ${counter.current} WHERE [prefix] = ${key} AND [currentValue] < ${counter.current}`;
+        } else {
+            // A bulk-save row took this counter's first number (its MERGE) and then failed while other rows were kept
+            // (e.g. the first row of a new financial year): give the number back. The chunk still holds the counter row.
+            await tx.$executeRaw`UPDATE [dbo].[SequenceCounter] SET [currentValue] = ${counter.current} WHERE [prefix] = ${key} AND [currentValue] = ${counter.persisted}`;
+        }
         counter.persisted = counter.current;
     }
 }

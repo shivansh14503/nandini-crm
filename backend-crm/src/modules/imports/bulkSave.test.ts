@@ -37,10 +37,14 @@ describe('bulk save helpers', () => {
         assert.equal(isRowDataError(new Error('x')), false);
     });
 
-    it('gives each row a later time than the one before', () => {
+    it('gives each row a later time than the one before, and settles past the last one', async () => {
         const clock = rowClock();
         const times = Array.from({ length: 50 }, () => clock().getTime());
         assert.ok(times.every((t, i) => i === 0 || t > times[i - 1]));
+        // Times run ahead of the wall clock; settle waits them out, so the next chunk's (or a single row's) times come after.
+        await clock.settle();
+        assert.ok(Date.now() > times[times.length - 1]);
+        assert.ok(rowClock()().getTime() > times[times.length - 1]);
     });
 
     it('reads earlier-row lists and splits inserts under the parameter limit', () => {

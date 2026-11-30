@@ -178,6 +178,7 @@ export function bulkCreateOrganizations(user: AuthUser, lookups: PrefetchedLooku
         await auditBulkRows(rows, (row) => row.data.createdAt, (row) =>
             auditService.record(tx, { entityType: 'Organization', entityId: row.data.id, action: 'CREATE', changedBy: user.username, changes: dtos.get(row.i) }),
         );
+        await clock.settle();
         return results.map((result, i) => (result.status === 'created' ? { status: 'created', written: dtos.get(i) } : result));
     };
 }

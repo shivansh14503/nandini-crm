@@ -67,16 +67,29 @@ export async function primeChunkCounter(take: () => Promise<unknown>): Promise<v
     restoreChunkCounters(mark);
 }
 
+/** Hands out a chunk's row times (`rowClock`). */
+export interface RowClock {
+    (): Date;
+    /** Waits until the wall clock has passed the last time handed out, so rows written later are stamped after it. */
+    settle(): Promise<void>;
+}
+
 /**
  * Strictly increasing times, one per kept row: lists sort by `createdAt`, so the rows of one chunk keep their file order
- * (rows written one by one were tens of milliseconds apart).
+ * (rows written one by one were tens of milliseconds apart). They can run a few milliseconds ahead of the wall clock,
+ * so a writer calls `settle()` before it returns: the next chunk's rows (or a row written alone) then come after them.
  */
-export function rowClock(): () => Date {
+export function rowClock(): RowClock {
     let last = 0;
-    return () => {
+    const clock = () => {
         last = Math.max(Date.now(), last + 1);
         return new Date(last);
     };
+    const settle = async () => {
+        const ahead = last - Date.now();
+        if (ahead >= 0) await new Promise((resolve) => setTimeout(resolve, ahead + 1));
+    };
+    return Object.assign(clock, { settle });
 }
 
 /** Records the kept rows' audit entries, each stamped with its row's time. */

@@ -103,6 +103,7 @@ export function bulkCreateContacts(user: AuthUser, lookups: PrefetchedLookups): 
             if (row.demotes.length > 0) await auditService.recordMany(tx, row.demotes.map((id) => demotedPrimaryEntry(id, row.data.id, user)));
             await auditService.record(tx, { entityType: 'Contact', entityId: row.data.id, action: 'CREATE', changedBy: user.username, changes: dtos.get(row.i) });
         });
+        await clock.settle();
         return results.map((result, i) => (result.status === 'created' ? { status: 'created', written: dtos.get(i) } : result));
     };
 }
