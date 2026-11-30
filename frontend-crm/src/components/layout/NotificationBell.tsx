@@ -35,6 +35,13 @@ import { useDropdown } from './useDropdown';
 /** Gap kept between the popover and the screen edges on phones (16px each side). */
 const EDGE_GAP = 16;
 
+/**
+ * Height of the list: room for three notifications at their tallest (two-line title, two-line body, time), the rest
+ * scroll. It stays the same on Unread and All, while loading and when empty, so the popover never resizes. (A popover
+ * that shrank under the cursor fired pointerleave and closed it when switching to Unread.) Short phone screens cap it.
+ */
+const LIST_HEIGHT = 'min(336px, 55vh)';
+
 /** Which notifications the popover lists. The last choice is remembered per browser; Unread is the default. */
 type NotificationView = 'unread' | 'all';
 const VIEW_STORAGE_KEY = 'crm.notifications.view';
@@ -326,7 +333,7 @@ function NotificationPanel({ unreadCount, onOpen, onSettings }: NotificationPane
             </Box>
 
             {/* List */}
-            <Box sx={{ maxHeight: 'min(70vh, 520px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+            <Box sx={{ height: LIST_HEIGHT, display: 'flex', flexDirection: 'column', overflowY: 'auto', overscrollBehavior: 'contain' }}>
                 {list.isPending ? (
                     <Box aria-busy="true" sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                         {[0, 1, 2].map((i) => (
@@ -340,7 +347,7 @@ function NotificationPanel({ unreadCount, onOpen, onSettings }: NotificationPane
                         ))}
                     </Box>
                 ) : list.isError && rows.length === 0 ? (
-                    <Box sx={{ px: 2, py: 3, textAlign: 'center' }}>
+                    <Box sx={{ flex: 1, px: 2, py: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
                         <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mb: 1 }}>
                             {list.error instanceof Error && list.error.message ? list.error.message : 'Notifications could not be loaded.'}
                         </Typography>
@@ -349,7 +356,7 @@ function NotificationPanel({ unreadCount, onOpen, onSettings }: NotificationPane
                         </Button>
                     </Box>
                 ) : rows.length === 0 ? (
-                    <Box sx={{ px: 3, py: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1 }}>
+                    <Box sx={{ flex: 1, px: 3, py: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1 }}>
                         <Box
                             sx={{
                                 width: 44,
@@ -374,14 +381,14 @@ function NotificationPanel({ unreadCount, onOpen, onSettings }: NotificationPane
                         </Typography>
                     </Box>
                 ) : (
-                    <Box component="ul" aria-label="Notifications" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                    <Box component="ul" aria-label="Notifications" sx={{ listStyle: 'none', m: 0, p: 0, flexShrink: 0 }}>
                         {rows.map((row) => (
                             <NotificationRow key={row.id} row={row} now={now} timeZone={clock.timeZone} onOpen={onOpen} />
                         ))}
                     </Box>
                 )}
                 {showOlder && (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.5, borderTop: '1px solid var(--mui-palette-border-light)' }}>
+                    <Box sx={{ flexShrink: 0, display: 'flex', justifyContent: 'center', py: 0.5, borderTop: '1px solid var(--mui-palette-border-light)' }}>
                         <Button onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} sx={textButtonSx}>
                             {list.isFetchingNextPage ? 'Loading…' : 'Show older'}
                         </Button>
