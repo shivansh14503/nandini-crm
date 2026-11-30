@@ -2318,6 +2318,15 @@ Digit-only identifiers stay left-aligned: phone, PIN code, bank account, GSTIN /
 inputs (`numericOnly` / `inputMode`), and the SMTP port opts out with `data-align="start"`. A new number field that
 is really an identifier uses the same opt-out.
 
+### 8.14 Number inputs have no spinner arrows (CRM-187)
+
+The browser's up / down stepper arrows are hidden on every `type="number"` input by one rule in `src/app/globals.css`
+(`::-webkit-inner-spin-button` / `::-webkit-outer-spin-button` and `appearance: textfield` for Firefox), so every
+`RhfAmountField`, `RhfPercentageField`, line item Quantity / Rate / Discount, filter, admin setting and Form Builder
+Number / Amount / Percentage field gets it automatically. `NumberInputWheelGuard` (mounted in the root layout) blurs a
+focused number field when the mouse wheel turns over it, so scrolling a form never edits a value; keyboard arrow up /
+down still step it. Date, time and select carets are not spinners and stay.
+
 ## 9. Deployment topology
 
 ```mermaid
