@@ -190,7 +190,9 @@ user in. Retired: the must-change-password gate, the `mcp` claim and `403 PASSWO
 opportunity's `productCategory` (CRM-173, system design §8.12): a save is refused (`400` on `lineItems.<n>.productName`, "X is in Product Category C, which
 isn't selected. Add C to Product Category first.", or "X has no Product Category in the Product Catalog…") when it newly links a product outside the selected
 categories, or removes a category while its lines stay (an edit sending `lineItems` or `productCategory`); lines the opportunity already had that were
-outside its saved categories keep saving. A product newly put on a line sets its `rate` from the
+outside its saved categories keep saving. A selected category that no line's catalog product belongs to is dropped
+from the saved `productCategory` (CRM-191, create and edits sending `lineItems`; not when there are no lines or no line
+holds any selected category) and the response carries `removedProductCategories: string[]` (only when some were dropped). A product newly put on a line sets its `rate` from the
 catalog MRP (when above 0) and its `taxRate` from the product's Tax Rate (when set); lines that already held the
 product keep their saved values. Lines in the format before CRM-111 are still accepted: `amount` is read as `rate`, a
 `discountType: 'direct'` (per unit) discount becomes an `amount` discount of per unit × quantity, `GST 18%` / `--None--` become `18%` / `0%`,

@@ -20,6 +20,7 @@ import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
 import { LineItemsPending } from '../forms/LineItemsPending';
+import { removedCategoriesMessage } from '../forms/rhf/lineItemCategories';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { ROUTES } from '@/config/constants';
 import { leadSourceDetailIssues } from '@/utils/leadSource';
@@ -242,7 +243,7 @@ export default function OpportunityForm({
         // Only the record itself is saved over, never values built from its lean list row (no line items).
         if (!load.complete) return;
         try {
-            let saved: { id: string } | undefined;
+            let saved: { id: string; productCategory?: string[]; removedProductCategories?: string[] } | undefined;
             let message = '';
             if (mode === 'create') {
                 const { closed } = followUpKind(values, responseRules);
@@ -258,8 +259,17 @@ export default function OpportunityForm({
                 message = withFollowUpActivityFlash('Opportunity details updated successfully!', followUpActivities, recorded && !noFollowUp && Boolean(values.nextFollowupDate));
             }
 
-            reset(values);
-            if (message) setSaveFlash({ listPath: ROUTES.OPPORTUNITIES, message, severity: 'success', recordId: saved?.id ?? opportunityId });
+            // A selected Product Category without a line was dropped by the save (CRM-191): the form and the message follow.
+            const removed = saved?.removedProductCategories ?? [];
+            reset(removed.length && saved?.productCategory ? { ...values, productCategory: saved.productCategory } : values);
+            if (message) {
+                setSaveFlash({
+                    listPath: ROUTES.OPPORTUNITIES,
+                    message: removed.length ? `${message} ${removedCategoriesMessage(removed)}` : message,
+                    severity: removed.length ? 'warning' : 'success',
+                    recordId: saved?.id ?? opportunityId,
+                });
+            }
             router.push(ROUTES.OPPORTUNITIES);
         } catch (err: unknown) {
             showToast(

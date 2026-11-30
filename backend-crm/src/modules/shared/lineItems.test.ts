@@ -19,6 +19,7 @@ import {
     prepareLineItems,
     requiredLineItemListSchema,
     roundOffSchema,
+    unusedProductCategories,
 } from './lineItems.js';
 import { summaryTaxLines } from './lineItemMath.js';
 
@@ -284,5 +285,33 @@ describe('line items follow the Product Category (CRM-173)', () => {
         await assertLineItemsInCategories(tx, lines('p-tally', 'p-amc', 'p-none'), rule, new Set(['p-amc', 'p-none']));
         // …but the same product newly added is refused.
         await assert.rejects(assertLineItemsInCategories(tx, lines('p-tally', 'p-amc'), rule, new Set()));
+    });
+});
+
+describe('a selected Product Category without a line goes on save (CRM-191)', () => {
+    const catalog = [
+        { id: 'p-tally', productCategory: 'Tally Software' },
+        { id: 'p-amc', productCategory: 'AMC' },
+        { id: 'p-gone', productCategory: 'Retired' },
+        { id: 'p-none', productCategory: null },
+    ];
+    const tx = {
+        product: { findMany: async ({ where }: { where: { id: { in: string[] } } }) => catalog.filter((row) => where.id.in.includes(row.id)) },
+    } as unknown as TransactionClient;
+    const lines = (...ids: string[]) => ids.map((productId) => ({ productId }));
+
+    it('names the categories no line holds (case-insensitive)', async () => {
+        assert.deepEqual(await unusedProductCategories(tx, ['tally software', 'AMC', 'Biz Analyst'], lines('p-tally')), ['AMC', 'Biz Analyst']);
+        assert.deepEqual(await unusedProductCategories(tx, ['Tally Software', 'AMC'], lines('p-tally', 'p-amc')), []);
+    });
+
+    it('counts a deleted catalog product\'s category, never a typed product', async () => {
+        assert.deepEqual(await unusedProductCategories(tx, ['Retired', 'AMC'], [...lines('p-gone'), { productId: '' }]), ['AMC']);
+    });
+
+    it('drops nothing without lines (the line item check refuses that save) or when no line holds any category', async () => {
+        assert.deepEqual(await unusedProductCategories(tx, ['AMC'], []), []);
+        assert.deepEqual(await unusedProductCategories(tx, ['AMC', 'Retired'], [{ productId: '' }]), []);
+        assert.deepEqual(await unusedProductCategories(tx, ['AMC'], lines('p-tally', 'p-none')), []);
     });
 });
