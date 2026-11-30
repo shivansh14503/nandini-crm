@@ -2322,6 +2322,12 @@ with tabular digits. One rule in `src/app/globals.css` does it: `input[type="num
 field gets it automatically, with prefixes (₹) and suffixes (%) kept as adornments. The line item GST % select lines up
 the same way.
 
+Component `sx` must not set `textAlign: 'left'` on a numeric input: an `sx` rule beats the global one (that is how
+line item Gross / Taxable Amount stayed left-aligned until CRM-194). Columns of numbers in tables follow suit: list
+columns that show an amount, rate or count set `align: 'right'` (Opportunity Actual (Before Tax), Product MRP,
+Quotation Grand Total, Contract Value, related line items' Quantity / Taxable Amount), and the read-only Line Items
+table right-aligns Quantity through Taxable Amount.
+
 Digit-only identifiers stay left-aligned: phone, PIN code, bank account, GSTIN / PAN, OTP and time segments are text
 inputs (`numericOnly` / `inputMode`), and the SMTP port opts out with `data-align="start"`. A new number field that
 is really an identifier uses the same opt-out.

@@ -19,7 +19,8 @@ const headCellSx = {
     whiteSpace: 'nowrap',
 } as const;
 
-const cellSx = { fontSize: '0.84rem', color: 'var(--mui-palette-text-primary)', whiteSpace: 'nowrap' } as const;
+/** Number columns (Quantity … Taxable Amount) are right-aligned (`align="right"`) with tabular digits, like the editor. */
+const cellSx = { fontSize: '0.84rem', color: 'var(--mui-palette-text-primary)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const;
 
 /** Amount color of each kind of summary line. */
 export const SUMMARY_LINE_COLORS: Record<LineItemSummaryLine['tone'], string> = {
@@ -67,12 +68,12 @@ export function CrmLineItemsReadOnly({ value, withCurrency = false, gstType }: {
                         <TableHead>
                             <TableRow>
                                 <TableCell sx={headCellSx}>{LABELS.productName}</TableCell>
-                                <TableCell sx={headCellSx}>{LABELS.quantity}</TableCell>
-                                <TableCell sx={headCellSx}>{LABELS.rate}</TableCell>
-                                <TableCell sx={headCellSx}>{LABELS.grossAmount}</TableCell>
-                                {showDiscount && <TableCell sx={headCellSx}>{LABELS.discount}</TableCell>}
-                                <TableCell sx={headCellSx}>{LABELS.taxRate}</TableCell>
-                                <TableCell sx={headCellSx}>{LABELS.taxableAmount}</TableCell>
+                                <TableCell align="right" sx={headCellSx}>{LABELS.quantity}</TableCell>
+                                <TableCell align="right" sx={headCellSx}>{LABELS.rate}</TableCell>
+                                <TableCell align="right" sx={headCellSx}>{LABELS.grossAmount}</TableCell>
+                                {showDiscount && <TableCell align="right" sx={headCellSx}>{LABELS.discount}</TableCell>}
+                                <TableCell align="right" sx={headCellSx}>{LABELS.taxRate}</TableCell>
+                                <TableCell align="right" sx={headCellSx}>{LABELS.taxableAmount}</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -86,11 +87,11 @@ export function CrmLineItemsReadOnly({ value, withCurrency = false, gstType }: {
                                             </Typography>
                                         )}
                                     </TableCell>
-                                    <TableCell sx={cellSx}>{fmtNumber(item.quantity, { maxDecimals: 2 })}</TableCell>
-                                    <TableCell sx={cellSx}>{money(item.rate)}</TableCell>
-                                    <TableCell sx={cellSx}>{money(item.grossAmount)}</TableCell>
+                                    <TableCell align="right" sx={cellSx}>{fmtNumber(item.quantity, { maxDecimals: 2 })}</TableCell>
+                                    <TableCell align="right" sx={cellSx}>{money(item.rate)}</TableCell>
+                                    <TableCell align="right" sx={cellSx}>{money(item.grossAmount)}</TableCell>
                                     {showDiscount && (
-                                        <TableCell sx={cellSx}>
+                                        <TableCell align="right" sx={cellSx}>
                                             {item.discount > 0 ? (
                                                 <>
                                                     {item.discountType === 'amount' ? money(item.discount) : `${fmtNumber(item.discount, { maxDecimals: 2 })}%`}
@@ -105,8 +106,8 @@ export function CrmLineItemsReadOnly({ value, withCurrency = false, gstType }: {
                                             )}
                                         </TableCell>
                                     )}
-                                    <TableCell sx={cellSx}>{item.taxRate ? taxLabel(item.taxRate) : '—'}</TableCell>
-                                    <TableCell sx={{ ...cellSx, fontWeight: 700 }}>{money(item.taxableAmount)}</TableCell>
+                                    <TableCell align="right" sx={cellSx}>{item.taxRate ? taxLabel(item.taxRate) : '—'}</TableCell>
+                                    <TableCell align="right" sx={{ ...cellSx, fontWeight: 700 }}>{money(item.taxableAmount)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

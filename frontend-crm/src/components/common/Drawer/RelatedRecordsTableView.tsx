@@ -331,11 +331,12 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
         case 'products':
             return [
                 // Line item fields, with the labels of the Line Items tab (Jira CRM-111).
-                { id: 'quantity', label: LINE_ITEM_LABELS.quantity, minWidth: 100, sortable: true, render: (r) => String(r.quantity ?? '-') },
+                { id: 'quantity', label: LINE_ITEM_LABELS.quantity, minWidth: 100, align: 'right', sortable: true, render: (r) => String(r.quantity ?? '-') },
                 {
                     id: 'taxableAmount',
                     label: LINE_ITEM_LABELS.taxableAmount,
                     minWidth: 140,
+                    align: 'right',
                     sortable: true,
                     render: (r) => (r.taxableAmount !== undefined ? formatCurrency(r.taxableAmount) : formatCurrency(r.mrp)),
                 },
