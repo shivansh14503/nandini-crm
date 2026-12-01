@@ -376,7 +376,9 @@ replaced the single-column `productId` index: product usage counts read distinct
 `Quotation`: `quotationCode` (UNIQUE), `quotationTitle`, `quoteStage` (default `Draft`), `quotationDate`,
 `validUntil`, `validationPeriod`, `remarks`, terms (`termsAndCondition`, `termsAndConditionDescription`),
 payment terms, `assignedTo`, `opportunity` + `opportunityId` → `Opportunity`, `company`, `otherRef`,
-`preparedFor`, `productCategoryJson` (string[] as JSON: the linked opportunity's Product Category, copied by the server when
+`preparedFor` (a CRM user's full name, picked from an autocomplete of users; older rows may hold free text such as
+`Customer`; migration `20270106090000_quotation_prepared_for_user_lookup` made its Form Builder row a lookup, Jira
+CRM-96), `productCategoryJson` (string[] as JSON: the linked opportunity's Product Category, copied by the server when
 the quotation is created or linked to another opportunity, never typed on the quotation; migration
 `20270105090000_quotation_product_category` added it and filled existing quotations from their opportunity, Jira CRM-190),
 `currency` (the quotation's currency label, e.g. `US Dollar: $`; default `Indian Rupee: ₹`), totals

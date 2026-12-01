@@ -77,13 +77,6 @@ export const PAYMENT_TERMS_DESCRIPTIONS: Record<string, string> = {
         'Full payment required immediately upon delivery and handover of software licensing.',
 };
 
-export const QUOTE_PREPARED_FOR_OPTIONS: string[] = [
-    'Customer',
-    'Partner',
-    'End User',
-    'Management',
-];
-
 /** Line items are the same on opportunities and quotations (Jira CRM-111). */
 export type QuotationLineItem = LineItem;
 

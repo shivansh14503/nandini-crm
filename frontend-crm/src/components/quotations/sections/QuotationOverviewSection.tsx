@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -22,7 +22,6 @@ import {
     QUOTE_VALIDATION_PERIODS,
     QUOTE_TERMS_TEMPLATES,
     QUOTE_PAYMENT_TERMS,
-    QUOTE_PREPARED_FOR_OPTIONS,
     TERMS_TEMPLATE_DESCRIPTIONS,
     PAYMENT_TERMS_DESCRIPTIONS,
     type QuotationFormData,
@@ -43,8 +42,6 @@ export function QuotationOverviewSection() {
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
     const termsAndCondition = useWatch({ control, name: 'termsAndCondition' });
     const paymentTerms = useWatch({ control, name: 'paymentTerms' });
-    const organizationName = useWatch({ control, name: 'organizationName' });
-    const contactName = useWatch({ control, name: 'contact' });
 
     // Track previous values so we only overwrite descriptions when user changes the dropdown selection
     const prevTermsRef = useRef(termsAndCondition);
@@ -100,14 +97,6 @@ export function QuotationOverviewSection() {
             prevPaymentTermsRef.current = paymentTerms;
         }
     }, [paymentTerms, setValue, paymentMeta]);
-
-    // ── Dynamic Prepared For Options ─────────────────────────────────────────────
-    const preparedForOptions = useMemo(() => {
-        const set = new Set<string>(QUOTE_PREPARED_FOR_OPTIONS);
-        if (contactName) set.add(contactName);
-        if (organizationName) set.add(organizationName);
-        return Array.from(set);
-    }, [contactName, organizationName]);
 
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
@@ -209,13 +198,15 @@ export function QuotationOverviewSection() {
                     placeholder="Select Quote Stage"
                     hint="Default: Draft"
                 />
-                <RhfSelect<QuotationFormData>
+                {/* Autocomplete of every active CRM user by name (Jira CRM-96); the user's full name is stored. */}
+                <RhfLookup<QuotationFormData>
                     name="preparedFor"
                     label="Prepared For"
                     required
-                    options={preparedForOptions}
-                    placeholder="Select Target Entity"
-                    hint="Recipient role or linked entity"
+                    lookupType="user"
+                    userValueField="name"
+                    placeholder="Type or select a user"
+                    hint="CRM user the quote is prepared for"
                 />
                 <RhfLookup<QuotationFormData>
                     name="assignedTo"

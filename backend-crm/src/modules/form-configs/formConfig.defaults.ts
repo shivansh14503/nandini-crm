@@ -1073,7 +1073,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('validationPeriod', 'Validation Period', 'quote_validation_period', { soft: true }),
         t('validUntil', 'Valid Until', { type: 'date', req: true }),
         sel('quoteStage', 'Quote Stage', 'quote_stage', { req: true }),
-        sel('preparedFor', 'Prepared For', undefined, { req: true }),
+        // An autocomplete of CRM users by name (Jira CRM-96).
+        t('preparedFor', 'Prepared For', { type: 'lookup', req: true }),
         t('assignedTo', 'Assigned to', { type: 'lookup', req: true }),
         t('otherRef', 'Other Ref.'),
     ]),
