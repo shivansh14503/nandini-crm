@@ -27,7 +27,11 @@ export interface NavGroup {
     items: readonly NavLinkItem[];
 }
 
-/** Main navigation: navbar pills on wide screens, the menu drawer on phones and tablets. */
+/**
+ * Main navigation: navbar pills on wide screens, the menu drawer on phones and tablets. Only pages that exist are
+ * listed: SLA Policies, Helpdesk Teams, Categories, Stock Movements and Reports come back with their pages (admin
+ * plan in docs/build-plan.md, Phase 19).
+ */
 export const NAV_ITEMS: readonly NavGroup[] = [
     {
         label: 'Home',
@@ -53,8 +57,6 @@ export const NAV_ITEMS: readonly NavGroup[] = [
         items: [
             { label: 'Tickets', href: ROUTES.TICKETS, module: 'tickets' },
             { label: 'Contracts', href: ROUTES.CONTRACTS, module: 'contracts' },
-            { label: 'SLA Policies', href: '/dashboard' },
-            { label: 'Helpdesk Teams', href: '/dashboard' },
         ],
     },
     {
@@ -79,8 +81,6 @@ export const NAV_ITEMS: readonly NavGroup[] = [
         label: 'Inventory',
         items: [
             { label: 'Product Catalog', href: '/products', module: 'products' },
-            { label: 'Categories', href: '/dashboard' },
-            { label: 'Stock Movements', href: '/dashboard' },
         ],
     },
     {
@@ -88,7 +88,6 @@ export const NAV_ITEMS: readonly NavGroup[] = [
         items: [
             { label: 'Partner Company', href: ROUTES.PARTNER_COMPANIES, module: 'partnerCompanies' },
             { label: 'Referrals', href: ROUTES.REFERRALS, module: 'referrals' },
-            { label: 'Reports', href: '/dashboard' },
             { label: 'Integrations', href: ROUTES.API_INTEGRATIONS, adminOnly: true },
         ],
     },
