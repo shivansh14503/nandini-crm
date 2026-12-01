@@ -64,8 +64,6 @@ export const QUOTE_PAYMENT_TERMS: string[] = [
     'Against Delivery',
 ];
 
-export const QUOTATION_PAYMENT_TERMS = QUOTE_PAYMENT_TERMS;
-
 export const PAYMENT_TERMS_DESCRIPTIONS: Record<string, string> = {
     '100% Advance':
         '100% Advance payment required prior to software delivery, license provisioning, or deployment commencement.',
@@ -182,9 +180,3 @@ export interface Quotation extends QuotationFormData {
     updatedBy?: string;
 }
 
-export const QUOTATION_STATUSES: QuotationStatus[] = [
-    'Draft',
-    'Sent',
-    'Accepted',
-    'Rejected',
-];
