@@ -8,6 +8,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 
 import { ROUTES } from '@/config/constants';
+import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { withListOrigin } from '@/utils/listOrigin';
 import { recordFileService } from '@/services/recordFile.service';
 import type { Document } from '@/types/document.types';
@@ -72,6 +73,7 @@ export function DocumentDetailDrawer({ document, open, onClose, hideBackdrop }: 
                 tooltip: 'Documents are changed from the Documentation section of their opportunity',
                 onClick: () => router.push(ROUTES.OPPORTUNITY_EDIT(d.opportunityId)),
             }}
+            footerActions={<ViewOpportunityButton opportunityId={d.opportunityId} />}
             secondaryAction={
                 d.documentFile
                     ? {
