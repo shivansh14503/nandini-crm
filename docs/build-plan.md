@@ -967,7 +967,10 @@ changes for users until an admin turns them on.
       (company, key)` with a new `version` column, `GET / PUT / DELETE /api/admin/settings[/:key]` with `clientVersion`
       and 409 `SETTING_VERSION_CONFLICT`, audited `Setting` (Configuration), `useAdminSetting` on the frontend
      (system-design §3.8). No setting is registered yet: P1's security pages are the first.
-- [ ] F-02 Condition engine (CRM-212)
+- [x] F-02 Condition engine (2026-12-01, CRM-212): the shared core in `modules/conditions/core`, copied to
+      `frontend-crm/src/lib/conditions` (`npm run sync:conditions`, contract-tested), with ALL / ANY groups, the Filter
+      dialog's operators plus rule operators, fields from Form Builder, evaluation with a per-rule explanation, and
+      validation with paths (system-design §3.9). "N business days" follows ORG-02.
 - [ ] F-03 Record events outbox and worker (CRM-213)
 - [ ] F-04 Merge field catalog and renderer (CRM-214)
 - [x] F-06 Admin home with sections and search (2026-12-01, CRM-210): `/admin` grouped into the admin areas that
