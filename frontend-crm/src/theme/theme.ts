@@ -225,6 +225,19 @@ export const theme = createTheme({
         // Via ModalProps: persistent/permanent drawers render a plain div and would leak a root-level prop to the DOM.
         MuiDrawer: { defaultProps: { ModalProps: { disableScrollLock: true } } },
         MuiMenu: { defaultProps: { disableScrollLock: true } },
+        // Every dropdown that filters as you type highlights its top match on each keystroke (and the selected / top
+        // option when it opens), so Enter or Tab picks it. Free-text fields (freeSolo) turn it off per field so typed
+        // text stays the value unless a suggestion is arrowed to. See .claude/rules/dropdown-keyboard.md.
+        // The highlighted option (top match, arrowed-to or hovered) is tinted with the brand soft surface so it is
+        // clearly visible in both modes; a selected option keeps MUI's selected tint.
+        MuiAutocomplete: {
+            defaultProps: { autoHighlight: true },
+            styleOverrides: {
+                option: {
+                    '&.Mui-focused:not([aria-selected="true"])': { backgroundColor: 'var(--mui-palette-primary-soft)' },
+                },
+            },
+        },
         MuiPopover: { defaultProps: { disableScrollLock: true } },
         // Soft/softBorder dark values are opaque blends on paper (same as --crm-*-50 / -200 in color-scale.css).
         // MUI lightens Paper in dark mode with a white overlay per elevation; we use flat surfaces instead.

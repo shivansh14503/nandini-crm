@@ -58,9 +58,8 @@ export function RhfSuggestField<T extends FieldValues>({
         <FormField name={name} label={label} required={required} hint={hint} size={size} viewValue={value} fit={limit ? { chars: limit } : undefined}>
             <Autocomplete<string, false, false, true>
                 freeSolo
-                // Typed text is a valid value: Tab picks only a suggestion the user arrowed to.
-                data-tab-select="free-text"
-                autoHighlight={false}
+                // Typed text is a valid value; the top matching suggestion is highlighted while typing (Tab / Enter pick it,
+                // Escape keeps the typed text).
                 options={options}
                 loading={loading}
                 value={value}

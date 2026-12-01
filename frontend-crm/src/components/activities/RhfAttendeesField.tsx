@@ -215,8 +215,8 @@ export function RhfAttendeesField({ name, label, required, hint, organizationId 
             <Autocomplete<AttendeeOption | string, true, false, true>
                 multiple
                 freeSolo
-                // Typed email addresses are valid: Tab picks only a suggestion the user arrowed to.
-                data-tab-select="free-text"
+                // Typed text is a valid value; the top matching suggestion is highlighted while typing (Tab / Enter pick it,
+                // Escape keeps the typed text).
                 size="small"
                 open={open}
                 onOpen={() => setOpen(true)}

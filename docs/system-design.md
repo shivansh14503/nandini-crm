@@ -2347,7 +2347,7 @@ Number / Amount / Percentage field gets it automatically. `NumberInputWheelGuard
 focused number field when the mouse wheel turns over it, so scrolling a form never edits a value; keyboard arrow up /
 down still step it. Date, time and select carets are not spinners and stay.
 
-### 8.15 Tab picks the option in every dropdown (CRM-201)
+### 8.15 Tab picks the option in every dropdown (CRM-201, CRM-202)
 
 Pressing Tab in an open dropdown picks an option and focus moves on, like spreadsheet autocomplete.
 `TabSelectsDropdownOption` (mounted in the root layout, next to `EnterTogglesCheckboxes`) does it for every MUI
@@ -2363,9 +2363,17 @@ that only a few fields (country, state, city, phone country code, multi-selects,
   previous) field, inside the open dialog / drawer when there is one.
 - Nothing happens when the list is closed, shows no options, or the option is disabled or already chosen. Enter,
   Escape and the arrow keys are unchanged.
-- `freeSolo` fields (LookupField, Department, RhfSuggestField, Attendees) carry `data-tab-select="free-text"`: Tab picks
-  only a suggestion the user arrowed to, otherwise the typed text stays. `data-tab-select="off"` leaves Tab alone.
-  The global search and the Organization Name duplicate suggestions are not value pickers and are not touched.
+- **Top match auto-highlighted while filtering (CRM-202)**: every `Autocomplete` has `autoHighlight` on by default
+  (`MuiAutocomplete.defaultProps` in `src/theme/theme.ts`), so on every keystroke, and whenever the filtered list
+  changes (server suggestions arriving), the first matching option is highlighted; on open, the selected option (or the
+  top one) is. The highlight is tinted with `--mui-palette-primary-soft` so it is clearly visible in both modes. Arrow
+  keys move it, and what Tab / Enter pick is always the option shown highlighted. Before CRM-202 the free-text fields
+  (lookups, Prepared For, Department) only highlighted an option once the typed text matched it exactly.
+- `freeSolo` fields (LookupField, Department, RhfSuggestField, Attendees) work the same way: Tab / Enter pick the
+  highlighted suggestion (MUI on its own commits the typed text on Enter in a freeSolo field, so the handler clicks the
+  highlighted option on Enter first and stops MUI's Enter); Escape closes the list and keeps the typed text, and typed text with no matching suggestion
+  stays as typed. `data-tab-select="off"` leaves Tab alone. The global search and the Organization Name duplicate
+  suggestions are not MUI Autocompletes and are not touched.
 
 Rule for new work: `.claude/rules/dropdown-keyboard.md`.
 

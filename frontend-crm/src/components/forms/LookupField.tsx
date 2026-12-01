@@ -144,9 +144,8 @@ export function LookupField({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(fieldSize ? fieldSizeSx(fieldSize) : {}) }}>
             {/* Always an Autocomplete (even with no options yet) so the input isn't remounted, and loses focus, when suggestions load mid-typing. */}
             <Autocomplete
-                // Typed names are allowed: Tab keeps the typed text unless the user arrowed to a suggestion.
-                data-tab-select="free-text"
-                autoHighlight={false}
+                // Typed text is a valid value; the top matching suggestion is highlighted while typing (Tab / Enter pick it,
+                // Escape keeps the typed text).
                 onInputChange={handleInputChange}
                 freeSolo
                 // The separate [X] button already clears the field; hide the Autocomplete's built-in clear icon.
