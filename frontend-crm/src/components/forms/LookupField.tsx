@@ -9,12 +9,12 @@ import {
     Tooltip,
     CircularProgress,
 } from '@mui/material';
+import type { AutocompleteInputChangeReason } from '@mui/material';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import ClearIcon from '@mui/icons-material/Clear';
 import { fieldSx } from './FormField';
 import { fieldSizeSx, type FieldSize } from './fieldSizing';
 import { compareOrganizationNames } from '@/utils/organizationName';
-import { useTabSelect } from './useTabSelect';
 import { useFieldsLocked } from './LockedInputs';
 import { rewriteValueKeepingCaret, upperCase, useUndoSafeSanitizer } from './undoSafeInput';
 
@@ -123,21 +123,17 @@ export function LookupField({
     const locked = useFieldsLocked();
     const inputDisabled = disabled || locked;
     const sanitizerRef = useUndoSafeSanitizer(uppercase ? upperCase : undefined);
-    // Typed names are allowed: Tab keeps the typed text unless the user arrowed to a suggestion.
-    const tabSelect = useTabSelect({
-        freeText: true,
-        // Only user edits propagate; 'reset' (MUI echoing `value` back) would otherwise fight a picked option.
-        onInputChange: (event, newInputValue, reason) => {
-            if (reason !== 'input' && reason !== 'clear') return;
-            let next = uppercase ? newInputValue.toUpperCase() : newInputValue;
-            if (formatValue) {
-                next = formatValue(next);
-                if (event?.target instanceof HTMLInputElement) rewriteValueKeepingCaret(event.target, next);
-            }
-            onChange(next);
-            onInputChange?.(next);
-        },
-    });
+    // Only user edits propagate; 'reset' (MUI echoing `value` back) would otherwise fight a picked option.
+    const handleInputChange = (event: React.SyntheticEvent, newInputValue: string, reason: AutocompleteInputChangeReason) => {
+        if (reason !== 'input' && reason !== 'clear') return;
+        let next = uppercase ? newInputValue.toUpperCase() : newInputValue;
+        if (formatValue) {
+            next = formatValue(next);
+            if (event?.target instanceof HTMLInputElement) rewriteValueKeepingCaret(event.target, next);
+        }
+        onChange(next);
+        onInputChange?.(next);
+    };
 
     const handleClear = () => {
         onChange('');
@@ -148,7 +144,10 @@ export function LookupField({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...(fieldSize ? fieldSizeSx(fieldSize) : {}) }}>
             {/* Always an Autocomplete (even with no options yet) so the input isn't remounted, and loses focus, when suggestions load mid-typing. */}
             <Autocomplete
-                {...tabSelect}
+                // Typed names are allowed: Tab keeps the typed text unless the user arrowed to a suggestion.
+                data-tab-select="free-text"
+                autoHighlight={false}
+                onInputChange={handleInputChange}
                 freeSolo
                 // The separate [X] button already clears the field; hide the Autocomplete's built-in clear icon.
                 // A plain autocomplete has no [X] button, so it keeps the built-in one.

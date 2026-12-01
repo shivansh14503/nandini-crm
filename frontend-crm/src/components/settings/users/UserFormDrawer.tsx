@@ -626,6 +626,8 @@ export function UserFormDrawer({
                                             <FormField name="department" label="Department" size="full" fit={null}>
                                                 <Autocomplete
                                                     freeSolo
+                                                    // Typed text is a valid value: Tab picks only a suggestion the user arrowed to.
+                                                    data-tab-select="free-text"
                                                     autoHighlight={false}
                                                     options={departmentOptions}
                                                     value={field.value ?? ''}

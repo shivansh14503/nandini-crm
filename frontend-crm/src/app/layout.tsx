@@ -9,6 +9,7 @@ import { SessionExpiredGate } from "@/components/auth/SessionExpiredGate";
 import { EnterTogglesCheckboxes } from "@/components/common/EnterTogglesCheckboxes";
 import { DateInputGuard } from "@/components/common/DateInputGuard";
 import { NumberInputWheelGuard } from "@/components/common/NumberInputWheelGuard";
+import { TabSelectsDropdownOption } from "@/components/common/TabSelectsDropdownOption";
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
 import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <EnterTogglesCheckboxes />
               <DateInputGuard />
               <NumberInputWheelGuard />
+              <TabSelectsDropdownOption />
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}
               <SessionExpiredGate />

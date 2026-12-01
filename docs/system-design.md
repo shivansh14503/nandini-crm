@@ -2347,6 +2347,28 @@ Number / Amount / Percentage field gets it automatically. `NumberInputWheelGuard
 focused number field when the mouse wheel turns over it, so scrolling a form never edits a value; keyboard arrow up /
 down still step it. Date, time and select carets are not spinners and stay.
 
+### 8.15 Tab picks the option in every dropdown (CRM-201)
+
+Pressing Tab in an open dropdown picks an option and focus moves on, like spreadsheet autocomplete.
+`TabSelectsDropdownOption` (mounted in the root layout, next to `EnterTogglesCheckboxes`) does it for every MUI
+`Autocomplete` and `Select` / `TextField select` in the app, so form fields, lookups, filters, admin settings and Form
+Builder dropdown fields all behave the same without per-field code. It replaces the per-field `useTabSelect` hook
+that only a few fields (country, state, city, phone country code, multi-selects, lookups) used.
+
+- **Autocomplete**: Tab / Shift+Tab picks the highlighted option (`aria-activedescendant`), or the first enabled one
+  when nothing is highlighted, once the user typed, used the arrow keys or clicked the field open since it got focus.
+  Tabbing through a form without touching a field never fills it in. The option is clicked, so MUI's own selection and
+  `onChange` run. A multi-select picked from typed text keeps focus (type the next value); a second Tab moves on.
+- **Select**: Tab in the open menu picks the focused option, closes the menu and moves focus to the next (Shift: the
+  previous) field, inside the open dialog / drawer when there is one.
+- Nothing happens when the list is closed, shows no options, or the option is disabled or already chosen. Enter,
+  Escape and the arrow keys are unchanged.
+- `freeSolo` fields (LookupField, Department, RhfSuggestField, Attendees) carry `data-tab-select="free-text"`: Tab picks
+  only a suggestion the user arrowed to, otherwise the typed text stays. `data-tab-select="off"` leaves Tab alone.
+  The global search and the Organization Name duplicate suggestions are not value pickers and are not touched.
+
+Rule for new work: `.claude/rules/dropdown-keyboard.md`.
+
 ## 9. Deployment topology
 
 ```mermaid

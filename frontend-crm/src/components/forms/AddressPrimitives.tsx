@@ -9,12 +9,12 @@ import {
     Typography,
     type AutocompleteRenderInputParams,
 } from '@mui/material';
+import type { AutocompleteInputChangeReason } from '@mui/material';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { cityService, type CitySuggestion } from '@/services/city.service';
 import { FormField, fieldSx } from './FormField';
 import { FIELD_MAX_LENGTH, type FieldSize } from './fieldSizing';
 import { ReadOnlyField } from './ReadOnlyField';
-import { useTabSelect } from './useTabSelect';
 import { useFormMode } from '@/context/FormModeContext';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
 import { useUndoSafeSanitizer } from './undoSafeInput';
@@ -137,7 +137,6 @@ export function CountrySelectField({
     size = 'md',
 }: CountrySelectFieldProps) {
     const { mode } = useFormMode();
-    const tabSelect = useTabSelect();
     const placeholder = useConfiguredPlaceholder(name, codedPlaceholder);
     if (mode === 'view') {
         return <ReadOnlyField label={label} value={getCountryNameByCode(value)} hideWhenEmpty sx={{ mb: 2 }} />;
@@ -148,7 +147,7 @@ export function CountrySelectField({
     return (
         <FormField name={name} label={label} required={required} hint={hint} size={size}>
             <Autocomplete<CountryMasterItem, false, false, false>
-                {...tabSelect}
+                autoHighlight
                 options={COUNTRY_OPTIONS as CountryMasterItem[]}
                 value={selected}
                 onChange={(_, option) => onChange(option?.iso2Code ?? '')}
@@ -211,7 +210,6 @@ export function StateRegionField({
     size = 'md',
 }: StateRegionFieldProps) {
     const { mode } = useFormMode();
-    const tabSelect = useTabSelect();
     const countryIso2 = countryIso2OrDefault(countryValue);
     const options = getStateOptionLabelsForCountry(countryIso2);
     const hasSubdivisions = options.length > 0;
@@ -234,7 +232,7 @@ export function StateRegionField({
     return (
         <FormField name={name} label={label} required={required} hint={hint} size={size}>
             <Autocomplete<string, false, false, false>
-                {...tabSelect}
+                autoHighlight
                 options={allOptions}
                 value={selected}
                 onChange={(_, next) => onChange(next ?? '')}
@@ -317,15 +315,13 @@ export function CityAutocompleteField({
     // outside: copy address, country change, reset) the box shows the new value again.
     const [typedText, setTypedText] = React.useState<{ forValue: string; text: string } | null>(null);
     const inputValue = typedText && typedText.forValue === (value ?? '') ? typedText.text : (value ?? '');
-    const tabSelect = useTabSelect({
-        onInputChange: (_, next, reason) => {
-            // Typing only searches. MUI's 'reset' (a pick, or leaving the field) drops the typed text, so the box
-            // shows the stored city again.
-            if (reason === 'reset') setTypedText(null);
-            else setTypedText({ forValue: value ?? '', text: next });
-            if (reason === 'clear') onChange('');
-        },
-    });
+    const handleInputChange = (_: React.SyntheticEvent, next: string, reason: AutocompleteInputChangeReason) => {
+        // Typing only searches. MUI's 'reset' (a pick, or leaving the field) drops the typed text, so the box
+        // shows the stored city again.
+        if (reason === 'reset') setTypedText(null);
+        else setTypedText({ forValue: value ?? '', text: next });
+        if (reason === 'clear') onChange('');
+    };
 
     const countryIso2 = countryIso2OrDefault(countryValue);
     const stateCode = findSubdivision(stateValue, countryIso2)?.subdivisionCode ?? '';
@@ -376,13 +372,11 @@ export function CityAutocompleteField({
     return (
         <FormField name={name} label={label} required={required} hint={hint} size={size}>
             <Autocomplete<CitySuggestion, false, false, false>
-                {...tabSelect}
+                autoHighlight
+                onInputChange={handleInputChange}
                 open={open}
                 onOpen={() => setOpen(true)}
-                onClose={(event, reason) => {
-                    tabSelect.onClose(event, reason);
-                    setOpen(false);
-                }}
+                onClose={() => setOpen(false)}
                 options={options}
                 loading={isFetching}
                 value={selected}
