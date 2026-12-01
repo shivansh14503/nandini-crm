@@ -7,6 +7,7 @@ import { DOCUMENT_DEST, expectedFrontendFiles } from '../../scripts/syncPdfDocum
 import { DRAWER_LAYOUT_DEST, expectedDrawerLayoutFiles } from '../../scripts/syncDrawerLayout.js';
 import { DISPLAY_FORMATS_DEST, expectedDisplayFormatsFiles } from '../../scripts/syncDisplayFormats.js';
 import { CONDITIONS_DEST, expectedConditionsFiles } from '../../scripts/syncConditions.js';
+import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncMergeFields.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
 import { TALLY_SERIAL_LENGTH, tallySerialIssue } from './tallySerial.js';
 import { leadSourceDetailIssues, PARTNER_LEAD_SOURCE, REFERRED_BY_LEAD_SOURCES } from '../modules/shared/leadSource.js';
@@ -319,6 +320,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(readdirSync(CONDITIONS_DEST).sort(), Object.keys(expected).sort());
         for (const [name, content] of Object.entries(expected)) {
             assert.equal(readFileSync(path.join(CONDITIONS_DEST, name), 'utf8'), content, `${name} is out of date`);
+        }
+    });
+
+    it('frontend lib/merge-fields is an exact copy of the merge field core (run npm run sync:merge-fields)', () => {
+        const expected = expectedMergeFieldsFiles();
+        assert.deepEqual(readdirSync(MERGE_FIELDS_DEST).sort(), Object.keys(expected).sort());
+        for (const [name, content] of Object.entries(expected)) {
+            assert.equal(readFileSync(path.join(MERGE_FIELDS_DEST, name), 'utf8'), content, `${name} is out of date`);
         }
     });
 

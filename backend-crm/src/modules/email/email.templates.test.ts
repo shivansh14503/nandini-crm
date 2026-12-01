@@ -16,8 +16,9 @@ describe('email templates', () => {
         assert.deepEqual(unknownMergeTags(EMAIL_TEMPLATES.account_locked, 'Unlocks {{unlockAt}}'), []);
     });
 
-    it('merges values (missing = empty) and tolerates spaces inside the braces', () => {
-        assert.equal(mergeText('Hi {{ firstName }}, {{missing}}!', { firstName: 'Asha' }), 'Hi Asha, !');
+    it('merges values (known but empty = fallback or nothing, unknown stays as written) and tolerates spaces', () => {
+        assert.equal(mergeText('Hi {{ firstName }}, {{missing}}!', { firstName: 'Asha' }), 'Hi Asha, {{missing}}!');
+        assert.equal(mergeText('Hi {{firstName | there}}', { firstName: '' }), 'Hi there');
     });
 
     it('escapes merged values and admin text, and keeps paragraphs', () => {

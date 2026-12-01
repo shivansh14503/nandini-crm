@@ -41,6 +41,7 @@ import { resumeEmailValidationRuns } from './modules/email-verification/emailVal
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
+import mergeFieldsRouter from './modules/merge-fields/mergeFields.routes.js';
 import notificationRouter from './modules/notifications/notification.routes.js';
 import { dropUnreadCountsOnRedisReady } from './modules/notifications/notification.producer.js';
 import { drawerLayoutRouter, drawerPieceRouter } from './modules/drawer-layouts/drawerLayout.routes.js';
@@ -186,6 +187,7 @@ app.use('/api/email-logs', emailLogRouter);
 app.use('/api/admin/email-logging', emailLogAdminRouter);
 app.use('/api/admin/email', emailAdminRouter);
 app.use('/api/admin/settings', settingsRouter);
+app.use('/api/admin/merge-fields', mergeFieldsRouter);
 
 // ── 404 + global error handler ─────────────────────────────────────────────────
 app.use(notFoundHandler);

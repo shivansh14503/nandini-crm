@@ -975,7 +975,10 @@ changes for users until an admin turns them on.
       the same transaction for every CRM record change, the `crm-events` worker (claims with READPAST, handlers,
       backoff, failed after 5 attempts, stale-claim recovery, 30-day purge, replay) (system-design §5.6). No handler
       yet: workflows and SLAs are the first.
-- [ ] F-04 Merge field catalog and renderer (CRM-214)
+- [x] F-04 Merge field catalog and renderer (2026-12-01, CRM-214): `{{path | fallback}}` tags, a catalog per module
+      from the Form Builder (record, related records, assigned user, sender, company, system), values in Company
+      Formats, one renderer shared with the frontend (system-design §3.10). The email templates use it; the "Insert
+      field" picker comes with the P4 template editors.
 - [x] F-06 Admin home with sections and search (2026-12-01, CRM-210): `/admin` grouped into the admin areas that
       have pages, search over pages and the settings inside them, "Recently opened" (system-design §8.16). Rating and
       Response Rules get their own entry under Automation (a link into Form Customization). Each page's area is set;
