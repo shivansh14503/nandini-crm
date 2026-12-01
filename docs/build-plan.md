@@ -967,7 +967,10 @@ changes for users until an admin turns them on.
 - [ ] F-02 Condition engine (CRM-212)
 - [ ] F-03 Record events outbox and worker (CRM-213)
 - [ ] F-04 Merge field catalog and renderer (CRM-214)
-- [ ] F-06 Admin home with sections and search (CRM-210)
+- [x] F-06 Admin home with sections and search (2026-12-01, CRM-210): `/admin` grouped into the admin areas that
+      have pages, search over pages and the settings inside them, "Recently opened" (system-design §8.16). Rating and
+      Response Rules get their own entry under Automation (a link into Form Customization). Each page's area is set;
+      granting areas to roles is SEC-10.
 - [x] CUS-07 part 1 (2026-12-01, CRM-209): the side menu's dead links (SLA Policies, Helpdesk Teams, Categories,
       Stock Movements, Reports all pointed at the dashboard) are hidden until their pages exist.
 

@@ -76,6 +76,9 @@ export const ROUTES = {
     BOOK: (slug: string) => `/book/${encodeURIComponent(slug)}`,
     ADMIN: '/admin',
     FORM_CUSTOMIZATION: '/admin/form-customization',
+    /** Form Customization with a form open, optionally on one of its views (`dropdowns`, `fields`, `rules`, `preview`, `drawer`). */
+    FORM_CUSTOMIZATION_FOR: (module: string, view?: string) =>
+        `/admin/form-customization?module=${encodeURIComponent(module)}${view ? `&view=${encodeURIComponent(view)}` : ''}`,
     DOCUMENT_SERIES: '/admin/document-series',
     /** Admin › Company formats: date, time and number display formats for everyone. */
     COMPANY_FORMATS: '/admin/company-formats',

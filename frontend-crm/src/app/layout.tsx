@@ -11,6 +11,7 @@ import { DateInputGuard } from "@/components/common/DateInputGuard";
 import { NumberInputWheelGuard } from "@/components/common/NumberInputWheelGuard";
 import { TabSelectsDropdownOption } from "@/components/common/TabSelectsDropdownOption";
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
+import { AdminRecentPagesTracker } from "@/components/settings/admin-home/AdminRecentPagesTracker";
 import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { COLOR_SCHEME_DEFAULT_MODE, COLOR_SCHEME_STORAGE_KEY } from "@/theme/colorScheme";
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <DateInputGuard />
               <NumberInputWheelGuard />
               <TabSelectsDropdownOption />
+              <AdminRecentPagesTracker />
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}
               <SessionExpiredGate />
