@@ -658,7 +658,7 @@ export const formConfigService = {
             await tx.moduleSetting.upsert({
                 where,
                 create: { module, key: settingKey, valueJson, updatedBy: user.username },
-                update: { valueJson, updatedBy: user.username },
+                update: { valueJson, version: { increment: 1 }, updatedBy: user.username },
             });
             await auditService.record(tx, {
                 entityType: 'ModuleSetting',

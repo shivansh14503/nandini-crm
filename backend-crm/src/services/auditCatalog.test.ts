@@ -22,6 +22,7 @@ describe('moduleFor', () => {
         assert.equal(moduleFor('PdfAsset'), 'pdf-templates');
         assert.equal(moduleFor('Scorecard'), 'list-scorecards');
         assert.equal(moduleFor('User'), 'users');
+        assert.equal(moduleFor('Setting'), 'admin-settings');
     });
     it('files an import under the module it filled', () => {
         assert.equal(moduleFor('Import', { entity: 'contacts', total: 4 }), 'contacts');
@@ -39,6 +40,7 @@ describe('categoryFor / severityFor', () => {
         assert.equal(categoryFor('Scorecard', 'DELETE'), 'CONFIG');
         assert.equal(categoryFor('DrawerLayout', 'UPDATE'), 'CONFIG');
         assert.equal(categoryFor('CompanyFormats', 'UPDATE'), 'CONFIG');
+        assert.equal(categoryFor('Setting', 'DELETE'), 'CONFIG');
         assert.equal(categoryFor('Quotation', 'UPDATE'), 'DATA');
     });
     it('grades severity', () => {
@@ -212,6 +214,8 @@ describe('labelFromChanges', () => {
         assert.equal(labelFromChanges('DrawerPiece', 'p1', { name: 'Follow-up card' }), 'Drawer pieces › Follow-up card');
         assert.equal(labelFromChanges('DocumentSeries', 'document-series', {}), 'Document Series');
         assert.equal(labelFromChanges('CompanyFormats', 'company-formats', {}), 'Company Formats');
+        assert.equal(labelFromChanges('Setting', 'security.passwordPolicy', { _meta: { label: 'Password and sign-in' } }), 'Password and sign-in');
+        assert.equal(labelFromChanges('Setting', 'security.passwordPolicy', {}), 'security.passwordPolicy');
         assert.equal(labelFromChanges('Import', 'imp1', { fileName: 'leads.xlsx' }), 'leads.xlsx');
         assert.equal(labelFromChanges('AuditExport', 'e1', { format: 'csv', fileName: 'audit-log-2026-11-23-1131.csv' }), 'audit-log-2026-11-23-1131.csv');
     });

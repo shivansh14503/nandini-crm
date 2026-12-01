@@ -581,6 +581,18 @@ document schema is `backend-crm/src/modules/drawer-layouts/document/schema.ts` (
 
 ### 2.7 Administration 🔐
 
+**Company settings** — `/admin/settings` (roles with the admin panel, `requireAdmin`; admin plan F-01, CRM-211;
+system-design §3.8). Every company setting declared in the settings registry (`defineSetting`). A `SettingDto` is
+`{ key, area, label, value, isDefault, version: number | null, updatedBy, updatedAt }`; `isDefault` = nothing saved (or
+the saved value no longer passes the setting's schema), `version` = null while nothing is saved.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/admin/settings?area=` | `SettingDto[]` of every registered setting, sorted by key; `area` (users, company, customization, automation, sales, service, channels, data, monitoring) narrows it; an unknown area is a 400 |
+| GET | `/admin/settings/:key` | `SettingDto`; `404` for a key nobody registered |
+| PUT | `/admin/settings/:key` | `{ value, clientVersion: number \| null }` → `SettingDto`. `value` is validated by the setting's own schema (400 with paths `value.<field>`); `clientVersion` is the version the screen showed (null when it showed the default): `409 SETTING_VERSION_CONFLICT` when someone saved or reset since. Saving the stored value writes nothing. Audited `Setting` CREATE / UPDATE (Configuration, the changed fields, `_meta.label`) |
+| DELETE | `/admin/settings/:key` | `{ clientVersion }` → `SettingDto` back at the default (same `409`). Audited `Setting` DELETE; nothing saved = nothing to do |
+
 **Email** — `/admin/email` (admins only; Admin › Email, CRM-121; system-design §5.2a). Nothing returns a credential:
 the Google key shows as its service account email and client ID, SMTP as its host, port and username, and the SMTP
 password only as `passwordSaved` (CRM-149).

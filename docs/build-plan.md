@@ -963,7 +963,10 @@ changes for users until an admin turns them on.
 #### Items
 
 **P0 — Foundations and admin home**
-- [ ] F-01 Settings registry (CRM-211)
+- [x] F-01 Settings registry (2026-12-01, CRM-211): `defineSetting` in `modules/settings`, rows in `ModuleSetting
+      (company, key)` with a new `version` column, `GET / PUT / DELETE /api/admin/settings[/:key]` with `clientVersion`
+      and 409 `SETTING_VERSION_CONFLICT`, audited `Setting` (Configuration), `useAdminSetting` on the frontend
+     (system-design §3.8). No setting is registered yet: P1's security pages are the first.
 - [ ] F-02 Condition engine (CRM-212)
 - [ ] F-03 Record events outbox and worker (CRM-213)
 - [ ] F-04 Merge field catalog and renderer (CRM-214)

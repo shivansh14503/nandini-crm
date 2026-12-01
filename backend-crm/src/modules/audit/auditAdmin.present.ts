@@ -179,6 +179,7 @@ const MODULE_LABELS: Record<string, string> = {
     'list-scorecards': 'List Scorecards',
     'audit-log': 'Audit Log',
     'admin-integrations': 'API Integrations',
+    'admin-settings': 'Admin Settings',
     'security-groups': 'Security Groups',
 };
 /** `partner-companies` → `Partner Companies`. */
