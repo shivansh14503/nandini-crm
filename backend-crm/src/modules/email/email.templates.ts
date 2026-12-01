@@ -1,3 +1,4 @@
+import { fillMergeTags, unknownMergePaths } from '../merge-fields/core/mergeFields.js';
 import { escapeHtml, type RenderedEmail } from '../notifications/morningSummary.render.js';
 
 /**
@@ -148,20 +149,18 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
     },
 };
 
-const TAG = /\{\{\s*([A-Za-z][A-Za-z0-9]*)\s*\}\}/g;
-
-/** Merge tags used in a text that the template doesn't offer. */
+/** Merge tags used in a text that the template doesn't offer (the shared merge field grammar, F-04). */
 export function unknownMergeTags(def: EmailTemplateDef, text: string | null | undefined): string[] {
-    if (!text) return [];
-    const allowed = new Set(def.mergeFields.map((f) => f.key));
-    const unknown = new Set<string>();
-    for (const match of text.matchAll(TAG)) if (!allowed.has(match[1])) unknown.add(match[1]);
-    return [...unknown];
+    return unknownMergePaths(text, new Set(def.mergeFields.map((f) => f.key)));
 }
 
-/** Replaces {{tags}} with their values (missing = empty). The result is plain text, escaped later. */
-export function mergeText(text: string, vars: Readonly<Record<string, string | null | undefined>>): string {
-    return text.replace(TAG, (_, key: string) => vars[key] ?? '');
+/**
+ * Replaces {{tags}} with their values through the shared merge renderer (F-04): a known tag with no value is
+ * empty (or its `{{tag | fallback}}`), a tag `known` doesn't list stays as written. `known` defaults to the keys
+ * of `vars`. The result is plain text, escaped later.
+ */
+export function mergeText(text: string, vars: Readonly<Record<string, string | null | undefined>>, known: ReadonlySet<string> = new Set(Object.keys(vars))): string {
+    return fillMergeTags(text, (key) => (known.has(key) ? (vars[key] ?? '') : undefined));
 }
 
 /** Sample values of a template's merge fields (preview, test sends). */
@@ -201,7 +200,8 @@ const safeUrl = (url: string | null | undefined): string | null => (url && /^htt
  * `vars.link` is the button's target for templates with a link.
  */
 export function renderEmailTemplate(def: EmailTemplateDef, content: TemplateContent, vars: Readonly<Record<string, string | null | undefined>>): RenderedEmail {
-    const merged = (text: string | null | undefined) => (text ? mergeText(text, vars) : '');
+    const known = new Set(def.mergeFields.map((f) => f.key));
+    const merged = (text: string | null | undefined) => (text ? mergeText(text, vars, known) : '');
     const subject = merged(content.subject).replace(/\s+/g, ' ').trim().slice(0, 200) || APP_NAME;
     const heading = merged(content.heading).replace(/\s+/g, ' ').trim();
     const body = paragraphsOf(merged(content.body));

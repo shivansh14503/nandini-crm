@@ -593,6 +593,15 @@ the saved value no longer passes the setting's schema), `version` = null while n
 | PUT | `/admin/settings/:key` | `{ value, clientVersion: number \| null }` → `SettingDto`. `value` is validated by the setting's own schema (400 with paths `value.<field>`); `clientVersion` is the version the screen showed (null when it showed the default): `409 SETTING_VERSION_CONFLICT` when someone saved or reset since. Saving the stored value writes nothing. Audited `Setting` CREATE / UPDATE (Configuration, the changed fields, `_meta.label`) |
 | DELETE | `/admin/settings/:key` | `{ clientVersion }` → `SettingDto` back at the default (same `409`). Audited `Setting` DELETE; nothing saved = nothing to do |
 
+**Merge fields** — `/admin/merge-fields` (roles with the admin panel, `requireAdmin`; admin plan F-04, CRM-214;
+system-design §3.10). `:module` is a CRM module key (`leads`, `partner-companies`, …) or `general` for texts that
+aren't about a record; anything else is a `404`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/admin/merge-fields/:module` | `MergeCatalog` `{ module, groups: [{ key, label, fields: [{ key, label, kind, options? }] }] }`: the record's Form Builder fields (custom included), related records, `owner`, `sender`, `company`, `system`. `kind` is text, longText, number, money, percent, date, datetime, boolean, options or user |
+| POST | `/admin/merge-fields/:module/preview` | `{ text, recordId? }` → `{ text, unknown: string[], empty: string[] }`. With `recordId` the text is filled from that record as the signed-in admin (its `404` / `403` like opening it; `400` with module `general`); without, from sample values. `text` has no length limit |
+
 **Email** — `/admin/email` (admins only; Admin › Email, CRM-121; system-design §5.2a). Nothing returns a credential:
 the Google key shows as its service account email and client ID, SMTP as its host, port and username, and the SMTP
 password only as `passwordSaved` (CRM-149).
