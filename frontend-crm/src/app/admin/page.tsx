@@ -97,11 +97,12 @@ const ADMIN_MODULES: AdminModule[] = [
     {
         key: 'company-details',
         title: 'Company Details',
-        description: 'Set your company’s state. Line items charge IGST to customers in another state and CGST + SGST within it.',
+        description:
+            'Manage your principal company and branch companies: GSTIN, PAN, address and contact details. Quotations are issued from one of them and print its details; the principal company’s state decides IGST or CGST + SGST.',
         icon: <ApartmentOutlinedIcon />,
         href: ROUTES.COMPANY_DETAILS,
         badge: BADGES.available,
-        highlights: ['Company State', 'IGST', 'CGST + SGST'],
+        highlights: ['Principal company', 'Branches', 'Company State', 'GST'],
     },
     {
         key: 'email-validation',

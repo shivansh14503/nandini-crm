@@ -7,6 +7,7 @@ import { lineItemsInclude } from '../../shared/lineItems.js';
 import { GST_TYPE_LABELS, lineItemSummary, summaryTaxLines, sumTax, toDiscountType, toGstType, type GstType } from '../../shared/lineItemMath.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import type { DisplayFormats } from '../../company-formats/core/displayFormats.js';
+import { companyService, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
 import type { PdfAddress, PdfContext, PdfLineItem } from '../pdf.types.js';
@@ -46,6 +47,11 @@ export interface QuotationSource {
     otherRef: string;
     validationPeriod: string;
     issuingCompany: string;
+    /**
+     * The details of the company the quotation is issued from (Admin › Company Details, Jira CRM-195); null/absent
+     * when its Issuing Company is none of our companies. Filled fields print instead of the template's company details.
+     */
+    issuer?: IssuerDetails | null;
     currency: string;
     remarks: string;
     organizationName: string;
@@ -182,14 +188,19 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     };
 
     const theme = input.theme;
+    const issuer = source.issuer ?? null;
     return {
         company: {
-            companyName: theme.companyName || source.issuingCompany,
-            companyAddress: theme.companyAddress,
-            companyPhone: theme.companyPhone,
-            companyEmail: theme.companyEmail,
-            companyGstin: theme.companyGstin,
-            companyWebsite: theme.companyWebsite,
+            companyName: issuer?.companyName || theme.companyName || source.issuingCompany,
+            companyAddress: issuer?.address || theme.companyAddress,
+            companyPhone: issuer?.phone || theme.companyPhone,
+            companyEmail: issuer?.email || theme.companyEmail,
+            companyGstin: issuer?.gstin || theme.companyGstin,
+            companyWebsite: issuer?.website || theme.companyWebsite,
+            companyPan: issuer?.pan ?? '',
+            companyState: issuer?.state ?? '',
+            // The builder canvas lays the template's company details under these only when true (contextWithTheme).
+            fromCompanyDetails: Boolean(issuer),
             ...(theme.logoAssetKey ? { logoAssetKey: theme.logoAssetKey } : {}),
             logoDataUri: input.logoDataUri,
         },
@@ -279,6 +290,7 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
         otherRef: text(row.otherRef),
         validationPeriod: text(row.validationPeriod),
         issuingCompany: row.company,
+        issuer: await companyService.issuerFor(row.company),
         currency: row.currency,
         remarks: text(row.remarks),
         organizationName: text(row.organizationName),

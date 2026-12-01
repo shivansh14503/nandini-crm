@@ -1,66 +1,132 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Alert, Autocomplete, Box, Button, Skeleton, TextField, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton, Typography } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { AppToast } from '@/components/common/AppToast';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
-import { useCompanySettings, useSaveCompanySettings } from '@/hooks/queries/useCompanySettings';
+import { Badge, EmptyState, errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { useCompanies, useMakePrincipalCompany, useSetCompanyActive } from '@/hooks/queries/useCompanySettings';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { getStateOptionLabelsForCountry } from '@/data/addressMaster';
-import { ApiClientError } from '@/services/apiClient';
 import { findCrmUser } from '@/services/masterData.store';
+import type { Company, CompanyKind } from '@/types/companySettings.types';
 import { fmtInstant } from '@/utils/formats';
+import { CompanyFormDialog } from './CompanyFormDialog';
 
-const LEAVE_MESSAGE = 'You have unsaved company detail changes. Leave this page and lose them?';
-const fieldLabelSx = { fontSize: '0.78rem', fontWeight: 600, color: 'var(--crm-slate-700)', mb: 0.5, display: 'block' } as const;
-const hintSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mt: 0.75, lineHeight: 1.5 } as const;
 const buttonSize = { minHeight: 40 } as const;
+const smallButtonSx = { ...secondaryButtonSx, minHeight: 36, fontSize: '0.78rem' } as const;
+const labelSx = { fontSize: '0.7rem', fontWeight: 600, color: 'var(--mui-palette-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' } as const;
+const valueSx = { fontSize: '0.82rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere', whiteSpace: 'pre-line' } as const;
 
-/** The server's message for the Company State field (400 VALIDATION_ERROR `errors[].path`). */
-function stateErrorOf(err: unknown): string | undefined {
-    if (!(err instanceof ApiClientError)) return undefined;
-    return err.details?.errors?.find((e) => e.path?.[0] === 'companyState')?.message;
-}
+type ConfirmAction = { kind: 'principal' | 'deactivate'; company: Company } | null;
 
 function LoadingState() {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }} aria-busy="true">
             <Skeleton variant="rounded" height={84} sx={{ borderRadius: '12px' }} />
             <Skeleton variant="rounded" height={220} sx={{ borderRadius: '12px' }} />
+            <Skeleton variant="rounded" height={160} sx={{ borderRadius: '12px' }} />
+        </Box>
+    );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+    return (
+        <Box sx={{ minWidth: 0 }}>
+            <Typography sx={labelSx}>{label}</Typography>
+            <Typography sx={{ ...valueSx, ...(value ? {} : { color: 'var(--mui-palette-text-muted)' }) }}>{value || 'Not set'}</Typography>
+        </Box>
+    );
+}
+
+/** One company's details: name, tax ids, contact and address. */
+function CompanyCard({
+    company,
+    busy,
+    onEdit,
+    onToggleActive,
+    onMakePrincipal,
+}: {
+    company: Company;
+    busy: boolean;
+    onEdit: () => void;
+    onToggleActive?: () => void;
+    onMakePrincipal?: () => void;
+}) {
+    const changedBy = company.updatedBy ? findCrmUser(company.updatedBy)?.name || company.updatedBy : null;
+    const changedAt = fmtInstant(company.updatedAt);
+    const cityLine = [company.city, company.postalCode].filter(Boolean).join(' - ');
+    const address = [company.address, cityLine, company.state].filter(Boolean).join('\n');
+    return (
+        <Box
+            sx={{
+                border: '1px solid var(--mui-palette-border-main)',
+                borderRadius: '10px',
+                backgroundColor: 'var(--mui-palette-background-paper)',
+                p: { xs: 1.5, md: 2 },
+                minWidth: 0,
+                opacity: company.isActive ? 1 : 0.75,
+            }}
+        >
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1.5 }}>
+                <Typography component="h3" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)', minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 200px' }}>
+                    {company.companyName}
+                </Typography>
+                <Badge tone={company.kind === 'principal' ? 'custom' : 'neutral'}>{company.kind === 'principal' ? 'Principal' : 'Branch'}</Badge>
+                {!company.isActive && <Badge tone="locked">Inactive</Badge>}
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
+                <Detail label="GSTIN" value={company.gstin} />
+                <Detail label="PAN" value={company.pan} />
+                <Detail label="State" value={company.state} />
+                <Detail label="Phone" value={company.phone} />
+                <Detail label="Email" value={company.email} />
+                <Detail label="Website" value={company.website} />
+                <Box sx={{ gridColumn: '1 / -1' }}>
+                    <Detail label="Address" value={address} />
+                </Box>
+            </Box>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', flex: '1 1 200px' }}>
+                    {changedBy || changedAt ? `Last changed${changedBy ? ` by ${changedBy}` : ''}${changedAt ? ` on ${changedAt}` : ''}` : ''}
+                </Typography>
+                {onMakePrincipal && company.isActive && (
+                    <Button variant="outlined" size="small" sx={smallButtonSx} disabled={busy} onClick={onMakePrincipal}>
+                        Make principal
+                    </Button>
+                )}
+                {onToggleActive && (
+                    <Button variant="outlined" size="small" sx={smallButtonSx} disabled={busy} onClick={onToggleActive}>
+                        {company.isActive ? 'Deactivate' : 'Activate'}
+                    </Button>
+                )}
+                <Button variant="outlined" size="small" sx={smallButtonSx} startIcon={<EditOutlinedIcon sx={{ fontSize: 16 }} />} disabled={busy} onClick={onEdit}>
+                    Edit
+                </Button>
+            </Box>
         </Box>
     );
 }
 
 /**
- * Admin › Company Details: our company's state. Line items (Jira CRM-111) charge IGST to a customer in another state
- * and CGST + SGST to one in the same state; records saved while no state was set take the split once it is saved.
+ * Admin › Company Details (Jira CRM-195): our principal company (head office) and branch companies. Each company is an
+ * Issuing Company option on quotations, whose PDF prints that company's details. The principal company's State is the
+ * Company State: line items (Jira CRM-111) charge IGST to a customer in another state and CGST + SGST within it.
  */
 export function CompanyDetailsView() {
-    const query = useCompanySettings();
-    const save = useSaveCompanySettings();
+    const query = useCompanies();
+    const setActive = useSetCompanyActive();
+    const makePrincipal = useMakePrincipalCompany();
     // Re-renders once the user directory loads, so "Last changed by" shows the admin's name.
     useMasterData();
-    const states = useMemo(() => getStateOptionLabelsForCountry('IN'), []);
-    const [draft, setDraft] = useState<string | null>(null);
-    const [fieldError, setFieldError] = useState<string | undefined>();
+    const [dialog, setDialog] = useState<{ open: boolean; company: Company | null }>({ open: false, company: null });
+    const [confirm, setConfirm] = useState<ConfirmAction>(null);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
+    const busy = setActive.isPending || makePrincipal.isPending;
 
-    // Take the server copy on first load and after every save (React's "adjust state while rendering" pattern).
-    const [syncedFrom, setSyncedFrom] = useState<typeof query.data>(undefined);
-    if (query.data && query.data !== syncedFrom) {
-        setSyncedFrom(query.data);
-        setDraft(query.data.companyState);
-        setFieldError(undefined);
-    }
-
-    const savedState = query.data?.companyState ?? '';
-    const dirty = draft !== null && draft !== savedState;
-    useLeaveGuard(dirty, LEAVE_MESSAGE);
-
-    if (query.isPending || (draft === null && !query.isError)) return <LoadingState />;
-    if (draft === null || !query.data) {
+    if (query.isPending) return <LoadingState />;
+    if (query.isError || !query.data) {
         return (
             <Alert
                 severity="error"
@@ -76,19 +142,36 @@ export function CompanyDetailsView() {
         );
     }
 
-    const config = query.data;
-    const changedBy = config.updatedBy ? findCrmUser(config.updatedBy)?.name || config.updatedBy : null;
-    const changedAt = fmtInstant(config.updatedAt);
-    const options = draft && !states.includes(draft) ? [...states, draft] : states;
+    const companies = query.data;
+    const principal = companies.find((c) => c.kind === 'principal') ?? null;
+    const branches = companies.filter((c) => c.kind !== 'principal');
+    const newKind: CompanyKind = principal ? 'branch' : 'principal';
+    const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
 
-    const onSave = async () => {
-        setFieldError(undefined);
+    const toggleActive = async (company: Company) => {
         try {
-            await save.mutateAsync({ companyState: draft });
-            setToast({ open: true, message: 'Company details saved.', severity: 'success' });
+            await setActive.mutateAsync({ id: company.id, isActive: !company.isActive });
+            notify(company.isActive ? `${company.companyName} deactivated.` : `${company.companyName} activated.`);
         } catch (err) {
-            setFieldError(stateErrorOf(err));
-            setToast({ open: true, message: errorMessage(err, 'Could not save company details.'), severity: 'error' });
+            notify(errorMessage(err, 'Could not change the company.'), 'error');
+        }
+    };
+
+    const runConfirm = async () => {
+        if (!confirm) return;
+        const { kind, company } = confirm;
+        try {
+            if (kind === 'principal') {
+                await makePrincipal.mutateAsync(company.id);
+                notify(`${company.companyName} is now the principal company.`);
+            } else {
+                await setActive.mutateAsync({ id: company.id, isActive: false });
+                notify(`${company.companyName} deactivated.`);
+            }
+        } catch (err) {
+            notify(errorMessage(err, 'Could not change the company.'), 'error');
+        } finally {
+            setConfirm(null);
         }
     };
 
@@ -117,70 +200,132 @@ export function CompanyDetailsView() {
                         Company Details
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
-                        Your company&apos;s state decides how GST is charged on opportunities and quotations.
+                        Your principal company and branch companies. Quotations are issued from one of them and print its details.
                     </Typography>
                 </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
-                    <Button
-                        variant="outlined"
-                        sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}
-                        disabled={!dirty || save.isPending}
-                        onClick={() => {
-                            setDraft(savedState);
-                            setFieldError(undefined);
-                        }}
-                    >
-                        Cancel
-                    </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!dirty || save.isPending} onClick={onSave}>
-                        {save.isPending ? 'Saving…' : 'Save changes'}
-                    </Button>
-                </Box>
+                <Button
+                    variant="contained"
+                    sx={{ ...primaryButtonSx, ...buttonSize, width: { xs: '100%', sm: 'auto' } }}
+                    startIcon={<AddIcon />}
+                    onClick={() => setDialog({ open: true, company: null })}
+                >
+                    {principal ? 'Add Branch' : 'Add Principal Company'}
+                </Button>
             </Box>
 
-            {config.companyState ? (
+            {principal?.state ? (
                 <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Company State is {config.companyState}. Last changed{changedBy ? ` by ${changedBy}` : ''}
-                    {changedAt ? ` on ${changedAt}` : ''}.
+                    Company State is {principal.state} (the principal company&apos;s State). Customers in another state are charged IGST; customers in{' '}
+                    {principal.state} are charged CGST + SGST.
                 </Alert>
             ) : (
                 <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Not set yet. Line items show a single GST line until a Company State is saved; then they split it into IGST or CGST + SGST.
+                    No Company State yet. Line items show a single GST line until the principal company&apos;s State is saved; then they split it into IGST or
+                    CGST + SGST.
                 </Alert>
             )}
 
-            <Box component="section" aria-labelledby="company-details-gst-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
+            {/* Principal company */}
+            <Box component="section" aria-labelledby="company-details-principal-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="company-details-gst-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
-                        GST
+                    <Typography id="company-details-principal-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                        Principal Company
                     </Typography>
-                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>One setting for the whole company.</Typography>
+                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
+                        The head office: the default Issuing Company, and its State decides GST.
+                    </Typography>
                 </Box>
-                <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <Typography component="label" htmlFor="company-details-state" sx={fieldLabelSx}>
-                        Company State
-                    </Typography>
-                    <Autocomplete
-                        id="company-details-state"
-                        options={options}
-                        value={draft || null}
-                        onChange={(_, value) => {
-                            setDraft(value ?? '');
-                            setFieldError(undefined);
-                        }}
-                        disabled={save.isPending}
-                        size="small"
-                        sx={{ maxWidth: { sm: 420 } }}
-                        renderInput={(params) => <TextField {...params} placeholder="Pick a state or union territory" error={Boolean(fieldError)} helperText={fieldError} sx={inputSx} />}
-                    />
-                    <Typography sx={hintSx}>
-                        The customer&apos;s state is its shipping address state, or the billing state when no shipping state is filled. A customer in another
-                        state is charged IGST; one in the same state is charged CGST + SGST, half the GST rate each. A customer with no state shows plain GST
-                        until its state is filled in. Each record keeps the
-                        split it was saved with; records saved while no Company State was set take it when you save one.
-                    </Typography>
+                <Box sx={{ p: { xs: 1.5, md: 2 } }}>
+                    {principal ? (
+                        <CompanyCard company={principal} busy={busy} onEdit={() => setDialog({ open: true, company: principal })} />
+                    ) : (
+                        <EmptyState
+                            icon={<ApartmentOutlinedIcon />}
+                            title="No principal company yet"
+                            description="Add your head office's details. It becomes the default Issuing Company on quotations."
+                            action={
+                                <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize }} startIcon={<AddIcon />} onClick={() => setDialog({ open: true, company: null })}>
+                                    Add Principal Company
+                                </Button>
+                            }
+                        />
+                    )}
                 </Box>
             </Box>
+
+            {/* Branch companies */}
+            <Box component="section" aria-labelledby="company-details-branches-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
+                <Box sx={panelHeaderSx}>
+                    <Typography id="company-details-branches-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                        Branch Companies{branches.length ? ` (${branches.length})` : ''}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
+                        Inactive branches leave the Issuing Company list; quotations already issued from them keep them.
+                    </Typography>
+                </Box>
+                <Box sx={{ p: { xs: 1.5, md: 2 }, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    {branches.length === 0 ? (
+                        <EmptyState
+                            title="No branch companies"
+                            description={principal ? 'Add a branch company to issue quotations from it.' : 'Add the principal company first.'}
+                            action={
+                                principal ? (
+                                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} startIcon={<AddIcon />} onClick={() => setDialog({ open: true, company: null })}>
+                                        Add Branch
+                                    </Button>
+                                ) : undefined
+                            }
+                        />
+                    ) : (
+                        branches.map((branch) => (
+                            <CompanyCard
+                                key={branch.id}
+                                company={branch}
+                                busy={busy}
+                                onEdit={() => setDialog({ open: true, company: branch })}
+                                onToggleActive={() => (branch.isActive ? setConfirm({ kind: 'deactivate', company: branch }) : void toggleActive(branch))}
+                                onMakePrincipal={() => setConfirm({ kind: 'principal', company: branch })}
+                            />
+                        ))
+                    )}
+                </Box>
+            </Box>
+
+            <CompanyFormDialog
+                open={dialog.open}
+                company={dialog.company}
+                newKind={newKind}
+                onClose={() => setDialog({ open: false, company: null })}
+                onSaved={(saved, created) => {
+                    setDialog({ open: false, company: null });
+                    notify(created ? `${saved.companyName} added.` : `${saved.companyName} saved.`);
+                }}
+            />
+
+            <Dialog
+                open={Boolean(confirm)}
+                onClose={busy ? undefined : () => setConfirm(null)}
+                maxWidth="xs"
+                fullWidth
+                slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}
+            >
+                <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>
+                    {confirm?.kind === 'principal' ? 'Make principal company?' : 'Deactivate branch?'}
+                </DialogTitle>
+                <DialogContent sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                    {confirm?.kind === 'principal'
+                        ? `${confirm.company.companyName} becomes the principal company and the default Issuing Company, and its State (${confirm.company.state || 'not set'}) becomes the Company State for GST. ${principal?.companyName ?? 'The current principal company'} becomes a branch.`
+                        : `${confirm?.company.companyName ?? ''} leaves the Issuing Company list on new quotations. Quotations already issued from it keep it.`}
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
+                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} disabled={busy} onClick={() => setConfirm(null)}>
+                        Cancel
+                    </Button>
+                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize }} disabled={busy} onClick={() => void runConfirm()}>
+                        {confirm?.kind === 'principal' ? 'Make principal' : 'Deactivate'}
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>

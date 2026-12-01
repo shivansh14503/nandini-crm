@@ -264,6 +264,34 @@ model CompanySettings {
   updatedAt    DateTime @default(now()) @updatedAt
 }
 
+/// One of our companies (Admin › Company Details, Jira CRM-195): the principal company (head office, exactly one) and
+/// any number of branch companies. Each company is an option of the quotation's Issuing Company dropdown (quote_company),
+/// kept in step by name; a quotation PDF prints the details of the company it is issued from. The principal company's
+/// state is the Company State that decides GST (CompanySettings.companyState).
+model Company {
+  id          String   @id @default(uuid()) @db.NVarChar(50)
+  /// principal | branch
+  kind        String   @db.NVarChar(20)
+  companyName String   @unique @db.NVarChar(200)
+  gstin       String?  @db.NVarChar(15)
+  pan         String?  @db.NVarChar(10)
+  phone       String?  @db.NVarChar(16)
+  email       String?  @db.NVarChar(120)
+  website     String?  @db.NVarChar(255)
+  address     String?  @db.NVarChar(250)
+  city        String?  @db.NVarChar(80)
+  /// An Indian state or union territory by name (address master).
+  state       String?  @db.NVarChar(80)
+  postalCode  String?  @db.NVarChar(6)
+  /// Inactive branches leave the Issuing Company dropdown; quotations already issued from them keep the name.
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdBy   String?  @db.NVarChar(50)
+  updatedBy   String?  @db.NVarChar(50)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+}
+
 /// A series an admin added for a module, e.g. NIPL/L/26-27/1004. Series always include the financial year and
 /// restart every year. No row = the module keeps its original numbering (LD-0001, ...).
 model DocumentSeries {

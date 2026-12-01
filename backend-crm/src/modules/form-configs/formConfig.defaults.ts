@@ -159,6 +159,8 @@ export const APP_REQUIRED_CATEGORY_KEYS: ReadonlySet<string> = new Set([
  * pick the default, but not add options.
  */
 export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
+    // Issuing Company: one option per company of Admin › Company Details (Jira CRM-195), added there, not here.
+    'quote_company',
     'shared_left_job',
     'product_contract_create',
     'opportunity_add_document',
@@ -175,6 +177,12 @@ export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
  * can't be the dropdown default, and their APIs refuse them. Mirrors frontend-crm/src/types/activity.types.ts.
  */
 export const ACTIVITY_ONLY_FOLLOWUP_TYPES = ['Task', 'Note'] as const;
+
+/**
+ * The quotation's Issuing Company dropdown: its options are the companies of Admin › Company Details (principal and
+ * branch companies, Jira CRM-195), kept in step by company-settings/company.service.ts.
+ */
+export const ISSUING_COMPANY_CATEGORY_KEY = 'quote_company';
 
 /** The Followup Type dropdown, shared by Leads, Opportunities and Activities. */
 export const FOLLOWUP_TYPE_CATEGORY_KEY = 'shared_followup_type';

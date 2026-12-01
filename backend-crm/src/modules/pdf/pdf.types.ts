@@ -100,7 +100,14 @@ export interface PdfLineItem {
 }
 
 export interface PdfContext {
-    company: Omit<Theme, 'accentColor' | 'textColor' | 'fontSize' | 'lineHeight'> & { logoDataUri: string };
+    /** The template's company details, overridden by the issuing company's (Admin › Company Details) where filled. */
+    company: Omit<Theme, 'accentColor' | 'textColor' | 'fontSize' | 'lineHeight'> & {
+        logoDataUri: string;
+        companyPan?: string;
+        companyState?: string;
+        /** True when the details come from the issuing company of Admin › Company Details. */
+        fromCompanyDetails?: boolean;
+    };
     record: Record<string, unknown>;
     customer: Record<string, unknown>;
     billing: PdfAddress;
