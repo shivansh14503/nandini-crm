@@ -20,8 +20,8 @@ Long text fields (descriptions, remarks, notes, terms, reasons) have **no charac
 NVARCHAR(MAX) columns) and use the shared auto-growing input and Show more display: see
 [.claude/rules/long-text-fields.md](.claude/rules/long-text-fields.md).
 
-Every dropdown picks its highlighted (or top) option on **Tab** while the list is open, through one app-wide
-handler; new dropdowns must be MUI `Autocomplete` / `Select` so they inherit it: see
+Every dropdown auto-highlights its top match while typing filters the list, and picks the highlighted option on
+**Tab** while the list is open, through one app-wide handler; new dropdowns must be MUI `Autocomplete` / `Select` so they inherit it: see
 [.claude/rules/dropdown-keyboard.md](.claude/rules/dropdown-keyboard.md).
 
 Filter pills, scorecard cards and Filter dialog options must follow the admin's dropdown options: when dropdown
