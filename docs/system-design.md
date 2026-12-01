@@ -1825,7 +1825,9 @@ longer in it; the address master and libphonenumber remain there through the lea
     when next shown (`refetchType: 'active'`).
   - **Audit:** the record's own revision trail (`auditLogKeys.entity`) refetches if on screen; other trails are
     marked stale without a refetch (`refetchType: 'none'`).
-  - **Other modules it changes:** opportunity writes → Documents and Products (usage); quotation writes →
+  - **Other modules it changes:** opportunity writes → Documents, Products (usage) and Quotations (a Sales Stage
+    change moves the quotations' Quote Stage, CRM-102); quotation writes → every cached quotation record (a new
+    quotation moves the opportunity's earlier ones to "Revised Quote", CRM-102),
     Opportunities lists (Quote Created / Sent) and the quotation's opportunity record and revision trail (a new
     quotation moves it to "Proposal/Price Quote"; without the saved record, every cached opportunity record), so the
     opportunity form never shows, and saves back, the old Sales Stage; organization writes → Contacts lists

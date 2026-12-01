@@ -37,6 +37,7 @@ import {
     quotationListQuerySchema,
     type QuotationInput,
 } from './quotation.validator.js';
+import { DRAFT_QUOTE_STAGE, opportunityHasQuotations, reviseEarlierQuotations } from './quotation.stageRules.js';
 
 /** What a full quotation row (detail, search hits, CSV export) carries: its lines and the linked opportunity's number. */
 export const quotationInclude = { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } } } as const;
@@ -210,7 +211,7 @@ export async function createQuotationRecord(
     user: AuthUser,
     lookups: PrefetchedLookups = {},
     verified: VerifiedQuotationRecords = {},
-): Promise<{ quotation: QuotationDto; opportunityAdvanced: boolean }> {
+): Promise<{ quotation: QuotationDto; opportunityAdvanced: boolean; revised: number }> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const quotationCode = await generateEntityCode(tx, 'QT');
     const lines = await prepareQuotationLines(tx, null, input, verified);
@@ -221,6 +222,9 @@ export async function createQuotationRecord(
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, verified);
+    // A quotation on an opportunity that already has one is a revision: it starts at Draft (CRM-102).
+    const isRevision = links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
+    if (isRevision) input.quoteStage = DRAFT_QUOTE_STAGE;
     const row = await tx.quotation.create({
         data: {
             ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
@@ -231,10 +235,12 @@ export async function createQuotationRecord(
     });
     await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
+    // …and the earlier quotations move to "Revised Quote" (after the opportunity lock, the order an opportunity edit takes).
+    const revised = isRevision && links.opportunityId ? await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user) : 0;
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Quotation', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: quotation });
-    return { quotation, opportunityAdvanced };
+    return { quotation, opportunityAdvanced, revised };
 }
 
 export const quotationService = {

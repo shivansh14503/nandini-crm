@@ -217,7 +217,7 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
                     required
                     options={QUOTE_STAGES}
                     placeholder="Select Quote Stage"
-                    hint="Default: Draft"
+                    hint="Starts at Draft, then follows the opportunity's Sales Stage"
                 />
                 {/* Plain autocomplete of every active CRM user by name, no picker modal (Jira CRM-96, CRM-200); the user's full name is stored. */}
                 <RhfLookup<QuotationFormData>

@@ -97,6 +97,11 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     if (key === 'opportunities') invalidate(queryKeys.documents.all);
     // Products show how many opportunities carry them (Usage): line item and stage changes move the counts.
     if (key === 'opportunities') invalidate(queryKeys.products.all);
+    // A new Sales Stage moves the opportunity's quotations to the matching Quote Stage (quotation.stageRules on the
+    // server, CRM-102), so their lists and drawers refetch.
+    if (key === 'opportunities') invalidate(queryKeys.quotations.all);
+    // A new quotation on an opportunity that has one moves the earlier quotations to "Revised Quote" (CRM-102).
+    if (key === 'quotations') invalidate(queryKeys.quotations.details());
     // The Opportunities list rows carry Quote Created / Quote Sent (worked out on the server from quotations), and a
     // new quotation moves its opportunity to "Proposal/Price Quote" (quotation.service advanceOpportunityStage,
     // audited on the opportunity). The opportunity's form reads its cached record (CRM-157): it must not keep (and
