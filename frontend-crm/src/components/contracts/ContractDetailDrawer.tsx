@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Contract } from '@/types/contract.types';
@@ -58,6 +59,7 @@ export function ContractDetailDrawer({ contract, open, onClose, onEdit, hideBack
             recordAudit={c}
             includeChangesTab
             primaryAction={{ label: 'Edit Contract', onClick: handleEdit }}
+            footerActions={<ViewOpportunityButton opportunityId={c.opportunityId} />}
             secondaryAction={
                 showNumber('contract')
                     ? {

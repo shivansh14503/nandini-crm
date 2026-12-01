@@ -164,7 +164,7 @@ Each CRM module has one identity hue, used only as a **light tint** to tell modu
 
 - Never use module colors for buttons, hover states, focus rings, checkboxes or links; those stay on the brand accent.
   - Exception: a button that jumps to a record of another module may be filled with that module's color through
-    `--crm-module-<key>-fill` / `-fill-hover` (white text). Only Opportunities defines them so far (View Opportunity in
-    the quotation drawer footer).
+    `--crm-module-<key>-fill` / `-fill-hover` (white text). Only Opportunities defines them so far, used by the shared
+    `<ViewOpportunityButton>` in the quotation, contract and document drawer footers.
 - `-main` for icons, dots and strips; `-soft` + `-border` for tinted tiles/badges with `-text` on top.
 - Pass `module="<key>"` to `<EntityDetailDrawer>` to tint its header.

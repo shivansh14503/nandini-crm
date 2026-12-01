@@ -4,7 +4,6 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
@@ -14,6 +13,7 @@ import { useQuotation } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { QUOTATION_FORM_TABS } from './CreateQuoteForm';
+import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 
 export interface QuotationDetailDrawerProps {
@@ -23,20 +23,6 @@ export interface QuotationDetailDrawerProps {
     onEdit?: (id: string) => void;
     onShowToast?: (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
 }
-
-/** Solid Opportunities module color (violet), so the button reads as "go to the opportunity". */
-const VIEW_OPPORTUNITY_SX = {
-    fontWeight: 700,
-    color: '#ffffff',
-    border: 'none',
-    background: 'var(--crm-module-opportunities-fill)',
-    boxShadow: 'none',
-    '&:hover': {
-        color: '#ffffff',
-        background: 'var(--crm-module-opportunities-fill-hover)',
-        boxShadow: '0 4px 14px color-mix(in srgb, var(--crm-module-opportunities-fill) 35%, transparent)',
-    },
-} as const;
 
 export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClose, onEdit }: QuotationDetailDrawerProps) {
     const router = useRouter();
@@ -73,17 +59,7 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
                 onView: () => router.push(withListOrigin(ROUTES.QUOTATION_DETAIL(quotation.id))),
                 custom: <PdfActionsButton module="QUOTATION" recordId={quotation.id} variant="icon" />,
             }}
-            secondaryAction={
-                quotation.opportunityId
-                    ? {
-                          label: 'View Opportunity',
-                          icon: <TrendingUpOutlinedIcon sx={{ fontSize: 16 }} />,
-                          onClick: () => router.push(withListOrigin(ROUTES.OPPORTUNITY_DETAIL(quotation.opportunityId!))),
-                          variant: 'contained',
-                          sx: VIEW_OPPORTUNITY_SX,
-                      }
-                    : undefined
-            }
+            footerActions={<ViewOpportunityButton opportunityId={quotation.opportunityId} />}
             primaryAction={{
                 label: 'Edit Quotation',
                 onClick: handleEdit,
