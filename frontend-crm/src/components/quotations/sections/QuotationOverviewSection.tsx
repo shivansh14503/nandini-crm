@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -24,6 +24,7 @@ import {
     QUOTE_PAYMENT_TERMS,
     TERMS_TEMPLATE_DESCRIPTIONS,
     PAYMENT_TERMS_DESCRIPTIONS,
+    optionDescriptionTemplate,
     type QuotationFormData,
 } from '@/types/quotation.types';
 import { useDropdownOptionMeta } from '@/hooks/queries/useFormConfigs';
@@ -31,21 +32,71 @@ import { useDropdownOptionMeta } from '@/hooks/queries/useFormConfigs';
 /** Select + its description stacked in one grid cell. */
 const termsColumnSx = { display: 'flex', flexDirection: 'column', gap: 2.5 } as const;
 
-export function QuotationOverviewSection() {
-    // Template descriptions come from the admin-managed options (meta.description), falling back to the built-in text.
-    const termsMeta = useDropdownOptionMeta('quote_terms_template');
-    const paymentMeta = useDropdownOptionMeta('quote_payment_terms');
+type TemplateField = 'termsAndCondition' | 'paymentTerms';
+type TemplateDescriptionField = 'termsAndConditionDescription' | 'paymentTermsDescription';
+
+/**
+ * Fills a description from the template of the option picked in its dropdown (Jira CRM-99). The template is the
+ * option's description in Admin › Dropdowns, falling back to the built-in text.
+ *
+ * - The user picks an option: its template replaces the description. An option with no template clears text that
+ *   was the previous option's template, and leaves text the user wrote.
+ * - A new quotation that starts on a (default) option with an empty description gets that option's template.
+ * - Loading a saved quotation (a form reset) never rewrites its stored description.
+ */
+function useTemplateDescription(
+    selectField: TemplateField,
+    descriptionField: TemplateDescriptionField,
+    categoryKey: string,
+    fallback: Readonly<Record<string, string>>,
+    isNew: boolean,
+) {
+    const { control, setValue, getValues, watch } = useFormContext<QuotationFormData>();
+    const optionMeta = useDropdownOptionMeta(categoryKey);
+    const templateOf = useCallback((value: string | undefined) => optionDescriptionTemplate(optionMeta(value ?? ''), value, fallback), [optionMeta, fallback]);
+    const selected = useWatch({ control, name: selectField });
+    // The option last seen, so a pick can tell whether the text was the previous option's template.
+    const previous = useRef(selected);
+
+    useEffect(() => {
+        const subscription = watch((values, { name, type }) => {
+            const before = previous.current;
+            const next = values[selectField] ?? '';
+            previous.current = next;
+            // Only the user's own pick: a reset (loading a record) or a programmatic change keeps the text.
+            if (name !== selectField || type !== 'change' || next === before) return;
+            const template = templateOf(next);
+            const current = getValues(descriptionField) ?? '';
+            if (!template && current.trim() && current !== templateOf(before)) return;
+            if (current !== template) setValue(descriptionField, template, { shouldDirty: true, shouldValidate: true });
+        });
+        return () => subscription.unsubscribe();
+    }, [watch, getValues, setValue, selectField, descriptionField, templateOf]);
+
+    // A new quotation opens on the default option with no description yet: show that option's template.
+    useEffect(() => {
+        if (!isNew || !selected) return;
+        if ((getValues(descriptionField) ?? '').trim()) return;
+        const template = templateOf(selected);
+        if (template) setValue(descriptionField, template, { shouldValidate: true });
+    }, [isNew, selected, descriptionField, getValues, setValue, templateOf]);
+}
+
+export interface QuotationOverviewSectionProps {
+    /** A quotation being created (an empty terms / payment description takes its option's template). */
+    isNew?: boolean;
+}
+
+export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSectionProps = {}) {
     const { control, setValue, getValues } = useFormContext<QuotationFormData>();
     const productCategories = useWatch({ control, name: 'productCategory' }) ?? [];
 
     const quotationDate = useWatch({ control, name: 'quotationDate' });
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
-    const termsAndCondition = useWatch({ control, name: 'termsAndCondition' });
-    const paymentTerms = useWatch({ control, name: 'paymentTerms' });
 
-    // Track previous values so we only overwrite descriptions when user changes the dropdown selection
-    const prevTermsRef = useRef(termsAndCondition);
-    const prevPaymentTermsRef = useRef(paymentTerms);
+    // ── Terms / Payment Terms descriptions follow their template dropdowns (CRM-99) ──
+    useTemplateDescription('termsAndCondition', 'termsAndConditionDescription', 'quote_terms_template', TERMS_TEMPLATE_DESCRIPTIONS, isNew);
+    useTemplateDescription('paymentTerms', 'paymentTermsDescription', 'quote_payment_terms', PAYMENT_TERMS_DESCRIPTIONS, isNew);
 
     // ── Auto-calculate validUntil from quotationDate + validationPeriod ──────────
     useEffect(() => {
@@ -67,36 +118,6 @@ export function QuotationOverviewSection() {
             });
         }
     }, [quotationDate, validationPeriod, getValues, setValue]);
-
-    // ── Auto-populate Terms & Conditions Description template ────────────────────
-    useEffect(() => {
-        if (termsAndCondition && termsAndCondition !== prevTermsRef.current) {
-            const metaText = termsMeta(termsAndCondition)?.description;
-            const template = typeof metaText === 'string' && metaText ? metaText : TERMS_TEMPLATE_DESCRIPTIONS[termsAndCondition];
-            if (template) {
-                setValue('termsAndConditionDescription', template, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                });
-            }
-            prevTermsRef.current = termsAndCondition;
-        }
-    }, [termsAndCondition, setValue, termsMeta]);
-
-    // ── Auto-populate Payment Terms Description template ─────────────────────────
-    useEffect(() => {
-        if (paymentTerms && paymentTerms !== prevPaymentTermsRef.current) {
-            const metaText = paymentMeta(paymentTerms)?.description;
-            const template = typeof metaText === 'string' && metaText ? metaText : PAYMENT_TERMS_DESCRIPTIONS[paymentTerms];
-            if (template) {
-                setValue('paymentTermsDescription', template, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                });
-            }
-            prevPaymentTermsRef.current = paymentTerms;
-        }
-    }, [paymentTerms, setValue, paymentMeta]);
 
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>

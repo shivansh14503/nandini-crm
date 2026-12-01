@@ -43,8 +43,11 @@ const label = (field: string, max: number) =>
  * Free-form option meta, except the keys the app reads: a Customer Response option's Rating rule (`ratingRule`),
  * Sales Stages (`opportunityStages`) and "No follow-up" switch (`noFollowUp`), a Status option's "Closes the
  * lead" switch (`closesLead`), and a Followup Type option's "Send to calendars" switch (`calendarSync`, Admin › API
- * Integrations) and "Video meeting" switch (`videoMeeting`, Calendar Phase 3). docs/lead-rating-rules.md, docs/api-plan.md (Opportunities, Integrations).
+ * Integrations) and "Video meeting" switch (`videoMeeting`, Calendar Phase 3), and a quotation Terms / Payment Terms
+ * template's description (`description`, Jira CRM-99). docs/lead-rating-rules.md, docs/api-plan.md (Opportunities, Integrations).
  */
+const OPTION_DESCRIPTION_META_KEY = 'description';
+
 const metaSchema = z
     .record(z.string(), z.unknown())
     .nullable()
@@ -69,6 +72,10 @@ const metaSchema = z
         }
         if (VIDEO_MEETING_META_KEY in meta && typeof meta[VIDEO_MEETING_META_KEY] !== 'boolean') {
             ctx.addIssue({ code: 'custom', path: [VIDEO_MEETING_META_KEY], message: '"Video meeting" must be on or off.' });
+        }
+        // Long text: no length limit (.claude/rules/long-text-fields.md).
+        if (OPTION_DESCRIPTION_META_KEY in meta && typeof meta[OPTION_DESCRIPTION_META_KEY] !== 'string') {
+            ctx.addIssue({ code: 'custom', path: [OPTION_DESCRIPTION_META_KEY], message: 'The option description must be text.' });
         }
     });
 

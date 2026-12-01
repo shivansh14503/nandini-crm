@@ -26,6 +26,18 @@ describe('option meta: videoMeeting (Video meeting on a Followup Type)', () => {
     });
 });
 
+describe('option meta: description (quotation Terms / Payment Terms templates, CRM-99)', () => {
+    it('accepts any text, with no length limit, and an empty one', () => {
+        assert.equal(updateOptionSchema.safeParse({ meta: { description: '1. Prices exclude GST.\n2. '.padEnd(20_000, 'x') } }).success, true);
+        assert.equal(updateOptionSchema.safeParse({ meta: { description: '' } }).success, true);
+    });
+    it('rejects a description that is not text', () => {
+        const parsed = updateOptionSchema.safeParse({ meta: { description: 42 } });
+        assert.equal(parsed.success, false);
+        assert.deepEqual(parsed.error?.issues[0]?.path, ['meta', 'description']);
+    });
+});
+
 describe('module setting activities:calendarSync', () => {
     const schema = MODULE_SETTING_SCHEMAS['activities:calendarSync'];
 
