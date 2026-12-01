@@ -1,21 +1,19 @@
 import Papa from 'papaparse';
+import type { CellValue } from 'exceljs';
 import type { ParsedFile, RawRow } from './types';
 import { IMPORT_ERRORS_HEADER } from './importErrorsFile';
 
-export const ACCEPTED_EXTENSIONS = ['.csv', '.xlsx', '.xls'];
+export const ACCEPTED_EXTENSIONS = ['.csv', '.xlsx'];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /**
- * A spreadsheet date cell as `YYYY-MM-DD`. Depending on the xlsx version the Date is midnight in the browser's time
- * zone or in UTC (give or take a few seconds); reading the local day of noon after it gives the written day either
- * way, where `toISOString()` gave the day before east of UTC (India).
+ * A spreadsheet date cell as `YYYY-MM-DD`. exceljs gives the written date and time as if it were UTC, so the UTC day
+ * is the day the user typed, in every browser time zone.
  */
-const dateCellToDay = (value: Date): string => {
-    const noon = new Date(value.getTime() + 12 * 60 * 60 * 1000);
-    return `${noon.getFullYear()}-${pad2(noon.getMonth() + 1)}-${pad2(noon.getDate())}`;
-};
+const dateCellToDay = (value: Date): string =>
+    `${value.getUTCFullYear()}-${pad2(value.getUTCMonth() + 1)}-${pad2(value.getUTCDate())}`;
 
 const cellToString = (value: unknown): string => {
     if (value === null || value === undefined) return '';
@@ -60,29 +58,49 @@ function parseCsv(file: File): Promise<unknown[][]> {
     });
 }
 
+/** The plain value of an exceljs cell: formulas give their result, rich text and hyperlinks their text. */
+function plainCellValue(value: CellValue): unknown {
+    if (value === null || value === undefined) return '';
+    if (value instanceof Date || typeof value !== 'object') return value;
+    if ('richText' in value) return value.richText.map((part) => part.text).join('');
+    if ('formula' in value || 'sharedFormula' in value) {
+        const { result } = value as { result?: unknown };
+        if (result && typeof result === 'object' && !(result instanceof Date)) return ''; // an error result (#N/A…)
+        return result ?? '';
+    }
+    if ('hyperlink' in value) return plainCellValue(value.text as CellValue);
+    return ''; // an error cell (#REF!…)
+}
+
 async function parseSpreadsheet(file: File): Promise<unknown[][]> {
-    // Loaded lazily so the large xlsx bundle is only fetched when needed.
-    const XLSX = await import('xlsx');
+    // Loaded lazily so the spreadsheet library is only fetched when needed (it is shared with importErrorsFile).
+    const { default: ExcelJS } = await import('exceljs');
     try {
-        const buffer = await file.arrayBuffer();
-        const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-        const sheetName = workbook.SheetNames[0];
-        if (!sheetName) throw new Error('No sheets found');
-        return XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheetName], {
-            header: 1,
-            blankrows: false,
-            defval: '',
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await file.arrayBuffer());
+        const sheet = workbook.worksheets[0];
+        if (!sheet) throw new Error('No sheets found');
+        const matrix: unknown[][] = [];
+        sheet.eachRow((row) => {
+            const cells: unknown[] = [];
+            row.eachCell({ includeEmpty: true }, (cell, col) => {
+                // A merged range keeps its value in the top-left cell only, as the file stores it.
+                const merged = cell.isMerged && cell.master.address !== cell.address;
+                cells[col - 1] = merged ? '' : plainCellValue(cell.value);
+            });
+            matrix.push(Array.from(cells, (c) => c ?? ''));
         });
+        return matrix;
     } catch {
         throw new Error('Could not read this spreadsheet. It may be corrupted or password protected.');
     }
 }
 
-/** Parses a .csv / .xlsx / .xls file. Throws an Error with a user-friendly message on failure. */
+/** Parses a .csv / .xlsx file. Throws an Error with a user-friendly message on failure. */
 export async function parseFile(file: File): Promise<ParsedFile> {
     const name = file.name.toLowerCase();
     const ext = ACCEPTED_EXTENSIONS.find((e) => name.endsWith(e));
-    if (!ext) throw new Error('Unsupported file type. Please upload a .csv, .xlsx or .xls file.');
+    if (!ext) throw new Error('Unsupported file type. Please upload a .csv or .xlsx file (re-save an old .xls file as .xlsx first).');
     if (file.size === 0) throw new Error('The file is empty.');
     if (file.size > MAX_FILE_BYTES) throw new Error('The file is too large (max 10 MB).');
 
