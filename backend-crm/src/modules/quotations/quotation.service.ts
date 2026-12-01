@@ -46,10 +46,10 @@ const include = quotationInclude;
 export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } } } as const;
 
 /**
- * Form fields the server fills in itself (Product Category, from the opportunity): the admin's form settings (e.g. a
- * Required switch) don't apply to them, as no one types them.
+ * Form fields the server fills in itself (Product Category, from the opportunity; GST Number, from the organization):
+ * the admin's form settings (e.g. a Required switch) don't apply to them, as no one types them.
  */
-export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory']);
+export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', 'gstNumber']);
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -97,6 +97,23 @@ async function opportunityCategories(
             ? verified.opportunity
             : await tx.opportunity.findUnique({ where: { id: links.opportunityId }, select: { productCategoryJson: true } });
     return { productCategoryJson: opportunity?.productCategoryJson ?? null };
+}
+
+/**
+ * The quotation's GST Number (CRM-207): a copy of its organization's GSTIN, taken when the quotation is made or linked
+ * to another organization, and blank when the organization is unregistered (no GSTIN) or isn't a CRM record. Read-only
+ * on the quotation, so whatever a client sends is ignored: an older quotation keeps the GSTIN it was saved with until
+ * its organization changes.
+ */
+async function organizationGst(
+    tx: TransactionClient,
+    links: QuotationLinks,
+    previous: { organizationId: string | null; gstNumber: string | null } | undefined,
+): Promise<{ gstNumber: string | null }> {
+    if (previous && previous.organizationId === links.organizationId) return { gstNumber: previous.gstNumber };
+    if (!links.organizationId) return { gstNumber: null };
+    const organization = await tx.organization.findUnique({ where: { id: links.organizationId }, select: { gstNumber: true } });
+    return { gstNumber: organization?.gstNumber?.trim() || null };
 }
 
 /**
@@ -229,6 +246,7 @@ export async function createQuotationRecord(
         data: {
             ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
             ...(await opportunityCategories(tx, links, undefined, verified)),
+            ...(await organizationGst(tx, links, undefined)),
             quotationCode,
             createdBy: user.username,
         },
@@ -345,6 +363,7 @@ export const quotationService = {
                 data: {
                     ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
                     ...(await opportunityCategories(tx, links, existing)),
+                    ...(await organizationGst(tx, links, existing)),
                     updatedBy: user.username,
                 },
             });
