@@ -54,6 +54,7 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                       documentNumberColumn<Quotation>({
                           id: 'quotationCode',
                           label: 'QUOTATION NUMBER',
+                          locked: true,
                           getNumber: (row) => row.quotationCode,
                           getHref: (row) => ROUTES.QUOTATION_DETAIL(row.id),
                           onOpen: (row) => openRecord(row),
@@ -62,7 +63,8 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                 : []),
             {
                 id: 'quotationTitle',
-                locked: true,
+                // With record numbers shown, the number column opens the record, so Title can be hidden (CRM-199).
+                locked: !showNumber('quotation'),
                 label: 'TITLE',
                 sortable: true,
                 minWidth: 200,
