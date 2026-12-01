@@ -1555,6 +1555,46 @@ model City {
 /// rows can only be inserted. UPDATE / DELETE fail for every login, db_owner included, and
 /// `sys.sp_verify_database_ledger` proves no row was altered. Never write a migration that updates or deletes rows here:
 /// rename old field keys at read time (`FIELD_ALIASES` in src/modules/audit/audit.format.ts) instead.
+/// Record events outbox (admin plan F-03, system-design §5.x "Record events"): one row per change to a CRM record,
+/// written in the same transaction as the record's audit entry, so an event exists exactly when the change committed.
+/// The `crm-events` worker claims pending rows in id order and hands each to the rule engines (workflows, SLA,
+/// approvals, webhooks, notifications); done rows are deleted after 30 days.
+model RecordEvent {
+  /// Ever-increasing: id order is commit order within a record.
+  id            BigInt    @id @default(autoincrement())
+  /// created | updated | deleted | restored | converted
+  type          String    @db.NVarChar(20)
+  /// CRM module key (`leads`, `opportunities` …).
+  module        String    @db.NVarChar(40)
+  entityType    String    @db.NVarChar(30)
+  entityId      String    @db.NVarChar(50)
+  /// The audit action behind it (CREATE, UPDATE, STATUS_CHANGE, FOLLOW_UP, REVERT, DELETE, RESTORE, CONVERT).
+  auditAction   String    @db.NVarChar(30)
+  /// `|field|field|` of an update (as AuditLog.changedFields), null otherwise.
+  changedFields String?   @db.NVarChar(1000)
+  /// The redacted `{ field: { from, to } }` diff of an update, null otherwise.
+  changesJson   String?   @db.NVarChar(Max)
+  actor         String    @db.NVarChar(50)
+  /// UI | API | IMPORT | JOB … (AuditLog.source)
+  source        String?   @db.NVarChar(20)
+  requestId     String?   @db.NVarChar(50)
+  createdAt     DateTime  @default(now())
+  /// pending | processing | done | failed
+  status        String    @default("pending") @db.NVarChar(12)
+  attempts      Int       @default(0)
+  /// Not handed out before this time (retry backoff).
+  availableAt   DateTime  @default(now())
+  claimedAt     DateTime?
+  claimedBy     String?   @db.NVarChar(100)
+  processedAt   DateTime?
+  lastError     String?   @db.NVarChar(1000)
+
+  @@index([status, availableAt, id])
+  @@index([entityType, entityId, id])
+  @@index([processedAt])
+  @@map("RecordEvents")
+}
+
 model AuditLog {
   /// Ever-increasing, so the clustered key appends at the end and `id` order is write order (keyset paging).
   id                        BigInt   @id @default(autoincrement())

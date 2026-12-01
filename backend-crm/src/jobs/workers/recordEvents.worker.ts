@@ -1,0 +1,62 @@
+import { Worker, type Job } from 'bullmq';
+import { ENV } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
+import { processRecordEvents, purgeRecordEvents, RECORD_EVENT_BATCH, workerIdentity } from '../../modules/record-events/recordEvents.service.js';
+import { createQueueConnection, isQueueAvailable, QUEUE_NAMES, recordEventsQueue } from '../queues.js';
+import { throttledLogger } from './throttledLogger.js';
+
+const DRAIN_SCHEDULER = 'record-events-drain';
+const PURGE_SCHEDULER = 'record-events-purge';
+const DRAIN_EVERY_MS = 10_000;
+/** 03:30 every day in the business timezone. */
+const PURGE_PATTERN = '30 3 * * *';
+/** One drain run handles at most this many batches, so a backlog never holds the worker for long. */
+const MAX_BATCHES_PER_RUN = 20;
+
+/** Processes batches until the outbox is empty (or the per-run cap). */
+export async function drainRecordEvents(workerId = workerIdentity()): Promise<{ batches: number; done: number; retried: number; failed: number }> {
+    const total = { batches: 0, done: 0, retried: 0, failed: 0 };
+    for (let i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+        const result = await processRecordEvents(workerId);
+        if (result.claimed === 0) break;
+        total.batches++;
+        total.done += result.done;
+        total.retried += result.retried;
+        total.failed += result.failed;
+        if (result.claimed < RECORD_EVENT_BATCH) break;
+    }
+    return total;
+}
+
+/**
+ * `crm-events` worker (admin plan F-03): `drain` every 10 s hands pending record events to the rule engines,
+ * `purge` nightly deletes old events. Concurrency 1 per process; several processes are safe (claims use READPAST).
+ * Without Redis nothing schedules a drain: events wait in the outbox until Redis is back.
+ */
+export function startRecordEventsWorker(): Worker {
+    const workerId = workerIdentity();
+    const worker = new Worker(
+        QUEUE_NAMES.recordEvents,
+        async (job: Job) => (job.name === 'purge' ? { purged: await purgeRecordEvents() } : drainRecordEvents(workerId)),
+        { connection: createQueueConnection(), concurrency: 1 },
+    );
+    const warn = throttledLogger();
+    worker.on('failed', (job, err) => warn(err.message, `Record events ${job?.name ?? ''} job failed`));
+    worker.on('error', (err) => warn(err.message, 'Record events worker error'));
+    void schedule();
+    return worker;
+}
+
+async function schedule(): Promise<void> {
+    if (!isQueueAvailable()) {
+        logger.warn('Redis is unavailable: record events wait in the outbox until it is back');
+        return;
+    }
+    try {
+        const queue = recordEventsQueue();
+        await queue.upsertJobScheduler(DRAIN_SCHEDULER, { every: DRAIN_EVERY_MS }, { name: 'drain' });
+        await queue.upsertJobScheduler(PURGE_SCHEDULER, { pattern: PURGE_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'purge' });
+    } catch (err) {
+        logger.warn({ err: (err as Error).message }, 'Could not schedule the record events worker');
+    }
+}

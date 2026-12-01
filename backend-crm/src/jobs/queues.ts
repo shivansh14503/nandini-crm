@@ -12,6 +12,7 @@ export const QUEUE_NAMES = {
     reminders: 'crm-reminders',
     mail: 'crm-mail',
     calendarSync: 'crm-calendar-sync',
+    recordEvents: 'crm-events',
 } as const;
 
 /** How long a producer waits for Redis before falling back to synchronous processing. */
@@ -118,6 +119,18 @@ export const calendarSyncQueue = () =>
         attempts: 5,
         backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: { age: 60 * 60, count: 2_000 },
+        removeOnFail: { age: 7 * 24 * 60 * 60 },
+    });
+
+/**
+ * Record events (src/jobs/workers/recordEvents.worker.ts, admin plan F-03): the `drain` scheduler (every 10 s) hands
+ * pending events to the rule engines, the `purge` scheduler (nightly) deletes old ones. The outbox rows carry the
+ * state, so a lost or retried job loses nothing; no retries here.
+ */
+export const recordEventsQueue = () =>
+    getQueue(QUEUE_NAMES.recordEvents, {
+        attempts: 1,
+        removeOnComplete: { age: 60 * 60, count: 200 },
         removeOnFail: { age: 7 * 24 * 60 * 60 },
     });
 

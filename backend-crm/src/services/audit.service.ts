@@ -15,6 +15,7 @@ import {
 import { currentAuditOrigin, currentRevertTarget, type AuditOrigin } from './auditContext.js';
 import { labelKey, resolveLabels } from './auditLabels.js';
 import { bufferAuditEntries, type BufferedAuditEntry } from './importScope.js';
+import { recordEventsFromAuditRows } from '../modules/record-events/recordEvents.map.js';
 
 export type { AuditAction, AuditCategory, AuditEntityType, AuditSeverity } from './auditCatalog.js';
 
@@ -69,9 +70,19 @@ const clip = (value: string | undefined, max: number) => (value ? value.slice(0,
 /** Rows per INSERT: 22 columns each stays under SQL Server's 2,100 parameters per statement. */
 const INSERT_BATCH = 80;
 
+/** Rows per record events INSERT (15 columns each, under the 2,100 parameters per statement). */
+const EVENT_INSERT_BATCH = 120;
+
+/**
+ * Inserts audit rows and, for the ones that change a CRM record, their record events (admin plan F-03), through the
+ * same client: inside a transaction the change, its audit entry and its event commit or roll back together.
+ */
 async function insertRows(client: TransactionClient, rows: Prisma.AuditLogCreateManyInput[]): Promise<void> {
     // createMany: a plain INSERT, no OUTPUT clause or read-back of the new rows.
     for (let i = 0; i < rows.length; i += INSERT_BATCH) await client.auditLog.createMany({ data: rows.slice(i, i + INSERT_BATCH) });
+    const now = new Date();
+    const events = recordEventsFromAuditRows(rows).map((e) => ({ ...e, createdAt: now, availableAt: now }));
+    for (let i = 0; i < events.length; i += EVENT_INSERT_BATCH) await client.recordEvent.createMany({ data: events.slice(i, i + EVENT_INSERT_BATCH) });
 }
 
 /** An import chunk's buffered entries, each stamped with the time its change was made (one label lookup, one insert). */
