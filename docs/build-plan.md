@@ -1,7 +1,7 @@
 # Nandini CRM — Build Plan
 
 > **Status:** living document. Part 1 records what has been built (reconstructed from git history, 115 commits
-> from 2026-10-15 to 2026-11-18; the snapshot as of 2026-11-27, Calendar Phase 2 P2-1, P2-2, P2-2b (admin-managed calendar connections), P2-3a, P2-3b (calendar push engine), P2-3c (backfill, send invitations, sync status), P2-4, P2-5 (calendar → CRM pull), P2-6 (busy times), P2-7 (calendar webhooks) and P2-8 (customer meetings from the calendar, replies both ways), Calendar Phase 4 booking links, recurring activities and email logging, Profile Phase 1: My Profile, Profile Phase 2: Admin › Users, Profile Phase 3: notifications & preferences, Profile Phase 4: connected accounts and Profile Phase 5 PR5a + PR5b: company formats, which completes Phase 17; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links; as of 2026-11-27 booking links' default video meeting and the follow-ups below). Part 2
+> from 2026-10-15 to 2026-11-18; the snapshot as of 2026-11-27, Calendar Phase 2 P2-1, P2-2, P2-2b (admin-managed calendar connections), P2-3a, P2-3b (calendar push engine), P2-3c (backfill, send invitations, sync status), P2-4, P2-5 (calendar → CRM pull), P2-6 (busy times), P2-7 (calendar webhooks) and P2-8 (customer meetings from the calendar, replies both ways), Calendar Phase 4 booking links, recurring activities and email logging, Profile Phase 1: My Profile, Profile Phase 2: Admin › Users, Profile Phase 3: notifications & preferences, Profile Phase 4: connected accounts and Profile Phase 5 PR5a + PR5b: company formats, which completes Phase 17; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links; as of 2026-11-27 booking links' default video meeting and the follow-ups below; as of 2026-12-01 Phase 19, the admin panel plan). Part 2
 > is the roadmap. Tick
 > items off and add new ones as work lands.
 > Related: [System design](system-design.md) · [Database design](database-design.md) · [API plan](api-plan.md)
@@ -883,7 +883,7 @@ Security Groups and Security Settings missing.
       email reserved; merge fields, preview, reset to default), Email Queue (every email, retry). One mail service with
       a background queue, retries with backoff and a daily limit (system-design §5.2a). Not yet: the morning email on
       templates, inbound email, campaigns, the account-locked email itself.
-- [ ] **Password Management** — admin-set password rules (length, character classes, expiry, reuse history), an
+- [ ] **Password Management** (now Phase 19 SEC-01) — admin-set password rules (length, character classes, expiry, reuse history), an
       admin screen for the lockout policy (attempts, window, lock length: today the defaults in `accountLockout.ts`),
       forced change on expiry.
 - [x] **Security Groups** (2026-11-28, CRM-129) — `SecurityGroups` / `SecurityGroupMembers` (migration
@@ -894,15 +894,187 @@ Security Groups and Security Settings missing.
       / `canAccessRecord` path as Own (lists, records, exports, scorecards, calendar, product usage, morning summary);
       the app hides Edit / Delete outside the group (`access.teammates`). No role gets Group until an admin picks it.
       Not yet: a user's groups shown and edited in Admin › Users; per-record sharing with a group regardless of owner.
-- [ ] **Security Settings** — company switches: inherit the creator's / assignee's groups on new records, who may
+- [ ] **Security Settings** (now Phase 19 SEC-07) — company switches: inherit the creator's / assignee's groups on new records, who may
       assign to whom, session timeout, sign-in IP allow-list.
 - [x] Export and Import on every module (2026-11-28): every module has View / Create / Edit / Delete / Export / Import
       except Documents (View and Export); stored roles read a module's new Export / Import as No until an admin
       turns it on.
-- [ ] Not yet: field-level permissions.
+- [ ] Not yet: field-level permissions (now Phase 19 SEC-06).
 
 Exit: an admin can create a role, limit it to own records or no access per module, assign it in Admin › Users, and
 the API refuses (403) and the app hides everything the role doesn't allow.
+
+### Phase 19 — Admin panel (P1, approved 2026-12-01)
+
+The full plan, with the old SuiteCRM admin mapped item by item, the comparison with Salesforce, HubSpot, Zoho,
+Dynamics 365 and Odoo, and every item's reasons and details, is the Claude Doc "Nandini CRM: Admin Panel Build Plan"
+(v2, 2026-12-01). This phase mirrors its items and order. Each item gets one Jira ticket in the CRM project (L and XL:
+one ticket per PR) when its work starts, and is ticked here when it merges.
+
+About 80 items in 15 sub-phases, grouped into three milestones: **M1** lets us switch off the old SuiteCRM (P0–P6,
+about 115 PRs, target early February 2027), **M2** makes the CRM industrial grade (P7–P11), **M3** adds extra
+channels and platform features (P12–P14). Size is in PRs: S = 1, M = 2–3, L = 4–6, XL = 7 or more.
+
+**Two rules the engines follow.** Anything that must hold before a record is saved (layout and validation rules,
+duplicate rules, assignment on create) runs inside the write, synchronously. Anything that reacts after a save
+(workflows, SLA timers, approvals, webhooks, notifications) runs from the record events worker (F-03) and never blocks
+the save. Business hours (ORG-02) is shared by SLA timers, assignment and "N business days" conditions.
+
+**Conventions for every item:** Jira ticket first and Done after merge; settings through the F-01 registry, audited as
+Configuration; secrets sealed with the secret box and never returned; each admin route checks its admin area (SEC-10);
+engines respect row-level access and have a run log, test mode and "why" view (F-05); new CRM form fields registered in
+Form Builder (admin pages excepted); one label and key per field everywhere; dropdowns are MUI Autocomplete / Select;
+pills from `useDropdownPillOptions`; long text unlimited; responsive; theme tokens only; docs in the same PR.
+
+#### Foundations
+
+| ID | Item | Size | Priority | Phase |
+| --- | --- | --- | --- | --- |
+| F-01 | Settings registry: typed company settings (key, Zod schema, default, scope, audit label, cache) over `ModuleSetting`; `GET / PUT /api/admin/settings/:key` with `clientVersion` and 409 on a stale save | M | Must | P0 |
+| F-02 | Condition engine: one pure TypeScript core shared by API and app (contract-tested like the display formats core), the Filter dialog's condition model, AND / OR groups | L | Must | P0 |
+| F-03 | Record events: a `RecordEvent` outbox row in the same transaction as the audit entry, and a `crm-events` worker that hands each event to the engines (claimed rows, replay, 30-day retention) | M | Must | P0 |
+| F-04 | Merge fields: one catalog per module from Form Builder, formatted with Company Formats, and one renderer for email, WhatsApp, SMS, notification and workflow texts | M | Must | P0 |
+| F-05 | Rule run log and test mode: a run row per rule and record, "Why did this happen?", "Test on a record" | M | Should | P2 |
+| F-06 | Admin home and admin areas: nine sections, search over pages and settings, recently opened pages, no "Coming soon" cards; each page belongs to an admin area | M | Must | P0 |
+
+#### Sub-phases
+
+| Sub-phase | Items | Exit check | About |
+| --- | --- | --- | --- |
+| P0 Foundations and admin home (M1) | F-01, F-02, F-03, F-04, F-06, dead menu links (CUS-07) | Admin home with sections and search; condition engine with unit and contract tests; every module write leaves a record event | 15 PRs |
+| P1 Security and users (M1) | SEC-01, SEC-02, SEC-07, SEC-10, SEC-11, SEC-12, DAT-03 | Admin sets password, lockout and session rules; a leaver's records move in one step; an HR role manages users only | 17 PRs |
+| P2 Data quality and data tools (M1) | DAT-01, DAT-02, DAT-04 to DAT-08, F-05 | Duplicates caught the same way in forms, import and API; two organizations merged with all their records; database size and backup age on screen | 21 PRs |
+| P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
+| P4 Sales setup (M1) | CUS-01, SAL-01, SAL-02, ORG-01, ORG-04, COM-01 | A quotation is revised as R1, R2 and emailed with its PDF from a template; stages carry probabilities | 20 PRs |
+| P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
+| P6 Cutover (M1) | DAT-09, plus Phase 6 items (CI, deployment files, backup runbook) | Old data imported and checked; the old CRM read only for a month, then off | 5 PRs |
+| P7 Customization depth (M2) | CUS-02 to CUS-06, the rest of CUS-07 | An admin adds a show / require rule, a validation rule and a dependent dropdown without code | 21 PRs |
+| P8 Automation (M2) | AUT-01, COM-02, SYS-01, SYS-03, RPT-04 | An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
+| P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
+| P10 Service desk (M2) | SVC-01, AUT-02 (tickets), AUT-04, SVC-02 | An email to support opens a ticket, assigned to a team, with an SLA timer that escalates on breach | 18 PRs |
+| P11 Security depth (M2) | SEC-06, SEC-09, SEC-08 | A role can't see commission anywhere: screens, exports, search, PDFs or reports | 16 PRs |
+| P12 WhatsApp and SMS (M3) | COM-03, COM-04 | A quotation PDF goes out on WhatsApp from the record and replies show on it | 11 PRs |
+| P13 Telephony and field app (M3) | COM-05, MOB-01, MOB-02 | Click-to-call logs the call; field staff check in from the installed app | 16 PRs |
+| P14 Platform and extras (M3) | INT-02 to INT-06, SEC-03 to SEC-05, ORG-03, CUS-08 to CUS-10, SAL-06, SAL-07, SVC-03, AUT-05, DAT-10, COM-06 | Picked one by one, when asked | as needed |
+
+Approvals, discount limits and assignment rules ship switched off (assignment stays Manual by default), so nothing
+changes for users until an admin turns them on.
+
+#### Items
+
+**P0 — Foundations and admin home**
+- [ ] F-01 Settings registry (CRM-211)
+- [ ] F-02 Condition engine (CRM-212)
+- [ ] F-03 Record events outbox and worker (CRM-213)
+- [ ] F-04 Merge field catalog and renderer (CRM-214)
+- [ ] F-06 Admin home with sections and search (CRM-210)
+- [x] CUS-07 part 1 (2026-12-01, CRM-209): the side menu's dead links (SLA Policies, Helpdesk Teams, Categories,
+      Stock Movements, Reports all pointed at the dashboard) are hidden until their pages exist.
+
+**Users, access and security (SEC)**
+- [ ] SEC-01 Password and lockout policy — M, Must, P1 (replaces Phase 18 "Password Management")
+- [ ] SEC-02 Sessions and concurrent login, "Who's signed in" — M, Must, P1
+- [ ] SEC-03 Two-step verification — M, Later (not wanted for now), P14
+- [ ] SEC-04 Sign in with Google or Microsoft — M, Later (not wanted for now), P14
+- [ ] SEC-05 Office network only (IP allow-list) — S, Later, P14
+- [ ] SEC-06 Field-level security (replaces Phase 18 "field-level permissions") — XL, Should, P11
+- [ ] SEC-07 Security settings (replaces Phase 18 "Security Settings") — S, Must, P1
+- [ ] SEC-08 Record sharing and sharing rules — L, Later, P11
+- [ ] SEC-09 "My team" access level — M, Should, P11
+- [ ] SEC-10 Admin areas per role — M, Should, P1
+- [ ] SEC-11 User admin extras (leavers, reassign on deactivate) — M, Must, P1
+- [ ] SEC-12 Security alerts — M, Should, P1
+
+**Company and localization (ORG)**
+- [ ] ORG-01 Company profile extras — S, Must, P4
+- [ ] ORG-02 Business hours — M, Must, P3
+- [ ] ORG-03 Holidays extras — S, Later, P14
+- [ ] ORG-04 Currency setter with automatic rates (Frankfurter, ExchangeRate-API fallback, manual override, each
+      quotation freezes its rate; check INR support on both first) — M, Must, P4
+
+**Customization (CUS)**
+- [ ] CUS-01 Stage settings (probability, meaning on dropdown options) — M, Must, P4
+- [ ] CUS-02 Layout rules (show / hide / require) — L, Should, P7
+- [ ] CUS-03 Validation rules — M, Should, P7
+- [ ] CUS-04 Dependent dropdowns — M, Should, P7
+- [ ] CUS-05 More field types — L, Should, P7
+- [ ] CUS-06 Shared list views — M, Should, P7
+- [ ] CUS-07 Navigation and module switches (rest) — M, Must, P7
+- [ ] CUS-08 Search settings — S, Later, P14
+- [ ] CUS-09 Drawer footer and related tabs — M, Later, P14
+- [ ] CUS-10 Custom modules — XL, Later, P14
+
+**Automation and process (AUT)**
+- [ ] AUT-01 Workflow rules — XL, Should, P8
+- [ ] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets)
+- [ ] AUT-03 Approvals (off by default) — L, Should, P9
+- [ ] AUT-04 SLA policies and escalation — XL, Should, P10
+- [ ] AUT-05 Lead scoring v2 — M, Later, P14
+
+**Sales configuration (SAL)**
+- [ ] SAL-01 Quotation settings — M, Must, P4
+- [ ] SAL-02 Quotation revisions (any version can be revised; older versions deletable with Delete permission) — L,
+      Must, P4
+- [ ] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9
+- [ ] SAL-04 Targets and forecast — L, Should, P9
+- [ ] SAL-05 Web-to-lead forms — L, Should, P3
+- [ ] SAL-06 Proforma and invoices — M, Later, P14
+- [ ] SAL-07 Product catalogue settings — M, Later, P14
+
+**Service configuration (SVC)**
+- [ ] SVC-01 Helpdesk teams and queues — M, Should, P10
+- [ ] SVC-02 Email-to-ticket — L, Should, P10
+- [ ] SVC-03 Customer satisfaction — M, Later, P14
+
+**Communication channels (COM)**
+- [ ] COM-01 Customer email templates and sending — L, Must, P4
+- [ ] COM-02 Notification centre — M, Should, P8
+- [ ] COM-03 WhatsApp Business — XL, Should, P12
+- [ ] COM-04 SMS — M, Later, P12
+- [ ] COM-05 Telephony — XL, Later, P13
+- [ ] COM-06 BCC logging address — S, Later, P14
+
+**Integrations and developer (INT)**
+- [ ] INT-01 IndiaMART — M, Must, P3
+- [ ] INT-02 More lead sources — M each, Later, P14
+- [ ] INT-03 API keys and public API — L, Later, P14
+- [ ] INT-04 Outgoing webhooks — M, Later, P14
+- [ ] INT-05 Tally — L, Later, P14
+- [ ] INT-06 GSTIN lookup — M, Later, P14
+- [ ] INT-07 Integrations hub — M, Should, P3
+
+**Data management (DAT)**
+- [ ] DAT-01 Duplicate rules — L, Must, P2
+- [ ] DAT-02 Duplicate finder and merge — L, Must, P2
+- [ ] DAT-03 Mass transfer, update and delete — M, Must, P1
+- [ ] DAT-04 Import upgrades — M, Should, P2
+- [ ] DAT-05 Export governance — M, Should, P2
+- [ ] DAT-06 Recycle bin — S, Should, P2
+- [ ] DAT-07 Storage watch (SQL Server Express 10 GB cap) — S, Must, P2
+- [ ] DAT-08 Backup status — S, Must, P2
+- [ ] DAT-09 SuiteCRM migration — L, Must, P6
+- [ ] DAT-10 Privacy tools — M, Later, P14
+
+**Monitoring and system (SYS)**
+- [ ] SYS-01 Job schedule settings — S, Should, P8
+- [ ] SYS-02 Jobs monitor — M, Must, P3
+- [ ] SYS-03 Health and diagnostics — M, Should, P8
+
+**Reports and dashboards (RPT)**
+- [ ] RPT-01 Dashboards — L, Must, P5
+- [ ] RPT-02 Report builder — XL, Must, P5
+- [ ] RPT-03 Standard reports — M, Must, P5
+- [ ] RPT-04 Scheduled reports — M, Should, P8
+
+**Mobile and field work (MOB)**
+- [ ] MOB-01 Installable app and push — M, Later, P13
+- [ ] MOB-02 Field check-in and check-out — L, Later, P13
+
+**Deliberately skipped** (SuiteCRM's own problems, not ours): Upgrade Wizard, Repair, Languages, Themes, Activity
+Stream Settings, AOD / Elasticsearch, AOP customer portal, Campaign Email Settings, Releases, License Configuration
+pages. Any of them comes back if asked.
+
+Exit (M1): the old CRM can be switched off: P0–P6 done, old data imported and checked.
 
 ## Part 3 — Keeping these documents current
 
