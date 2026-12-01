@@ -2058,11 +2058,14 @@ model DrawerPiece {
 
 /// A module-level setting an admin edits in Form Builder outside the form's fields, as one JSON value per
 /// (module, key). E.g. leads › ratingNewLead: the Rating limits for new leads (docs/lead-rating-rules.md).
+/// Module `company` holds the company settings of the settings registry (modules/settings, admin plan F-01).
 model ModuleSetting {
-  /// CrmModuleKey, e.g. leads.
+  /// CrmModuleKey, e.g. leads; or `company` for a settings registry key such as security.passwordPolicy.
   module    String   @db.NVarChar(40)
   key       String   @db.NVarChar(80)
   valueJson String   @db.NVarChar(Max)
+  /// Bumped by every save; the settings registry (module `company`) refuses a save from a stale screen (409).
+  version   Int      @default(1)
   updatedBy String?  @db.NVarChar(50)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

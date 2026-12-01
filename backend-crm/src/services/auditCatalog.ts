@@ -70,6 +70,11 @@ export type AuditEntityType =
      * UPDATE `{ username, mode: { from, to } }`) and purges of their logged emails (PURGE `{ username, copies, emails }`).
      */
     | 'LoggedEmailMailbox'
+    /**
+     * A company setting of the settings registry (admin plan F-01, modules/settings); id = the setting key
+     * (`security.passwordPolicy`), `changes._meta.label` its name. CREATE / UPDATE with the changed fields, DELETE = reset.
+     */
+    | 'Setting'
     /** An export of the audit log itself (Admin › Audit Log). */
     | 'AuditExport'
     /** The audit log's SQL Server ledger (integrity checks). */
@@ -198,6 +203,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     CalendarSyncUser: 'admin-integrations',
     BookingLink: 'booking-links',
     LoggedEmailMailbox: 'admin-integrations',
+    Setting: 'admin-settings',
     AuditExport: 'audit-log',
     AuditLedger: 'audit-log',
 };
@@ -226,6 +232,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'EmailTemplate',
     'CalendarSyncUser',
     'LoggedEmailMailbox',
+    'Setting',
 ]);
 
 const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
@@ -409,6 +416,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return 'Document Series';
         case 'CompanyFormats':
             return 'Company Formats';
+        case 'Setting':
+            return text(meta.label) ?? entityId;
         case 'CompanySettings':
             return 'Company Details';
         case 'Company':
