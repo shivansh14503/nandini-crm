@@ -101,7 +101,7 @@ export function buildQuotationDefaultsFromOpportunity(
         otherRef: '',
         paymentTerms: '50% Advance & 50% on Delivery',
         paymentTermsDescription: PAYMENT_TERMS_DESCRIPTIONS['50% Advance & 50% on Delivery'],
-        preparedFor: 'Customer',
+        preparedFor: '',
         // Shown read-only; the server copies it from the opportunity when the quotation is saved.
         productCategory: opportunity.productCategory ?? [],
 

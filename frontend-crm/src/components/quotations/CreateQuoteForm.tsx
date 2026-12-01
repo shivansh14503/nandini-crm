@@ -173,7 +173,7 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     otherRef: '',
     paymentTerms: '50% Advance & 50% on Delivery',
     paymentTermsDescription: '',
-    preparedFor: 'Customer',
+    preparedFor: '',
     productCategory: [],
 
     // Tab 2: Line Items
