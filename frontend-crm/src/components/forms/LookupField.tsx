@@ -57,6 +57,11 @@ export interface LookupFieldProps {
      * none. Omit to keep the default option rendering.
      */
     optionAdornment?: (option: string) => React.ReactNode;
+    /**
+     * A plain autocomplete: no `[ > ]` directory button and no separate `[X]` button. Typing filters the options and
+     * the input's own small clear icon empties it, as on the other plain autocompletes (e.g. RhfSuggestField).
+     */
+    plain?: boolean;
 }
 
 const MAX_VISIBLE_OPTIONS = 50;
@@ -111,6 +116,7 @@ export function LookupField({
     optionAdornment,
     optionsLoading = false,
     onInputChange,
+    plain = false,
 }: LookupFieldProps) {
     const handleLookup = onLookupClick ?? onSelectClick;
     // A locked field (e.g. Organization Name filled from the picked contact) can't be searched or cleared: no buttons.
@@ -145,7 +151,8 @@ export function LookupField({
                 {...tabSelect}
                 freeSolo
                 // The separate [X] button already clears the field; hide the Autocomplete's built-in clear icon.
-                disableClearable
+                // A plain autocomplete has no [X] button, so it keeps the built-in one.
+                disableClearable={!plain}
                 disabled={inputDisabled}
                 options={options}
                 value={value || ''}
@@ -199,7 +206,7 @@ export function LookupField({
 
 
             {/* Select / Search Action Button */}
-            {!locked && (
+            {!locked && !plain && (
                 <Tooltip title={lookupTooltip}>
                     <span>
                         <IconButton
@@ -220,7 +227,7 @@ export function LookupField({
             )}
 
             {/* Clear Action Button */}
-            {!locked && (
+            {!locked && !plain && (
                 <Tooltip title="Clear selection">
                     <span>
                         <IconButton
