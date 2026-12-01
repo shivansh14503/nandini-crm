@@ -971,7 +971,10 @@ changes for users until an admin turns them on.
       `frontend-crm/src/lib/conditions` (`npm run sync:conditions`, contract-tested), with ALL / ANY groups, the Filter
       dialog's operators plus rule operators, fields from Form Builder, evaluation with a per-rule explanation, and
       validation with paths (system-design §3.9). "N business days" follows ORG-02.
-- [ ] F-03 Record events outbox and worker (CRM-213)
+- [x] F-03 Record events outbox and worker (2026-12-01, CRM-213): `RecordEvents` written by the audit write path in
+      the same transaction for every CRM record change, the `crm-events` worker (claims with READPAST, handlers,
+      backoff, failed after 5 attempts, stale-claim recovery, 30-day purge, replay) (system-design §5.6). No handler
+      yet: workflows and SLAs are the first.
 - [ ] F-04 Merge field catalog and renderer (CRM-214)
 - [x] F-06 Admin home with sections and search (2026-12-01, CRM-210): `/admin` grouped into the admin areas that
       have pages, search over pages and the settings inside them, "Recently opened" (system-design §8.16). Rating and

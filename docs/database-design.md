@@ -1,6 +1,6 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (97 migrations,
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (98 migrations,
 > latest `20261220100000_roles` (Admin › Roles: new `Roles` table, §4.1c; `Users.Role` now names a row of it; start-up seeding fills it from the role names in use with the access they had), as of 2026-11-27; before it `20261220090000_product_catalog_dropdowns`, data only (Products, Jira CRM-15 / CRM-108: the "Zz Rename Check" custom field of the product form is deleted with its stored values and list cards; new `product_manufacturer` dropdown (Manufacturer) holding the Product Catalog sheet's manufacturers and every manufacturer products carry, and the built-in `manufacturer` field row becomes a `select` linked to it; the sheet's product lines join `shared_product_category` and `Software` joins `product_type`), as of 2026-11-27; before it `20261219100000_product_catalog_fields` (Products: `category` renamed `productCategory`, `taxType` dropped after Tax Type None became Tax Rate 0%, `manufacturer` indexed; the Form Builder's product rows, saved product drawer layouts and table filters follow; the Sale Information section becomes Product Information), as of 2026-11-27; before it `20261217100000_opportunity_organization_text`, data only: the Opportunities form's built-in `organizationName` field row in `FormFieldDefinition` goes from `lookup` to `text` (the form's Organization name is a plain input now; `Opportunity.organizationName` / `organizationId` unchanged, the API still links by name), as of 2026-11-27; before it `20261216110000_booking_video`, booking links' default video meeting (`BookingLink.videoMeeting`); before that `20261216100000_email_logging`, Calendar Phase 4 email logging, with its review fixes; before that `20261215110000_recurring_activities`, Calendar Phase 4 recurring activities; before that `20261215100000_activity_conference`, Calendar Phase 3 P3-1 video meetings; before that `20261215090000_calendar_watch_channels`, Calendar Phase 2 P2-7 webhooks; before that `20261128120000_booking_links`, Calendar Phase 4 booking links; before that `20261128100000_activity_calendar_sync`, Calendar Phase 2 P2-3b, whose columns P2-3c (first-sync backfill) and P2-5 (calendar → CRM pull) use without a migration of their own; P2-6 busy times needed no migration (it reads `Activity` through the existing `[isDeleted, startAt]` index and stores nothing); P2-8 customer meetings from the calendar and replies both ways needed none either (as of 2026-11-27: it writes imported activities into the existing `Activity` organizer / `syncKey` columns, `attendee` rows of `ActivityExternalLink` (`baseJson` `{ self, mine? }`: the reply last agreed with the calendar, and the CRM reply of the owner of a meeting organized outside the CRM) and reads `CalendarSyncUser.importMeetings`; a meeting organized outside the CRM keeps the organizer's `ready` join link in the P3-1 conference columns, read only, and never gets a `seriesId`). Update it in the same change as any schema migration.
 > Related: [System design](system-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -30,6 +30,7 @@
 | Reference masters | `NatureOfCall`, `Country`, `Subdivision`, `City` |
 | Numbering | `DocumentSeriesSettings`, `DocumentSeries`, `SequenceCounter` |
 | Customisation | `DropdownCategory`, `DropdownOption`, `FormFieldDefinition`, `ModuleSetting`, `DrawerLayout`, `DrawerPiece` |
+| Automation | `RecordEvents` (record events outbox, §4.34) |
 | Admin lists | `Holiday` (Admin › Holidays, shown on the Calendar) |
 | Company settings | `CompanyFormatSettings` (Admin › Company formats: date, time and number display) |
 | PDF & files | `PdfTemplate`, `PdfAsset`, `PdfSavedItem`, `RecordFile` |
@@ -1223,6 +1224,23 @@ default) is never logged); `leaseId` / `leaseUntil` (one run per mailbox; a purg
 `createdAt`, `updatedAt`. Index `(status, nextRunAt)`. Audited: `LoggedEmailMailbox` CREATE / UPDATE (the mode) and PURGE
 (module `admin-integrations`). A new table rather than a `CalendarSyncUser` column, so it doesn't touch the calendar
 choice rows.
+
+### 4.34 `RecordEvents` (record events outbox, admin plan F-03)
+
+One row per change to a CRM record, written by `audit.service` in the same transaction as the record's audit entry
+(migration `20270108090000_record_events`; system-design §5.6). Columns:
+
+- `id` is a BIGINT identity, so id order is commit order.
+- `type` is `created`, `updated`, `deleted`, `restored` or `converted`.
+- `module`, `entityType`, `entityId` and `auditAction` identify the change.
+- `changedFields` is `|field|field|` and `changesJson` is the redacted diff. Both are set on updates only.
+- `actor`, `source` and `requestId` record who made the change and from where.
+- `createdAt`.
+- Processing state: `status` (`pending`, `processing`, `done` or `failed`), `attempts`, `availableAt` (retry
+  backoff), `claimedAt` and `claimedBy` (worker host and pid), `processedAt` and `lastError`.
+
+Indexes: `(status, availableAt, id)` for the claim, `(entityType, entityId, id)` for a record's events, and
+`processedAt` for the purge. Done rows are deleted after 30 days and failed rows after 90.
 
 ## 5. Index strategy
 
