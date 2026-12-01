@@ -10,7 +10,6 @@ import type { FieldSize } from '../fieldSizing';
 import { useFormMode } from '@/context/FormModeContext';
 import { useFieldOverride } from '@/context/FormConfigContext';
 import { ReadOnlyField } from '../ReadOnlyField';
-import { useTabSelect } from '../useTabSelect';
 
 const chipSx = { fontSize: '0.74rem', fontWeight: 600, height: 24, color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } as const;
 const removedChipSx = { ...chipSx, color: 'var(--crm-amber-700)', backgroundColor: 'var(--crm-amber-100)', border: '1px dashed var(--mui-palette-warning-softBorder)' } as const;
@@ -60,12 +59,11 @@ export function MultiAutocompleteInput({
     const isRemoved = (v: string) => !options.includes(v);
     // Removed values must be options too, or MUI can't render them as selected.
     const allOptions = [...options, ...value.filter((v) => !options.includes(v))];
-    // Tab after typing adds the highlighted option and stays here for the next one; Tab on an empty input moves on.
-    const tabSelect = useTabSelect({ stayAfterPick: true });
 
     return (
         <Autocomplete<string, true, false, false>
-            {...tabSelect}
+            // Tab after typing adds the highlighted option and stays here for the next one (TabSelectsDropdownOption).
+            autoHighlight
             multiple
             disableCloseOnSelect
             disabled={disabled}
