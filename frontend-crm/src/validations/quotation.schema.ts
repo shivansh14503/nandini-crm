@@ -85,6 +85,10 @@ export const quotationFormSchema = z.object({
     refinePostalCodeForCountry(ctx, 'billingPostalCode', data.billingPostalCode, data.billingCountry, true);
     // An empty shipping country falls back to the billing country.
     refinePostalCodeForCountry(ctx, 'shippingPostalCode', data.shippingPostalCode, data.shippingCountry || data.billingCountry);
+    // Same rule as the API (quotation.validator.ts), shown inline instead of as a failed save. ISO dates compare as text.
+    if (data.quotationDate && data.validUntil && data.validUntil < data.quotationDate) {
+        ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'Valid Until cannot be before the Quotation Date.' });
+    }
 });
 
 export type QuotationFormSchemaType = z.infer<typeof quotationFormSchema>;

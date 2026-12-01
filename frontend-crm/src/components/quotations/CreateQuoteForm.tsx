@@ -4,7 +4,8 @@ import { NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
-import { FormProvider, type FieldErrors } from 'react-hook-form';
+import { FormProvider, type FieldErrors, type Path } from 'react-hook-form';
+import { focusFormField } from '@/utils/formFocus';
 import { Box, Alert } from '@mui/material';
 
 // Icons
@@ -245,6 +246,20 @@ function withAdminQuoteDefaults(values: QuotationFormData, keep?: Partial<Quotat
     return next;
 }
 
+/** Dotted path of the first error in a (possibly nested) error tree, e.g. `lineItems.0.rate`. */
+function firstErrorPath(errors: unknown, prefix = ''): string | null {
+    if (!errors || typeof errors !== 'object') return null;
+    if ('message' in errors && typeof (errors as { message?: unknown }).message === 'string' && (errors as { message: string }).message) {
+        return prefix || null;
+    }
+    for (const [key, value] of Object.entries(errors as Record<string, unknown>)) {
+        if (key === 'ref' || key === 'types' || key === 'root') continue;
+        const found = firstErrorPath(value, prefix ? `${prefix}.${key}` : key);
+        if (found) return found;
+    }
+    return null;
+}
+
 /** The first message in a (possibly nested) error tree, e.g. a line item's `lineItems.0.rate`. */
 function getFirstErrorText(errors: unknown): string | null {
     if (!errors || typeof errors !== 'object') return null;
@@ -415,28 +430,21 @@ export function CreateQuoteForm({
               },
           ];
 
-    // Helper to find first error message from FieldErrors
-    // On invalid submit: auto-switch activeTab to the first tab containing an error & surface in toast
+    // On an invalid save: open the tab holding the first error, then focus that field (as the other forms do) and
+    // surface its message in the toast. Hidden tabs can't take focus, so the focus waits for the tab to show.
     const onInvalidSubmit = useCallback(
         (errors: FieldErrors<QuotationFormData>) => {
-            const errorKeys = Object.keys(errors);
-
-            const hasOverviewError = errorKeys.some((k) => OVERVIEW_FIELD_KEYS.includes(k));
-            const hasLineItemsError = errorKeys.some((k) => LINE_ITEMS_FIELD_KEYS.includes(k));
-            const hasAddressError = errorKeys.some((k) => ADDRESS_FIELD_KEYS.includes(k));
-
-            if (hasOverviewError) {
-                setActiveTab('overview');
-            } else if (hasLineItemsError) {
-                setActiveTab('line_items');
-            } else if (hasAddressError) {
-                setActiveTab('address');
+            const firstPath = firstErrorPath(errors);
+            const tab = firstPath ? quotationFieldTab(firstPath) : undefined;
+            if (tab) setActiveTab(tab);
+            showToast(getFirstErrorText(errors) || 'Please correct the highlighted validation errors.', 'error');
+            if (firstPath) {
+                requestAnimationFrame(() => {
+                    if (!focusFormField(firstPath)) methods.setFocus(firstPath as Path<QuotationFormData>);
+                });
             }
-
-            const firstMsg = getFirstErrorText(errors) || 'Please correct the highlighted validation errors.';
-            showToast(firstMsg, 'error');
         },
-        [showToast]
+        [showToast, setActiveTab, methods]
     );
 
     const onValidSubmit = async (values: QuotationFormData) => {
