@@ -76,6 +76,11 @@ export interface RhfLookupProps<T extends FieldValues, K extends LookupKind = Lo
      * (else every partner contact), and a typed name shared by several contacts resolves to theirs.
      */
     partnerCompany?: string;
+    /**
+     * A plain autocomplete (type to filter, pick from the list): no `[ > ]` button, no picker modal and no separate
+     * `[X]` button. E.g. the quotation's Prepared For (Jira CRM-200).
+     */
+    plain?: boolean;
 }
 
 /** React Hook Form bound lookup/autocomplete built on the shared {@link LookupField}. */
@@ -101,6 +106,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     lockedLookupFilters,
     lookupCopy,
     partnerCompany,
+    plain = false,
 }: RhfLookupProps<T, K>) {
     const { field, fieldState } = useController<T>({ name });
     const placeholder = useConfiguredPlaceholder(name, codedPlaceholder);
@@ -261,6 +267,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
                 required={required}
                 disabled={disabled}
                 onLookupClick={kind ? () => setModalOpen(true) : onLookupClick}
+                plain={plain}
                 // Server suggestions are already matched to the text (contains, then similar legal names).
                 matchMode={serverMatched ? 'none' : kind === 'organization' || kind === 'partnerCompany' ? 'organization' : 'substring'}
                 optionsLoading={serverMatched && serverSuggestions.isFetching}
@@ -274,7 +281,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
                     {fieldState.error.message}
                 </FormHelperText>
             )}
-            {kind && (
+            {kind && !plain && (
                 <RecordLookupModal<K>
                     kind={kind}
                     open={modalOpen}

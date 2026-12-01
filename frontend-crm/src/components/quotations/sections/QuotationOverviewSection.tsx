@@ -219,13 +219,14 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
                     placeholder="Select Quote Stage"
                     hint="Default: Draft"
                 />
-                {/* Autocomplete of every active CRM user by name (Jira CRM-96); the user's full name is stored. */}
+                {/* Plain autocomplete of every active CRM user by name, no picker modal (Jira CRM-96, CRM-200); the user's full name is stored. */}
                 <RhfLookup<QuotationFormData>
                     name="preparedFor"
                     label="Prepared For"
                     required
                     lookupType="user"
                     userValueField="name"
+                    plain
                     placeholder="Type or select a user"
                     hint="CRM user the quote is prepared for"
                 />
