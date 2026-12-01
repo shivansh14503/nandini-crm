@@ -428,6 +428,29 @@ Same migration. Module `backend-crm/src/modules/company-settings`. **Single row,
 
 Saves are audited as `CompanySettings UPDATE` (entity id `company-settings`, audit module `company-settings`, CONFIG).
 
+### 4.6b `Company` (Admin › Company Details: principal and branch companies, Jira CRM-195)
+
+Migration `20270106090000_companies`. Our own companies: exactly one `principal` (the head office) and any number of
+`branch` companies. Each company is an option of the quotation's Issuing Company dropdown (`quote_company`), matched by
+name and kept in step by `company.service.ts` (system option, active while the company is, default = the principal);
+`Quotation.company` stores the name. At start-up, while the table is empty, one row is created per active Issuing
+Company option (the default option, else the first, becomes the principal and takes `CompanySettings.companyState`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `kind` | NVARCHAR(20) | `principal` \| `branch` |
+| `companyName` | NVARCHAR(200) UNIQUE | The Issuing Company option's value |
+| `gstin` / `pan` | NVARCHAR(15) / NVARCHAR(10) NULL | Uppercased, format-checked |
+| `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
+| `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
+| `city` / `state` / `postalCode` | NVARCHAR(80) / (80) / (6) NULL | India only: state from the address master, 6-digit PIN. The principal's state mirrors `CompanySettings.companyState` (the GST source of truth, read from there) |
+| `isActive` | BIT, default 1 | Inactive branches leave the dropdown; the principal is always active |
+| `sortOrder` | INT | Principal first, then branches in the order added |
+| `createdBy` / `updatedBy` / `createdAt` / `updatedAt` | | |
+
+Writes are audited as `Company CREATE / UPDATE` (entity id = the company id, audit module `company-settings`, CONFIG).
+
 Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assignedTo`, city ids, scoped-list composites
 (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 

@@ -44,6 +44,7 @@ import notificationRouter from './modules/notifications/notification.routes.js';
 import { dropUnreadCountsOnRedisReady } from './modules/notifications/notification.producer.js';
 import { drawerLayoutRouter, drawerPieceRouter } from './modules/drawer-layouts/drawerLayout.routes.js';
 import { seedFormConfigsSafely } from './modules/form-configs/formConfig.seed.js';
+import { seedCompaniesSafely } from './modules/company-settings/company.service.js';
 import { loadProductCatalogSheetSafely } from './modules/products/productCatalog.load.js';
 import { recalculateLineItemTotalsOnceSafely } from './modules/shared/lineItemTotals.recalculate.js';
 import { pdfAssetRouter, pdfSavedItemRouter, pdfTemplateRouter } from './modules/pdf/pdf.routes.js';
@@ -207,6 +208,8 @@ async function start(): Promise<Server> {
     startDatabaseKeepAlive();
     // Missing dropdown / form-field defaults are inserted without overwriting admin customizations.
     await seedFormConfigsSafely();
+    // Admin › Company Details: the first time, one company per Issuing Company option (after the dropdowns).
+    await seedCompaniesSafely();
     // The Product Catalog sheet, once (after the dropdowns its products use).
     await loadProductCatalogSheetSafely();
     // Line item totals of every opportunity and quotation recomputed once with the Summary Breakdown (Jira CRM-111).

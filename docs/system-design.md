@@ -667,6 +667,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `cache:lookups:nature-of-calls` | JSON | 1 h | lookups (plain read) | Seeded master list; TTL only |
 | `cache:lookups:form-configs:{all\|active}` | JSON, guarded ¹ | 1 h | `formConfig.service` | Whole form/dropdown configuration |
 | `cache:lookups:company-settings` | JSON (the `CompanySettings` row, or `null` = not set), guarded ¹ | 1 h | `companySettings.service` (opportunity / quotation saves, Admin › Company Details) | Company State for the GST split of line items; dropped after a save commits |
+| `cache:lookups:companies` | JSON (every `Company` row), guarded ¹ | 1 h | `company.service` (Admin › Company Details, quotation PDFs) | Principal and branch companies (CRM-195); dropped after a company write commits, together with the form configuration (the Issuing Company options) |
 | `cache:lookups:company-formats` | JSON (the `CompanyFormatSettings` row, or `null` = not customized), guarded ¹ | 1 h | `companyFormats.service` (API, PDF render, BullMQ workers) | Company display formats; dropped after a save or reset commits. Read through Redis rather than memoised in process, so a worker in another process sees a change on its next job |
 | `cache:address-master` / `cache:address-master:{country}` | JSON | 24 h | lookups (plain read) | Countries and states (seeded ISO data); TTL only |
 | `cache:address-master:cities:{state}:{limit}` | JSON, guarded ¹ | 24 h | lookups | A state's biggest cities; dropped by city admin writes |
@@ -1565,6 +1566,11 @@ flowchart LR
   is copied to `frontend-crm/src/lib/drawer-layout/` by `npm run sync:drawer-layout`, and the same contract test guards
   the copy. Drawers read the saved layouts once (`GET /api/drawer-layouts`, TanStack Query, stale 5 min); a save or reset
   fires `notifyCrmUpdate('drawer-layouts')` so open tabs refetch.
+- **Issuing company details (CRM-195):** a quotation's company block (`company.*` fields) prints the details of its
+  Issuing Company from Admin › Company Details (`Company` rows, matched by name through `companyService.issuerFor`):
+  name, address (street, "City - PIN", State), phone, email, GSTIN, website, plus `companyPan` / `companyState`. A
+  blank detail, or a quotation whose Issuing Company is none of our companies, falls back to the template theme's
+  company details. The builder canvas does the same (`contextWithTheme`, keyed on `company.fromCompanyDetails`).
 - Module support is pluggable through `moduleAdapters.ts` (only `QUOTATION` today). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —

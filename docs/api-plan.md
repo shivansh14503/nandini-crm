@@ -709,6 +709,14 @@ formatters are `backend-crm/src/modules/company-formats/core/displayFormats.ts`,
 | --- | --- | --- |
 | GET | `/` | Any signed-in user: `{ companyState, updatedBy, updatedAt }`; `companyState` is `''` while not set |
 | PUT | `/` 🔐 | `{ companyState }`: an Indian state or union territory by name or ISO code (`IN-GJ`), `''` clears it; stored as the address master's name → `{ success, data, message: 'Company details saved' }`. `400` on `companyState` "Pick an Indian state or union territory." Audited `CompanySettings UPDATE`. A changed state recomputes the totals of records saved without one (`gstType` null) |
+| GET | `/companies` | Any signed-in user (Jira CRM-195): `Company[]`, principal first, then branches in the order added, inactive included. Each: `{ id, kind: 'principal' \| 'branch', companyName, gstin, pan, phone, email, website, address, city, state, postalCode, isActive, sortOrder, updatedBy, updatedAt }`, blanks as `''`; the principal's `state` is the Company State |
+| POST | `/companies` 🔐 | `{ companyName, gstin?, pan?, phone?, email?, website?, address?, city?, state?, postalCode? }` → `201 'Company added'`. A branch, or the principal while there is none. Adds the company as an Issuing Company option (`quote_company`, system option; the principal's is the default). `400` field errors (GSTIN / PAN / phone / email / website / 6-digit PIN; `state` "Pick an Indian state or union territory."; the principal's `state` is required); `409` on `companyName` when taken. Audited `Company CREATE` |
+| PUT | `/companies/:id` 🔐 | Same body → `'Company saved'`. A rename renames the Issuing Company option and every quotation / filter storing the old name (as a Dropdown Manager rename). The principal's `state` is saved as the Company State (above). `404`, `400`, `409` as above. Audited `Company UPDATE` |
+| PATCH | `/companies/:id/status` 🔐 | `{ isActive }`: a branch leaves / rejoins the Issuing Company options (quotations keep the name). `400` for the principal. Audited |
+| POST | `/companies/:id/make-principal` 🔐 | The company becomes the principal (and the option default); the old principal becomes a branch; its State becomes the Company State. `400` when it has no State. Audited on both companies |
+
+The Dropdown Manager can't add, rename or delete Issuing Company options (`quote_company` is a fixed-option dropdown and
+its options are system options); quotation PDFs print the issuing company's details over the template's (§ PDF context).
 
 **Holidays** — `/holidays` (Admin › Holidays; `backend-crm/src/modules/holidays`, route header comment = source of truth)
 

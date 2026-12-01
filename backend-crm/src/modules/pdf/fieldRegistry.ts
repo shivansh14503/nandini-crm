@@ -28,6 +28,8 @@ const COMPANY_FIELDS: PdfFieldDefinition[] = [
     f('companyEmail', 'company.companyEmail', 'Company Email', 'Company'),
     f('companyGstin', 'company.companyGstin', 'Company GSTIN', 'Company'),
     f('companyWebsite', 'company.companyWebsite', 'Company Website', 'Company', 'text', false),
+    f('companyPan', 'company.companyPan', 'Company PAN', 'Company', 'text', false),
+    f('companyState', 'company.companyState', 'Company State', 'Company', 'text', false),
 ];
 
 const address = (prefix: 'billing' | 'shipping', group: PdfFieldGroup, defaultVisible: boolean): PdfFieldDefinition[] => {

@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
+import { companyService } from './company.service.js';
 import { companySettingsService } from './companySettings.service.js';
 
 /**
@@ -21,6 +22,26 @@ router.get('/', authenticate, async (_req: Request, res: Response) => {
 
 router.put('/', authenticate, requireAdmin, async (req: Request, res: Response) => {
     sendSuccess(res, await companySettingsService.save(req.body, requireUser(req)), 'Company details saved');
+});
+
+router.get('/companies', authenticate, async (_req: Request, res: Response) => {
+    sendSuccess(res, await companyService.list());
+});
+
+router.post('/companies', authenticate, requireAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await companyService.create(req.body, requireUser(req)), 'Company added', 201);
+});
+
+router.put('/companies/:id', authenticate, requireAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await companyService.update(String(req.params.id), req.body, requireUser(req)), 'Company saved');
+});
+
+router.patch('/companies/:id/status', authenticate, requireAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await companyService.setActive(String(req.params.id), req.body, requireUser(req)), 'Company saved');
+});
+
+router.post('/companies/:id/make-principal', authenticate, requireAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await companyService.makePrincipal(String(req.params.id), requireUser(req)), 'Principal company changed');
 });
 
 export default router;

@@ -60,6 +60,9 @@ import {
     surfaceSx,
 } from './builderUi';
 
+/** The quotation's Issuing Company dropdown: its options are the companies of Admin › Company Details (CRM-195). */
+const ISSUING_COMPANY_CATEGORY_KEY = 'quote_company';
+
 export interface DropdownManagerPanelProps {
     module: CrmModuleKey;
     configs: FormConfigsPayload;
@@ -518,7 +521,9 @@ function CategoryEditor({
                 <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid var(--mui-palette-border-light)', display: 'flex', gap: 1, alignItems: 'center' }}>
                     <LockOutlinedIcon sx={{ fontSize: 16, color: 'var(--mui-palette-text-muted)' }} />
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
-                        Fixed options: records only accept these values. You can reorder them and choose the default.
+                        {category.key === ISSUING_COMPANY_CATEGORY_KEY
+                            ? 'These options are your companies: add, rename or deactivate them in Admin › Company Details. You can reorder them here.'
+                            : 'Fixed options: records only accept these values. You can reorder them and choose the default.'}
                     </Typography>
                 </Box>
             )}

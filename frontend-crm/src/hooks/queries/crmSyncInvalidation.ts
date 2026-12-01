@@ -37,8 +37,10 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     // Admin › Company formats: refetch even where nothing observes the query, so the display store updates.
     if (entity === COMPANY_FORMATS_SYNC_ENTITY) return invalidate(COMPANY_FORMATS_QUERY_KEY, 'all');
     // Admin › Company Details: records saved without a company state take the GST split, so their totals change too.
+    // Its companies (CRM-195) are the Issuing Company options, so the form configuration refreshes too.
     if (entity === COMPANY_SETTINGS_SYNC_ENTITY) {
         invalidate(COMPANY_SETTINGS_QUERY_KEY);
+        invalidate(FORM_CONFIGS_QUERY_KEY);
         invalidate(queryKeys.opportunities.all);
         invalidate(queryKeys.quotations.all);
         return;

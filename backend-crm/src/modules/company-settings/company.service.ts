@@ -1,0 +1,430 @@
+import { logger } from '../../config/logger.js';
+import { prisma, type TransactionClient } from '../../config/prisma.js';
+import type { Company } from '../../generated/prisma/client.js';
+import { auditService, diffRecords } from '../../services/audit.service.js';
+import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { resolveSubdivision } from '../cities/addressPlaces.js';
+import { changeOptionValue, invalidateFormConfigCaches } from '../form-configs/formConfig.service.js';
+import { ISSUING_COMPANY_CATEGORY_KEY, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
+import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { companyStatusSchema, saveCompanySchema, type SaveCompanyInput } from './company.validator.js';
+import { companySettingsService } from './companySettings.service.js';
+
+/**
+ * Our companies (Admin › Company Details, Jira CRM-195): exactly one principal company (the head office) and any
+ * number of branch companies. Each company is an option of the quotation's Issuing Company dropdown (quote_company),
+ * matched by name: adding a company adds the option, renaming it renames the option (quotations follow, like a
+ * Dropdown Manager rename), deactivating a branch hides the option. Those options are system options, so the Dropdown
+ * Manager can't rename or delete them out from under a company. The principal company is the dropdown's default and
+ * its State is the Company State that decides GST (CompanySettings.companyState).
+ */
+
+export type CompanyKind = 'principal' | 'branch';
+
+const LOCK_KEY = 'companies';
+/** `cache:lookups:companies`: every company row, JSON, guarded, 1 h (quotation PDFs read it). */
+export const COMPANIES_CACHE_KEY = CACHE_KEYS.lookups('companies');
+const CACHE_TTL_SECONDS = 3600;
+
+type Db = TransactionClient | typeof prisma;
+
+/** GET /api/company-settings/companies (`Company` in frontend-crm/src/types/companySettings.types.ts). */
+export interface CompanyDto {
+    id: string;
+    kind: CompanyKind;
+    companyName: string;
+    gstin: string;
+    pan: string;
+    phone: string;
+    email: string;
+    website: string;
+    address: string;
+    city: string;
+    /** The principal company's State is the Company State (GST). */
+    state: string;
+    postalCode: string;
+    isActive: boolean;
+    sortOrder: number;
+    updatedBy: string | null;
+    updatedAt: string;
+}
+
+/** What a quotation PDF prints for the company it is issued from. */
+export interface IssuerDetails {
+    companyName: string;
+    gstin: string;
+    pan: string;
+    phone: string;
+    email: string;
+    website: string;
+    /** Street, then "City - PIN", then State, one per line (blank parts dropped). */
+    address: string;
+    state: string;
+}
+
+const toDto = (row: Company): CompanyDto => ({
+    id: row.id,
+    kind: row.kind === 'principal' ? 'principal' : 'branch',
+    companyName: row.companyName,
+    gstin: row.gstin ?? '',
+    pan: row.pan ?? '',
+    phone: row.phone ?? '',
+    email: row.email ?? '',
+    website: row.website ?? '',
+    address: row.address ?? '',
+    city: row.city ?? '',
+    state: row.state ?? '',
+    postalCode: row.postalCode ?? '',
+    isActive: row.isActive,
+    sortOrder: row.sortOrder,
+    updatedBy: row.updatedBy,
+    updatedAt: row.updatedAt.toISOString(),
+});
+
+/** Principal first, then branches in the order they were added. */
+const ORDER = [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }];
+
+async function readAll(db: Db): Promise<CompanyDto[]> {
+    const rows = await db.company.findMany({ orderBy: ORDER });
+    return rows.map(toDto).sort((a, b) => Number(b.kind === 'principal') - Number(a.kind === 'principal'));
+}
+
+const cachedAll = () => cacheService.getOrSetGuarded(COMPANIES_CACHE_KEY, CACHE_TTL_SECONDS, () => readAll(prisma));
+
+/** The company address block a PDF prints: street, "City - PIN", State. Pure (unit-tested). */
+export function formatCompanyAddress(company: Pick<CompanyDto, 'address' | 'city' | 'state' | 'postalCode'>): string {
+    const cityLine = [company.city.trim(), company.postalCode.trim()].filter(Boolean).join(' - ');
+    return [company.address.trim(), cityLine, company.state.trim()].filter(Boolean).join('\n');
+}
+
+/** The company a quotation is issued from, by its Issuing Company value (case-insensitive); null when none matches. Pure. */
+export function findIssuer(companies: readonly CompanyDto[], issuingCompany: string | null | undefined): CompanyDto | null {
+    const name = (issuingCompany ?? '').trim().toLowerCase();
+    if (!name) return null;
+    return companies.find((c) => c.companyName.trim().toLowerCase() === name) ?? null;
+}
+
+export const toIssuerDetails = (company: CompanyDto): IssuerDetails => ({
+    companyName: company.companyName,
+    gstin: company.gstin,
+    pan: company.pan,
+    phone: company.phone,
+    email: company.email,
+    website: company.website,
+    address: formatCompanyAddress(company),
+    state: company.state,
+});
+
+/** The State as stored: an Indian state or union territory's name ('haryana' → 'Haryana'); '' when blank. */
+async function resolveState(state: string | undefined): Promise<string> {
+    if (!state) return '';
+    const subdivision = await resolveSubdivision(state, 'IN');
+    if (!subdivision) {
+        const message = 'Pick an Indian state or union territory.';
+        throw HttpError.badRequest(message, [{ path: ['state'], message }]);
+    }
+    return subdivision.subdivisionName;
+}
+
+const columns = (input: SaveCompanyInput, state: string) => ({
+    companyName: input.companyName,
+    gstin: input.gstin ?? null,
+    pan: input.pan ?? null,
+    phone: input.phone ?? null,
+    email: input.email ?? null,
+    website: input.website ?? null,
+    address: input.address ?? null,
+    city: input.city ?? null,
+    state: state || null,
+    postalCode: input.postalCode ?? null,
+});
+
+/** The principal company's State is the Company State (GST), so it can't be blank. */
+function assertPrincipalState(kind: string, state: string): void {
+    if (kind !== 'principal' || state) return;
+    const message = 'State is required for the principal company: it decides how GST is charged.';
+    throw HttpError.badRequest(message, [{ path: ['state'], message }]);
+}
+
+async function findCompany(tx: TransactionClient, id: string): Promise<Company> {
+    const row = await tx.company.findUnique({ where: { id } });
+    if (!row) throw HttpError.notFound('Company not found');
+    return row;
+}
+
+async function assertNameFree(tx: TransactionClient, companyName: string, exceptId?: string): Promise<void> {
+    const clash = await tx.company.findFirst({ where: { companyName, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { id: true } });
+    if (clash) {
+        const message = `'${companyName}' is already one of your companies.`;
+        throw HttpError.conflict(message, [{ path: ['companyName'], message }]);
+    }
+}
+
+// ── The Issuing Company dropdown (quote_company) ────────────────────────────
+
+async function issuingCompanyCategory(tx: TransactionClient) {
+    return tx.dropdownCategory.findFirst({ where: { key: ISSUING_COMPANY_CATEGORY_KEY, deletedAt: null }, select: { id: true } });
+}
+
+/**
+ * Puts the company's option in step with it: present under its name (renamed from `previousName`, records following),
+ * active while the company is, a system option, and the default only for the principal company. Returns the modules
+ * whose records were rewritten by a rename. No dropdown (an admin deleted it) = nothing to keep in step.
+ */
+async function syncOption(tx: TransactionClient, company: Company, previousName?: string): Promise<CrmModuleKey[]> {
+    const category = await issuingCompanyCategory(tx);
+    if (!category) return [];
+    let modules: CrmModuleKey[] = [];
+    let option = await tx.dropdownOption.findFirst({ where: { categoryId: category.id, value: previousName ?? company.companyName } });
+    if (option && previousName !== undefined && previousName !== company.companyName) {
+        const moved = await changeOptionValue(tx, option, company.companyName);
+        modules = moved?.modules ?? [];
+        option = await tx.dropdownOption.findUnique({ where: { id: option.id } });
+    }
+    const data = { label: company.companyName, isActive: company.isActive, isSystem: true, isDefault: company.kind === 'principal' };
+    if (option) {
+        await tx.dropdownOption.update({ where: { id: option.id }, data });
+    } else {
+        const last = await tx.dropdownOption.aggregate({ where: { categoryId: category.id }, _max: { sortOrder: true } });
+        await tx.dropdownOption.create({ data: { ...data, categoryId: category.id, value: company.companyName, sortOrder: (last._max.sortOrder ?? 0) + 10 } });
+    }
+    if (company.kind === 'principal') {
+        // One default: the principal company.
+        await tx.dropdownOption.updateMany({ where: { categoryId: category.id, value: { not: company.companyName }, isDefault: true }, data: { isDefault: false } });
+    }
+    return modules;
+}
+
+async function afterWrite(recordModules: CrmModuleKey[]): Promise<void> {
+    await Promise.all([
+        cacheService.invalidate(COMPANIES_CACHE_KEY),
+        invalidateFormConfigCaches(),
+        ...[...new Set(recordModules)].map((module) => cacheService.invalidateEntityCaches(module)),
+    ]);
+}
+
+/** The principal company's State is the Company State: saved through Company Settings (GST split, audit, caches). */
+async function syncCompanyState(company: CompanyDto, user: AuthUser): Promise<void> {
+    if (company.kind !== 'principal' || !company.state) return;
+    if ((await companySettingsService.companyState()) === company.state) return;
+    await companySettingsService.save({ companyState: company.state }, user);
+}
+
+/** The list with the principal company's State read from the Company State (the GST source of truth). */
+async function withCompanyState(companies: CompanyDto[]): Promise<CompanyDto[]> {
+    const principal = companies.find((c) => c.kind === 'principal');
+    if (!principal) return companies;
+    const companyState = await companySettingsService.companyState();
+    return companies.map((c) => (c === principal ? { ...c, state: companyState } : c));
+}
+
+export const companyService = {
+    /** GET (any signed-in user): principal first, then branches; inactive ones included. */
+    async list(): Promise<CompanyDto[]> {
+        return withCompanyState(await cachedAll());
+    },
+
+    /**
+     * The details a quotation PDF prints for its Issuing Company, or null when it names none of our companies (the
+     * template's own company details print then). Never throws: a read failure prints the template's details.
+     */
+    async issuerFor(issuingCompany: string | null | undefined): Promise<IssuerDetails | null> {
+        try {
+            const company = findIssuer(await this.list(), issuingCompany);
+            return company ? toIssuerDetails(company) : null;
+        } catch (err) {
+            logger.warn({ err: (err as Error).message }, 'Companies could not be read; the PDF prints the template company details');
+            return null;
+        }
+    },
+
+    /** POST (admin): a branch company, or the principal company while there is none. */
+    async create(body: unknown, user: AuthUser): Promise<CompanyDto> {
+        const input = saveCompanySchema.parse(body);
+        const state = await resolveState(input.state);
+        const { saved, modules } = await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [LOCK_KEY]);
+            await assertNameFree(tx, input.companyName);
+            const hasPrincipal = (await tx.company.count({ where: { kind: 'principal' } })) > 0;
+            assertPrincipalState(hasPrincipal ? 'branch' : 'principal', state);
+            const last = await tx.company.aggregate({ _max: { sortOrder: true } });
+            const row = await tx.company.create({
+                data: {
+                    ...columns(input, state),
+                    kind: hasPrincipal ? 'branch' : 'principal',
+                    sortOrder: (last._max.sortOrder ?? 0) + 10,
+                    createdBy: user.username,
+                    updatedBy: user.username,
+                },
+            });
+            const moved = await syncOption(tx, row);
+            await auditService.record(tx, {
+                entityType: 'Company',
+                entityId: row.id,
+                action: 'CREATE',
+                changedBy: user.username,
+                changes: { ...columns(input, state), kind: row.kind },
+            });
+            return { saved: toDto(row), modules: moved };
+        });
+        await afterWrite(modules);
+        await syncCompanyState(saved, user);
+        return saved;
+    },
+
+    /** PUT (admin): every detail; a rename renames the Issuing Company option and the quotations issued from it. */
+    async update(id: string, body: unknown, user: AuthUser): Promise<CompanyDto> {
+        const input = saveCompanySchema.parse(body);
+        const state = await resolveState(input.state);
+        const { saved, modules } = await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [LOCK_KEY]);
+            const before = await findCompany(tx, id);
+            if (before.companyName !== input.companyName) await assertNameFree(tx, input.companyName, id);
+            assertPrincipalState(before.kind, state);
+            const row = await tx.company.update({ where: { id }, data: { ...columns(input, state), updatedBy: user.username } });
+            const moved = await syncOption(tx, row, before.companyName);
+            const changes = diffRecords(columns(toInput(before), before.state ?? ''), columns(input, state));
+            if (Object.keys(changes).length > 0) {
+                await auditService.record(tx, { entityType: 'Company', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
+            }
+            return { saved: toDto(row), modules: moved };
+        });
+        await afterWrite(modules);
+        await syncCompanyState(saved, user);
+        return saved;
+    },
+
+    /** PATCH status (admin): a branch leaves (or rejoins) the Issuing Company dropdown. The principal stays active. */
+    async setActive(id: string, body: unknown, user: AuthUser): Promise<CompanyDto> {
+        const { isActive } = companyStatusSchema.parse(body);
+        const saved = await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [LOCK_KEY]);
+            const before = await findCompany(tx, id);
+            if (before.kind === 'principal' && !isActive) {
+                throw HttpError.badRequest('The principal company is always active. Make another company the principal company first.');
+            }
+            if (before.isActive === isActive) return toDto(before);
+            const row = await tx.company.update({ where: { id }, data: { isActive, updatedBy: user.username } });
+            await syncOption(tx, row);
+            await auditService.record(tx, {
+                entityType: 'Company',
+                entityId: id,
+                action: 'UPDATE',
+                changedBy: user.username,
+                changes: { isActive: { from: before.isActive, to: isActive } },
+            });
+            return toDto(row);
+        });
+        await afterWrite([]);
+        return saved;
+    },
+
+    /**
+     * POST make-principal (admin): this company becomes the principal company (and the Issuing Company default); the
+     * previous one becomes a branch. Its State becomes the Company State (GST).
+     */
+    async makePrincipal(id: string, user: AuthUser): Promise<CompanyDto> {
+        const saved = await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [LOCK_KEY]);
+            const before = await findCompany(tx, id);
+            if (before.kind === 'principal') return toDto(before);
+            if (!before.state) {
+                const message = `Fill in ${before.companyName}'s State first: the principal company's State decides how GST is charged.`;
+                throw HttpError.badRequest(message, [{ path: ['state'], message }]);
+            }
+            const previous = await tx.company.findFirst({ where: { kind: 'principal' } });
+            if (previous) {
+                const demoted = await tx.company.update({ where: { id: previous.id }, data: { kind: 'branch', sortOrder: before.sortOrder, updatedBy: user.username } });
+                await syncOption(tx, demoted);
+                await auditService.record(tx, {
+                    entityType: 'Company',
+                    entityId: previous.id,
+                    action: 'UPDATE',
+                    changedBy: user.username,
+                    changes: { kind: { from: 'principal', to: 'branch' } },
+                });
+            }
+            const row = await tx.company.update({
+                where: { id },
+                data: { kind: 'principal', isActive: true, sortOrder: previous?.sortOrder ?? 0, updatedBy: user.username },
+            });
+            await syncOption(tx, row);
+            await auditService.record(tx, {
+                entityType: 'Company',
+                entityId: id,
+                action: 'UPDATE',
+                changedBy: user.username,
+                changes: { kind: { from: 'branch', to: 'principal' } },
+            });
+            return toDto(row);
+        });
+        await afterWrite([]);
+        await syncCompanyState(saved, user);
+        return saved;
+    },
+};
+
+/** A stored row as save input (for the audit diff). */
+function toInput(row: Company): SaveCompanyInput {
+    return {
+        companyName: row.companyName,
+        gstin: row.gstin ?? undefined,
+        pan: row.pan ?? undefined,
+        phone: row.phone ?? undefined,
+        email: row.email ?? undefined,
+        website: row.website ?? undefined,
+        address: row.address ?? undefined,
+        city: row.city ?? undefined,
+        state: row.state ?? undefined,
+        postalCode: row.postalCode ?? undefined,
+    };
+}
+
+/**
+ * Start-up: while there are no companies yet, one per Issuing Company option (the default option, else the first,
+ * becomes the principal company and takes the Company State). Never touches existing companies.
+ */
+export async function ensureCompaniesSeeded(): Promise<void> {
+    if ((await prisma.company.count()) > 0) return;
+    const companyState = await companySettingsService.companyState();
+    const created = await runInTransaction(async (tx) => {
+        await acquireLocks(tx, [LOCK_KEY]);
+        if ((await tx.company.count()) > 0) return 0;
+        const category = await issuingCompanyCategory(tx);
+        if (!category) return 0;
+        const options = await tx.dropdownOption.findMany({ where: { categoryId: category.id, isActive: true }, orderBy: { sortOrder: 'asc' } });
+        if (options.length === 0) return 0;
+        const principal = options.find((o) => o.isDefault) ?? options[0];
+        let sortOrder = 0;
+        for (const option of [principal, ...options.filter((o) => o !== principal)]) {
+            const isPrincipal = option === principal;
+            const row = await tx.company.create({
+                data: {
+                    kind: isPrincipal ? 'principal' : 'branch',
+                    companyName: option.value,
+                    state: isPrincipal && companyState ? companyState : null,
+                    sortOrder: (sortOrder += 10),
+                    createdBy: 'system',
+                    updatedBy: 'system',
+                },
+            });
+            await syncOption(tx, row);
+        }
+        return options.length;
+    });
+    if (created > 0) {
+        await afterWrite([]);
+        logger.info({ created }, 'Companies created from the Issuing Company options');
+    }
+}
+
+/** Start-up wrapper: a seeding failure must not stop the API. */
+export async function seedCompaniesSafely(): Promise<void> {
+    try {
+        await ensureCompaniesSeeded();
+    } catch (err) {
+        logger.warn({ err: (err as Error).message }, 'Company seeding skipped');
+    }
+}

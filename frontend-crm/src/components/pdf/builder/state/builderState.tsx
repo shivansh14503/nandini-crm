@@ -120,20 +120,25 @@ export interface BuilderEnv {
 const BuilderContext = createContext<BuilderApi | null>(null);
 const EnvContext = createContext<BuilderEnv | null>(null);
 
-/** Company details in the canvas come from the document's theme (the server does the same when printing). */
+/**
+ * Company details in the canvas come from the document's theme (the server does the same when printing), except where
+ * the record's Issuing Company is one of the companies of Admin › Company Details: its filled details win (CRM-195).
+ */
 export function contextWithTheme(base: PdfRenderContext, theme: PdfDocument['theme']): PdfRenderContext {
     const company = (base.company && typeof base.company === 'object' ? base.company : {}) as Record<string, unknown>;
     const record = (base.record && typeof base.record === 'object' ? base.record : {}) as Record<string, unknown>;
+    const fromDetails = company.fromCompanyDetails === true;
+    const issuer = (key: string) => (fromDetails && typeof company[key] === 'string' ? (company[key] as string) : '');
     return {
         ...base,
         company: {
             ...company,
-            companyName: theme.companyName || (typeof record.issuingCompany === 'string' ? record.issuingCompany : ''),
-            companyAddress: theme.companyAddress,
-            companyPhone: theme.companyPhone,
-            companyEmail: theme.companyEmail,
-            companyGstin: theme.companyGstin,
-            companyWebsite: theme.companyWebsite,
+            companyName: issuer('companyName') || theme.companyName || (typeof record.issuingCompany === 'string' ? record.issuingCompany : ''),
+            companyAddress: issuer('companyAddress') || theme.companyAddress,
+            companyPhone: issuer('companyPhone') || theme.companyPhone,
+            companyEmail: issuer('companyEmail') || theme.companyEmail,
+            companyGstin: issuer('companyGstin') || theme.companyGstin,
+            companyWebsite: issuer('companyWebsite') || theme.companyWebsite,
         },
     };
 }

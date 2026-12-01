@@ -48,6 +48,8 @@ export type AuditEntityType =
     | 'CompanyFormats'
     /** The company's own details (Admin › Company Details: the Company State); one entity, id `company-settings`. */
     | 'CompanySettings'
+    /** A principal or branch company (Admin › Company Details, Jira CRM-195); id = the company's id. */
+    | 'Company'
     /** A company holiday (Admin › Holidays). */
     | 'Holiday'
     | 'City'
@@ -186,6 +188,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     DocumentSeries: 'document-series',
     CompanyFormats: 'company-formats',
     CompanySettings: 'company-settings',
+    Company: 'company-settings',
     Holiday: 'holidays',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
@@ -215,6 +218,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'DocumentSeries',
     'CompanyFormats',
     'CompanySettings',
+    'Company',
     'Holiday',
     'City',
     'IntegrationProvider',
@@ -407,6 +411,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return 'Company Formats';
         case 'CompanySettings':
             return 'Company Details';
+        case 'Company':
+            return pick('companyName') ?? 'Company';
         case 'Holiday':
             return pick('occasion');
         case 'IntegrationProvider':
