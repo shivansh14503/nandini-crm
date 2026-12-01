@@ -18,6 +18,7 @@ const QUOTE_STAGE_COLORS: Readonly<Record<string, string>> = {
     'Closed Accepted': 'Teal',
     'Closed Lost': 'Red',
     'Closed Dead': 'Slate',
+    'Revised Quote': 'Brown',
 };
 
 /**

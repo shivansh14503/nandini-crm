@@ -33,6 +33,7 @@ const STAGE_COLORS: Record<string, { bg: string; color: string; border: string }
     'Closed Accepted': { bg: 'var(--mui-palette-success-soft)', color: 'var(--crm-emerald-700)', border: 'var(--mui-palette-success-softBorder)' },
     'Closed Lost': { bg: 'var(--mui-palette-error-soft)', color: 'var(--crm-red-700)', border: 'var(--mui-palette-error-softBorder)' },
     'Closed Dead': { bg: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-secondary)', border: 'var(--mui-palette-border-strong)' },
+    'Revised Quote': { bg: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-muted)', border: 'var(--mui-palette-border-main)' },
     // Older records still carry the legacy status names.
     Sent: { bg: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)', border: 'var(--mui-palette-primary-softBorder)' },
     Accepted: { bg: 'var(--mui-palette-success-soft)', color: 'var(--crm-emerald-700)', border: 'var(--mui-palette-success-softBorder)' },

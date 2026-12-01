@@ -591,10 +591,11 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'opportunity_sales_stage',
         label: 'Sales Stage',
         module: 'opportunities',
-        description: "'Proposal/Price Quote' is set when a quotation is raised; 'Closed Won' / 'Closed Lost' close the deal; 'PO' needs a document (Add Document Yes).",
+        description:
+            "'Proposal/Price Quote' is set when a quotation is raised; 'Closed Won' / 'Closed Lost' close the deal; 'PO' needs a document (Add Document Yes). Negotiation / On Hold / Closed Won / Closed Lost move the opportunity's quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
         options: withSystem(
             ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
-            ['Proposal/Price Quote', 'Closed Won', 'Closed Lost', 'PO'],
+            ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO'],
         ),
     },
     {
@@ -624,9 +625,11 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'quote_stage',
         label: 'Quote Stage',
         module: 'quotations',
+        description:
+            "Changes automatically (CRM-102): a new quotation starts at 'Draft'; a new quotation on an opportunity that already has one moves the earlier ones to 'Revised Quote'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
         options: withSystem(
-            ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'],
-            ['Draft', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'],
+            ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'],
+            ['Draft', 'Negotiation', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'],
         ),
     },
     { key: 'quote_company', label: 'Issuing Company', module: 'quotations', options: ['Nandini Infosystems', 'Nandini Infosys Pvt. Ltd.'] },

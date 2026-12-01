@@ -11,7 +11,9 @@ export type QuoteStage =
     | 'Confirmed'
     | 'Closed Accepted'
     | 'Closed Lost'
-    | 'Closed Dead';
+    | 'Closed Dead'
+    /** Set automatically on the earlier quotations when a new one is made for the same opportunity (CRM-102). */
+    | 'Revised Quote';
 
 export const QUOTE_STAGES: QuoteStage[] = [
     'Draft',
@@ -22,6 +24,7 @@ export const QUOTE_STAGES: QuoteStage[] = [
     'Closed Accepted',
     'Closed Lost',
     'Closed Dead',
+    'Revised Quote',
 ];
 
 export const QUOTE_COMPANIES: string[] = [
