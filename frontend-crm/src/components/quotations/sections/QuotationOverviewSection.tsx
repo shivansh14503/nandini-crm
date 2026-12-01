@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Box } from '@mui/material';
+import { Box, Typography } from '@mui/material';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
@@ -12,8 +13,9 @@ import {
     RhfTextField,
     RhfSelect,
     RhfLookup,
-    RhfMultiAutocomplete,
+    FormField,
 } from '@/components/forms';
+import { ProductCategoryChips } from '@/components/common/ProductCategoryChips';
 import {
     QUOTE_STAGES,
     QUOTE_COMPANIES,
@@ -127,15 +129,43 @@ export function QuotationOverviewSection() {
                     disabled
                     hint="Parent Opportunity"
                 />
-                {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities). */}
-                <RhfMultiAutocomplete<QuotationFormData>
+                {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities),
+                    so it shows as the table's category pills, never as an input. */}
+                <FormField
                     name="productCategory"
                     label="Product Category"
-                    disabled
-                    options={productCategories}
-                    placeholder="From the opportunity"
                     hint="From the opportunity"
-                />
+                    viewValue={<ProductCategoryChips values={productCategories} />}
+                >
+                    <Box
+                        aria-readonly
+                        sx={{
+                            minHeight: 40,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 1,
+                            px: 1.5,
+                            py: 0.75,
+                            minWidth: 0,
+                            borderRadius: '8px',
+                            border: '1px solid var(--mui-palette-border-main)',
+                            backgroundColor: 'var(--mui-palette-background-subtle)',
+                            cursor: 'default',
+                            userSelect: 'none',
+                        }}
+                    >
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                            {productCategories.length > 0 ? (
+                                <ProductCategoryChips values={productCategories} />
+                            ) : (
+                                <Typography sx={{ fontSize: '0.85rem', color: 'var(--mui-palette-text-muted)' }}>
+                                    No product category
+                                </Typography>
+                            )}
+                        </Box>
+                        <LockOutlinedIcon sx={{ fontSize: 16, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
+                    </Box>
+                </FormField>
                 <RhfSelect<QuotationFormData>
                     name="company"
                     label="Company"
