@@ -76,7 +76,7 @@ export function FileUploadDropzone({ loading, error, entityPlural, onFileSelecte
                     {loading ? 'Reading file…' : 'Drag & drop your file here, or click to browse'}
                 </Typography>
                 <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mt: 0.4 }}>
-                    Supports .csv, .xlsx and .xls (max 10 MB)
+                    Supports .csv and .xlsx (max 10 MB)
                 </Typography>
             </Box>
 

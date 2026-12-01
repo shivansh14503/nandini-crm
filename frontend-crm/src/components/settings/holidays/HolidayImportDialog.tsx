@@ -153,7 +153,7 @@ export function HolidayImportDialog(props: HolidayImportDialogProps) {
 }
 
 /**
- * Import holidays from a .csv / .xlsx / .xls file: upload (with a template), map the columns, then a check on the
+ * Import holidays from a .csv / .xlsx file: upload (with a template), map the columns, then a check on the
  * server that marks each row new, duplicate (already in the list, or repeated in the file) or error before anything
  * is saved. Only new rows are added; duplicates are skipped.
  */
