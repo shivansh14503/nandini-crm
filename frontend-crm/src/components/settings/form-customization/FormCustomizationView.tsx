@@ -10,6 +10,7 @@ import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import { useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
 import { AppBreadcrumbsBar } from '@/components/common/AppBreadcrumbsBar';
 import { AppToast } from '@/components/common/AppToast';
 import { FormFieldsSkeleton } from '@/components/common/skeletons';
@@ -46,6 +47,17 @@ import { useLeaveGuard } from '../useLeaveGuard';
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
 type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'preview' | 'drawer';
+const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'preview', 'drawer'];
+
+/** `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open first. */
+function initialSelection(params: URLSearchParams | null): { module: CrmModuleKey | null; view: BuilderView } {
+    const moduleKey = params?.get('module') ?? '';
+    const view = params?.get('view') ?? '';
+    return {
+        module: (CRM_MODULE_KEYS as readonly string[]).includes(moduleKey) ? (moduleKey as CrmModuleKey) : null,
+        view: (BUILDER_VIEWS as readonly string[]).includes(view) ? (view as BuilderView) : 'dropdowns',
+    };
+}
 
 /** Forms whose record side drawer an admin can lay out (Drawer Layout tab). */
 const isDrawerLayoutModule = (m: CrmModuleKey | null): m is DrawerLayoutModule => Boolean(m && (DRAWER_LAYOUT_MODULES as readonly string[]).includes(m));
@@ -78,14 +90,17 @@ export function FormCustomizationView() {
     const [drawerDirty, setDrawerDirty] = useState(false);
     useLeaveGuard(dirty || drawerDirty, 'You have unsaved form customization changes. Leave without saving?');
 
-    /** No form is open until the admin picks one in the selector. */
-    const [module, setModule] = useState<CrmModuleKey | null>(null);
+    // Reads useSearchParams: the page renders this view inside a Suspense boundary.
+    const params = useSearchParams();
+    const [initial] = useState(() => initialSelection(params));
+    /** No form is open until the admin picks one in the selector (or a link names one). */
+    const [module, setModule] = useState<CrmModuleKey | null>(initial.module);
     /**
      * Convert Lead is open: not a module of its own, but the contact, organization and opportunity fields the Convert Lead
      * form collects (`module` is the record shown). Their settings are those forms' own.
      */
     const [convert, setConvert] = useState(false);
-    const [selectedView, setView] = useState<BuilderView>('dropdowns');
+    const [selectedView, setView] = useState<BuilderView>(initial.view);
     /** Placeholders / hints the selected module's form codes for its built-in fields (prefill the field editor). */
     const [coded, setCoded] = useState<{ module: CrmModuleKey | null; defaults: CodedFieldDefaultsMap }>({ module: null, defaults: NO_CODED_DEFAULTS });
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({

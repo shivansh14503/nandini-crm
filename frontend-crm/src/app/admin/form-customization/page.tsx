@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import { Box } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -20,7 +21,9 @@ export default function FormCustomizationPage() {
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)', display: 'flex', flexDirection: 'column' }}>
             <Navbar />
             <ErrorAlert error={error} onClose={clearError} />
-            <FormCustomizationView />
+            <Suspense fallback={null}>
+                <FormCustomizationView />
+            </Suspense>
         </Box>
     );
 }

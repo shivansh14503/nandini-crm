@@ -1,0 +1,286 @@
+import type React from 'react';
+import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
+import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import FormatListNumberedOutlinedIcon from '@mui/icons-material/FormatListNumberedOutlined';
+import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
+import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
+import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
+import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
+import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
+import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
+import { ROUTES } from '@/config/constants';
+
+/**
+ * Admin areas (admin plan F-06, docs/build-plan.md Phase 19): the sections of the admin home. Every admin page belongs
+ * to exactly one area, and an area is what a role will be granted on its own (SEC-10), so an HR person can get
+ * "Users and security" without "Customization". The keys are stored on roles later: never rename one.
+ */
+export const ADMIN_AREAS = [
+    { key: 'users', title: 'Users and security', description: 'Who can sign in, their roles, teams and what they may see.' },
+    { key: 'company', title: 'Company', description: 'Your companies, numbering, formats and working calendar.' },
+    { key: 'customization', title: 'Customization', description: 'Forms, dropdowns, drawers, list cards and printable layouts.' },
+    { key: 'automation', title: 'Automation', description: 'Rules that rate, route and follow up records for you.' },
+    { key: 'sales', title: 'Sales setup', description: 'Quotation, discount, target and product settings.' },
+    { key: 'service', title: 'Service setup', description: 'Helpdesk teams, support mailbox and satisfaction surveys.' },
+    { key: 'channels', title: 'Channels and integrations', description: 'Email, calendars and the services the CRM connects to.' },
+    { key: 'data', title: 'Data', description: 'Data quality and tools that work across modules.' },
+    { key: 'monitoring', title: 'Monitoring', description: 'Who changed what, and how the system is running.' },
+] as const;
+
+export type AdminAreaKey = (typeof ADMIN_AREAS)[number]['key'];
+
+/** A setting or tab inside an admin page that search can open directly ("password", "email queue"). */
+export interface AdminSettingLink {
+    label: string;
+    href: string;
+    keywords?: readonly string[];
+}
+
+export interface AdminPage {
+    /** Stable id (recently opened pages are stored by it). */
+    key: string;
+    area: AdminAreaKey;
+    title: string;
+    description: string;
+    icon: React.ReactNode;
+    href: string;
+    highlights: readonly string[];
+    /** Extra words search matches on: the old CRM's names for the page and what admins type. */
+    keywords?: readonly string[];
+    settings?: readonly AdminSettingLink[];
+}
+
+/** Every admin page, in display order within its area. Only pages that exist are listed (no "Coming soon" cards). */
+export const ADMIN_PAGES: readonly AdminPage[] = [
+    // Users and security
+    {
+        key: 'users',
+        area: 'users',
+        title: 'Users',
+        description: 'Add people and set their role, department, job title and manager. Reset passwords, see who signed in last, and deactivate people who leave.',
+        icon: <ManageAccountsOutlinedIcon />,
+        href: ROUTES.ADMIN_USERS,
+        highlights: ['Add users', 'Roles', 'Reset password', 'Deactivate'],
+        keywords: ['user management', 'employees', 'staff', 'password', 'invite', 'manager', 'department', 'leaver', 'reports to'],
+    },
+    {
+        key: 'roles',
+        area: 'users',
+        title: 'Roles',
+        description: 'Create roles and set what each may view, create, edit, delete, export and import in every module, for all records, their group’s or only their own, and who opens the admin panel.',
+        icon: <AccountTreeOutlinedIcon />,
+        href: ROUTES.ADMIN_ROLES,
+        highlights: ['Module permissions', 'All, group or own records', 'Admin panel access'],
+        keywords: ['permissions', 'access', 'security', 'profiles', 'export permission', 'import permission'],
+    },
+    {
+        key: 'security-groups',
+        area: 'users',
+        title: 'Security Groups',
+        description: 'Group people into teams and branches, with sub-groups under a parent. Roles set to Group see the records of everyone in their groups.',
+        icon: <GroupsOutlinedIcon />,
+        href: ROUTES.ADMIN_SECURITY_GROUPS,
+        highlights: ['Teams & branches', 'Sub-groups', 'Members', 'Group record access'],
+        keywords: ['teams', 'branches', 'security suite', 'group access'],
+    },
+    // Company
+    {
+        key: 'company-details',
+        area: 'company',
+        title: 'Company Details',
+        description: 'Manage your principal company and branch companies: GSTIN, PAN, address and contact details. Quotations are issued from one of them and print its details; the principal company’s state decides IGST or CGST + SGST.',
+        icon: <ApartmentOutlinedIcon />,
+        href: ROUTES.COMPANY_DETAILS,
+        highlights: ['Principal company', 'Branches', 'Company State', 'GST'],
+        keywords: ['system settings', 'gstin', 'pan', 'address', 'logo', 'branch', 'igst', 'cgst', 'sgst'],
+    },
+    {
+        key: 'company-formats',
+        area: 'company',
+        title: 'Company Formats',
+        description: 'Pick how dates, times and numbers appear across the CRM, PDFs and emails, with a live preview. One setting for everyone.',
+        icon: <TranslateOutlinedIcon />,
+        href: ROUTES.COMPANY_FORMATS,
+        highlights: ['Date', 'Time', 'Number grouping', 'Preview'],
+        keywords: ['locale', 'date format', 'time format', 'number format', 'lakh', 'crore', 'currency format'],
+    },
+    {
+        key: 'document-series',
+        area: 'company',
+        title: 'Document Series',
+        description: 'Control how record numbers are built (e.g. NIPL/L/26-27/1004): a common company prefix, module prefixes, financial year, suffix, digits and starting numbers.',
+        icon: <FormatListNumberedOutlinedIcon />,
+        href: ROUTES.DOCUMENT_SERIES,
+        highlights: ['Company prefix', 'Financial year', 'Suffix', 'Numbering'],
+        keywords: ['numbering', 'auto number', 'record number', 'prefix', 'quotation number', 'financial year'],
+    },
+    {
+        key: 'holidays',
+        area: 'company',
+        title: 'Holidays',
+        description: 'Keep the company holiday list: add or edit holidays, import them from a spreadsheet, and switch them on or off. Active holidays show on everyone\'s calendar.',
+        icon: <EventBusyOutlinedIcon />,
+        href: ROUTES.HOLIDAYS,
+        highlights: ['Holiday list', 'Import', 'Year filter', 'On the calendar'],
+        keywords: ['calendar', 'leave', 'public holidays', 'non working days'],
+    },
+    // Customization
+    {
+        key: 'form-customization',
+        area: 'customization',
+        title: 'Form & Dropdown Customization',
+        description: 'Manage dropdown options, tailor built-in fields (labels, sections, required and visibility rules) and add custom fields for every CRM module, with a full audit trail of admin changes.',
+        icon: <TuneOutlinedIcon />,
+        href: ROUTES.FORM_CUSTOMIZATION,
+        highlights: ['Dropdowns', 'Built-in fields', 'Custom fields', 'Drawer layout'],
+        keywords: ['studio', 'form builder', 'fields', 'custom fields', 'layouts', 'dropdown editor', 'picklist', 'options', 'labels', 'sections', 'required', 'convert lead'],
+        settings: [
+            { label: 'Dropdowns', href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'dropdowns'), keywords: ['dropdown manager', 'picklist', 'options'] },
+            { label: 'Form fields and sections', href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'fields'), keywords: ['custom fields', 'layout'] },
+            { label: 'Drawer layout', href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'drawer'), keywords: ['side drawer', 'record view', 'detail view'] },
+        ],
+    },
+    {
+        key: 'list-scorecards',
+        area: 'customization',
+        title: 'List Scorecards',
+        description: 'Choose which lists show summary cards above their records, the dropdown each list counts by, the order and colors of its cards and what they total, with a live preview over real records.',
+        icon: <DashboardCustomizeOutlinedIcon />,
+        href: ROUTES.LIST_SCORECARDS,
+        highlights: ['On / off per list', 'Card order', 'Colors', 'Totals'],
+        keywords: ['summary cards', 'kpi', 'list view', 'counts'],
+    },
+    {
+        key: 'pdf-templates',
+        area: 'customization',
+        title: 'PDF Templates',
+        description: 'Design the printable layouts used for quotations: page size and margins, which fields and line-item columns appear, company branding, with a live preview against real records.',
+        icon: <PictureAsPdfOutlinedIcon />,
+        href: ROUTES.PDF_TEMPLATES,
+        highlights: ['Templates', 'Field visibility', 'Live preview', 'Branding'],
+        keywords: ['pdf', 'print', 'quotation layout', 'letterhead', 'branding'],
+    },
+    // Automation
+    {
+        key: 'rating-rules',
+        area: 'automation',
+        title: 'Rating & Response Rules',
+        description: 'How a lead’s Rating (Hot, Warm, Cold) is worked out from its Customer Response and Status, and which Customer Responses each opportunity Sales Stage offers.',
+        icon: <LocalFireDepartmentOutlinedIcon />,
+        href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'rules'),
+        highlights: ['Lead rating', 'Hot / Warm / Cold', 'Response rules'],
+        keywords: ['lead scoring', 'rating rules', 'response rules', 'customer response', 'sales stage'],
+        settings: [
+            { label: 'Lead rating rules', href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'rules'), keywords: ['hot', 'warm', 'cold'] },
+            { label: 'Opportunity response rules', href: ROUTES.FORM_CUSTOMIZATION_FOR('opportunities', 'rules'), keywords: ['customer response', 'sales stage'] },
+        ],
+    },
+    // Channels and integrations
+    {
+        key: 'email',
+        area: 'channels',
+        title: 'Email',
+        description: 'Send company email through Google Workspace (Gmail API) or SMTP, edit the wording of invite and password emails with merge fields, and follow every email in the queue, retrying failed ones.',
+        icon: <AlternateEmailOutlinedIcon />,
+        href: ROUTES.ADMIN_EMAIL,
+        highlights: ['Outbound Email', 'Templates', 'Email Queue', 'Retry'],
+        keywords: ['smtp', 'gmail', 'mail', 'outbound email', 'email settings'],
+        settings: [
+            { label: 'Outbound email', href: `${ROUTES.ADMIN_EMAIL}?tab=outbound`, keywords: ['smtp', 'gmail', 'sender', 'reply to', 'daily limit'] },
+            { label: 'Email templates', href: `${ROUTES.ADMIN_EMAIL}?tab=templates`, keywords: ['invite email', 'password reset email', 'merge fields'] },
+            { label: 'Email queue', href: `${ROUTES.ADMIN_EMAIL}?tab=queue`, keywords: ['failed emails', 'retry', 'sent emails'] },
+        ],
+    },
+    {
+        key: 'api-integrations',
+        area: 'channels',
+        title: 'API Integrations',
+        description: 'Connect the CRM to Google Workspace and Microsoft 365 for calendar sync: app credentials, which activities go to calendars, company email domains, and who is connected.',
+        icon: <HubOutlinedIcon />,
+        href: ROUTES.API_INTEGRATIONS,
+        highlights: ['Google', 'Microsoft 365', 'Zoom', 'Who is connected'],
+        keywords: ['google workspace', 'microsoft', 'outlook', 'zoom', 'teams', 'meet', 'calendar sync', 'service account', 'connectors'],
+        settings: [{ label: 'People and calendars', href: `${ROUTES.API_INTEGRATIONS}?tab=people`, keywords: ['who is connected', 'calendar problems'] }],
+    },
+    // Data
+    {
+        key: 'email-validation',
+        area: 'data',
+        title: 'Email Validation',
+        description: 'See every saved email address with its check result, re-check the ones you pick in bulk, and decide what happens to risky or invalid addresses.',
+        icon: <MarkEmailReadOutlinedIcon />,
+        href: ROUTES.EMAIL_VALIDATION,
+        highlights: ['Bulk check', 'Risky / invalid', 'Mark bounced', 'History'],
+        keywords: ['email verification', 'bounced', 'invalid email', 'data quality'],
+    },
+    // Monitoring
+    {
+        key: 'audit-log',
+        area: 'monitoring',
+        title: 'System Audit & Security',
+        description: 'Search every change made in the CRM, by whom, when, from which screen and IP, with before / after values. Review failed sign-ins and refused access.',
+        icon: <SecurityOutlinedIcon />,
+        href: ROUTES.AUDIT_LOG,
+        highlights: ['Audit log', 'Before / after', 'Security events', 'Who / where'],
+        keywords: ['audit', 'history', 'change log', 'failed sign in', 'login history', 'security events'],
+    },
+];
+
+/** One search hit: a page, or a setting inside it. */
+export interface AdminSearchResult {
+    page: AdminPage;
+    setting?: AdminSettingLink;
+    href: string;
+}
+
+const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Every word of the query starts a word somewhere in the text ("pass res" finds "Reset password"). */
+function matches(query: string, haystack: readonly string[]): boolean {
+    const words = normalize(query).split(' ').filter(Boolean);
+    if (words.length === 0) return false;
+    const textWords = normalize(haystack.join(' ')).split(' ');
+    return words.every((w) => textWords.some((t) => t.startsWith(w)));
+}
+
+/**
+ * Admin pages and settings matching the query, best first: pages whose title matches, then other matching pages, then
+ * settings inside pages (only when the page itself is not already listed). Pure.
+ */
+export function searchAdminPages(query: string, pages: readonly AdminPage[] = ADMIN_PAGES): AdminSearchResult[] {
+    if (!normalize(query)) return [];
+    const titleHits: AdminSearchResult[] = [];
+    const pageHits: AdminSearchResult[] = [];
+    const settingHits: AdminSearchResult[] = [];
+    const areaTitle = (area: AdminAreaKey) => ADMIN_AREAS.find((a) => a.key === area)?.title ?? '';
+    for (const page of pages) {
+        if (matches(query, [page.title])) titleHits.push({ page, href: page.href });
+        else if (matches(query, [page.title, page.description, areaTitle(page.area), ...page.highlights, ...(page.keywords ?? [])])) {
+            pageHits.push({ page, href: page.href });
+        }
+        for (const setting of page.settings ?? []) {
+            if (matches(query, [setting.label, ...(setting.keywords ?? [])])) settingHits.push({ page, setting, href: setting.href });
+        }
+    }
+    const listed = new Set([...titleHits, ...pageHits].map((r) => r.page.key));
+    // A setting is still worth showing under a listed page when its own label matches (it opens the right tab).
+    const settings = settingHits.filter((r) => !listed.has(r.page.key) || matches(query, [r.setting!.label]));
+    return [...titleHits, ...pageHits, ...settings];
+}
+
+/** The admin page a path belongs to (the longest matching href wins), for "Recently opened". Pure. */
+export function adminPageForPath(pathname: string, pages: readonly AdminPage[] = ADMIN_PAGES): AdminPage | undefined {
+    let best: AdminPage | undefined;
+    for (const page of pages) {
+        const base = page.href.split('?')[0];
+        if ((pathname === base || pathname.startsWith(`${base}/`)) && (!best || base.length > best.href.split('?')[0].length)) best = page;
+    }
+    // Rating & Response Rules shares the Form Customization path: a visit there counts as Form Customization.
+    return best && best.key === 'rating-rules' ? pages.find((p) => p.key === 'form-customization') ?? best : best;
+}
