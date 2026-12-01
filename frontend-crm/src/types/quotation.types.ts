@@ -77,6 +77,34 @@ export const PAYMENT_TERMS_DESCRIPTIONS: Record<string, string> = {
         'Full payment required immediately upon delivery and handover of software licensing.',
 };
 
+/**
+ * Dropdowns whose options each carry a description template (option `meta.description`, edited in Admin › Dropdowns):
+ * picking an option fills the matching description field on the quotation form (Jira CRM-99). Keyed by dropdown,
+ * valued by the label of the description field it fills.
+ */
+export const DESCRIPTION_TEMPLATE_DROPDOWNS: Readonly<Record<string, string>> = {
+    quote_terms_template: 'Terms & Condition Description',
+    quote_payment_terms: 'Payment Terms Description',
+};
+
+/** Option meta key holding the description template. */
+export const OPTION_DESCRIPTION_META_KEY = 'description';
+
+/**
+ * The description template of a dropdown option: the admin's text (`meta.description`, even when cleared on purpose),
+ * otherwise the built-in text for that value, otherwise empty.
+ */
+export function optionDescriptionTemplate(
+    meta: Record<string, unknown> | null | undefined,
+    value: string | null | undefined,
+    fallback: Readonly<Record<string, string>>,
+): string {
+    if (!value) return '';
+    const text = meta?.[OPTION_DESCRIPTION_META_KEY];
+    if (typeof text === 'string') return text;
+    return fallback[value] ?? '';
+}
+
 /** Line items are the same on opportunities and quotations (Jira CRM-111). */
 export type QuotationLineItem = LineItem;
 

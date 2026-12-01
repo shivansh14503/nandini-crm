@@ -29,7 +29,7 @@ import { contactDetailQuery } from '@/hooks/queries/useContacts';
 import { useAuth } from '@/context/AuthContext';
 import { getFormConfigs } from '@/services/masterData.store';
 import { findCategory } from '@/utils/formConfig';
-import { PAYMENT_TERMS_DESCRIPTIONS, TERMS_TEMPLATE_DESCRIPTIONS } from '@/types/quotation.types';
+import { PAYMENT_TERMS_DESCRIPTIONS, TERMS_TEMPLATE_DESCRIPTIONS, optionDescriptionTemplate } from '@/types/quotation.types';
 import { ROUTES } from '@/config/constants';
 import type { Opportunity } from '@/types/opportunity.types';
 import type { Quotation, QuotationFormData } from '@/types/quotation.types';
@@ -226,21 +226,18 @@ const EMPTY_DEFAULTS: QuotationFormData = {
 
 /**
  * A quotation built from an opportunity, with the admin's dropdown defaults (stage, company, terms, …) in place
- * of the builder's fixed ones. A terms / payment template that changes brings its own description (empty when the
- * dropdown has no default). Values in `keep` are left as they are.
+ * of the builder's fixed ones. The terms / payment descriptions are the chosen templates' current text from
+ * Admin › Dropdowns (CRM-99), not the built-in copy. Values in `keep` are left as they are.
  */
 function withAdminQuoteDefaults(values: QuotationFormData, keep?: Partial<QuotationFormData>): QuotationFormData {
     const configs = getFormConfigs();
     const next = withDropdownDefaults(configs, 'quotations', values, keep);
-    const describe = (categoryKey: string, value: string, fallback: Record<string, string>): string => {
-        if (!value) return '';
-        const meta = findCategory(configs, categoryKey)?.options.find((o) => o.value === value)?.meta?.description;
-        return typeof meta === 'string' && meta ? meta : (fallback[value] ?? '');
-    };
-    if (next.termsAndCondition !== values.termsAndCondition) {
+    const describe = (categoryKey: string, value: string, fallback: Record<string, string>): string =>
+        optionDescriptionTemplate(findCategory(configs, categoryKey)?.options.find((o) => o.value === value)?.meta, value, fallback);
+    if (keep?.termsAndConditionDescription === undefined) {
         next.termsAndConditionDescription = describe('quote_terms_template', next.termsAndCondition, TERMS_TEMPLATE_DESCRIPTIONS);
     }
-    if (next.paymentTerms !== values.paymentTerms) {
+    if (keep?.paymentTermsDescription === undefined) {
         next.paymentTermsDescription = describe('quote_payment_terms', next.paymentTerms, PAYMENT_TERMS_DESCRIPTIONS);
     }
     return next;
@@ -568,7 +565,7 @@ export function CreateQuoteForm({
 
                     {/* ── Keep all 3 panels mounted to preserve React Hook Form state across tabs ── */}
                     <div hidden={activeTab !== 'overview'}>
-                        <QuotationOverviewSection />
+                        <QuotationOverviewSection isNew={!isEdit} />
                         <DynamicModuleCustomFields module="quotations" tabKey="overview" />
                     </div>
 

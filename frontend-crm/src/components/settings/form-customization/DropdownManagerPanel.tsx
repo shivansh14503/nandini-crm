@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { LongTextInput } from '@/components/forms/LongTextInput';
+import { ClampedText } from '@/components/common/ClampedText';
 import {
     Box,
     Button,
@@ -35,6 +36,7 @@ import { CRM_MODULE_LABELS, type CrmModuleKey, type DropdownCategoryDto, type Dr
 import { useDragReorder, type RowDragProps } from './useDragReorder';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '@/utils/formConfig';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
+import { DESCRIPTION_TEMPLATE_DROPDOWNS, OPTION_DESCRIPTION_META_KEY } from '@/types/quotation.types';
 import {
     ControlTypePicker,
     ModuleTargetsPicker,
@@ -465,6 +467,8 @@ function CategoryEditor({
 
     const rows = orderedActive;
     const usedOn = dropdownForms(category);
+    // Options of this dropdown carry a description template that fills a form field (CRM-99).
+    const descriptionField = DESCRIPTION_TEMPLATE_DROPDOWNS[category.key];
 
     return (
         <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
@@ -562,6 +566,11 @@ function CategoryEditor({
                             : 'No default: new records start empty and show the field’s placeholder.'}
                         {canEdit && (allowsSeveralDefaults ? ' Click the bookmark to add or remove defaults.' : ' Click the bookmark to set or remove the default.')}
                     </Typography>
+                    {descriptionField && (
+                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+                            Each option&apos;s description fills the {descriptionField} when the option is picked on a quotation.
+                        </Typography>
+                    )}
                     {category.key === FOLLOWUP_TYPE_CATEGORY_KEY && (
                         <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
                             Task and Note are offered on Activities only.
@@ -583,6 +592,10 @@ function CategoryEditor({
                             // An option's name is also the value records store, so a rename renames both (records follow).
                             onRename={(next) => run(() => draft.updateOption(option.id, { label: next }))}
                             onToggleDefault={(isDefault) => setDefault(option, isDefault)}
+                            descriptionField={descriptionField}
+                            onDescriptionChange={(text) =>
+                                run(() => draft.updateOption(option.id, { meta: { ...(option.meta ?? {}), [OPTION_DESCRIPTION_META_KEY]: text } }))
+                            }
                             // Task / Note (Activities only) can't be the default: leads and opportunities share the list.
                             defaultBlocked={category.key === FOLLOWUP_TYPE_CATEGORY_KEY && isActivityOnlyFollowupType(option.value)}
                             onDelete={() => run(() => draft.deleteOption(option.id))}
@@ -606,6 +619,8 @@ function OptionRow({
     onRename,
     onToggleDefault,
     defaultBlocked = false,
+    descriptionField,
+    onDescriptionChange,
     onDelete,
     dragProps,
     dragSx,
@@ -617,12 +632,23 @@ function OptionRow({
     onToggleDefault: (isDefault: boolean) => Promise<unknown>;
     /** The option can't be made the default (an already-default one can still be cleared). */
     defaultBlocked?: boolean;
+    /** Label of the form field this option's description fills; set, the row edits that description. */
+    descriptionField?: string;
+    onDescriptionChange?: (text: string) => Promise<unknown>;
     onDelete: () => Promise<unknown>;
     dragProps: RowDragProps;
     dragSx: Record<string, unknown>;
 }) {
     const [label, setLabel] = useState(option.label);
     const unsaved = useHasUnsavedChanges(option.id);
+    const savedDescription = typeof option.meta?.[OPTION_DESCRIPTION_META_KEY] === 'string' ? (option.meta[OPTION_DESCRIPTION_META_KEY] as string) : '';
+    const [description, setDescription] = useState(savedDescription);
+    // Latest text: the larger editor reports its text and blurs in the same tick, before state updates.
+    const descriptionRef = useRef(savedDescription);
+    const commitDescription = () => {
+        if (descriptionRef.current === savedDescription) return;
+        void onDescriptionChange?.(descriptionRef.current);
+    };
 
     const commit = () => {
         const next = label.trim();
@@ -730,6 +756,36 @@ function OptionRow({
                         </IconButton>
                     </span>
                 </Tooltip>
+            )}
+            {/* The text this option fills in its form field (e.g. the quotation's Terms & Condition Description). */}
+            {descriptionField && (
+                <Box
+                    // Selecting text here must not start a row drag.
+                    onPointerDown={(e) => e.stopPropagation()}
+                    sx={{ gridColumn: canEdit ? '2 / -1' : '1 / -1', minWidth: 0, pb: 0.5 }}
+                >
+                    {canEdit ? (
+                        <LongTextInput
+                            label={`${descriptionField} for ${option.label}`}
+                            inputLabel="Description"
+                            value={description}
+                            onChange={(text) => {
+                                descriptionRef.current = text;
+                                setDescription(text);
+                            }}
+                            onBlur={commitDescription}
+                            disabled={busy}
+                            crmFieldStyle={false}
+                            size="small"
+                            sx={inputSx}
+                            placeholder={`Text filled in the ${descriptionField} when ${option.label} is picked…`}
+                        />
+                    ) : savedDescription ? (
+                        <ClampedText sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{savedDescription}</ClampedText>
+                    ) : (
+                        <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>No description</Typography>
+                    )}
+                </Box>
             )}
         </Box>
     );
