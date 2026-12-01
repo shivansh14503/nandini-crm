@@ -150,6 +150,14 @@ function quotationFieldTab(path: string): QuotationTabKey | undefined {
 const SERVER_SET_FIELDS = ['productCategory'] as const;
 const quotationServerSetFields = () => SERVER_SET_FIELDS;
 
+/**
+ * Values the admin's dropdown defaults must leave alone: the caller's `initialData`, plus the server-set fields
+ * (Product Category comes from the opportunity, never from the Form Builder's default for that dropdown, CRM-205).
+ */
+function quoteDefaultsKeep(initialData?: Partial<QuotationFormData>): Partial<QuotationFormData> {
+    return { ...Object.fromEntries(SERVER_SET_FIELDS.map((key) => [key, []])), ...initialData };
+}
+
 /** Country/state pairs normalised to the ISO address master when address data is loaded. */
 const QUOTATION_ADDRESS_PAIRS = [
     ['billingCountry', 'billingState'],
@@ -295,7 +303,7 @@ export function CreateQuoteForm({
             noPastDates: NO_PAST_DATES.quotation,
             module: 'quotations',
             defaultValues: { ...EMPTY_DEFAULTS, ...initialData },
-            dropdownDefaults: { enabled: mode === 'create', keep: initialData },
+            dropdownDefaults: { enabled: mode === 'create', keep: quoteDefaultsKeep(initialData) },
             assigneeField: 'assignedTo',
             relaxedFields: quotationServerSetFields,
         });
@@ -384,7 +392,7 @@ export function CreateQuoteForm({
                 // Assigned to follows the opportunity's owner; without one, the logged-in user.
                 reset(
                     withDefaultAssignee(
-                        { ...withAdminQuoteDefaults(defaults, initialData), ...initialData },
+                        { ...withAdminQuoteDefaults(defaults, quoteDefaultsKeep(initialData)), ...initialData },
                         'assignedTo',
                         username
                     )
