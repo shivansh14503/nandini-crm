@@ -15,7 +15,6 @@ import {
     RhfLookup,
     RhfAddressSection,
     RhfPhoneField,
-    RhfUppercaseField,
     RhfEmailField,
 } from '@/components/forms';
 import type { QuotationFormData } from '@/types/quotation.types';
@@ -35,6 +34,7 @@ export function QuotationAddressSection() {
 
     const organizationName = useWatch({ control, name: 'organizationName' });
     const contactName = useWatch({ control, name: 'contact' });
+    const gstNumber = useWatch({ control, name: 'gstNumber' });
 
     const prevOrgRef = useRef(organizationName);
     const prevContactRef = useRef(contactName);
@@ -71,9 +71,10 @@ export function QuotationAddressSection() {
     useEffect(() => {
         if (organizationName === prevOrgRef.current) return;
         if (!organizationName?.trim()) {
-            // Cleared: the quotation is no longer linked to the previous organization.
+            // Cleared: the quotation is no longer linked to the previous organization, nor carries its GSTIN.
             prevOrgRef.current = organizationName;
             if (getValues('organizationId')) setValue('organizationId', '', { shouldDirty: true });
+            if (getValues('gstNumber')) setValue('gstNumber', '', { shouldDirty: true });
             return;
         }
         // Wait for the server's answer for this exact text (a late answer for older text is ignored).
@@ -86,9 +87,12 @@ export function QuotationAddressSection() {
         // The link follows the name: an organization of that name, or none (never the previous organization's id).
         if ((getValues('organizationId') ?? '') !== (org?.id ?? '')) setValue('organizationId', org?.id ?? '', { shouldDirty: true });
 
+        // GST Number is read-only (CRM-207): the organization's GSTIN, blank when it is unregistered or not a CRM record.
+        const orgGst = org?.gstNumber?.trim() ?? '';
+        if ((getValues('gstNumber') ?? '') !== orgGst) setValue('gstNumber', orgGst, { shouldDirty: true, shouldValidate: true });
+
         if (org) {
             const opts = { shouldDirty: true, shouldValidate: true } as const;
-            if (org.gstNumber) setValue('gstNumber', org.gstNumber, opts);
 
             // Country is set before state so the state field validates against the right country.
             const billingCountry = normalizeCountryValue(org.billingCountry);
@@ -184,12 +188,13 @@ export function QuotationAddressSection() {
                     value={organizationName ?? ''}
                     hint="As on billing documents • follows Organization"
                 />
-                <RhfUppercaseField<QuotationFormData>
+                {/* Read-only (CRM-207): follows the organization's GSTIN, blank when it is unregistered. */}
+                <LockedField
                     name="gstNumber"
                     label="GST Number"
-                    placeholder="e.g. 07AAAAA0000A1Z5"
-                    maxLength={FIELD_MAX_LENGTH.gstin}
-                    hint="Client GSTIN"
+                    value={gstNumber ?? ''}
+                    placeholder="Unregistered"
+                    hint="From the organization"
                 />
 
                 {/* ── Recipient ── */}
