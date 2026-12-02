@@ -14,6 +14,7 @@ let row: { id: number; username: string; isActive: boolean; passwordHash: string
 let history: { id: number; userId: number; passwordHash: string; createdAt: Date }[];
 let storedPolicy: PasswordPolicy | null;
 let nextId: number;
+let links: { userId: number; usedAt: Date | null; revokedAt: Date | null }[];
 const real = new Map<string, unknown>();
 
 function stub(name: string, fake: unknown) {
@@ -30,6 +31,7 @@ beforeEach(async () => {
     history = [];
     storedPolicy = null;
     nextId = 1;
+    links = [{ userId: 5, usedAt: null, revokedAt: null }];
     const user = {
         findUnique: async ({ select }: { select?: Record<string, unknown> }) => pick(row, select),
         update: async ({ data }: { data: Partial<typeof row> }) => Object.assign(row, data),
@@ -46,12 +48,20 @@ beforeEach(async () => {
             history = history.filter((h) => !(h.userId === where.userId && h.id < where.id.lt));
         },
     };
+    const userInvite = {
+        updateMany: async ({ where, data }: { where: { userId: number }; data: { revokedAt: Date } }) => {
+            const open = links.filter((l) => l.userId === where.userId && !l.usedAt && !l.revokedAt);
+            for (const l of open) l.revokedAt = data.revokedAt;
+            return { count: open.length };
+        },
+    };
     stub('user', user);
+    stub('userInvite', userInvite);
     stub('passwordHistory', passwordHistory);
     stub('moduleSetting', {
         findUnique: async () => (storedPolicy ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() } : null),
     });
-    stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => fn({ user, passwordHistory, $queryRaw: async () => [{ result: 0 }] }));
+    stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => fn({ user, userInvite, passwordHistory, $queryRaw: async () => [{ result: 0 }] }));
     mock.method(auditService, 'record', async () => undefined);
     mock.method(sessionService, 'revokeAllExcept', async () => 0);
 });
@@ -83,6 +93,11 @@ describe('changePassword under the company password policy', () => {
         assert.equal(history.length, 2);
         assert.ok(await bcrypt.compare('Second2026', history[1].passwordHash));
         assert.ok(row.passwordChangedAt instanceof Date);
+    });
+
+    it('revokes outstanding set-password links (an expired-password link must not outlive the old password)', async () => {
+        await change('Second2026');
+        assert.ok(links[0].revokedAt instanceof Date);
     });
 
     it('refuses any of the last N remembered passwords', async () => {

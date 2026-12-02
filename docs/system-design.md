@@ -296,14 +296,16 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     you haven’t used recently: it can’t be your current password or any of your last N." Invites skip it.
   - **Expiry**: a password set more than `expiryDays` ago (`passwordChangedAt`, else `createdAt`) still signs in only
     after a correct password and every other check; then, instead of a session, sign-in clears the lockout count, issues
-    a 15-minute `expired` set-password link (`UserInvites.purpose = 'expired'`, `createdBy` NULL), audits `LOGIN_FAILED`
+    a 15-minute `expired` set-password link (`UserInvites.purpose = 'expired'`, `createdBy` NULL; inserted under
+    `user:id:<id>` only while the hash is still the one just checked, else `401 INVALID_CREDENTIALS`, so a reset that
+    commits during the check can't be undone by a link issued after it), audits `LOGIN_FAILED`
     (`reason: Password expired: asked to choose a new one`) and answers `{ passwordExpired: true, setPasswordToken }`
     with no cookie. The sign-in page opens `/set-password?token=…` ("Your password has expired"), where choosing a new
     password signs the user in as for any link.
 - **Change password** (`POST /api/auth/change-password`, My Profile › Security): the current password is checked like a
   sign-in (bcrypt, or a legacy plain-text row; always required), the new one against the company's password policy (above: its rules, not the current password, not a
   remembered one; 128 characters at most; the frontend's live checklist uses the same rules core). The replaced hash goes
-  into `PasswordHistory` in the same transaction. The bcrypt hash and `passwordChangedAt` are written in one transaction with a
+  into `PasswordHistory` and the user's outstanding set-password links are revoked in the same transaction. The bcrypt hash and `passwordChangedAt` are written in one transaction with a
   `PASSWORD_CHANGE` audit entry (no password in it; `currentPassword`, `newPassword` and `confirmPassword` are
   redacted from any audit entry anyway), under the per-user lock `user:id:<id>` with the stored hash re-checked inside
   it, so two concurrent changes can't both succeed. After the commit `sessionService.revokeAllExcept(userId, jti)` deletes every

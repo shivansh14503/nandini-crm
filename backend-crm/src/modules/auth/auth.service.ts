@@ -221,10 +221,12 @@ export const authService = {
         // set-password link instead, where choosing a new password signs the user in.
         const policy = await loadPasswordPolicy();
         if (isPasswordExpired(user.passwordChangedAt ?? user.createdAt, policy.expiryDays, now)) {
+            const { inviteService } = await import('./invite.service.js');
+            const setPasswordToken = await inviteService.issueExpiredPasswordLink(user.id, user.passwordHash, now);
+            // Changed or deactivated while the password was being checked (as the session re-check below).
+            if (!setPasswordToken) throw new HttpError(INVALID_CREDENTIALS, StatusCodes.UNAUTHORIZED, { code: 'INVALID_CREDENTIALS' });
             await prisma.user.update({ where: { id: user.id }, data: LOCKOUT_CLEARED });
             await loginRateLimit.reset(context.ip);
-            const { inviteService } = await import('./invite.service.js');
-            const setPasswordToken = await inviteService.issueExpiredPasswordLink(user.id, now);
             void auditService.enqueue({
                 entityType: 'User',
                 entityId: String(user.id),
@@ -280,8 +282,8 @@ export const authService = {
 
     /**
      * POST /api/auth/change-password (My Profile › Security). Checks the current password (bcrypt or a legacy plain-text
-     * row), the company's password rules and remembered passwords (SEC-01), remembers the replaced hash, stores the new
-     * bcrypt hash with `passwordChangedAt`, audits PASSWORD_CHANGE (no
+     * row), the company's password rules and remembered passwords (SEC-01), remembers the replaced hash, revokes the
+     * user's outstanding set-password links, stores the new bcrypt hash with `passwordChangedAt`, audits PASSWORD_CHANGE (no
      * password in the entry), then signs out every other session of the user, keeping this one.
      * 403 ACCOUNT_INACTIVE for a deactivated user (nothing is changed).
      */
@@ -318,6 +320,9 @@ export const authService = {
                 throw wrongPassword();
             }
             await rememberReplacedPassword(tx, row.id, await historyHashOf(current.passwordHash), passwordChangedAt);
+            // Set-password links issued for the old password (a reset, or one handed out at sign-in for an expired
+            // password to whoever typed it) must not outlive it.
+            await tx.userInvite.updateMany({ where: { userId: row.id, usedAt: null, revokedAt: null }, data: { revokedAt: passwordChangedAt } });
             await tx.user.update({ where: { id: row.id }, data: { passwordHash, passwordChangedAt } });
             await auditService.record(tx, {
                 entityType: 'User',

@@ -281,21 +281,29 @@ export const inviteService = {
     /**
      * A 15-minute set-password link for a user who just typed their correct, expired password (SEC-01). Returned to the
      * browser (never emailed or logged); the user's emailed links stay as they are. Not counted against "Forgot
-     * password?" (no `createdBy`).
+     * password?" (no `createdBy`). Null when the password changed or the user was deactivated since `verifiedHash` was
+     * read (the sign-in is then refused like a wrong password).
      */
-    async issueExpiredPasswordLink(userId: number, now: Date = new Date()): Promise<string> {
+    async issueExpiredPasswordLink(userId: number, verifiedHash: string, now: Date = new Date()): Promise<string | null> {
         const token = generateInviteToken();
-        await prisma.userInvite.create({
-            data: {
-                userId,
-                tokenHash: hashInviteToken(token),
-                purpose: 'expired',
-                expiresAt: new Date(now.getTime() + EXPIRED_LINK_TTL_MINUTES * 60_000),
-                createdAt: now,
-                createdBy: null,
-            },
+        return runInTransaction(async (tx) => {
+            // Under the user lock, with the hash that was just checked: a password set (from a link or My Profile) that
+            // committed while it was being checked has already revoked the user's links, so none may be issued after it.
+            await acquireLocks(tx, [userLock(userId)]);
+            const current = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true, passwordHash: true } });
+            if (!current?.isActive || current.passwordHash !== verifiedHash) return null;
+            await tx.userInvite.create({
+                data: {
+                    userId,
+                    tokenHash: hashInviteToken(token),
+                    purpose: 'expired',
+                    expiresAt: new Date(now.getTime() + EXPIRED_LINK_TTL_MINUTES * 60_000),
+                    createdAt: now,
+                    createdBy: null,
+                },
+            });
+            return token;
         });
-        return token;
     },
 
     /** POST /api/auth/invite/verify: who the link is for, so the page can greet them. 400 INVALID_INVITE otherwise. */

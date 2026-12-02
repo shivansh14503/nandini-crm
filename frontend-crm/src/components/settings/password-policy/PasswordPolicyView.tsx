@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     Alert,
     Box,
@@ -146,7 +146,7 @@ const dangerButtonSx = {
 
 function Section({ id, title, subtitle, children }: { id: string; title: string; subtitle: string; children: React.ReactNode }) {
     return (
-        <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
+        <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, scrollMarginTop: 16 }}>
             <Box sx={panelHeaderSx}>
                 <Typography id={id} component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                     {title}
@@ -267,6 +267,20 @@ export function PasswordPolicyView() {
     const dirty = Boolean(draft && saved && !sameDraft(draft, saved));
     const pending = save.isPending || reset.isPending;
     useLeaveGuard(dirty, LEAVE_MESSAGE);
+
+    // Admin search links to a section (#password-policy-lockout): the sections exist only once the policy has loaded,
+    // after the browser's own jump to the anchor, so scroll there then (and when the anchor changes on this page).
+    const loaded = Boolean(draft);
+    useEffect(() => {
+        if (!loaded) return;
+        const scrollToHash = () => {
+            const id = decodeURIComponent(window.location.hash.slice(1));
+            if (id) document.getElementById(id)?.closest('section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        scrollToHash();
+        window.addEventListener('hashchange', scrollToHash);
+        return () => window.removeEventListener('hashchange', scrollToHash);
+    }, [loaded]);
 
     if (query.isPending || (!draft && !query.isError)) return <LoadingState />;
     if (!draft || !query.data) {

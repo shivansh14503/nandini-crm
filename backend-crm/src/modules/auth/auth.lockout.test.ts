@@ -81,13 +81,14 @@ beforeEach(async () => {
         findUnique: async () =>
             storedPolicy ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() } : null,
     });
-    stub('userInvite', {
+    const userInvite = {
         create: async ({ data }: { data: (typeof invites)[number] }) => {
             invites.push(data);
             return data;
         },
-    });
-    stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => fn({ user, $queryRaw: async () => [{ result: 0 }] }));
+    };
+    stub('userInvite', userInvite);
+    stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => fn({ user, userInvite, $queryRaw: async () => [{ result: 0 }] }));
     mock.method(auditService, 'record', async (_tx: unknown, entry: AuditEntry) => void audits.push(entry));
     mock.method(auditService, 'enqueue', async (entry: AuditEntry) => void audits.push(entry));
     mock.method(loginRateLimit, 'recordFailure', async () => undefined);
@@ -156,6 +157,25 @@ describe('the company password policy at sign-in (SEC-01)', () => {
         const minutes = (invites[0].expiresAt.getTime() - Date.now()) / 60_000;
         assert.ok(minutes > 14 && minutes <= 15, `link lasts 15 minutes (${minutes})`);
         assert.equal((audits.at(-1)?.changes as Record<string, unknown>).reason, 'Password expired: asked to choose a new one');
+    });
+
+    it('issues no link when the password changed while it was being checked (a reset that just committed)', async () => {
+        storedPolicy = { ...defaultPasswordPolicy(), expiryDays: 30 };
+        Object.assign(row, { passwordChangedAt: new Date(Date.now() - 31 * 86_400_000) });
+        const oldHash = row.passwordHash;
+        const newHash = await bcrypt.hash('Reset2026', 4);
+        // The sign-in reads the row (old hash); the reset commits before the link is issued.
+        const user = prisma.user as unknown as { findUnique: (args: { select?: Record<string, unknown> }) => Promise<unknown> };
+        const realFind = user.findUnique;
+        let reads = 0;
+        user.findUnique = async (args) => {
+            reads += 1;
+            if (reads === 1) return { ...(await realFind(args)) as object, passwordHash: oldHash };
+            row.passwordHash = newHash;
+            return realFind(args);
+        };
+        await assert.rejects(signIn('Right2026'), isCode('INVALID_CREDENTIALS'));
+        assert.equal(invites.length, 0);
     });
 
     it('counts from when the account was created when the password was never changed', async () => {

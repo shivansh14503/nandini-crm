@@ -128,7 +128,7 @@ const ACTION_TITLES: Record<string, { title: string; tag: string }> = {
     PASSWORD_CHANGE: { title: 'Password changed', tag: 'Security' },
     PASSWORD_RESET: { title: 'Password reset by an admin', tag: 'Security' },
     INVITE_SENT: { title: 'Set-password link emailed', tag: 'Security' },
-    PASSWORD_SET: { title: 'Password set from an emailed link', tag: 'Security' },
+    PASSWORD_SET: { title: 'Password set from a set-password link', tag: 'Security' },
     ACCOUNT_LOCKED: { title: 'Account locked after wrong passwords', tag: 'Security' },
     ACCOUNT_UNLOCKED: { title: 'Account unlocked by an admin', tag: 'Security' },
     SESSION_REVOKE: { title: 'Session signed out', tag: 'Security' },
