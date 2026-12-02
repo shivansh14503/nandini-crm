@@ -5,6 +5,9 @@
 --    the stage their opportunity's Sales Stage gives (Negotiation / On Hold / Closed Won → Confirmed / Closed Lost);
 --    without one, Closed Accepted → Confirmed, Closed Dead → Closed Lost, anything else → Draft.
 --  • The dropdown keeps only the six options, all system options, in that order; Draft stays the default.
+-- The description fits DropdownCategory.description NVARCHAR(300) (CRM-247: the first version was 345 characters and
+-- failed with error 2628). Everything runs in one transaction that rolls back on error, and every statement is
+-- guarded (WHERE / NOT EXISTS), so a database where it failed is unchanged and it is safe to run again.
 BEGIN TRY
 
 BEGIN TRAN;
@@ -57,7 +60,7 @@ BEGIN
 
     UPDATE [dbo].[DropdownCategory]
     SET [deletedAt] = NULL,
-        [description] = N'Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at ''Draft''; a new quotation on an opportunity that already has one moves the earlier ones to ''Revised''; the opportunity''s Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost. Fixed options.',
+        [description] = N'Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at ''Draft''; a newer quotation on the same opportunity moves the earlier ones to ''Revised''; the opportunity''s Sales Stage Negotiation / On Hold / Closed Won / Closed Lost sets Negotiation / On Hold / Confirmed / Closed Lost.',
         [updatedAt] = SYSUTCDATETIME()
     WHERE [id] = @stage;
 END;
