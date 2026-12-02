@@ -189,7 +189,10 @@ export function UsersView() {
     const [pageSize, setPageSize] = useState(25);
 
     const [editing, setEditing] = useState<{ open: boolean; user: AdminUserDto | null; key: number }>({ open: false, user: null, key: 0 });
-    const [menu, setMenu] = useState<{ anchor: HTMLElement; user: AdminUserDto } | null>(null);
+    // The row menu keeps its user after it closes, so the items don't switch to another variant (e.g. the inactive
+    // user's) while the menu fades out. `open` alone decides whether it shows.
+    const [menu, setMenu] = useState<{ anchor: HTMLElement; user: AdminUserDto; open: boolean } | null>(null);
+    const closeMenu = () => setMenu((m) => (m ? { ...m, open: false } : m));
     const [statusTarget, setStatusTarget] = useState<AdminUserDto | null>(null);
     /** "Transfer records" of an inactive user (SEC-11a). */
     const [transferTarget, setTransferTarget] = useState<AdminUserDto | null>(null);
@@ -284,7 +287,7 @@ export function UsersView() {
             <IconButton
                 aria-label={`Actions for ${userLabel(user)}`}
                 aria-haspopup="menu"
-                onClick={(e) => setMenu({ anchor: e.currentTarget, user })}
+                onClick={(e) => setMenu({ anchor: e.currentTarget, user, open: true })}
                 sx={iconButtonSx}
             >
                 <MoreVertRoundedIcon sx={{ fontSize: 20 }} />
@@ -626,8 +629,8 @@ export function UsersView() {
             {/* Row actions */}
             <Menu
                 anchorEl={menu?.anchor ?? null}
-                open={Boolean(menu)}
-                onClose={() => setMenu(null)}
+                open={Boolean(menu?.open)}
+                onClose={closeMenu}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 slotProps={{ paper: { sx: { borderRadius: '10px', minWidth: 220, border: '1px solid var(--mui-palette-border-main)' } } }}
@@ -636,7 +639,7 @@ export function UsersView() {
                     disabled={menuLocked}
                     onClick={() => {
                         const u = menuUser;
-                        setMenu(null);
+                        closeMenu();
                         if (u) openEditor(u);
                     }}
                     sx={menuItemSx}
@@ -650,7 +653,7 @@ export function UsersView() {
                     disabled={menuIsSelf || menuLocked || !menuUser?.isActive || !menuUser?.email}
                     onClick={() => {
                         const u = menuUser;
-                        setMenu(null);
+                        closeMenu();
                         if (u) setInviteTarget({ user: u, error: null });
                     }}
                     sx={menuItemSx}
@@ -673,7 +676,7 @@ export function UsersView() {
                     disabled={signInAsBlockedReason !== null}
                     onClick={() => {
                         const u = menuUser;
-                        setMenu(null);
+                        closeMenu();
                         if (u) setSignInAsTarget(u);
                     }}
                     sx={menuItemSx}
@@ -688,7 +691,7 @@ export function UsersView() {
                         disabled={unlockAccount.isPending || menuLocked}
                         onClick={() => {
                             const u = menuUser;
-                            setMenu(null);
+                            closeMenu();
                             if (u) void unlockUser(u);
                         }}
                         sx={menuItemSx}
@@ -704,7 +707,7 @@ export function UsersView() {
                         disabled={menuIsSelf || menuLocked}
                         onClick={() => {
                             const u = menuUser;
-                            setMenu(null);
+                            closeMenu();
                             setStatusTarget(u);
                         }}
                         sx={dangerMenuItemSx}
@@ -721,7 +724,7 @@ export function UsersView() {
                             disabled={menuLocked}
                             onClick={() => {
                                 const u = menuUser;
-                                setMenu(null);
+                                closeMenu();
                                 setStatusTarget(u);
                             }}
                             sx={menuItemSx}
@@ -736,7 +739,7 @@ export function UsersView() {
                             disabled={menuLocked}
                             onClick={() => {
                                 const u = menuUser;
-                                setMenu(null);
+                                closeMenu();
                                 setTransferTarget(u);
                             }}
                             sx={menuItemSx}
@@ -751,7 +754,7 @@ export function UsersView() {
                             disabled={signOutSessions.isPending || menuLocked}
                             onClick={() => {
                                 const u = menuUser;
-                                setMenu(null);
+                                closeMenu();
                                 if (u) void signOutInactive(u);
                             }}
                             sx={menuItemSx}
