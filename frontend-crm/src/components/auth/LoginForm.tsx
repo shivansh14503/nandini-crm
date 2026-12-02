@@ -224,6 +224,8 @@ export function LoginForm() {
                     <Link
                         id="forgot-password-link"
                         component={NextLink}
+                        // Out of the Tab order so Tab goes username → password → Sign In; still clickable / tappable.
+                        tabIndex={-1}
                         href={ROUTES.FORGOT_PASSWORD}
                         onClick={handleForgotPassword}
                         aria-disabled={resetSending || undefined}
