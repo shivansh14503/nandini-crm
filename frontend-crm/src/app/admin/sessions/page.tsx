@@ -8,6 +8,7 @@ import { SessionsAdminView } from '@/components/settings/sessions/SessionsAdminV
 export default function SessionsAdminPage() {
     return (
         <AdminPageShell
+            area="users"
             loadingMessage="Loading sessions..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Sessions' }]}

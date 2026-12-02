@@ -3,6 +3,8 @@ import { logger } from '../../config/logger.js';
 import type { TransactionClient } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { holdsAdminArea } from '../roles/adminAreas.js';
+import { adminGrantOf } from '../roles/roleDefaults.js';
 import { currentRoleOf, ensureFresh, isLoaded, reportsOf, resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
@@ -70,8 +72,10 @@ export async function loadAssignScope(actor: Pick<AuthUser, 'username' | 'role'>
     const policy = options.lenient ? await loadAssignmentPolicy() : await settingsService.read(ASSIGNMENT_POLICY_SETTING, options.db);
     if (policy.assignTo === 'anyone' && !policy.pickersMyGroupsOnly) return scopeFor({ username: actor.username, isAdmin: true, teammates: [], reports: [] }, policy);
     if (!options.db || !isLoaded()) await ensureFresh();
+    // Holders of the Users and security admin area (who set these rules) are never limited (SEC-10); other areas are.
+    const role = resolveRole(actor.id === undefined ? actor.role : currentRoleOf(actor.id, actor.role));
     return scopeFor(
-        { username: actor.username, isAdmin: resolveRole(actor.id === undefined ? actor.role : currentRoleOf(actor.id, actor.role)).adminPanel, teammates: teammatesOf(actor.username), reports: reportsOf(actor.username) },
+        { username: actor.username, isAdmin: holdsAdminArea(adminGrantOf(role), 'users'), teammates: teammatesOf(actor.username), reports: reportsOf(actor.username) },
         policy,
     );
 }

@@ -8,6 +8,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { calendarConnectionUserLockKey } from '../calendar-sync/connection.constants.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { assertMayManageUser } from '../user-admin/manageGuard.js';
 
 /**
  * Company email of a CRM user: the one backend rule for `Users.email`, shared by Admin › API Integrations › People
@@ -152,6 +153,8 @@ export const userEmailService = {
             await acquireLocks(tx, [email ? userEmailLockKey(email) : null, calendarConnectionUserLockKey(username)]);
             const user = await tx.user.findUnique({ where: { username }, select: USER_EMAIL_SELECT });
             if (!user) throw HttpError.notFound(`User '${username}' not found.`);
+            // A person's email receives their set-password links: only an admin who may manage them sets it (SEC-10).
+            await assertMayManageUser(tx, options.actor, user.role, null, 'email');
             if (user.email === email) return { row: user, changed: false };
             if (email && holdsAddress(user)) await assertUserEmailFree(tx, email, user.id);
             const updated = await tx.user.update({ where: { id: user.id }, data: { email }, select: USER_EMAIL_SELECT });

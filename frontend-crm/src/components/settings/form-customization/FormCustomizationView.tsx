@@ -11,12 +11,10 @@ import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
-import { AppBreadcrumbsBar } from '@/components/common/AppBreadcrumbsBar';
 import { AppToast } from '@/components/common/AppToast';
 import { FormFieldsSkeleton } from '@/components/common/skeletons';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { AuditTrailTimeline } from '@/components/common/Drawer/AuditTrailTimeline';
-import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { auditLogKeys } from '@/hooks/queries/useAuditLogs';
 import { FormStickyFooter } from '@/components/forms/FormStickyFooter';
@@ -37,7 +35,7 @@ import { ResponseRulesPanel } from './ResponseRulesPanel';
 import { opportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { leadRatingConfig } from '@/utils/leadRating';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
-import { isAdminUser } from '@/utils/adminRoles';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { CodedFieldDefaultsProvider, type CodedFieldDefaultsMap } from '@/context/CodedFieldDefaultsContext';
 import { CodedDefaultsHarvester } from './CodedDefaultsHarvester';
 import { DrawerLayoutPanel } from './drawer-layout/DrawerLayoutPanel';
@@ -49,10 +47,15 @@ const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'preview' | 'drawer';
 const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'preview', 'drawer'];
 
-/** `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open first. */
-function initialSelection(params: URLSearchParams | null): { module: CrmModuleKey | null; view: BuilderView } {
+/**
+ * `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open
+ * first. `rulesOnly`: the admin may change only the rules (Automation without Customization), so a plain link opens
+ * the Leads Rating Rules.
+ */
+function initialSelection(params: URLSearchParams | null, rulesOnly = false): { module: CrmModuleKey | null; view: BuilderView } {
     const moduleKey = params?.get('module') ?? '';
     const view = params?.get('view') ?? '';
+    if (rulesOnly && !moduleKey && !view) return { module: 'leads', view: 'rules' };
     return {
         module: (CRM_MODULE_KEYS as readonly string[]).includes(moduleKey) ? (moduleKey as CrmModuleKey) : null,
         view: (BUILDER_VIEWS as readonly string[]).includes(view) ? (view as BuilderView) : 'dropdowns',
@@ -78,10 +81,16 @@ const VIEWS = [
 /**
  * Form Customization: per-module dropdown options, form fields / sections and a live preview. Edits are staged
  * in a draft (shown everywhere on this page, the Live Preview included) and applied for all users on "Save Changes".
+ * Dropdowns, fields, the drawer layout and Convert Lead need the Customization admin area; the Rating and Response
+ * Rules need Automation (SEC-10). Everything else is read-only for the admin.
  */
 export function FormCustomizationView() {
     const { user } = useAuth();
-    const canEdit = isAdminUser(user);
+    const canEdit = hasAdminArea(user, 'customization');
+    const canEditRules = hasAdminArea(user, 'automation');
+    const canSave = canEdit || canEditRules;
+    /** The form-configs audit trail is readable with Customization (or Monitoring, every trail). */
+    const canSeeActivity = hasAdminArea(user, ['customization', 'monitoring']);
     const { data: savedConfigs, isLoading, isFetching, error, refetch } = useFormConfigsQuery();
     const { draft: configs, ops, dirty, saving, actions, save, discard } = useConfigDraft(savedConfigs, refetch);
     const changed = useMemo(() => changedIds(ops), [ops]);
@@ -92,7 +101,7 @@ export function FormCustomizationView() {
 
     // Reads useSearchParams: the page renders this view inside a Suspense boundary.
     const params = useSearchParams();
-    const [initial] = useState(() => initialSelection(params));
+    const [initial] = useState(() => initialSelection(params, canEditRules && !canEdit));
     /** No form is open until the admin picks one in the selector (or a link names one). */
     const [module, setModule] = useState<CrmModuleKey | null>(initial.module);
     /**
@@ -217,8 +226,8 @@ export function FormCustomizationView() {
     }));
 
     return (
-        <Box sx={{ px: { xs: 2, md: 3 }, pt: 2, pb: canEdit ? 12 : 4, width: '100%', maxWidth: 1440, mx: 'auto' }}>
-            <AppBreadcrumbsBar items={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Form Customization' }]} />
+        // The page's AdminPageShell gives the breadcrumbs and the side gutters.
+        <Box sx={{ pb: canSave ? 8 : 0, width: '100%', maxWidth: 1440, mx: 'auto' }}>
 
             {/* ── Header ── */}
             <Box sx={{ ...surfaceSx, mb: 2, overflow: 'hidden' }}>
@@ -248,15 +257,17 @@ export function FormCustomizationView() {
                             Manage dropdown options and customize the fields of every CRM module. Changes show in the Live Preview straight away and reach every user&apos;s forms when you click Save Changes.
                         </Typography>
                     </Box>
-                    <Button
-                        variant="outlined"
-                        size="small"
-                        startIcon={<HistoryOutlinedIcon sx={{ fontSize: 16 }} />}
-                        onClick={() => setIsDrawerCollapsed(false)}
-                        sx={{ ...secondaryButtonSx, flexShrink: 0, whiteSpace: 'nowrap', ml: { xs: '52px', sm: 0 } }}
-                    >
-                        Activity / Changes
-                    </Button>
+                    {canSeeActivity && (
+                        <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={<HistoryOutlinedIcon sx={{ fontSize: 16 }} />}
+                            onClick={() => setIsDrawerCollapsed(false)}
+                            sx={{ ...secondaryButtonSx, flexShrink: 0, whiteSpace: 'nowrap', ml: { xs: '52px', sm: 0 } }}
+                        >
+                            Activity / Changes
+                        </Button>
+                    )}
                 </Box>
                 <Box sx={{ px: { xs: 2, md: 3 }, py: 1.5, backgroundColor: 'var(--mui-palette-background-subtle)', borderTop: '1px solid var(--mui-palette-border-main)' }}>
                     <ModuleHierarchySelector
@@ -271,7 +282,9 @@ export function FormCustomizationView() {
 
             {!canEdit && (
                 <Alert severity="info" sx={{ mb: 2, borderRadius: '8px' }}>
-                    You can review the configuration, but only administrators can change forms and dropdowns.
+                    {canEditRules
+                        ? 'You can change the Rating Rules (Leads) and Response Rules (Opportunities). Forms, dropdowns and drawer layouts are read-only: changing them needs the Customization admin area.'
+                        : 'You can review the configuration, but changing forms and dropdowns needs the Customization admin area.'}
                 </Alert>
             )}
 
@@ -424,10 +437,10 @@ export function FormCustomizationView() {
                                         {view === 'dropdowns' && <DropdownManagerPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />}
                                         {view === 'fields' && <FormFieldsBuilderPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} unsavedTabs={unsavedTabs} />}
                                         {view === 'rules' && showRules && module === 'opportunities' && (
-                                            <ResponseRulesPanel configs={configs} canEdit={canEdit && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
+                                            <ResponseRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
                                         )}
                                         {view === 'rules' && showRules && module === 'leads' && (
-                                            <RatingRulesPanel configs={configs} canEdit={canEdit && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
+                                            <RatingRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
                                         )}
                                         {view === 'preview' && <FormLivePreviewPanel module={module} configs={configs} unsavedCount={ops.length} unsavedTabs={unsavedTabs} />}
                                         {view === 'drawer' && isDrawerLayoutModule(module) && savedConfigs && (
@@ -453,7 +466,7 @@ export function FormCustomizationView() {
             )}
 
             {/* The Drawer Layout has its own Save; the form footer shows there only while form changes are unsaved. */}
-            {canEdit && configs && (view !== 'drawer' || dirty) && (
+            {canSave && configs && (view !== 'drawer' || dirty) && (
                 <FormStickyFooter
                     onCancel={() => setDiscardOpen(true)}
                     onSave={() => void handleSave()}
@@ -468,39 +481,41 @@ export function FormCustomizationView() {
             )}
 
             {/* Admin audit trail: who changed which form / dropdown, when, and with which role. */}
-            <EntityDetailDrawer
-                open={true}
-                persistent
-                isCollapsed={isDrawerCollapsed}
-                onToggleCollapse={() => setIsDrawerCollapsed((prev) => !prev)}
-                onClose={() => setIsDrawerCollapsed(true)}
-                hideBackdrop={true}
-                showBookmark={true}
-                title="Form Customization"
-                subtitle={`${module ? moduleNavLabel(module) : 'All Modules'} • Admin Audit Trail`}
-                avatarIcon={<TuneOutlinedIcon sx={{ fontSize: 22 }} />}
-                verified={true}
-                badges={[
-                    { label: user?.role || 'Admin', backgroundColor: 'var(--crm-blue-50)', color: 'var(--crm-text-blue-700)', borderColor: 'var(--mui-palette-primary-softBorder)' },
-                    ...(module ? [{ label: moduleNavLabel(module), backgroundColor: 'var(--mui-palette-background-hover)', color: 'var(--crm-slate-600)', borderColor: 'var(--mui-palette-border-main)' }] : []),
-                ]}
-                // Until a form is picked, the Changes tab alone shows the audit trail across all modules.
-                tabs={
-                    module
-                        ? [
-                              {
-                                  id: 'all-modules',
-                                  label: 'All Modules',
-                                  icon: <PublicOutlinedIcon sx={{ fontSize: 16 }} />,
-                                  content: <AuditTrailTimeline entityType="form-configs" entityId="all" />,
-                              },
-                          ]
-                        : []
-                }
-                includeChangesTab={true}
-                auditEntity={{ type: 'form-configs', id: module ?? 'all' }}
-                defaultTabIndex={1}
-            />
+            {canSeeActivity && (
+                <EntityDetailDrawer
+                    open={true}
+                    persistent
+                    isCollapsed={isDrawerCollapsed}
+                    onToggleCollapse={() => setIsDrawerCollapsed((prev) => !prev)}
+                    onClose={() => setIsDrawerCollapsed(true)}
+                    hideBackdrop={true}
+                    showBookmark={true}
+                    title="Form Customization"
+                    subtitle={`${module ? moduleNavLabel(module) : 'All Modules'} • Admin Audit Trail`}
+                    avatarIcon={<TuneOutlinedIcon sx={{ fontSize: 22 }} />}
+                    verified={true}
+                    badges={[
+                        { label: user?.role || 'Admin', backgroundColor: 'var(--crm-blue-50)', color: 'var(--crm-text-blue-700)', borderColor: 'var(--mui-palette-primary-softBorder)' },
+                        ...(module ? [{ label: moduleNavLabel(module), backgroundColor: 'var(--mui-palette-background-hover)', color: 'var(--crm-slate-600)', borderColor: 'var(--mui-palette-border-main)' }] : []),
+                    ]}
+                    // Until a form is picked, the Changes tab alone shows the audit trail across all modules.
+                    tabs={
+                        module
+                            ? [
+                                  {
+                                      id: 'all-modules',
+                                      label: 'All Modules',
+                                      icon: <PublicOutlinedIcon sx={{ fontSize: 16 }} />,
+                                      content: <AuditTrailTimeline entityType="form-configs" entityId="all" />,
+                                  },
+                              ]
+                            : []
+                    }
+                    includeChangesTab={true}
+                    auditEntity={{ type: 'form-configs', id: module ?? 'all' }}
+                    defaultTabIndex={1}
+                />
+            )}
 
             <Dialog open={discardOpen} onClose={() => setDiscardOpen(false)} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px' } } }}>
                 <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>Discard unsaved changes?</DialogTitle>

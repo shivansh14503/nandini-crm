@@ -4,7 +4,7 @@ import type { PdfTemplate, Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { isAdminUser } from '../shared/accessControl.js';
+import { hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { validateDocumentRefs, type PdfDocument } from './document/index.js';
 import { getFieldRegistry } from './fieldRegistry.js';
@@ -35,7 +35,8 @@ import {
  * change; admins duplicate them to edit.
  */
 
-export const isPdfAdmin = (user: AuthUser): boolean => isAdminUser(user);
+/** Holders of the Customization admin area (Admin › PDF Templates) also list inactive templates (SEC-10). */
+export const isPdfAdmin = (user: AuthUser): boolean => hasAdminArea(user, 'customization');
 
 const notFound = () => HttpError.notFound('PDF template not found');
 

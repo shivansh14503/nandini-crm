@@ -3,7 +3,8 @@ import { ENV } from '../config/env.js';
 import { sessionService } from '../modules/auth/session.service.js';
 import { tokenService, type VerifiedToken } from '../modules/auth/token.service.js';
 import { HttpError } from '../utils/httpError.js';
-import { canDo, isAdminUser, permissionDeniedMessage } from '../modules/shared/accessControl.js';
+import { canDo, hasAdminArea, isAdminUser, permissionDeniedMessage } from '../modules/shared/accessControl.js';
+import { ADMIN_AREA_DENIED_MESSAGE, type AdminAreaKey } from '../modules/roles/adminAreas.js';
 import type { PermissionAction, PermissionModule } from '../modules/roles/permissions.js';
 import { currentRoleOf, ensureFresh } from '../modules/roles/roleRegistry.js';
 
@@ -53,11 +54,27 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     next();
 }
 
-/** Restricts a route to roles that open the admin panel (Admin › Roles "Admin panel"). Use after `authenticate`. */
+/**
+ * Restricts a route to roles that open the admin panel: any admin area (Admin › Roles › Admin access). Only for routes
+ * every area shares; an admin page's routes use `requireAdminArea`. Use after `authenticate`.
+ */
 export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
     if (!req.user) return next(HttpError.unauthorized());
     if (!isAdminUser(req.user)) return next(HttpError.forbidden());
     next();
+}
+
+/**
+ * Restricts a route to roles that hold any of `areas` (SEC-10; a full admin holds every area). 403 otherwise. Use after
+ * `authenticate`.
+ */
+export function requireAdminArea(...areas: AdminAreaKey[]) {
+    return (req: Request, _res: Response, next: NextFunction): void => {
+        if (!req.user) return next(HttpError.unauthorized());
+        const user = req.user;
+        if (!areas.some((area) => hasAdminArea(user, area))) return next(HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE));
+        next();
+    };
 }
 
 /**
@@ -68,16 +85,6 @@ export function requirePermission(module: PermissionModule, action: PermissionAc
     return (req: Request, _res: Response, next: NextFunction): void => {
         if (!req.user) return next(HttpError.unauthorized());
         if (!canDo(req.user, module, action)) return next(HttpError.forbidden(permissionDeniedMessage(module, action)));
-        next();
-    };
-}
-
-/** Restricts a route to the given roles (case-insensitive). Use after `authenticate`. */
-export function requireRole(...roles: string[]) {
-    const allowed = new Set(roles.map((role) => role.toLowerCase()));
-    return (req: Request, _res: Response, next: NextFunction): void => {
-        if (!req.user) return next(HttpError.unauthorized());
-        if (!allowed.has(req.user.role.toLowerCase())) return next(HttpError.forbidden());
         next();
     };
 }

@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { ADMIN_AREA_KEYS, type AdminAreaKey } from '../roles/adminAreas.js';
 
 /**
  * Settings registry (admin plan F-01, docs/system-design.md §3.x "Company settings registry"): every company setting
@@ -19,10 +20,10 @@ import type { z } from 'zod';
 
 /**
  * Admin areas, the sections of the admin home: the same keys, in the same order, as frontend
- * `config/adminPages.tsx` ADMIN_AREAS (settings.registry.test.ts checks). Roles will be granted areas (SEC-10).
+ * `config/adminPages.tsx` ADMIN_AREAS (settings.registry.test.ts checks). Roles are granted areas (SEC-10,
+ * roles/adminAreas.ts, where the list lives); a setting's area decides who may read and save it.
  */
-export const ADMIN_AREA_KEYS = ['users', 'company', 'customization', 'automation', 'sales', 'service', 'channels', 'data', 'monitoring'] as const;
-export type AdminAreaKey = (typeof ADMIN_AREA_KEYS)[number];
+export { ADMIN_AREA_KEYS, type AdminAreaKey };
 
 /** `ModuleSetting.module` of registry settings (CRM module settings use the module's key instead). */
 export const COMPANY_SETTINGS_NAMESPACE = 'company';

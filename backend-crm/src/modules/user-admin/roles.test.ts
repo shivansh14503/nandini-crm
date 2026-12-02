@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
+import { ADMIN_AREA_KEYS } from '../roles/adminAreas.js';
 import { FULL_PERMISSIONS, OWN_RECORDS_PERMISSIONS, normalizePermissions } from '../roles/permissions.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { canonicalRoleName, hasGlobalAccessRole, isAdminAccessRole, normalizeRole, roleAccess, roleOptionsFrom } from './roles.js';
@@ -67,10 +68,35 @@ describe('roleOptionsFrom', () => {
         assert.equal(byName['Sales Executive']?.access, 'own-records');
         assert.equal(byName['Director – Operations']?.userCount, 1);
         assert.equal(byName['Director – Operations']?.access, 'all-records');
-        assert.deepEqual(byName.Admin, { id: 3, name: 'Admin', access: 'admin', adminPanel: true, allRecords: true, userCount: 1, inactiveUserCount: 0 });
+        assert.deepEqual(byName.Admin, {
+            id: 3,
+            name: 'Admin',
+            access: 'admin',
+            adminPanel: true,
+            adminAreas: [...ADMIN_AREA_KEYS],
+            fullAdmin: true,
+            allRecords: true,
+            userCount: 1,
+            inactiveUserCount: 0,
+        });
         assert.equal(byName.Intern?.inactiveUserCount, 2);
         assert.equal(byName.Intern?.access, 'custom');
         assert.equal(options.length, roles.length);
+    });
+
+    it('carries each role’s admin areas: a list, full admin, or none (SEC-10)', () => {
+        const options = roleOptionsFrom(
+            [
+                { id: 6, name: 'HR', adminPanel: true, adminAreasJson: JSON.stringify(['users', 'nowhere']), permissions: OWN_RECORDS_PERMISSIONS },
+                { id: 7, name: 'Off', adminPanel: false, adminAreasJson: JSON.stringify(['users']), permissions: OWN_RECORDS_PERMISSIONS },
+                { id: 4, name: 'Super Admin', adminPanel: false, adminAreasJson: JSON.stringify(['data']), permissions: FULL_PERMISSIONS },
+            ],
+            [],
+        );
+        const byName = Object.fromEntries(options.map((o) => [o.name, o]));
+        assert.deepEqual([byName.HR?.adminAreas, byName.HR?.fullAdmin, byName.HR?.access], [['users'], false, 'admin']);
+        assert.deepEqual([byName.Off?.adminAreas, byName.Off?.fullAdmin, byName.Off?.adminPanel], [[], false, false]);
+        assert.deepEqual([byName['Super Admin']?.adminAreas, byName['Super Admin']?.fullAdmin], [[...ADMIN_AREA_KEYS], true]);
     });
 });
 

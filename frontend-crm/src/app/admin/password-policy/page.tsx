@@ -7,6 +7,7 @@ import { PasswordPolicyView } from '@/components/settings/password-policy/Passwo
 export default function PasswordPolicyPage() {
     return (
         <AdminPageShell
+            area="users"
             loadingMessage="Loading the password policy..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Password & Sign-in' }]}

@@ -10,7 +10,7 @@ import { CommonActionModal } from '@/components/common/CommonActionModal';
 import { useAuth } from '@/context/AuthContext';
 import { useFormMode } from '@/context/FormModeContext';
 import { findCrmUser } from '@/services/masterData.store';
-import { isAdminUser } from '@/utils/adminRoles';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
 import {
     ACTIVE_PRODUCT_STATUS,
@@ -34,7 +34,8 @@ export const formatInactiveSince = (iso: string | undefined): string => (iso ? f
 export const inactivatedByName = (username: string | undefined): string => (username ? findCrmUser(username)?.name || username : '');
 
 /**
- * The product's Status section (edit and view; a new product starts Active). Only Admins can change the Status
+ * The product's Status section (edit and view; a new product starts Active). Only admins with the Sales setup area
+ * (SEC-10) can change the Status
  * (others see it disabled). Picking Inactive opens a dialog asking for the reason: the change is applied only once
  * a reason is given, and cancelling keeps the previous Status. While Inactive the section also shows Inactive Since
  * (company date format), who made it Inactive and the reason; they are set by the system, not typed into the form.
@@ -42,7 +43,8 @@ export const inactivatedByName = (username: string | undefined): string => (user
 export function ProductStatusSection({ saved }: { saved: SavedProductStatus | null }) {
     const { mode } = useFormMode();
     const { user } = useAuth();
-    const isAdmin = isAdminUser(user);
+    // The API's product status rule: admins holding the Sales setup area.
+    const isAdmin = hasAdminArea(user, 'sales');
     const { control, setValue } = useFormContext<ProductFormData>();
     const status = useWatch({ control, name: 'status' }) ?? ACTIVE_PRODUCT_STATUS;
     const reason = useWatch({ control, name: 'inactivityReason' }) ?? '';
@@ -64,7 +66,7 @@ export function ProductStatusSection({ saved }: { saved: SavedProductStatus | nu
                     label="Status"
                     options={[...PRODUCT_STATUSES]}
                     disabled={!isAdmin}
-                    hint={mode === 'edit' && !isAdmin ? 'Only Admins can change the Status' : undefined}
+                    hint={mode === 'edit' && !isAdmin ? 'Only admins with Sales setup access can change the Status' : undefined}
                     onValueChange={(next, previous) => {
                         if (next === INACTIVE_PRODUCT_STATUS && previous !== INACTIVE_PRODUCT_STATUS) {
                             // Applied only once a reason is given (the dialog's Deactivate).

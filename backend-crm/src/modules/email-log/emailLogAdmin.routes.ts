@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -10,7 +10,7 @@ import { emailLogService } from './emailLog.service.js';
 import { usernameParamSchema } from './emailLog.validator.js';
 
 /**
- * /api/admin/email-logging (Admin › API Integrations › Email logging and the People dialog; admin roles only).
+ * /api/admin/email-logging (Admin › API Integrations › Email logging and the People dialog; Channels and integrations admin area only).
  *
  *   GET    /                              → { settings, serverEnabled, pollMinutes, scopes { google, googleAdminConsole,
  *                                            microsoft }, providers [{ provider, label, problem { code, message, at } | null,
@@ -30,7 +30,7 @@ import { usernameParamSchema } from './emailLog.validator.js';
  * Errors: 404 user not found, 400 VALIDATION_ERROR, 429 RATE_LIMITED.
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('channels'));
 
 const RUN_LIMIT = 6;
 const RUN_WINDOW_SECONDS = 60;

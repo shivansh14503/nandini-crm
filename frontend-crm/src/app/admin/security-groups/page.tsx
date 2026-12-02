@@ -7,6 +7,7 @@ import { SecurityGroupsView } from '@/components/settings/security-groups/Securi
 export default function SecurityGroupsPage() {
     return (
         <AdminPageShell
+            area="users"
             loadingMessage="Loading security groups..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Security Groups' }]}

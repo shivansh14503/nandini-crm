@@ -12,6 +12,7 @@ function EditPdfTemplateContent() {
     const id = (params?.id as string) || '';
     return (
         <AdminPageShell
+            area="customization"
             loadingMessage="Loading template..."
             loadingVariant="form"
             maxWidth={false}

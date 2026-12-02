@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { summaryMatches } from '@/services/listQuery.service';
-import { isAdminUser } from '@/utils/adminRoles';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import HistoryIcon from '@mui/icons-material/History';
@@ -84,8 +84,8 @@ const CSV_NUMBER_COLUMN: CsvColumn<ExtendedOrganization> = { header: 'Organizati
 export function OrganizationsMasterView() {
     const router = useRouter();
     const { user } = useAuth();
-    // Roles with the admin panel (Admin › Roles) may open and edit an inactive account.
-    const isAdmin = isAdminUser(user);
+    // Admins holding the Data area (Admin › Roles, SEC-10) may open and edit an inactive account, as the API's lock does.
+    const isAdmin = hasAdminArea(user, 'data');
     // The record totals below follow the company number grouping (Indian until it is changed).
     useDisplayFormats();
     // Re-renders once the user directory loads, so the export's User column shows full names.
@@ -476,7 +476,7 @@ export function OrganizationsMasterView() {
             }
             onEdit={(org) => {
                 if (org.accountStatus === 'Inactive' && !isAdmin) {
-                    setToast({ open: true, message: 'This organization is inactive. Only an admin can edit it.', severity: 'info' });
+                    setToast({ open: true, message: 'This organization is inactive. Only an admin with Data access can edit it.', severity: 'info' });
                 }
             }}
             getRowHref={(org) => ROUTES.ORGANIZATION_DETAIL(org.id)}

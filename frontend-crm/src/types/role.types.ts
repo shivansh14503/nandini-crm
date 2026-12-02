@@ -2,6 +2,7 @@
  * Admin › Roles (`/api/admin/roles`, roles with the admin panel only). Mirrors backend-crm/src/modules/roles (route
  * header comment = source of truth).
  */
+import type { AdminAreaKey } from '../config/adminPages';
 import type { RoleAccess } from '../utils/roleAccess';
 import type { RolePermissions } from '../utils/permissions';
 
@@ -9,7 +10,12 @@ export interface RoleDto {
     id: number;
     name: string;
     description: string | null;
+    /** Opens the admin panel: holds at least one admin area. */
     adminPanel: boolean;
+    /** The admin areas the role holds (SEC-10); every area when `fullAdmin`, none without the admin panel. */
+    adminAreas: AdminAreaKey[];
+    /** Full admin: every admin area, including areas added later. */
+    fullAdmin: boolean;
     /** Super Admin: full access, can't be edited, renamed or deleted. */
     isSystem: boolean;
     permissions: RolePermissions;
@@ -26,7 +32,8 @@ export interface RoleDto {
 export interface RolePayload {
     name: string;
     description: string | null;
-    adminPanel: boolean;
+    /** The admin areas the role gets: null = full admin (every area, including new ones), [] = no admin access. */
+    adminAreas: AdminAreaKey[] | null;
     permissions: RolePermissions;
 }
 

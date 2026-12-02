@@ -7,6 +7,7 @@ import { PdfTemplatesListView } from '@/components/pdf/admin/PdfTemplatesListVie
 export default function PdfTemplatesPage() {
     return (
         <AdminPageShell
+            area="customization"
             loadingMessage="Loading PDF templates..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'PDF Templates' }]}

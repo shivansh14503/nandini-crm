@@ -49,6 +49,7 @@ import {
     type UpdateAdminUserPayload,
 } from '@/types/userAdmin.types';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
+import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { firstFreeUsername, normalizeUsername, suggestUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '@/utils/username';
 import { needsOtherDomain, userFormSchema, type UserFormData, type UserFormOutput } from '@/validations/userAdmin.schema';
 import { getFirstErrorMessage } from '@/validations/common';
@@ -321,11 +322,17 @@ export function UserFormDrawer({
     const holdDraft = open && isDirty;
     useEffect(() => (holdDraft ? holdUnsavedWork() : undefined), [holdDraft]);
 
-    // Only a Super Admin may give the Super Admin role (the API answers 403 SUPER_ADMIN_ONLY otherwise).
+    // Only a Super Admin may give the Super Admin role (the API answers 403 SUPER_ADMIN_ONLY otherwise), and only roles
+    // whose admin areas the admin holds (403 ADMIN_AREA_NOT_HELD, SEC-10). The user's current role stays offered.
     const mayGrantSuperAdmin = isSuperAdminRole(me?.role);
+    const actorGrant = useMemo(() => adminGrantOf(me), [me]);
+    const currentRole = user?.role ?? null;
     const roleOptions = useMemo(
-        () => (meta?.roles ?? []).map((r) => r.name).filter((name) => mayGrantSuperAdmin || !isSuperAdminRole(name)),
-        [meta?.roles, mayGrantSuperAdmin],
+        () =>
+            (meta?.roles ?? [])
+                .filter((r) => (mayGrantSuperAdmin || !isSuperAdminRole(r.name)) && (mayManageRoleAreas(actorGrant, r) || (currentRole !== null && normalizeRole(r.name) === normalizeRole(currentRole))))
+                .map((r) => r.name),
+        [meta?.roles, mayGrantSuperAdmin, actorGrant, currentRole],
     );
     const roleByName = useMemo(() => new Map((meta?.roles ?? []).map((r) => [r.name, r])), [meta?.roles]);
     const pickedRole = role ? (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(role)) : undefined;
@@ -564,8 +571,8 @@ export function UserFormDrawer({
                                                 hint={
                                                     fieldState.error ? undefined : (
                                                         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                                                            <RoleAccessBadges access={pickedRole?.access} />
-                                                            <span>{roleAccessHint(pickedRole?.access)}</span>
+                                                            <RoleAccessBadges access={pickedRole?.access} adminAreas={pickedRole?.adminAreas} fullAdmin={pickedRole?.fullAdmin} />
+                                                            <span>{roleAccessHint(pickedRole?.access, pickedRole?.adminAreas, pickedRole?.fullAdmin)}</span>
                                                             {isSelf ? <span>You can’t remove your own admin role.</span> : null}
                                                         </Box>
                                                     )
@@ -587,7 +594,11 @@ export function UserFormDrawer({
                                                                 <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                                                                     {option}
                                                                 </Box>
-                                                                <RoleAccessBadges access={roleByName.get(option)?.access} />
+                                                                <RoleAccessBadges
+                                                                    access={roleByName.get(option)?.access}
+                                                                    adminAreas={roleByName.get(option)?.adminAreas}
+                                                                    fullAdmin={roleByName.get(option)?.fullAdmin}
+                                                                />
                                                                 <Box component="span" sx={countSx}>
                                                                     {count === 0 ? 'nobody yet' : `${count} ${count === 1 ? 'user' : 'users'}`}
                                                                 </Box>

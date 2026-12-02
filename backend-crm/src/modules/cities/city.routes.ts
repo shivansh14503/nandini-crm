@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { cityIdParamSchema } from './city.validator.js';
@@ -7,7 +7,7 @@ import { cityService } from './city.service.js';
 
 /**
  * /api/cities — admin management of the city list address forms pick from (the forms read it through
- * GET /api/lookups/cities). Admin only.
+ * GET /api/lookups/cities). Customization admin area only.
  *   GET    /             ?country=IN&state=IN-MH&search&page&limit → { data: AdminCityDto[], total, page, limit }
  *   GET    /:id/usage                                           → CityUsage (live records using it)
  *   POST   /             { countryIso2, subdivisionCode?, cityName } (re-adding a removed seeded city restores it)
@@ -15,7 +15,7 @@ import { cityService } from './city.service.js';
  *   DELETE /:id          { action?: 'move' | 'clear', targetCityId? }  required when records use it (409 CITY_IN_USE)
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('customization'));
 
 const cityId = (req: Request) => cityIdParamSchema.parse(req.params).id;
 

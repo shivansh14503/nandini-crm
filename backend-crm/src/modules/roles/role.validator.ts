@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ADMIN_AREA_KEYS, type AdminAreaKey } from './adminAreas.js';
 
 /** Request schemas of /api/admin/roles (Admin › Roles). Bodies are strict: an unknown key is refused (400). */
 
@@ -20,12 +21,20 @@ const description = z.preprocess(
     z.string().nullable(),
 );
 
+/**
+ * The admin areas the role holds (SEC-10): a list of area keys (empty = no admin access), or null = full admin (every
+ * area, including areas added later). Wins over `adminPanel`, which older clients still send.
+ */
+const adminAreas = z.array(z.enum(ADMIN_AREA_KEYS, { error: 'Pick admin areas from the list.' })).nullable();
+
 /** Any object; `normalizePermissions` makes it complete and consistent. */
 const permissions = z.record(z.string(), z.record(z.string(), z.string()));
 
 export const createRoleSchema = z.strictObject({
     name,
     description: description.optional(),
+    adminAreas: adminAreas.optional(),
+    /** Older clients: true = full admin, false = no admin access (ignored when `adminAreas` is sent). */
     adminPanel: z.boolean().optional(),
     permissions,
 });
@@ -33,6 +42,8 @@ export const createRoleSchema = z.strictObject({
 export const updateRoleSchema = z.strictObject({
     name: name.optional(),
     description: description.optional(),
+    adminAreas: adminAreas.optional(),
+    /** Older clients: true = full admin, false = no admin access (ignored when `adminAreas` is sent). */
     adminPanel: z.boolean().optional(),
     permissions: permissions.optional(),
 });
@@ -47,3 +58,19 @@ export const roleIdParamSchema = z.object({ id: z.coerce.number().int().positive
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
 export type DeleteRoleInput = z.infer<typeof deleteRoleSchema>;
+
+/**
+ * The admin areas a create / update asks for: `adminAreas` when sent (null = full admin), else the older clients'
+ * `adminPanel` (true = full admin, false = none), else undefined (a create then gets none, an update keeps the role's).
+ * On an update, `adminPanel: true` for a role that already opens the admin panel keeps its areas, so an older client
+ * saving other fields doesn't turn some areas into full admin. Pure.
+ */
+export function requestedAdminAreas(
+    input: { adminAreas?: AdminAreaKey[] | null; adminPanel?: boolean },
+    current?: { adminPanel: boolean },
+): AdminAreaKey[] | null | undefined {
+    if (input.adminAreas !== undefined) return input.adminAreas;
+    if (input.adminPanel === undefined) return undefined;
+    if (!input.adminPanel) return [];
+    return current?.adminPanel ? undefined : null;
+}

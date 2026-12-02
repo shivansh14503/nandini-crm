@@ -7,6 +7,7 @@ import { DocumentSeriesView } from '@/components/settings/document-series/Docume
 export default function DocumentSeriesPage() {
     return (
         <AdminPageShell
+            area="company"
             loadingMessage="Loading document series..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Document Series' }]}

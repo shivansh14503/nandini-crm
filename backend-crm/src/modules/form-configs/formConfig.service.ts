@@ -33,6 +33,7 @@ import {
     createOptionSchema,
     formConfigQuerySchema,
     MODULE_SETTING_SCHEMAS,
+    moduleSettingArea,
     reorderConvertFieldsSchema,
     reorderFieldsSchema,
     reorderOptionsSchema,
@@ -42,6 +43,9 @@ import {
     updateFieldSchema,
     updateOptionSchema,
 } from './formConfig.validator.js';
+import { changesOnlyRuleMeta } from './formConfig.access.js';
+import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
+import { hasAdminArea } from '../shared/accessControl.js';
 
 export { isFieldTombstoned };
 
@@ -649,6 +653,8 @@ export const formConfigService = {
     async updateModuleSetting(module: CrmModuleKey, settingKey: string, body: unknown, user: AuthUser): Promise<unknown> {
         const schema = MODULE_SETTING_SCHEMAS[`${module}:${settingKey}`];
         if (!schema) throw HttpError.notFound(`${moduleName(module)} has no setting "${settingKey}".`);
+        // Each setting belongs to the admin area of the page that edits it (the route only checks "any area"; SEC-10).
+        if (!hasAdminArea(user, moduleSettingArea(module, settingKey))) throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
         const { value } = z.object({ value: schema }).parse(body);
         const valueJson = JSON.stringify(value);
         await runInTransaction(async (tx) => {
@@ -857,6 +863,11 @@ export const formConfigService = {
         const input = updateOptionSchema.parse(body);
         const { option, recordModules } = await runInTransaction(async (tx) => {
             const before = await findOption(tx, optionId);
+            // The route lets Customization and Automation in; Automation (the Rating & Response Rules pages) may only
+            // change the rule keys of the option's meta (SEC-10).
+            if (!hasAdminArea(user, 'customization') && !changesOnlyRuleMeta(input, before)) {
+                throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
+            }
             // Task / Note of the Followup Type list are hidden on new Lead / Opportunity forms (and refused by their
             // APIs), so they can't be what those forms start on.
             if (input.isDefault === true) {

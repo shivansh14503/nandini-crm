@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdmin, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { formConfigController } from './formConfig.controller.js';
 import {
@@ -14,7 +14,12 @@ import {
 /**
  * /api/form-configs
  *   GET    /                                          ?includeInactive  → FormConfigsPayload (any signed-in user)
- *   ── Admin only ──
+ *   ── Customization admin area only (SEC-10), except: ──
+ *        PATCH /options/:optionId also lets the Automation area change the rule keys of an option's meta (ratingRule,
+ *        closesLead, opportunityStages, noFollowUp: the Rating & Response Rules pages) and nothing else (else 403);
+ *        PUT /modules/:module/settings/:settingKey needs the setting's own area (MODULE_SETTING_AREAS: leads
+ *        ratingNewLead → Automation, convertSections → Customization, activities calendarSync / bookingLinks /
+ *        emailLogging → Channels and integrations; else 403)
  *   POST   /categories                                { label, module, description?, options? }  (key derived from the label)
  *   PATCH  /categories/:categoryKey                   { label?, description?, module? }  (an admin-created dropdown's key follows its label)
  *   DELETE /categories/:categoryKey                   hard delete (admin-created only; removes its options + linked custom fields)
@@ -39,7 +44,10 @@ router.use(authenticate);
 
 router.get('/', formConfigController.getAll);
 
-const admin = requireAdmin;
+/** Dropdowns, fields and sections: the Customization admin area (SEC-10). */
+const admin = requireAdminArea('customization');
+/** Option edits: Customization, or Automation for the rule keys of an option's meta only (checked by the service). */
+const optionEditors = requireAdminArea('customization', 'automation');
 
 router.post('/categories', admin, formConfigController.createCategory);
 router.patch('/categories/:categoryKey', admin, validateRequest({ params: categoryKeyParamSchema }), formConfigController.updateCategory);
@@ -51,7 +59,7 @@ router.put(
     validateRequest({ params: categoryKeyParamSchema }),
     formConfigController.reorderOptions,
 );
-router.patch('/options/:optionId', admin, validateRequest({ params: optionIdParamSchema }), formConfigController.updateOption);
+router.patch('/options/:optionId', optionEditors, validateRequest({ params: optionIdParamSchema }), formConfigController.updateOption);
 router.delete('/options/:optionId', admin, validateRequest({ params: optionIdParamSchema }), formConfigController.deleteOption);
 
 router.post('/fields', admin, formConfigController.createField);
@@ -60,6 +68,6 @@ router.delete('/fields/:fieldId', admin, validateRequest({ params: fieldIdParamS
 router.put('/modules/:module/fields/reorder', admin, validateRequest({ params: moduleParamSchema }), formConfigController.reorderFields);
 router.put('/modules/:module/fields/convert-order', admin, validateRequest({ params: moduleParamSchema }), formConfigController.reorderConvertFields);
 router.patch('/modules/:module/sections/:sectionKey', admin, validateRequest({ params: sectionParamSchema }), formConfigController.renameSection);
-router.put('/modules/:module/settings/:settingKey', admin, validateRequest({ params: moduleSettingParamSchema }), formConfigController.updateModuleSetting);
+router.put('/modules/:module/settings/:settingKey', requireAdmin, validateRequest({ params: moduleSettingParamSchema }), formConfigController.updateModuleSetting);
 
 export default router;

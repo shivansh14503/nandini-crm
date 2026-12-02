@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { documentSeriesService } from './documentSeries.service.js';
@@ -8,7 +8,7 @@ import { documentSeriesService } from './documentSeries.service.js';
  * /api/document-series
  *   GET  /shown-modules   (any signed-in user) { modules }: modules with an admin-added series, whose numbers the UI shows
  *
- *   (admin only)
+ *   (Company admin area only)
  *   GET  /   global settings, every module's rules, the current financial year and each module's next number
  *   PUT  /   { companyPrefix, separator, fyStartMonth, fyFormat, series: [{ module, modulePrefix, ... }] }
  *
@@ -20,7 +20,7 @@ router.get('/shown-modules', authenticate, async (_req: Request, res: Response) 
     sendSuccess(res, await documentSeriesService.getShownModules());
 });
 
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('company'));
 
 router.get('/', async (_req: Request, res: Response) => {
     sendSuccess(res, await documentSeriesService.getConfig());

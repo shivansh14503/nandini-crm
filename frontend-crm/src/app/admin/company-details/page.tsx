@@ -7,6 +7,7 @@ import { CompanyDetailsView } from '@/components/settings/company-details/Compan
 export default function CompanyDetailsPage() {
     return (
         <AdminPageShell
+            area="company"
             loadingMessage="Loading company details..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Company Details' }]}

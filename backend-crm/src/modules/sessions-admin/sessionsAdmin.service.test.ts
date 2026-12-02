@@ -11,18 +11,27 @@ const users = new Map([
     [1, { id: 1, username: 'admin', fullName: 'Asha Admin', role: 'Admin' }],
     [2, { id: 2, username: 'owner', fullName: 'Sam Super', role: 'Super Admin' }],
     [3, { id: 3, username: 'rep', fullName: 'Ravi Rep', role: 'Sales' }],
+    [4, { id: 4, username: 'hr', fullName: 'Hema HR', role: 'HR' }],
 ]);
+/** Admin is a full admin (no list), HR holds Users and security only (SEC-10). */
+const roles = [
+    { name: 'Admin', adminPanel: true, adminAreasJson: null },
+    { name: 'HR', adminPanel: true, adminAreasJson: JSON.stringify(['users']) },
+    { name: 'Sales', adminPanel: false, adminAreasJson: null },
+];
 const real = new Map<string, unknown>();
 let audits: AuditEntry[];
 
 beforeEach(() => {
     audits = [];
     real.set('user', (prisma as unknown as Record<string, unknown>).user);
+    real.set('role', (prisma as unknown as Record<string, unknown>).role);
     Object.defineProperty(prisma, 'user', {
         value: { findUnique: async ({ where }: { where: { id: number } }) => users.get(where.id) ?? null },
         configurable: true,
         writable: true,
     });
+    Object.defineProperty(prisma, 'role', { value: { findMany: async () => roles }, configurable: true, writable: true });
     mock.method(auditService, 'enqueue', async (entry: AuditEntry) => void audits.push(entry));
     mock.method(sessionService, 'revokeOne', async () => true);
     mock.method(sessionService, 'revokeAll', async () => 2);
@@ -47,6 +56,16 @@ describe('sessionsAdminService sign-outs', () => {
         });
         await assert.rejects(sessionsAdminService.revokeAll(admin, own, 2));
         assert.equal(audits.length, 0);
+    });
+
+    it('refuses an admin holding only some areas signing out someone with areas they lack (403 ADMIN_AREA_NOT_HELD)', async () => {
+        const hr = { id: 4, username: 'hr', role: 'HR' };
+        await assert.rejects(sessionsAdminService.revokeAll(hr, own, 1), (err: { statusCode?: number; status?: number; code?: string }) => {
+            assert.equal(err.statusCode ?? err.status, 403);
+            assert.equal(err.code, 'ADMIN_AREA_NOT_HELD');
+            return true;
+        });
+        assert.deepEqual(await sessionsAdminService.revokeAll(hr, own, 3), { signedOutSessions: 2 });
     });
 
     it('lets a Super Admin sign out a Super Admin, and an Admin sign out anyone else', async () => {

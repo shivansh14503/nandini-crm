@@ -13,7 +13,7 @@ import { notificationController } from './notification.controller.js';
  *   POST /:id/read                  → { id, readAt } (404 when not the caller's)
  *   GET  /morning-summary/preview   → { subject, html, text, counts, empty, mailEnabled, email } for the caller, today;
  *                                     sends nothing (works with mail turned off)
- *   POST /morning-summary/test      (admin roles) sends the caller's summary to their own address now
+ *   POST /morning-summary/test      (any admin area) sends the caller's summary to their own address now
  *                                   → { status, error?, email, message }; 400 when mail is off or they have no email
  */
 const router = Router();

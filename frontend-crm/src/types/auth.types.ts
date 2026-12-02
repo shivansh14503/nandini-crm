@@ -1,3 +1,4 @@
+import type { AdminAreaKey } from '@/config/adminPages';
 import type { RolePermissions } from '@/utils/permissions';
 
 export interface User {
@@ -15,8 +16,15 @@ export interface User {
 }
 
 export interface UserAccess {
-    /** Opens the admin panel. */
+    /** Opens the admin panel: the role holds at least one admin area. */
     adminPanel: boolean;
+    /**
+     * The admin areas the role holds (SEC-10; every area for a full admin). Missing from older servers: then
+     * `adminPanel` means every area. Read it through `hasAdminArea` / `adminAreasOf` (utils/adminRoles).
+     */
+    adminAreas?: AdminAreaKey[];
+    /** Full admin: every admin area, including areas added later. Missing from older servers (see `adminAreas`). */
+    fullAdmin?: boolean;
     /** Super Admin (manages Super Admin users). */
     superAdmin: boolean;
     permissions: RolePermissions;

@@ -2,7 +2,8 @@ import { Box } from '@mui/material';
 import HomeIcon from '@mui/icons-material/Home';
 import { getModuleColor, moduleForPath } from '@/theme/moduleColors';
 import { ROUTES } from '@/config/constants';
-import { isAdminUser } from '@/utils/adminRoles';
+import { hasAdminArea } from '@/utils/adminRoles';
+import type { AdminAreaKey } from '@/config/adminPages';
 import { levelOf, type PermissionModule } from '@/utils/permissions';
 import type { User } from '@/types/auth.types';
 
@@ -15,8 +16,8 @@ export interface NavLinkItem {
      * label still links to `href`.
      */
     children?: readonly NavLinkItem[];
-    /** Shown only to roles with the admin panel (`isAdminUser`); see `navGroupsFor`. */
-    adminOnly?: boolean;
+    /** Shown only to roles holding this admin area (`hasAdminArea`, SEC-10); see `navGroupsFor`. */
+    adminArea?: AdminAreaKey;
     /** Shown only when the role may view this module (Admin › Roles); see `navGroupsFor`. */
     module?: PermissionModule;
 }
@@ -88,20 +89,19 @@ export const NAV_ITEMS: readonly NavGroup[] = [
         items: [
             { label: 'Partner Company', href: ROUTES.PARTNER_COMPANIES, module: 'partnerCompanies' },
             { label: 'Referrals', href: ROUTES.REFERRALS, module: 'referrals' },
-            { label: 'Integrations', href: ROUTES.API_INTEGRATIONS, adminOnly: true },
+            { label: 'Integrations', href: ROUTES.API_INTEGRATIONS, adminArea: 'channels' },
         ],
     },
 ];
 
 /**
- * The navigation a user sees: admin-only items are dropped for roles without the admin panel, module items for
+ * The navigation a user sees: admin items are dropped for roles without their admin area, module items for
  * modules the role can't view (Admin › Roles), and groups left empty by them.
  */
 export function navGroupsFor(user: Pick<User, 'role' | 'access'> | null | undefined): readonly NavGroup[] {
-    const admin = isAdminUser(user);
     const permissions = user?.access?.permissions;
     const allowed = (item: NavLinkItem) =>
-        (admin || !item.adminOnly) && (!item.module || !permissions || levelOf(permissions, item.module, 'view') !== 'none');
+        (!item.adminArea || hasAdminArea(user, item.adminArea)) && (!item.module || !permissions || levelOf(permissions, item.module, 'view') !== 'none');
     const visible = (items: readonly NavLinkItem[]): NavLinkItem[] =>
         items.filter(allowed).map((item) => (item.children ? { ...item, children: visible(item.children) } : item));
     return NAV_ITEMS.map((group) => ({ ...group, items: visible(group.items) })).filter((group) => group.items.length > 0);

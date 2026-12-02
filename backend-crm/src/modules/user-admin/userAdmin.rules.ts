@@ -1,5 +1,14 @@
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { isAdminAccessRole, isSuperAdminRole } from './roles.js';
+import {
+    areasNotHeld,
+    cleanAdminAreas,
+    losesAdminAreas,
+    NO_ADMIN_AREAS,
+    type AdminAreaGrant,
+    type AdminAreaKey,
+    type AdminRosterIssue,
+} from '../roles/adminAreas.js';
+import { isSuperAdminRole } from './roles.js';
 
 /** Pure rules of Admin › Users (no database), unit tested in userAdmin.rules.test.ts. */
 
@@ -39,39 +48,58 @@ export const MANAGER_MESSAGES: Record<ManagerIssue | 'missing' | 'inactive' | 'g
 
 // ── Admins ───────────────────────────────────────────────────────────────────
 
-export type AdminGuardIssue = 'SELF_LOCKOUT' | 'LAST_ADMIN';
+export type AdminGuardIssue = AdminRosterIssue;
 
 export interface AdminGuardInput {
     /** The admin making the change. */
     actorId: number;
-    target: { id: number; role: string; isActive: boolean };
-    /** The target's role and active flag after the change. */
-    next: { role: string; isActive: boolean };
-    /** Active users whose role opens the admin panel, the target included when it is one. */
-    activeAdminCount: number;
+    /** The user changed, with the admin areas their role holds now. */
+    target: { id: number; grant: AdminAreaGrant; isActive: boolean };
+    /** The admin areas their role holds after the change, and their active flag. */
+    next: { grant: AdminAreaGrant; isActive: boolean };
+    /** Active full admins now, the target included when it is one. */
+    activeFullAdminCount: number;
 }
 
-/** Whether an active admin stops being one (demoted to a non-admin role, or deactivated). */
-export function losesAdminAccess(target: { role: string; isActive: boolean }, next: { role: string; isActive: boolean }): boolean {
-    return target.isActive && isAdminAccessRole(target.role) && !(next.isActive && isAdminAccessRole(next.role));
+/** Whether an active user loses any admin area (or full admin) they hold: a role with fewer areas, or deactivated. */
+export function losesAdminAccess(target: { grant: AdminAreaGrant; isActive: boolean }, next: { grant: AdminAreaGrant; isActive: boolean }): boolean {
+    return target.isActive && losesAdminAreas(target.grant, next.isActive ? next.grant : NO_ADMIN_AREAS);
 }
 
 /**
- * Whether a change would take admin access away so nobody (or not the actor) can manage users any more:
- * `SELF_LOCKOUT` when admins demote or deactivate themselves, `LAST_ADMIN` when the target is the only active admin.
- * Null when the change is fine (including any change that keeps the target an active admin).
+ * Whether a change would leave the company unable to administer (SEC-10): `SELF_LOCKOUT` when admins take away any
+ * admin area they hold themselves (a role with fewer areas, or deactivating themselves), `LAST_ADMIN` when the target is
+ * the only active full admin and stops being one. Null when the change is fine.
  */
-export function adminGuardIssue({ actorId, target, next, activeAdminCount }: AdminGuardInput): AdminGuardIssue | null {
+export function adminGuardIssue({ actorId, target, next, activeFullAdminCount }: AdminGuardInput): AdminGuardIssue | null {
     if (!losesAdminAccess(target, next)) return null;
     if (target.id === actorId) return 'SELF_LOCKOUT';
-    if (activeAdminCount <= 1) return 'LAST_ADMIN';
+    const staysFull = next.isActive && next.grant.fullAdmin;
+    if (target.grant.fullAdmin && !staysFull && activeFullAdminCount <= 1) return 'LAST_ADMIN';
     return null;
 }
 
 export const ADMIN_GUARD_MESSAGES: Record<AdminGuardIssue, string> = {
-    SELF_LOCKOUT: 'You cannot remove your own admin access. Ask another admin to do it.',
-    LAST_ADMIN: 'This is the last active admin. Give another active user an admin role first.',
+    SELF_LOCKOUT: 'You cannot take away admin access you hold yourself. Ask another admin to do it.',
+    LAST_ADMIN: 'This is the last active full admin. Give another active user a full admin role first.',
 };
+
+/**
+ * What admin access a user change involves that the actor doesn't hold (SEC-10): the target's role before the change
+ * (`target`, null for a new user) and after it (`next`, null when the role doesn't change). `'full'` when either is a
+ * full admin and the actor isn't; else the missing areas; null when the actor holds everything involved (full admins
+ * always do). Refused as 403 ADMIN_AREA_NOT_HELD alongside SUPER_ADMIN_ONLY.
+ */
+export function adminAreasNotHeldIssue(actor: AdminAreaGrant, target: AdminAreaGrant | null, next: AdminAreaGrant | null): AdminAreaKey[] | 'full' | null {
+    let missing: AdminAreaKey[] = [];
+    for (const grant of [target, next]) {
+        if (!grant) continue;
+        const lacks = areasNotHeld(actor, grant);
+        if (lacks === 'full') return 'full';
+        missing = [...missing, ...lacks.filter((a) => !missing.includes(a))];
+    }
+    return missing.length ? cleanAdminAreas(missing) : null;
+}
 
 // ── Super Admin ──────────────────────────────────────────────────────────────
 

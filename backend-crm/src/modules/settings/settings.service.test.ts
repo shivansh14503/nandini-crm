@@ -6,6 +6,7 @@ import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { defineSetting, forgetSettingForTests, type SettingDefinition } from './settings.registry.js';
 import { settingCacheKey, settingsService } from './settings.service.js';
 
@@ -106,7 +107,7 @@ describe('settingsService', () => {
     it('reads the default while nothing is saved', async () => {
         setup();
         assert.deepEqual(await settingsService.read(POLICY), { minLength: 8, expiryDays: 0 });
-        const dto = await settingsService.get({ key: KEY });
+        const dto = await settingsService.get({ key: KEY }, admin);
         assert.deepEqual(
             { isDefault: dto.isDefault, version: dto.version, area: dto.area, label: dto.label },
             { isDefault: true, version: null, area: 'users', label: 'Password policy' },
@@ -116,12 +117,12 @@ describe('settingsService', () => {
     it('reads a stored value, and the default when the stored value no longer passes the schema', async () => {
         setup([stored({ minLength: 10, expiryDays: 90 }, 3)]);
         assert.deepEqual(await settingsService.read(POLICY), { minLength: 10, expiryDays: 90 });
-        assert.equal((await settingsService.get({ key: KEY })).version, 3);
+        assert.equal((await settingsService.get({ key: KEY }, admin)).version, 3);
         mock.restoreAll();
         restoreDelegates();
         setup([stored({ minLength: 2 }, 4)]);
         assert.deepEqual(await settingsService.read(POLICY), { minLength: 8, expiryDays: 0 });
-        const dto = await settingsService.get({ key: KEY });
+        const dto = await settingsService.get({ key: KEY }, admin);
         assert.equal(dto.isDefault, true);
         assert.equal(dto.version, 4, 'the version still guards the next save');
     });
@@ -190,7 +191,7 @@ describe('settingsService', () => {
 
     it('an unknown key is a 404', async () => {
         setup();
-        await assert.rejects(settingsService.get({ key: 'test.nobody' }), (err: unknown) => err instanceof HttpError && err.statusCode === 404);
+        await assert.rejects(settingsService.get({ key: 'test.nobody' }, admin), (err: unknown) => err instanceof HttpError && err.statusCode === 404);
     });
 
     it('reset deletes the row (version checked), audits a DELETE back to the default, and is a no-op when nothing is saved', async () => {
@@ -213,9 +214,35 @@ describe('settingsService', () => {
 
     it('lists registered settings, optionally by area', async () => {
         setup();
-        assert.ok((await settingsService.list({})).some((s) => s.key === KEY));
-        assert.ok((await settingsService.list({ area: 'users' })).some((s) => s.key === KEY));
-        assert.ok(!(await settingsService.list({ area: 'data' })).some((s) => s.key === KEY));
-        await assert.rejects(settingsService.list({ area: 'nowhere' }), ZodError);
+        assert.ok((await settingsService.list({}, admin)).some((s) => s.key === KEY));
+        assert.ok((await settingsService.list({ area: 'users' }, admin)).some((s) => s.key === KEY));
+        assert.ok(!(await settingsService.list({ area: 'data' }, admin)).some((s) => s.key === KEY));
+        await assert.rejects(settingsService.list({ area: 'nowhere' }, admin), ZodError);
+    });
+
+    it('lets only holders of a setting’s admin area list, read, save or reset it (SEC-10)', async () => {
+        const { stored: row } = setup([stored({ minLength: 10, expiryDays: 90 }, 2)]);
+        setSnapshotForTests([
+            { name: 'HR', adminPanel: true, adminAreas: ['users'], permissions: {} },
+            { name: 'Data Steward', adminPanel: true, adminAreas: ['data'], permissions: {} },
+        ]);
+        try {
+            const hr: AuthUser = { id: 2, username: 'hr', role: 'HR' };
+            const steward: AuthUser = { id: 3, username: 'steward', role: 'Data Steward' };
+            assert.ok((await settingsService.list({}, hr)).some((s) => s.key === KEY));
+            assert.equal((await settingsService.get({ key: KEY }, hr)).version, 2);
+
+            const denied = (err: unknown) => err instanceof HttpError && err.statusCode === 403;
+            assert.ok(!(await settingsService.list({}, steward)).some((s) => s.key === KEY));
+            await assert.rejects(settingsService.list({ area: 'users' }, steward), denied);
+            await assert.rejects(settingsService.get({ key: KEY }, steward), denied);
+            await assert.rejects(settingsService.save({ key: KEY }, { value: { minLength: 12, expiryDays: 0 }, clientVersion: 2 }, steward), denied);
+            await assert.rejects(settingsService.reset({ key: KEY }, { clientVersion: 2 }, steward), denied);
+            // An unknown key is still a 404, whoever asks.
+            await assert.rejects(settingsService.get({ key: 'test.nobody' }, steward), (err: unknown) => err instanceof HttpError && err.statusCode === 404);
+            assert.equal(row()?.version, 2);
+        } finally {
+            setSnapshotForTests(null);
+        }
     });
 });

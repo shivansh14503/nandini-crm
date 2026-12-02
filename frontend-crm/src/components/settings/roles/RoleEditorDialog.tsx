@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Switch, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
@@ -11,6 +11,11 @@ import { LongTextInput } from '@/components/forms/LongTextInput';
 import { OWN_RECORDS_PERMISSIONS, normalizePermissions } from '@/utils/permissions';
 import { ROLE_NAME_MAX_LENGTH } from '@/utils/roleAccess';
 import { PermissionGrid } from './PermissionGrid';
+import { AdminAccessSection } from './AdminAccessSection';
+import { adminAccessModeOf, adminAreasPayload, roleAdminAreas, type AdminAccessMode } from './adminAccess';
+import { useAuth } from '@/context/AuthContext';
+import type { AdminAreaKey } from '@/config/adminPages';
+import { ALL_ADMIN_AREA_KEYS, adminAreasNotHeld, adminAreasOf, adminAreasShortLabel, isFullAdmin } from '@/utils/adminRoles';
 
 export interface RoleEditorDialogProps {
     open: boolean;
@@ -28,16 +33,25 @@ export function RoleEditorDialog(props: RoleEditorDialogProps) {
 }
 
 function initialValues(role: RoleDto | null, template?: RolePayload | null): RolePayload {
-    if (role) return { name: role.name, description: role.description, adminPanel: role.adminPanel, permissions: normalizePermissions(role.permissions) };
+    if (role) return { name: role.name, description: role.description, adminAreas: roleAdminAreas(role), permissions: normalizePermissions(role.permissions) };
     if (template) return { ...template, permissions: normalizePermissions(template.permissions) };
-    return { name: '', description: null, adminPanel: false, permissions: OWN_RECORDS_PERMISSIONS };
+    return { name: '', description: null, adminAreas: [], permissions: OWN_RECORDS_PERMISSIONS };
 }
 
 function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialogProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
-    const readOnly = Boolean(role?.isSystem);
+    const { user } = useAuth();
+    const actor = { fullAdmin: isFullAdmin(user), areas: adminAreasOf(user) };
     const [values, setValues] = useState<RolePayload>(() => initialValues(role, template));
+    // Admin access is edited as a choice plus ticked areas; `values.adminAreas` is the saved value it started from.
+    const [accessMode, setAccessMode] = useState<AdminAccessMode>(() => adminAccessModeOf(values.adminAreas));
+    // A full admin role starts with every area ticked, so "Some areas" narrows it down.
+    const [ticked, setTicked] = useState<AdminAreaKey[]>(() => values.adminAreas ?? [...ALL_ADMIN_AREA_KEYS]);
+    /** Admin areas the role holds now that the signed-in admin doesn't: only an admin holding them may change it (API rule). */
+    const notHeld = role && !role.isSystem ? adminAreasNotHeld(actor, roleAdminAreas(role)) : [];
+    const lockedByAreas = notHeld === 'full' || notHeld.length > 0;
+    const readOnly = Boolean(role?.isSystem) || lockedByAreas;
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -55,19 +69,29 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
     const save = async () => {
         setTouched(true);
         if (readOnly || !values.name.trim()) return;
+        if (accessMode === 'some' && ticked.length === 0) {
+            setFieldErrors({ adminAreas: 'Tick at least one area, or choose No admin access.' });
+            return;
+        }
         setError(null);
         setFieldErrors({});
-        const payload: RolePayload = { ...values, name: values.name.trim(), description: values.description?.trim() || null };
+        const payload: RolePayload = {
+            ...values,
+            name: values.name.trim(),
+            description: values.description?.trim() || null,
+            adminAreas: adminAreasPayload(accessMode, ticked),
+        };
         try {
             const saved = role ? await update.mutateAsync({ id: role.id, payload }) : await create.mutateAsync(payload);
             onSaved(saved, !role);
         } catch (err) {
             const fields = apiFieldErrors(err);
             setFieldErrors(fields);
-            setError(fields.name || fields.description ? null : errorMessage(err, 'Could not save the role.'));
+            setError(fields.name || fields.description || fields.adminAreas ? null : errorMessage(err, 'Could not save the role.'));
         }
     };
 
+    const clearAreasError = () => setFieldErrors((e) => (e.adminAreas ? { ...e, adminAreas: '' } : e));
     const title = readOnly ? role!.name : role ? 'Edit Role' : 'New Role';
 
     return (
@@ -84,9 +108,16 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                 {title}
             </DialogTitle>
             <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, borderColor: 'var(--mui-palette-border-main)' }}>
-                {readOnly && (
+                {role?.isSystem && (
                     <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
                         Super Admin always has full access to every module and the admin panel. It can’t be changed, renamed or deleted.
+                    </Alert>
+                )}
+                {lockedByAreas && (
+                    <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
+                        {notHeld === 'full'
+                            ? 'This role is a full admin and you aren’t one, so you can look at it but not change it. Ask a full admin.'
+                            : `This role has admin areas you don’t have (${adminAreasShortLabel(notHeld)}), so you can look at it but not change it. Ask an admin who has them.`}
                     </Alert>
                 )}
                 <Box
@@ -126,32 +157,21 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                     <button type="submit" hidden aria-hidden tabIndex={-1} />
                 </Box>
 
-                <Box
-                    sx={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 1.5,
-                        p: 1.5,
-                        borderRadius: '10px',
-                        border: '1px solid var(--mui-palette-border-main)',
-                        backgroundColor: 'var(--mui-palette-background-subtle)',
+                <AdminAccessSection
+                    mode={accessMode}
+                    ticked={ticked}
+                    onModeChange={(mode) => {
+                        setAccessMode(mode);
+                        clearAreasError();
                     }}
-                >
-                    <Switch
-                        checked={readOnly || values.adminPanel}
-                        onChange={(e) => set('adminPanel', e.target.checked)}
-                        disabled={readOnly || saving}
-                        slotProps={{ input: { 'aria-label': 'Admin panel' } }}
-                    />
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Admin panel</Typography>
-                        <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
-                            Opens Admin: users, roles, forms and dropdowns, PDF templates, the audit log and the other settings. Record access still
-                            follows the permissions below.
-                        </Typography>
-                        {fieldErrors.adminPanel && <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', mt: 0.5 }}>{fieldErrors.adminPanel}</Typography>}
-                    </Box>
-                </Box>
+                    onTickedChange={(areas) => {
+                        setTicked(areas);
+                        clearAreasError();
+                    }}
+                    disabled={readOnly || saving}
+                    actor={actor}
+                    error={fieldErrors.adminAreas || undefined}
+                />
 
                 <Box>
                     <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', mb: 0.25 }}>Module permissions</Typography>

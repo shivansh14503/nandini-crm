@@ -8,6 +8,7 @@ import { UsersView } from '@/components/settings/users/UsersView';
 export default function AdminUsersPage() {
     return (
         <AdminPageShell
+            area="users"
             loadingMessage="Loading users..."
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Users' }]}
             deniedMessage="Only administrators can manage users. Ask an Admin or Super Admin for access."

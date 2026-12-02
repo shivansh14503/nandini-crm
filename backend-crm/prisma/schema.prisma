@@ -102,8 +102,11 @@ model Role {
   id              Int      @id @default(autoincrement())
   name            String   @unique @db.NVarChar(50)
   description     String?  @db.NVarChar(Max)
-  /// Opens the admin panel (forms, users, roles, PDF templates, …).
+  /// Opens the admin panel: holds at least one admin area (kept in step with `adminAreasJson` on every write).
   adminPanel      Boolean  @default(false)
+  /// The admin areas the role holds (SEC-10, roles/adminAreas.ts): NULL with `adminPanel` = full admin (every area,
+  /// including areas added later); a JSON array of area keys = only those. Ignored when `adminPanel` is off.
+  adminAreasJson  String?  @db.NVarChar(Max)
   /// JSON `{ [module]: { view, create, edit, delete, export, import: 'all' | 'own' | 'none' } }` (roles/permissions.ts).
   /// Read through `normalizePermissions`, which fills a missing module or action with 'none'.
   permissionsJson String   @db.NVarChar(Max)

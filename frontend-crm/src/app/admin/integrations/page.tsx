@@ -7,6 +7,7 @@ import { ApiIntegrationsView } from '@/components/settings/integrations/ApiInteg
 export default function ApiIntegrationsPage() {
     return (
         <AdminPageShell
+            area="channels"
             loadingMessage="Loading API integrations..."
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'API Integrations' }]}
             deniedMessage="Only administrators can manage API integrations. Ask an Admin or Super Admin for access."

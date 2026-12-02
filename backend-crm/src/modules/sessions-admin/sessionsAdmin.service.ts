@@ -4,7 +4,7 @@ import { auditService } from '../../services/audit.service.js';
 import type { AuthSession, AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { sessionService } from '../auth/session.service.js';
-import { SUPER_ADMIN_ONLY_MESSAGE, superAdminOnly } from '../user-admin/userAdmin.rules.js';
+import { assertMayManageUser } from '../user-admin/manageGuard.js';
 import { toAdminSessionDtos, type AdminSessionsResponse, type SessionOwner } from './sessionsAdmin.dto.js';
 
 /**
@@ -21,13 +21,13 @@ const currentSession = () => new HttpError('This is your own session. Use Sign o
 /**
  * The person whose sessions are signed out: null when their user row is gone (removed outside the app; their sessions
  * still work until they end, so they can still be signed out). 403 SUPER_ADMIN_ONLY when a non-Super Admin acts on a
- * Super Admin, as in Admin › Users.
+ * Super Admin, and 403 ADMIN_AREA_NOT_HELD when an admin who isn't a full admin acts on someone holding admin areas
+ * they don't, as in Admin › Users.
  */
 async function ownerOf(admin: AuthUser, userId: number): Promise<SessionOwner | null> {
     const owner = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, fullName: true, role: true } });
-    if (owner && superAdminOnly(admin.role, owner.role, null)) {
-        throw new HttpError(SUPER_ADMIN_ONLY_MESSAGE, StatusCodes.FORBIDDEN, { code: 'SUPER_ADMIN_ONLY' });
-    }
+    // As in Admin › Users: 403 SUPER_ADMIN_ONLY, and ADMIN_AREA_NOT_HELD for a person holding admin areas the admin lacks.
+    if (owner) await assertMayManageUser(prisma, admin, owner.role, null);
     return owner;
 }
 

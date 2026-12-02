@@ -5,6 +5,9 @@ import { auditService, diffRecords } from '../../services/audit.service.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { ADMIN_AREA_DENIED_MESSAGE, holdsAdminArea } from '../roles/adminAreas.js';
+import { adminGrantOf } from '../roles/roleDefaults.js';
+import { resolveRole } from '../roles/roleRegistry.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { COMPANY_SETTINGS_NAMESPACE, findSetting, listSettings, type AdminAreaKey, type SettingDefinition } from './settings.registry.js';
 import { listSettingsQuerySchema, resetSettingSchema, saveSettingSchema, settingKeyParamSchema } from './settings.validator.js';
@@ -85,6 +88,29 @@ function definitionOf(key: string): SettingDefinition<unknown> {
     return definition;
 }
 
+/**
+ * The settings an admin may see: those of the admin areas they hold (SEC-10), optionally of one area only. Pure
+ * apart from the registry; `holds` says whether the admin holds an area.
+ */
+export function settingsVisibleTo(holds: (area: AdminAreaKey) => boolean, area?: AdminAreaKey): SettingDefinition<unknown>[] {
+    return listSettings(area).filter((d) => holds(d.area));
+}
+
+/** Whether the user's role holds the admin area (accessControl's `hasAdminArea`, read here without its imports). */
+const hasAdminArea = (user: Pick<AuthUser, 'role'>, area: AdminAreaKey): boolean => holdsAdminArea(adminGrantOf(resolveRole(user.role)), area);
+
+/** 403 unless the admin holds `area` (each setting belongs to one admin area; the router only checks "any area"). */
+function assertAreaHeld(user: Pick<AuthUser, 'role'>, area: AdminAreaKey): void {
+    if (!hasAdminArea(user, area)) throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
+}
+
+/** The setting `key` names, once the admin is known to hold its area: 404 for an unknown key, else 403. */
+function definitionFor(key: string, user: Pick<AuthUser, 'role'>): SettingDefinition<unknown> {
+    const definition = definitionOf(key);
+    assertAreaHeld(user, definition.area);
+    return definition;
+}
+
 /** 409 unless the stored version is the one the admin's screen showed. Pure. */
 export function assertFreshVersion(row: StoredSetting | null, clientVersion: number | null, label: string): void {
     if (row && row.version !== clientVersion) {
@@ -120,21 +146,26 @@ export const settingsService = {
         return stored === undefined ? definition.defaultValue() : stored;
     },
 
-    /** GET /api/admin/settings[?area=]: every registered setting (of one area) with its value and version. */
-    async list(query: unknown): Promise<SettingDto[]> {
+    /**
+     * GET /api/admin/settings[?area=]: every registered setting of the admin areas the user holds (of one area) with its
+     * value and version. 403 for an area the user doesn't hold.
+     */
+    async list(query: unknown, user: Pick<AuthUser, 'role'>): Promise<SettingDto[]> {
         const { area } = listSettingsQuerySchema.parse(query ?? {});
-        return Promise.all(listSettings(area).map(async (d) => toSettingDto(d, await cachedRow(d.key))));
+        if (area) assertAreaHeld(user, area);
+        const definitions = settingsVisibleTo((a) => hasAdminArea(user, a), area);
+        return Promise.all(definitions.map(async (d) => toSettingDto(d, await cachedRow(d.key))));
     },
 
-    /** GET /api/admin/settings/:key */
-    async get(params: unknown): Promise<SettingDto> {
-        const definition = definitionOf(settingKeyParamSchema.parse(params).key);
+    /** GET /api/admin/settings/:key (403 unless the user holds the setting's admin area). */
+    async get(params: unknown, user: Pick<AuthUser, 'role'>): Promise<SettingDto> {
+        const definition = definitionFor(settingKeyParamSchema.parse(params).key, user);
         return toSettingDto(definition, await cachedRow(definition.key));
     },
 
     /** PUT /api/admin/settings/:key { value, clientVersion }: replaces the value. Saving the stored value writes nothing. */
     async save(params: unknown, body: unknown, user: AuthUser): Promise<SettingDto> {
-        const definition = definitionOf(settingKeyParamSchema.parse(params).key);
+        const definition = definitionFor(settingKeyParamSchema.parse(params).key, user);
         const { clientVersion, value: raw } = saveSettingSchema.parse(body);
         // Errors point at `value.<field>` so a form can mark the field.
         const { value } = z.object({ value: definition.schema }).parse({ value: raw });
@@ -165,7 +196,7 @@ export const settingsService = {
 
     /** DELETE /api/admin/settings/:key { clientVersion }: back to the default. Nothing saved: nothing to do. */
     async reset(params: unknown, body: unknown, user: AuthUser): Promise<SettingDto> {
-        const definition = definitionOf(settingKeyParamSchema.parse(params).key);
+        const definition = definitionFor(settingKeyParamSchema.parse(params).key, user);
         const { clientVersion } = resetSettingSchema.parse(body ?? {});
         const written = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [`setting:${definition.key}`]);

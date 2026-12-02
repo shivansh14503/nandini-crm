@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    changedTransportFields,
     firstSaveDefaults,
     MAIL_OFF_REASONS,
     maskSecret,
@@ -165,5 +166,23 @@ describe('SMTP entered on the page (CRM-149)', () => {
     it('masks the password inside an error text', () => {
         assert.equal(maskSecret('535 bad login s3cret-pass for crm', 's3cret-pass'), '535 bad login •••• for crm');
         assert.equal(maskSecret('535 bad login', undefined), '535 bad login');
+    });
+});
+
+describe('changedTransportFields (SEC-10: transport changes are full admin only)', () => {
+    it('reports nothing for a save that keeps the provider, sender and SMTP server', () => {
+        const before = settings({ provider: 'smtp', smtpHost: 'smtp.example.com', smtpUser: 'crm', smtpPassEnc: 'sealed' });
+        assert.deepEqual(changedTransportFields({ provider: 'smtp', senderEmail: 'crm@nandiniinfosys.com', senderName: 'CRM', dailyLimit: 200, enabled: false }, before), []);
+    });
+
+    it('reports each changed transport field', () => {
+        const changed = changedTransportFields({ provider: 'smtp', senderEmail: 'sales@nandiniinfosys.com', smtpHost: 'smtp.evil.test', smtpPort: 465, smtpSecure: true, smtpUser: 'x' }, settings());
+        assert.deepEqual(changed, ['provider', 'senderEmail', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser']);
+    });
+
+    it('reports a new or removed password, not a cleared one that was never set', () => {
+        assert.deepEqual(changedTransportFields({ smtpPassEnc: 'sealed' }, settings()), ['smtpPassword']);
+        assert.deepEqual(changedTransportFields({ smtpPassEnc: null }, settings({ smtpPassEnc: 'sealed' })), ['smtpPassword']);
+        assert.deepEqual(changedTransportFields({ smtpPassEnc: null }, settings()), []);
     });
 });

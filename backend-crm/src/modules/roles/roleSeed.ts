@@ -15,6 +15,8 @@ import { refresh } from './roleRegistry.js';
 export interface SeedRole {
     name: string;
     adminPanel: boolean;
+    /** Always null: a seeded admin role is a full admin (every area, SEC-10), as the admin roles of old were. */
+    adminAreasJson: null;
     permissionsJson: string;
     isSystem: boolean;
     description: string | null;
@@ -38,6 +40,7 @@ export function rolesToSeed(existing: readonly string[], held: readonly string[]
         out.push({
             name: name.slice(0, 50),
             adminPanel: role.adminPanel,
+            adminAreasJson: null,
             permissionsJson: JSON.stringify(role.permissions),
             isSystem: role.superAdmin,
             description: DESCRIPTIONS[key] ?? null,

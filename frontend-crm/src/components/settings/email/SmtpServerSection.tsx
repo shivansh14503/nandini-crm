@@ -58,11 +58,14 @@ export function SmtpServerSection({
     draft,
     errors,
     onChange,
+    locked = false,
 }: {
     dto: OutboundEmailDto;
     draft: SmtpDraft;
     errors: Record<string, string>;
     onChange: (patch: Partial<SmtpDraft>) => void;
+    /** Shown but not editable: only a full admin changes how mail is sent (SEC-10). */
+    locked?: boolean;
 }) {
     const [showPassword, setShowPassword] = useState(false);
     const { smtp } = dto;
@@ -99,7 +102,7 @@ export function SmtpServerSection({
                 <Typography sx={{ ...fieldLabelSx, mb: 0.75 }}>Quick setup</Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                     {(Object.keys(smtp.presets) as SmtpPresetKey[]).map((key) => (
-                        <Button key={key} variant="outlined" size="small" sx={{ ...presetChipSx(activePreset === key), flex: { xs: '1 1 100%', sm: 'none' } }} onClick={() => applyPreset(key)} aria-pressed={activePreset === key}>
+                        <Button key={key} variant="outlined" size="small" sx={{ ...presetChipSx(activePreset === key), flex: { xs: '1 1 100%', sm: 'none' } }} onClick={() => applyPreset(key)} aria-pressed={activePreset === key} disabled={locked}>
                             {smtp.presets[key].label}
                         </Button>
                     ))}
@@ -118,6 +121,7 @@ export function SmtpServerSection({
                         placeholder={smtp.server.host ?? 'smtp.office365.com'}
                         value={draft.smtpHost}
                         onChange={(e) => onChange({ smtpHost: e.target.value })}
+                        disabled={locked}
                         error={Boolean(errors.smtpHost)}
                         helperText={
                             errors.smtpHost ||
@@ -146,7 +150,7 @@ export function SmtpServerSection({
                         helperText={errors.smtpPort || undefined}
                         slotProps={{ htmlInput: { min: 1, max: 65535, 'data-align': 'start' } }}
                         sx={inputSx}
-                        disabled={!host}
+                        disabled={locked || !host}
                     />
                 </Box>
                 <Box>
@@ -163,7 +167,7 @@ export function SmtpServerSection({
                         error={Boolean(errors.smtpSecure)}
                         helperText={errors.smtpSecure || undefined}
                         sx={inputSx}
-                        disabled={!host}
+                        disabled={locked || !host}
                     >
                         <MenuItem value="starttls">STARTTLS (usually port 587)</MenuItem>
                         <MenuItem value="ssl">SSL/TLS (usually port 465)</MenuItem>
@@ -188,7 +192,7 @@ export function SmtpServerSection({
                         helperText={errors.smtpUser || 'Usually the full mailbox address. Leave empty for a relay that needs no sign-in.'}
                         slotProps={{ htmlInput: { autoCapitalize: 'none', spellCheck: false } }}
                         sx={inputSx}
-                        disabled={!host}
+                        disabled={locked || !host}
                     />
                 </Box>
                 <Box>
@@ -215,7 +219,7 @@ export function SmtpServerSection({
                                     ? 'A password is saved. Leave blank to keep it, or type a new one.'
                                     : 'Stored encrypted and never shown again.')
                         }
-                        disabled={!host || !smtp.canStorePassword}
+                        disabled={locked || !host || !smtp.canStorePassword}
                         sx={inputSx}
                         slotProps={{
                             input: {
@@ -236,7 +240,7 @@ export function SmtpServerSection({
                             },
                         }}
                     />
-                    {smtp.passwordSaved && host && (
+                    {smtp.passwordSaved && host && !locked && (
                         <Button
                             size="small"
                             onClick={() => onChange({ smtpPassword: '', smtpPasswordRemove: !draft.smtpPasswordRemove })}

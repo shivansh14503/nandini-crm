@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
@@ -19,7 +19,7 @@ import {
  *   GET    /calendar   ?from=YYYY-MM-DD&to=YYYY-MM-DD   (any signed-in user) active holidays on those days, inclusive
  *                       (yearly holidays on each year's day; id `<id>@<year>` for those)
  *
- *   (admin only)
+ *   (Company admin area only)
  *   GET    /           ?page&limit&search&year&status&sortBy&sortOrder  → { data, total, page, limit, years }
  *   GET    /:id
  *   POST   /           { occasion, holidayDate, repeatsYearly?, status? }     409 DUPLICATE_HOLIDAY when it exists
@@ -37,7 +37,7 @@ router.get('/calendar', validateRequest({ query: holidayCalendarQuerySchema }), 
     sendSuccess(res, await holidayService.calendar(from, to));
 });
 
-router.use(requireAdmin);
+router.use(requireAdminArea('company'));
 
 router.get('/', validateRequest({ query: holidayListQuerySchema }), async (req: Request, res: Response) => {
     const result = await holidayService.list(req.query as unknown as HolidayListQuery);

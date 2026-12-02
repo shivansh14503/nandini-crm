@@ -40,7 +40,8 @@ import { TableSkeleton } from '@/components/common/skeletons';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { EmptyState, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { formatDateTime } from '@/utils/date';
-import { isSuperAdminRole } from '@/utils/roleAccess';
+import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
+import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminUsers, useAdminUsersMeta, useDeactivateAdminUser, useUnlockAdminUser } from '@/hooks/queries/useUserAdmin';
 import type { AdminUserDto, AdminUserListParams, SendInviteResult, UserStatusFilter } from '@/types/userAdmin.types';
@@ -195,6 +196,8 @@ export function UsersView() {
     };
     const list = useAdminUsers(params);
     const meta = useAdminUsersMeta();
+    // The roles' admin areas, for "Admin: Users, Data" badges on the rows (SEC-10).
+    const roleByName = useMemo(() => new Map((meta.data?.roles ?? []).map((r) => [r.name, r])), [meta.data?.roles]);
     const rows = useMemo(() => list.data?.data ?? [], [list.data]);
     const total = list.data?.meta.total ?? 0;
     const filtered = Boolean(search) || status !== 'active' || Boolean(role) || Boolean(department);
@@ -260,8 +263,12 @@ export function UsersView() {
 
     const menuUser = menu?.user ?? null;
     const menuIsSelf = Boolean(menuUser && me && menuUser.id === me.id);
-    // Super Admin users are managed only by a Super Admin (the API answers 403 SUPER_ADMIN_ONLY otherwise).
-    const menuLocked = Boolean(menuUser && isSuperAdminRole(menuUser.role) && !isSuperAdminRole(me?.role));
+    // Super Admin users are managed only by a Super Admin (the API answers 403 SUPER_ADMIN_ONLY otherwise), and a user
+    // whose role holds admin areas the admin lacks only by someone holding them (403 ADMIN_AREA_NOT_HELD, SEC-10).
+    const superAdminLocked = Boolean(menuUser && isSuperAdminRole(menuUser.role) && !isSuperAdminRole(me?.role));
+    const menuRole = menuUser ? (meta.data?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(menuUser.role)) : undefined;
+    const areasLocked = Boolean(menuUser && !superAdminLocked && !mayManageRoleAreas(adminGrantOf(me), menuRole));
+    const menuLocked = superAdminLocked || areasLocked;
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -464,7 +471,7 @@ export function UsersView() {
                                             <Box component="span" sx={{ fontWeight: 600 }}>
                                                 {user.role}
                                             </Box>
-                                            <RoleAccessBadges access={user.roleAccess} />
+                                            <RoleAccessBadges access={user.roleAccess} adminAreas={roleByName.get(user.role)?.adminAreas} fullAdmin={roleByName.get(user.role)?.fullAdmin} />
                                         </Box>
                                         {(user.jobTitle || user.department) && (
                                             <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
@@ -520,7 +527,7 @@ export function UsersView() {
                                                         <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
                                                             {user.role}
                                                         </Box>
-                                                        <RoleAccessBadges access={user.roleAccess} />
+                                                        <RoleAccessBadges access={user.roleAccess} adminAreas={roleByName.get(user.role)?.adminAreas} fullAdmin={roleByName.get(user.role)?.fullAdmin} />
                                                     </Box>
                                                 </TableCell>
                                                 <TableCell sx={{ ...cellSx, maxWidth: 160, overflowWrap: 'anywhere' }}>
@@ -586,7 +593,7 @@ export function UsersView() {
                     <ListItemIcon>
                         <EditOutlinedIcon fontSize="small" />
                     </ListItemIcon>
-                    <ListItemText primary="Edit" secondary={menuLocked ? 'Only a Super Admin can manage this user' : undefined} />
+                    <ListItemText primary="Edit" secondary={superAdminLocked ? 'Only a Super Admin can manage this user' : areasLocked ? 'Their role holds admin areas you don’t hold' : undefined} />
                 </MenuItem>
                 <MenuItem
                     disabled={menuIsSelf || menuLocked || !menuUser?.isActive || !menuUser?.email}

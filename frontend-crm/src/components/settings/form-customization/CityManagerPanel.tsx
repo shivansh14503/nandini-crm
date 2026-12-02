@@ -39,6 +39,8 @@ import {
     type StateRegionMasterItem,
 } from '@/data/addressMaster';
 import { cityService, type CitySuggestion } from '@/services/city.service';
+import { useAuth } from '@/context/AuthContext';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { cityAdminService, describeUpdatedRecords, type AdminCity, type CityUsage } from '@/services/cityAdmin.service';
 import {
     Badge,
@@ -98,6 +100,10 @@ function useDebounced<V>(value: V, ms = 250): V {
  */
 export function CityManagerPanel({ canEdit, notify }: { canEdit: boolean; notify: Notify }) {
     const queryClient = useQueryClient();
+    // The admin city list is part of Customization (GET /api/cities needs it, SEC-10): an Automation-only admin sees a
+    // note instead of an error.
+    const { user } = useAuth();
+    const canView = hasAdminArea(user, 'customization');
     const [countryIso2, setCountryIso2] = useState(DEFAULT_COUNTRY_CODE);
     const subdivisions = useMemo(() => getSubdivisionsByCountry(countryIso2), [countryIso2]);
     const [stateCode, setStateCode] = useState('');
@@ -127,7 +133,7 @@ export function CityManagerPanel({ canEdit, notify }: { canEdit: boolean; notify
                 { country: countryIso2, state: stateCode || undefined, search: debouncedSearch || undefined, page, limit: PAGE_SIZE },
                 signal
             ),
-        enabled: ready,
+        enabled: ready && canView,
         placeholderData: keepPreviousData,
     });
     const cities = ready ? (data?.data ?? []) : [];
@@ -243,7 +249,9 @@ export function CityManagerPanel({ canEdit, notify }: { canEdit: boolean; notify
                 />
             </Box>
 
-            {!ready ? (
+            {!canView ? (
+                <EmptyState icon={<LocationCityOutlinedIcon />} title="Cities are part of Customization" description="Seeing and editing the city list needs the Customization admin area." />
+            ) : !ready ? (
                 <EmptyState icon={<LocationCityOutlinedIcon />} title="Select a state" description="Pick a country and a state to see and edit its cities." />
             ) : (
                 <>

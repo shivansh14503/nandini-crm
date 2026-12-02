@@ -241,7 +241,7 @@ export interface DoubleState {
     channels: Row[];
 }
 
-const DELEGATES = ['user', 'calendarConnection', 'calendarSyncUser', 'integrationProvider', 'notification', 'userPreference', 'activityExternalLink', 'activity', 'calendarWatchChannel', '$transaction'] as const;
+const DELEGATES = ['user', 'calendarConnection', 'calendarSyncUser', 'integrationProvider', 'notification', 'userPreference', 'activityExternalLink', 'activity', 'calendarWatchChannel', 'role', '$transaction'] as const;
 const realDelegates = new Map<string, unknown>();
 
 function stub(name: (typeof DELEGATES)[number], fake: unknown): void {
@@ -533,8 +533,21 @@ export function installConnectionDouble(
         audits: [...state.audits],
     });
 
+    /**
+     * Roles for the admin-area checks of a people write (SEC-10): the test admin's Admin role is a full admin; 'Channels
+     * Admin' holds only the Channels area.
+     */
+    const role = {
+        findMany: async () => [
+            { name: 'Admin', adminPanel: true, adminAreasJson: null },
+            { name: 'Channels Admin', adminPanel: true, adminAreasJson: '["channels"]' },
+            { name: 'Sales Executive', adminPanel: false, adminAreasJson: null },
+        ],
+    };
+
     const transactionClient = () => ({
         user,
+        role,
         calendarConnection,
         calendarSyncUser,
         integrationProvider,
@@ -573,6 +586,7 @@ export function installConnectionDouble(
     stub('integrationProvider', integrationProvider);
     stub('notification', notification);
     stub('userPreference', { findMany: async () => [] });
+    stub('role', role);
     stub('activityExternalLink', activityExternalLink);
     stub('activity', activity);
     stub('calendarWatchChannel', calendarWatchChannel);

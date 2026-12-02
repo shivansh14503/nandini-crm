@@ -5,13 +5,15 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { canViewActivity } from '../activities/activity.access.js';
-import { assertRecordAccess, isAdminUser, type PermissionModule } from '../shared/accessControl.js';
+import type { AdminAreaKey } from '../roles/adminAreas.js';
+import { assertRecordAccess, hasAdminArea, type PermissionModule } from '../shared/accessControl.js';
 import { displayTime, displayValue, fieldLabel, isDiff, parseChanges, type AuditEntryDto, type AuditRevisionItem } from './audit.format.js';
 import { formConfigAuditService, isFormConfigsEntityType } from './formConfigAudit.service.js';
 
 export type { AuditEntryDto, AuditRevisionItem } from './audit.format.js';
 
-export const isAuditAdmin = (user: AuthUser): boolean => isAdminUser(user);
+/** Holders of the Monitoring admin area (Admin › Audit Log) read every record's trail (SEC-10). */
+export const isAuditAdmin = (user: Pick<AuthUser, 'role'>): boolean => hasAdminArea(user, 'monitoring');
 
 type OwnerColumns = { assignedTo: string | null; createdBy: string | null } | null;
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -30,18 +32,38 @@ const ROW_SCOPED_OWNERS: Partial<Record<AuditEntityType, { module: PermissionMod
     Contract: { module: 'contracts', load: (id) => prisma.contract.findUnique({ where: { id }, select: OWNER_SELECT }) },
 };
 
-/** Admin-area trails (sign-ins carry IP addresses; templates are admin-managed). A user may read their own. */
-const ADMIN_ONLY: ReadonlySet<AuditEntityType> = new Set(['User', 'Role', 'SecurityGroup', 'PdfTemplate', 'Scorecard']);
+/**
+ * Admin-area trails (sign-ins carry IP addresses; templates are admin-managed), with the admin area whose holders read
+ * them besides Monitoring (SEC-10). A user may read their own User trail.
+ */
+const ADMIN_TRAIL_AREAS: Partial<Record<AuditEntityType, AdminAreaKey>> = {
+    User: 'users',
+    Role: 'users',
+    SecurityGroup: 'users',
+    PdfTemplate: 'customization',
+    Scorecard: 'customization',
+};
+
+/** The Form Customization trail (`form-configs`) is read by the Customization area, besides Monitoring. */
+const FORM_CONFIGS_TRAIL_AREA: AdminAreaKey = 'customization';
+
+/** Whether `user` may read the admin-area trail of `entityType`: Monitoring, or the area that manages it. Pure. */
+export function mayReadAdminTrail(user: Pick<AuthUser, 'role'>, entityType: AuditEntityType | 'form-configs'): boolean {
+    if (isAuditAdmin(user)) return true;
+    const area = entityType === 'form-configs' ? FORM_CONFIGS_TRAIL_AREA : ADMIN_TRAIL_AREAS[entityType];
+    return area !== undefined && hasAdminArea(user, area);
+}
 
 /**
- * Who may read one record's trail. Admins read every trail. Otherwise: row-scoped records need access to the
- * record (activities: also their invited colleagues), admin-area trails are admin-only (a user's own User trail
- * excepted), and products / partner companies / referrals stay readable by any signed-in user, like the records
- * themselves.
+ * Who may read one record's trail. The Monitoring admin area reads every trail. Otherwise: row-scoped records need
+ * access to the record (activities: also their invited colleagues), admin-area trails need their admin area (a user's
+ * own User trail excepted), and products / partner companies / referrals stay readable by any signed-in user, like the
+ * records themselves.
  */
 async function assertCanReadTrail(user: AuthUser, entityType: AuditEntityType, entityId: string): Promise<void> {
     if (isAuditAdmin(user)) return;
-    if (ADMIN_ONLY.has(entityType)) {
+    if (ADMIN_TRAIL_AREAS[entityType] !== undefined) {
+        if (mayReadAdminTrail(user, entityType)) return;
         if (entityType === 'User' && entityId === String(user.id)) return;
         throw HttpError.forbidden();
     }
@@ -227,7 +249,7 @@ export const auditLogService = {
     async forEntity(params: unknown, query: unknown, user: AuthUser) {
         const { limit } = auditQuerySchema.parse(query ?? {});
         if (isFormConfigsEntityType(params)) {
-            if (!isAuditAdmin(user)) throw HttpError.forbidden();
+            if (!mayReadAdminTrail(user, 'form-configs')) throw HttpError.forbidden();
             return formConfigAuditService.forScope(params, limit);
         }
 

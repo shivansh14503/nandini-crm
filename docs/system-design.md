@@ -415,10 +415,35 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 A user's role is the name in `Users.role`; what it allows is the matching row of the `Roles` table
 ([database design §4.1c](database-design.md)), matched by `normalizeRole` (case, spacing and dash style ignored):
 
-- **Admin panel** (`Roles.adminPanel`): `requireAdmin` guards every admin feature (form customisation, document
-  series, cities, PDF template management, API Integrations, Users, Roles, audit log, holidays, settings) and
-  `isAdminUser` the admin-only actions inside other screens (product status, PDF templates, the audit trail of
-  config records). It replaced the hard-coded `Admin` / `Administrator` / `Super Admin` list.
+- **Admin areas** (SEC-10, CRM-220; `Roles.adminPanel` + `Roles.adminAreasJson`, `roles/adminAreas.ts`): a role holds
+  no admin access, **full admin** (every area, including areas added later; every role that had the admin panel before
+  SEC-10 reads this way, and Super Admin always does) or **some areas** of the admin home (§8.16: users, company,
+  customization, automation, sales, service, channels, data, monitoring), so HR can hold Users and security alone.
+  Each admin route checks its area with `requireAdminArea(area)` (`403` "You don't have access to this part of
+  Admin."): users = Users, Roles, Security Groups, Sessions; company = company details, company formats, document
+  series, holidays; customization = form configs, drawer layouts, scorecards, PDF templates / assets / saved items,
+  cities; channels = email, API Integrations (company emails included), email logging, booking-link settings; data =
+  email validation; monitoring = the audit log page (undo / restore included). Company settings of the registry
+  (`/api/admin/settings`) are checked per key by the setting's own `area`, and a list returns only the caller's areas.
+  Form configs mix areas: an option `PATCH` that changes nothing but the Rating / Response rules' meta keys is
+  allowed to automation too (`formConfig.access.ts`), and module settings map by key (`leads:ratingNewLead` →
+  automation, `*:convertSections` → customization, the activities calendar sync / booking links / email logging
+  keys → channels). Merge fields and the morning summary test send need any area (`requireAdmin`). Areas also stand
+  in for "admin" inside other screens: users = never limited by the assignment rules; sales = change a product's
+  status; data = edit an inactive organization; customization = list inactive PDF templates and read the PDF
+  template / scorecard / Form Customization trails; users = read the User / Role / Security Group trails;
+  monitoring = read every record's trail; channels = manage everyone's booking links and get calendar sync problem
+  notifications. `isAdminUser` = holds any area (opens the admin panel), `isFullAdmin`, `hasAdminArea(user, area)`
+  (`accessControl.ts`); the snapshot resolves them with the role. **Granting:** a non-full admin can only give, and
+  only manage, admin access they hold: they can't give a role an area they lack (or full admin), edit or delete a
+  role that holds one, or add, edit, deactivate, activate, unlock or invite a user whose role holds one
+  (`403 ADMIN_AREA_NOT_HELD`). The same guard (`user-admin/manageGuard.ts`, read on the write's transaction) covers
+  every other place an admin acts on a person: signing out their sessions, setting their company email in API
+  Integrations, and re-sending their set-password link from the Email Queue. Changing how or as whom mail is sent
+  (Email provider, sender address, SMTP server and login) is full admin only, since it decides where every email and
+  password link goes; the Channels area keeps the rest of the Email page. **Keeping someone in charge:** a role, role change, deletion or deactivation that would
+  leave no active full admin is `400 LAST_ADMIN`; one that takes any area away from the person making it is
+  `400 SELF_LOCKOUT`. Both are counted from the write's own transaction, under the `user-admin:admins` lock.
 - **Module permissions** (`Roles.permissionsJson`, `roles/permissions.ts`): for each of 12 modules (leads, contacts,
   organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partner
   companies) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
@@ -2331,10 +2356,13 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 - **Page:** `app/admin/roles/page.tsx` in `AdminPageShell`, content in `components/settings/roles/`; the "Roles" card
   on the admin landing page. Not registered in Form Builder (admin page).
 - **List** (`RolesView`): a card grid (`repeat(auto-fill, minmax(min(100%, 280px), 1fr))`) with each role's name (a
-  lock on Super Admin), its access badges (Admin, Sees all, Custom), active / inactive user counts, description and the
+  lock on Super Admin), its access badges (Admin for a full admin, "Admin: Users, Data" for some areas, Sees all,
+  Custom), active / inactive user counts, description and the
   number of modules it can open; actions Edit (View for Super Admin), Duplicate ("Copy of …") and Delete.
-- **Editor** (`RoleEditorDialog`, full screen on phones): Role Name, Description, the Admin panel switch and the
-  permission grid (`PermissionGrid`): one row per module, one All / Own / None (or Yes / No) select per action, with
+- **Editor** (`RoleEditorDialog`, full screen on phones): Role Name, Description, **Admin access**
+  (`AdminAccessSection`: No admin access / Full admin / Some areas, with one checkbox per area, one column on phones
+  and two from `sm`; a non-full admin can't pick Full admin or an area they don't hold, and a role holding one opens
+  read only for them) and the permission grid (`PermissionGrid`): one row per module, one All / Own / None (or Yes / No) select per action, with
   presets (Full access, Own records, View only, No access). Edit / Delete can't be set above View and every action is
   off while View is None, as the API normalizes them. A table from `md` up (own `overflowX: auto`), one card per
   module on phones. Read-only for Super Admin. API field errors map to the inputs.
@@ -2600,8 +2628,11 @@ search can open directly, e.g. `/admin/email?tab=queue`). The admin home shows o
 (no "Coming soon" cards), a search over titles, descriptions, keywords and settings (every typed word must start a
 word; Enter opens the first hit, Escape clears), and "Recently opened": `AdminRecentPagesTracker` in the root layout
 records each admin page this browser opens in `localStorage` (`crm.admin.recentPages`, last 4; read through
-`useSyncExternalStore` so the server render shows none). Area keys are what roles will be granted (SEC-10), so never
-rename one. A new admin page is added to `ADMIN_PAGES` in the same change. Form Customization opens a form and view
+`useSyncExternalStore` so the server render shows none). Area keys are what roles are granted (SEC-10), so never
+rename one. The home, its search and "Recently opened" show only pages of the areas the signed-in person holds
+(`adminPagesForAreas`); someone with no area sees a notice instead. Each page's `AdminPageShell` takes its `area`
+(Form Customization: customization or automation, where an automation-only admin edits only the Rating and Response
+rules), and the menu's Admin Panel link shows for any area. A new admin page is added to `ADMIN_PAGES` in the same change. Form Customization opens a form and view
 from `?module=<key>&view=dropdowns|fields|rules|preview|drawer` (`ROUTES.FORM_CUSTOMIZATION_FOR`).
 
 ## 9. Deployment topology

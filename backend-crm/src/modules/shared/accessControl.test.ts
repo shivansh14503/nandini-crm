@@ -13,7 +13,9 @@ import {
     GLOBAL_ACCESS_ROLES,
     hasGlobalAccess,
     assertPermission,
+    hasAdminArea,
     isAdminUser,
+    isFullAdmin,
     normalizeAssignee,
 } from './accessControl.js';
 
@@ -133,9 +135,25 @@ describe('Admin › Roles permissions', () => {
         assert.equal(isAdminUser(user('Reader')), false);
     });
 
+    it('reads the admin areas of the saved role: a list, full admin, or none (SEC-10)', () => {
+        setSnapshotForTests([
+            { name: 'HR', adminPanel: true, adminAreas: ['users'], permissions: {} },
+            { name: 'Admin', adminPanel: true, permissions: {} },
+            { name: 'Lapsed', adminPanel: false, adminAreas: ['users'], permissions: {} },
+            { name: 'Super Admin', adminPanel: false, permissions: {} },
+            reader,
+        ]);
+        assert.deepEqual([isAdminUser(user('HR')), isFullAdmin(user('HR')), hasAdminArea(user('HR'), 'users'), hasAdminArea(user('HR'), 'data')], [true, false, true, false]);
+        assert.deepEqual([isAdminUser(user('Admin')), isFullAdmin(user('Admin')), hasAdminArea(user('Admin'), 'monitoring')], [true, true, true]);
+        assert.deepEqual([isAdminUser(user('Lapsed')), hasAdminArea(user('Lapsed'), 'users')], [false, false]);
+        assert.deepEqual([isFullAdmin(user('Super Admin')), hasAdminArea(user('Super Admin'), 'data')], [true, true]);
+        assert.deepEqual([isAdminUser(user('Reader')), hasAdminArea(user('Reader'), 'users')], [false, false]);
+    });
+
     it('treats a role the table lacks as own records without the admin panel', () => {
         setSnapshotForTests([reader]);
         assert.equal(isAdminUser(user('Admin')), false);
+        assert.equal(hasAdminArea(user('Admin'), 'users'), false);
         assert.equal(hasGlobalAccess(user('Admin'), 'leads', 'view'), false);
         assert.equal(canAccessRecord(user('Admin'), { assignedTo: 'palak' }, 'leads', 'edit'), true);
     });

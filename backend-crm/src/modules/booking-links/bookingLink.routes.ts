@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
@@ -7,8 +7,9 @@ import { bookingLinkService } from './bookingLink.service.js';
 import { linkIdParamSchema } from './bookingLink.validator.js';
 
 /**
- * /api/booking-links (Calendar Phase 4; signed in). A user's own booking links; admins also everyone's and the company
- * settings. The public page's API is bookingLink.public.routes.ts (/api/public/booking).
+ * /api/booking-links (Calendar Phase 4; signed in). A user's own booking links; booking admins (roles holding the
+ * Channels and integrations admin area) also everyone's and the company settings. The public page's API is
+ * bookingLink.public.routes.ts (/api/public/booking).
  *
  *   GET  /access             → { enabled, canCreate, isAdmin, whoCanCreate, ownsLinks } (the user menu shows "Booking
  *                              links" when enabled and (canCreate or isAdmin), or whenever ownsLinks)
@@ -23,8 +24,8 @@ import { linkIdParamSchema } from './bookingLink.validator.js';
  *   POST /:id/new-address    → BookingLinkDto with a new slug (the old address answers 404 at once)
  *   GET  /:id/bookings       → the latest 50 bookings [{ id, activityId, activityStatus, start, end, visitorName,
  *                              visitorEmail, visitorPhone, visitorCompany, contactId, createdAt }]
- *   GET  /settings           (admins) → { enabled, whoCanCreate }
- *   PUT  /settings           (admins) { enabled?, whoCanCreate? } → settings (ModuleSetting activities/bookingLinks, audited)
+ *   GET  /settings           (Channels admin area) → { enabled, whoCanCreate }
+ *   PUT  /settings           (Channels admin area) { enabled?, whoCanCreate? } → settings (ModuleSetting activities/bookingLinks, audited)
  * Owner or admin only; another user's link is 404. Errors: 409 BOOKING_LINKS_OFF, 403 BOOKING_LINKS_NOT_ALLOWED,
  * 409 BOOKING_LINK_LIMIT (20 per person), 400 VALIDATION_ERROR. videoMeeting (default video meeting of booked meetings):
  * 400 VALIDATION_ERROR when the type doesn't offer video (or Zoom / another value), 409 VIDEO_PROVIDER_NOT_CONNECTED when
@@ -34,7 +35,7 @@ import { linkIdParamSchema } from './bookingLink.validator.js';
 const router = Router();
 router.use(authenticate);
 
-const admins = requireAdmin;
+const admins = requireAdminArea('channels');
 
 router.get('/access', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');

@@ -7,6 +7,7 @@ import { AssignmentRulesView } from '@/components/settings/assignment-rules/Assi
 export default function AssignmentRulesPage() {
     return (
         <AdminPageShell
+            area="users"
             loadingMessage="Loading the assignment rules..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Assignment rules' }]}

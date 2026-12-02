@@ -605,6 +605,14 @@ describe('People', () => {
         await expectHttp(integrationService.setPersonEmail('nobody', { email: 'a@nandiniinfosys.com' }, admin), 404);
     });
 
+    it('a Channels-only admin may set a rep\'s address but not an Admin\'s (403 ADMIN_AREA_NOT_HELD, nothing written)', async () => {
+        const channelsAdmin: AuthUser = { id: 98, username: 'chan', role: 'Channels Admin' };
+        const { state } = setup({ users: [...users, person(50, 'boss', { role: 'Admin', email: 'boss@nandiniinfosys.com' })] });
+        await expectHttp(integrationService.setPersonEmail('boss', { email: 'boss2@nandiniinfosys.com' }, channelsAdmin), 403, 'ADMIN_AREA_NOT_HELD');
+        assert.equal(state.users.find((u) => u.username === 'boss')!.email, 'boss@nandiniinfosys.com');
+        assert.equal((await integrationService.setPersonEmail('none', { email: 'none@nandiniinfosys.com' }, channelsAdmin)).email, 'none@nandiniinfosys.com');
+    });
+
     it('writes nothing for an unchanged address', async () => {
         const { state } = setup({ users });
         await userEmailService.setEmail('asha', { email: 'asha@nandiniinfosys.com' }, { companyDomains: ['nandiniinfosys.com'], actor: admin });

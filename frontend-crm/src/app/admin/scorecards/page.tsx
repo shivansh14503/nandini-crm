@@ -14,6 +14,7 @@ function ListScorecardsContent() {
     const selected: CrmModuleKey = (CRM_MODULE_KEYS as readonly string[]).includes(moduleParam) ? (moduleParam as CrmModuleKey) : 'leads';
     return (
         <AdminPageShell
+            area="customization"
             loadingMessage="Loading list scorecards..."
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'List Scorecards' }]}
             deniedMessage="Only administrators can manage list scorecards. Ask an Admin or Super Admin for access."

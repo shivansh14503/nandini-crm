@@ -28,6 +28,15 @@ describe('inactive organization lock', () => {
         assert.doesNotThrow(() => assertOrganizationEditable(user('office manager'), { accountStatus: 'Inactive' }));
     });
 
+    it('needs the Data admin area: another area alone is not enough (SEC-10)', () => {
+        setSnapshotForTests([
+            { name: 'Data Steward', adminPanel: true, adminAreas: ['data'], permissions: edit },
+            { name: 'Auditor', adminPanel: true, adminAreas: ['monitoring', 'users'], permissions: edit },
+        ]);
+        assert.doesNotThrow(() => assertOrganizationEditable(user('Data Steward'), { accountStatus: 'Inactive' }));
+        assert.throws(() => assertOrganizationEditable(user('Auditor'), { accountStatus: 'Inactive' }), isLocked);
+    });
+
     it('always lets Super Admin edit an inactive organization', () => {
         setSnapshotForTests([{ name: 'Super Admin', adminPanel: false, permissions: {} }]);
         assert.doesNotThrow(() => assertOrganizationEditable(user('Super Admin'), { accountStatus: 'Inactive' }));

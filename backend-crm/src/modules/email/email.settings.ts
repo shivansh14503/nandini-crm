@@ -354,8 +354,31 @@ export const SETTINGS_FIELDS = ['provider', 'enabled', 'senderEmail', 'senderNam
 /** Changing any of these makes the last check stale. */
 const TEST_RESET_FIELDS = ['provider', 'senderEmail', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPassEnc'] as const;
 
-/** Saves a patch (creating the row with the current values when it doesn't exist yet). Returns before / after. */
-export async function saveOutboundSettings(patch: OutboundSettingsPatch, username: string): Promise<{ before: OutboundSettings; after: OutboundSettings }> {
+/** How and as whom mail is sent (the SMTP password too): set-password and reset links travel through it. */
+export const OUTBOUND_TRANSPORT_FIELDS = ['provider', 'senderEmail', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser'] as const;
+
+export const OUTBOUND_TRANSPORT_FULL_ADMIN_MESSAGE = 'Only a full admin can change how mail is sent: the provider, sender address or SMTP server.';
+
+/**
+ * The transport fields a save changes (`smtpPassword` when it sets or removes a password). Pure. A field sent with its
+ * saved value is not a change, so a form that sends every field can still save the others.
+ */
+export function changedTransportFields(data: Record<string, unknown>, before: OutboundSettings): string[] {
+    const changed: string[] = OUTBOUND_TRANSPORT_FIELDS.filter((f) => f in data && data[f] !== before[f]);
+    if ('smtpPassEnc' in data && (data.smtpPassEnc !== null || before.smtpPassEnc !== null)) changed.push('smtpPassword');
+    return changed;
+}
+
+/**
+ * Saves a patch (creating the row with the current values when it doesn't exist yet). Returns before / after. Without
+ * `mayChangeTransport` (only a full admin may, SEC-10: pointing mail elsewhere could expose any account's set-password
+ * link), a change to how or as whom mail is sent is 403 ADMIN_AREA_NOT_HELD on those fields.
+ */
+export async function saveOutboundSettings(
+    patch: OutboundSettingsPatch,
+    username: string,
+    options: { mayChangeTransport?: boolean } = {},
+): Promise<{ before: OutboundSettings; after: OutboundSettings }> {
     const before = toSettings(await prisma.outboundEmailSetting.findUnique({ where: { id: SETTINGS_ID } }));
     const data: Record<string, unknown> = {};
     for (const field of SETTINGS_FIELDS) if (patch[field] !== undefined) data[field] = patch[field];
@@ -371,6 +394,15 @@ export async function saveOutboundSettings(patch: OutboundSettingsPatch, usernam
     if (patch.smtpHost === null) {
         data.smtpUser = null;
         data.smtpPassEnc = null;
+    }
+    if (options.mayChangeTransport === false) {
+        const changed = changedTransportFields(data, before);
+        if (changed.length > 0) {
+            throw new HttpError(OUTBOUND_TRANSPORT_FULL_ADMIN_MESSAGE, 403, {
+                code: 'ADMIN_AREA_NOT_HELD',
+                errors: changed.map((field) => ({ message: OUTBOUND_TRANSPORT_FULL_ADMIN_MESSAGE, path: [field] })),
+            });
+        }
     }
     // Changing how or as whom mail is sent makes the last check stale.
     const resetsTest = TEST_RESET_FIELDS.some((f) => f in data && data[f] !== before[f]);

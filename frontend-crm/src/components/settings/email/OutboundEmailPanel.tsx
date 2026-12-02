@@ -7,6 +7,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useAuth } from '@/context/AuthContext';
+import { isFullAdmin } from '@/utils/adminRoles';
 import { ROUTES } from '@/config/constants';
 import { useCheckOutboundEmail, useOutboundEmail, useSaveOutboundEmail, useSendTestEmail } from '@/hooks/queries/useEmailAdmin';
 import { ApiClientError } from '@/services/apiClient';
@@ -54,6 +55,8 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
     const check = useCheckOutboundEmail();
     const sendTest = useSendTestEmail();
     const { user } = useAuth();
+    // How and as whom mail is sent carries everyone's set-password links: only a full admin changes it (SEC-10).
+    const mayChangeTransport = isFullAdmin(user);
     const [draft, setDraft] = useState<Draft | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [testTo, setTestTo] = useState<string | null>(null);
@@ -229,12 +232,17 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                         </Box>
                     </Box>
 
+                    {!mayChangeTransport && (
+                        <Alert severity="info" sx={{ borderRadius: '10px' }}>
+                            Only a full admin can change how mail is sent (Send with, the sender address and the SMTP server), because set-password and reset links travel through it. You can change the rest.
+                        </Alert>
+                    )}
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
                         <Box>
                             <Typography component="label" htmlFor="outbound-provider" sx={fieldLabelSx}>
                                 Send with
                             </Typography>
-                            <TextField id="outbound-provider" select fullWidth size="small" value={draft.provider} onChange={(e) => set('provider', e.target.value as OutboundProvider)} sx={inputSx}>
+                            <TextField id="outbound-provider" select fullWidth size="small" disabled={!mayChangeTransport} value={draft.provider} onChange={(e) => set('provider', e.target.value as OutboundProvider)} sx={inputSx}>
                                 <MenuItem value="gmail">Gmail API (Google Workspace)</MenuItem>
                                 <MenuItem value="smtp">SMTP (Gmail, Outlook / Microsoft 365, other)</MenuItem>
                             </TextField>
@@ -262,6 +270,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                             </Typography>
                             <TextField
                                 id="outbound-sender"
+                                disabled={!mayChangeTransport}
                                 fullWidth
                                 size="small"
                                 type="email"
@@ -344,7 +353,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                             </Box>
                         </Box>
                     ) : (
-                        <SmtpServerSection dto={dto} draft={draft} errors={errors} onChange={setSmtp} />
+                        <SmtpServerSection dto={dto} draft={draft} errors={errors} onChange={setSmtp} locked={!mayChangeTransport} />
                     )}
 
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'flex-end' }}>

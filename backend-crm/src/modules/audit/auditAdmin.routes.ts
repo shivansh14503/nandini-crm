@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { auditActionsService } from './auditActions.service.js';
@@ -8,7 +8,7 @@ import { auditExportService } from './auditExport.service.js';
 import { auditLedgerService } from './auditLedger.service.js';
 
 /**
- * /api/admin/audit-logs (admin only) — Admin › Audit Log: every change in the CRM, sign-ins and refused access.
+ * /api/admin/audit-logs (Monitoring admin area only) — Admin › Audit Log: every change in the CRM, sign-ins and refused access.
  *   GET /         ?from&to&user&module&action&category&severity&source&entityType&entityId&entityCode&entityLabel
  *                  &field&ip&requestId&q&cursor&limit=50 (max 200)
  *                 → { items: AuditListItem[], nextCursor: string | null, limit }, newest first. Keyset paging on id:
@@ -51,11 +51,11 @@ import { auditLedgerService } from './auditLedger.service.js';
  *                   running: { by, startedAt } | null }
  *   POST /integrity/digest → { digest, status }: saves a ledger digest now
  *   POST /integrity/verify → status (running): "Verify integrity" in the background; poll GET /integrity
- * Invalid filter values → 400 VALIDATION_ERROR. Non-admins → 403 (itself audited as ACCESS_DENIED).
+ * Invalid filter values → 400 VALIDATION_ERROR. Roles without the Monitoring area → 403 (itself audited as ACCESS_DENIED).
  */
 const router = Router();
 
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('monitoring'));
 
 router.get('/', async (req: Request, res: Response) => {
     sendSuccess(res, await auditAdminService.list(req.query));

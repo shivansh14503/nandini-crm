@@ -7,6 +7,7 @@ import { CompanyFormatsView } from '@/components/settings/company-formats/Compan
 export default function CompanyFormatsPage() {
     return (
         <AdminPageShell
+            area="company"
             loadingMessage="Loading company formats..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Company Formats' }]}
