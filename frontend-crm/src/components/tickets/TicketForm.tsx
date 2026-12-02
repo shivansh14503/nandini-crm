@@ -36,6 +36,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMasterData } from '@/hooks/queries';
 import { resolveLookupRecord, resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
+import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
@@ -392,6 +393,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                                 required
                                 options={contactNames}
                                 lookupType="contact"
+                                lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                                 onSelectRecord={handleContactPicked}
                                 onClearRecord={handleContactCleared}
                                 placeholder="Search or select contact..."

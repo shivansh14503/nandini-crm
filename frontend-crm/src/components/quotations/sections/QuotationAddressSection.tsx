@@ -22,7 +22,7 @@ import { normalizeLegacyStateName } from '@/data/addressMaster';
 import { normalizeCountryValue } from '@/utils/address';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { currentContactsFirst } from '@/components/common/lookup';
+import { currentContactsFirst, organizationContactLookupFilters } from '@/components/common/lookup';
 import { sameName, useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import type { Contact } from '@/types/contact.types';
@@ -215,6 +215,7 @@ export function QuotationAddressSection() {
                     required
                     options={contactOptions}
                     lookupType="contact"
+                    lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                     onSelectRecord={handleContactPicked}
                     onClearRecord={handleContactCleared}
                     placeholder="Search or select contact..."

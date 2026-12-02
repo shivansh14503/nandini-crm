@@ -59,3 +59,16 @@ describe('contact list derived columns', () => {
         assert.equal(sortExprFor('name', { configs, user: user('palak') }), null);
     });
 });
+
+describe('contact list organization filter (CRM-244)', () => {
+    it("matches the contact's organization by exact trimmed name, not contains", async () => {
+        const { optionsField, col } = await import('../shared/listQuery/criteriaSql.js');
+        const { CONTACT_ORGANIZATION_FILTER } = await import('./contact.listQuery.js');
+        assert.equal(CONTACT_ORGANIZATION_FILTER, 'contactOrganization');
+        const field = optionsField(CONTACT_ORGANIZATION_FILTER, { scalar: col('c', 'organizationName') });
+        const sql = field.match({ op: 'in', values: [' Acme Pvt Ltd '] }, {} as never);
+        assert.match(sql?.sql ?? '', /LTRIM\(RTRIM\(\[c\]\.\[organizationName\]\)\)/);
+        assert.ok(!(sql?.sql ?? '').includes('LIKE'));
+        assert.ok(sql?.values.some((v) => String(v).includes('Acme Pvt Ltd')));
+    });
+});

@@ -35,7 +35,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveLookupRecords } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { isPickableContact } from '@/components/common/lookup';
+import { isPickableContact, organizationContactLookupFilters } from '@/components/common/lookup';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import { useProductCategoryLineGuard } from '@/components/forms/rhf/useProductCategoryLineGuard';
@@ -299,6 +299,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     required
                     hint="Primary decision maker"
                     lookupType="contact"
+                    lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                     options={contactNames}
                     onSelectRecord={handleContactPicked}
                     onClearRecord={handleContactCleared}
