@@ -35,13 +35,13 @@ export function resolveQuoteAddress(org?: ExtendedOrganization): {
     shippingPostalCode: string;
     shippingCountry: string;
 } {
-    const billingStreet = (org?.billingStreet || '').trim();
+    const billingStreet = (org?.billingStreet || org?.billingAddress || '').trim();
     const billingCity = (org?.billingCity || '').trim();
     const billingCountry = normalizeCountryValue(org?.billingCountry);
     const billingState = normalizeLegacyStateName(org?.billingState, billingCountry);
     const billingPostalCode = (org?.billingPostalCode || '').trim();
 
-    const shippingStreet = (org?.shippingStreet || billingStreet).trim();
+    const shippingStreet = (org?.shippingStreet || org?.shippingAddress || billingStreet).trim();
     const shippingCity = (org?.shippingCity || billingCity).trim();
     const shippingCountry = normalizeCountryValue(org?.shippingCountry || billingCountry);
     const shippingState = normalizeLegacyStateName(org?.shippingState || billingState, shippingCountry);
@@ -133,7 +133,8 @@ export function buildQuotationDefaultsFromOpportunity(
         shippingState: addr.shippingState || '',
         shippingPostalCode: addr.shippingPostalCode,
         shippingCountry: addr.shippingCountry || DEFAULT_COUNTRY_CODE,
-        copyAddressFromBilling: true,
+        // The address is the organization's own billing and shipping address (shipping falls back to billing above).
+        copyAddressFromBilling: false,
 
         // Aliases / Context
         opportunityId: opportunity.id,
