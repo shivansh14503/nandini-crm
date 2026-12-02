@@ -1,21 +1,33 @@
-import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, moduleNavLabel } from '@/types/formConfig.types';
-import type { MassActionKind, MassActionModule, MassActionStatus } from '@/types/massActions.types';
+import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
+import { LEAVER_RUN_MODULE, type MassActionDetail, type MassActionKind, type MassActionModule, type MassActionStatus, type MassRunModule } from '@/types/massActions.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 
 /** Modules a mass run can change, in navbar order (documents are read-only and not offered). */
 export const MASS_MODULES: readonly MassActionModule[] = CRM_MODULE_KEYS;
 
-export const moduleLabel = (module: MassActionModule): string => moduleNavLabel(module);
+/** A leaver transfer run (Admin › Users) moves records of several modules. */
+export const LEAVER_RUN_LABEL = 'Leaver transfer';
 
-/** "lead" / "leads", "activity" / "activities", "partner company" / "partner companies". */
-export function recordNoun(module: MassActionModule, count: number): string {
+export const moduleLabel = (module: MassRunModule): string => (module === LEAVER_RUN_MODULE ? LEAVER_RUN_LABEL : moduleNavLabel(module));
+
+/** "lead" / "leads", "activity" / "activities", "partner company" / "partner companies"; "record(s)" for a leaver transfer. */
+export function recordNoun(module: MassRunModule, count: number): string {
+    if (module === LEAVER_RUN_MODULE) return count === 1 ? 'record' : 'records';
     const plural = (CRM_MODULE_LABELS[module] ?? module).toLowerCase();
     if (count === 1) return plural.endsWith('ies') ? `${plural.slice(0, -3)}y` : plural.replace(/s$/, '');
     return plural;
 }
 
 /** "128 leads". */
-export const countOf = (module: MassActionModule, count: number): string => `${fmtCount(count)} ${recordNoun(module, count)}`;
+export const countOf = (module: MassRunModule, count: number): string => `${fmtCount(count)} ${recordNoun(module, count)}`;
+
+/** The modules a finished run changed (a leaver transfer may touch any owner module), for refreshing their lists. */
+export const runModules = (module: MassRunModule): readonly CrmModuleKey[] =>
+    module === LEAVER_RUN_MODULE ? CRM_MODULE_KEYS.filter((m) => m !== 'products') : [module];
+
+/** A detail's record as listed: "Leads · Acme lead" on a leaver transfer (each record names its module). */
+export const detailRecordLabel = (detail: Pick<MassActionDetail, 'id' | 'label' | 'module'>): string =>
+    detail.module ? `${moduleNavLabel(detail.module)} · ${detail.label || detail.id}` : detail.label || detail.id;
 
 export const ACTION_LABEL: Record<MassActionKind, string> = {
     transfer: 'Change owner',

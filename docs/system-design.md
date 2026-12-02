@@ -495,7 +495,9 @@ module to Group in Admin › Roles and adds people to groups, so existing roles 
   teammates must stay well under 1,000 (the query uses the list twice); a company-wide group should be All instead.
 - **Writes** (`securityGroup.service.ts`) run one at a time (lock `security-groups`), are audited (entity
   `SecurityGroup`, module `security-groups`, CONFIG, admin-only; member changes as `membersAdded` /
-  `membersRemoved`), and refresh the snapshot at once (other API instances within 15 s).
+  `membersRemoved`), and refresh the snapshot at once (other API instances within 15 s). Adding or removing a member
+  follows the Admin › Users rule of who may manage whom (`assertMayManageUser`: `SUPER_ADMIN_ONLY` /
+  `ADMIN_AREA_NOT_HELD`), on the Security Groups page and from the user drawer alike (SEC-11, §8.7b).
 
 **Assignment rules** (SEC-07, Admin › Assignment rules, company setting `security.assignmentRules`,
 `modules/assignment`): who a person may pick as a record's Assigned To (Contract Manager on contracts) and who the
@@ -1861,6 +1863,54 @@ table: [database design `MassAction`](database-design.md).
 - **Caches.** Each service drops its module's caches; the run drops them once more when it ends. The page then calls
   `notifyCrmUpdate('/api/<module>')` so open lists refresh.
 
+**Leaver record transfer (SEC-11, CRM-222).** Admin › Users moves a deactivated user's records with the same engine:
+`mass-actions/leaver.selection.ts` (which records), `leaver.service.ts` (checks, start, the `/api/admin/users/:id/records
+| transfer | transfer/cancel` routes and the optional `transfer` body of `POST /:id/deactivate`), `leaver.items.ts`.
+API: [api-plan › Users](api-plan.md).
+
+- **One run, several modules.** One `MassAction` row with `module = 'leaver'`, `action = 'transfer'`, `subjectUserId` =
+  the leaver, `paramsJson` `{ kind: 'leaver', leaverUserId, leaver, leaverName, scope, parts: [{ module, assignTo,
+  assignToName }] }` (one new owner per module) and `idsJson` items `"<module>:<id>"` in the order leads,
+  opportunities, quotations, contracts, tickets, organizations, contacts, partner companies, referrals, activities
+  (records before their activities), then `"activity-series:<id>"`. At most `MAX_LEAVER_RECORDS` = 50,000 items. It
+  shares the one-active-run rule, the queue, resume and cancel with Mass Update and shows in its history ("Move Asha
+  Rao's open records (3 modules)"). Products (no owner) and documents (they follow their opportunity) never move.
+- **Selection.** Straight SQL per module, not the list engine, so the counts and ids don't depend on the form
+  configuration (a hidden Assigned To) or on what the admin may see: live records whose `assignedTo` (trimmed) is the
+  leaver's username or full name, an exact case-insensitive match (never `LIKE`); organizations and partner companies
+  with no owner count for their creator, as their lists show it. **Open records**: leads whose status (blank = New)
+  isn't a closing status (`loadRatingConfig().closingStatuses`: Converted and every `closesLead` option), opportunities
+  not in `CLOSED_STAGES`, quotations not in `QUOTE_CLOSED_STAGES` (Confirmed, Closed Accepted / Lost / Dead, Revised
+  Quote; all system options), contracts not Expired (case-sensitive) and not past their End Date, tickets not in
+  `TICKET_CLOSED_STATUSES`, organizations Active, referrals Active (blank = Active), activities Planned (notes
+  included); contacts and partner companies: all.
+- **Activities and follow-ups.** Follow-up activities are never items: an open one moves with its lead / opportunity
+  (`reconcileRecordFollowUp` in the record's own save), completed ones stay as history. Meetings organised outside the
+  CRM (`externalOrganizer`) stay with their organiser. A repeating series the leaver owns that still creates
+  occurrences is one `activity-series` item: `activitySeriesService.transferOwner` sets the series' owner and template
+  under the series lock and rewrites its future Planned occurrences that weren't changed on their own (`rewriteSeries`,
+  as an "All events" edit; past, completed and changed-alone occurrences untouched; one `ActivitySeries` UPDATE
+  entry), so the nightly horizon extension creates the next ones for the new owner. Those occurrences are therefore
+  not activity items of their own (a single-occurrence edit would make each one an exception); the leaver's other
+  Planned occurrences (changed alone, or of an ended series) move as single activities.
+- **Checks.** Before anything changes: the Users admin area (route), the manage rule (`assertMayManageUser`), not the
+  admin's own account, an inactive user (except through deactivate, which deactivates first), Edit on each module
+  moved (403 on `owners.<module>`), each new owner an active user the admin may assign to (SEC-07) and not the leaver,
+  something to move, no other active run. While it runs the runner needs the Users area (not Data); a module the admin
+  lost Edit on fails its records ("You no longer have edit rights on contacts.") and the others carry on. A record
+  someone else took over since the start is skipped ("Now assigned to …").
+- **Deactivate and move.** `POST /:id/deactivate { transfer }` validates the transfer, then deactivates (unchanged
+  transaction), then freezes the ids (an inactive user can't be given new records, so nothing is missed) and creates
+  the run. A run that can't start then (another run started meanwhile, nothing to move) leaves the user deactivated
+  and comes back as `transferError`.
+- **Audit and notifications.** Starting writes a `User` `MASS_ACTION` entry (`outcome: 'queued'`) on the leaver's
+  trail. When the run ends its `MASS_ACTION` entry (`entity: 'leaver'`, filed under `users`) adds the leaver, scope,
+  owners and per-module counts `{ module: { succeeded, skipped, failed } }`, and the same entry goes on the leaver's
+  User trail, which Users-area admins can read (MassAction entries are Monitoring's). Per-record bells stay quiet; each
+  new owner who received at least one record gets one `records_transferred` bell ("52 records from Asha Rao were moved
+  to you", body "40 leads, 12 contacts"; a system kind, always delivered). Per-module counts are exact unless a resumed
+  run had more than 500 skips / failures before the restart.
+
 ## 6. PDF generation
 
 ```mermaid
@@ -2431,6 +2481,11 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   `SendInviteDialog` sends a new link (Resend invite / Send password reset link); when the email can't be sent the
   mail server's reason is shown in the dialog (also right after Add user: the user is added, Invited, and the dialog
   offers Try again).
+- **Leaver record transfer (SEC-11):** deactivating can move the person's records to new owners in the same step
+  (`POST /:id/deactivate { transfer }`), and an inactive user's records can be moved later (`GET /:id/records`,
+  `POST /:id/transfer`, progress `GET /:id/transfer`, `POST /:id/transfer/cancel`). It is one background Mass Update
+  run (`module = 'leaver'`); how records are picked, what "open" means and how follow-ups and repeating activities
+  move: §5.7.
 
 ### 8.7a Admin › Roles (`/admin/roles`)
 
@@ -2469,6 +2524,16 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   sends the settings, then the member list if it changed.
 - **Data:** `services/securityGroup.service.ts`, `hooks/queries/useSecurityGroups.ts` (key `['securityGroups']`);
   writes re-read the signed-in user so the admin's own teammates update at once.
+- **Groups on the user** (SEC-11): `AdminUserDto.securityGroups` lists the groups a user is in (archived ones too), and
+  the Admin › Users drawer sets them with `PUT /api/admin/users/:id/security-groups { groupIds }`
+  (`securityGroupService.setUserGroups`). It writes only the difference under the `security-groups` lock plus the
+  user's `user:id:<id>` lock, so it can't lose a change made meanwhile on this page (unlike re-sending a group's whole
+  member list). Rules, the same wherever members change: the admin must be allowed to manage the person
+  (`assertMayManageUser`; on this page only the members added or removed are checked, so a group holding a Super
+  Admin can still be edited by an Admin as long as that member stays); a group can't be newly joined while archived;
+  an inactive user can leave groups but not join one (as the dialog offers new picks from active users only).
+  Deactivation keeps memberships, so a leaver's old records stay visible to their teammates. Audited per touched
+  group (`membersAdded` / `membersRemoved`) and on the user (`User` `UPDATE` `securityGroups: { from, to }`).
 
 ### 8.8 Display formats (Admin › Company formats, Profile Phase 5)
 

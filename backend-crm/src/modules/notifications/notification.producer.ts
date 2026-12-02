@@ -36,6 +36,11 @@ import { withoutMutedRecipients } from './notification.preferences.js';
  * the link's owner (entityModule `activities`, entityId the booked activity, so it opens in the calendar). A system kind:
  * no preference switch, always delivered.
  */
+/**
+ * `records_transferred` (SEC-11 leaver record transfer): "<n> records from <leaver> were moved to you", one per new owner
+ * when the transfer run ends (mass-actions/massAction.runner.ts; dedupe key per run and owner). No record link
+ * (entityModule / entityId null). A system kind: no preference switch, always delivered.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -46,6 +51,7 @@ export const NOTIFICATION_KINDS = [
     'calendar_invites_held',
     'integration_secret_expiring',
     'booking_created',
+    'records_transferred',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

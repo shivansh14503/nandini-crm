@@ -6,6 +6,12 @@ import { adminAreaNotHeldMessage, type AdminAreaGrant } from '../roles/adminArea
 import { grantIn, roleGrantsIn } from '../roles/roleGrants.js';
 import { adminAreasNotHeldIssue, SUPER_ADMIN_ONLY_MESSAGE, superAdminOnly } from './userAdmin.rules.js';
 
+/**
+ * The application lock every write to one user takes (`acquireLocks`): Admin › Users, My Profile, and the user's
+ * security groups set from the user drawer.
+ */
+export const userLockKey = (id: number) => `user:id:${id}`;
+
 /** Every role's admin areas, read on `db` (the write's transaction, or prisma outside one). */
 export type RoleGrants = ReadonlyMap<string, AdminAreaGrant>;
 

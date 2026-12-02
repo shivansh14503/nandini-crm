@@ -24,6 +24,10 @@ export type AuditEntityType =
     | 'RecordFile'
     | 'PartnerCompany'
     | 'Referral'
+    /**
+     * A person of Admin › Users: CREATE / UPDATE (diff) / STATUS_CHANGE and the sign-in actions. Groups set from the user
+     * drawer are an UPDATE with `securityGroups: { from, to }` (group names); each group also gets its own entry.
+     */
     | 'User'
     /** A role of Admin › Roles: its name, description, admin panel switch and per-module permissions. */
     | 'Role'
@@ -80,7 +84,10 @@ export type AuditEntityType =
     /**
      * A mass update run (Admin › Data › Mass Update, DAT-03), id = the run id: one MASS_ACTION entry when it ends,
      * `{ entity, action, summary, outcome, total, succeeded, skipped, failed }`. Each record it changed has its own
-     * UPDATE / DELETE entry with the run id as request id.
+     * UPDATE / DELETE entry with the run id as request id. A leaver record transfer (Admin › Users, SEC-11) has `entity:
+     * 'leaver'` plus `{ leaver, leaverName, leaverUserId, scope, owners: { module: username }, modules: { module: {
+     * succeeded, skipped, failed } } }`, and the same MASS_ACTION entry goes on the leaver's User trail (also one with
+     * `outcome: 'queued'` when it is started).
      */
     | 'MassAction'
     /** The audit log's SQL Server ledger (integrity checks). */
@@ -281,6 +288,8 @@ export function moduleFor(entityType: AuditEntityType, changes?: unknown): strin
     // An import belongs to the module it filled (`leads`, `contacts` …), a mass update to the module it changed.
     if (entityType === 'Import' || entityType === 'RecordFile' || entityType === 'MassAction') {
         const entity = asObject(changes)?.entity;
+        // A leaver record transfer (several modules) is Admin › Users work.
+        if (entity === 'leaver') return MODULE_BY_ENTITY.User;
         if (typeof entity === 'string' && entity) return entity;
     }
     return MODULE_BY_ENTITY[entityType] ?? entityType.toLowerCase();

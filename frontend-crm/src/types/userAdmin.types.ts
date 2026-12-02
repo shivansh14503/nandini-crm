@@ -7,6 +7,7 @@ import type { SetPasswordLinkPurpose } from './auth.types';
 import type { RoleAccess } from '../utils/roleAccess';
 import type { UserEmailIssue } from './integration.types';
 import type { AdminAreaKey } from '../config/adminPages';
+import type { MassActionDto } from './massActions.types';
 
 export type { RoleAccess };
 
@@ -66,6 +67,15 @@ export interface AdminUserDto {
     createdBy: string | null;
     deactivatedAt: string | null;
     emailIssue: UserEmailIssue | null;
+    /** Security groups the user is a member of (Admin › Security Groups), by name; archived ones have `isActive: false`. */
+    securityGroups: AdminUserGroupRef[];
+}
+
+/** A security group on the user (SEC-11a). `isActive: false` = archived: kept, grants nothing. */
+export interface AdminUserGroupRef {
+    id: number;
+    name: string;
+    isActive: boolean;
 }
 
 export interface AdminUserListParams {
@@ -197,3 +207,61 @@ export interface SendInviteResult {
     sentTo: string;
     expiresAt: string;
 }
+
+// ─── Leaver record transfer (SEC-11a) ─────────────────────────────────────────
+
+/** Modules whose records a leaver transfer moves, in the order the run moves them (products have no owner; documents follow their opportunity). */
+export const LEAVER_MODULES = [
+    'leads',
+    'opportunities',
+    'quotations',
+    'contracts',
+    'tickets',
+    'organizations',
+    'contacts',
+    'partner-companies',
+    'referrals',
+    'activities',
+] as const;
+export type LeaverModule = (typeof LEAVER_MODULES)[number];
+
+/** open = not closed, won, lost, expired, resolved or completed; all = every record they own. */
+export type LeaverScope = 'open' | 'all';
+
+/** One module of GET /:id/records. */
+export interface UserRecordsModule {
+    module: LeaverModule;
+    /** "Leads", "Partner companies" (heading). */
+    label: string;
+    /** "leads", "partner companies" (in a sentence). */
+    plural: string;
+    all: number;
+    open: number;
+    /** activities only: recurring series they own that still create occurrences (moved with the activities). */
+    series?: number;
+    /** False when the admin lacks edit rights on the module (`reason` says so) or it has no records (`reason` null). */
+    canTransfer: boolean;
+    reason: string | null;
+}
+
+/** GET /api/admin/users/:id/records: what the user owns, per module, and the latest transfer of their records. */
+export interface UserRecordsDto {
+    userId: number;
+    username: string;
+    fullName: string;
+    isActive: boolean;
+    modules: UserRecordsModule[];
+    latestTransfer: MassActionDto | null;
+}
+
+/** POST /:id/transfer (and `transfer` of POST /:id/deactivate): the new owner (username) per module; a module left out keeps its owner. */
+export interface LeaverTransferBody {
+    scope: LeaverScope;
+    owners: Partial<Record<LeaverModule, string>>;
+}
+
+/** POST /:id/deactivate with a transfer: the run started, or why it didn't (the user is deactivated either way). */
+export type DeactivateResult = AdminUserStatusResult & {
+    transfer: MassActionDto | null;
+    transferError: { code: string; message: string } | null;
+};

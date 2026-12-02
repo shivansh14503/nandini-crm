@@ -1012,6 +1012,12 @@ changes for users until an admin turns them on.
       recent pages show only the person's areas, a non-full admin can only give or manage areas they hold, and the
       last full admin is protected (system-design *Authorization*).
 - [ ] SEC-11 User admin extras (leavers, reassign on deactivate) — M, Must, P1
+      - [x] Leaver record transfer (2026-12-02, CRM-222): on deactivate, or later for an inactive user, move their records
+            to a new owner per module, open records or all, follow-ups and repeating activities included, in one
+            audited background Mass Update run (`module = 'leaver'`, system-design §5.7; new owners get one bell).
+      - [x] Security groups on the user (2026-12-02, CRM-222): shown and edited in the Admin › Users drawer
+            (`PUT /api/admin/users/:id/security-groups`), audited on each group and on the user; adding or removing a
+            member follows the manage rule on both screens (system-design §8.7b).
 - [ ] SEC-12 Security alerts — M, Should, P1
 
 **Company and localization (ORG)**

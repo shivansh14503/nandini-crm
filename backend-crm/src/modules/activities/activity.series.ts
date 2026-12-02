@@ -721,6 +721,48 @@ export const activitySeriesService = {
     },
 
     /**
+     * Leaver record transfer (SEC-11, mass-actions/leaver.service.ts): the series gets `assignTo` as owner, as an
+     * "All events" edit of the owner alone would do it: the series row and its template take the new owner (so the
+     * occurrences the nightly creates are theirs), and its future Planned occurrences that were not changed on their own
+     * are rewritten through the system write path (rewriteSeries). Past, Completed and changed-alone occurrences keep
+     * their owner (a leaver run moves the leaver's own as single activities). One ActivitySeries UPDATE entry.
+     * Nothing changes when the series was deleted or has ended (`gone`), already has that owner (`same`), or now has
+     * an owner other than `fromOwners` (`changed`, someone reassigned it meanwhile; empty = any owner).
+     * 403 unless `user` may edit the series (its owner, its creator or a global role).
+     */
+    async transferOwner(
+        seriesId: string,
+        assignTo: string,
+        user: AuthUser,
+        fromOwners: readonly string[] = [],
+    ): Promise<{ result: 'moved' | 'gone' | 'same' | 'changed'; subject: string; owner: string }> {
+        const config = await loadActivityConfig();
+        const now = new Date();
+        const ctx = newContext(user.username, config, now);
+        const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+        const outcome = await runInTransaction(async (tx) => {
+            ctx.written = [];
+            ctx.counts = { created: 0, updated: 0, deleted: 0 };
+            const series = await lockedSeries(tx, seriesId);
+            if (!series || series.endedAt) return { result: 'gone' as const, subject: '', owner: series?.assignedTo ?? '' };
+            const template = parseTemplate(series.templateJson);
+            const base = { subject: template.subject, owner: series.assignedTo };
+            if (same(series.assignedTo, assignTo)) return { result: 'same' as const, ...base };
+            if (fromOwners.length > 0 && !fromOwners.some((o) => same(o, series.assignedTo))) return { result: 'changed' as const, ...base };
+            assertCanEditSeries(user, series);
+            const next = await tx.activitySeries.update({
+                where: { id: seriesId },
+                data: { templateJson: JSON.stringify({ ...template, assignedTo: assignTo }), assignedTo: assignTo, updatedBy: user.username, revision: { increment: 1 } },
+            });
+            await rewriteSeries(tx, next, ctx, { keep: new Set(), fromDay: today(now) });
+            await auditSeries(tx, seriesId, 'UPDATE', user.username, { scope: 'all', ...seriesDiff(series, next), occurrences: ctx.counts });
+            return { result: 'moved' as const, ...base };
+        });
+        if (outcome.result === 'moved') await afterCommit(ctx, user);
+        return outcome;
+    },
+
+    /**
      * The nightly step (reminders worker `nightly`, 00:20 business time; no wake of its own): extends the horizon of
      * up to SERIES_NIGHTLY_BATCH live series, then marks for calendar sync the occurrences that came inside the sync
      * window. With no series due it is one indexed read each.

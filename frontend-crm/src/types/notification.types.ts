@@ -13,6 +13,7 @@ export const NOTIFICATION_KINDS = [
     'calendar_invites_held',
     'integration_secret_expiring',
     'booking_created',
+    'records_transferred',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

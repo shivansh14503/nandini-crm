@@ -52,7 +52,7 @@ import { canonicalRoleName, roleOptionsFrom, type RoleOption } from './roles.js'
 import { adminAreaNotHeldMessage, type AdminAreaGrant } from '../roles/adminAreas.js';
 import { normalizePermissions } from '../roles/permissions.js';
 import { ADMIN_ROSTER_LOCK, grantIn, roleGrantsIn } from '../roles/role.service.js';
-import { assertMayManageUser, type RoleGrants } from './manageGuard.js';
+import { assertMayManageUser, userLockKey, type RoleGrants } from './manageGuard.js';
 
 /**
  * Admin › Users (/api/admin/users): list, add (with an emailed invite link), edit, deactivate / activate CRM users and
@@ -63,7 +63,7 @@ import { assertMayManageUser, type RoleGrants } from './manageGuard.js';
 
 // ── Locks ────────────────────────────────────────────────────────────────────
 
-const userLock = (id: number) => `user:id:${id}`;
+const userLock = userLockKey;
 const usernameLock = (username: string) => `user-username:${username}`;
 /** Serializes changes that can take admin access away, so two admins can't demote each other at once. */
 /** Serializes "reports to" changes, so two edits can't close a cycle between them. */

@@ -25,6 +25,8 @@ import WorkOutlineRoundedIcon from '@mui/icons-material/WorkOutlineRounded';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import { FormField, FormGrid, RhfPhoneField, RhfTextField, ReadOnlyField, fieldSx } from '@/components/forms';
 import { SwitchRow } from '@/components/common/SwitchRow';
 import { UserAvatar } from '@/components/common/UserAvatar';
@@ -57,6 +59,8 @@ import { formatPersonName } from '@/utils/personName';
 import { holdUnsavedWork } from '@/utils/unsavedWork';
 import { formatDayRange } from '@/utils/userAvailability';
 import { RoleAccessBadges, apiErrorCode, apiFieldErrors, roleAccessHint, userLabel } from './userAdminUi';
+import { UserSecurityGroupsField } from './UserSecurityGroupsField';
+import { UserTransferProgress } from './UserTransferProgress';
 
 const FORM_FIELDS = [
     'firstName',
@@ -335,6 +339,14 @@ export function UserFormDrawer({
         [meta?.roles, mayGrantSuperAdmin, actorGrant, currentRole],
     );
     const roleByName = useMemo(() => new Map((meta?.roles ?? []).map((r) => [r.name, r])), [meta?.roles]);
+    // Why this admin may not manage the user (the server's SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD, as the users list
+    // shows it): their groups are read-only then, and no transfer can be started.
+    const lockedReason = useMemo(() => {
+        if (!user) return null;
+        if (isSuperAdminRole(user.role) && !isSuperAdminRole(me?.role)) return 'Only a Super Admin can manage this user';
+        const targetRole = (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(user.role));
+        return mayManageRoleAreas(actorGrant, targetRole) ? null : 'Their role holds admin areas you don’t hold';
+    }, [user, me?.role, meta?.roles, actorGrant]);
     const pickedRole = role ? (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(role)) : undefined;
     const departmentOptions = useMemo(() => (meta?.departments ?? []).map((d) => d.name), [meta?.departments]);
     const departmentCounts = useMemo(() => new Map((meta?.departments ?? []).map((d) => [d.name, d.userCount])), [meta?.departments]);
@@ -793,6 +805,21 @@ export function UserFormDrawer({
                                     )}
                                 </Box>
                             </Section>
+
+                            {/* Saved on its own ("Save groups"), not with the form. */}
+                            <Section icon={<GroupsOutlinedIcon sx={{ fontSize: 18 }} />} title="Security groups">
+                                {user ? (
+                                    <UserSecurityGroupsField user={user} lockedReason={lockedReason} />
+                                ) : (
+                                    <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>Add groups after the user is created.</Typography>
+                                )}
+                            </Section>
+
+                            {user && !user.isActive && (
+                                <Section icon={<MoveUpRoundedIcon sx={{ fontSize: 18 }} />} title="Record transfer">
+                                    <UserTransferProgress user={user} lockedReason={lockedReason} />
+                                </Section>
+                            )}
 
                             {formError && (
                                 <Alert severity="error" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>

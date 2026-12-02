@@ -18,6 +18,8 @@ import { massActionService } from './massAction.service.js';
  *   GET  /:id                → MassActionDto with `details` (poll while queued / running)
  *   POST /:id/cancel         → MassActionDto (queued → cancelled; running → cancelRequested, stops after its chunk);
  *                              409 MASS_ACTION_FINISHED when it has ended
+ *   The history and GET / cancel also cover leaver record transfers started from Admin › Users (SEC-11; module
+ *   'leaver', subjectUserId = the leaver, details with their `module`): leaver.service.ts.
  */
 const router = Router();
 

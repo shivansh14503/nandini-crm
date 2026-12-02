@@ -8,7 +8,9 @@ import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
+import { activitySeriesService } from '../activities/activity.series.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { notify } from '../notifications/notification.producer.js';
 import { invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
 import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
 import { assertAssigneeValid, assertPermission } from '../shared/accessControl.js';
@@ -18,7 +20,7 @@ import { massSettableFieldDefs, massSettableFields, massValueLabel, normalizeMas
 import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
 import { MASS_RUNTIME } from './massAction.registry.js';
 import {
-    massRunAuditEntry,
+    massRunAuditEntries,
     recordLabel,
     runMassAction as runMassActionWith,
     STALE_AFTER_MS,
@@ -65,6 +67,8 @@ export interface MassActionDto {
     cancelRequested: boolean;
     requestedBy: string;
     requestedByName: string;
+    /** Leaver record transfer (`module = 'leaver'`): the user whose records it moves; null otherwise. */
+    subjectUserId: number | null;
     createdAt: string;
     startedAt: string | null;
     finishedAt: string | null;
@@ -120,7 +124,8 @@ const parseJson = (json: string | null): unknown => {
     }
 };
 
-function toDto(row: MassAction, names: Map<string, string>, withDetails: boolean): MassActionDto {
+/** A run as the API returns it (`names`: lowercased username → full name, for `requestedByName`). */
+export function toMassActionDto(row: MassAction, names: Map<string, string>, withDetails: boolean): MassActionDto {
     const details = withDetails ? parseJson(row.detailsJson) : [];
     return {
         id: row.id,
@@ -139,6 +144,7 @@ function toDto(row: MassAction, names: Map<string, string>, withDetails: boolean
         cancelRequested: row.cancelRequested,
         requestedBy: row.requestedBy,
         requestedByName: names.get(row.requestedBy.toLowerCase()) || row.requestedBy,
+        subjectUserId: row.subjectUserId ?? null,
         createdAt: row.createdAt.toISOString(),
         startedAt: row.startedAt?.toISOString() ?? null,
         finishedAt: row.finishedAt?.toISOString() ?? null,
@@ -150,7 +156,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 export function createMassActionService(deps: MassServiceDeps) {
     async function dtos(rows: MassAction[], withDetails: boolean): Promise<MassActionDto[]> {
         const names = await deps.userNames([...new Set(rows.map((r) => r.requestedBy))]);
-        return rows.map((row) => toDto(row, names, withDetails));
+        return rows.map((row) => toMassActionDto(row, names, withDetails));
     }
 
     async function loadRun(params: unknown): Promise<MassAction> {
@@ -307,9 +313,9 @@ export function createMassActionService(deps: MassServiceDeps) {
                 // Nothing ran.
             } else if (await deps.store.cancelStale(row.id, message, now, staleBefore(now))) {
                 const ended = (await deps.store.get(row.id)) ?? row;
-                await deps
-                    .audit(massRunAuditEntry(ended, 'cancelled', ended, message, user.username))
-                    .catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
+                for (const entry of massRunAuditEntries(ended, 'cancelled', ended, message, user.username)) {
+                    await deps.audit(entry).catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
+                }
             } else if (!(await deps.store.requestCancel(row.id, message))) {
                 const current = await deps.store.get(row.id);
                 if (current && current.status !== 'queued' && current.status !== 'running') {
@@ -323,7 +329,8 @@ export function createMassActionService(deps: MassServiceDeps) {
 
 // ── Production wiring ────────────────────────────────────────────────────────
 
-async function userNames(usernames: string[]): Promise<Map<string, string>> {
+/** Lowercased username → full name (the username when blank). */
+export async function userNames(usernames: string[]): Promise<Map<string, string>> {
     const wanted = usernames.filter(Boolean);
     if (wanted.length === 0) return new Map();
     const rows = await prisma.user.findMany({ where: { username: { in: wanted } }, select: { username: true, fullName: true } });
@@ -340,6 +347,19 @@ export const massRunnerDeps: MassRunnerDeps = {
     },
     audit: (entry) => auditService.enqueue(entry),
     invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
+    transferSeries: (seriesId, assignTo, user, fromOwners) => activitySeriesService.transferOwner(seriesId, assignTo, user, fromOwners),
+    notifyOwners: async (notices) => {
+        await notify(
+            notices.map((n) => ({
+                username: n.username,
+                kind: 'records_transferred' as const,
+                title: `${n.count.toLocaleString('en-IN')} ${n.count === 1 ? 'record' : 'records'} from ${n.leaverName} ${n.count === 1 ? 'was' : 'were'} moved to you`,
+                body: n.breakdown,
+                actor: n.actor,
+                dedupeKey: `records_transferred:${n.runId}:${n.username.toLowerCase()}`,
+            })),
+        );
+    },
     now: () => new Date(),
 };
 
@@ -347,7 +367,7 @@ export const massRunnerDeps: MassRunnerDeps = {
 export const runMassAction = (runId: string): Promise<void> => runMassActionWith(runId, massRunnerDeps);
 
 /** Hands a run to the queue, or runs it in the API process when Redis is unavailable. */
-async function dispatch(runId: string, resume = false): Promise<void> {
+export async function dispatchMassAction(runId: string, resume = false): Promise<void> {
     // A resumed run gets a fresh job id (the first job's id may still be kept by BullMQ), one per stale window: the
     // resume sweeps of every process add one job for it, not one each per sweep, while no worker takes it.
     const jobId = resume ? `${runId}-resume-${Math.floor(Date.now() / STALE_AFTER_MS)}` : runId;
@@ -373,7 +393,7 @@ export const massActionService = createMassActionService({
         return stored;
     },
     userNames,
-    dispatch,
+    dispatch: dispatchMassAction,
     audit: (entry) => auditService.enqueue(entry),
     origin: currentAuditOrigin,
     today: businessToday,

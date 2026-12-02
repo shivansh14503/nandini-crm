@@ -5,6 +5,9 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
+import { leaverService } from '../mass-actions/leaver.service.js';
+import { securityGroupService } from '../security-groups/securityGroup.service.js';
+import { setUserSecurityGroupsSchema, type SetUserSecurityGroupsInput } from '../security-groups/securityGroup.validator.js';
 import { userAdminService } from './userAdmin.service.js';
 import {
     createUserSchema,
@@ -37,12 +40,33 @@ import {
  *                                 mobile?, officePhone?, isGroupUser?, onLeave? } → AdminUserDto (+ signedOutSessions when the
  *                                 role changed: the user is signed out so the new role applies)
  *                                400 INVALID_MANAGER · 400 SELF_LOCKOUT · 400 LAST_ADMIN · 409 DUPLICATE_RECORD (email) · 404
- *   POST   /:id/deactivate      → AdminUserDto + { signedOutSessions }   400 SELF_LOCKOUT · 400 LAST_ADMIN · 404
+ *   POST   /:id/deactivate      optional { transfer?: { scope, owners } } (as POST /:id/transfer; no body / {} = deactivate only)
+ *                                → AdminUserDto + { signedOutSessions, transfer: MassActionDto | null, transferError: { code,
+ *                                message } | null }   400 SELF_LOCKOUT · 400 LAST_ADMIN · 404. A transfer is checked before
+ *                                anything changes (its 400 / 403 answer, nobody is deactivated); one that can't start after
+ *                                the deactivation (409 MASS_ACTION_RUNNING, MASS_ACTION_NOTHING) comes back as transferError.
+ *   GET    /:id/records         → { userId, username, fullName, isActive, modules: [{ module, label, plural, all, open,
+ *                                series? (activities: repeating series), canTransfer, reason }], latestTransfer: MassActionDto | null }
+ *                                What the user owns per module (leaver record transfer, SEC-11)   404
+ *   POST   /:id/transfer        { scope: open | all, owners: { <module>: username } (≥ 1 of leads, opportunities, quotations,
+ *                                contracts, tickets, organizations, contacts, partner-companies, referrals, activities) }
+ *                                → 202 MassActionDto (module 'leaver'): moves an inactive user's records in one background run.
+ *                                400 VALIDATION_ERROR (own records; user still active; owners.<module>: the leaver) ·
+ *                                400 ASSIGNEE_NOT_ALLOWED / BAD_REQUEST (owners.<module>: not an active user) · 403 FORBIDDEN
+ *                                (owners.<module>: no edit rights on it) · 400 MASS_ACTION_NOTHING · 400 MASS_ACTION_TOO_MANY
+ *                                (> 50,000) · 409 MASS_ACTION_RUNNING · 404
+ *   GET    /:id/transfer        → the user's latest transfer, MassActionDto with details (poll while queued / running)   404
+ *   POST   /:id/transfer/cancel → MassActionDto (cancels the latest transfer)   409 MASS_ACTION_FINISHED · 404
  *   POST   /:id/activate        → AdminUserDto + { signedOutSessions: null }   409 DUPLICATE_RECORD (email) · 404
+ *   PUT    /:id/security-groups { groupIds: number[] (≤ 500, the whole list) } → AdminUserDto (with securityGroups)
+ *                                Sets the Admin › Security Groups the user is in. Audited per touched group (SecurityGroup
+ *                                UPDATE membersAdded / membersRemoved) and on the user (UPDATE securityGroups { from, to }).
+ *                                400 VALIDATION_ERROR (groupIds: unknown group, a new archived group, any new group for an
+ *                                inactive user) · 404
  *   POST   /:id/unlock          ("Unlock account") ends a lock after too many wrong passwords and resets the count
  *                                → AdminUserDto (lockedUntil: null) + { unlocked } (false: nothing to clear)   404
  *                                Audited as ACCOUNT_UNLOCKED.
- *   Super Admin users (and the Super Admin role) can only be added, edited, deactivated, activated, unlocked or sent a link by a
+ *   Super Admin users (and the Super Admin role) can only be added, edited, deactivated, activated, unlocked, sent a link or put in groups by a
  *   Super Admin: 403 SUPER_ADMIN_ONLY otherwise. Likewise an admin who isn't a full admin can only do those to users whose
  *   role (before and after the change) holds no admin area they don't hold themselves: 403 ADMIN_AREA_NOT_HELD otherwise
  *   (SEC-10). SELF_LOCKOUT: a change of your own role that takes away any admin area you hold; LAST_ADMIN: no active full
@@ -89,11 +113,33 @@ router.patch('/:id', validateRequest({ params: userIdParamSchema, body: updateUs
 });
 
 router.post('/:id/deactivate', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
-    sendSuccess(res, await userAdminService.deactivate(requireUser(req), idOf(req)), 'User deactivated');
+    sendSuccess(res, await leaverService.deactivate(requireUser(req), idOf(req), req.body), 'User deactivated');
+});
+
+router.get('/:id/records', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await leaverService.records(requireUser(req), idOf(req)));
+});
+
+router.post('/:id/transfer', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await leaverService.transfer(requireUser(req), idOf(req), req.body), 'Record transfer started', StatusCodes.ACCEPTED);
+});
+
+router.get('/:id/transfer', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await leaverService.latest(idOf(req)));
+});
+
+router.post('/:id/transfer/cancel', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await leaverService.cancelLatest(requireUser(req), idOf(req)), 'Record transfer cancelled');
 });
 
 router.post('/:id/activate', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await userAdminService.activate(requireUser(req), idOf(req)), 'User activated');
+});
+
+router.put('/:id/security-groups', validateRequest({ params: userIdParamSchema, body: setUserSecurityGroupsSchema }), async (req: Request, res: Response) => {
+    const id = idOf(req);
+    await securityGroupService.setUserGroups(requireUser(req), id, (req.body as SetUserSecurityGroupsInput).groupIds);
+    sendSuccess(res, await userAdminService.get(id), 'Groups saved');
 });
 
 router.post('/:id/unlock', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {

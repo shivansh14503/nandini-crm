@@ -1,10 +1,14 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
+import { ApiClientError } from '@/services/apiClient';
 import { userAdminService } from '@/services/userAdmin.service';
-import type { AdminUserListParams, CreateAdminUserPayload, UpdateAdminUserPayload } from '@/types/userAdmin.types';
+import { isMassActionActive, type MassActionDto } from '@/types/massActions.types';
+import type { AdminUserListParams, CreateAdminUserPayload, LeaverTransferBody, UpdateAdminUserPayload } from '@/types/userAdmin.types';
 import { queryKeys } from './queryKeys';
+import { MASS_ACTIONS_KEY } from './useMassActions';
 import { MASTER_DATA_QUERY_KEY } from './useMasterData';
 import { PROFILE_QUERY_KEY } from './useProfile';
+import { SECURITY_GROUPS_QUERY_KEY } from './useSecurityGroups';
 
 /** Admin › Users: one page of users. */
 export function useAdminUsers(params: AdminUserListParams) {
@@ -26,7 +30,12 @@ export function useAdminUsersMeta() {
  * Admin › API Integrations (emails). A write to the admin's own account also re-reads the signed-in user, so the
  * navbar and My Profile show the new name or role.
  */
-function useUserAdminMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, affectedId: (args: TArgs) => number | null) {
+function useUserAdminMutation<TArgs, TResult>(
+    fn: (args: TArgs) => Promise<TResult>,
+    affectedId: (args: TArgs) => number | null,
+    /** More queries the write changes (security groups, mass update runs). */
+    alsoInvalidate: readonly QueryKey[] = [],
+) {
     const queryClient = useQueryClient();
     const { user, refreshUser } = useAuth();
     return useMutation({
@@ -34,6 +43,7 @@ function useUserAdminMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResu
         onSuccess: async (_result, args) => {
             void queryClient.invalidateQueries({ queryKey: MASTER_DATA_QUERY_KEY, refetchType: 'all' });
             void queryClient.invalidateQueries({ queryKey: queryKeys.integrations.people() });
+            for (const queryKey of alsoInvalidate) void queryClient.invalidateQueries({ queryKey });
             if (user && affectedId(args) === user.id) {
                 void refreshUser();
                 void queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
@@ -51,10 +61,87 @@ export const useUpdateAdminUser = () =>
         ({ id }) => id,
     );
 
-export const useDeactivateAdminUser = () => useUserAdminMutation((id: number) => userAdminService.deactivate(id), (id) => id);
+/** Pass the id alone, or `{ id, transfer }` to also move their records (one background run). */
+type DeactivateArgs = number | { id: number; transfer?: LeaverTransferBody };
+const deactivateId = (args: DeactivateArgs) => (typeof args === 'number' ? args : args.id);
+
+export const useDeactivateAdminUser = () =>
+    useUserAdminMutation(
+        (args: DeactivateArgs) => userAdminService.deactivate(deactivateId(args), typeof args === 'number' ? undefined : args.transfer),
+        deactivateId,
+        [MASS_ACTIONS_KEY],
+    );
 
 export const useActivateAdminUser = () => useUserAdminMutation((id: number) => userAdminService.activate(id), (id) => id);
 
 export const useUnlockAdminUser = () => useUserAdminMutation((id: number) => userAdminService.unlock(id), (id) => id);
 
 export const useSendAdminUserInvite = () => useUserAdminMutation((id: number) => userAdminService.sendInvite(id), (id) => id);
+
+/** Replaces the user's security groups; also refreshes Admin › Security Groups (members) and the admin's own teammates. */
+export const useSetUserSecurityGroups = () =>
+    useUserAdminMutation(
+        ({ id, groupIds }: { id: number; groupIds: number[] }) => userAdminService.setSecurityGroups(id, groupIds),
+        ({ id }) => id,
+        [SECURITY_GROUPS_QUERY_KEY],
+    );
+
+// ─── Leaver record transfer (SEC-11a) ─────────────────────────────────────────
+// Under `users.all`, so user writes refresh them too.
+
+const recordsKey = (id: number | null) => [...queryKeys.users.all, 'admin', 'records', id] as const;
+const transferKey = (id: number | null) => [...queryKeys.users.all, 'admin', 'transfer', id] as const;
+
+/** A transfer's progress is polled this often while it is queued or running. */
+export const USER_TRANSFER_POLL_MS = 2000;
+
+/** No access any more, or no transfer: polling stops (a failed refresh mid-deploy keeps polling). */
+const gone = (q: { state: { error: unknown } }) =>
+    q.state.error instanceof ApiClientError && (q.state.error.status === 403 || q.state.error.status === 404);
+
+/** What the user owns per module (all / open) and their latest transfer. */
+export function useUserRecords(id: number | null, enabled = true) {
+    return useQuery({
+        queryKey: recordsKey(id),
+        queryFn: () => userAdminService.records(id!),
+        enabled: enabled && id !== null,
+        staleTime: 10 * 1000,
+    });
+}
+
+/** The user's latest record transfer with its details; polled every 2 s while it runs. A 404 (none yet) is not retried. */
+export function useUserTransfer(id: number | null, enabled = true) {
+    return useQuery({
+        queryKey: transferKey(id),
+        queryFn: () => userAdminService.transfer(id!),
+        enabled: enabled && id !== null,
+        retry: (count, err) => !(err instanceof ApiClientError && (err.status === 403 || err.status === 404)) && count < 2,
+        refetchInterval: (q) => (gone(q) || (q.state.data && !isMassActionActive(q.state.data)) ? false : USER_TRANSFER_POLL_MS),
+    });
+}
+
+/** Starts moving an inactive user's records. */
+export function useStartUserTransfer() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, body }: { id: number; body: LeaverTransferBody }) => userAdminService.startTransfer(id, body),
+        onSuccess: (run, { id }) => {
+            queryClient.setQueryData(transferKey(id), run);
+            void queryClient.invalidateQueries({ queryKey: recordsKey(id) });
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: [...MASS_ACTIONS_KEY, 'list'] }),
+    });
+}
+
+/** Asks the user's running transfer to stop. */
+export function useCancelUserTransfer() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (id: number) => userAdminService.cancelTransfer(id),
+        onSuccess: (run: MassActionDto, id) => {
+            // Keep the details the poll already has; the cancel answer may carry none.
+            queryClient.setQueryData<MassActionDto>(transferKey(id), (old) => ({ ...run, details: run.details?.length ? run.details : (old?.details ?? []) }));
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: [...MASS_ACTIONS_KEY, 'list'] }),
+    });
+}

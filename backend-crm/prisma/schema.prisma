@@ -1947,7 +1947,7 @@ model Notification {
   id           String    @id @default(uuid()) @db.NVarChar(50)
   /// Recipient (username, like TableFilter).
   username     String    @db.NVarChar(50)
-  /// activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue | booking_created
+  /// activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue | booking_created | records_transferred
   kind         String    @db.NVarChar(40)
   title        String    @db.NVarChar(200)
   body         String?   @db.NVarChar(500)
@@ -2214,9 +2214,12 @@ model MassAction {
   heartbeatAt     DateTime?
   /// The runner holding the run (set when it claims it): only that runner writes progress or the outcome.
   claimToken      String?   @db.NVarChar(36)
+  /// Leaver record transfer (`module = 'leaver'`, SEC-11): the user whose records the run moves. Null for every other run.
+  subjectUserId   Int?
 
   @@index([status])
   @@index([createdAt])
+  @@index([subjectUserId])
 }
 
 // ── Holidays (Admin › Holidays) ────────────────────────────────────────────────

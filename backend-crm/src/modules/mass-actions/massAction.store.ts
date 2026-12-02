@@ -66,6 +66,8 @@ export const prismaMassActionStore: MassActionStore = {
         return result.count === 1;
     },
 
+    latestForSubject: (userId) => prisma.massAction.findFirst({ where: { subjectUserId: userId }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
+
     async findStale(staleBefore) {
         const rows = await prisma.massAction.findMany({
             where: {
