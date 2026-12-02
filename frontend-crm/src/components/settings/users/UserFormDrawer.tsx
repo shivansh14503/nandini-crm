@@ -25,6 +25,8 @@ import WorkOutlineRoundedIcon from '@mui/icons-material/WorkOutlineRounded';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import { FormField, FormGrid, RhfPhoneField, RhfTextField, ReadOnlyField, fieldSx } from '@/components/forms';
 import { SwitchRow } from '@/components/common/SwitchRow';
 import { UserAvatar } from '@/components/common/UserAvatar';
@@ -57,6 +59,8 @@ import { formatPersonName } from '@/utils/personName';
 import { holdUnsavedWork } from '@/utils/unsavedWork';
 import { formatDayRange } from '@/utils/userAvailability';
 import { RoleAccessBadges, apiErrorCode, apiFieldErrors, roleAccessHint, userLabel } from './userAdminUi';
+import { UserSecurityGroupsField } from './UserSecurityGroupsField';
+import { UserTransferProgress } from './UserTransferProgress';
 
 const FORM_FIELDS = [
     'firstName',
@@ -316,10 +320,13 @@ export function UserFormDrawer({
         methods.resetField('allowOtherDomain', { defaultValue: needsOtherDomain(user.email ?? '', meta.companyDomains) });
     }, [meta, user, methods]);
 
-    useLeaveGuard(open && isDirty && !saving, LEAVE_MESSAGE);
+    // Security group picks not saved yet ("Save groups") are unsaved work too.
+    const [groupsDirty, setGroupsDirty] = useState(false);
+    const hasUnsaved = isDirty || groupsDirty;
+    useLeaveGuard(open && hasUnsaved && !saving, LEAVE_MESSAGE);
     // The leave prompt is off while saving, but the draft still counts as unsaved work until the save lands: a Save
     // answered 401 (the session ended) then opens the sign-in dialog over the drawer instead of unmounting it.
-    const holdDraft = open && isDirty;
+    const holdDraft = open && hasUnsaved;
     useEffect(() => (holdDraft ? holdUnsavedWork() : undefined), [holdDraft]);
 
     // Only a Super Admin may give the Super Admin role (the API answers 403 SUPER_ADMIN_ONLY otherwise), and only roles
@@ -335,6 +342,14 @@ export function UserFormDrawer({
         [meta?.roles, mayGrantSuperAdmin, actorGrant, currentRole],
     );
     const roleByName = useMemo(() => new Map((meta?.roles ?? []).map((r) => [r.name, r])), [meta?.roles]);
+    // Why this admin may not manage the user (the server's SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD, as the users list
+    // shows it): their groups are read-only then, and no transfer can be started.
+    const lockedReason = useMemo(() => {
+        if (!user) return null;
+        if (isSuperAdminRole(user.role) && !isSuperAdminRole(me?.role)) return 'Only a Super Admin can manage this user';
+        const targetRole = (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(user.role));
+        return mayManageRoleAreas(actorGrant, targetRole) ? null : 'Their role holds admin areas you don’t hold';
+    }, [user, me?.role, meta?.roles, actorGrant]);
     const pickedRole = role ? (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(role)) : undefined;
     const departmentOptions = useMemo(() => (meta?.departments ?? []).map((d) => d.name), [meta?.departments]);
     const departmentCounts = useMemo(() => new Map((meta?.departments ?? []).map((d) => [d.name, d.userCount])), [meta?.departments]);
@@ -348,7 +363,7 @@ export function UserFormDrawer({
 
     const requestClose = () => {
         if (saving) return;
-        if (isDirty) setConfirmDiscard(true);
+        if (hasUnsaved) setConfirmDiscard(true);
         else onClose();
     };
 
@@ -360,6 +375,11 @@ export function UserFormDrawer({
                     const result = await createUser.mutateAsync(toCreatePayload(values));
                     onCreated(result);
                 } else {
+                    // Saving closes the drawer: group picks would be lost without a word (they have their own save).
+                    if (groupsDirty) {
+                        setFormError('Save or undo the security group changes first (“Save groups”).');
+                        return;
+                    }
                     const payload = changedFields(values, initialValues);
                     if (Object.keys(payload).length === 0) {
                         onClose();
@@ -794,6 +814,21 @@ export function UserFormDrawer({
                                 </Box>
                             </Section>
 
+                            {/* Saved on its own ("Save groups"), not with the form. */}
+                            <Section icon={<GroupsOutlinedIcon sx={{ fontSize: 18 }} />} title="Security groups">
+                                {user ? (
+                                    <UserSecurityGroupsField user={user} lockedReason={lockedReason} onDirtyChange={setGroupsDirty} />
+                                ) : (
+                                    <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>Add groups after the user is created.</Typography>
+                                )}
+                            </Section>
+
+                            {user && !user.isActive && (
+                                <Section icon={<MoveUpRoundedIcon sx={{ fontSize: 18 }} />} title="Record transfer">
+                                    <UserTransferProgress user={user} lockedReason={lockedReason} />
+                                </Section>
+                            )}
+
                             {formError && (
                                 <Alert severity="error" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
                                     {formError}
@@ -845,7 +880,7 @@ export function UserFormDrawer({
                     setConfirmDiscard(false);
                     onClose();
                 }}
-                description="You have unsaved changes to this user. If you close now, they will be lost."
+                description="You have unsaved changes to this user (their details or security groups). If you close now, they will be lost."
             />
         </>
     );

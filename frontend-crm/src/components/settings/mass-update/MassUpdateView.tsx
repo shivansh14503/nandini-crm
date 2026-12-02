@@ -13,7 +13,7 @@ import { useDisplayFormats } from '@/utils/formats';
 import { MassHistory, MassRunDetailsDialog } from './MassHistory';
 import { MassRunCard } from './MassRunCard';
 import { MassUpdateForm } from './MassUpdateForm';
-import { countOf, MASS_MODULES, moduleLabel, STATUS_STYLE } from './massUpdateUi';
+import { countOf, MASS_MODULES, moduleLabel, runModules, STATUS_STYLE } from './massUpdateUi';
 
 /**
  * Admin › Data › Mass Update (DAT-03): change the owner of, set a field on, or delete many records of one module,
@@ -53,7 +53,7 @@ export function MassUpdateView() {
         }
         if (!seenActive.current.has(shownRun.id) || finished.current.has(shownRun.id)) return;
         finished.current.add(shownRun.id);
-        notifyCrmUpdate(`/api/${shownRun.module}`);
+        for (const m of runModules(shownRun.module)) notifyCrmUpdate(`/api/${m}`);
         void queryClient.invalidateQueries({ queryKey: MASS_ACTIONS_KEY });
         const status = STATUS_STYLE[shownRun.status]?.label ?? shownRun.status;
         setToast({

@@ -10,12 +10,17 @@ import type {
     AdminUserUpdateResult,
     CreateAdminUserPayload,
     CreateAdminUserResult,
+    DeactivateResult,
+    LeaverTransferBody,
     SendInviteResult,
     UpdateAdminUserPayload,
+    UserRecordsDto,
 } from '../types/userAdmin.types';
+import type { MassActionDto } from '../types/massActions.types';
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
 import { MASTER_DATA_SYNC_ENTITY } from './masterData.service';
+import { SECURITY_GROUP_ADMIN_ENDPOINT } from './securityGroup.service';
 
 /**
  * Also the sync entity: `notifyCrmUpdate('/api/admin/users')` maps to the `users` query keys (and the audit log) in
@@ -52,11 +57,40 @@ export const userAdminService = {
         broadcast();
         return res.data;
     },
-    /** Signs the user out everywhere; they can't sign in until activated again. */
-    async deactivate(id: number): Promise<AdminUserStatusResult> {
-        const res = await apiClient.post<ApiResponse<AdminUserStatusResult>>(`${BASE}/${enc(id)}/deactivate`);
+    /**
+     * Signs the user out everywhere; they can't sign in until activated again. With `transfer` it also starts moving
+     * their records in the background (a bad owner is refused before anyone is deactivated; a run that can't start
+     * after the deactivation comes back as `transferError`).
+     */
+    async deactivate(id: number, transfer?: LeaverTransferBody): Promise<DeactivateResult> {
+        const res = await apiClient.post<ApiResponse<DeactivateResult>>(`${BASE}/${enc(id)}/deactivate`, transfer ? { transfer } : undefined);
         broadcast();
+        return { ...res.data, transfer: res.data.transfer ?? null, transferError: res.data.transferError ?? null };
+    },
+    /** Replaces the user's security groups (PUT /:id/security-groups); answers the refreshed user. */
+    async setSecurityGroups(id: number, groupIds: number[]): Promise<AdminUserDto> {
+        const res = await apiClient.put<ApiResponse<AdminUserDto>>(`${BASE}/${enc(id)}/security-groups`, { groupIds });
+        broadcast();
+        notifyCrmUpdate(SECURITY_GROUP_ADMIN_ENDPOINT);
         return res.data;
+    },
+    /** What the user owns per module (all / open), and the latest transfer of their records. */
+    async records(id: number): Promise<UserRecordsDto> {
+        return (await apiClient.get<ApiResponse<UserRecordsDto>>(`${BASE}/${enc(id)}/records`)).data;
+    },
+    /** Starts moving an inactive user's records to new owners (202): one background run. */
+    async startTransfer(id: number, body: LeaverTransferBody): Promise<MassActionDto> {
+        const res = await apiClient.post<ApiResponse<MassActionDto>>(`${BASE}/${enc(id)}/transfer`, body);
+        notifyCrmUpdate(BASE);
+        return res.data;
+    },
+    /** The latest transfer of the user's records with its details (404 when there was none). */
+    async transfer(id: number): Promise<MassActionDto> {
+        return (await apiClient.get<ApiResponse<MassActionDto>>(`${BASE}/${enc(id)}/transfer`)).data;
+    },
+    /** Asks the running transfer to stop after the record in hand. */
+    async cancelTransfer(id: number): Promise<MassActionDto> {
+        return (await apiClient.post<ApiResponse<MassActionDto>>(`${BASE}/${enc(id)}/transfer/cancel`)).data;
     },
     async activate(id: number): Promise<AdminUserStatusResult> {
         const res = await apiClient.post<ApiResponse<AdminUserStatusResult>>(`${BASE}/${enc(id)}/activate`);

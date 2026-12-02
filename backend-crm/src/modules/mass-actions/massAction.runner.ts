@@ -13,7 +13,8 @@ import { runWithQuietNotifications } from '../notifications/notification.quiet.j
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { BulkDeleteResult } from '../shared/transactions.js';
 import { sameMassValue } from './massAction.fields.js';
-import { MASS_MODULES, type MassActionKind, type MassModuleInfo, type MassModuleKey } from './massAction.modules.js';
+import { countOf, MASS_MODULES, type MassActionKind, type MassModuleInfo, type MassModuleKey } from './massAction.modules.js';
+import { parseLeaverItem, SERIES_ITEM, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
 
 /**
  * Runs a mass update (DAT-03) over its frozen ids. Every record goes through its module's own service as the admin
@@ -52,6 +53,8 @@ export interface MassDetail {
     label: string;
     reason: string;
     kind: 'failed' | 'skipped';
+    /** Leaver runs (several modules): the record's module (a repeating activity series: `activities`, id = the series). */
+    module?: MassModuleKey;
 }
 
 /** What a run stores in `paramsJson`. */
@@ -64,7 +67,54 @@ export interface MassParams {
     fieldType?: string;
     isCustom?: boolean;
     value?: unknown;
+    /**
+     * transfer, leaver runs: the names the record's owner may still have (LeaverParams.ownerNames). A record
+     * someone else took over since the run was started is skipped, not moved. Empty / missing: any owner.
+     */
+    fromOwners?: string[];
 }
+
+/** `MassAction.module` of a leaver record transfer (SEC-11): several modules in one run. */
+export const LEAVER_MODULE = 'leaver';
+
+/** One module of a leaver run and its new owner. */
+export interface LeaverPart {
+    module: LeaverModuleKey;
+    /** The new owner's username (as stored) and name. */
+    assignTo: string;
+    assignToName: string;
+}
+
+/**
+ * What a leaver run (`module = 'leaver'`, action `transfer`) stores in `paramsJson`. Its ids are `"<module>:<id>"`
+ * (and `"activity-series:<id>"` for repeating activities), walked in order.
+ */
+export interface LeaverParams {
+    kind: 'leaver';
+    leaverUserId: number;
+    /** The leaver's username and name. */
+    leaver: string;
+    leaverName: string;
+    scope: LeaverScope;
+    parts: LeaverPart[];
+    /**
+     * The names a record may store for the leaver, as the selection matched them (username, and the full name unless
+     * another user has it as username or full name). The runner only moves a record still held by one of these.
+     * Missing (older runs): the username.
+     */
+    ownerNames?: string[];
+    /**
+     * When the records were picked (ISO). Occurrences of a repeating series the leaver owns that start from then on are
+     * not activity items: the series item moves them, from this moment (also the ones that started since).
+     */
+    selectedAt?: string;
+}
+
+/** Every shape of `paramsJson`. */
+export type MassRunParams = MassParams | LeaverParams;
+
+export const isLeaverParams = (params: unknown): params is LeaverParams =>
+    Boolean(params) && typeof params === 'object' && (params as { kind?: unknown }).kind === 'leaver' && Array.isArray((params as LeaverParams).parts);
 
 /** What the run needs from a module's service (the `*Service` objects match it). */
 export interface MassRecordService {
@@ -80,6 +130,8 @@ export interface MassProgress {
     skipped: number;
     failed: number;
     detailsJson: string;
+    /** Leaver runs: the per-module counts (JSON ModuleCounts), kept exact past MAX_DETAILS and across a resume. */
+    moduleCountsJson?: string;
     heartbeatAt: Date;
 }
 
@@ -107,12 +159,38 @@ export interface MassActionStore {
     requestCancel(id: string, message: string): Promise<boolean>;
     /** Ids of runs to pick up: queued since before `staleBefore`, or running with a heartbeat before it. */
     findStale(staleBefore: Date): Promise<string[]>;
+    /** The newest run about this user (`subjectUserId`: a leaver record transfer), or null. */
+    latestForSubject(userId: number): Promise<MassAction | null>;
 }
 
 export type NewMassAction = Pick<
     MassAction,
     'module' | 'action' | 'criteriaJson' | 'paramsJson' | 'summary' | 'idsJson' | 'total' | 'originJson' | 'requestedById' | 'requestedBy'
->;
+> &
+    Partial<Pick<MassAction, 'subjectUserId'>>;
+
+/**
+ * A repeating activity series moved to a new owner by a leaver run (activity.series.ts `transferOwner`), with its
+ * occurrences from `since` (the run's selection time) that still belong to `fromOwners`.
+ */
+export type SeriesTransfer = (
+    seriesId: string,
+    assignTo: string,
+    user: AuthUser,
+    fromOwners: readonly string[],
+    since?: Date,
+) => Promise<{ result: 'moved' | 'gone' | 'same' | 'changed'; subject: string; owner: string }>;
+
+/** The bell notification of a leaver run's new owners: one per owner who received at least one record. */
+export interface OwnerNotice {
+    runId: string;
+    username: string;
+    count: number;
+    /** `12 leads, 3 contacts`. */
+    breakdown: string;
+    leaverName: string;
+    actor: string;
+}
 
 export interface MassRunnerDeps {
     store: MassActionStore;
@@ -128,6 +206,16 @@ export interface MassRunnerDeps {
     audit: (entry: AuditEntry) => Promise<void>;
     /** Drops the module's caches once the run changed something. */
     invalidate: (module: MassModuleKey) => Promise<void>;
+    /** Leaver runs: moves a repeating activity series (missing: such items fail). */
+    transferSeries?: SeriesTransfer;
+    /**
+     * Leaver runs: the ids of the series' live, Planned, not-changed-alone occurrences starting at or after `since` that
+     * still belong to one of `owners` (leaver.selection.ts `leaverSeriesLeftovers`). A series item that didn't move its
+     * series moves these one by one, so the occurrences the selection left to it never stay with the leaver.
+     */
+    seriesLeftovers?: (seriesId: string, owners: readonly string[], since: Date) => Promise<string[]>;
+    /** Leaver runs: tells each new owner what they received (missing: nobody is told). */
+    notifyOwners?: (notices: OwnerNotice[]) => Promise<void>;
     now: () => Date;
     chunkRecords?: number;
     chunkMaxMs?: number;
@@ -213,6 +301,11 @@ export async function applyRecord(
     if (action === 'transfer') {
         const assignTo = params.assignTo ?? '';
         if (sameUser(current.assignedTo, assignTo)) return { kind: 'skipped', label, reason: `Already assigned to ${params.assignToName || assignTo}` };
+        // Leaver runs: someone else took the record over since the run was started (no owner: the creator's, kept).
+        const owner = text(current.assignedTo);
+        if (owner && params.fromOwners?.length && !params.fromOwners.some((name) => sameUser(owner, name))) {
+            return { kind: 'skipped', label, reason: `Now assigned to ${owner}` };
+        }
         patch = { assignedTo: assignTo };
     } else {
         const key = params.fieldKey ?? '';
@@ -250,13 +343,14 @@ export const staleBefore = (now: Date) => new Date(now.getTime() - STALE_AFTER_M
 
 const isMassModule = (key: string): key is MassModuleKey => Object.prototype.hasOwnProperty.call(MASS_MODULES, key);
 
-/** The run's summary audit entry (one per run, written when it ends). */
+/** The run's summary audit entry (one per run, written when it ends). `extra`: more `changes` (leaver runs). */
 export function massRunAuditEntry(
     run: Pick<MassAction, 'id' | 'module' | 'action' | 'summary' | 'total'>,
     outcome: MassRunStatus,
     counts: { processed: number; succeeded: number; skipped: number; failed: number },
     message: string | null,
     changedBy: string,
+    extra: Record<string, unknown> = {},
 ): AuditEntry {
     return {
         entityType: 'MassAction',
@@ -274,8 +368,225 @@ export function massRunAuditEntry(
             skipped: counts.skipped,
             failed: counts.failed,
             ...(message ? { message } : {}),
+            ...extra,
         },
     };
+}
+
+// ── Leaver runs (SEC-11) ─────────────────────────────────────────────────────
+
+/**
+ * One module of a leaver run: its items done, one count each (`succeeded + skipped + failed` = its items processed),
+ * and `moved`: the occurrences moved one by one under series items that couldn't move their series (moveLeftovers),
+ * records that changed owner on top of the items.
+ */
+export type ModuleTally = { succeeded: number; skipped: number; failed: number; moved?: number };
+export type ModuleCounts = Partial<Record<MassModuleKey, ModuleTally>>;
+
+/** The records of `module` a leaver run gave their new owner: the items moved plus the occurrences moved one by one. */
+export const recordsMovedIn = (modules: ModuleCounts, module: MassModuleKey): number => (modules[module]?.succeeded ?? 0) + (modules[module]?.moved ?? 0);
+
+/** A leaver run changed the owner of at least one record (an item, or an occurrence moved one by one). */
+export const leaverMovedAny = (succeeded: number, modules: ModuleCounts): boolean => succeeded > 0 || Object.values(modules).some((tally) => (tally?.moved ?? 0) > 0);
+
+/** The module an item of a leaver run counts under (a repeating series under activities); null when it isn't one. */
+export function leaverItemModule(item: string): LeaverModuleKey | null {
+    const parsed = parseLeaverItem(item);
+    if (!parsed) return null;
+    return parsed.module === SERIES_ITEM ? 'activities' : parsed.module;
+}
+
+/**
+ * Per module of a leaver run, rebuilt from the row (only when it has no `moduleCountsJson`): the records done so far
+ * (`ids` up to `processed`) less the skipped / failed ones its details list. Exact while the run kept every detail
+ * (MAX_DETAILS). With the run's `totals`, the skips and failures past the kept details are never counted as moved:
+ * they are taken from the last modules first (details are kept in run order, so the dropped ones are the later items).
+ */
+export function leaverModuleCounts(
+    ids: readonly string[],
+    processed: number,
+    details: readonly MassDetail[],
+    totals?: { skipped: number; failed: number },
+): ModuleCounts {
+    const out: ModuleCounts = {};
+    const order: MassModuleKey[] = [];
+    for (const item of ids.slice(0, processed)) {
+        const module = leaverItemModule(item);
+        if (!module) continue;
+        if (!out[module]) {
+            out[module] = { succeeded: 0, skipped: 0, failed: 0 };
+            order.push(module);
+        }
+        out[module].succeeded += 1;
+    }
+    const kept = { skipped: 0, failed: 0 };
+    for (const detail of details) {
+        const tally = detail.module ? out[detail.module] : undefined;
+        if (!tally || tally.succeeded === 0) continue;
+        tally.succeeded -= 1;
+        tally[detail.kind] += 1;
+        kept[detail.kind] += 1;
+    }
+    if (totals) {
+        for (const kind of ['failed', 'skipped'] as const) {
+            let missing = Math.max(0, totals[kind] - kept[kind]);
+            for (const module of [...order].reverse()) {
+                const tally = out[module]!;
+                const n = Math.min(missing, tally.succeeded);
+                tally.succeeded -= n;
+                tally[kind] += n;
+                missing -= n;
+                if (missing === 0) break;
+            }
+        }
+    }
+    return out;
+}
+
+/** The per-module counts a leaver run stored, else rebuilt from its ids and details (leaverModuleCounts). */
+export function storedModuleCounts(
+    run: Pick<MassAction, 'idsJson' | 'detailsJson' | 'moduleCountsJson'>,
+    counts: { processed: number; skipped: number; failed: number },
+): ModuleCounts {
+    const stored = parse<ModuleCounts | null>(run.moduleCountsJson, null);
+    if (stored && typeof stored === 'object' && !Array.isArray(stored)) return stored;
+    return leaverModuleCounts(parse<string[]>(run.idsJson, []), counts.processed, parse<MassDetail[]>(run.detailsJson, []), counts);
+}
+
+/** What a leaver run's audit entries add: who left, the scope, the new owner per module and the counts per module. */
+function leaverAuditExtra(params: LeaverParams, modules: ModuleCounts): Record<string, unknown> {
+    return {
+        leaver: params.leaver,
+        leaverName: params.leaverName,
+        leaverUserId: params.leaverUserId,
+        scope: params.scope,
+        owners: Object.fromEntries(params.parts.map((part) => [part.module, part.assignTo])),
+        modules,
+    };
+}
+
+/**
+ * The audit entries of a run that ended: its MASS_ACTION entry, and for a leaver run the same entry on the leaver's
+ * own User trail (which Admin › Users admins can read; MassAction entries are Monitoring's).
+ */
+export function massRunAuditEntries(
+    run: Pick<MassAction, 'id' | 'module' | 'action' | 'summary' | 'total' | 'paramsJson' | 'idsJson' | 'detailsJson' | 'moduleCountsJson'>,
+    outcome: MassRunStatus,
+    counts: { processed: number; succeeded: number; skipped: number; failed: number },
+    message: string | null,
+    changedBy: string,
+    moduleCounts?: ModuleCounts,
+): AuditEntry[] {
+    const params = parse<unknown>(run.paramsJson, null);
+    if (run.module !== LEAVER_MODULE || !isLeaverParams(params)) return [massRunAuditEntry(run, outcome, counts, message, changedBy)];
+    const modules = moduleCounts ?? storedModuleCounts(run, counts);
+    const entry = massRunAuditEntry(run, outcome, counts, message, changedBy, leaverAuditExtra(params, modules));
+    return [entry, { ...entry, entityType: 'User', entityId: String(params.leaverUserId), changes: { ...(entry.changes as object), runId: run.id } }];
+}
+
+/** One bell notification per new owner who received at least one record (summed over their modules). */
+export function ownerNotices(runId: string, params: LeaverParams, modules: ModuleCounts, actor: string): OwnerNotice[] {
+    const byOwner = new Map<string, OwnerNotice & { parts: string[] }>();
+    for (const part of params.parts) {
+        const n = recordsMovedIn(modules, part.module);
+        if (n <= 0) continue;
+        const key = part.assignTo.toLowerCase();
+        const notice = byOwner.get(key) ?? { runId, username: part.assignTo, count: 0, breakdown: '', leaverName: params.leaverName || params.leaver, actor, parts: [] };
+        notice.count += n;
+        notice.parts.push(countOf(MASS_MODULES[part.module], n));
+        byOwner.set(key, notice);
+    }
+    return [...byOwner.values()].map(({ parts, ...notice }) => ({ ...notice, breakdown: parts.join(', ') }));
+}
+
+/** `moved`: the occurrences a series item moved one by one (moveLeftovers), counted apart from the item itself. */
+type ItemOutcome = RecordOutcome & { module?: MassModuleKey; moved?: number };
+
+/** The names a leaver run moves records from (leaver.service.ts stores them; older runs: the username). */
+export const leaverOwnerNames = (params: LeaverParams): string[] => (params.ownerNames?.length ? params.ownerNames : [params.leaver]).filter(Boolean);
+
+/** One item of a leaver run: a record through its module's service, or a repeating series through the series service. */
+async function applyLeaverItem(params: LeaverParams, item: string, user: AuthUser, deps: MassRunnerDeps, since: Date): Promise<ItemOutcome> {
+    const parsed = parseLeaverItem(item);
+    if (!parsed) return { kind: 'failed', label: item, reason: 'Not a record this transfer can move.' };
+    const module: LeaverModuleKey = parsed.module === SERIES_ITEM ? 'activities' : parsed.module;
+    const info = MASS_MODULES[module];
+    const part = params.parts.find((p) => p.module === module);
+    if (!part) return { kind: 'skipped', module, label: parsed.id, reason: `This transfer doesn't move ${info.plural}.` };
+    // Rights can change while the run goes: that module's records fail, the others carry on.
+    if (!canDo(user, info.permission, 'edit')) return { kind: 'failed', module, label: parsed.id, reason: `You no longer have edit rights on ${info.plural}.` };
+    const fromOwners = leaverOwnerNames(params);
+    const transferParams: MassParams = { assignTo: part.assignTo, assignToName: part.assignToName, fromOwners };
+
+    if (parsed.module !== SERIES_ITEM) {
+        const outcome = await applyRecord(module, 'transfer', transferParams, deps.services(module), user, parsed.id);
+        return { ...outcome, module };
+    }
+    const seriesLabel = (subject: string) => (subject ? `Repeating activity · ${subject}` : 'Repeating activity');
+    let outcome: ItemOutcome;
+    try {
+        if (!deps.transferSeries) throw new HttpError('Repeating activities can’t be moved here.', 500);
+        const result = await deps.transferSeries(parsed.id, part.assignTo, user, fromOwners, since);
+        const label = seriesLabel(result.subject);
+        // Moved: the series item moved its occurrences from `since` too.
+        if (result.result === 'moved') return { kind: 'succeeded', module, label };
+        const reason =
+            result.result === 'same'
+                ? `Already assigned to ${part.assignToName || part.assignTo}`
+                : result.result === 'changed'
+                  ? `Now assigned to ${result.owner}`
+                  : 'The series was deleted.';
+        outcome = { kind: 'skipped', module, label, reason };
+    } catch (err) {
+        outcome = isStatus(err, 404)
+            ? { kind: 'skipped', module, label: seriesLabel(''), reason: ALREADY_DELETED }
+            : { kind: 'failed', module, label: seriesLabel(''), reason: describeError(err) };
+    }
+    return { ...(await moveLeftovers(parsed.id, outcome, transferParams, fromOwners, user, deps, since, params.leaverName || params.leaver)), module };
+}
+
+/**
+ * A series item that didn't move its series: the occurrences the selection left to it (from `since`, still the
+ * leaver's) move one by one as single activities (each becomes an exception of its series), so none stays with the
+ * leaver unreported. The item keeps its own outcome, with what happened to them added; any that couldn't move fail it.
+ * `moved`: how many changed owner (the run counts them per module, for its notices, audit and cache drop).
+ */
+async function moveLeftovers(
+    seriesId: string,
+    outcome: RecordOutcome,
+    params: MassParams,
+    fromOwners: readonly string[],
+    user: AuthUser,
+    deps: MassRunnerDeps,
+    since: Date,
+    leaverName: string,
+): Promise<RecordOutcome & { moved?: number }> {
+    if (!deps.seriesLeftovers) return outcome;
+    const reason = outcome.kind === 'succeeded' ? '' : outcome.reason;
+    let ids: string[];
+    try {
+        ids = await deps.seriesLeftovers(seriesId, fromOwners, since);
+    } catch (err) {
+        logger.warn({ err: (err as Error).message, seriesId }, 'Could not read the leftover occurrences of a series');
+        const lead = reason && !/[.!?]$/.test(reason) ? `${reason}.` : reason;
+        return { kind: 'failed', label: outcome.label, reason: `${lead} Its future events still with ${leaverName} could not be checked.`.trim() };
+    }
+    if (ids.length === 0) return outcome;
+    let moved = 0;
+    const problems: string[] = [];
+    const service = deps.services('activities');
+    for (const id of ids) {
+        const one = await applyRecord('activities', 'transfer', params, service, user, id);
+        if (one.kind === 'succeeded') moved += 1;
+        else if (one.kind === 'failed') problems.push(one.reason);
+    }
+    // "Now assigned to kumar" → "Now assigned to kumar." before what follows.
+    const notes = [reason && !/[.!?]$/.test(reason) ? `${reason}.` : reason];
+    if (moved > 0) notes.push(`${moved} future ${moved === 1 ? 'event' : 'events'} still with ${leaverName} moved one by one.`);
+    if (problems.length > 0) notes.push(`${problems.length} could not be moved: ${problems[0]}`);
+    const text = notes.filter(Boolean).join(' ').slice(0, 500);
+    if (problems.length > 0) return { kind: 'failed', label: outcome.label, reason: text, moved };
+    return outcome.kind === 'succeeded' ? { ...outcome, moved } : { ...outcome, reason: text, moved };
 }
 
 /**
@@ -291,12 +602,22 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
     if (!run) return;
 
     const ids = parse<string[]>(run.idsJson, []);
-    const params = parse<MassParams>(run.paramsJson, {});
+    const params = parse<MassRunParams>(run.paramsJson, {});
+    const leaver = run.module === LEAVER_MODULE && isLeaverParams(params) ? params : null;
     const origin = parse<Partial<AuditOrigin> | null>(run.originJson, null);
     const action = run.action as MassActionKind;
     const counts = { processed: run.processed, succeeded: run.succeeded, skipped: run.skipped, failed: run.failed };
     const details = parse<MassDetail[]>(run.detailsJson, []);
-    const progress = (): MassProgress => ({ ...counts, detailsJson: JSON.stringify(details), heartbeatAt: deps.now() });
+    // Leaver runs: per module, as stored with the progress (a resumed run), then counted on per item.
+    const moduleCounts: ModuleCounts = leaver ? storedModuleCounts(run, counts) : {};
+    // The occurrences of the leaver's series the selection left to the series items start from here.
+    const since = leaver?.selectedAt && !Number.isNaN(Date.parse(leaver.selectedAt)) ? new Date(leaver.selectedAt) : run.createdAt;
+    const progress = (): MassProgress => ({
+        ...counts,
+        detailsJson: JSON.stringify(details),
+        ...(leaver ? { moduleCountsJson: JSON.stringify(moduleCounts) } : {}),
+        heartbeatAt: deps.now(),
+    });
 
     // Row reads and writes go one at a time (the heartbeat timer writes too).
     let lost = false;
@@ -334,29 +655,48 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
         });
         // Taken over or ended elsewhere: whoever holds the run writes its outcome.
         if (!finished) return;
-        if (counts.succeeded > 0 && isMassModule(run.module)) {
-            await deps.invalidate(run.module).catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not drop caches after a mass update'));
+        const touched: MassModuleKey[] = leaver ? [...new Set(leaver.parts.map((p) => p.module))] : isMassModule(run.module) ? [run.module] : [];
+        if (leaver ? leaverMovedAny(counts.succeeded, moduleCounts) : counts.succeeded > 0) {
+            for (const module of touched) {
+                await deps.invalidate(module).catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not drop caches after a mass update'));
+            }
         }
-        await deps
-            .audit(massRunAuditEntry(run, status, counts, message, actorName))
-            .catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not audit a mass update'));
+        for (const entry of massRunAuditEntries(run, status, counts, message, actorName, leaver ? moduleCounts : undefined)) {
+            await deps.audit(entry).catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not audit a mass update'));
+        }
+        if (leaver && deps.notifyOwners) {
+            const notices = ownerNotices(run.id, leaver, moduleCounts, actorName);
+            if (notices.length > 0) await deps.notifyOwners(notices).catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not notify the new owners'));
+        }
     };
 
     try {
-        if (!isMassModule(run.module)) return await end('failed', `Unknown module "${run.module}".`);
-        const module = run.module;
-        const info = MASS_MODULES[module];
+        if (run.module === LEAVER_MODULE) {
+            if (!leaver || action !== 'transfer') return await end('failed', 'This record transfer is incomplete, so it stopped.');
+        } else if (!isMassModule(run.module)) {
+            return await end('failed', `Unknown module "${run.module}".`);
+        }
         // Fail closed: without Admin › Roles every check would use the role names' old defaults.
         if (!(await deps.loadRoles())) return await end('failed', 'Roles could not be loaded, so the run stopped. Start it again.');
         const actor = await deps.loadActor(run.requestedById);
         if (!actor || !actor.isActive) return await end('failed', `${run.requestedBy} is no longer an active user, so the run stopped.`);
         actorName = actor.username;
         const user: AuthUser = { id: actor.id, username: actor.username, role: actor.role };
-        const needed = action === 'delete' ? 'delete' : 'edit';
-        if (!hasAdminArea(user, 'data') || !canDo(user, info.permission, needed)) {
-            return await end('failed', `${actor.username} can no longer ${needed} ${info.plural} from the Data admin area, so the run stopped.`);
+        let applyItem: (item: string) => Promise<ItemOutcome>;
+        if (leaver) {
+            // A leaver run is started from Admin › Users; each module's edit right is checked per record.
+            if (!hasAdminArea(user, 'users')) return await end('failed', `${actor.username} can no longer manage users, so the run stopped.`);
+            applyItem = (item) => applyLeaverItem(leaver, item, user, deps, since);
+        } else {
+            const module = run.module as MassModuleKey;
+            const info = MASS_MODULES[module];
+            const needed = action === 'delete' ? 'delete' : 'edit';
+            if (!hasAdminArea(user, 'data') || !canDo(user, info.permission, needed)) {
+                return await end('failed', `${actor.username} can no longer ${needed} ${info.plural} from the Data admin area, so the run stopped.`);
+            }
+            const service = deps.services(module);
+            applyItem = (id) => applyRecord(module, action, params as MassParams, service, user, id);
         }
-        const service = deps.services(module);
         const chunkRecords = deps.chunkRecords ?? CHUNK_RECORDS;
         const chunkMaxMs = deps.chunkMaxMs ?? CHUNK_MAX_MS;
         ticker = setInterval(() => void save().catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not write a mass update heartbeat')), deps.heartbeatMs ?? HEARTBEAT_MS);
@@ -373,10 +713,20 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
                 const chunkStart = Date.now();
                 let done = 0;
                 while (!lost && counts.processed < ids.length && done < chunkRecords && (done === 0 || Date.now() - chunkStart < chunkMaxMs)) {
-                    const id = ids[counts.processed];
-                    const outcome = await applyRecord(module, action, params, service, user, id);
+                    const item = ids[counts.processed];
+                    const outcome = await applyItem(item);
                     counts[outcome.kind] += 1;
-                    if (outcome.kind !== 'succeeded' && details.length < MAX_DETAILS) details.push({ id, label: outcome.label, reason: outcome.reason, kind: outcome.kind });
+                    if (outcome.module) {
+                        const tally = (moduleCounts[outcome.module] ??= { succeeded: 0, skipped: 0, failed: 0 });
+                        tally[outcome.kind] += 1;
+                        // Occurrences a series item moved one by one: owners changed, apart from the item's own count.
+                        if (outcome.moved) tally.moved = (tally.moved ?? 0) + outcome.moved;
+                    }
+                    if (outcome.kind !== 'succeeded' && details.length < MAX_DETAILS) {
+                        // A leaver item's id is the record's (or the series'), with its module.
+                        const id = leaver ? (parseLeaverItem(item)?.id ?? item) : item;
+                        details.push({ id, label: outcome.label, reason: outcome.reason, kind: outcome.kind, ...(outcome.module ? { module: outcome.module } : {}) });
+                    }
                     counts.processed += 1;
                     done += 1;
                 }

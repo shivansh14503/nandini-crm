@@ -22,6 +22,12 @@ import { requiredLineItemListSchema, roundOffSchema } from '../shared/lineItems.
 
 /** QUOTE_STAGES / QUOTATION_STATUSES from frontend-crm/src/types/quotation.types.ts. */
 export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'] as const;
+/**
+ * Quote Stages that end a quotation (won, lost or replaced by a revision): every other stage is open. All are
+ * automatic options of `quote_stage` set by the CRM-102 stage rules. Used by the leaver record transfer (SEC-11)
+ * "Open records".
+ */
+export const QUOTE_CLOSED_STAGES: readonly string[] = ['Confirmed', 'Closed Lost', 'Revised'];
 /** `status` accepts QuotationStatus or a QuoteStage (frontend type `QuotationStatus | QuoteStage`). */
 const STATUS_VALUES = ['Draft', 'Sent', 'Accepted', 'Rejected', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'] as const;
 

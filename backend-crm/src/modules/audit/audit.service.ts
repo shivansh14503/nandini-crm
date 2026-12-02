@@ -224,6 +224,23 @@ function toRevisions(entry: AuditEntryDto, time: string): AuditRevisionItem[] {
     if (entry.action === 'CONVERT' && isDiff(changes.status)) {
         return [{ ...base, ...known, from: displayValue(changes.status.from), to: displayValue(changes.status.to) }];
     }
+    if (entry.action === 'MASS_ACTION' && changes.entity === 'leaver') {
+        // A leaver record transfer on the user's own trail (SEC-11): when it was started, and how it ended.
+        const counts = (['succeeded', 'skipped', 'failed'] as const)
+            .filter((key) => typeof changes[key] === 'number' && (changes[key] as number) > 0)
+            .map((key) => `${changes[key] as number} ${key === 'succeeded' ? 'moved' : key}`);
+        const title =
+            changes.outcome === 'queued'
+                ? 'Record transfer started'
+                : changes.outcome === 'cancelled'
+                  ? 'Record transfer cancelled'
+                  : changes.outcome === 'failed'
+                    ? 'Record transfer stopped'
+                    : 'Record transfer finished';
+        const total = typeof changes.total === 'number' ? `${changes.total} records` : '';
+        const note = [typeof changes.summary === 'string' ? changes.summary : '', changes.outcome === 'queued' ? total : counts.join(', ')].filter(Boolean).join(' · ');
+        return [{ ...base, title, tag: 'Record transfer', note: note || undefined }];
+    }
     if (entry.action === 'PDF_GENERATED' && typeof changes.templateName === 'string') {
         return [{ ...base, ...known, note: `Template: ${changes.templateName}` }];
     }

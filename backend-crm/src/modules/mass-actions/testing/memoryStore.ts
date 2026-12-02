@@ -32,6 +32,8 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
             finishedAt: null,
             heartbeatAt: null,
             claimToken: null,
+            subjectUserId: null,
+            moduleCountsJson: null,
             ...row,
         } as MassAction;
         rows.set(full.id, full);
@@ -73,6 +75,8 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
         cancelStale: async (id, message, now, staleBefore) =>
             patch(id, (r) => r.status === 'running' && isStale(r, staleBefore), { status: 'cancelled' as MassRunStatus, cancelRequested: true, message, finishedAt: now }),
         requestCancel: async (id, message) => patch(id, (r) => r.status === 'running', { cancelRequested: true, message }),
+        latestForSubject: async (userId) =>
+            [...rows.values()].filter((r) => r.subjectUserId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
         findStale: async (staleBefore) =>
             [...rows.values()]
                 .filter((r) => (r.status === 'queued' && r.createdAt < staleBefore) || (r.status === 'running' && isStale(r, staleBefore)))

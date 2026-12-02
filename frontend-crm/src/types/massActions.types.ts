@@ -7,6 +7,17 @@ import type { CrmModuleKey, FieldType } from './formConfig.types';
 /** Every CRM form module (documents are read-only and have no owner or form config, so they are not offered). */
 export type MassActionModule = CrmModuleKey;
 
+/**
+ * The `module` of a leaver transfer run (SEC-11a, started from Admin › Users): one run that moves a deactivated user's
+ * records of several modules; each detail names its module.
+ */
+export const LEAVER_RUN_MODULE = 'leaver' as const;
+
+/** The module a run changed: a CRM form module, or `'leaver'` for a leaver transfer across modules. */
+export type MassRunModule = MassActionModule | typeof LEAVER_RUN_MODULE;
+
+export const isLeaverRun = (run: Pick<MassActionDto, 'module'>): boolean => run.module === LEAVER_RUN_MODULE;
+
 /** transfer = change owner (Assigned To), update = set a field, delete = soft delete. */
 export type MassActionKind = 'transfer' | 'update' | 'delete';
 
@@ -71,6 +82,8 @@ export interface StartMassActionBody {
 
 export interface MassActionDetail {
     id: string;
+    /** The record's module; set on leaver transfer runs (several modules in one run). */
+    module?: CrmModuleKey;
     label: string;
     reason: string;
     kind: 'failed' | 'skipped';
@@ -78,7 +91,7 @@ export interface MassActionDetail {
 
 export interface MassActionDto {
     id: string;
-    module: MassActionModule;
+    module: MassRunModule;
     action: MassActionKind;
     /** Human text for the history list ("Change Assigned To to Asha Rao"). */
     summary: string;
@@ -96,6 +109,8 @@ export interface MassActionDto {
     /** Username of the admin who started the run. */
     requestedBy: string;
     requestedByName: string;
+    /** Leaver transfer runs (`module: 'leaver'`): the user whose records the run moves; null for every other run. */
+    subjectUserId: number | null;
     createdAt: string;
     startedAt: string | null;
     finishedAt: string | null;

@@ -33,6 +33,10 @@ const row: AdminUserRow = {
     reportsTo: { id: 3, fullName: 'Rahul Mehta', username: 'rahul', isActive: false },
     invites: [{ purpose: 'invite', createdAt: new Date('2026-11-26T09:00:00.000Z'), expiresAt: new Date('2026-11-29T09:00:00.000Z') }],
     _count: { directReports: 4 },
+    securityGroups: [
+        { group: { id: 5, name: 'south zone', isActive: true } },
+        { group: { id: 2, name: 'Pune Branch', isActive: false } },
+    ],
 };
 const now = new Date('2026-11-26T12:00:00.000Z');
 const emailRule = { duplicates: new Set<string>(), companyDomains: ['nandiniinfosys.com'] };
@@ -70,6 +74,10 @@ describe('toAdminUserDto', () => {
             createdBy: 'admin',
             deactivatedAt: null,
             emailIssue: null,
+            securityGroups: [
+                { id: 2, name: 'Pune Branch', isActive: false },
+                { id: 5, name: 'south zone', isActive: true },
+            ],
         });
     });
     it('marks a link past its expiry, and shows none when every link is used or revoked', () => {

@@ -19,9 +19,11 @@ import {
  *   GET    /             → SecurityGroupDto[]  (by name, with members)
  *   GET    /users        → SecurityGroupUserOptionDto[]  (member picker: every user, active first, with their groups)
  *   GET    /:id          → SecurityGroupDto   404
- *   POST   /             { name, description?, parentId?, memberIds? } → 201 SecurityGroupDto   409 DUPLICATE_RECORD · 400
+ *   POST   /             { name, description?, parentId?, memberIds? } → 201 SecurityGroupDto   409 DUPLICATE_RECORD · 400 · 403
  *   PATCH  /:id          { name?, description?, parentId?, isActive? } → SecurityGroupDto   400 GROUP_CYCLE · 409 · 404
- *   PUT    /:id/members  { memberIds } → SecurityGroupDto (replaces the list)   400 · 404
+ *   PUT    /:id/members  { memberIds } → SecurityGroupDto (replaces the list)   400 · 403 · 404
+ *   403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD (path memberIds): a member added or removed whom the admin may not manage
+ *   on Admin › Users (unchanged members aren't checked).
  *   DELETE /:id          → { id }   400 HAS_SUB_GROUPS · 404
  * A role's "Group" access level (Admin › Roles) reads these groups.
  */

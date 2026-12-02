@@ -44,6 +44,8 @@ export const ADMIN_USER_SELECT = {
     invites: { where: { usedAt: null, revokedAt: null, purpose: { not: 'expired' } }, orderBy: { id: 'desc' }, take: 1, select: { purpose: true, createdAt: true, expiresAt: true } },
     // Active direct reports (an inactive one no longer reports to anybody in practice).
     _count: { select: { directReports: { where: { isActive: true } } } },
+    // Admin › Security Groups the user is a member of (archived ones included: they keep their members).
+    securityGroups: { select: { group: { select: { id: true, name: true, isActive: true } } } },
 } as const;
 
 export interface AdminUserRow {
@@ -75,6 +77,15 @@ export interface AdminUserRow {
     reportsTo: { id: number; fullName: string; username: string; isActive: boolean } | null;
     invites: { purpose: string; createdAt: Date; expiresAt: Date }[];
     _count: { directReports: number };
+    securityGroups: { group: AdminUserGroupDto }[];
+}
+
+/** A security group the user is a member of. */
+export interface AdminUserGroupDto {
+    id: number;
+    name: string;
+    /** False = archived: keeps its members, grants nothing. */
+    isActive: boolean;
 }
 
 /** The user's newest set-password link that is neither used nor revoked. */
@@ -136,6 +147,11 @@ export interface AdminUserDto {
      * (active, not a group login); null for the others and when the address is fine.
      */
     emailIssue: UserEmailIssue | null;
+    /**
+     * Admin › Security Groups the user is in, by name (archived ones included, `isActive: false`). Set from the user
+     * drawer with PUT /api/admin/users/:id/security-groups.
+     */
+    securityGroups: AdminUserGroupDto[];
 }
 
 /** Context the email verdict needs: addresses held by more than one active non-group user, and the company domains. */
@@ -185,6 +201,9 @@ export function toAdminUserDto(row: AdminUserRow, emailRule: EmailRuleContext, t
         createdBy: row.createdBy,
         deactivatedAt: isoOrNull(row.deactivatedAt),
         emailIssue: holdsAddress(row) ? emailIssueFor(row.email, emailRule.duplicates, emailRule.companyDomains) : null,
+        securityGroups: row.securityGroups
+            .map(({ group }) => ({ id: group.id, name: group.name, isActive: group.isActive }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
     };
 }
 

@@ -27,7 +27,7 @@ import { EmptyState, errorMessage, panelHeaderSx, secondaryButtonSx, surfaceSx }
 import { useMassAction, useMassActionHistory } from '@/hooks/queries/useMassActions';
 import type { MassActionDto } from '@/types/massActions.types';
 import { fmtCount } from '@/utils/formats';
-import { ACTION_LABEL, cellSx, countOf, formatWhen, headCellSx, hintSx, moduleLabel, sectionTitleSx } from './massUpdateUi';
+import { ACTION_LABEL, cellSx, countOf, detailRecordLabel, formatWhen, headCellSx, hintSx, moduleLabel, sectionTitleSx } from './massUpdateUi';
 import { MassStatusPill } from './MassStatusPill';
 
 /** Recent runs of every admin with the Data area: status, who, when, module, action and counts. */
@@ -144,7 +144,7 @@ function DetailsBody({ run }: { run: MassActionDto }) {
                         <TableBody>
                             {shown.map((d, i) => (
                                 <TableRow key={`${d.id}-${i}`}>
-                                    <TableCell sx={{ ...cellSx, minWidth: 160, overflowWrap: 'anywhere' }}>{d.label || d.id}</TableCell>
+                                    <TableCell sx={{ ...cellSx, minWidth: 160, overflowWrap: 'anywhere' }}>{detailRecordLabel(d)}</TableCell>
                                     <TableCell sx={{ ...cellSx, fontWeight: 700, whiteSpace: 'nowrap', color: KIND_STYLE[d.kind]?.color }}>
                                         {KIND_STYLE[d.kind]?.label ?? d.kind}
                                     </TableCell>

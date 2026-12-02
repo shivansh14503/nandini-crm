@@ -35,17 +35,20 @@ import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
 import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
+import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { EmptyState, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { formatDateTime } from '@/utils/date';
+import { fmtCount } from '@/utils/formats';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
 import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminUsers, useAdminUsersMeta, useDeactivateAdminUser, useUnlockAdminUser } from '@/hooks/queries/useUserAdmin';
 import type { AdminUserDto, AdminUserListParams, SendInviteResult, UserStatusFilter } from '@/types/userAdmin.types';
 import { SendInviteDialog } from './SendInviteDialog';
+import { TransferRecordsDialog } from './TransferRecordsDialog';
 import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
 import { RoleAccessBadges, UserStatusChips, lastSignInText, userLabel } from './userAdminUi';
@@ -180,6 +183,8 @@ export function UsersView() {
     const [editing, setEditing] = useState<{ open: boolean; user: AdminUserDto | null; key: number }>({ open: false, user: null, key: 0 });
     const [menu, setMenu] = useState<{ anchor: HTMLElement; user: AdminUserDto } | null>(null);
     const [statusTarget, setStatusTarget] = useState<AdminUserDto | null>(null);
+    /** "Transfer records" of an inactive user (SEC-11a). */
+    const [transferTarget, setTransferTarget] = useState<AdminUserDto | null>(null);
     /** "Resend invite" / "Send password reset link", or the invite email that failed right after Add user. */
     const [inviteTarget, setInviteTarget] = useState<{ user: AdminUserDto; error: string | null } | null>(null);
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
@@ -679,6 +684,21 @@ export function UsersView() {
                             <ListItemText primary="Activate" />
                         </MenuItem>,
                         <MenuItem
+                            key="transfer"
+                            disabled={menuLocked}
+                            onClick={() => {
+                                const u = menuUser;
+                                setMenu(null);
+                                setTransferTarget(u);
+                            }}
+                            sx={menuItemSx}
+                        >
+                            <ListItemIcon>
+                                <MoveUpRoundedIcon fontSize="small" />
+                            </ListItemIcon>
+                            <ListItemText primary="Transfer records" secondary={menuLockReason ?? 'Give their records to new owners'} />
+                        </MenuItem>,
+                        <MenuItem
                             key="sign-out"
                             disabled={signOutSessions.isPending || menuLocked}
                             onClick={() => {
@@ -734,15 +754,27 @@ export function UsersView() {
                     if (status !== 'all' && rows.length === 1 && page > 0) setPage((p) => p - 1);
                     const name = userLabel(result);
                     if (action === 'deactivate') {
+                        const moving = result.transfer ? ` Moving ${fmtCount(result.transfer.total)} ${result.transfer.total === 1 ? 'record' : 'records'} in the background.` : '';
+                        const notMoved = result.transferError ? ` Their records were not moved: ${result.transferError.message} Use “Transfer records” in their row menu.` : '';
                         showToast(
                             result.signedOutSessions === null
-                                ? `${name} deactivated, but their sessions could not be signed out right now. They can't start new ones. Use “Sign out all sessions” in their row menu to try again.`
-                                : `${name} deactivated.${sessionsText(result.signedOutSessions)}`,
-                            result.signedOutSessions === null ? 'warning' : 'success',
+                                ? `${name} deactivated, but their sessions could not be signed out right now. They can't start new ones. Use “Sign out all sessions” in their row menu to try again.${moving}${notMoved}`
+                                : `${name} deactivated.${sessionsText(result.signedOutSessions)}${moving}${notMoved}`,
+                            result.signedOutSessions === null || result.transferError ? 'warning' : 'success',
                         );
                     } else {
                         showToast(`${name} activated.`);
                     }
+                }}
+            />
+
+            <TransferRecordsDialog
+                key={`transfer-${transferTarget?.id ?? 'none'}`}
+                user={transferTarget}
+                onClose={() => setTransferTarget(null)}
+                onStarted={(run, u) => {
+                    setTransferTarget(null);
+                    showToast(`Moving ${fmtCount(run.total)} of ${userLabel(u)}'s ${run.total === 1 ? 'record' : 'records'} in the background. Open their user to follow it.`);
                 }}
             />
 

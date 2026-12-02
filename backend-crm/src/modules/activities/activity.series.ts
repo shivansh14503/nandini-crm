@@ -13,7 +13,7 @@ import { addDays, daysBetween, instantToZonedWallClock, zonedDayOf, zonedStartOf
 import { throwFieldIssues } from '../form-configs/customFieldValidator.js';
 import { ACTIVITY_ONLY_FOLLOWUP_TYPES } from '../form-configs/formConfig.defaults.js';
 import { assertMayAssign, loadAssignScope } from '../assignment/assignmentPolicy.js';
-import { canAccessRecord } from '../shared/accessControl.js';
+import { assertAssigneeValid, canAccessRecord } from '../shared/accessControl.js';
 import { acquireLocks, lockRecords, runInTransaction } from '../shared/transactions.js';
 import { FOLLOW_UP_ACTIVITY_LOCKED, FOLLOW_UP_ORIGIN } from './activity.access.js';
 import { assertVideoMeetingAllowed } from './activity.conference.js';
@@ -33,7 +33,7 @@ import {
     type RepeatRule,
     type SeriesShape,
 } from './activity.recurrence.js';
-import { NOTE_TYPE, PLANNED_STATUS } from './activity.schedule.js';
+import { NOTE_TYPE, PLANNED_STATUS, seriesItemOccurrences } from './activity.schedule.js';
 import {
     SERIES_HORIZON_DAYS,
     SERIES_MAX_ROWS_PER_RUN,
@@ -718,6 +718,77 @@ export const activitySeriesService = {
             });
         });
         await afterCommit(ctx, user);
+    },
+
+    /**
+     * Leaver record transfer (SEC-11, mass-actions/leaver.service.ts): the series gets `assignTo` as owner. The series
+     * row and its template take the new owner (so the occurrences the nightly creates are theirs), and its live, Planned
+     * occurrences that were not changed on their own, are not meetings organised outside the CRM, start at or after
+     * `since` (the moment the run picked its records; default now) and still belong to one of `fromOwners` (empty: the
+     * series' old owner) change owner, and only owner, through the system write path (they stay series occurrences, not
+     * exceptions). `since` covers the occurrences that started between the selection and this item: the leaver run left
+     * them out of its activity items because this item moves them. So are the ones changed on their own since `since`
+     * (an edit of "This event" or a calendar pull during the run made them exceptions after the selection left them to
+     * this item); they move owner only too and stay exceptions. Past, Completed and occurrences changed alone before
+     * `since` keep their owner (a leaver run moves the leaver's own as single activities). A series that has ended
+     * (`endedAt`: its last occurrence was created, it was split or cancelled from a day) is moved the same way: nothing
+     * is created or re-created. One ActivitySeries UPDATE entry, one Activity UPDATE entry per occurrence moved.
+     * Nothing changes when the series was deleted (`gone`), already has that owner (`same`), or now has an owner other
+     * than `fromOwners` (`changed`, someone reassigned it meanwhile; empty = any owner).
+     * 403 unless `user` may edit the series (its owner, its creator or a global role); 400 / 403 when `assignTo` is no
+     * longer an active user `user` may assign to (SEC-07), as every record of the run is checked by its service.
+     */
+    async transferOwner(
+        seriesId: string,
+        assignTo: string,
+        user: AuthUser,
+        fromOwners: readonly string[] = [],
+        since?: Date,
+    ): Promise<{ result: 'moved' | 'gone' | 'same' | 'changed'; subject: string; owner: string }> {
+        const config = await loadActivityConfig();
+        const now = new Date();
+        const cutoff = since && since.getTime() < now.getTime() ? since : now;
+        const ctx = newContext(user.username, config, now);
+        const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+        const outcome = await runInTransaction(async (tx) => {
+            ctx.written = [];
+            ctx.counts = { created: 0, updated: 0, deleted: 0 };
+            // Only a deleted series is gone: an ended one can still hold future occurrences (endedAt is set once the
+            // last one was created, not once it took place).
+            const series = await lockedSeries(tx, seriesId);
+            if (!series) return { result: 'gone' as const, subject: '', owner: '' };
+            const template = parseTemplate(series.templateJson);
+            const base = { subject: template.subject, owner: series.assignedTo };
+            if (same(series.assignedTo, assignTo)) return { result: 'same' as const, ...base };
+            if (fromOwners.length > 0 && !fromOwners.some((o) => same(o, series.assignedTo))) return { result: 'changed' as const, ...base };
+            assertCanEditSeries(user, series);
+            // The new owner as the run finds them now (active, within the admin's assignment rules), as every record
+            // item is checked by its module's service.
+            const owner = (await assertAssigneeValid(tx, assignTo, { previous: series.assignedTo, actor: user })) ?? assignTo;
+            const next = await tx.activitySeries.update({
+                where: { id: seriesId },
+                data: { templateJson: JSON.stringify({ ...template, assignedTo: owner }), assignedTo: owner, updatedBy: user.username, revision: { increment: 1 } },
+            });
+            const owners = fromOwners.length > 0 ? fromOwners : [series.assignedTo ?? ''];
+            const where = { seriesId, isDeleted: false, status: PLANNED_STATUS, externalOrganizer: false, startAt: { gte: cutoff }, OR: seriesItemOccurrences(cutoff) };
+            const candidates = await tx.activity.findMany({ where, select: { id: true, assignedTo: true } });
+            const ids = candidates.filter((row) => owners.some((o) => same(o, row.assignedTo))).map((row) => row.id);
+            await lockRecords(tx, 'activity', ids);
+            const rows = ids.length > 0 ? await tx.activity.findMany({ where: { ...where, id: { in: ids } }, include: WITH_ATTENDEES }) : [];
+            for (const row of rows) {
+                if (!owners.some((o) => same(o, row.assignedTo))) continue;
+                const { input, schedule } = parseOccurrence({ ...toActivityDto(row), assignedTo: owner }, ctx.config);
+                // Owner only, series columns as they are: a plain occurrence stays one, an exception stays an exception.
+                const writer: ActivityWriter = { actor: ctx.actor, user: null, config: ctx.config, markSync: true, series: { seriesException: row.seriesException } };
+                const after = await updateActivityRow(tx, row, input, schedule, writer, ctx.now);
+                ctx.written.push({ before: row, after, notify: false });
+                ctx.counts.updated++;
+            }
+            await auditSeries(tx, seriesId, 'UPDATE', user.username, { scope: 'all', ...seriesDiff(series, next), occurrences: ctx.counts });
+            return { result: 'moved' as const, ...base };
+        });
+        if (outcome.result === 'moved') await afterCommit(ctx, user);
+        return outcome;
     },
 
     /**

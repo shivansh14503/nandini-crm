@@ -8,7 +8,9 @@ import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
+import { activitySeriesService } from '../activities/activity.series.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { notify } from '../notifications/notification.producer.js';
 import { invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
 import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
 import { assertAssigneeValid, assertPermission } from '../shared/accessControl.js';
@@ -17,8 +19,13 @@ import type { ListCriteria } from '../shared/listQuery/listEngine.js';
 import { massSettableFieldDefs, massSettableFields, massValueLabel, normalizeMassValue, ownerLabelOf, type MassFieldDto } from './massAction.fields.js';
 import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
 import { MASS_RUNTIME } from './massAction.registry.js';
+import { leaverSeriesLeftovers } from './leaver.selection.js';
 import {
-    massRunAuditEntry,
+    isLeaverParams,
+    LEAVER_MODULE,
+    leaverMovedAny,
+    massRunAuditEntries,
+    ownerNotices,
     recordLabel,
     runMassAction as runMassActionWith,
     STALE_AFTER_MS,
@@ -27,6 +34,8 @@ import {
     type MassDetail,
     type MassParams,
     type MassRunnerDeps,
+    type OwnerNotice,
+    storedModuleCounts,
 } from './massAction.runner.js';
 import { prismaMassActionStore, runningConflict } from './massAction.store.js';
 import {
@@ -65,6 +74,8 @@ export interface MassActionDto {
     cancelRequested: boolean;
     requestedBy: string;
     requestedByName: string;
+    /** Leaver record transfer (`module = 'leaver'`): the user whose records it moves; null otherwise. */
+    subjectUserId: number | null;
     createdAt: string;
     startedAt: string | null;
     finishedAt: string | null;
@@ -89,8 +100,15 @@ export interface MassServiceDeps {
     userNames: (usernames: string[]) => Promise<Map<string, string>>;
     /** Starts the run: queue, or in the API process. `resume`: a stale run picked up again. */
     dispatch: (runId: string, resume?: boolean) => Promise<void>;
-    /** The summary entry of a run cancelled while nobody processed it (`auditService.enqueue`). */
+    /**
+     * The summary entry of a run cancelled while nobody processed it, and of a leaver run cancelled while still queued
+     * (it closes the "queued" entry on the leaver's User trail) (`auditService.enqueue`).
+     */
     audit: (entry: AuditEntry) => Promise<void>;
+    /** Leaver runs cancelled while nobody processed them: the new owners' bell, as the runner's end sends it. */
+    notifyOwners?: (notices: OwnerNotice[]) => Promise<void>;
+    /** Leaver runs cancelled while nobody processed them: drops the caches of the modules they changed. */
+    invalidate?: (module: MassModuleKey) => Promise<void>;
     origin: () => AuditOrigin | undefined;
     today: () => string;
     now: () => Date;
@@ -120,7 +138,8 @@ const parseJson = (json: string | null): unknown => {
     }
 };
 
-function toDto(row: MassAction, names: Map<string, string>, withDetails: boolean): MassActionDto {
+/** A run as the API returns it (`names`: lowercased username → full name, for `requestedByName`). */
+export function toMassActionDto(row: MassAction, names: Map<string, string>, withDetails: boolean): MassActionDto {
     const details = withDetails ? parseJson(row.detailsJson) : [];
     return {
         id: row.id,
@@ -139,6 +158,7 @@ function toDto(row: MassAction, names: Map<string, string>, withDetails: boolean
         cancelRequested: row.cancelRequested,
         requestedBy: row.requestedBy,
         requestedByName: names.get(row.requestedBy.toLowerCase()) || row.requestedBy,
+        subjectUserId: row.subjectUserId ?? null,
         createdAt: row.createdAt.toISOString(),
         startedAt: row.startedAt?.toISOString() ?? null,
         finishedAt: row.finishedAt?.toISOString() ?? null,
@@ -150,7 +170,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 export function createMassActionService(deps: MassServiceDeps) {
     async function dtos(rows: MassAction[], withDetails: boolean): Promise<MassActionDto[]> {
         const names = await deps.userNames([...new Set(rows.map((r) => r.requestedBy))]);
-        return rows.map((row) => toDto(row, names, withDetails));
+        return rows.map((row) => toMassActionDto(row, names, withDetails));
     }
 
     async function loadRun(params: unknown): Promise<MassAction> {
@@ -167,6 +187,27 @@ export function createMassActionService(deps: MassServiceDeps) {
         } catch (err) {
             logger.warn({ err: (err as Error).message }, 'Could not resume mass updates');
         }
+    }
+
+    /**
+     * A leaver run that ended without its runner (cancelled while nobody processed it): what the runner's end would
+     * have done besides the audit, i.e. the caches of the modules it changed and one bell per new owner who received
+     * records (same dedupe key, so a runner believed dead can't send a second one).
+     */
+    async function leaverRunEnded(ended: MassAction): Promise<void> {
+        const params = parseJson(ended.paramsJson);
+        if (ended.module !== LEAVER_MODULE || !isLeaverParams(params)) return;
+        // Counted with the occurrences moved one by one (a run whose series items only moved those still notifies).
+        const modules = storedModuleCounts(ended, ended);
+        if (!leaverMovedAny(ended.succeeded, modules)) return;
+        if (deps.invalidate) {
+            for (const module of new Set(params.parts.map((p) => p.module))) {
+                await deps.invalidate(module).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not drop caches after a mass update'));
+            }
+        }
+        if (!deps.notifyOwners) return;
+        const notices = ownerNotices(ended.id, params, modules, ended.requestedBy);
+        if (notices.length > 0) await deps.notifyOwners(notices).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not notify the new owners'));
     }
 
     return {
@@ -303,13 +344,18 @@ export function createMassActionService(deps: MassServiceDeps) {
             const row = await loadRun(params);
             const message = `Cancelled by ${user.username}.`;
             const now = deps.now();
+            const audit = async (ended: MassAction) => {
+                for (const entry of massRunAuditEntries(ended, 'cancelled', ended, message, user.username)) {
+                    await deps.audit(entry).catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
+                }
+            };
             if (await deps.store.cancelQueued(row.id, message, now)) {
-                // Nothing ran.
+                // Nothing ran. A leaver run still closes the "queued" entry on the leaver's User trail.
+                if (row.module === LEAVER_MODULE) await audit((await deps.store.get(row.id)) ?? row);
             } else if (await deps.store.cancelStale(row.id, message, now, staleBefore(now))) {
                 const ended = (await deps.store.get(row.id)) ?? row;
-                await deps
-                    .audit(massRunAuditEntry(ended, 'cancelled', ended, message, user.username))
-                    .catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
+                await audit(ended);
+                await leaverRunEnded(ended);
             } else if (!(await deps.store.requestCancel(row.id, message))) {
                 const current = await deps.store.get(row.id);
                 if (current && current.status !== 'queued' && current.status !== 'running') {
@@ -323,11 +369,26 @@ export function createMassActionService(deps: MassServiceDeps) {
 
 // ── Production wiring ────────────────────────────────────────────────────────
 
-async function userNames(usernames: string[]): Promise<Map<string, string>> {
+/** Lowercased username → full name (the username when blank). */
+export async function userNames(usernames: string[]): Promise<Map<string, string>> {
     const wanted = usernames.filter(Boolean);
     if (wanted.length === 0) return new Map();
     const rows = await prisma.user.findMany({ where: { username: { in: wanted } }, select: { username: true, fullName: true } });
     return new Map(rows.map((r) => [r.username.toLowerCase(), r.fullName.trim() || r.username]));
+}
+
+/** The leaver run's bell: one per new owner who received records (also sent when a dead run is cancelled). */
+async function notifyNewOwners(notices: OwnerNotice[]): Promise<void> {
+    await notify(
+        notices.map((n) => ({
+            username: n.username,
+            kind: 'records_transferred' as const,
+            title: `${n.count.toLocaleString('en-IN')} ${n.count === 1 ? 'record' : 'records'} from ${n.leaverName} ${n.count === 1 ? 'was' : 'were'} moved to you`,
+            body: n.breakdown,
+            actor: n.actor,
+            dedupeKey: `records_transferred:${n.runId}:${n.username.toLowerCase()}`,
+        })),
+    );
 }
 
 export const massRunnerDeps: MassRunnerDeps = {
@@ -340,6 +401,9 @@ export const massRunnerDeps: MassRunnerDeps = {
     },
     audit: (entry) => auditService.enqueue(entry),
     invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
+    transferSeries: (seriesId, assignTo, user, fromOwners, since) => activitySeriesService.transferOwner(seriesId, assignTo, user, fromOwners, since),
+    seriesLeftovers: leaverSeriesLeftovers,
+    notifyOwners: notifyNewOwners,
     now: () => new Date(),
 };
 
@@ -347,7 +411,7 @@ export const massRunnerDeps: MassRunnerDeps = {
 export const runMassAction = (runId: string): Promise<void> => runMassActionWith(runId, massRunnerDeps);
 
 /** Hands a run to the queue, or runs it in the API process when Redis is unavailable. */
-async function dispatch(runId: string, resume = false): Promise<void> {
+export async function dispatchMassAction(runId: string, resume = false): Promise<void> {
     // A resumed run gets a fresh job id (the first job's id may still be kept by BullMQ), one per stale window: the
     // resume sweeps of every process add one job for it, not one each per sweep, while no worker takes it.
     const jobId = resume ? `${runId}-resume-${Math.floor(Date.now() / STALE_AFTER_MS)}` : runId;
@@ -373,8 +437,10 @@ export const massActionService = createMassActionService({
         return stored;
     },
     userNames,
-    dispatch,
+    dispatch: dispatchMassAction,
     audit: (entry) => auditService.enqueue(entry),
+    notifyOwners: notifyNewOwners,
+    invalidate: massRunnerDeps.invalidate,
     origin: currentAuditOrigin,
     today: businessToday,
     now: () => new Date(),
