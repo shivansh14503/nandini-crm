@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, FormControlLabel, Radio, RadioGroup, Skeleton, Switch, Typography } from '@mui/material';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import { useQueryClient } from '@tanstack/react-query';
@@ -40,7 +40,7 @@ const hintSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)'
 
 function Section({ id, title, subtitle, children }: { id: string; title: string; subtitle: string; children: React.ReactNode }) {
     return (
-        <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
+        <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, scrollMarginTop: 16 }}>
             <Box sx={panelHeaderSx}>
                 <Typography id={id} component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                     {title}
@@ -78,6 +78,20 @@ export function AssignmentRulesView() {
     const dirty = Boolean(draft && saved && !same(draft, saved));
     const pending = save.isPending || reset.isPending;
     useLeaveGuard(dirty, LEAVE_MESSAGE);
+
+    // Admin search links to a section (#assignment-rules-pickers): the sections exist only once the rules have loaded,
+    // after the browser's own jump to the anchor, so scroll there then (and when the anchor changes on this page).
+    const loaded = Boolean(draft);
+    useEffect(() => {
+        if (!loaded) return;
+        const scrollToHash = () => {
+            const id = decodeURIComponent(window.location.hash.slice(1));
+            if (id) document.getElementById(id)?.closest('section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        scrollToHash();
+        window.addEventListener('hashchange', scrollToHash);
+        return () => window.removeEventListener('hashchange', scrollToHash);
+    }, [loaded]);
 
     if (query.isPending || (!draft && !query.isError)) {
         return (

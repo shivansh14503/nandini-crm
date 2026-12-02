@@ -324,7 +324,7 @@ export const lookupService = {
 
     async users(query: unknown, user: AuthUser): Promise<CrmUserDto[]> {
         const { includeInactive } = usersQuerySchema.parse(query ?? {});
-        const [rows, scope] = await Promise.all([cachedUsers(includeInactive), loadAssignScope(user)]);
+        const [rows, scope] = await Promise.all([cachedUsers(includeInactive), loadAssignScope(user, { lenient: true })]);
         return rows.map((row) => ({ ...row, assignable: mayAssign(scope, row.username), listed: isListed(scope, row.username) }));
     },
 

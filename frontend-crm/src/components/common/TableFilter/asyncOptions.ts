@@ -13,9 +13,9 @@ export function rememberOptionLabels(fieldKey: string, options: readonly FilterO
     for (const o of options) labelCache.set(cacheKey(fieldKey, o.value), o.label);
 }
 
-/** The label of one value: the field's fixed options, else a label the server gave, else the value itself. */
+/** The label of one value: the field's fixed options, else its own `labelOf`, else a label the server gave, else the value itself. */
 export function optionLabel(field: FilterFieldDef, value: string): string {
-    return field.options?.find((o) => o.value === value)?.label ?? labelCache.get(cacheKey(field.key, value)) ?? value;
+    return field.options?.find((o) => o.value === value)?.label ?? field.labelOf?.(value) ?? labelCache.get(cacheKey(field.key, value)) ?? value;
 }
 
 /**

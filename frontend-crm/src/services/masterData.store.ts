@@ -1,4 +1,5 @@
 import type { CrmUser } from '../types/user.types';
+import type { UserPickerPool } from '../types/lookup.types';
 import type { NatureOfCallItem } from '../types/ticket.types';
 import type { FormConfigsPayload } from '../types/formConfig.types';
 
@@ -65,11 +66,30 @@ export function getAssignableUsernames(): string[] {
     return masters.users.filter((x) => x.status === 'Active' && !x.isGroupUser && isAssignableUser(x)).map((x) => x.username);
 }
 
+const userKey = (value: string | undefined) => (value || '').replace(/\s*\(You\)\s*$/i, '').trim().toLowerCase();
+const isUserNamed = (user: CrmUser, key: string) => user.username.toLowerCase() === key || user.name.toLowerCase() === key;
+
 /** Finds a user by username or display name (tolerates legacy suffixes like "name (You)"). */
 export function findCrmUser(value: string | undefined): CrmUser | undefined {
-    const v = (value || '').replace(/\s*\(You\)\s*$/i, '').trim().toLowerCase();
+    const v = userKey(value);
     if (!v) return undefined;
-    return masters.users.find((x) => x.username.toLowerCase() === v || x.name.toLowerCase() === v);
+    return masters.users.find((x) => isUserNamed(x, v));
+}
+
+/**
+ * `findCrmUser` for text typed into a user picker: only someone that picker offers (`pool`: 'assign' = whom the
+ * signed-in person may assign records to, 'people' = whom their pickers list) resolves, so a typed name never selects a
+ * user the API would refuse. `held` is the user the field already holds (a record's current assignee): it still
+ * resolves, so retyping it keeps it.
+ */
+export function findPickerUser(value: string | undefined, pool: UserPickerPool, held?: string): CrmUser | undefined {
+    const v = userKey(value);
+    if (!v) return undefined;
+    const offered = pool === 'assign' ? isAssignableUser : isListedUser;
+    const found = masters.users.find((x) => offered(x) && isUserNamed(x, v));
+    if (found) return found;
+    const kept = findCrmUser(held);
+    return kept && isUserNamed(kept, v) ? kept : undefined;
 }
 
 // ── Form & dropdown configuration (/api/form-configs) ─────────────────────────

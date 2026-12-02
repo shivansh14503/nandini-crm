@@ -481,16 +481,26 @@ list only teammates. Roles with the admin panel are never limited.
   `actor` (every create and update of leads, contacts, organizations, opportunities, quotations, tickets, contracts,
   referrals, activities and partner companies, and their imports), a changed assignee outside the actor's scope is
   `400 ASSIGNEE_NOT_ALLOWED` on the field. Always allowed: the actor themselves, an unchanged assignee (`previous`),
-  and an inherited one (`inherited`: Convert Lead keeps the lead's assignee; a quotation its opportunity's). System
-  writes (calendar sync, follow-up activities, booking links, series occurrences) pass no actor. Imports work the
-  scope out once (`loadAssignScope`, which refreshes the snapshot first, so the worker answers like the API). Partner
-  companies now check their (optional) Assigned To too: an active user, under the rules.
+  and an inherited one (`inherited`: Convert Lead keeps the lead's assignee; a quotation its opportunity's, only for an
+  opportunity the actor may view). System writes (calendar sync, follow-up activities, booking links, series
+  occurrences) pass no actor; a "This and following events" split that hands the clicked occurrence's own owner to the
+  new series checks that owner against the editor's scope first (keeping the series owner always passes). Inside a
+  write the scope is read on its own transaction (`loadAssignScope(actor, { db: tx })`: a settings cache miss takes no
+  second pool connection, and the snapshot `authenticate` refreshed is used as is). Imports work the scope out once,
+  before their transactions (`loadAssignScope`, which refreshes the snapshot first, so the worker answers like the
+  API). The check **fails closed**: if the setting can't be read the write fails (and can be retried) rather than
+  committing an unchecked assignee. Partner companies now check their (optional) Assigned To too: an active user,
+  under the rules.
 - **Pickers**: `GET /api/lookups/users` stays the whole directory (every stored username keeps its name), cached once
   for everyone; each row then gets the caller's `assignable` / `listed`. The app's Assigned to pickers
   (`getAssignableUserNames`, `UserLookupModal`) offer `assignable` and `listed` users; other user pickers (Lead Given
   By, Prepared For, filters, attendees, calendars, lookup filters) offer `listed` ones (`isListedUser`). A change
   reaches other people's pickers when their user list next loads (10 minutes at most); the server check applies at
-  once. If the setting can't be read nobody is limited.
+  once. A name typed into a user field resolves only to someone that picker offers (`findPickerUser`), or to the user
+  the field already held (a record's current assignee), never to someone the API would refuse. Filter chips label a
+  chosen user from the whole directory (`labelOf`), so a filter on someone no longer listed still reads by name. If
+  the setting can't be read the pickers list everyone (`loadAssignScope(…, { lenient: true })`); the server check
+  doesn't.
 
 **Seeding** (`roles/roleSeed.ts`, at start-up): an empty table is filled with the old role names and every role a
 user holds, each with the access its name gave before (`legacyRole`: `Super Admin` and `Admin` open the admin panel

@@ -159,7 +159,7 @@ export interface AssigneeCheckOptions {
      * themselves always are). Left out only by system writes (calendar sync, follow-ups), which copy an owner as is.
      */
     actor?: Pick<AuthUser, 'username' | 'role'> | null;
-    /** The actor's assignment scope, worked out once for a bulk write (imports); read per call otherwise. */
+    /** The actor's assignment scope, worked out once for a bulk write (imports); read per call otherwise (on `tx`). */
     assignScope?: AssignScope;
     /** An assignee copied from a related record (Convert Lead: the lead's): allowed whatever the rules say. */
     inherited?: string | null;
@@ -198,7 +198,7 @@ export async function assertAssigneeValid(
     const actor = options.actor;
     const inherited = normalizeAssignee(options.inherited);
     if (actor && !sameUser(actor.username, stored) && !(inherited && sameUser(inherited, stored))) {
-        assertMayAssign(options.assignScope ?? (await loadAssignScope(actor)), stored, options.path ?? 'assignedTo');
+        assertMayAssign(options.assignScope ?? (await loadAssignScope(actor, { db: tx })), stored, options.path ?? 'assignedTo');
     }
     return stored;
 }

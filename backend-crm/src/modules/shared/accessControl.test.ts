@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, describe, it, mock } from 'node:test';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
+import { settingsService } from '../settings/settings.service.js';
 import type { TransactionClient } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -189,6 +190,7 @@ describe('assertAssigneeValid', () => {
     });
 
     describe('assignment rules (SEC-07)', () => {
+        afterEach(() => mock.restoreAll());
         const scope = { assignTo: 'myReports' as const, assign: new Set(['palak', 'mittal.sharma']), listed: null };
         const team = [...users, { username: 'ravi', isActive: true }, { username: 'palak', isActive: true }];
         const actor = user('Sales', 'palak');
@@ -216,6 +218,16 @@ describe('assertAssigneeValid', () => {
         it('leaves system writes (no actor) alone', async () => {
             const { tx } = fakeTx(team);
             assert.equal(await assertAssigneeValid(tx, 'ravi', { assignScope: scope }), 'ravi');
+        });
+
+        it('refuses the save when the rules can’t be read, instead of letting it through unchecked', async () => {
+            const { tx } = fakeTx(team);
+            mock.method(settingsService, 'read', async () => {
+                throw new Error('pool timeout');
+            });
+            await assert.rejects(assertAssigneeValid(tx, 'ravi', { actor }), /pool timeout/);
+            // Themselves never needs the rules.
+            assert.equal(await assertAssigneeValid(tx, 'palak', { actor }), 'palak');
         });
     });
 

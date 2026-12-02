@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import type { Activity } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -10,6 +10,8 @@ import { setInlinePushForTests } from '../calendar-sync/sync.wake.js';
 import { blankConnection, type ConnectionRowState } from '../calendar-sync/testing/connectionDouble.js';
 import { prisma } from '../../config/prisma.js';
 import { runInTransaction } from '../shared/transactions.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
+import { settingsService } from '../settings/settings.service.js';
 import { applySystemPatch } from './activity.system.js';
 import { isoWeekday } from './activity.recurrence.js';
 import { SERIES_HORIZON_DAYS, SERIES_SYNC_WINDOW_DAYS } from './activity.series.constants.js';
@@ -442,6 +444,28 @@ describe('activitySeriesService.update', () => {
         await assert.rejects(activitySeriesService.update(target.id, { subject: 'Mine now' }, ASHA, { scope: 'all' }), rejectsWith(403));
         await activitySeriesService.remove(target.id, ASHA, { scope: 'this' });
         assert.ok(live(state, seriesId).length > 10);
+    });
+
+    it('following: handing an occurrence’s own owner to the rest of the series must fit the assignment rules (SEC-07)', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state);
+        const target = live(state, seriesId)[2];
+        await activitySeriesService.update(target.id, { assignedTo: 'asha' }, PALAK, { scope: 'this' });
+        // Palak may only assign to people who report to them (nobody), so the split can't make Asha the owner of
+        // every following event.
+        const read = settingsService.read.bind(settingsService);
+        mock.method(settingsService, 'read', (async (definition: { key: string }, db?: unknown) =>
+            definition.key === 'security.assignmentRules' ? { assignTo: 'myReports', pickersMyGroupsOnly: false } : read(definition as never, db as never)) as typeof settingsService.read);
+        setSnapshotForTests([], [], [], []);
+        try {
+            await assert.rejects(activitySeriesService.update(target.id, { subject: 'Moved on' }, PALAK, { scope: 'following' }), rejectsWith(400, 'ASSIGNEE_NOT_ALLOWED'));
+            assert.ok(live(state, seriesId).slice(3).every((a) => a.assignedTo === 'palak'));
+            // Taking the following events back themselves is always allowed.
+            await activitySeriesService.update(target.id, { subject: 'Moved on', assignedTo: 'palak' }, PALAK, { scope: 'following' });
+        } finally {
+            mock.restoreAll();
+            setSnapshotForTests(null);
+        }
     });
 
     it('repeat on a single activity makes it occurrence 1 of a new series; follow-up activities cannot repeat', async () => {

@@ -257,6 +257,7 @@ const DELEGATES = [
     'entityEmail',
     'notification',
     'userPreference',
+    'moduleSetting',
     'calendarSyncUser',
     'activitySeries',
     'auditLog',
@@ -648,6 +649,8 @@ export function installActivityDouble(
         },
     };
     const userPreference = { findMany: async () => [] };
+    // Company settings (Admin): none saved, so every setting is at its default (assignment rules: anyone).
+    const moduleSetting = { findUnique: async () => null };
     const calendarSyncUser = {
         findUnique: async (args: { where: { username: string }; select?: Record<string, unknown> }) => {
             const row = state.calendarSyncUsers.find((u) => same(u.username, args.where.username));
@@ -764,6 +767,7 @@ export function installActivityDouble(
             entityEmail,
             notification,
             userPreference,
+            moduleSetting,
             calendarSyncUser,
             activitySeries,
             auditLog,
@@ -805,6 +809,7 @@ export function installActivityDouble(
     stub('entityEmail', entityEmail);
     stub('notification', notification);
     stub('userPreference', userPreference);
+    stub('moduleSetting', moduleSetting);
     stub('calendarSyncUser', calendarSyncUser);
     stub('activitySeries', activitySeries);
     stub('auditLog', auditLog);

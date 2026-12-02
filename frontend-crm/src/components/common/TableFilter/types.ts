@@ -76,6 +76,8 @@ export interface FilterFieldDef extends AsyncFilterOptions {
     kind: FilterFieldKind;
     /** `options` fields. */
     options?: FilterOption[];
+    /** The label of a chosen value that isn't in `options` (a user the pickers no longer list still shows by name). */
+    labelOf?: (value: string) => string | undefined;
     /** Raw value(s) of the field on a record. */
     getValue: (row: unknown) => unknown;
     /** Compares stored values through this (e.g. a user's name or username → username). */

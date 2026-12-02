@@ -12,6 +12,7 @@ import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { addDays, daysBetween, instantToZonedWallClock, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { throwFieldIssues } from '../form-configs/customFieldValidator.js';
 import { ACTIVITY_ONLY_FOLLOWUP_TYPES } from '../form-configs/formConfig.defaults.js';
+import { assertMayAssign, loadAssignScope } from '../assignment/assignmentPolicy.js';
 import { canAccessRecord } from '../shared/accessControl.js';
 import { acquireLocks, lockRecords, runInTransaction } from '../shared/transactions.js';
 import { FOLLOW_UP_ACTIVITY_LOCKED, FOLLOW_UP_ORIGIN } from './activity.access.js';
@@ -870,6 +871,13 @@ async function editSeries(
         // this occurrence's fields and time.
         const shape = rowShape;
         const template = rowTemplate;
+        // The new series takes this occurrence's owner for every following event. One reassigned on its own ("This
+        // event") hands its owner to events that were the series owner's, so that is an assignment by this editor and
+        // must fit their assignment rules (SEC-07); keeping the series owner, or taking it themselves, always does.
+        const sameOwner = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+        if (template.assignedTo && !sameOwner(template.assignedTo, series.assignedTo) && !sameOwner(template.assignedTo, user.username)) {
+            assertMayAssign(await loadAssignScope(user, { db: tx }), template.assignedTo, 'assignedTo');
+        }
         let rule = askedRule?.rule ?? oldRule;
         // Moved to another day without a new rule: a rule tied to the old day follows the move (weekly on Wed → Thu).
         let shifted = false;

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { logger } from '../../config/logger.js';
+import type { TransactionClient } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { currentRoleOf, ensureFresh, reportsOf, resolveRole, teammatesOf } from '../roles/roleRegistry.js';
+import { currentRoleOf, ensureFresh, isLoaded, reportsOf, resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
 import {
@@ -36,24 +37,39 @@ export const ASSIGNMENT_POLICY_SETTING = defineSetting<AssignmentPolicy>({
     defaultValue: () => ({ ...DEFAULT_ASSIGNMENT_POLICY }),
 });
 
-/** The rules in force. Never throws: when they can't be read nobody is limited (the CRM's behaviour before the rules). */
+/**
+ * The rules in force, for display only (the pickers' `assignable` / `listed` flags): when they can't be read nobody
+ * is limited there, and the server check (`loadAssignScope`) still refuses a write it can't verify.
+ */
 export async function loadAssignmentPolicy(): Promise<AssignmentPolicy> {
     try {
         return await settingsService.read(ASSIGNMENT_POLICY_SETTING);
     } catch (err) {
-        logger.warn({ err: (err as Error).message }, 'Assignment rules could not be read; nobody is limited');
+        logger.warn({ err: (err as Error).message }, 'Assignment rules could not be read; the pickers list everyone');
         return { ...DEFAULT_ASSIGNMENT_POLICY };
     }
 }
 
+export interface AssignScopeOptions {
+    /**
+     * The write's transaction: the rules are read on it (a cache miss takes no second connection while its locks are
+     * held) and the roles / groups / Reports to snapshot isn't re-read (`authenticate` refreshed it for this request).
+     */
+    db?: TransactionClient;
+    /** For display (the pickers): when the rules can't be read nobody is limited. Otherwise the read error is thrown. */
+    lenient?: boolean;
+}
+
 /**
- * What `actor` may assign and which users their pickers list. Reads the roles / groups / Reports to snapshot first
- * (`ensureFresh`), so a background job (an import) gets the same answer as a request, with the person's current role.
+ * What `actor` may assign and which users their pickers list. Fails closed: when the rules can't be read it throws
+ * (the write rolls back and can be retried) rather than letting an assignment through unchecked, unless `lenient`.
+ * Outside a transaction it refreshes the roles / groups / Reports to snapshot first (`ensureFresh`), so a background
+ * job (an import) gets the same answer as a request, with the person's current role.
  */
-export async function loadAssignScope(actor: Pick<AuthUser, 'username' | 'role'> & { id?: number }): Promise<AssignScope> {
-    const policy = await loadAssignmentPolicy();
+export async function loadAssignScope(actor: Pick<AuthUser, 'username' | 'role'> & { id?: number }, options: AssignScopeOptions = {}): Promise<AssignScope> {
+    const policy = options.lenient ? await loadAssignmentPolicy() : await settingsService.read(ASSIGNMENT_POLICY_SETTING, options.db);
     if (policy.assignTo === 'anyone' && !policy.pickersMyGroupsOnly) return scopeFor({ username: actor.username, isAdmin: true, teammates: [], reports: [] }, policy);
-    await ensureFresh();
+    if (!options.db || !isLoaded()) await ensureFresh();
     return scopeFor(
         { username: actor.username, isAdmin: resolveRole(actor.id === undefined ? actor.role : currentRoleOf(actor.id, actor.role)).adminPanel, teammates: teammatesOf(actor.username), reports: reportsOf(actor.username) },
         policy,

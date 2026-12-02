@@ -33,10 +33,20 @@ describe('loadAssignScope', () => {
         assert.equal(scope.listed, null);
     });
 
-    it('limits nobody when the rules can’t be read', async () => {
+    it('fails closed when the rules can’t be read, and limits nobody only for display (lenient)', async () => {
         mock.method(settingsService, 'read', async () => {
             throw new Error('database down');
         });
-        assert.equal((await loadAssignScope({ username: 'asha', role: 'Sales' })).assign, null);
+        await assert.rejects(loadAssignScope({ username: 'asha', role: 'Sales' }), /database down/);
+        assert.equal((await loadAssignScope({ username: 'asha', role: 'Sales' }, { lenient: true })).assign, null);
+    });
+
+    it('reads the rules on the write’s transaction and keeps the request’s snapshot', async () => {
+        const read = mock.method(settingsService, 'read', async () => ({ assignTo: 'myReports', pickersMyGroupsOnly: false }));
+        setSnapshotForTests(roles, [[1, 'Sales']], [], [['asha', ['kiran']]]);
+        const tx = {} as never;
+        const scope = await loadAssignScope({ id: 1, username: 'asha', role: 'Sales' }, { db: tx });
+        assert.equal(read.mock.calls[0]?.arguments[1], tx);
+        assert.ok(mayAssign(scope, 'kiran'));
     });
 });
