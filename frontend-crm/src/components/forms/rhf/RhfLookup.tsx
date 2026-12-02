@@ -4,7 +4,7 @@ import { formatPersonName } from '@/utils/personName';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FormHelperText } from '@mui/material';
-import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
+import { get as getFieldValue, useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField } from '../FormField';
 import { LookupField } from '../LookupField';
 import { LOOKUP_FIELD_SIZE, resolveFieldSize, type FieldSize } from '../fieldSizing';
@@ -114,7 +114,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     partnerCompany,
     plain = false,
 }: RhfLookupProps<T, K>) {
-    const { field, fieldState } = useController<T>({ name });
+    const { field, fieldState, formState } = useController<T>({ name });
     const placeholder = useConfiguredPlaceholder(name, codedPlaceholder);
     const [modalOpen, setModalOpen] = useState(false);
     const value = (field.value as string) ?? '';
@@ -129,12 +129,9 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     // Free text: only a stored username is shown as its user's name; anything else stays exactly as typed.
     const userOfValue = storesUsername && freeText ? findCrmUser(value) : undefined;
     const displayValue = !storesUsername ? value : freeText ? (userOfValue?.username === value ? userOfValue.name : value) : formatCrmUserDisplay(value);
-    // The last user the field held (a record's current assignee included), which typing may resolve back to even when
-    // the assignment rules leave them out of this picker.
-    const heldUserRef = useRef<string | undefined>(undefined);
-    useEffect(() => {
-        if (kind === 'user' && findCrmUser(value)) heldUserRef.current = value;
-    }, [kind, value]);
+    // The user the form was loaded with (a record's current assignee), which typing may resolve back to even when the
+    // assignment rules leave them out of this picker. Only the loaded value counts, never text typed since.
+    const heldUser = kind === 'user' ? (getFieldValue(formState.defaultValues, name) as string | undefined) : undefined;
     // Every picker field (user, organization, contact…) shares one default width so they line up.
     const size = resolveFieldSize(name, 'lookup', fieldSize ?? LOOKUP_FIELD_SIZE);
     // Subscribes to the user directory so suggestions fill in once it loads (API mode).
@@ -244,7 +241,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         // Users are shown by full name but stored by username; partial text is kept as typed until it matches.
         // Free text matches a full name only, exactly as typed (no trimming, no usernames).
         // Typed text resolves only to someone this picker offers (or the user the field already held).
-        const found = storesUsername ? findPickerUser(next, userPool, heldUserRef.current) : undefined;
+        const found = storesUsername ? findPickerUser(next, userPool, heldUser) : undefined;
         const matchedUser = freeText && found && found.name.toLowerCase() !== next.toLowerCase() ? undefined : found;
         field.onChange(matchedUser?.status === 'Active' ? matchedUser.username : next);
         if (!next.trim()) {
@@ -257,7 +254,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         if (!isServerResolvedLookupKind(kind)) {
             // Master data (users, nature of calls) resolves at once, as before; users only within the picker's pool.
             if (kind === 'user') {
-                const user = findPickerUser(next, userPool, heldUserRef.current);
+                const user = findPickerUser(next, userPool, heldUser);
                 if (user) onSelectRecord(user as LookupRecordMap[K]);
                 return;
             }

@@ -67,7 +67,7 @@ function userOptions(users: CrmUser[]): FilterOption[] {
 }
 
 /** A chosen user's name from the whole directory, so a filter on someone the pickers no longer list still reads by name. */
-const userLabelOf = (value: string): string | undefined => {
+export const userLabelOf = (value: string): string | undefined => {
     const user = findCrmUser(value);
     return user ? userLabel(user) : undefined;
 };
