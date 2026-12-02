@@ -626,7 +626,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         label: 'Quote Stage',
         module: 'quotations',
         description:
-            "Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at 'Draft'; a new quotation on an opportunity that already has one moves the earlier ones to 'Revised'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost. Fixed options.",
+            "Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at 'Draft'; a newer quotation on the same opportunity moves the earlier ones to 'Revised'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost sets Negotiation / On Hold / Confirmed / Closed Lost.",
         options: withSystem(
             ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
             ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
