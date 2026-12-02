@@ -23,6 +23,7 @@ import { leaverSeriesLeftovers } from './leaver.selection.js';
 import {
     isLeaverParams,
     LEAVER_MODULE,
+    leaverMovedAny,
     massRunAuditEntries,
     ownerNotices,
     recordLabel,
@@ -195,14 +196,17 @@ export function createMassActionService(deps: MassServiceDeps) {
      */
     async function leaverRunEnded(ended: MassAction): Promise<void> {
         const params = parseJson(ended.paramsJson);
-        if (ended.module !== LEAVER_MODULE || !isLeaverParams(params) || ended.succeeded <= 0) return;
+        if (ended.module !== LEAVER_MODULE || !isLeaverParams(params)) return;
+        // Counted with the occurrences moved one by one (a run whose series items only moved those still notifies).
+        const modules = storedModuleCounts(ended, ended);
+        if (!leaverMovedAny(ended.succeeded, modules)) return;
         if (deps.invalidate) {
             for (const module of new Set(params.parts.map((p) => p.module))) {
                 await deps.invalidate(module).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not drop caches after a mass update'));
             }
         }
         if (!deps.notifyOwners) return;
-        const notices = ownerNotices(ended.id, params, storedModuleCounts(ended, ended), ended.requestedBy);
+        const notices = ownerNotices(ended.id, params, modules, ended.requestedBy);
         if (notices.length > 0) await deps.notifyOwners(notices).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not notify the new owners'));
     }
 

@@ -300,6 +300,30 @@ describe('mass update: preview, history and cancel', () => {
         );
     });
 
+    it('a cancelled leaver run whose only moves were occurrences moved one by one still drops caches and tells the owner', async () => {
+        const { service, store, notices, invalidated } = setup();
+        const params: LeaverParams = { ...LEAVER_PARAMS, parts: [{ module: 'activities', assignTo: 'ravi', assignToName: 'Ravi Kumar' }] };
+        store.put(
+            leaverRun({
+                id: 'dead',
+                status: 'running',
+                paramsJson: JSON.stringify(params),
+                idsJson: JSON.stringify(['activity-series:s1', 'activity-series:s2']),
+                total: 2,
+                processed: 1,
+                failed: 1,
+                heartbeatAt: new Date('2026-12-02T09:50:00.000Z'),
+                moduleCountsJson: JSON.stringify({ activities: { succeeded: 0, skipped: 0, failed: 1, moved: 3 } }),
+            }),
+        );
+        assert.equal((await service.cancel({ id: 'dead' }, ADMIN)).status, 'cancelled');
+        assert.deepEqual(invalidated, ['activities']);
+        assert.deepEqual(
+            notices.map((n) => [n.username, n.count, n.breakdown]),
+            [['ravi', 3, '3 activities']],
+        );
+    });
+
     it('a leaver run cancelled while queued closes its "queued" entry on the User trail; a plain run writes nothing', async () => {
         const { service, store, audits, notices } = setup();
         store.put(leaverRun({ id: 'waiting', status: 'queued' }));

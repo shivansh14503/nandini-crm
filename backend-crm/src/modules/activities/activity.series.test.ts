@@ -17,6 +17,7 @@ import { isoWeekday } from './activity.recurrence.js';
 import { SERIES_HORIZON_DAYS, SERIES_SYNC_WINDOW_DAYS } from './activity.series.constants.js';
 import { activitySeriesService, extendSeriesHorizons, isRewritable, markSeriesSyncWindow, SERIES_SCOPE_REQUIRED } from './activity.series.js';
 import type { ActivityRow } from './activity.mapper.js';
+import { leaverSeriesLeftovers } from '../mass-actions/leaver.selection.js';
 import { blankActivity, blankLink, installActivityDouble, restoreActivityDouble, type ActivityDoubleState } from './testing/activityDouble.js';
 
 const TZ = 'Asia/Kolkata';
@@ -608,6 +609,43 @@ describe('activitySeriesService.transferOwner (leaver record transfer)', () => {
         assert.equal(sinceSelection.assignedTo, 'asha');
         assert.equal(sinceSelection.seriesException, false);
         assert.equal(beforeSelection.assignedTo, 'palak');
+    });
+
+    it('also moves the occurrences changed on their own after `since` (exceptions made during the run), kept exceptions', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state);
+        const rows = live(state, seriesId);
+        await activitySeriesService.update(rows[1].id, { subject: 'Alone before' }, PALAK);
+        await activitySeriesService.update(rows[2].id, { subject: 'Alone during the run' }, PALAK);
+        const before = state.activities.find((a) => a.id === rows[1].id) as Activity;
+        const during = state.activities.find((a) => a.id === rows[2].id) as Activity;
+        assert.ok(before.seriesException && during.seriesException);
+        // The selection ran two hours ago: one exception predates it (an activity item of its own), one came after.
+        before.updatedAt = new Date(Date.now() - 3 * HOUR);
+        during.updatedAt = new Date(Date.now() - HOUR);
+        assert.equal((await activitySeriesService.transferOwner(seriesId, 'asha', PALAK, ['palak'], new Date(Date.now() - 2 * HOUR))).result, 'moved');
+        assert.equal(before.assignedTo, 'palak');
+        assert.equal(during.assignedTo, 'asha');
+        // Owner only: still an exception, its own change kept.
+        assert.equal(during.seriesException, true);
+        assert.equal(during.subject, 'Alone during the run');
+        assert.ok(live(state, seriesId).filter((a) => a.id !== before.id).every((a) => a.assignedTo === 'asha'));
+    });
+
+    it('hands the same occurrences to a run that could not move the series (leaverSeriesLeftovers)', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state);
+        const rows = live(state, seriesId);
+        await activitySeriesService.update(rows[1].id, { subject: 'Alone before' }, PALAK);
+        await activitySeriesService.update(rows[2].id, { subject: 'Alone during the run' }, PALAK);
+        (state.activities.find((a) => a.id === rows[1].id) as Activity).updatedAt = new Date(Date.now() - 3 * HOUR);
+        (state.activities.find((a) => a.id === rows[2].id) as Activity).updatedAt = new Date(Date.now() - HOUR);
+        (state.activities.find((a) => a.id === rows[3].id) as Activity).assignedTo = 'kumar';
+        const ids = await leaverSeriesLeftovers(seriesId, ['Palak'], new Date(Date.now() - 2 * HOUR));
+        assert.deepEqual(
+            ids,
+            rows.filter((a) => a.id !== rows[1].id && a.id !== rows[3].id).map((a) => a.id),
+        );
     });
 
     it('moves a series that has ended (its last occurrence created) without creating anything', async () => {

@@ -33,7 +33,7 @@ import {
     type RepeatRule,
     type SeriesShape,
 } from './activity.recurrence.js';
-import { NOTE_TYPE, PLANNED_STATUS } from './activity.schedule.js';
+import { NOTE_TYPE, PLANNED_STATUS, seriesItemOccurrences } from './activity.schedule.js';
 import {
     SERIES_HORIZON_DAYS,
     SERIES_MAX_ROWS_PER_RUN,
@@ -727,10 +727,12 @@ export const activitySeriesService = {
      * `since` (the moment the run picked its records; default now) and still belong to one of `fromOwners` (empty: the
      * series' old owner) change owner, and only owner, through the system write path (they stay series occurrences, not
      * exceptions). `since` covers the occurrences that started between the selection and this item: the leaver run left
-     * them out of its activity items because this item moves them. Past, Completed and changed-alone occurrences keep
-     * their owner (a leaver run moves the leaver's own as single activities). A series that has ended (`endedAt`: its
-     * last occurrence was created, it was split or cancelled from a day) is moved the same way: nothing is created or
-     * re-created. One ActivitySeries UPDATE entry, one Activity UPDATE entry per occurrence moved.
+     * them out of its activity items because this item moves them. So are the ones changed on their own since `since`
+     * (an edit of "This event" or a calendar pull during the run made them exceptions after the selection left them to
+     * this item); they move owner only too and stay exceptions. Past, Completed and occurrences changed alone before
+     * `since` keep their owner (a leaver run moves the leaver's own as single activities). A series that has ended
+     * (`endedAt`: its last occurrence was created, it was split or cancelled from a day) is moved the same way: nothing
+     * is created or re-created. One ActivitySeries UPDATE entry, one Activity UPDATE entry per occurrence moved.
      * Nothing changes when the series was deleted (`gone`), already has that owner (`same`), or now has an owner other
      * than `fromOwners` (`changed`, someone reassigned it meanwhile; empty = any owner).
      * 403 unless `user` may edit the series (its owner, its creator or a global role); 400 / 403 when `assignTo` is no
@@ -768,7 +770,7 @@ export const activitySeriesService = {
                 data: { templateJson: JSON.stringify({ ...template, assignedTo: owner }), assignedTo: owner, updatedBy: user.username, revision: { increment: 1 } },
             });
             const owners = fromOwners.length > 0 ? fromOwners : [series.assignedTo ?? ''];
-            const where = { seriesId, isDeleted: false, status: PLANNED_STATUS, seriesException: false, externalOrganizer: false, startAt: { gte: cutoff } };
+            const where = { seriesId, isDeleted: false, status: PLANNED_STATUS, externalOrganizer: false, startAt: { gte: cutoff }, OR: seriesItemOccurrences(cutoff) };
             const candidates = await tx.activity.findMany({ where, select: { id: true, assignedTo: true } });
             const ids = candidates.filter((row) => owners.some((o) => same(o, row.assignedTo))).map((row) => row.id);
             await lockRecords(tx, 'activity', ids);
@@ -776,8 +778,8 @@ export const activitySeriesService = {
             for (const row of rows) {
                 if (!owners.some((o) => same(o, row.assignedTo))) continue;
                 const { input, schedule } = parseOccurrence({ ...toActivityDto(row), assignedTo: owner }, ctx.config);
-                // Owner only, kept a series occurrence (series columns as they are: not an exception).
-                const writer: ActivityWriter = { actor: ctx.actor, user: null, config: ctx.config, markSync: true, series: { seriesException: false } };
+                // Owner only, series columns as they are: a plain occurrence stays one, an exception stays an exception.
+                const writer: ActivityWriter = { actor: ctx.actor, user: null, config: ctx.config, markSync: true, series: { seriesException: row.seriesException } };
                 const after = await updateActivityRow(tx, row, input, schedule, writer, ctx.now);
                 ctx.written.push({ before: row, after, notify: false });
                 ctx.counts.updated++;

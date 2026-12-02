@@ -351,6 +351,38 @@ describe('leaver record transfer run', () => {
                 ['s4', 'skipped', 'Already assigned to Ravi Kumar'],
             ],
         );
+        // The 4 occurrences that changed owner count for the activities part (apart from the items), so the run drops
+        // the caches, tells Ravi and audits them, although no item succeeded.
+        const run = (await t.store.get('run-1'))!;
+        assert.deepEqual([run.succeeded, run.skipped, run.failed], [0, 3, 1]);
+        const counted = { activities: { succeeded: 0, skipped: 3, failed: 1, moved: 4 } };
+        assert.deepEqual(JSON.parse(run.moduleCountsJson!), counted);
+        assert.deepEqual((t.audits[0].changes as Record<string, unknown>).modules, counted);
+        assert.deepEqual(t.invalidated.sort(), ['activities', 'contacts', 'leads']);
+        assert.deepEqual(
+            t.notices.map((n) => [n.username, n.count, n.breakdown]),
+            [['ravi', 4, '4 activities']],
+        );
+    });
+
+    it('counts the occurrences moved one by one next to the items of the same owner, in one notice', async () => {
+        const t = setup({
+            ids: ['leads:l1', 'activity-series:s1'],
+            tables: { leads: { l1: { id: 'l1', name: 'Alpha', assignedTo: 'asha' } }, activities: { o1: { id: 'o1', subject: 'Demo', assignedTo: 'asha' }, o2: { id: 'o2', subject: 'Demo', assignedTo: 'asha' } } },
+            leftovers: { s1: ['o1', 'o2'] },
+            series: async () => {
+                throw new HttpError('Only the owner or the creator of this repeating activity can change its other events.', 403);
+            },
+        });
+        await runMassAction('run-1', t.deps);
+        const run = (await t.store.get('run-1'))!;
+        // Every leftover moved: the item keeps its own failure, with what moved in its reason.
+        assert.deepEqual([run.processed, run.succeeded, run.failed], [2, 1, 1]);
+        assert.deepEqual(JSON.parse(run.moduleCountsJson!).activities, { succeeded: 0, skipped: 0, failed: 1, moved: 2 });
+        assert.deepEqual(
+            t.notices.map((n) => [n.username, n.count, n.breakdown]),
+            [['ravi', 3, '1 lead, 2 activities']],
+        );
     });
 
     it('moves only records held by the names the selection matched (a colleague’s username is not the leaver’s full name)', async () => {

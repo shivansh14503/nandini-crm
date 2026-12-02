@@ -15,6 +15,15 @@ export const PLANNED_STATUS: ActivityStatus = 'Planned';
 export const COMPLETED_STATUS: ActivityStatus = 'Completed';
 
 /**
+ * Which occurrences of a leaver's series its series item moves (activity.series.ts transferOwner, and the leftovers a
+ * leaver run moves one by one when it couldn't, leaver.selection.ts): the plain ones (not changed on their own), and
+ * those changed on their own since `since`, the run's selection time. The selection left both to the series item (an
+ * occurrence that became an exception during the run is in no activity item); exceptions made before it were
+ * activity items of their own. An `OR` for an Activity `where`.
+ */
+export const seriesItemOccurrences = (since: Date) => [{ seriesException: false }, { seriesException: true, updatedAt: { gte: since } }];
+
+/**
  * activity_reminder: fixed system options; the stored value is the option's label. Minutes come from
  * ACTIVITY_REMINDER_MINUTES, which is safe because these options can't be renamed, deleted or added to.
  */

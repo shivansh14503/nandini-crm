@@ -1301,7 +1301,7 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
   records it moves), so Admin › Users shows that user's latest transfer; null for every other run. A plain id like
   `requestedById` (no foreign key).
 - `moduleCountsJson` NVARCHAR(MAX) NULL (same migration): a leaver run's per-module counts `{ module: { succeeded,
-  skipped, failed } }`, written with every progress write, so they stay exact past the 500 kept details and across a
+  skipped, failed, moved? } }` (`moved`: series occurrences moved one by one under a series item, on top of its items), written with every progress write, so they stay exact past the 500 kept details and across a
   resume (the end audit entry and the owners' bells read them); null for every other run.
 
 Indexes: `(status)` for the one-active-run check and the resume, `(createdAt)` for the history, `(subjectUserId)` for a

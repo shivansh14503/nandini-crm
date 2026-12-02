@@ -1898,12 +1898,16 @@ API: [api-plan › Users](api-plan.md).
   `activitySeriesService.transferOwner(…, since = selectedAt)` re-checks the new owner (active, SEC-07), sets the
   series' owner and template under the series lock and changes the owner, and only the owner, of those occurrences
   still held by the leaver through the system write path (they stay plain occurrences; the ones that started while
-  the run went are included; past, completed and changed-alone occurrences untouched; nothing created or re-created,
-  `endedAt` kept; one `ActivitySeries` UPDATE entry), so the nightly horizon extension creates the next ones for the
-  new owner. Only a deleted series is skipped. When the series item doesn't move the series (deleted, already the new
+  the run went are included, and so are those changed on their own since the selection, an edit of "This event" or a
+  calendar pull while the run went: no activity item took them, so they move owner only and stay exceptions,
+  `seriesItemOccurrences`; past, completed and occurrences changed alone before the selection untouched; nothing
+  created or re-created, `endedAt` kept; one `ActivitySeries` UPDATE entry), so the nightly horizon extension creates
+  the next ones for the new owner. Only a deleted series is skipped. When the series item doesn't move the series (deleted, already the new
   owner's, someone else's now, or refused), the runner moves those occurrences one by one as single activities
-  (`leaverSeriesLeftovers`) and says so on the item, so none stays with the leaver unreported. The leaver's other
-  Planned occurrences (changed alone, or started before the selection) move as single activities.
+  (`leaverSeriesLeftovers`, the same occurrences) and says so on the item, so none stays with the leaver unreported.
+  The item keeps its own outcome (skipped / failed); the occurrences moved that way count as `moved` under activities
+  (below). The leaver's other Planned occurrences (changed alone, or started before the selection) move as single
+  activities.
 - **Checks.** Before anything changes: the Users admin area (route), the manage rule (`assertMayManageUser`), not the
   admin's own account, an inactive user (except through deactivate, which deactivates first), Edit on each module
   moved (403 on `owners.<module>`), each new owner an active user the admin may assign to (SEC-07) and not the leaver,
@@ -1916,10 +1920,12 @@ API: [api-plan › Users](api-plan.md).
   and comes back as `transferError`.
 - **Audit and notifications.** Starting writes a `User` `MASS_ACTION` entry (`outcome: 'queued'`) on the leaver's
   trail. When the run ends its `MASS_ACTION` entry (`entity: 'leaver'`, filed under `users`) adds the leaver, scope,
-  owners and per-module counts `{ module: { succeeded, skipped, failed } }`, and the same entry goes on the leaver's
+  owners and per-module counts `{ module: { succeeded, skipped, failed, moved? } }` (items, one count each; `moved`:
+  occurrences a series item moved one by one, on top of its items), and the same entry goes on the leaver's
   User trail, which Users-area admins can read (MassAction entries are Monitoring's). Per-record bells stay quiet; each
-  new owner who received at least one record gets one `records_transferred` bell ("52 records from Asha Rao were moved
-  to you", body "40 leads, 12 contacts"; a system kind, always delivered). Per-module counts are stored with the
+  new owner who received at least one record (items that succeeded plus `moved`) gets one `records_transferred` bell
+  ("52 records from Asha Rao were moved to you", body "40 leads, 12 contacts"; a system kind, always delivered), and
+  the moved modules' caches are dropped whenever anything changed owner, `moved` included. Per-module counts are stored with the
   progress (`moduleCountsJson`), so they stay exact past the 500 kept details and across a resume. A run cancelled
   while nobody processes it (its process died) writes the same end entries, drops the moved modules' caches and sends
   the same bells (same dedupe key); one cancelled while still queued writes its end entries with zero counts, so the

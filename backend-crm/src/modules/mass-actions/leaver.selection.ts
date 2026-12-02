@@ -2,7 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { HttpError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
-import { PLANNED_STATUS } from '../activities/activity.schedule.js';
+import { PLANNED_STATUS, seriesItemOccurrences } from '../activities/activity.schedule.js';
 import { EXPIRED_STATUS } from '../contracts/contract.listQuery.js';
 import { loadRatingConfig } from '../leads/lead.followUp.js';
 import { CLOSED_STAGES } from '../opportunities/opportunity.followUp.js';
@@ -215,12 +215,13 @@ const sameName = (a: string | null | undefined, b: string) => (a ?? '').trim().t
 
 /**
  * The occurrences of series `seriesId` a leaver run left to its series item that still belong to one of `owners`:
- * live, Planned, not changed on their own, not organised outside the CRM, starting at or after `since` (the run's
+ * live, Planned, not changed on their own (or changed on their own since `since`: they became exceptions during the
+ * run, so no activity item took them), not organised outside the CRM, starting at or after `since` (the run's
  * selection time). The runner moves them one by one when the series item couldn't move the series.
  */
 export async function leaverSeriesLeftovers(seriesId: string, owners: readonly string[], since: Date): Promise<string[]> {
     const rows = await prisma.activity.findMany({
-        where: { seriesId, isDeleted: false, status: PLANNED_STATUS, seriesException: false, externalOrganizer: false, startAt: { gte: since } },
+        where: { seriesId, isDeleted: false, status: PLANNED_STATUS, externalOrganizer: false, startAt: { gte: since }, OR: seriesItemOccurrences(since) },
         select: { id: true, assignedTo: true },
         orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
