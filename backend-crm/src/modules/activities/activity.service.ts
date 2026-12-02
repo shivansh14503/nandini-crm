@@ -22,6 +22,7 @@ import { calendarViewOf, loadOwnerCalendarLinks, NO_CALENDAR_LINKS, parseReplyBa
 import { FOLLOWUP_TYPE_CATEGORY_KEY, NEVER_REQUIRED_FIELDS } from '../form-configs/formConfig.defaults.js';
 import type { DropdownCategoryDto } from '../form-configs/formConfig.service.js';
 import { notifyActivityParticipants, scheduleActivityReminder } from '../notifications/notification.reminders.js';
+import type { AssignScope } from '../assignment/assignmentRules.js';
 import { assertAssigneeValid } from '../shared/accessControl.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { activityLocks, activityScopeWhere, canEditActivity, canViewActivity, externalTypeChangeRefusal, lockedFieldsFor, myResponseOf, type ActivityAccessRow } from './activity.access.js';
@@ -486,6 +487,8 @@ export interface ActivityWriter {
     known?: KnownActivityLinks;
     /** CRM inserts from a bulk import: the active users prefetched for the import (`PrefetchedLookups`), for the owner check. */
     activeUsernames?: ReadonlyMap<string, string>;
+    /** CRM writes from a bulk import: the importing person's assignment scope (SEC-07), worked out once. */
+    assignScope?: AssignScope;
 }
 
 /** Activity columns of a series occurrence (Calendar Phase 4). */
@@ -526,7 +529,7 @@ export function assertDeletable(existing: ActivityRow): void {
  * invalidation and `runActivityPostCommit` are the caller's job. Activities are unnumbered (no document series).
  */
 export async function insertActivityRow(tx: TransactionClient, input: ActivityInput, schedule: Schedule, writer: ActivityWriter, now: Date): Promise<ActivityRow> {
-    const assignedTo = writer.user ? ((await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: writer.activeUsernames })) ?? writer.user.username) : input.assignedTo;
+    const assignedTo = writer.user ? ((await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: writer.activeUsernames, actor: writer.user, assignScope: writer.assignScope })) ?? writer.user.username) : input.assignedTo;
     const keep = writer.user ? undefined : writer.keep;
     const links = await resolveActivityLinks(tx, input, keep?.links, writer.user, writer.known);
     const attendees = await normalizeAttendees(tx, input.attendees, assignedTo, (keep?.attendees ?? []) as readonly StoredAttendee[]);
@@ -567,7 +570,7 @@ export async function updateActivityRow(tx: TransactionClient, existing: Activit
     const id = existing.id;
     const before = toActivityDto(existing);
     const links = await resolveActivityLinks(tx, input, existing, writer.user);
-    const assignedTo = writer.user ? ((await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo) : input.assignedTo;
+    const assignedTo = writer.user ? ((await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: writer.user, assignScope: writer.assignScope })) ?? existing.assignedTo) : input.assignedTo;
     const withOwner = { ...input, assignedTo };
     const attendees = await normalizeAttendees(tx, input.attendees, assignedTo, existing.attendees);
     const plan = await syncAttendees(tx, id, attendees, existing.attendees, writer.actor, now);

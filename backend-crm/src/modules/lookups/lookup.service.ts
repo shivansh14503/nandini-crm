@@ -15,6 +15,7 @@ import { businessToday } from '../../validators/notInPast.js';
 import { OUT_OF_OFFICE_SELECT, outOfOfficeOf, type OutOfOfficeColumns, type OutOfOfficeDto } from '../preferences/preferences.dto.js';
 import { ACTIVE_PRODUCT_STATUS } from '../products/product.validator.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
+import { isListed, loadAssignScope, mayAssign } from '../assignment/assignmentPolicy.js';
 
 /**
  * Data for the frontend's lookup modals and pickers (`LookupRecordMap`): compact projections of the big
@@ -68,6 +69,12 @@ export interface CrmUserDto {
      * client decides whether it is active on the business day (the list is cached for minutes and loaded once).
      */
     outOfOffice: OutOfOfficeDto | null;
+    /**
+     * For the caller (assignment rules, SEC-07): whether they may pick this user as a record's Assigned To, and whether
+     * their user pickers list this user. The list itself stays complete, so every stored username still shows a name.
+     */
+    assignable: boolean;
+    listed: boolean;
 }
 
 export const usersQuerySchema = z.object({ includeInactive: booleanQuery });
@@ -88,7 +95,10 @@ export interface CrmUserRow {
 }
 
 /** One user of the directory; `today` is the business day (`YYYY-MM-DD`) an ended out-of-office is dropped by. Pure. */
-export function toCrmUserDto(user: CrmUserRow, today: string): CrmUserDto {
+/** A user as every caller sees them; `lookupService.users` adds the caller's own `assignable` / `listed`. */
+export type SharedCrmUserDto = Omit<CrmUserDto, 'assignable' | 'listed'>;
+
+export function toCrmUserDto(user: CrmUserRow, today: string): SharedCrmUserDto {
     return {
         id: String(user.id),
         name: user.fullName || user.username,
@@ -289,22 +299,33 @@ function toOrganizationLookupDto(o: Prisma.OrganizationGetPayload<object>): Orga
     };
 }
 
-export const lookupService = {
-    async users(query: unknown): Promise<CrmUserDto[]> {
-        const { includeInactive } = usersQuerySchema.parse(query ?? {});
-        // Guarded: My Profile edits change a user's name, photo and out-of-office (invalidateUserLookupCaches), and Admin › API
-        // Integrations › People changes users' emails (users/userEmail.service.ts drops `cache:lookups:users*`), so a
-        // list read while either write commits is not cached. Sign-in only sets lastLoginAt.
-        return cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`users:${includeInactive ? 'all' : 'active'}`), ENTITY_TTL_SECONDS, async () => {
-            const rows = await prisma.user.findMany({
-                where: includeInactive ? {} : { isActive: true },
-                orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
-                // Only the photo's id (for its URL), never the bytes; the out-of-office columns of the user's preferences.
-                include: { photo: { select: { id: true } }, preference: { select: OUT_OF_OFFICE_SELECT } },
-            });
-            const today = businessToday();
-            return rows.map((user) => toCrmUserDto(user, today));
+/** Every user (or the active ones) as the pickers show them, cached for all callers; the per-caller flags come after. */
+function cachedUsers(includeInactive: boolean | undefined): Promise<SharedCrmUserDto[]> {
+    // Guarded: My Profile edits change a user's name, photo and out-of-office (invalidateUserLookupCaches), and Admin › API
+    // Integrations › People changes users' emails (users/userEmail.service.ts drops `cache:lookups:users*`), so a
+    // list read while either write commits is not cached. Sign-in only sets lastLoginAt.
+    return cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`users:${includeInactive ? 'all' : 'active'}`), ENTITY_TTL_SECONDS, async () => {
+        const rows = await prisma.user.findMany({
+            where: includeInactive ? {} : { isActive: true },
+            orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
+            // Only the photo's id (for its URL), never the bytes; the out-of-office columns of the user's preferences.
+            include: { photo: { select: { id: true } }, preference: { select: OUT_OF_OFFICE_SELECT } },
         });
+        const today = businessToday();
+        return rows.map((user) => toCrmUserDto(user, today));
+    });
+}
+
+export const lookupService = {
+    /** The user directory without the caller's flags (names for server-side rendering, e.g. merge fields). */
+    async directory(query: unknown): Promise<SharedCrmUserDto[]> {
+        return cachedUsers(usersQuerySchema.parse(query ?? {}).includeInactive);
+    },
+
+    async users(query: unknown, user: AuthUser): Promise<CrmUserDto[]> {
+        const { includeInactive } = usersQuerySchema.parse(query ?? {});
+        const [rows, scope] = await Promise.all([cachedUsers(includeInactive), loadAssignScope(user, { lenient: true })]);
+        return rows.map((row) => ({ ...row, assignable: mayAssign(scope, row.username), listed: isListed(scope, row.username) }));
     },
 
     async organizations(query: unknown, user: AuthUser): Promise<OrganizationLookupDto[]> {

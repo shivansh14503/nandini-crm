@@ -52,7 +52,7 @@ async function invalidateReferralCaches(synced?: NameSyncCounts): Promise<void> 
  */
 export async function createReferralRecord(tx: TransactionClient, input: ReferralInput, user: AuthUser, lookups: PrefetchedLookups = {}): Promise<ReferralDto> {
     await assertUniqueMobile(tx, input.mobile);
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const data = { ...toReferralData({ ...input, assignedTo }), createdBy: user.username };
     const emails = normalizeEmails(input.emailAddress);
     // Without emails the create's own read-back already is the saved record (CRM-170: one read less per row);
@@ -146,7 +146,7 @@ export const referralService = {
             });
 
             if (input.mobile !== existing.mobile) await assertUniqueMobile(tx, input.mobile, id);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
 
             await tx.referral.update({ where: { id }, data: { ...toReferralData({ ...input, assignedTo }), updatedBy: user.username } });
             if ('emailAddress' in patch) {

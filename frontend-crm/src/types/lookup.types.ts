@@ -85,7 +85,15 @@ export interface EntityLookupModalProps<T> {
     lockedFilterValues?: LookupFilterValues;
     /** The picker's wording for one use (e.g. a Partner Company's organization picker). Pickers without it ignore it. */
     copy?: LookupCopy;
+    /**
+     * User picker only: `assign` (default) lists the people the signed-in person may assign records to (Admin ›
+     * Assignment rules); `people` every listed colleague, for user fields that aren't an assignment. Others ignore it.
+     */
+    userPool?: UserPickerPool;
 }
+
+/** Which users a user picker offers (see `EntityLookupModalProps.userPool`). */
+export type UserPickerPool = 'assign' | 'people';
 
 /**
  * Wording that personalizes a picker for one field, on top of its preset (see `applyLookupCopy`): e.g. the

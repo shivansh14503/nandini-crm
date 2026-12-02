@@ -8,6 +8,8 @@ import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, nullable } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { normalizeEmails } from '../shared/entityEmails.js';
+import { assertAssigneeValid } from '../shared/accessControl.js';
+import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { assertTaxIdsUnique } from '../shared/taxIdentifiers.js';
@@ -55,9 +57,17 @@ export async function invalidatePartnerCaches(): Promise<void> {
  * Inserts a partner company inside the caller's transaction (used by `create` and bulk import). The caller
  * invalidates the partner caches once its transaction has committed.
  */
-export async function createPartnerCompanyRecord(tx: TransactionClient, input: PartnerCompanyRecordInput, user: AuthUser): Promise<PartnerCompanyDto> {
+export async function createPartnerCompanyRecord(
+    tx: TransactionClient,
+    input: PartnerCompanyRecordInput,
+    user: AuthUser,
+    lookups: PrefetchedLookups = {},
+): Promise<PartnerCompanyDto> {
     await assertUniqueName(tx, input.partnerName);
     await assertTaxIdsUnique(tx, 'partnerCompany', input);
+    // Assigned To (optional here) is an active user the assignment rules allow, as in every module.
+    input.assignedTo =
+        (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope })) ?? undefined;
     const emails = normalizeEmails(input.emailAddress);
     const row = await tx.partnerCompany.create({
         data: {
@@ -142,6 +152,7 @@ export const partnerCompanyService = {
 
             // Strict comparison: a case-only rename is re-checked too (excluding this record).
             if (input.partnerName !== existing.partnerName) await assertUniqueName(tx, input.partnerName, id);
+            input.assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? undefined;
             await assertTaxIdsUnique(tx, 'partnerCompany', input, { excludeId: id, previous: existing });
 
             const row = await tx.partnerCompany.update({

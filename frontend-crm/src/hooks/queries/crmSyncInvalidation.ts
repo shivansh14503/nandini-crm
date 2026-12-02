@@ -57,6 +57,8 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     if (entity === SECURITY_GROUP_ADMIN_ENDPOINT) {
         invalidate(SECURITY_GROUPS_QUERY_KEY);
         invalidate(queryKeys.users.all);
+        // Who the user pickers list and offer to assign follows the groups (Admin › Assignment rules).
+        invalidate(MASTER_DATA_QUERY_KEY, 'all');
         return;
     }
     // A lead conversion writes the lead and the organization, contact, opportunity (with its document and follow-up

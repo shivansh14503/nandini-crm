@@ -218,7 +218,7 @@ export async function createOpportunityRecord(
 ): Promise<OpportunityDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const opportunityCode = await generateEntityCode(tx, 'OPP');
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, lookups);
     // Referred By must be an active referral (imports and Convert Lead name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input, referredByFrom));
@@ -416,7 +416,7 @@ export const opportunityService = {
             const links = await resolveLinks(tx, input, existing);
             // A Referred By the opportunity already has (a legacy typed name, or a referral since made Inactive) stays.
             Object.assign(input, await resolveReferredBy(tx, input, existing));
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
             const followCategory = followsProductCategory(fieldConfig);
             // A selected Product Category without a line goes when the edit sends the lines (CRM-191).
             const removedProductCategories = 'lineItems' in patch ? await dropUnusedProductCategories(tx, input, followCategory) : [];

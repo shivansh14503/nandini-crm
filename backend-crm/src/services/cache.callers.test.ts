@@ -59,8 +59,8 @@ describe('cached reads', () => {
 
     it('reads every key a CRM write invalidates with getOrSetGuarded, and the writers\' invalidators cover each one', async () => {
         const reads = watchReads((key) => (key.startsWith(CACHE_KEYS.search('')) ? { results: {} } : key.includes('form-configs') ? {} : []));
-        await lookupService.users({});
-        await lookupService.users({ includeInactive: 'true' });
+        await lookupService.directory({});
+        await lookupService.directory({ includeInactive: 'true' });
         await lookupService.organizations({}, admin);
         await lookupService.contacts({ limit: '20' }, admin);
         await lookupService.products({});
@@ -70,8 +70,8 @@ describe('cached reads', () => {
         await formConfigService.getAllConfigs();
         await formConfigService.getAllConfigs(true);
         await searchService.searchAll({ q: 'Acme' });
-        await lookupService.users({});
-        await lookupService.users({ includeInactive: 'true' });
+        await lookupService.directory({});
+        await lookupService.directory({ includeInactive: 'true' });
 
         // Each guarded read, with the invalidator of the writes that change it (called for real, Redis stubbed).
         const expected: [key: string, writer: string, invalidate: () => Promise<void>][] = [

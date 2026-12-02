@@ -40,7 +40,8 @@ const handler = (load: (query: unknown, user: AuthUser) => Promise<unknown>) => 
     sendSuccess(res, await load(req.query, requireUser(req)));
 };
 
-router.get('/users', handler((q) => lookupService.users(q)));
+// The whole directory (names for every stored username), each user marked for the caller's assignment rules (SEC-07).
+router.get('/users', handler((q, user) => lookupService.users(q, user)));
 // Record lookups: only the records the caller may view in that module (CRM-153).
 router.get('/organizations', handler((q, user) => lookupService.organizations(q, user)));
 router.get('/contacts', handler((q, user) => lookupService.contacts(q, user)));

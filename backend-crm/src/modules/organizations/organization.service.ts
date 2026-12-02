@@ -417,7 +417,7 @@ export async function createOrganizationRecord(
     const accountCode = await generateEntityCode(tx, 'ORG');
     await assertUnique(tx, input, gstFor(input));
     const assignedTo =
-        (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames })) ?? user.username;
+        (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const data = {
         ...(await resolveAddressPlaces(tx, 'organization', toOrganizationData(input, {
             parentOrganizationId: await resolveParentId(tx, input.memberOf),
@@ -642,7 +642,7 @@ export const organizationService = {
                     ...(await resolveAddressPlaces(tx, 'organization', toOrganizationData(input, {
                         parentOrganizationId: await resolveParentId(tx, input.memberOf, id),
                         verification: resolveVerification(input, user, existing),
-                        assignedTo: await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, path: 'assignedTo' }),
+                        assignedTo: await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, path: 'assignedTo', actor: user }),
                     }))),
                     updatedBy: user.username,
                 },

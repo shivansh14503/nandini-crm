@@ -11,7 +11,7 @@ import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHe
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { type DataTableFilterItem } from '../common/DataTable';
-import { useFilterController, type FilterFieldDef, type FilterOption, type ModuleFilterFields } from '../common/TableFilter';
+import { useFilterController, userLabelOf, type FilterFieldDef, type FilterOption, type ModuleFilterFields } from '../common/TableFilter';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useAuth } from '@/context/AuthContext';
 import { useDocument, useDocumentListPage, useDocumentListSummary } from '@/hooks/queries';
@@ -19,7 +19,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { ROUTES } from '@/config/constants';
-import { findCrmUser } from '@/services/masterData.store';
+import { findCrmUser, isListedUser } from '@/services/masterData.store';
 import { recordFileService } from '@/services/recordFile.service';
 import { fetchWithSession } from '@/services/apiClient';
 import { documentService, type DocumentListView } from '@/services/document.service';
@@ -51,7 +51,7 @@ function useDocumentFilterFields(): ModuleFilterFields {
     const { users } = useMasterData();
     return useMemo(() => {
         const people: FilterOption[] = users
-            .filter((u) => !u.isGroupUser)
+            .filter((u) => !u.isGroupUser && isListedUser(u))
             .map((u) => ({ value: u.username, label: u.status === 'Active' ? u.name || u.username : `${u.name || u.username} (inactive)` }))
             .sort((a, b) => a.label.localeCompare(b.label));
         const stages = findCategory(configs, 'opportunity_sales_stage');
@@ -78,8 +78,8 @@ function useDocumentFilterFields(): ModuleFilterFields {
             },
             { key: 'organizationName', label: L.organizationName, kind: 'text', getValue: (r) => row(r).organizationName },
             { key: 'opportunity', label: L.opportunity, kind: 'text', getValue: (r) => `${row(r).opportunity} ${row(r).opportunityCode}` },
-            { key: 'assignedTo', label: L.assignedTo, kind: 'options', options: people, getValue: (r) => row(r).assignedTo, normalizeValue: normalizeUser },
-            { key: 'createdBy', label: L.createdBy, kind: 'options', options: people, getValue: (r) => row(r).createdBy, normalizeValue: normalizeUser },
+            { key: 'assignedTo', label: L.assignedTo, kind: 'options', options: people, labelOf: userLabelOf, getValue: (r) => row(r).assignedTo, normalizeValue: normalizeUser },
+            { key: 'createdBy', label: L.createdBy, kind: 'options', options: people, labelOf: userLabelOf, getValue: (r) => row(r).createdBy, normalizeValue: normalizeUser },
             { key: 'updatedAt', label: L.updatedAt, kind: 'date', getValue: (r) => row(r).updatedAt },
         ];
         const defaultKeys = ['documentDate', 'createdAt', 'salesStage', 'assignedTo', 'createdBy', 'organizationName', 'fileType'];

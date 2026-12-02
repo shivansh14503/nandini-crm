@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { useMasterData } from '@/hooks/queries/useMasterData';
+import { isListedUser } from '@/services/masterData.store';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { EntityLookupModalProps } from '@/types/lookup.types';
 import { GenericLookupModal } from './GenericLookupModal';
@@ -51,6 +52,7 @@ export function OrganizationLookupModal({
     }, [partnerOnly, getOptions, natureOfPartnerLabel, copy]);
     const filterFields = useMemo(() => {
         const userOptions = users
+            .filter(isListedUser)
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
         return preset.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: userOptions } : f));

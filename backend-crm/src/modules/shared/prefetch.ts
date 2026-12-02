@@ -1,4 +1,5 @@
 import type { prisma, TransactionClient } from '../../config/prisma.js';
+import type { AssignScope } from '../assignment/assignmentRules.js';
 
 /**
  * Static lookup data a bulk write (import) reads once up front instead of once per row. Every field is optional:
@@ -9,6 +10,10 @@ export interface PrefetchedLookups {
     activeUsernames?: ReadonlyMap<string, string>;
     /** Live organizations by lowercased, trimmed name (SQL Server compares names case-insensitively). */
     organizationsByName?: ReadonlyMap<string, OrganizationRef>;
+    /** The importing person's assignment scope (SEC-07), worked out once per import. */
+    assignScope?: AssignScope;
+    /** An assignee copied from a related record (Convert Lead), exempt from the assignment rules. */
+    inheritedAssignee?: string | null;
 }
 
 export interface OrganizationRef {

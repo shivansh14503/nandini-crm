@@ -5,6 +5,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { PERMISSION_ACTION_LABELS, PERMISSION_MODULE_BY_KEY, levelOf, type AccessLevel, type PermissionAction, type PermissionModule } from '../roles/permissions.js';
 import { GLOBAL_ACCESS_ROLES, normalizeRole, type ResolvedRole } from '../roles/roleDefaults.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
+import { assertMayAssign, loadAssignScope, type AssignScope } from '../assignment/assignmentPolicy.js';
 
 export { GLOBAL_ACCESS_ROLES, normalizeRole };
 export type { PermissionAction, PermissionModule };
@@ -153,11 +154,21 @@ export interface AssigneeCheckOptions {
      * per-row query. The stored spelling is returned, as the per-row query does.
      */
     activeUsernames?: ReadonlyMap<string, string>;
+    /**
+     * The person choosing the assignee: a changed assignee must be allowed by the company's assignment rules (SEC-07,
+     * themselves always are). Left out only by system writes (calendar sync, follow-ups), which copy an owner as is.
+     */
+    actor?: Pick<AuthUser, 'username' | 'role'> | null;
+    /** The actor's assignment scope, worked out once for a bulk write (imports); read per call otherwise (on `tx`). */
+    assignScope?: AssignScope;
+    /** An assignee copied from a related record (Convert Lead: the lead's): allowed whatever the rules say. */
+    inherited?: string | null;
 }
 
 /**
- * Verifies an assignee is an existing, active user and returns it cleaned (`" (You)"` stripped), or null when
- * blank. Callers store the returned value. Run it inside the write transaction.
+ * Verifies an assignee is an existing, active user (and, with `actor`, one the company's assignment rules let them
+ * pick) and returns it cleaned (`" (You)"` stripped), or null when blank. An unchanged assignee (`previous`) is always
+ * accepted. Callers store the returned value. Run it inside the write transaction.
  */
 export async function assertAssigneeValid(
     tx: TransactionClient,
@@ -183,6 +194,11 @@ export async function assertAssigneeValid(
     if (!exists) {
         const message = `"${cleaned}" is not an active user.`;
         throw HttpError.badRequest(message, [{ message: 'Select an active user.', path: [options.path ?? 'assignedTo'] }]);
+    }
+    const actor = options.actor;
+    const inherited = normalizeAssignee(options.inherited);
+    if (actor && !sameUser(actor.username, stored) && !(inherited && sameUser(inherited, stored))) {
+        assertMayAssign(options.assignScope ?? (await loadAssignScope(actor, { db: tx })), stored, options.path ?? 'assignedTo');
     }
     return stored;
 }

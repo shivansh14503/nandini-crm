@@ -1,5 +1,6 @@
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
+import { reportsByManager } from '../assignment/assignmentRules.js';
 import { teammatesByUser } from '../security-groups/securityGroup.tree.js';
 import { FULL_PERMISSIONS, normalizePermissions } from './permissions.js';
 import { isSuperAdminRole, LEGACY_ADMIN_ROLES, legacyRole, normalizeRole, type ResolvedRole } from './roleDefaults.js';
@@ -14,7 +15,8 @@ import { isSuperAdminRole, LEGACY_ADMIN_ROLES, legacyRole, normalizeRole, type R
  * to signed-in users without signing them out.
  *
  * The snapshot also holds Admin › Security Groups as each user's teammates (security-groups/securityGroup.tree.ts), which
- * a role's "Group" level reads. Saving a group or its members refreshes it the same way.
+ * a role's "Group" level reads. Saving a group or its members refreshes it the same way. And each user's reports
+ * (Reports to), for the assignment rules (SEC-07); saving a user refreshes it.
  */
 
 const REFRESH_MS = 15_000;
@@ -25,6 +27,8 @@ interface Snapshot {
     userRoles: Map<number, string>;
     /** Lower-cased username → usernames their "Group" level covers (themselves included); absent = in no active group. */
     teammates: Map<string, string[]>;
+    /** Lower-cased username → everyone below them in Reports to (Admin › Users), at any depth; absent = nobody. */
+    reports: Map<string, string[]>;
 }
 
 let snapshot: Snapshot | null = null;
@@ -49,7 +53,7 @@ function toResolved(row: { name: string; adminPanel: boolean; permissionsJson: s
 async function load(): Promise<void> {
     const [roles, users, groups, members] = await Promise.all([
         prisma.role.findMany({ select: { name: true, adminPanel: true, permissionsJson: true } }),
-        prisma.user.findMany({ select: { id: true, role: true } }),
+        prisma.user.findMany({ select: { id: true, role: true, username: true, reportsToId: true } }),
         prisma.securityGroup.findMany({ select: { id: true, parentId: true, isActive: true } }),
         prisma.securityGroupMember.findMany({ select: { groupId: true, user: { select: { username: true } } } }),
     ]);
@@ -61,6 +65,7 @@ async function load(): Promise<void> {
             groups,
             members.map((m) => ({ groupId: m.groupId, username: m.user.username })),
         ),
+        reports: reportsByManager(users),
     };
 }
 
@@ -112,6 +117,11 @@ export function teammatesOf(username: string): string[] {
     return snapshot?.teammates.get(username.trim().toLowerCase()) ?? [username];
 }
 
+/** Everyone below `username` in Reports to (direct and indirect reports); empty when nobody reports to them. */
+export function reportsOf(username: string): string[] {
+    return snapshot?.reports.get(username.trim().toLowerCase()) ?? [];
+}
+
 /** Names of the roles that open the admin panel (for "notify the admins" queries). */
 export function adminRoleNames(): string[] {
     if (!snapshot) return [...LEGACY_ADMIN_ROLES];
@@ -123,6 +133,7 @@ export function setSnapshotForTests(
     roles: { name: string; adminPanel: boolean; permissions: unknown }[] | null,
     userRoles: [number, string][] = [],
     teammates: [string, string[]][] = [],
+    reports: [string, string[]][] = [],
 ): void {
     snapshot = roles
         ? {
@@ -130,6 +141,7 @@ export function setSnapshotForTests(
               roles: new Map(roles.map((r) => [normalizeRole(r.name), toResolved({ name: r.name, adminPanel: r.adminPanel, permissionsJson: JSON.stringify(r.permissions) })])),
               userRoles: new Map(userRoles),
               teammates: new Map(teammates.map(([user, names]) => [user.toLowerCase(), names])),
+              reports: new Map(reports.map(([user, names]) => [user.toLowerCase(), names])),
           }
         : null;
 }

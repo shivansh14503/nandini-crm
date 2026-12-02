@@ -2,7 +2,7 @@
 
 import React from 'react';
 import dynamic from 'next/dynamic';
-import { getNatureOfCalls } from '@/services/masterData.store';
+import { getNatureOfCalls, isListedUser } from '@/services/masterData.store';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { useModuleListSummary, usePartnerMasterList, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { isActiveReferral, type Referral } from '@/types/referral.types';
@@ -70,7 +70,7 @@ export function PartnerCompanyLookupModal({ open, onClose, onSelect, selectedVal
     const filterFields = React.useMemo(() => {
         const natures = [...new Set(partnerCompanies.map((p) => p.natureOfPartner).filter(Boolean))].sort();
         const owners = users
-            .filter((u) => u.status === 'Active')
+            .filter((u) => u.status === 'Active' && isListedUser(u))
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
         return PARTNER_COMPANY_LOOKUP_PRESET.filterFields.map((f) =>
@@ -126,7 +126,7 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
     // Sales stages and owners load after module import, so their options are built here, not in the preset.
     const filterFields = React.useMemo(() => {
         const owners = users
-            .filter((u) => u.status === 'Active')
+            .filter((u) => u.status === 'Active' && isListedUser(u))
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
         return OPPORTUNITY_LOOKUP_PRESET.filterFields.map((f) =>

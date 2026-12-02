@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { findCrmUser } from '@/services/masterData.store';
+import { findCrmUser, isListedUser } from '@/services/masterData.store';
 import type { CrmModuleKey, FormFieldDefinitionDto } from '@/types/formConfig.types';
 import type { CrmUser } from '@/types/user.types';
 import { COUNTRY_OPTIONS } from '@/data/addressMaster';
@@ -56,12 +56,21 @@ const record = (row: unknown) => (row ?? {}) as Record<string, unknown>;
 /** Stored user values may be a username or a full name: both compare as the username. */
 const normalizeUser = (value: string) => findCrmUser(value)?.username ?? value.replace(/\s*\(You\)\s*$/i, '').trim();
 
+const userLabel = (u: CrmUser) => (u.status === 'Active' ? u.name || u.username : `${u.name || u.username} (inactive)`);
+
+/** Users the pickers list (Admin › Assignment rules), by name. */
 function userOptions(users: CrmUser[]): FilterOption[] {
     return users
-        .filter((u) => !u.isGroupUser)
-        .map((u) => ({ value: u.username, label: u.status === 'Active' ? u.name || u.username : `${u.name || u.username} (inactive)` }))
+        .filter((u) => !u.isGroupUser && isListedUser(u))
+        .map((u) => ({ value: u.username, label: userLabel(u) }))
         .sort((a, b) => a.label.localeCompare(b.label));
 }
+
+/** A chosen user's name from the whole directory, so a filter on someone the pickers no longer list still reads by name. */
+export const userLabelOf = (value: string): string | undefined => {
+    const user = findCrmUser(value);
+    return user ? userLabel(user) : undefined;
+};
 
 /** Days since an ISO timestamp (whole days, by local calendar date). */
 function daysSince(iso: unknown): number | undefined {
@@ -99,7 +108,7 @@ function pseudoFields(module: CrmModuleKey, users: FilterOption[]): FilterFieldD
     const fields: FilterFieldDef[] = [
         { key: 'createdAt', label: 'Date Created', kind: 'date', getValue: (r) => record(r).createdAt },
         { key: 'updatedAt', label: 'Date Modified', kind: 'date', getValue: (r) => record(r).updatedAt },
-        { key: 'createdBy', label: 'Created By', kind: 'options', options: users, getValue: (r) => record(r).createdBy, normalizeValue: normalizeUser },
+        { key: 'createdBy', label: 'Created By', kind: 'options', options: users, labelOf: userLabelOf, getValue: (r) => record(r).createdBy, normalizeValue: normalizeUser },
         { key: 'ageDays', label: 'Age (Days)', kind: 'days', getValue: (r) => daysSince(record(r).createdAt) },
         { key: 'unmodifiedDays', label: 'Unmodified Since (Days)', kind: 'days', getValue: (r) => daysSince(record(r).updatedAt) },
     ];
@@ -128,7 +137,7 @@ function formField(
     const getValue = (r: unknown) => fieldValueOf(field, r);
     const base = { key: field.fieldKey, label, getValue };
 
-    if (USER_FIELD_KEYS.has(field.fieldKey)) return { ...base, kind: 'options', options: users, normalizeValue: normalizeUser };
+    if (USER_FIELD_KEYS.has(field.fieldKey)) return { ...base, kind: 'options', options: users, labelOf: userLabelOf, normalizeValue: normalizeUser };
 
     switch (field.fieldType) {
         case 'select':

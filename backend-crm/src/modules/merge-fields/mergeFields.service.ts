@@ -121,7 +121,7 @@ export const mergeFieldsService = {
 
     /** Company Formats, the business timezone and usernames → names. */
     async context(): Promise<MergeContext> {
-        const [formats, users] = await Promise.all([companyFormatsService.load(), lookupService.users({ includeInactive: 'true' }).catch(() => [])]);
+        const [formats, users] = await Promise.all([companyFormatsService.load(), lookupService.directory({ includeInactive: 'true' }).catch(() => [])]);
         const names = new Map(users.map((u) => [u.username, u.name]));
         return { formats, timeZone: ENV.BUSINESS_TIMEZONE, userName: (username) => names.get(username) };
     },

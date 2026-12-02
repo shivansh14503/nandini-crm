@@ -202,7 +202,7 @@ export function buildActivityImportRow(
             organization: live?.module === 'organizations' ? { id: live.id, name: live.organizationName } : undefined,
             contact: contact ?? (live?.module === 'contacts' ? { id: live.id, name: live.label } : undefined),
         };
-        const writer = { ...crmWriter(user, config), known, activeUsernames: ctx.lookups.activeUsernames };
+        const writer = { ...crmWriter(user, config), known, activeUsernames: ctx.lookups.activeUsernames, assignScope: ctx.lookups.assignScope };
         const row = await insertActivityRow(tx, input, stored, writer, now);
         return { followUpRows: [{ before: null, after: row, notify: false }] };
     };

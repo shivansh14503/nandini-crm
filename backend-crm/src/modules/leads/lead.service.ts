@@ -127,7 +127,7 @@ export async function createLeadRecord(
     const leadCode = await generateEntityCode(tx, 'LD');
     // Referred By must be an active referral (imports name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input));
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const data = { ...(await resolveAddressPlaces(tx, 'lead', toLeadData({ ...input, assignedTo }))), ...rating, leadCode, createdBy: user.username };
     const emails = normalizeEmails(input.emailAddress);
     // Without emails the create's own read-back already is the saved (live) lead (CRM-170: one read less per row);
@@ -291,7 +291,7 @@ export const leadService = {
             await assertTaxIdsUnique(tx, 'lead', { gstNumber: input.gstNumber }, { excludeId: id, previous: { gstNumber: existing.gstNumber } });
             // A Referred By the lead already has (a legacy typed name, or a referral since made Inactive) stays.
             Object.assign(input, await resolveReferredBy(tx, input, existing));
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
 
             await tx.lead.update({
                 where: { id },

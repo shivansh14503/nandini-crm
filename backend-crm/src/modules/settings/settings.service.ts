@@ -49,7 +49,8 @@ async function readRow(db: Db, key: string): Promise<StoredSetting | null> {
     return row ? { valueJson: row.valueJson, version: row.version, updatedBy: row.updatedBy, updatedAt: row.updatedAt.toISOString() } : null;
 }
 
-const cachedRow = (key: string) => cacheService.getOrSetGuarded(settingCacheKey(key), CACHE_TTL_SECONDS, () => readRow(prisma, key));
+/** The stored row through the cache; a miss reads it with `db` (a write's own transaction, so it takes no other connection). */
+const cachedRow = (key: string, db: Db = prisma) => cacheService.getOrSetGuarded(settingCacheKey(key), CACHE_TTL_SECONDS, () => readRow(db, key));
 
 /** The stored value when it still parses against the setting's schema, else undefined (logged). Pure apart from the log. */
 export function parseStored<T>(definition: SettingDefinition<T>, row: StoredSetting | null): T | undefined {
@@ -112,9 +113,10 @@ export const settingsService = {
     /**
      * The value a feature runs with: the stored value, or the default when nothing is saved or the stored value no
      * longer passes the schema. Throws only when the database can't be read (Redis down falls back to the database).
+     * Inside a transaction pass it as `db`, so a cache miss reads on that connection instead of another from the pool.
      */
-    async read<T>(definition: SettingDefinition<T>): Promise<T> {
-        const stored = parseStored(definition, await cachedRow(definition.key));
+    async read<T>(definition: SettingDefinition<T>, db?: Db): Promise<T> {
+        const stored = parseStored(definition, await cachedRow(definition.key, db));
         return stored === undefined ? definition.defaultValue() : stored;
     },
 

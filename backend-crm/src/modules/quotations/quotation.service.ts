@@ -22,7 +22,7 @@ import {
 } from '../shared/lineItems.js';
 import { quotationGstType } from '../shared/lineItemGst.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
-import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere, canAccessRecord, normalizeAssignee } from '../shared/accessControl.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, type PastCheck } from '../../validators/notInPast.js';
@@ -69,7 +69,8 @@ export interface VerifiedQuotationRecords {
      * The opportunity, with its saved line items' products (the lines a quotation made from it may keep) and its
      * Product Category (copied onto the quotation).
      */
-    opportunity?: { id: string; productCategoryJson: string | null; lineItems: readonly { productId: string | null }[] };
+    /** `assignedTo` given = read within the caller's View access (imports), so the quotation may keep that assignee. */
+    opportunity?: { id: string; productCategoryJson: string | null; lineItems: readonly { productId: string | null }[]; assignedTo?: string | null };
     organization?: { id: string };
     contact?: { id: string };
     /** Catalog products of the quotation's lines. */
@@ -217,6 +218,20 @@ const quotationPastChecks = (input: { quotationDate: string; validUntil: string 
 ];
 
 /**
+ * The linked opportunity's assignee, which a new quotation may keep whatever the assignment rules say (SEC-07: Create
+ * Quote and imports start a quotation on it). Only an opportunity the caller may view counts, so linking one they can't
+ * see doesn't widen whom they may assign. Read only when the chosen assignee could need it (someone other than them).
+ */
+export async function inheritedOpportunityAssignee(tx: TransactionClient, input: QuotationInput, user: AuthUser, verified: VerifiedQuotationRecords): Promise<string | null> {
+    const wanted = normalizeAssignee(input.assignedTo);
+    if (!wanted || !input.opportunityId || wanted.toLowerCase() === user.username.trim().toLowerCase()) return null;
+    const known = verified.opportunity?.id === input.opportunityId ? verified.opportunity : undefined;
+    if (known && known.assignedTo !== undefined) return known.assignedTo;
+    const opportunity = await tx.opportunity.findFirst({ where: { id: input.opportunityId, isDeleted: false }, select: { assignedTo: true, createdBy: true } });
+    return opportunity && canAccessRecord(user, opportunity, 'opportunities', 'view') ? opportunity.assignedTo : null;
+}
+
+/**
  * Inserts a quotation (totals computed server-side) inside the caller's transaction and advances
  * the linked opportunity's stage. `create` verifies client totals first; the seed uses this directly.
  * Returns the DTO and whether the opportunity stage changed (for cache invalidation). Imports pass the active users
@@ -237,7 +252,10 @@ export async function createQuotationRecord(
     // GST: IGST or CGST + SGST by the quotation's address and the company's state (Summary Breakdown, CRM-111).
     const gstType = await quotationGstType(input);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const inherited = await inheritedOpportunityAssignee(tx, input, user, verified);
+    const assignedTo =
+        (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: inherited ?? lookups.inheritedAssignee })) ??
+        user.username;
     const links = await resolveLinks(tx, input, undefined, verified);
     // A quotation on an opportunity that already has one is a revision: it starts at Draft (CRM-102).
     const isRevision = links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
@@ -357,7 +375,7 @@ export const quotationService = {
             const computed = calculateLineItems(input.lineItems, options);
 
             const links = await resolveLinks(tx, input, existing);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
             await tx.quotation.update({
                 where: { id },
                 data: {

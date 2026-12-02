@@ -225,6 +225,7 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
                     label="Prepared For"
                     required
                     lookupType="user"
+                    userPool="people"
                     userValueField="name"
                     plain
                     placeholder="Type or select a user"

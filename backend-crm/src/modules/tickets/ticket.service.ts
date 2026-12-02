@@ -94,7 +94,7 @@ export async function createTicketRecord(tx: TransactionClient, input: TicketInp
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const ticketNumber = await generateEntityCode(tx, 'TKT');
     const natureOfCall = await resolveNatureOfCall(tx, input.natureOfCall);
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const links = await resolveLinks(tx, input, lookups);
     const row = await tx.ticket.create({
         data: { ...toTicketData({ ...input, assignedTo }, { natureOfCall, ...links }), ticketNumber, createdBy: user.username },
@@ -194,7 +194,7 @@ export const ticketService = {
             assertNotInPast([dueDateCheck(input, before)]);
             const natureOfCall = await resolveNatureOfCall(tx, input.natureOfCall, existing.natureOfCall);
             const links = await resolveLinks(tx, input);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
 
             const row = await tx.ticket.update({
                 where: { id },

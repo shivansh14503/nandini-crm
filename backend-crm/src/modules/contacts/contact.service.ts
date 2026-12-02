@@ -104,7 +104,7 @@ export async function createContactRecord(tx: TransactionClient, input: ContactI
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const contactCode = await generateEntityCode(tx, 'CON');
     await assertUniqueMobile(tx, input.mobile);
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const organization = await resolveOrganization(tx, input, lookups);
     const data = { ...toContactData({ ...input, assignedTo }, organization), contactCode, createdBy: user.username };
     const emails = normalizeEmails(input.emailAddress);
@@ -222,7 +222,7 @@ export const contactService = {
 
             if (input.mobile !== existing.mobile) await assertUniqueMobile(tx, input.mobile, id);
             const organization = await resolveOrganization(tx, input);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
 
             await tx.contact.update({ where: { id }, data: { ...toContactData({ ...input, assignedTo }, organization), updatedBy: user.username } });
             if ('emailAddress' in patch) {
