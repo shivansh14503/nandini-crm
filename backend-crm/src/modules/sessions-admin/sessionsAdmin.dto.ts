@@ -1,3 +1,4 @@
+import { photoUrlOf } from '../profile/profile.dto.js';
 import { describeUserAgent } from '../profile/userAgent.js';
 import type { UserSessionRecord } from '../auth/session.service.js';
 
@@ -10,6 +11,8 @@ export interface AdminSessionDto {
     /** The person's name (full name, else username), null when the user row is gone. */
     name: string | null;
     role: string | null;
+    /** The person's profile photo (`/api/user-photos/<id>`), null when they have none or the user row is gone. */
+    photoUrl: string | null;
     /** The admin's own session making this request. */
     current: boolean;
     ip: string | null;
@@ -37,6 +40,7 @@ export interface SessionOwner {
     username: string;
     fullName: string | null;
     role: string;
+    photo?: { id: string } | null;
 }
 
 /** Most recently active first (else newest sign-in), then by person. Pure. */
@@ -51,6 +55,7 @@ export function toAdminSessionDtos(records: readonly UserSessionRecord[], owners
                 username: owner?.username ?? null,
                 name: owner ? owner.fullName?.trim() || owner.username : null,
                 role: owner?.role ?? null,
+                photoUrl: photoUrlOf(owner?.photo?.id),
                 current: r.userId === current.userId && r.jti === current.jti,
                 ip: r.ip,
                 userAgent: r.userAgent,

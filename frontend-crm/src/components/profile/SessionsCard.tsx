@@ -77,9 +77,11 @@ function SessionRow({ session, onSignOut, busy }: { session: SessionDto; onSignO
                     {session.current && <Badge tone="custom">This device</Badge>}
                 </Box>
                 <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, overflowWrap: 'anywhere' }}>
+                    {/* The last request from the session (kept at most once a minute, SEC-02); absent on older sessions. */}
+                    {session.lastSeenAt && `Active ${relativeInSentence(session.lastSeenAt)} · `}
                     {session.createdAt ? (
                         <>
-                            Signed in {relativeInSentence(session.createdAt)}
+                            {session.lastSeenAt ? 'signed in' : 'Signed in'} {relativeInSentence(session.createdAt)}
                             <Box component="span" sx={{ color: 'var(--mui-palette-text-muted)' }}>
                                 {' '}
                                 ({formatDateTime(session.createdAt)})

@@ -23,6 +23,7 @@ interface Person {
     name: string;
     username: string | null;
     role: string | null;
+    photoUrl: string | null;
     sessions: AdminSessionDto[];
     lastActive: string | null;
 }
@@ -36,6 +37,7 @@ export function groupByPerson(sessions: readonly AdminSessionDto[]): Person[] {
             name: s.name ?? `User #${s.userId} (removed)`,
             username: s.username,
             role: s.role,
+            photoUrl: s.photoUrl ?? null,
             sessions: [],
             lastActive: null,
         };
@@ -230,7 +232,7 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
                     return (
                         <Box key={person.userId} component="section" aria-label={person.name} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
-                                <UserAvatar name={person.name} size={32} />
+                                <UserAvatar name={person.name} photoUrl={person.photoUrl} size={32} />
                                 <Box sx={{ flex: 1, minWidth: 160 }}>
                                     <Typography sx={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{person.name}</Typography>
                                     <Typography sx={metaSx}>

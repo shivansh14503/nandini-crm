@@ -396,13 +396,13 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   audited as `PASSWORD_RESET` without the password.
 - **Signed-in sessions** (`/api/me/sessions`): the list is a `SCAN` of `session:{userId}:*` with `GET` + `PTTL` per key
   in one pipeline (`sessionService.list`), shown with a device name parsed from the stored User-Agent
-  (`describeUserAgent`), IP, sign-in and expiry times. A user can sign out one other session (deletes its key) or all
+  (`describeUserAgent`), IP, last active (SEC-02 `lastSeenAt`), sign-in and expiry times. A user can sign out one other session (deletes its key) or all
   others (`revokeAllExcept`), both audited as `SESSION_REVOKE`; the current session can only end with Sign out. With
   Redis down the list is empty (`tracked: false`) and nothing can be revoked (both sign-out routes answer
   `503 SESSIONS_UNAVAILABLE`).
 - **Who's signed in** (SEC-02, Admin › Sessions, `/api/admin/sessions`, `modules/sessions-admin`, admins only):
   `sessionService.listAll` scans every `session:*` key (at most 2,000 listed, `more: true` beyond) with the person's
-  name and role from SQL, device, IP, sign-in, last active and end times, newest activity first. An admin can sign
+  name, role and profile photo from SQL, device, IP, sign-in, last active and end times, newest activity first. An admin can sign
   out one session (not their own current one: `400 CURRENT_SESSION`) or all of a person's sessions (for themselves,
   every other one; a Super Admin's only by a Super Admin, `403 SUPER_ADMIN_ONLY`; a person whose user row is gone can
   still be signed out), audited `SESSION_REVOKE` on that person (scope `admin_one` / `admin_all`). Redis down: the list
