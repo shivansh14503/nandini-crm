@@ -2212,6 +2212,8 @@ model MassAction {
   finishedAt      DateTime?
   /// Written after every chunk; a running run older than 2 minutes is stale and picked up again.
   heartbeatAt     DateTime?
+  /// The runner holding the run (set when it claims it): only that runner writes progress or the outcome.
+  claimToken      String?   @db.NVarChar(36)
 
   @@index([status])
   @@index([createdAt])

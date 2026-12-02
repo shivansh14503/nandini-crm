@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import { logger } from '../../config/logger.js';
 import { Prisma, type MassAction } from '../../generated/prisma/client.js';
@@ -7,6 +8,7 @@ import { runWithAuditOrigin, type AuditOrigin } from '../../services/auditContex
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { EXTERNAL_EVENT_LOCKED, FOLLOW_UP_ACTIVITY_LOCKED } from '../activities/activity.access.js';
+import { runWithChangedCustomFieldsRequired } from '../form-configs/customFieldValidator.js';
 import { runWithQuietNotifications } from '../notifications/notification.quiet.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { BulkDeleteResult } from '../shared/transactions.js';
@@ -21,13 +23,19 @@ import { MASS_MODULES, type MassActionKind, type MassModuleInfo, type MassModule
  * with its message; it never stops the run.
  *
  * Idempotent and resumable: the run is claimed atomically (queued → running, or running with a heartbeat older than
- * STALE_AFTER_MS), walks the ids from `processed`, writes its counters and heartbeat after every chunk and checks
- * `cancelRequested` (a column, so Cancel works without Redis) before each chunk. Applying a record again is harmless:
- * a record already at the target value is skipped ("Already set"), a deleted one too ("Already deleted").
+ * STALE_AFTER_MS), walks the ids from `processed`, writes its counters and heartbeat after every chunk and every
+ * HEARTBEAT_MS (also while one slow record runs) and checks `cancelRequested` (a column, so Cancel works without Redis)
+ * before each chunk. The claim stamps the row with the runner's own token: every progress / finish write only applies
+ * while the row still carries it, so a runner whose run was taken over (or ended elsewhere) stops without writing anything.
+ * Applying a record again is harmless: a record already at the target value is skipped ("Already set"), a deleted one
+ * too ("Already deleted"). The roles snapshot is loaded before the requester is checked and refreshed every chunk (the
+ * standalone worker serves no requests that would load it).
  */
 
 /** A running run whose heartbeat is older than this was interrupted (crash, restart) and is picked up again. */
-export const STALE_AFTER_MS = 2 * 60 * 1000;
+export const STALE_AFTER_MS = 60 * 1000;
+/** A running run writes its heartbeat at least this often, also while one slow record runs. */
+export const HEARTBEAT_MS = 15 * 1000;
 /** Records per chunk (progress, heartbeat and cancel check after each). */
 export const CHUNK_RECORDS = 25;
 /** A chunk starts no new record after this long, so the heartbeat stays fresh with slow records. */
@@ -82,14 +90,19 @@ export interface MassActionStore {
     countActive(): Promise<number>;
     /** Creates the run unless another one is queued or running (then throws 409 MASS_ACTION_RUNNING). */
     createExclusive(data: NewMassAction): Promise<MassAction>;
-    /** queued → running, or a stale running run taken over; false when the run isn't claimable. */
-    claim(id: string, now: Date, staleBefore: Date): Promise<boolean>;
-    /** Progress of a running run (ignored once it isn't running). */
-    progress(id: string, data: MassProgress): Promise<void>;
-    /** Ends a running run. */
-    finish(id: string, data: MassProgress & { status: MassRunStatus; message: string | null; finishedAt: Date }): Promise<void>;
+    /** queued → running, or a stale running run taken over, stamped with the runner's `token`; false when the run isn't claimable. */
+    claim(id: string, now: Date, staleBefore: Date, token: string): Promise<boolean>;
+    /**
+     * Progress of a running run, only while it still carries `token` (the runner's claim); false when the run ended or
+     * another process took it over.
+     */
+    progress(id: string, data: MassProgress, token: string): Promise<boolean>;
+    /** Ends a running run, only while it still carries `token`; false when it didn't. */
+    finish(id: string, data: MassProgress & { status: MassRunStatus; message: string | null; finishedAt: Date }, token: string): Promise<boolean>;
     /** queued → cancelled at once; false when it wasn't queued. */
     cancelQueued(id: string, message: string, now: Date): Promise<boolean>;
+    /** A running run nobody processes (heartbeat before `staleBefore`) → cancelled at once; false otherwise. */
+    cancelStale(id: string, message: string, now: Date, staleBefore: Date): Promise<boolean>;
     /** Asks a running run to stop after its chunk; false when it wasn't running. */
     requestCancel(id: string, message: string): Promise<boolean>;
     /** Ids of runs to pick up: queued since before `staleBefore`, or running with a heartbeat before it. */
@@ -106,6 +119,11 @@ export interface MassRunnerDeps {
     services: (module: MassModuleKey) => MassRecordService;
     /** The requester now (current role, still active?). */
     loadActor: (id: number) => Promise<{ id: number; username: string; role: string; isActive: boolean } | null>;
+    /**
+     * Loads Admin › Roles (roles, groups, Reports to) when missing or old (`roleRegistry.ensureFresh`); false when no
+     * snapshot could be loaded, so access would be checked against the role names' old defaults.
+     */
+    loadRoles: () => Promise<boolean>;
     /** The summary entry (`auditService.enqueue`). */
     audit: (entry: AuditEntry) => Promise<void>;
     /** Drops the module's caches once the run changed something. */
@@ -113,6 +131,7 @@ export interface MassRunnerDeps {
     now: () => Date;
     chunkRecords?: number;
     chunkMaxMs?: number;
+    heartbeatMs?: number;
 }
 
 // ── One record ───────────────────────────────────────────────────────────────
@@ -231,13 +250,43 @@ export const staleBefore = (now: Date) => new Date(now.getTime() - STALE_AFTER_M
 
 const isMassModule = (key: string): key is MassModuleKey => Object.prototype.hasOwnProperty.call(MASS_MODULES, key);
 
+/** The run's summary audit entry (one per run, written when it ends). */
+export function massRunAuditEntry(
+    run: Pick<MassAction, 'id' | 'module' | 'action' | 'summary' | 'total'>,
+    outcome: MassRunStatus,
+    counts: { processed: number; succeeded: number; skipped: number; failed: number },
+    message: string | null,
+    changedBy: string,
+): AuditEntry {
+    return {
+        entityType: 'MassAction',
+        entityId: run.id,
+        action: 'MASS_ACTION',
+        changedBy,
+        changes: {
+            entity: run.module,
+            action: run.action,
+            summary: run.summary,
+            outcome,
+            total: run.total,
+            processed: counts.processed,
+            succeeded: counts.succeeded,
+            skipped: counts.skipped,
+            failed: counts.failed,
+            ...(message ? { message } : {}),
+        },
+    };
+}
+
 /**
  * Claims and processes run `runId` (no-op when another process holds it or it has ended). Never throws: a server
  * error ends the run as failed with a message.
  */
 export async function runMassAction(runId: string, deps: MassRunnerDeps): Promise<void> {
     const startedAt = deps.now();
-    if (!(await deps.store.claim(runId, startedAt, staleBefore(startedAt)))) return;
+    // The runner's claim: only the runner whose token the row carries writes progress or the outcome.
+    const token = randomUUID();
+    if (!(await deps.store.claim(runId, startedAt, staleBefore(startedAt), token))) return;
     const run = await deps.store.get(runId);
     if (!run) return;
 
@@ -249,31 +298,47 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
     const details = parse<MassDetail[]>(run.detailsJson, []);
     const progress = (): MassProgress => ({ ...counts, detailsJson: JSON.stringify(details), heartbeatAt: deps.now() });
 
+    // Row reads and writes go one at a time (the heartbeat timer writes too).
+    let lost = false;
+    let pending: Promise<unknown> = Promise.resolve();
+    const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+        const next = pending.then(fn);
+        pending = next.catch(() => undefined);
+        return next;
+    };
+    const markLost = () => {
+        if (!lost) logger.warn({ runId }, 'Mass update taken over or ended elsewhere; this runner stops');
+        lost = true;
+        return false;
+    };
+    const save = () =>
+        serial(async () => {
+            if (lost) return false;
+            const data = progress();
+            if (!(await deps.store.progress(runId, data, token))) return markLost();
+            return true;
+        });
+    let ticker: NodeJS.Timeout | undefined;
+    const stopTicker = () => {
+        clearInterval(ticker);
+        ticker = undefined;
+    };
+
     let actorName = run.requestedBy;
     const end = async (status: MassRunStatus, message: string | null) => {
-        await deps.store.finish(runId, { ...progress(), status, message, finishedAt: deps.now() });
+        stopTicker();
+        const finished = await serial(async () => {
+            if (lost) return false;
+            if (await deps.store.finish(runId, { ...progress(), status, message, finishedAt: deps.now() }, token)) return true;
+            return markLost();
+        });
+        // Taken over or ended elsewhere: whoever holds the run writes its outcome.
+        if (!finished) return;
         if (counts.succeeded > 0 && isMassModule(run.module)) {
             await deps.invalidate(run.module).catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not drop caches after a mass update'));
         }
         await deps
-            .audit({
-                entityType: 'MassAction',
-                entityId: run.id,
-                action: 'MASS_ACTION',
-                changedBy: actorName,
-                changes: {
-                    entity: run.module,
-                    action: run.action,
-                    summary: run.summary,
-                    outcome: status,
-                    total: run.total,
-                    processed: counts.processed,
-                    succeeded: counts.succeeded,
-                    skipped: counts.skipped,
-                    failed: counts.failed,
-                    ...(message ? { message } : {}),
-                },
-            })
+            .audit(massRunAuditEntry(run, status, counts, message, actorName))
             .catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not audit a mass update'));
     };
 
@@ -281,6 +346,8 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
         if (!isMassModule(run.module)) return await end('failed', `Unknown module "${run.module}".`);
         const module = run.module;
         const info = MASS_MODULES[module];
+        // Fail closed: without Admin › Roles every check would use the role names' old defaults.
+        if (!(await deps.loadRoles())) return await end('failed', 'Roles could not be loaded, so the run stopped. Start it again.');
         const actor = await deps.loadActor(run.requestedById);
         if (!actor || !actor.isActive) return await end('failed', `${run.requestedBy} is no longer an active user, so the run stopped.`);
         actorName = actor.username;
@@ -292,16 +359,20 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
         const service = deps.services(module);
         const chunkRecords = deps.chunkRecords ?? CHUNK_RECORDS;
         const chunkMaxMs = deps.chunkMaxMs ?? CHUNK_MAX_MS;
+        ticker = setInterval(() => void save().catch((err: Error) => logger.warn({ err: err.message, runId }, 'Could not write a mass update heartbeat')), deps.heartbeatMs ?? HEARTBEAT_MS);
+        ticker.unref();
 
         const walk = async () => {
             while (counts.processed < ids.length) {
-                const fresh = await deps.store.get(runId);
-                // Ended or taken over elsewhere: stop without touching it.
-                if (!fresh || fresh.status !== 'running') return;
+                const fresh = await serial(() => deps.store.get(runId));
+                // Ended, or taken over by another process (the row carries another claim): stop without touching it.
+                if (!fresh || fresh.status !== 'running' || fresh.claimToken !== token) return void markLost();
                 if (fresh.cancelRequested) return end('cancelled', fresh.message ?? 'Cancelled.');
+                // Roles, groups and Reports to as they are now (a long run outlives the snapshot).
+                if (!(await deps.loadRoles())) return end('failed', `Roles could not be loaded, so the run stopped after ${counts.processed} of ${run.total} records. Start it again to finish the rest.`);
                 const chunkStart = Date.now();
                 let done = 0;
-                while (counts.processed < ids.length && done < chunkRecords && (done === 0 || Date.now() - chunkStart < chunkMaxMs)) {
+                while (!lost && counts.processed < ids.length && done < chunkRecords && (done === 0 || Date.now() - chunkStart < chunkMaxMs)) {
                     const id = ids[counts.processed];
                     const outcome = await applyRecord(module, action, params, service, user, id);
                     counts[outcome.kind] += 1;
@@ -309,18 +380,20 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
                     counts.processed += 1;
                     done += 1;
                 }
-                await deps.store.progress(runId, progress());
+                if (!(await save())) return;
             }
             return end('completed', null);
         };
         await runWithAuditOrigin(
             { ...origin, source: 'JOB', requestId: run.id, actorId: user.id, actorRole: user.role, route: origin?.route ?? 'job:mass-action' },
-            () => runWithQuietNotifications(walk),
+            () => runWithQuietNotifications(() => runWithChangedCustomFieldsRequired(walk)),
         );
     } catch (err) {
         logger.error({ err: (err as Error).message, runId }, 'Mass update failed');
         await end('failed', `The run stopped because of a server error after ${counts.processed} of ${run.total} records. Start it again to finish the rest.`).catch(
             (finishErr: Error) => logger.error({ err: finishErr.message, runId }, 'Could not mark a mass update as failed'),
         );
+    } finally {
+        stopTicker();
     }
 }

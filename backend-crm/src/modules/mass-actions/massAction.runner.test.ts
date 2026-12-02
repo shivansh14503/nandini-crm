@@ -4,6 +4,8 @@ import type { AuditEntry } from '../../services/audit.service.js';
 import { currentAuditOrigin } from '../../services/auditContext.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { buildModuleFieldConfig, checkModulePayload } from '../form-configs/customFieldValidator.js';
+import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { notificationsQuiet } from '../notifications/notification.quiet.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { applyRecord, runMassAction, STALE_AFTER_MS, type MassDetail, type MassRecordService, type MassRunnerDeps } from './massAction.runner.js';
@@ -47,16 +49,28 @@ function fakeService(records: Record<string, Record<string, unknown>>, refuse: R
     return { service, calls };
 }
 
-function setup(opts: { records: Record<string, Record<string, unknown>>; refuse?: Record<string, Error>; run: Record<string, unknown>; actor?: typeof ADMIN | null; chunkRecords?: number }) {
+function setup(opts: {
+    records: Record<string, Record<string, unknown>>;
+    refuse?: Record<string, Error>;
+    run: Record<string, unknown>;
+    actor?: typeof ADMIN | null;
+    chunkRecords?: number;
+    rolesLoad?: () => boolean;
+}) {
     const store = memoryStore([{ id: 'run-1', status: 'queued', ...opts.run }]);
     const { service, calls } = fakeService(opts.records, opts.refuse);
     const audits: AuditEntry[] = [];
     const invalidated: string[] = [];
+    const roleLoads = { count: 0 };
     let clock = NOW.getTime();
     const deps: MassRunnerDeps = {
         store,
         services: () => service,
         loadActor: async () => (opts.actor === undefined ? ADMIN : opts.actor),
+        loadRoles: async () => {
+            roleLoads.count += 1;
+            return opts.rolesLoad ? opts.rolesLoad() : true;
+        },
         audit: async (entry) => {
             audits.push(entry);
         },
@@ -66,7 +80,7 @@ function setup(opts: { records: Record<string, Record<string, unknown>>; refuse?
         now: () => new Date((clock += 1000)),
         chunkRecords: opts.chunkRecords ?? 2,
     };
-    return { store, calls, audits, invalidated, deps, records: opts.records };
+    return { store, calls, audits, invalidated, deps, records: opts.records, roleLoads };
 }
 
 const transferRun = (ids: string[], extra: Record<string, unknown> = {}) => ({
@@ -245,6 +259,122 @@ describe('runMassAction', () => {
         await runMassAction('run-1', noEdit.deps);
         assert.match((await noEdit.store.get('run-1'))!.message ?? '', /can no longer edit leads/);
         assert.equal(noEdit.calls.length, 0);
+    });
+
+    it('loads the roles before checking the requester, fails closed without them, and refreshes them every chunk', async () => {
+        const records = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((id) => [id, { id, name: id, assignedTo: 'meena' }]));
+        const t = setup({ records, run: transferRun(Object.keys(records)), chunkRecords: 2 });
+        await runMassAction('run-1', t.deps);
+        assert.equal((await t.store.get('run-1'))!.status, 'completed');
+        // Once before the requester check, then once per chunk (3 chunks of 2, 2 and 1).
+        assert.equal(t.roleLoads.count, 4);
+
+        const none = setup({ records: { a: { id: 'a', assignedTo: 'x' } }, run: transferRun(['a']), rolesLoad: () => false });
+        await runMassAction('run-1', none.deps);
+        const run = (await none.store.get('run-1'))!;
+        assert.equal(run.status, 'failed');
+        assert.match(run.message ?? '', /Roles could not be loaded/);
+        assert.equal(none.calls.length, 0);
+    });
+
+    it('stops without writing anything once another process took the run over', async () => {
+        const records = Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, { id, name: id, assignedTo: 'meena' }]));
+        const t = setup({ records, run: transferRun(Object.keys(records)), chunkRecords: 2 });
+        const update = t.deps.services('leads').update;
+        const takenOver = new Date(NOW.getTime() + 999_000);
+        let first = true;
+        t.deps.services = () => ({
+            ...fakeService(records).service,
+            update: async (id, patch, user) => {
+                if (first) {
+                    first = false;
+                    // Runner B claims the run (its heartbeat) while A works on its first record.
+                    const row = (await t.store.get('run-1'))!;
+                    t.store.put({ ...row, heartbeatAt: takenOver, claimToken: 'runner-b', processed: 0 });
+                }
+                return update(id, patch, user);
+            },
+        });
+        await runMassAction('run-1', t.deps);
+        const run = (await t.store.get('run-1'))!;
+        assert.equal(run.status, 'running', 'B still holds it');
+        assert.equal(run.heartbeatAt?.getTime(), takenOver.getTime());
+        assert.equal(run.processed, 0, 'A wrote no progress');
+        assert.deepEqual(t.calls.filter((c) => c.op === 'update').map((c) => c.id), ['a', 'b'], 'A stopped after its chunk');
+        assert.equal(t.audits.length, 0);
+    });
+
+    it('writes no outcome, audit or cache drop when the run was taken over just before it finished', async () => {
+        const records = Object.fromEntries(['a', 'b'].map((id) => [id, { id, name: id, assignedTo: 'meena' }]));
+        const t = setup({ records, run: transferRun(Object.keys(records)), chunkRecords: 5 });
+        const finish = t.store.finish;
+        t.store.finish = async (id, data, lease) => {
+            // B claimed the run just before A's last write.
+            t.store.put({ ...(await t.store.get(id))!, heartbeatAt: new Date(NOW.getTime() + 999_000), claimToken: 'runner-b' });
+            return finish(id, data, lease);
+        };
+        await runMassAction('run-1', t.deps);
+        assert.equal((await t.store.get('run-1'))!.status, 'running');
+        assert.equal(t.audits.length, 0);
+        assert.deepEqual(t.invalidated, []);
+    });
+
+    it('writes its heartbeat while one slow record runs', async () => {
+        const records = { a: { id: 'a', name: 'a', assignedTo: 'meena' } };
+        const t = setup({ records, run: transferRun(['a']) });
+        t.deps.heartbeatMs = 5;
+        const heartbeats: number[] = [];
+        const progress = t.store.progress;
+        t.store.progress = async (id, data, lease) => {
+            heartbeats.push(data.heartbeatAt.getTime());
+            return progress(id, data, lease);
+        };
+        const update = t.deps.services('leads').update;
+        t.deps.services = () => ({
+            ...fakeService(records).service,
+            update: async (id, patch, user) => {
+                await new Promise((resolve) => setTimeout(resolve, 40));
+                return update(id, patch, user);
+            },
+        });
+        await runMassAction('run-1', t.deps);
+        assert.equal((await t.store.get('run-1'))!.status, 'completed');
+        // The timer's beats while the record ran, then the chunk's own write: each accepted (the runner still holds its claim).
+        assert.ok(heartbeats.length >= 3, `heartbeats: ${heartbeats.length}`);
+    });
+
+    it('sets one custom field although another required custom field is empty', async () => {
+        const config = buildModuleFieldConfig(
+            {
+                categories: [],
+                fieldsByModule: {
+                    leads: [
+                        { fieldKey: 'cf_b', label: 'B', fieldType: 'text', isSystem: false, isActive: true, isVisibleInForm: true, isRequired: true, isDeleted: false },
+                        { fieldKey: 'cf_c', label: 'C', fieldType: 'text', isSystem: false, isActive: true, isVisibleInForm: true, isRequired: true, isDeleted: false },
+                    ],
+                },
+                moduleTabs: {},
+            } as unknown as FormConfigsPayload,
+            'leads',
+        );
+        const records: Record<string, Record<string, unknown>> = { a: { id: 'a', name: 'A', customFields: {} } };
+        const t = setup({ records, run: { ...transferRun(['a']), action: 'update', paramsJson: JSON.stringify({ fieldKey: 'cf_b', fieldType: 'text', isCustom: true, value: 'x' }) } });
+        const update = t.deps.services('leads').update;
+        t.deps.services = () => ({
+            ...fakeService(records).service,
+            // What every module service's update does with the custom field bag.
+            update: async (id, patch, user) => {
+                checkModulePayload(config, {}, patch.customFields as Record<string, unknown>, {
+                    submittedKeys: new Set(Object.keys(patch)),
+                    previousCustomFields: records[id].customFields as Record<string, unknown>,
+                });
+                return update(id, patch, user);
+            },
+        });
+        await runMassAction('run-1', t.deps);
+        const run = (await t.store.get('run-1'))!;
+        assert.deepEqual([run.succeeded, run.failed], [1, 0], run.detailsJson);
+        assert.deepEqual(t.records.a.customFields, { cf_b: 'x' });
     });
 });
 

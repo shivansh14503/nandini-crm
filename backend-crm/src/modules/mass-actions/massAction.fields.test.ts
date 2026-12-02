@@ -73,19 +73,22 @@ describe('massSettableFields', () => {
         }
         for (const allowed of ['designation', 'department', 'leadType', 'turnover', 'productCategory']) assert.ok(leads.includes(allowed), `leads.${allowed}`);
         const opps = keys('opportunities');
-        for (const denied of ['salesStage', 'productCategory', 'customerResponse', 'nextFollowupDate', 'commissionAmount', 'leadSource']) {
+        for (const denied of ['salesStage', 'productCategory', 'customerResponse', 'nextFollowupDate', 'commissionAmount', 'leadSource', 'addDocument', 'documentDate']) {
             assert.ok(!opps.includes(denied), `opportunities.${denied}`);
         }
         assert.ok(opps.includes('invoiceDate'));
         const quotes = keys('quotations');
-        for (const denied of ['quoteStage', 'quotationDate', 'validationPeriod', 'validUntil']) assert.ok(!quotes.includes(denied), `quotations.${denied}`);
+        for (const denied of ['quoteStage', 'quotationDate', 'validationPeriod', 'validUntil', 'opportunity', 'productCategory']) {
+            assert.ok(!quotes.includes(denied), `quotations.${denied}`);
+        }
+        assert.ok(!keys('contacts').includes('isPrimaryContact'), 'contacts.isPrimaryContact');
         const activities = keys('activities');
         for (const denied of ['status', 'startAt', 'endAt', 'attendees', 'allDay']) assert.ok(!activities.includes(denied), `activities.${denied}`);
         assert.ok(activities.includes('reminder'));
         const orgs = keys('organizations');
         assert.ok(!orgs.includes('customerType') && orgs.includes('accountStatus'));
         const products = keys('products');
-        assert.ok(!products.includes('cost') && !products.includes('mrp') && products.includes('manufacturer'));
+        assert.ok(!products.includes('cost') && !products.includes('mrp') && !products.includes('status') && products.includes('manufacturer'));
     });
 
     it('includes active custom fields of a settable type, not archived, hidden or lookup ones', () => {

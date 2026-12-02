@@ -34,23 +34,26 @@ export function useMassPreview(module: MassActionModule | null, criteria: MassCr
     });
 }
 
+/** Polling stops while the last fetch failed (no access any more, run gone, server error) instead of retrying forever. */
+const failed = (q: { state: { status: string } }) => q.state.status === 'error';
+
 /** Recent runs (all admins), newest first; refreshes while one is still going. */
 export function useMassActionHistory(limit = 20) {
     return useQuery({
         queryKey: historyKey(limit),
         queryFn: () => massActionsService.list(limit),
         placeholderData: keepPreviousData,
-        refetchInterval: (q) => (q.state.data?.some(isMassActionActive) ? HISTORY_POLL_MS : false),
+        refetchInterval: (q) => (!failed(q) && q.state.data?.some(isMassActionActive) ? HISTORY_POLL_MS : false),
     });
 }
 
-/** One run with its details; polled every 1.5 s until it has finished one way or the other. */
+/** One run with its details; polled every 1.5 s until it has finished one way or the other, or can't be loaded. */
 export function useMassAction(id: string | null) {
     return useQuery({
         queryKey: runKey(id),
         queryFn: () => massActionsService.get(id!),
         enabled: Boolean(id),
-        refetchInterval: (q) => (q.state.data && !isMassActionActive(q.state.data) ? false : MASS_ACTION_POLL_MS),
+        refetchInterval: (q) => (failed(q) || (q.state.data && !isMassActionActive(q.state.data)) ? false : MASS_ACTION_POLL_MS),
     });
 }
 

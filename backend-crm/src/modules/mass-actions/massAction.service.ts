@@ -2,7 +2,7 @@ import { logger } from '../../config/logger.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { MassAction } from '../../generated/prisma/client.js';
 import { massActionQueue, tryEnqueue } from '../../jobs/queues.js';
-import { auditService } from '../../services/audit.service.js';
+import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import { currentAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -10,6 +10,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
+import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
 import { assertAssigneeValid, assertPermission } from '../shared/accessControl.js';
 import type { CriteriaProblem } from '../shared/listQuery/criteriaSql.js';
 import type { ListCriteria } from '../shared/listQuery/listEngine.js';
@@ -17,8 +18,10 @@ import { massSettableFieldDefs, massSettableFields, massValueLabel, normalizeMas
 import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
 import { MASS_RUNTIME } from './massAction.registry.js';
 import {
+    massRunAuditEntry,
     recordLabel,
     runMassAction as runMassActionWith,
+    STALE_AFTER_MS,
     staleBefore,
     type MassActionStore,
     type MassDetail,
@@ -86,6 +89,8 @@ export interface MassServiceDeps {
     userNames: (usernames: string[]) => Promise<Map<string, string>>;
     /** Starts the run: queue, or in the API process. `resume`: a stale run picked up again. */
     dispatch: (runId: string, resume?: boolean) => Promise<void>;
+    /** The summary entry of a run cancelled while nobody processed it (`auditService.enqueue`). */
+    audit: (entry: AuditEntry) => Promise<void>;
     origin: () => AuditOrigin | undefined;
     today: () => string;
     now: () => Date;
@@ -244,18 +249,21 @@ export function createMassActionService(deps: MassServiceDeps) {
 
             const selection = await deps.select(module, criteria, user, MAX_MASS_RECORDS);
             if (selection.problems.length > 0) throw criteriaError(selection.problems);
-            if (selection.total === 0) throw massError('No records match the filter.', 'MASS_ACTION_NOTHING');
             if (selection.total > MAX_MASS_RECORDS) {
                 throw massError(
                     `${selection.total.toLocaleString('en-IN')} records match. A run can change at most ${MAX_MASS_RECORDS.toLocaleString('en-IN')}: narrow the filter.`,
                     'MASS_ACTION_TOO_MANY',
                 );
             }
-            if (action === 'delete' && input.confirmCount !== selection.total) {
+            // The frozen ids are the run: their count (not the COUNT query beside them, which a record saved in between
+            // can put one off) is the total, the summary and what a delete is confirmed against.
+            const total = selection.ids.length;
+            if (total === 0) throw massError('No records match the filter.', 'MASS_ACTION_NOTHING');
+            if (action === 'delete' && input.confirmCount !== total) {
                 throw new HttpError(
-                    `${countOf(info, selection.total)} match now. Type ${selection.total} to confirm the delete.`,
+                    `${countOf(info, total)} match now. Type ${total} to confirm the delete.`,
                     400,
-                    { code: 'MASS_ACTION_CONFIRM', errors: [{ message: `Type ${selection.total} to confirm.`, path: ['confirmCount'] }] },
+                    { code: 'MASS_ACTION_CONFIRM', errors: [{ message: `Type ${total} to confirm.`, path: ['confirmCount'] }] },
                 );
             }
 
@@ -265,9 +273,9 @@ export function createMassActionService(deps: MassServiceDeps) {
                 action,
                 criteriaJson: JSON.stringify(criteria),
                 paramsJson: JSON.stringify(params),
-                summary: clip(what(selection.total), 300),
+                summary: clip(what(total), 300),
                 idsJson: JSON.stringify(selection.ids),
-                total: selection.total,
+                total,
                 originJson: origin ? JSON.stringify(origin) : null,
                 requestedById: user.id,
                 requestedBy: user.username,
@@ -287,13 +295,24 @@ export function createMassActionService(deps: MassServiceDeps) {
             return (await dtos([await loadRun(params)], true))[0];
         },
 
-        /** POST /:id/cancel: a queued run is cancelled at once, a running one stops after its current chunk. */
+        /**
+         * POST /:id/cancel: a queued run is cancelled at once, a running one stops after its current chunk, and a running
+         * one nobody processes (heartbeat older than STALE_AFTER_MS: its process died) ends at once.
+         */
         async cancel(params: unknown, user: AuthUser): Promise<MassActionDto> {
             const row = await loadRun(params);
             const message = `Cancelled by ${user.username}.`;
-            if (!(await deps.store.cancelQueued(row.id, message, deps.now())) && !(await deps.store.requestCancel(row.id, message))) {
-                const now = await deps.store.get(row.id);
-                if (now && now.status !== 'queued' && now.status !== 'running') {
+            const now = deps.now();
+            if (await deps.store.cancelQueued(row.id, message, now)) {
+                // Nothing ran.
+            } else if (await deps.store.cancelStale(row.id, message, now, staleBefore(now))) {
+                const ended = (await deps.store.get(row.id)) ?? row;
+                await deps
+                    .audit(massRunAuditEntry(ended, 'cancelled', ended, message, user.username))
+                    .catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
+            } else if (!(await deps.store.requestCancel(row.id, message))) {
+                const current = await deps.store.get(row.id);
+                if (current && current.status !== 'queued' && current.status !== 'running') {
                     throw massError('This mass update has already finished.', 'MASS_ACTION_FINISHED', 409);
                 }
             }
@@ -315,6 +334,10 @@ export const massRunnerDeps: MassRunnerDeps = {
     store: prismaMassActionStore,
     services: (module) => MASS_RUNTIME[module].service,
     loadActor: (id) => prisma.user.findUnique({ where: { id }, select: { id: true, username: true, role: true, isActive: true } }),
+    loadRoles: async () => {
+        await ensureRolesFresh();
+        return rolesLoaded();
+    },
     audit: (entry) => auditService.enqueue(entry),
     invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
     now: () => new Date(),
@@ -325,8 +348,9 @@ export const runMassAction = (runId: string): Promise<void> => runMassActionWith
 
 /** Hands a run to the queue, or runs it in the API process when Redis is unavailable. */
 async function dispatch(runId: string, resume = false): Promise<void> {
-    // A resumed run gets a fresh job id (the first job's id may still be kept by BullMQ).
-    const jobId = resume ? `${runId}-resume-${Date.now()}` : runId;
+    // A resumed run gets a fresh job id (the first job's id may still be kept by BullMQ), one per stale window: the
+    // resume sweeps of every process add one job for it, not one each per sweep, while no worker takes it.
+    const jobId = resume ? `${runId}-resume-${Math.floor(Date.now() / STALE_AFTER_MS)}` : runId;
     const queued = await tryEnqueue(massActionQueue, 'run', { runId }, { jobId });
     if (!queued) void runMassAction(runId).catch((err: Error) => logger.error({ err: err.message, runId }, 'Mass update failed'));
 }
@@ -350,13 +374,32 @@ export const massActionService = createMassActionService({
     },
     userNames,
     dispatch,
+    audit: (entry) => auditService.enqueue(entry),
     origin: currentAuditOrigin,
     today: businessToday,
     now: () => new Date(),
 });
 
-/** At API start-up: runs a restart interrupted carry on (re-queued, or in the API process without Redis). */
-export function resumeMassActions(): void {
+/** How often each API and worker process looks for interrupted runs. */
+export const RESUME_SWEEP_MS = 30 * 1000;
+let resumeTimer: NodeJS.Timeout | undefined;
+
+/**
+ * In the API and the standalone worker, from start-up: runs nobody processes any more (a restart or a crash
+ * interrupted them; heartbeat older than STALE_AFTER_MS) carry on from their last chunk, re-queued (or in the API
+ * process without Redis), checked now and every RESUME_SWEEP_MS. Several processes sweeping is safe: the claim is
+ * atomic, so only one runner takes a run.
+ */
+export function startMassActionResume(): void {
     void massActionService.resumeStale();
+    if (resumeTimer) return;
+    resumeTimer = setInterval(() => void massActionService.resumeStale(), RESUME_SWEEP_MS);
+    resumeTimer.unref();
+}
+
+/** At shutdown, before the workers stop. */
+export function stopMassActionResume(): void {
+    clearInterval(resumeTimer);
+    resumeTimer = undefined;
 }
 

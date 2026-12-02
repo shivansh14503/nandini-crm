@@ -31,6 +31,7 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
             startedAt: null,
             finishedAt: null,
             heartbeatAt: null,
+            claimToken: null,
             ...row,
         } as MassAction;
         rows.set(full.id, full);
@@ -38,6 +39,8 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
     };
     initial.forEach(put);
     const isActive = (row: MassAction) => (ACTIVE_STATUSES as readonly string[]).includes(row.status);
+    const isStale = (row: MassAction, staleBefore: Date) => !row.heartbeatAt || row.heartbeatAt < staleBefore;
+    const holds = (row: MassAction, token: string) => row.status === 'running' && row.claimToken === token;
     const patch = (id: string, when: (row: MassAction) => boolean, data: Partial<MassAction>) => {
         const row = rows.get(id);
         if (!row || !when(row)) return false;
@@ -55,26 +58,24 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
             if ([...rows.values()].some(isActive)) throw runningConflict();
             return put({ ...data, status: 'queued' });
         },
-        claim: async (id, now, staleBefore) => {
+        claim: async (id, now, staleBefore, token) => {
             const ok = patch(
                 id,
-                (r) => r.status === 'queued' || (r.status === 'running' && (!r.heartbeatAt || r.heartbeatAt < staleBefore)),
-                { status: 'running', heartbeatAt: now },
+                (r) => r.status === 'queued' || (r.status === 'running' && isStale(r, staleBefore)),
+                { status: 'running', heartbeatAt: now, claimToken: token },
             );
             if (ok) patch(id, (r) => !r.startedAt, { startedAt: now });
             return ok;
         },
-        progress: async (id, data) => {
-            patch(id, (r) => r.status === 'running', data);
-        },
-        finish: async (id, data) => {
-            patch(id, (r) => r.status === 'running', data);
-        },
+        progress: async (id, data, token) => patch(id, (r) => holds(r, token), data),
+        finish: async (id, data, token) => patch(id, (r) => holds(r, token), data),
         cancelQueued: async (id, message, now) => patch(id, (r) => r.status === 'queued', { status: 'cancelled' as MassRunStatus, message, finishedAt: now }),
+        cancelStale: async (id, message, now, staleBefore) =>
+            patch(id, (r) => r.status === 'running' && isStale(r, staleBefore), { status: 'cancelled' as MassRunStatus, cancelRequested: true, message, finishedAt: now }),
         requestCancel: async (id, message) => patch(id, (r) => r.status === 'running', { cancelRequested: true, message }),
         findStale: async (staleBefore) =>
             [...rows.values()]
-                .filter((r) => (r.status === 'queued' && r.createdAt < staleBefore) || (r.status === 'running' && (!r.heartbeatAt || r.heartbeatAt < staleBefore)))
+                .filter((r) => (r.status === 'queued' && r.createdAt < staleBefore) || (r.status === 'running' && isStale(r, staleBefore)))
                 .map((r) => r.id),
     };
     return store;

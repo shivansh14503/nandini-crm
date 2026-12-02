@@ -34,6 +34,7 @@ CREATE TABLE [dbo].[MassAction] (
     [startedAt] DATETIME2,
     [finishedAt] DATETIME2,
     [heartbeatAt] DATETIME2,
+    [claimToken] NVARCHAR(36),
     CONSTRAINT [MassAction_pkey] PRIMARY KEY CLUSTERED ([id])
 );
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
+import type { AuditEntry } from '../../services/audit.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { criteriaProblems, optionsField, textField, type SqlFilterField } from '../shared/listQuery/criteriaSql.js';
@@ -37,16 +38,18 @@ const CONFIGS = {
     moduleSettings: {},
 } as unknown as FormConfigsPayload;
 
-function setup(opts: { matches?: number; active?: boolean } = {}) {
+function setup(opts: { matches?: number; active?: boolean; idsFound?: number } = {}) {
     const store = memoryStore(opts.active ? [{ id: 'busy', status: 'running', heartbeatAt: new Date('2026-12-02T09:59:30.000Z') }] : []);
     const dispatched: { id: string; resume?: boolean }[] = [];
+    const audits: AuditEntry[] = [];
     const matches = opts.matches ?? 3;
     const deps: MassServiceDeps = {
         store,
         configs: async () => CONFIGS,
         select: async (_module, criteria, _user, take) => {
             const problems = criteriaProblems(criteria, FILTER_FIELDS, ctx);
-            const ids = Array.from({ length: Math.min(matches, take) }, (_, i) => `id-${i + 1}`);
+            // `idsFound`: the id query saw a record more or fewer than the COUNT beside it.
+            const ids = Array.from({ length: Math.min(opts.idsFound ?? matches, take) }, (_, i) => `id-${i + 1}`);
             return problems.length ? { problems, total: 0, ids: [] } : { problems, total: matches, ids };
         },
         rows: async (_module, ids) => ids.map((id, i) => ({ id, leadCode: `LD-${i + 1}`, name: `Lead ${i + 1}`, assignedTo: 'meena' })),
@@ -59,11 +62,14 @@ function setup(opts: { matches?: number; active?: boolean } = {}) {
         dispatch: async (id, resume) => {
             dispatched.push({ id, resume });
         },
+        audit: async (entry) => {
+            audits.push(entry);
+        },
         origin: () => ({ requestId: 'req-1', source: 'UI', route: '/api/admin/mass-actions/' }),
         today: () => '2026-12-02',
         now: () => new Date('2026-12-02T10:00:00.000Z'),
     };
-    return { service: createMassActionService(deps), store, dispatched };
+    return { service: createMassActionService(deps), store, dispatched, audits };
 }
 
 const byStatus = { conditions: { status: { op: 'in', values: ['New'] } } };
@@ -134,6 +140,19 @@ describe('mass update: start checks', () => {
         await rejects(setup().service.start({ module: 'leads', criteria: byStatus, action: 'delete' }, ADMIN), 400, 'MASS_ACTION_CONFIRM');
     });
 
+    it('takes the total from the frozen ids, and confirms a delete against them', async () => {
+        // A record saved between the COUNT and the id query: 3 counted, 4 ids frozen.
+        await rejects(setup({ idsFound: 4 }).service.start({ module: 'leads', criteria: byStatus, action: 'delete', confirmCount: 3 }, ADMIN), 400, 'MASS_ACTION_CONFIRM');
+        const { service, store } = setup({ idsFound: 4 });
+        const run = await service.start({ module: 'leads', criteria: byStatus, action: 'delete', confirmCount: 4 }, ADMIN);
+        assert.deepEqual([run.total, run.summary], [4, 'Delete 4 leads']);
+        assert.equal(JSON.parse((await store.get(run.id))!.idsJson).length, 4);
+        // The other way round: 3 counted, 2 ids left.
+        const fewer = await setup({ idsFound: 2 }).service.start({ module: 'leads', criteria: byStatus, action: 'transfer', assignTo: 'ravi' }, ADMIN);
+        assert.equal(fewer.total, 2);
+        await rejects(setup({ matches: 1, idsFound: 0 }).service.start({ module: 'leads', criteria: byStatus, action: 'transfer', assignTo: 'ravi' }, ADMIN), 400, 'MASS_ACTION_NOTHING');
+    });
+
     it('checks the field and its value once at the start', async () => {
         const { service } = setup();
         await rejects(service.start({ module: 'leads', criteria: byStatus, action: 'update', fieldKey: 'assignedTo', value: 'x' }, ADMIN), 400, 'VALIDATION_ERROR', ['fieldKey']);
@@ -199,11 +218,23 @@ describe('mass update: preview, history and cancel', () => {
         const { service, store } = setup();
         store.put({ id: 'q', status: 'queued' });
         assert.equal((await service.cancel({ id: 'q' }, ADMIN)).status, 'cancelled');
-        store.put({ id: 'r', status: 'running', heartbeatAt: new Date() });
+        store.put({ id: 'r', status: 'running', heartbeatAt: new Date('2026-12-02T09:59:50.000Z') });
         const running = await service.cancel({ id: 'r' }, ADMIN);
         assert.deepEqual([running.status, running.cancelRequested, running.message], ['running', true, 'Cancelled by asha.']);
         store.put({ id: 'done', status: 'completed' });
         await rejects(service.cancel({ id: 'done' }, ADMIN), 409, 'MASS_ACTION_FINISHED');
+    });
+
+    it('ends a running run nobody processes (stale heartbeat) at once, with its summary entry', async () => {
+        const { service, store, audits } = setup();
+        store.put({ id: 'orphan', status: 'running', module: 'leads', action: 'transfer', total: 10, processed: 4, succeeded: 3, skipped: 1, heartbeatAt: new Date('2026-12-02T09:50:00.000Z') });
+        const run = await service.cancel({ id: 'orphan' }, ADMIN);
+        assert.deepEqual([run.status, run.message, run.processed], ['cancelled', 'Cancelled by asha.', 4]);
+        assert.ok(run.finishedAt);
+        assert.equal(audits.length, 1);
+        assert.deepEqual(audits[0].changes, { entity: 'leads', action: 'transfer', summary: '', outcome: 'cancelled', total: 10, processed: 4, succeeded: 3, skipped: 1, failed: 0, message: 'Cancelled by asha.' });
+        // A new run can start now.
+        assert.equal((await service.start({ module: 'leads', criteria: byStatus, action: 'transfer', assignTo: 'ravi' }, ADMIN)).status, 'queued');
     });
 });
 

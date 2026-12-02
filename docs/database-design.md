@@ -1282,8 +1282,10 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
 - `cancelRequested` BIT: Cancel on a running run; it stops before its next chunk.
 - `originJson` NVARCHAR(MAX) NULL: the starting request's audit origin (IP, browser, screen, session).
 - `requestedById` INT, `requestedBy` NVARCHAR(50): the admin who started it (every record is written as them).
-- `createdAt`, `startedAt` NULL, `finishedAt` NULL, `heartbeatAt` NULL (written after every chunk; a running run
-  whose heartbeat is older than 2 minutes is picked up again).
+- `createdAt`, `startedAt` NULL, `finishedAt` NULL, `heartbeatAt` NULL (written after every chunk and every 15 s; a
+  running run whose heartbeat is older than 60 s is picked up again), `claimToken` NVARCHAR(36) NULL (set by the runner
+  that claims the run; its progress and finish writes require it, so a runner whose run was taken over writes nothing
+  more).
 
 Indexes: `(status)` for the one-active-run check and the resume, `(createdAt)` for the history. Kept as history
 (never deleted). No foreign keys: the records and the user are referenced by id / username, as in the audit log.

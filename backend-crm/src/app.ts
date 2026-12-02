@@ -39,7 +39,7 @@ import holidayRouter from './modules/holidays/holiday.routes.js';
 import emailValidationRouter from './modules/email-verification/emailValidation.routes.js';
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
 import massActionRouter from './modules/mass-actions/massAction.routes.js';
-import { resumeMassActions } from './modules/mass-actions/massAction.service.js';
+import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
@@ -230,8 +230,9 @@ async function start(): Promise<Server> {
     await seedRolesSafely();
     // Bulk email checks a restart interrupted (Settings › Email Validation) carry on.
     resumeEmailValidationRuns();
-    // Mass updates a restart interrupted (Admin › Data › Mass Update) carry on from their last chunk.
-    resumeMassActions();
+    // Mass updates a restart or a crash interrupted (Admin › Data › Mass Update) carry on from their last chunk
+    // (checked now and every 30 s).
+    startMassActionResume();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
@@ -262,6 +263,7 @@ function registerShutdown(server: Server): void {
         logger.info({ signal }, 'Shutting down');
         server.close(async () => {
             stopDatabaseKeepAlive();
+            stopMassActionResume();
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();

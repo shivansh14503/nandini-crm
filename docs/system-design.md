@@ -895,7 +895,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `bull:crm-reminders:*` | BullMQ internals (2 job schedulers, delayed jobs, runs) | 1 day / 1000 jobs (completed) / 7 days (failed) | activity saves, reminders worker | Delayed job per activity reminder (job id `reminder-<activityId>-<remindAtMs>`), schedulers `reminder-sweep`, `reminder-nightly` (§5.1) |
 | `bull:crm-mail:*` | BullMQ internals (job scheduler + runs) | 7 days / 100 jobs (completed) / 30 days (failed) | mail worker | Scheduler `morning-summary`, catch-up jobs `morning-catchup-<day>` (§5.2) |
 | `bull:crm-calendar-sync:*` | BullMQ internals (2 job schedulers, delayed jobs, runs) | 1 h / 2000 jobs (completed) / 7 days (failed) | activity saves, enrolment, calendar sync worker | Jobs `push-<linkId>-<dirtyAtMs>` (sweep: `…-s<minute>`), `enrolled-<connectionId>-<enrolledAtMs>-r<readyAtMs>` (one per time a row reaches `ok`), `check-<connectionId>-<minute>`, `pull-<connectionId>-<10 s bucket>` (P2-5; Sync now / page / admin pulls `…-<bucket>-<ms>` when the bucket's job already started or finished, as of 2026-11-27; webhook pulls `pull-<connectionId>-w<10 s bucket>`, or `…-w<bucket>-<ms>` when the bucket's job already ran; the D26 follow-up `pull-<connectionId>-n<stamp ms>`), `watch-<connectionId>-<op>-<minute>` (P2-7), `conference-<linkId>-<request>-<attempt>` (P3-1), `rsvp-<activityId>-<username>-<respondedAtMs>` (P2-8); schedulers `calendar-poll`, `calendar-nightly` (§5.4; as of 2026-11-27, P2-3b / P2-5 / P2-7 / P3-1 / P2-8) |
-| `bull:crm-mass-action:*` | BullMQ internals (one job per run) | 1 day / 200 jobs (completed) / 7 days (failed) | `POST /api/admin/mass-actions`, mass update worker | Job id = the run id (a resumed run: `<runId>-resume-<ms>`); the run's ids, progress and outcome live in the `MassAction` table (§5.7) |
+| `bull:crm-mass-action:*` | BullMQ internals (one job per run) | 1 day / 200 jobs (completed) / 7 days (failed) | `POST /api/admin/mass-actions`, mass update worker | Job id = the run id (a resumed run: `<runId>-resume-<window>`, one per 60 s stale window); the run's ids, progress and outcome live in the `MassAction` table (§5.7) |
 | `bull:crm-events:*` | BullMQ internals (2 job schedulers, runs) | 1 h / 200 jobs (completed) / 7 days (failed) | record events worker | Schedulers `record-events-drain` (every 10 s) and `record-events-purge` (nightly); the events themselves live in SQL Server (§5.6) |
 | `calsync:notified:{connectionId}` | string (ms time of the last verified ping) | 600 s | calendar webhooks (P2-7) | D26: a `pull` job that finishes `done` after a ping arrived while it ran queues one follow-up pull (`pull-<connectionId>-n<stamp ms>`, so a follow-up of a follow-up gets its own id). Without Redis no stamp: the in-process pull runs once more instead (as of 2026-11-26) |
 | `ratelimit:calendar-webhooks:ip:{ip}` | counter | 60 s | `/api/webhooks/*` (P2-7) | 600 notifications / min / IP (in-memory per process whenever Redis can't count; never fails open) |
@@ -995,7 +995,7 @@ flowchart LR
 | `crm-calendar-sync` (P2-3b) | Activity saves (`push`, 2 s delay, job id `push-<linkId>-<dirtyAtMs>`), the outbox sweep (`push-<linkId>-<dirtyAtMs>-s<minute>`), a connection row reaching `ok`, first time or after an error (`enrolled-<connectionId>-<enrolledAtMs>-r<readyAtMs>`), enrolment and the poll (`check-<connectionId>-<minute>`), the poll fan-out / Sync now / page / admin / nightly re-baseline / webhook pulls (`pull-<connectionId>-<10 s bucket>`, 1 attempt; P2-5; a webhook's pull waits 2 s, its D26 follow-up is `…-n`), webhook channel work (`watch-<connectionId>-<ensure\|renew\|recreate\|stop>-<minute>`, 3 attempts; P2-7), a pending Meet link (`conference`, 5 s delay, job id `conference-<linkId>-<request>-<attempt>`, up to 5 tries; P3-1), a colleague's CRM reply to a meeting (`rsvp-<activityId>-<username>-<respondedAtMs>`, P2-8, as of 2026-11-27; moved back without an attempt while the lease is taken or the provider rate-limits), email logging (`email-log`, job id `email-log-<sha256(username) 12 hex>-<poll bucket>-<lastRunAt ms, base 36>` from the poll tick, BullMQ `priority: 10` so pushes and pulls (no priority) go first, 2 attempts, so a run that stopped at its limit or a retry is queued again at the next tick while two ticks of one bucket queue it once; or `…-m<minute>` for an admin's "Log now", 1 attempt; Calendar Phase 4, §5.5); schedulers `calendar-poll` (`*/5 7-21 * * *` by default, from `CALENDAR_SYNC_HOURS` / `CALENDAR_POLL_MINUTES`) and `calendar-nightly` (`25 0 * * *`), `BUSINESS_TIMEZONE`, upserted on every Redis `ready` | 4 (limiter: 10 jobs / s) | 5, exponential backoff from 30 s (pushes are idempotent: requested ids, compare-and-set on the outbox); a push that finds the connection's lease taken or the provider rate-limiting is moved back without spending an attempt | done 1 h / 2000 jobs; failed 7 days | CRM → Google / Outlook push; see §5.4 |
 | `crm-mail` | Job scheduler `morning-summary` (`MORNING_SUMMARY_CRON`, default `0 9 * * 1-6`, `BUSINESS_TIMEZONE`), upserted on every Redis `ready` (removed while `MORNING_SUMMARY_ENABLED=false`); a missed run as a one-off `morning` job (`morning-catchup-<day>`) | 1 | 3, exponential backoff from 30 s (sends are deduplicated in `EmailLog`, so a retry re-sends only what failed) | done 7 days / 100 jobs; failed 30 days | The morning summary email (§5.2). Its own queue so a slow or unreachable SMTP server (20 s timeouts per send, retries) never delays a reminder; later mail jobs (quotation emails) belong here too |
 | `crm-events` (admin plan F-03) | Job schedulers `record-events-drain` (every 10 s) and `record-events-purge` (`30 3 * * *`, `BUSINESS_TIMEZONE`), upserted when the worker starts; the outbox rows are written by every audited CRM record change (§5.6) | 1 | 1 (the outbox row carries the retries) | done 1 h / 200 jobs; failed 7 days | `drain`: up to 20 batches of 100 events; `purge`: done events after 30 days, failed after 90. See §5.6 |
-| `crm-mass-action` (DAT-03) | `POST /api/admin/mass-actions` (job id = run id); start-up and the next start re-queue stale runs (`<runId>-resume-<ms>`) | 1 | **1** (the `MassAction` row is the progress; a stalled run is resumed from it, not retried) | done 1 day / 200 jobs; failed 7 days | One run of Admin › Data › Mass Update: every frozen record through its module's service, 25 records (or 5 s) per chunk, progress + heartbeat + cancel check per chunk. Without Redis the run goes on in the API process. See §5.7 |
+| `crm-mass-action` (DAT-03) | `POST /api/admin/mass-actions` (job id = run id); the resume sweep of the API and the standalone worker (at start-up and every 30 s) and the next start re-queue stale runs (`<runId>-resume-<window>`) | 1 | **1** (the `MassAction` row is the progress; a stalled run is resumed from it, not retried) | done 1 day / 200 jobs; failed 7 days | One run of Admin › Data › Mass Update: every frozen record through its module's service, 25 records (or 5 s) per chunk, progress + heartbeat + cancel check per chunk, heartbeat also every 15 s. Without Redis the run goes on in the API process. See §5.7 |
 
 **Import flow:** the frontend wizard parses the CSV/XLSX in the browser (papaparse / exceljs; .csv and .xlsx, old .xls files must be re-saved as .xlsx), maps columns, validates
 rows client-side, then posts up to 5,000 mapped rows. The worker validates each row with the same Zod schema and
@@ -1800,8 +1800,9 @@ table: [database design `MassAction`](database-design.md).
   delete needs at least one condition.
 - **Frozen ids.** Starting a run resolves every matching id once and stores them on the `MassAction` row; relative
   dates ("last 7 days") can't drift while it runs. At most `MAX_MASS_RECORDS` = 10,000 per run (more:
-  `MASS_ACTION_TOO_MANY`; none: `MASS_ACTION_NOTHING`). A delete must send `confirmCount` equal to the matches at
-  that moment (`MASS_ACTION_CONFIRM`), so a count that changed since the preview is caught.
+  `MASS_ACTION_TOO_MANY`; none: `MASS_ACTION_NOTHING`). The run's `total` is the number of frozen ids (not the COUNT
+  query beside them, which a record saved in between can put one off), and a delete must send `confirmCount` equal to
+  it (`MASS_ACTION_CONFIRM`), so a count that changed since the preview is caught and no unconfirmed record is deleted.
 - **Checks once at the start.** The module's Edit permission (change owner, set a field) or Delete permission (403);
   the new owner is an active user the admin may assign to (`assertAssigneeValid` with `actor`: SEC-07,
   `ASSIGNEE_NOT_ALLOWED`); the field is one of `massSettableFields` and the value fits it (active option values,
@@ -1811,17 +1812,26 @@ table: [database design `MassAction`](database-design.md).
 - **Settable fields.** Active, on-form fields of type select, multiselect, checkbox, date, text, uppercase, textarea,
   number, amount, percentage, email, phone or pincode (custom fields included), minus `MASS_FIELD_DENYLIST`
   (`massAction.fields.ts`): record numbers, Assigned To, names and unique identifiers (mobile, tax ids), linked-record
-  copies, address blocks and email lists, and per module the fields with side effects (lead Status / Customer Response
-  / next follow-up / Lead Source, opportunity Sales Stage / Product Category / commission and payee bank, quotation
-  dates / validity / company / stage / terms, contract amounts and period, activity times / attendees / status,
-  product prices). Lookups, date-times and files never qualify.
+  copies, address blocks and email lists, and per module the fields with side effects or that the service sets itself
+  (lead Status / Customer Response / next follow-up / Lead Source, contact Is Primary Contact (demotes the
+  organization's other primary contacts), opportunity Sales Stage / Product Category / commission and payee bank /
+  Add Document, Document Date and file, quotation dates / validity / company / stage / terms and the Opportunity name
+  and Product Category copied from the linked opportunity, contract amounts and period, activity times / attendees /
+  status, product prices and Status (Inactive needs a reason)). Lookups, date-times and files never qualify. A field
+  that fails for every record, or that the service ignores, is never offered.
 - **Every record through its module's service.** The runner calls `service.update(id, patch, user)` (or
   `bulkRemove([id], user)` for a delete) one record at a time, as the admin who started the run, loaded fresh when it
-  starts (current role; an inactive admin, or one who lost the Data area or the module permission, fails the run). So
-  row access (Own / Group / All edit or delete scope), the inactive-organization lock, activity locks, validation,
-  SEC-07, follow-up moves, caches and audit apply exactly as in the UI. The patch carries only the changed key (a
-  custom field: the record's custom fields with that one key changed), plus a lead's own status, so editing a New lead
-  doesn't move it to In Process. A refusal is that record's failure (with the service's message), never the run's.
+  starts (current role; an inactive admin, or one who lost the Data area or the module permission, fails the run).
+  Before that check the runner loads Admin › Roles (`roleRegistry.ensureFresh`: roles, security groups, Reports to)
+  and refreshes it before every chunk, since the standalone worker serves no request that would load it; when no
+  snapshot can be loaded the run fails ("Roles could not be loaded") rather than checking the role names' old
+  defaults. So row access (Own / Group / All edit or delete scope), the inactive-organization lock, activity locks,
+  validation, SEC-07, follow-up moves, caches and audit apply exactly as in the UI. The patch carries only the changed
+  key (a custom field: the record's custom fields with that one key changed), plus a lead's own status, so editing a
+  New lead doesn't move it to In Process. The run executes inside `runWithChangedCustomFieldsRequired`
+  (`customFieldValidator.ts`): a required custom field is checked only when the write changes it, so another required
+  custom field the record has always left empty doesn't fail it. A refusal is that record's failure (with the
+  service's message), never the run's.
 - **Skipped, not written.** Records already at the target ("Already assigned to …", "Already set"), deleted since the
   run started ("Already deleted"), follow-up activities and meetings organized outside the CRM that refuse a new owner
   (409 `FOLLOW_UP_ACTIVITY_LOCKED` / `EXTERNAL_EVENT_LOCKED`, carried by their lead / opportunity / organizer) and
@@ -1835,12 +1845,18 @@ table: [database design `MassAction`](database-design.md).
   starting request's IP / browser / screen), so Admin › Audit Log groups a run and each UPDATE stays undoable (each
   DELETE restorable). When the run ends one `MASS_ACTION` entry on entity `MassAction` (id = run id, filed under the
   module it changed) records the summary, outcome and counts.
-- **Resume and cancel.** A run is claimed atomically (queued → running, or running with a `heartbeatAt` older than 2
-  minutes), walks the ids from `processed`, and writes its counters and heartbeat after every chunk (25 records or
-  5 s). Applying a record again is harmless (already equal or deleted → skipped). At API start-up (`app.ts`, next to the
-  email validation resume) and before a new run is created, stale runs are queued again (or run in the API process
-  without Redis). Cancel: a queued run ends at once; a running one gets `cancelRequested` (a column, so it works
-  without Redis) and stops before its next chunk. Records already changed stay changed.
+- **Resume and cancel.** A run is claimed atomically (queued → running, or running with a `heartbeatAt` older than
+  `STALE_AFTER_MS` = 60 s), walks the ids from `processed`, and writes its counters and heartbeat after every chunk
+  (25 records or 5 s) and every 15 s (`HEARTBEAT_MS`, also while one slow record waits on locks or retries). The
+  claim stamps the row with the runner's own `claimToken`: progress and finish writes only apply while the row still
+  carries it, so a runner whose run was taken over (a paused process, clock skew) or ended elsewhere stops at once and writes no
+  outcome, audit entry or cache drop. Applying a record again is harmless (already equal or deleted → skipped). The
+  API (`app.ts`) and the standalone worker (`jobs/worker.ts`) both sweep for stale runs at start-up and every 30 s
+  (`startMassActionResume`), as does a start refused because a run is active: stale runs are queued again (one job per
+  stale window) or run in the API process without Redis; the atomic claim keeps it to one runner. Cancel: a queued
+  run ends at once; a running one gets `cancelRequested` (a column, so it works without Redis) and stops before its
+  next chunk; a running one nobody processes (stale heartbeat, e.g. no worker is up) ends at once as cancelled with
+  its `MASS_ACTION` summary entry, so a dead run never blocks new ones. Records already changed stay changed.
 - **Caches.** Each service drops its module's caches; the run drops them once more when it ends. The page then calls
   `notifyCrmUpdate('/api/<module>')` so open lists refresh.
 
@@ -2744,8 +2760,8 @@ worker (as of 2026-11-26, P2-3b); all start together. Run **either** `RUN_WORKER
 notifications (written by the API after a save) still appear, but reminders, renewals and the email never do. Several
 processes are safe: claims and unique dedupe keys stop double delivery. Without Redis the worker falls back to a
 one-minute database check (§4.3); off-hours contract renewals wait for the 07:00 sweep. A mass update (§5.7) queued
-while Redis is up waits for a worker; one left queued or interrupted for more than 2 minutes is picked up again at the
-next API start or the next mass update started.
+while Redis is up waits for a worker; one left queued or interrupted for more than a minute is picked up again by the
+resume sweep (API and standalone worker, every 30 s), and Cancel ends one that no process is running.
 
 ### 9.2 Integrations key and public address (before Calendar sync is used)
 

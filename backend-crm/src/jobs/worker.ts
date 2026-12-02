@@ -5,6 +5,7 @@
 import { logger } from '../config/logger.js';
 import { connectDatabase, prisma } from '../config/prisma.js';
 import { connectRedis, redis } from '../config/redis.js';
+import { startMassActionResume, stopMassActionResume } from '../modules/mass-actions/massAction.service.js';
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from '../modules/email/email.settings.js';
 import { closeMail } from '../services/mail.service.js';
@@ -18,12 +19,16 @@ async function main(): Promise<void> {
     await connectDatabase();
     startMailConfigRefresh();
     startWorkers();
+    // Mass updates a restart or a crash interrupted carry on (checked now and every 30 s), also when the API runs
+    // without workers.
+    startMassActionResume();
 
     let stopping = false;
     const shutdown = async (signal: string) => {
         if (stopping) return;
         stopping = true;
         logger.info({ signal }, 'Stopping workers');
+        stopMassActionResume();
         await stopWorkers();
         closeMail();
         stopMailConfigRefresh();

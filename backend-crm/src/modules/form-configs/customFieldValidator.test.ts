@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
-import { buildModuleFieldConfig, checkModulePayload, configuredRequiredIssues, type ModuleFieldConfig } from './customFieldValidator.js';
+import { buildModuleFieldConfig, checkModulePayload, configuredRequiredIssues, runWithChangedCustomFieldsRequired, type ModuleFieldConfig } from './customFieldValidator.js';
 import { opportunityNotApplicableKeys } from '../opportunities/opportunity.validator.js';
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.service.js';
 
@@ -115,6 +115,31 @@ describe('checkModulePayload: required fields', () => {
         assert.doesNotThrow(() => checkModulePayload(config, {}, {}, { submittedKeys: new Set(['salesStage']) }));
         const issues = issuesOf(() => checkModulePayload(config, {}, {}, { submittedKeys: new Set(['designation']) }));
         assert.deepEqual(issues.map((i) => i.path.join('.')), ['designation']);
+    });
+
+    it('with changedCustomFieldsOnly (mass updates), requires only the custom fields the write changes', () => {
+        const stored = { cf_region: '', cf_consent: false };
+        const submittedKeys = new Set(['customFields']);
+        // Setting Consent while Region has always been empty: only Consent is checked.
+        const result = checkModulePayload(config, {}, { ...stored, cf_consent: true }, { submittedKeys, previousCustomFields: stored, changedCustomFieldsOnly: true });
+        assert.deepEqual(result, { cf_region: '', cf_consent: true });
+        // Clearing a required custom field is still refused.
+        const issues = issuesOf(() =>
+            checkModulePayload(config, {}, { cf_region: '', cf_consent: true }, { submittedKeys, previousCustomFields: { cf_region: 'North', cf_consent: true }, changedCustomFieldsOnly: true }),
+        );
+        assert.deepEqual(issues.map((i) => i.path.join('.')), ['customFields.cf_region']);
+        // Off by default: a form save still requires every required custom field.
+        assert.equal(issuesOf(() => checkModulePayload(config, {}, { ...stored, cf_consent: true }, { submittedKeys, previousCustomFields: stored })).length, 1);
+    });
+
+    it('turns changedCustomFieldsOnly on inside runWithChangedCustomFieldsRequired', async () => {
+        const stored = { cf_region: '', cf_consent: false };
+        const check = () => checkModulePayload(config, {}, { ...stored, cf_consent: true }, { submittedKeys: new Set(['customFields']), previousCustomFields: stored });
+        await runWithChangedCustomFieldsRequired(async () => {
+            await Promise.resolve();
+            assert.doesNotThrow(check);
+        });
+        assert.throws(check);
     });
 });
 

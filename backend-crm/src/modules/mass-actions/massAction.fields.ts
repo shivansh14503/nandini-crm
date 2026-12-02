@@ -101,7 +101,11 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         // Lead Source is paired with Referred By / Partner Company.
         'leadSource',
     ],
-    contacts: [...COMMON_DENYLIST],
+    contacts: [
+        ...COMMON_DENYLIST,
+        // Making a contact primary demotes every other primary contact of its organization (one per organization).
+        'isPrimaryContact',
+    ],
     organizations: [
         ...COMMON_DENYLIST,
         // Customer Type is paired with Nature of Partner; Lead Source with its referral details.
@@ -132,6 +136,7 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         'ifscCode',
         // The opportunity's document (Documents module) is written from these together.
         'addDocument',
+        'documentDate',
         'documentFile',
     ],
     quotations: [
@@ -149,6 +154,10 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         'subtotal',
         'totalTax',
         'grandTotal',
+        // Copied from the linked opportunity (opportunityId): its name, and its Product Category, which the service
+        // ignores when sent (QUOTATION_SERVER_SET_FIELDS).
+        'opportunity',
+        'productCategory',
     ],
     contracts: [
         ...COMMON_DENYLIST,
@@ -175,6 +184,8 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         'cost',
         'mrp',
         'msp',
+        // Making a product Inactive needs a reason (and the Sales admin area), which "Set a field" can't send.
+        'status',
     ],
     'partner-companies': [...COMMON_DENYLIST],
 };

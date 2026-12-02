@@ -24,29 +24,40 @@ export const prismaMassActionStore: MassActionStore = {
             return tx.massAction.create({ data: { ...data, status: 'queued' } });
         }),
 
-    async claim(id, now, staleBefore) {
+    async claim(id, now, staleBefore, token) {
         const claimed = await prisma.massAction.updateMany({
             where: {
                 id,
                 OR: [{ status: 'queued' }, { status: 'running', OR: [{ heartbeatAt: null }, { heartbeatAt: { lt: staleBefore } }] }],
             },
-            data: { status: 'running', heartbeatAt: now },
+            data: { status: 'running', heartbeatAt: now, claimToken: token },
         });
         if (claimed.count !== 1) return false;
         await prisma.massAction.updateMany({ where: { id, startedAt: null }, data: { startedAt: now } });
         return true;
     },
 
-    async progress(id, data) {
-        await prisma.massAction.updateMany({ where: { id, status: 'running' }, data });
+    // Only the runner holding the run (the token it claimed it with) writes to it.
+    async progress(id, data, token) {
+        const result = await prisma.massAction.updateMany({ where: { id, status: 'running', claimToken: token }, data });
+        return result.count === 1;
     },
 
-    async finish(id, data) {
-        await prisma.massAction.updateMany({ where: { id, status: 'running' }, data });
+    async finish(id, data, token) {
+        const result = await prisma.massAction.updateMany({ where: { id, status: 'running', claimToken: token }, data });
+        return result.count === 1;
     },
 
     async cancelQueued(id, message, now) {
         const result = await prisma.massAction.updateMany({ where: { id, status: 'queued' }, data: { status: 'cancelled', message, finishedAt: now } });
+        return result.count === 1;
+    },
+
+    async cancelStale(id, message, now, staleBefore) {
+        const result = await prisma.massAction.updateMany({
+            where: { id, status: 'running', OR: [{ heartbeatAt: null }, { heartbeatAt: { lt: staleBefore } }] },
+            data: { status: 'cancelled', cancelRequested: true, message, finishedAt: now },
+        });
         return result.count === 1;
     },
 
