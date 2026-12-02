@@ -14,7 +14,8 @@ import { sessionParamSchema, sessionUserParamSchema } from './sessionsAdmin.vali
  *   DELETE /api/admin/sessions/:userId/:sessionId        → signs out one session (400 CURRENT_SESSION for your own)
  *   POST   /api/admin/sessions/:userId/sign-out-all      → { signedOutSessions } (your own: every other one)
  *
- * 503 SESSIONS_UNAVAILABLE when Redis can't be asked. Each sign-out is audited SESSION_REVOKE on the person.
+ * 503 SESSIONS_UNAVAILABLE when Redis can't be asked; 403 SUPER_ADMIN_ONLY when someone other than a Super Admin signs
+ * out a Super Admin. A person whose user row is gone can still be signed out. Each sign-out is audited SESSION_REVOKE.
  */
 const router = Router();
 router.use(authenticate, requireAdmin);

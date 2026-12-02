@@ -42,10 +42,28 @@ export const sessionPolicySchema = z.object({
     roles: z.record(z.string().regex(/^[1-9][0-9]{0,9}$/, 'Unknown role.'), sessionRulesSchema),
 }) satisfies z.ZodType<SessionPolicy>;
 
-/** The built-in rules, with the server's configured session length (SESSION_TTL_SECONDS, 8 hours unless set). */
+/** The built-in rules, with the server's configured session length (SESSION_TTL_SECONDS, 8 hours unless set) in whole hours. */
 export function builtInSessionRules(): SessionRules {
     const hours = Math.round(ENV.SESSION_TTL_SECONDS / 3600);
     return { ...DEFAULT_SESSION_RULES, longestSessionHours: Math.min(L.longestSessionHours.max, Math.max(L.longestSessionHours.min, hours)) };
+}
+
+/** The built-in rules objects handed out (until an admin saves rules), so their sessions keep the exact configured length. */
+const builtInRules = new WeakSet<SessionRules>();
+
+function builtInSessionPolicy(): SessionPolicy {
+    const policy = defaultSessionPolicy(builtInSessionRules());
+    builtInRules.add(policy.everyone);
+    return policy;
+}
+
+/**
+ * How long a session opened under `rules` lasts, in seconds: the longest session, except under the built-in rules,
+ * where it stays exactly SESSION_TTL_SECONDS (the rules hold whole hours, 1–168, so 30 minutes or 30 days would
+ * otherwise change). Saving rules in Admin › Sessions applies the hours shown there.
+ */
+export function sessionLengthSeconds(rules: SessionRules): number {
+    return builtInRules.has(rules) ? ENV.SESSION_TTL_SECONDS : rules.longestSessionHours * 3600;
 }
 
 export const SESSION_POLICY_SETTING = defineSetting<SessionPolicy>({
@@ -53,7 +71,7 @@ export const SESSION_POLICY_SETTING = defineSetting<SessionPolicy>({
     area: 'users',
     label: 'Session rules',
     schema: sessionPolicySchema,
-    defaultValue: () => defaultSessionPolicy(builtInSessionRules()),
+    defaultValue: builtInSessionPolicy,
 });
 
 /** The policy in force. Never throws: when it can't be read the built-in rules apply rather than failing a sign-in. */
@@ -62,7 +80,7 @@ export async function loadSessionPolicy(): Promise<SessionPolicy> {
         return await settingsService.read(SESSION_POLICY_SETTING);
     } catch (err) {
         logger.warn({ err: (err as Error).message }, 'Session rules could not be read; using the built-in rules');
-        return defaultSessionPolicy(builtInSessionRules());
+        return builtInSessionPolicy();
     }
 }
 

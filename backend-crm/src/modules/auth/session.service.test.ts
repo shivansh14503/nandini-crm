@@ -77,6 +77,17 @@ describe('session heartbeat (idle timeout and longest session, SEC-02)', () => {
         assert.equal(await sessionService.isActive(5, 'j1'), false);
     });
 
+    it('does not count a request the app sent while nobody used the page (touch: false)', async () => {
+        await sessionService.create(5, 'j1', {}, { ttlSeconds: 8 * 3600, idleMinutes: 15 });
+        for (let minute = 1; minute <= 14; minute++) {
+            now += 60_000; // the bell polls every minute
+            assert.equal(await sessionService.isActive(5, 'j1', { touch: false }), true);
+        }
+        assert.equal(stored().lastSeenAt, '2026-12-02T10:00:00.000Z', 'last active unchanged');
+        now += 61_000;
+        assert.equal(await sessionService.isActive(5, 'j1', { touch: false }), false, 'idle timeout still ends it');
+    });
+
     it('never brings back a session signed out between the read and the write', async () => {
         await sessionService.create(5, 'j1', {}, { ttlSeconds: 3600 });
         now += 2 * 60_000;

@@ -1,5 +1,6 @@
 import { ENV } from '../config/env';
 import type { ApiError, PaginationParams } from '../types/api.types';
+import { isUserIdle, USER_IDLE_HEADER } from '../lib/user-activity/userActivity';
 
 export interface RequestOptions extends RequestInit {
     params?: PaginationParams;
@@ -45,11 +46,15 @@ export function normalizeApiError(error: unknown, fallbackStatus?: number): ApiC
 /**
  * Tells the API a request comes from this web app, and from which screen, for the admin audit log
  * (backend-crm/src/services/auditContext.ts: entries get source "UI" and the page path). Only the path is sent,
- * never the query string.
+ * never the query string. Also marks requests sent while the person isn't using the page (`X-CRM-Idle`).
  */
 export function setAuditHeaders(headers: Headers): void {
     headers.set('X-CRM-Client', 'web');
-    if (typeof window !== 'undefined') headers.set('X-CRM-Page', window.location.pathname);
+    if (typeof window !== 'undefined') {
+        headers.set('X-CRM-Page', window.location.pathname);
+        // Sent while nobody is using the page, so the app's own polling doesn't hold off the idle timeout (SEC-02).
+        if (isUserIdle()) headers.set(USER_IDLE_HEADER, '1');
+    }
 }
 
 const requestInterceptors: RequestInterceptor[] = [

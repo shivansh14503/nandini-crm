@@ -111,9 +111,10 @@ export const sessionService = {
      * True if active, false if revoked, expired or idle too long, null when Redis can't be asked (callers then trust the
      * JWT). Also the session's heartbeat: at most once a minute it records the request as "last active" and, under an
      * idle timeout, pushes the expiry back (never past the session's end). The write only updates a key that still
-     * exists (XX), so a session signed out meanwhile stays signed out.
+     * exists (XX), so a session signed out meanwhile stays signed out. `touch: false` (a request the app sent on its
+     * own while nobody used the page, `X-CRM-Idle`) only checks: it neither counts as activity nor moves the expiry.
      */
-    async isActive(userId: number, jti: string): Promise<boolean | null> {
+    async isActive(userId: number, jti: string, { touch = true }: { touch?: boolean } = {}): Promise<boolean | null> {
         if (!isRedisReady()) return null;
         const key = sessionKey(userId, jti);
         try {
@@ -123,7 +124,7 @@ export const sessionService = {
             const stored = parseStored(value);
             const now = Date.now();
             const idleMinutes = typeof stored?.idleMinutes === 'number' && stored.idleMinutes > 0 ? stored.idleMinutes : 0;
-            if (stored && shouldTouchSession(stored.lastSeenAt, idleMinutes, now)) {
+            if (touch && stored && shouldTouchSession(stored.lastSeenAt, idleMinutes, now)) {
                 const endsAt = stored.endsAt ? Date.parse(stored.endsAt) : NaN;
                 // Rows from before the session rules have no end time: keep their expiry as it is.
                 const nextTtl = Number.isNaN(endsAt) ? Number(ttl) : sessionTtlMs(now, endsAt, idleMinutes);

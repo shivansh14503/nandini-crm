@@ -8,11 +8,13 @@ import TabletMacRoundedIcon from '@mui/icons-material/TabletMacRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { UserAvatar } from '@/components/common/UserAvatar';
+import { useAuth } from '@/context/AuthContext';
 import { relativeInSentence } from '@/components/profile/profileUi';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useAdminRevokeAllSessions, useAdminRevokeSession, useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
 import type { AdminSessionDto } from '@/types/sessionsAdmin.types';
 import { formatDateTime } from '@/utils/date';
+import { isSuperAdminRole } from '@/utils/roleAccess';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -85,7 +87,7 @@ function when(iso: string | null, prefix: string): React.ReactNode {
     );
 }
 
-function SessionLine({ session, busy, onSignOut }: { session: AdminSessionDto; busy: boolean; onSignOut: (s: AdminSessionDto) => void }) {
+function SessionLine({ session, busy, locked, onSignOut }: { session: AdminSessionDto; busy: boolean; locked: boolean; onSignOut: (s: AdminSessionDto) => void }) {
     const parts = [
         session.ip ? `IP ${session.ip}` : null,
         session.idleMinutes > 0 ? `ends after ${session.idleMinutes} min idle` : null,
@@ -107,7 +109,7 @@ function SessionLine({ session, busy, onSignOut }: { session: AdminSessionDto; b
                     {parts.length ? ` · ${parts.join(' · ')}` : null}
                 </Typography>
             </Box>
-            {!session.current && (
+            {!session.current && !locked && (
                 <Button
                     variant="outlined"
                     startIcon={<LogoutRoundedIcon sx={{ fontSize: '16px !important' }} />}
@@ -131,6 +133,7 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
     const query = useAdminSessions();
     const revokeOne = useAdminRevokeSession();
     const revokeAll = useAdminRevokeAllSessions();
+    const { user: me } = useAuth();
     const [search, setSearch] = useState('');
     const [confirm, setConfirm] = useState<{ kind: 'one'; session: AdminSessionDto } | { kind: 'all'; person: Person } | null>(null);
 
@@ -222,6 +225,8 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
             ) : (
                 shown.map((person) => {
                     const others = person.sessions.filter((s) => !s.current).length;
+                    // Only a Super Admin signs out a Super Admin (as in Admin › Users).
+                    const locked = isSuperAdminRole(person.role) && !isSuperAdminRole(me?.role);
                     return (
                         <Box key={person.userId} component="section" aria-label={person.name} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
@@ -232,7 +237,10 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
                                         {[person.username, person.role, `${person.sessions.length} session${person.sessions.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
                                     </Typography>
                                 </Box>
-                                {others > 0 && (
+                                {locked && others > 0 && (
+                                    <Typography sx={{ ...metaSx, fontStyle: 'italic' }}>Only a Super Admin can sign out a Super Admin.</Typography>
+                                )}
+                                {others > 0 && !locked && (
                                     <Button variant="outlined" disabled={busy} onClick={() => setConfirm({ kind: 'all', person })} sx={{ ...signOutButtonSx, flex: { xs: '1 1 100%', sm: 'none' } }}>
                                         {person.sessions.some((s) => s.current) ? 'Sign out other sessions' : person.sessions.length > 1 ? 'Sign out everywhere' : 'Sign out'}
                                     </Button>
@@ -240,7 +248,7 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
                             </Box>
                             <Box component="ul" sx={{ m: 0, px: 2, py: 0.5, listStyle: 'none' }}>
                                 {person.sessions.map((s) => (
-                                    <SessionLine key={s.id} session={s} busy={busy} onSignOut={(session) => setConfirm({ kind: 'one', session })} />
+                                    <SessionLine key={s.id} session={s} busy={busy} locked={locked} onSignOut={(session) => setConfirm({ kind: 'one', session })} />
                                 ))}
                             </Box>
                         </Box>

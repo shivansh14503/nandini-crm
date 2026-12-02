@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../../utils/httpError.js';
 import { planSessionLimit, sessionLimitMessage, type SessionRules } from './core/sessionRules.js';
+import { sessionLengthSeconds } from './sessionPolicy.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 
 /**
@@ -36,7 +37,7 @@ export interface OpenedSession {
 /** Records a new session with the rules' longest session and idle timeout, then signs out the oldest beyond the limit. */
 export async function openSession(userId: number, context: SessionMetadata, rules: SessionRules): Promise<OpenedSession> {
     const jti = randomUUID();
-    const ttlSeconds = rules.longestSessionHours * 3600;
+    const ttlSeconds = sessionLengthSeconds(rules);
     const tracked = await sessionService.create(userId, jti, context, { ttlSeconds, idleMinutes: rules.idleMinutes });
     let signedOut: number | null = 0;
     if (tracked && rules.maxSessions > 0 && rules.atLimit === 'signOutOldest') {

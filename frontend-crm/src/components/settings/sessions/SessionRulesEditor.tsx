@@ -246,6 +246,8 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
     const pending = save.isPending || reset.isPending;
     useLeaveGuard(dirty, LEAVE_MESSAGE);
     useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+    // Leaving the tab throws the draft away: the tab's unsaved mark goes with it.
+    useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
     if (query.isPending || roles.isPending || (!draft && !query.isError)) {
         return (
@@ -274,12 +276,14 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
     const setting = query.data;
     const local = draftIssues(draft);
     const errors: Errors = { ...Object.fromEntries(Object.entries(local).filter(([k]) => dirty || serverErrors[k])), ...serverErrors };
-    const canSave = dirty && Object.keys(local).length === 0 && !pending;
+    // Without the role list the role rows can't be shown or checked, so nothing is saved until it loads.
+    const canSave = dirty && roles.isSuccess && Object.keys(local).length === 0 && !pending;
     const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
     const changedAt = fmtInstant(setting.updatedAt);
     const roleList = [...(roles.data ?? [])].sort((a, b) => Number(b.isSystem) - Number(a.isSystem) || a.name.localeCompare(b.name));
     const knownIds = new Set(roleList.map((r) => String(r.id)));
-    const orphanIds = Object.keys(draft.roles).filter((id) => !knownIds.has(id));
+    // Only a loaded role list can tell a deleted role: a failed load must not drop every role's rules.
+    const orphanIds = roles.isSuccess ? Object.keys(draft.roles).filter((id) => !knownIds.has(id)) : [];
 
     const edit = (next: Draft) => {
         setDraft(next);
@@ -381,8 +385,16 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
                     </Typography>
                 </Box>
                 {roles.isError && (
-                    <Alert severity="warning" sx={{ m: 2, borderRadius: '10px', fontSize: '0.8rem' }}>
-                        Could not load the roles. Try again in a moment.
+                    <Alert
+                        severity="warning"
+                        sx={{ m: 2, borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
+                        action={
+                            <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void roles.refetch()}>
+                                Try again
+                            </Button>
+                        }
+                    >
+                        Could not load the roles, so the rules can&apos;t be saved yet. Your changes are kept.
                     </Alert>
                 )}
                 <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>

@@ -265,6 +265,13 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     quarter of a short idle timeout, `sessionTouchIntervalMs`), rewrites it with a new `lastSeenAt` and TTL using
     `SET … PX … XX`, so a revoked (deleted) key is never brought back. A session past `endsAt` is deleted. Records
     from before SEC-02 keep their remaining TTL.
+  - **Only the person's own activity counts**: requests the web app sends while nobody has used the page for a minute
+    (no pointer, key, wheel, touch or scroll input; `lib/user-activity`, set in apiClient `setAuditHeaders`) carry
+    `X-CRM-Idle: 1`, and `authenticate` then only checks the session (`isActive(…, { touch: false })`), so the bell's
+    poll and other refetches don't keep an unattended tab signed in. Trusting the header is safe: it can only shorten
+    the sender's own session.
+  - **Built-in length**: until an admin saves rules, a session lasts exactly `SESSION_TTL_SECONDS`
+    (`sessionLengthSeconds`); the rules screen shows it rounded to whole hours (1–168), and saving applies that.
   - **Redis down**: sessions opened then are untracked, so the limit and the idle timeout don't apply to them (the
     token still ends at the longest session).
 - `GET /api/auth/me` reads the user from the database on every call (name, first / last name, photo URL), so the JWT
@@ -396,7 +403,8 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   `sessionService.listAll` scans every `session:*` key (at most 2,000 listed, `more: true` beyond) with the person's
   name and role from SQL, device, IP, sign-in, last active and end times, newest activity first. An admin can sign
   out one session (not their own current one: `400 CURRENT_SESSION`) or all of a person's sessions (for themselves,
-  every other one), audited `SESSION_REVOKE` on that person (scope `admin_one` / `admin_all`). Redis down: the list
+  every other one; a Super Admin's only by a Super Admin, `403 SUPER_ADMIN_ONLY`; a person whose user row is gone can
+  still be signed out), audited `SESSION_REVOKE` on that person (scope `admin_one` / `admin_all`). Redis down: the list
   says it can't be read (`available: false`) and sign-outs answer `503 SESSIONS_UNAVAILABLE`.
   Screen: `app/admin/sessions`, `components/settings/sessions/` (`SessionsAdminView`: tabs Who's signed in, grouped
   by person with a search and a 30-second refresh, and Session rules, `?tab=rules`; hooks `useSessionsAdmin`).
