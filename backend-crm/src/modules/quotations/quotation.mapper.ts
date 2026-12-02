@@ -6,6 +6,7 @@ import type { QuotationInput } from './quotation.validator.js';
 export type QuotationRow = Quotation & {
     lineItems?: QuotationLineItem[];
     opportunityRecord?: { opportunityCode: string } | null;
+    organizationRecord?: { tradeName: string | null } | null;
 };
 
 const DEFAULT_CURRENCY = 'Indian Rupee: ₹';
@@ -53,6 +54,8 @@ export interface QuotationDto {
     contactId?: string;
     contactNumber: string;
     mailingName: string;
+    /** The linked organization's Trade Name (read-only, not stored on the quotation; blank without an organization). */
+    tradeName: string;
     gstNumber: string;
     contactEmail: string;
     billingAddress: string;
@@ -130,6 +133,7 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         contactId: row.contactId ?? undefined,
         contactNumber: text(row.contactNumber),
         mailingName: text(row.mailingName),
+        tradeName: text(row.organizationRecord?.tradeName),
         gstNumber: text(row.gstNumber),
         contactEmail: text(row.contactEmail),
         billingAddress: row.billingAddress,

@@ -190,6 +190,7 @@ const SAMPLE_QUOTATION: Record<string, unknown> = {
     paymentTermsDescription: 'Balance within 15 days of installation.',
     remarks: 'Customer asked for the cloud plan to start in January.',
     organizationName: 'Sunrise Dairy Products Pvt Ltd',
+    tradeName: 'Sunrise',
     mailingName: 'Sunrise Dairy',
     gstNumber: '27AAACS1234F1Z5',
     contact: 'Rohan Sharma',

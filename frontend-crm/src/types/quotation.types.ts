@@ -167,6 +167,8 @@ export interface QuotationFormData {
     contactId?: string;
     contactNumber?: string;
     mailingName?: string;
+    /** The linked organization's Trade Name: read-only, shown from the organization and never saved on the quotation. */
+    tradeName?: string;
     gstNumber?: string;
     contactEmail?: string;
 

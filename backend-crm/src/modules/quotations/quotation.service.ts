@@ -40,16 +40,19 @@ import {
 import { DRAFT_QUOTE_STAGE, opportunityHasQuotations, reviseEarlierQuotations } from './quotation.stageRules.js';
 
 /** What a full quotation row (detail, search hits, CSV export) carries: its lines and the linked opportunity's number. */
-export const quotationInclude = { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } } } as const;
+/** The linked organization's Trade Name is shown on the quotation (read-only, never stored on it, CRM-242). */
+const organizationTradeName = { organizationRecord: { select: { tradeName: true } } } as const;
+export const quotationInclude = { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } }, ...organizationTradeName } as const;
 const include = quotationInclude;
 /** Lean list rows (CRM-159): no line items. */
-export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } } } as const;
+export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } }, ...organizationTradeName } as const;
 
 /**
- * Form fields the server fills in itself (Product Category, from the opportunity; GST Number, from the organization):
+ * Form fields the server fills in itself (Product Category, from the opportunity; GST Number and
+ * Trade Name, from the organization):
  * the admin's form settings (e.g. a Required switch) don't apply to them, as no one types them.
  */
-export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', 'gstNumber']);
+export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', 'gstNumber', 'tradeName']);
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;

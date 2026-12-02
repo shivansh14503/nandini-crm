@@ -1098,6 +1098,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
     ]),
     ...section('quotations', 'address', 'ACCOUNT & CONTACT CONTEXT', [
         t('organizationName', 'Organization Name', { type: 'lookup' }),
+        // Read-only, from the linked organization (same field as the Organization form's Trade Name, CRM-242).
+        t('tradeName', 'Trade Name'),
         t('mailingName', 'Mailing Name'),
         t('gstNumber', 'GST Number', { type: 'uppercase' }),
         t('contact', 'Contact', { type: 'lookup', req: true }),
