@@ -13,6 +13,7 @@ import {
     levelLabel,
     levelsFor,
     normalizePermissions,
+    samePermissions,
     uniformPermissions,
     type AccessLevel,
     type PermissionAction,
@@ -133,21 +134,49 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
         onChange(normalizePermissions({ ...value, [module.key]: nextModule }));
     };
 
+    // The preset the grid matches right now (none while the modules are mixed), shown as the selected pill.
+    const activePreset = React.useMemo(() => PRESETS.find((preset) => samePermissions(value, preset.build()))?.key ?? null, [value]);
+
     const presets = (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--mui-palette-text-secondary)', mr: 0.5 }}>Set every module to:</Typography>
-            {PRESETS.map((preset) => (
-                <Button
-                    key={preset.key}
-                    size="small"
-                    variant="outlined"
-                    disabled={disabled}
-                    onClick={() => onChange(preset.build())}
-                    sx={{ ...secondaryButtonSx, minHeight: 32, fontSize: '0.78rem', px: 1.25 }}
-                >
-                    {preset.label}
-                </Button>
-            ))}
+            {PRESETS.map((preset) => {
+                const selected = activePreset === preset.key;
+                return (
+                    <Button
+                        key={preset.key}
+                        size="small"
+                        variant="outlined"
+                        disabled={disabled}
+                        aria-pressed={selected}
+                        onClick={() => onChange(preset.build())}
+                        sx={{
+                            ...secondaryButtonSx,
+                            minHeight: 32,
+                            fontSize: '0.78rem',
+                            px: 1.25,
+                            ...(selected && {
+                                borderColor: 'var(--crm-blue-300)',
+                                backgroundColor: 'var(--mui-palette-primary-soft)',
+                                color: 'var(--crm-text-blue-900)',
+                                fontWeight: 700,
+                                '&:hover': {
+                                    borderColor: 'var(--crm-blue-300)',
+                                    backgroundColor: 'var(--mui-palette-primary-soft)',
+                                    color: 'var(--crm-text-blue-900)',
+                                },
+                                '&.Mui-disabled': {
+                                    borderColor: 'var(--mui-palette-primary-softBorder)',
+                                    backgroundColor: 'var(--mui-palette-primary-soft)',
+                                    color: 'var(--crm-text-blue-700)',
+                                },
+                            }),
+                        }}
+                    >
+                        {preset.label}
+                    </Button>
+                );
+            })}
         </Box>
     );
 
