@@ -664,7 +664,7 @@ Grand Total, Contracts' one card per contract status totalling Contract Value; C
 `amount` / `number` field totalled per card, or a `builtin.*` key for a total the list works out from the record's
 line items, e.g. `builtin.grandTotal`; null = the screen's default total), `optionsJson` (`[{ value, color: "#RRGGBB", hidden? }]` in card
 order; values must be options of the field's dropdown), `listViewColor` / `drawerViewColor` (colors also mark the
-field in the list column / record drawer; a record's Status always shows as a colored pill on its detail page, in the scorecard color when the scorecard counts by Status), `enabled` (BIT, default 1; 0 = the list shows no cards while the
+field in the list column / record drawer; a record's Status always shows as a colored pill on its detail page, in the scorecard color when the scorecard counts by Status; an opportunity's Sales Stage always shows as a pill in its stage's card color, the admin's when their scorecard counts by Sales Stage, else the built-in stage cards' color, in the list column, detail page, drawer and document details, Jira CRM-240), `enabled` (BIT, default 1; 0 = the list shows no cards while the
 settings and the two color switches are kept), `allLabel` (NVARCHAR(60), null = the screen's own "All Leads" wording),
 `version` (INT, starts at 1, +1 per save; a save naming an older version is refused with 409), `updatedBy`, timestamps. Hard-deleted on "Reset to default". Counting
 runs in the browser over the loaded list.

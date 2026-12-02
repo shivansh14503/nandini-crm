@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { Box, Chip, Typography } from '@mui/material';
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import { Box, Typography } from '@mui/material';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import { RecordLink } from '../common/RecordLink';
@@ -11,6 +10,7 @@ import { documentNumberColumn, type DataTableColumn } from '../common/DataTable'
 import { ROUTES } from '@/config/constants';
 import type { Opportunity, OpportunityLineItem } from '@/types/opportunity.types';
 import { opportunityAmountBeforeTax } from './master/stageScorecard';
+import { SalesStageChip } from './SalesStageChip';
 import { recordLookupService } from '@/services/recordLookup.service';
 import type { ColumnFilterSpec } from '../common/TableFilter/types';
 import { OPPORTUNITY_PRODUCTS_FILTER_KEY } from '@/utils/productUsage';
@@ -214,51 +214,8 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                 label: 'SALES STAGE',
                 sortable: true,
                 minWidth: 150,
-                render: (o) => {
-                    let bg = 'var(--mui-palette-primary-soft)';
-                    let color = 'var(--crm-text-blue-700)';
-                    let border = 'var(--mui-palette-primary-softBorder)';
-
-                    if (o.salesStage === 'Closed Won') {
-                        bg = 'var(--mui-palette-success-soft)';
-                        color = 'var(--crm-emerald-700)';
-                        border = 'var(--mui-palette-success-softBorder)';
-                    } else if (o.salesStage === 'Closed Lost') {
-                        bg = 'var(--mui-palette-error-soft)';
-                        color = 'var(--crm-red-700)';
-                        border = 'var(--mui-palette-error-softBorder)';
-                    } else if (o.salesStage.includes('Proposal') || o.salesStage.includes('Negotiation')) {
-                        bg = 'var(--mui-palette-warning-soft)';
-                        color = 'var(--crm-amber-700)';
-                        border = 'var(--mui-palette-warning-softBorder)';
-                    } else if (o.salesStage.includes('Value') || o.salesStage.includes('Needs')) {
-                        bg = 'var(--crm-violet-50)';
-                        color = 'var(--crm-violet-700)';
-                        border = 'var(--crm-violet-200)';
-                    }
-
-                    return (
-                        <Chip
-                            label={o.salesStage}
-                            size="small"
-                            icon={
-                                o.salesStage === 'Closed Won' ? (
-                                    <CheckCircleOutlinedIcon
-                                        sx={{ fontSize: '13px !important', color: 'var(--crm-emerald-700) !important' }}
-                                    />
-                                ) : undefined
-                            }
-                            sx={{
-                                height: 22,
-                                fontSize: '0.72rem',
-                                fontWeight: 600,
-                                backgroundColor: bg,
-                                color: color,
-                                border: `1px solid ${border}`,
-                            }}
-                        />
-                    );
-                },
+                // In the stage's score card color, as in the detail view, drawer and document details.
+                render: (o) => <SalesStageChip stage={o.salesStage} />,
             },
             {
                 // Actual (Before Tax): Total Taxable Amount − Lump Sum Discount. The id stays `subtotal` for saved views.

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box, Chip, Link, Typography, type SxProps, type Theme } from '@mui/material';
+import { Box, Link, Typography, type SxProps, type Theme } from '@mui/material';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
@@ -11,6 +11,7 @@ import { recordFileService } from '@/services/recordFile.service';
 import { findCrmUser } from '@/services/masterData.store';
 import type { Document } from '@/types/document.types';
 import type { RecordFile } from '@/types/recordFile.types';
+import { SalesStageChip } from '../opportunities/SalesStageChip';
 
 /** Field labels, as on the opportunity form's Documentation section (same keys and labels everywhere). */
 export const DOCUMENT_LABELS = {
@@ -99,20 +100,7 @@ export function DocumentFileLink({ file, sx }: { file: RecordFile | null | undef
     );
 }
 
-/** The opportunity's Sales Stage as a pill (green when won, red when lost, brand tint otherwise). */
+/** The opportunity's Sales Stage as a pill in its stage color (as in the opportunity list, drawer and detail view). */
 export function SalesStagePill({ stage }: { stage: string }) {
-    if (!stage) return <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-muted)' }}>-</Typography>;
-    const tone =
-        stage === 'Closed Won'
-            ? { bg: 'var(--mui-palette-success-soft)', color: 'var(--crm-emerald-700)', border: 'var(--mui-palette-success-softBorder)' }
-            : stage === 'Closed Lost'
-              ? { bg: 'var(--mui-palette-error-soft)', color: 'var(--crm-red-700)', border: 'var(--mui-palette-error-softBorder)' }
-              : { bg: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)', border: 'var(--mui-palette-primary-softBorder)' };
-    return (
-        <Chip
-            label={stage}
-            size="small"
-            sx={{ height: 22, fontSize: '0.72rem', fontWeight: 700, backgroundColor: tone.bg, color: tone.color, border: `1px solid ${tone.border}`, maxWidth: '100%' }}
-        />
-    );
+    return <SalesStageChip stage={stage} />;
 }
