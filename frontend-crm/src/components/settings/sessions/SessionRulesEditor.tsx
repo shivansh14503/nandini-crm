@@ -276,14 +276,16 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
     const setting = query.data;
     const local = draftIssues(draft);
     const errors: Errors = { ...Object.fromEntries(Object.entries(local).filter(([k]) => dirty || serverErrors[k])), ...serverErrors };
-    // Without the role list the role rows can't be shown or checked, so nothing is saved until it loads.
-    const canSave = dirty && roles.isSuccess && Object.keys(local).length === 0 && !pending;
+    // Without the role list the role rows can't be shown or checked, so nothing is saved until it loads (a failed
+    // refresh keeps the list it had).
+    const rolesLoaded = roles.data !== undefined;
+    const canSave = dirty && rolesLoaded && Object.keys(local).length === 0 && !pending;
     const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
     const changedAt = fmtInstant(setting.updatedAt);
     const roleList = [...(roles.data ?? [])].sort((a, b) => Number(b.isSystem) - Number(a.isSystem) || a.name.localeCompare(b.name));
     const knownIds = new Set(roleList.map((r) => String(r.id)));
     // Only a loaded role list can tell a deleted role: a failed load must not drop every role's rules.
-    const orphanIds = roles.isSuccess ? Object.keys(draft.roles).filter((id) => !knownIds.has(id)) : [];
+    const orphanIds = rolesLoaded ? Object.keys(draft.roles).filter((id) => !knownIds.has(id)) : [];
 
     const edit = (next: Draft) => {
         setDraft(next);
@@ -384,7 +386,7 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
                         Give a role its own rules, for example one session at a time for field staff, or a short idle timeout for admins.
                     </Typography>
                 </Box>
-                {roles.isError && (
+                {roles.isError && !rolesLoaded && (
                     <Alert
                         severity="warning"
                         sx={{ m: 2, borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}

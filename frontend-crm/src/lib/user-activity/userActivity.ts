@@ -28,6 +28,9 @@ function startTracking(): void {
 /** True when nobody has used the page for a minute. Starts listening on first use (counted from page load). */
 export function isUserIdle(now = Date.now()): boolean {
     startTracking();
+    // Input inside an iframe (the PDF viewer and previews) never reaches this window: while one has focus in a
+    // focused page, count the person as active.
+    if (typeof document !== 'undefined' && document.hasFocus() && document.activeElement?.tagName === 'IFRAME') lastInputAt = now;
     return now - lastInputAt >= USER_IDLE_AFTER_MS;
 }
 

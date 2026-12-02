@@ -266,7 +266,8 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     `SET … PX … XX`, so a revoked (deleted) key is never brought back. A session past `endsAt` is deleted. Records
     from before SEC-02 keep their remaining TTL.
   - **Only the person's own activity counts**: requests the web app sends while nobody has used the page for a minute
-    (no pointer, key, wheel, touch or scroll input; `lib/user-activity`, set in apiClient `setAuditHeaders`) carry
+    (no pointer, key, wheel, touch or scroll input, and no iframe such as the PDF viewer has focus; `lib/user-activity`,
+    set in apiClient `setAuditHeaders`) carry
     `X-CRM-Idle: 1`, and `authenticate` then only checks the session (`isActive(…, { touch: false })`), so the bell's
     poll and other refetches don't keep an unattended tab signed in. Trusting the header is safe: it can only shorten
     the sender's own session.
