@@ -3,6 +3,9 @@ import { Box, Typography, type SxProps, type Theme } from '@mui/material';
 import { useFormMode } from '@/context/FormModeContext';
 import { FieldNameProvider, useFieldOverride, useFormConfigModule } from '@/context/FormConfigContext';
 import { useStatusPillColor } from '../common/scorecard/useStatusPillColor';
+import { useScorecardValueColor } from '../common/scorecard/useScorecardValueColor';
+import { scorecardTextColor } from '../common/scorecard/scorecardUtils';
+import type { CrmModuleKey } from '@/types/formConfig.types';
 import { ReadOnlyField } from './ReadOnlyField';
 import { EmailActions, PhoneActions } from '../common/ContactActions';
 import { getCountryNameByCode } from '@/data/addressMaster';
@@ -110,6 +113,15 @@ function viewPresentation(name: string | undefined, value: string | undefined) {
         return { copyable, badge: true, badgeColor: 'var(--crm-text-blue-700)' };
     }
     return { copyable, badge: false, badgeColor: undefined };
+}
+
+/** Stage fields that read as a pill in their score card color in view mode (Jira CRM-240). */
+const STAGE_PILL_FIELDS: ReadonlySet<string> = new Set(['salesStage']);
+
+/** A stage field's value in view mode: a pill in the color of its stage's score card (as the list's cards). */
+function StagePillField({ module, name, label, value, stored, sx }: { module: CrmModuleKey; name: string; label: string; value: string; stored: string; sx?: SxProps<Theme> }) {
+    const color = useScorecardValueColor(module, name)(stored);
+    return <ReadOnlyField label={label} value={value} hideWhenEmpty badge badgeColor={color ? scorecardTextColor(color) : undefined} sx={{ mb: 2, ...sx }} />;
 }
 
 /** Email / phone text fields get send-email or call / SMS / WhatsApp buttons (plus copy) in view mode. */
@@ -237,7 +249,8 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
     // Admin overrides for this built-in field (inside a FormConfigProvider); undefined keeps the coded props.
     const override = useFieldOverride(name, { label: baseLabel, required: baseRequired, hint: baseHint, fieldSize: baseSize });
     const statusValue = mode === 'view' && name === 'status' ? extractViewValue(children).value : undefined;
-    const statusColor = useStatusPillColor(useFormConfigModule(), name, statusValue);
+    const formModule = useFormConfigModule();
+    const statusColor = useStatusPillColor(formModule, name, statusValue);
     if (override?.hidden) return null;
     const label = override?.label ?? baseLabel;
     const required = override?.required ?? baseRequired;
@@ -259,6 +272,9 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
                   : extracted.value;
         if (found) {
             const actions = viewActions ?? channelActions(name, value);
+            if (formModule && name && STAGE_PILL_FIELDS.has(name) && value && extracted.value) {
+                return <StagePillField module={formModule} name={name} label={label} value={value} stored={extracted.value} sx={sx} />;
+            }
             // Status always reads as a colored pill (scorecard color when set, else by meaning).
             const presentation = name === 'status' && value ? { badge: true, badgeColor: statusColor } : viewPresentation(name, value);
             return <ReadOnlyField label={label} value={value} hideWhenEmpty {...presentation} actions={actions} sx={{ mb: 2, ...sx }} />;

@@ -26,6 +26,7 @@ import { useFormContext, useFormState, useWatch, type FieldErrors, type Path, ty
 
 import { FormField, fieldSx } from '../FormField';
 import { LookupField } from '../LookupField';
+import { LockAdornment } from '../LockedField';
 import { ProductLookupModal } from '@/components/common/lookup/PresetLookupModals';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -313,7 +314,9 @@ const lockedSx = {
         ...fieldSx['& .MuiOutlinedInput-root'],
         backgroundColor: 'var(--mui-palette-background-hover)',
     },
-    '& .MuiInputBase-input': { color: 'var(--mui-palette-text-primary)', cursor: 'default' },
+    // A tight gap beside the lock, so a locked Rate keeps room for its digits in the narrow column.
+    '& .MuiOutlinedInput-root.MuiInputBase-adornedStart': { paddingLeft: '10px' },
+    '& .MuiInputBase-input': { color: 'var(--mui-palette-text-primary)', cursor: 'default', textOverflow: 'ellipsis' },
 };
 
 const errorOutlineSx = { '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--mui-palette-error-main)' } };
@@ -835,9 +838,7 @@ export function CrmLineItemsEditor({
                                                         input: lockedRate
                                                             ? {
                                                                   startAdornment: (
-                                                                      <InputAdornment position="start">
-                                                                          <LockOutlinedIcon sx={{ fontSize: 14, color: 'var(--mui-palette-text-muted)' }} />
-                                                                      </InputAdornment>
+                                                                      <LockAdornment position="start" size={14} />
                                                                   ),
                                                               }
                                                             : undefined,

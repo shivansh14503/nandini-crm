@@ -50,7 +50,7 @@ const SELECTS = {
     opportunities: { ...base, ...orgAndContact, opportunityCode: true, opportunityName: true, productCategoryJson: true },
     contacts: { ...base, contactCode: true, name: true, organizationName: true, organizationId: true },
     organizations: { ...base, accountCode: true, organizationName: true },
-    quotations: { ...base, ...orgAndContact, quotationCode: true, quotationTitle: true },
+    quotations: { ...base, ...orgAndContact, quotationCode: true },
     tickets: { ...base, ...orgAndContact, ticketNumber: true, ticketSubject: true },
     contracts: { ...base, ...orgAndContact, contractNumber: true, contractTitle: true },
 } as const;
@@ -88,7 +88,7 @@ const target = (
  *   opportunities  opportunityCode  name ‖ products ‖ organization              organization, contact
  *   contacts       contactCode      name                                        organization, itself
  *   organizations  accountCode      organizationName                            itself
- *   quotations     quotationCode    quotationTitle                              organization, contact
+ *   quotations     quotationCode    organization ‖ contact                      organization, contact
  *   tickets        ticketNumber     ticketSubject ‖ organization                 organization, contact
  *   contracts      contractNumber   contractTitle ‖ organization                organization, contact
  */
@@ -113,8 +113,8 @@ export const TARGET_MAPPERS = {
     organizations: (row: Owned & { accountCode: string; organizationName: string }) =>
         target('organizations', row, { code: row.accountCode, label: row.organizationName, organizationName: row.organizationName, organizationId: row.id }),
     quotations: (
-        row: Owned & { quotationCode: string; quotationTitle: string; organizationName: string | null; organizationId: string | null; contact: string; contactId: string | null },
-    ) => target('quotations', row, { ...row, code: row.quotationCode, label: row.quotationTitle }),
+        row: Owned & { quotationCode: string; organizationName: string | null; organizationId: string | null; contact: string; contactId: string | null },
+    ) => target('quotations', row, { ...row, code: row.quotationCode, label: row.organizationName || row.contact }),
     tickets: (
         row: Owned & { ticketNumber: string; ticketSubject: string | null; organizationName: string; organizationId: string | null; contact: string; contactId: string | null },
     ) => target('tickets', row, { ...row, code: row.ticketNumber, label: row.ticketSubject || row.organizationName }),
@@ -210,7 +210,7 @@ export const RELATED_LOADERS: Record<ActivityRelatedModule, Loader> = {
         },
         async search(db, user, term, take) {
             const rows = await db.quotation.findMany({
-                ...listArgs(user, 'quotations', searchWhere(term, 'QT', 'quotationCode', ['quotationTitle', 'organizationName', 'contact']), take),
+                ...listArgs(user, 'quotations', searchWhere(term, 'QT', 'quotationCode', ['organizationName', 'contact']), take),
                 select: SELECTS.quotations,
             });
             return rows.map(TARGET_MAPPERS.quotations);

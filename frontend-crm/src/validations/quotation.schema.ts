@@ -9,8 +9,7 @@ export const quotationLineItemsSchema = lineItemListSchema({ required: true, rec
 
 export const quotationFormSchema = z.object({
     // ── Tab 1: Overview ───────────────────────────────────────────
-    quotationTitle: requiredText('Quotation Title', L.title),
-    // Admin-customizable (quote_stage).
+    // Set by the server only (CRM-246); the form shows it locked.
     quoteStage: configurableOption('Quote Stage', 'Draft'),
     quotationDate: requiredString('Quotation Date'),
     validUntil: requiredString('Valid Until Date'),
@@ -20,7 +19,6 @@ export const quotationFormSchema = z.object({
     termsAndConditionDescription: optionalLongText,
     assignedTo: requiredString('Assigned Representative'),
 
-    opportunity: requiredString('Opportunity'),
     company: requiredString('Company'),
     validationPeriod: optionalString,
     otherRef: optionalText('Other Ref.', L.shortText),

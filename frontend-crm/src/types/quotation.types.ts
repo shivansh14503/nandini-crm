@@ -3,29 +3,14 @@ import type { LineItem } from './lineItem.types';
 
 export type QuotationStatus = 'Draft' | 'Sent' | 'Accepted' | 'Rejected';
 
-export type QuoteStage =
-    | 'Draft'
-    | 'Negotiation'
-    | 'Delivered'
-    | 'On Hold'
-    | 'Confirmed'
-    | 'Closed Accepted'
-    | 'Closed Lost'
-    | 'Closed Dead'
-    /** Set automatically on the earlier quotations when a new one is made for the same opportunity (CRM-102). */
-    | 'Revised Quote';
+/**
+ * Quote Stage: fixed options, all set automatically by the server (CRM-102, CRM-246), never picked on the form. A new
+ * quotation is Draft; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves it to
+ * Negotiation / On Hold / Confirmed / Closed Lost; a newer quotation on the same opportunity makes it Revised.
+ */
+export type QuoteStage = 'Draft' | 'Negotiation' | 'Confirmed' | 'On Hold' | 'Closed Lost' | 'Revised';
 
-export const QUOTE_STAGES: QuoteStage[] = [
-    'Draft',
-    'Negotiation',
-    'Delivered',
-    'On Hold',
-    'Confirmed',
-    'Closed Accepted',
-    'Closed Lost',
-    'Closed Dead',
-    'Revised Quote',
-];
+export const QUOTE_STAGES: QuoteStage[] = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'];
 
 export const QUOTE_COMPANIES: string[] = [
     'Nandini Infosystems',
@@ -116,7 +101,6 @@ export interface QuotationFormData {
     customFields?: Record<string, unknown>;
 
     // ── Tab 1: Overview ───────────────────────────────────────────
-    quotationTitle: string;
     quoteStage: QuoteStage;
     quotationDate: string;
     validUntil: string;
@@ -125,7 +109,6 @@ export interface QuotationFormData {
     termsAndConditionDescription?: string;
     assignedTo: string;
 
-    opportunity: string;
     company: string;
     validationPeriod: string;
     otherRef?: string;
@@ -169,6 +152,8 @@ export interface QuotationFormData {
     contactId?: string;
     contactNumber?: string;
     mailingName?: string;
+    /** The linked organization's Trade Name: read-only, shown from the organization and never saved on the quotation. */
+    tradeName?: string;
     gstNumber?: string;
     contactEmail?: string;
 

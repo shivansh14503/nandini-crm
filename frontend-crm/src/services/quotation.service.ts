@@ -35,13 +35,13 @@ export function resolveQuoteAddress(org?: ExtendedOrganization): {
     shippingPostalCode: string;
     shippingCountry: string;
 } {
-    const billingStreet = (org?.billingStreet || '').trim();
+    const billingStreet = (org?.billingStreet || org?.billingAddress || '').trim();
     const billingCity = (org?.billingCity || '').trim();
     const billingCountry = normalizeCountryValue(org?.billingCountry);
     const billingState = normalizeLegacyStateName(org?.billingState, billingCountry);
     const billingPostalCode = (org?.billingPostalCode || '').trim();
 
-    const shippingStreet = (org?.shippingStreet || billingStreet).trim();
+    const shippingStreet = (org?.shippingStreet || org?.shippingAddress || billingStreet).trim();
     const shippingCity = (org?.shippingCity || billingCity).trim();
     const shippingCountry = normalizeCountryValue(org?.shippingCountry || billingCountry);
     const shippingState = normalizeLegacyStateName(org?.shippingState || billingState, shippingCountry);
@@ -82,11 +82,8 @@ export function buildQuotationDefaultsFromOpportunity(
     const mappedLineItems: QuotationLineItem[] = (opportunity.lineItems ?? []).map((item) => toLineItem({ ...item }));
 
 
-    const quoteTitle = opportunity.opportunityName || opportunity.organizationName || 'B-Softwares';
-
     return {
         // Tab 1: Overview
-        quotationTitle: quoteTitle,
         quoteStage: 'Draft',
         quotationDate: today,
         validUntil: validityDate,
@@ -95,7 +92,6 @@ export function buildQuotationDefaultsFromOpportunity(
         termsAndConditionDescription: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
         assignedTo: opportunity.assignedTo || '',
 
-        opportunity: quoteTitle,
         company: 'Nandini Infosystems',
         validationPeriod: '30 Days',
         otherRef: '',
@@ -137,14 +133,15 @@ export function buildQuotationDefaultsFromOpportunity(
         shippingState: addr.shippingState || '',
         shippingPostalCode: addr.shippingPostalCode,
         shippingCountry: addr.shippingCountry || DEFAULT_COUNTRY_CODE,
-        copyAddressFromBilling: true,
+        // The address is the organization's own billing and shipping address (shipping falls back to billing above).
+        copyAddressFromBilling: false,
 
         // Aliases / Context
         opportunityId: opportunity.id,
         opportunityCode: opportunity.opportunityCode,
         status: 'Draft',
         quoteDate: today,
-        quotationSubject: quoteTitle,
+        quotationSubject: '',
         notes: opportunity.remarks || '',
         termsAndConditions: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
     };

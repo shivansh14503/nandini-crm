@@ -14,10 +14,10 @@ import {
     RhfSelect,
     RhfLookup,
     FormField,
+    LockedField,
 } from '@/components/forms';
 import { ProductCategoryChips } from '@/components/common/ProductCategoryChips';
 import {
-    QUOTE_STAGES,
     QUOTE_COMPANIES,
     QUOTE_VALIDATION_PERIODS,
     QUOTE_TERMS_TEMPLATES,
@@ -93,6 +93,7 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
 
     const quotationDate = useWatch({ control, name: 'quotationDate' });
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
+    const quoteStage = useWatch({ control, name: 'quoteStage' });
 
     // ── Terms / Payment Terms descriptions follow their template dropdowns (CRM-99) ──
     useTemplateDescription('termsAndCondition', 'termsAndConditionDescription', 'quote_terms_template', TERMS_TEMPLATE_DESCRIPTIONS, isNew);
@@ -125,20 +126,6 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
 
             <FormGrid columns={3}>
                 {/* ── Identity ── */}
-                <RhfTextField<QuotationFormData>
-                    name="quotationTitle"
-                    label="Quotation Title"
-                    required
-                    placeholder="e.g. B-Softwares Enterprise Deal"
-                    hint="Primary quote identifier"
-                />
-                <RhfTextField<QuotationFormData>
-                    name="opportunity"
-                    label="Opportunity"
-                    required
-                    disabled
-                    hint="Parent Opportunity"
-                />
                 {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities),
                     so it shows as the table's category pills, never as an input. */}
                 <FormField
@@ -211,13 +198,12 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
                 />
 
                 {/* ── Workflow ── */}
-                <RhfSelect<QuotationFormData>
+                {/* Read-only (CRM-246): set by the server from the opportunity's Sales Stage and newer quotations. */}
+                <LockedField
                     name="quoteStage"
                     label="Quote Stage"
-                    required
-                    options={QUOTE_STAGES}
-                    placeholder="Select Quote Stage"
-                    hint="Starts at Draft, then follows the opportunity's Sales Stage"
+                    value={quoteStage || 'Draft'}
+                    hint="Set automatically from the opportunity's Sales Stage"
                 />
                 {/* Plain autocomplete of every active CRM user by name, no picker modal (Jira CRM-96, CRM-200); the user's full name is stored. */}
                 <RhfLookup<QuotationFormData>

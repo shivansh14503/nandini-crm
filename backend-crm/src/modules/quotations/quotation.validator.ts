@@ -21,12 +21,13 @@ import {
 import { requiredLineItemListSchema, roundOffSchema } from '../shared/lineItems.js';
 
 /** QUOTE_STAGES / QUOTATION_STATUSES from frontend-crm/src/types/quotation.types.ts. */
-export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'] as const;
+export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'] as const;
 /**
- * Quote Stages that end a quotation (won, lost, dead or replaced by a revision): every other stage is open. All are
- * system options of `quote_stage` (an admin can't remove them). Used by the leaver record transfer (SEC-11) "Open records".
+ * Quote Stages that end a quotation (won, lost or replaced by a revision): every other stage is open. All are
+ * automatic options of `quote_stage` set by the CRM-102 stage rules. Used by the leaver record transfer (SEC-11)
+ * "Open records".
  */
-export const QUOTE_CLOSED_STAGES: readonly string[] = ['Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'];
+export const QUOTE_CLOSED_STAGES: readonly string[] = ['Confirmed', 'Closed Lost', 'Revised'];
 /** `status` accepts QuotationStatus or a QuoteStage (frontend type `QuotationStatus | QuoteStage`). */
 const STATUS_VALUES = ['Draft', 'Sent', 'Accepted', 'Rejected', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'] as const;
 
@@ -50,8 +51,7 @@ export const quotationInputSchema = z.preprocess(
     z
         .object({
             // Overview
-            quotationTitle: requiredText('Quotation Title', L.title),
-            // Admin-customizable (quote_stage); the system stages keep their meaning.
+            // Set by the server only (quotation.stageRules, CRM-246): a sent value is accepted and then ignored.
             quoteStage: textWithDefault('Quote Stage', 30, 'Draft'),
             quotationDate: requiredDate('Quotation Date'),
             validUntil: requiredDate('Valid Until Date'),
@@ -60,7 +60,6 @@ export const quotationInputSchema = z.preprocess(
             termsAndCondition: optionalText('Terms & Condition', L.option),
             termsAndConditionDescription: optionalLongText(),
             assignedTo: requiredText('Assigned Representative', L.username),
-            opportunity: requiredText('Opportunity', L.organizationName),
             company: requiredText('Company', L.option),
             validationPeriod: optionalText('Validation Period', 30),
             otherRef: optionalText('Other Ref.', L.shortText),
@@ -143,7 +142,6 @@ export const QUOTATION_SORT_FIELDS = [
     'createdAt',
     'updatedAt',
     'quotationCode',
-    'quotationTitle',
     'organizationName',
     'quotationDate',
     'validUntil',

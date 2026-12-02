@@ -28,6 +28,7 @@ import AddIcon from '@mui/icons-material/Add';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import { LockAdornment, lockedInputPaddingSx } from '@/components/forms/LockedField';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { splitMulti, joinMulti } from '@/types/lookup.types';
 import type { LookupServerSpec } from './lookupConfigs';
@@ -128,6 +129,10 @@ const lockedFilterSx = {
     '& .MuiSelect-select.MuiInputBase-input.MuiOutlinedInput-input': { paddingRight: '36px' },
     '& .MuiOutlinedInput-root .MuiInputAdornment-positionEnd': { right: '10px' },
 } as const;
+
+/** A locked text filter: the shared lock with its tight gap, so the value never runs under it. */
+const lockedTextFilterSx = [lockedFilterSx, lockedInputPaddingSx] as const;
+const textLockAdornment = <LockAdornment />;
 
 const lockAdornment = (
     <InputAdornment position="end" sx={{ mr: 0.5 }}>
@@ -450,8 +455,8 @@ function LookupDialog<T extends { id: string }>({
                                         value={filters[f.key] ?? ''}
                                         onChange={(e) => updateFilter(f.key, e.target.value)}
                                         disabled={isLocked(f.key)}
-                                        sx={isLocked(f.key) ? [inputSx, lockedFilterSx] : inputSx}
-                                        slotProps={isLocked(f.key) ? { input: { endAdornment: lockAdornment } } : undefined}
+                                        sx={isLocked(f.key) ? [inputSx, ...lockedTextFilterSx] : inputSx}
+                                        slotProps={isLocked(f.key) ? { input: { endAdornment: textLockAdornment } } : undefined}
                                     />
                                 )}
                             </Grid>

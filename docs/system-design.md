@@ -1885,8 +1885,8 @@ API: [api-plan › Users](api-plan.md).
   run stores the names it matched (`ownerNames`) and moves only records still held by one of them. Organizations and partner companies
   with no owner count for their creator, as their lists show it. **Open records**: leads whose status (blank = New)
   isn't a closing status (`loadRatingConfig().closingStatuses`: Converted and every `closesLead` option), opportunities
-  not in `CLOSED_STAGES`, quotations not in `QUOTE_CLOSED_STAGES` (Confirmed, Closed Accepted / Lost / Dead, Revised
-  Quote; all system options), contracts not Expired (case-sensitive) and not past their End Date, tickets not in
+  not in `CLOSED_STAGES`, quotations not in `QUOTE_CLOSED_STAGES` (Confirmed, Closed Lost, Revised; all
+  automatic stages), contracts not Expired (case-sensitive) and not past their End Date, tickets not in
   `TICKET_CLOSED_STATUSES`, organizations Active, referrals Active (blank = Active), activities Planned (notes
   included); contacts and partner companies: all.
 - **Activities and follow-ups.** Follow-up activities are never items: an open one moves with its lead / opportunity
@@ -2215,7 +2215,7 @@ longer in it; the address master and libphonenumber remain there through the lea
     marked stale without a refetch (`refetchType: 'none'`).
   - **Other modules it changes:** opportunity writes → Documents, Products (usage) and Quotations (a Sales Stage
     change moves the quotations' Quote Stage, CRM-102); quotation writes → every cached quotation record (a new
-    quotation moves the opportunity's earlier ones to "Revised Quote", CRM-102),
+    quotation moves the opportunity's earlier ones to "Revised", CRM-102),
     Opportunities lists (Quote Created / Sent) and the quotation's opportunity record and revision trail (a new
     quotation moves it to "Proposal/Price Quote"; without the saved record, every cached opportunity record), so the
     opportunity form never shows, and saves back, the old Sales Stage; organization writes → Contacts lists

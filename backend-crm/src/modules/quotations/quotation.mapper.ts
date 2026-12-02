@@ -6,6 +6,7 @@ import type { QuotationInput } from './quotation.validator.js';
 export type QuotationRow = Quotation & {
     lineItems?: QuotationLineItem[];
     opportunityRecord?: { opportunityCode: string } | null;
+    organizationRecord?: { tradeName: string | null } | null;
 };
 
 const DEFAULT_CURRENCY = 'Indian Rupee: ₹';
@@ -15,7 +16,6 @@ const DEFAULT_COUNTRY = 'IN';
 export interface QuotationDto {
     id: string;
     quotationCode: string;
-    quotationTitle: string;
     quoteStage: string;
     quotationDate: string;
     validUntil: string;
@@ -23,7 +23,6 @@ export interface QuotationDto {
     termsAndCondition: string;
     termsAndConditionDescription: string;
     assignedTo: string;
-    opportunity: string;
     company: string;
     validationPeriod: string;
     otherRef: string;
@@ -55,6 +54,8 @@ export interface QuotationDto {
     contactId?: string;
     contactNumber: string;
     mailingName: string;
+    /** The linked organization's Trade Name (read-only, not stored on the quotation; blank without an organization). */
+    tradeName: string;
     gstNumber: string;
     contactEmail: string;
     billingAddress: string;
@@ -100,7 +101,6 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
     return {
         id: row.id,
         quotationCode: row.quotationCode,
-        quotationTitle: row.quotationTitle,
         quoteStage: row.quoteStage,
         quotationDate,
         validUntil: toDateOnly(row.validUntil),
@@ -108,7 +108,6 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         termsAndCondition: text(row.termsAndCondition),
         termsAndConditionDescription: text(row.termsAndConditionDescription),
         assignedTo: row.assignedTo,
-        opportunity: row.opportunity,
         company: row.company,
         validationPeriod: text(row.validationPeriod),
         otherRef: text(row.otherRef),
@@ -134,6 +133,7 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         contactId: row.contactId ?? undefined,
         contactNumber: text(row.contactNumber),
         mailingName: text(row.mailingName),
+        tradeName: text(row.organizationRecord?.tradeName),
         gstNumber: text(row.gstNumber),
         contactEmail: text(row.contactEmail),
         billingAddress: row.billingAddress,
@@ -195,7 +195,6 @@ export function toQuotationData(
 
     return {
         customDataJson: serializeCustomFields(input.customFields),
-        quotationTitle: input.quotationTitle,
         quoteStage: input.quoteStage,
         quotationDate: fromDateOnly(input.quotationDate),
         validUntil: fromDateOnly(input.validUntil),
@@ -203,7 +202,6 @@ export function toQuotationData(
         termsAndCondition: nullable(input.termsAndCondition),
         termsAndConditionDescription: nullable(input.termsAndConditionDescription),
         assignedTo: input.assignedTo,
-        opportunity: input.opportunity,
         company: input.company,
         validationPeriod: nullable(input.validationPeriod),
         otherRef: nullable(input.otherRef),

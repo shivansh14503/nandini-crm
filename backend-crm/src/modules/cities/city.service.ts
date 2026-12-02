@@ -58,7 +58,7 @@ type CityRow = Prisma.CityGetPayload<{ select: typeof CITY_SELECT }>;
 const USAGE_SELECT: Record<CityOwner, { code?: string; name: string }> = {
     organization: { code: 'accountCode', name: 'organizationName' },
     lead: { code: 'leadCode', name: 'name' },
-    quotation: { code: 'quotationCode', name: 'quotationTitle' },
+    quotation: { code: 'quotationCode', name: 'organizationName' },
     partnerCompany: { name: 'partnerName' },
 };
 

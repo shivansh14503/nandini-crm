@@ -164,6 +164,9 @@ export async function contactRowsByIds(ids: string[], user: AuthUser): Promise<C
     return rows.map((r) => ({ ...r, location: '', organizationCustomerType: '', ...derived.get(r.id) }));
 }
 
+/** Filter key: the contact's organization is exactly one of the values (`in`). */
+export const CONTACT_ORGANIZATION_FILTER = 'contactOrganization';
+
 export const contactListQueries = createListQueries<ContactListRow, { showNumber: boolean }>({
     formModule: 'contacts',
     permissionModule: 'contacts',
@@ -184,6 +187,9 @@ export const contactListQueries = createListQueries<ContactListRow, { showNumber
         fields.set('location', textField('location', { scalar: contactLocationExpr(parts.user) }));
         // The Contact Search popup's Customer Type filter (the organization's, CRM-153).
         fields.set('organizationCustomerType', optionsField('organizationCustomerType', { scalar: contactCustomerTypeExpr(parts.user) }));
+        // A Contact Search popup tied to a form's organization (CRM-244): that organization's contacts only, by exact
+        // (trimmed, case-insensitive) name, unlike the popup's Organization Name filter, which matches contains.
+        fields.set(CONTACT_ORGANIZATION_FILTER, optionsField(CONTACT_ORGANIZATION_FILTER, { scalar: col(C, 'organizationName') }));
     },
     rowsByIds: contactRowsByIds,
     // Contact pickers write the name; a name shared with someone who left resolves to the contact still in the job.

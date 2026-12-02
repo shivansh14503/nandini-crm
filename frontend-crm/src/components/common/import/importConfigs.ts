@@ -148,12 +148,10 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
         fields: [
             // Its number (OPP-0042 or the Document Series format), or its exact name.
             { key: 'opportunity', label: 'Opportunity', required: true, aliases: ['opportunity name', 'opportunity number', 'opportunity no', 'opportunity code', 'deal', 'deal name'], sample: ['OPP-0001', 'Annual cloud renewal'] },
-            { key: 'quotationTitle', label: 'Quotation Title', required: false, aliases: ['title', 'quote title', 'subject', 'quotation subject'], sample: ['TallyPrime Silver licences', ''] },
             { key: 'company', label: 'Company', required: false, aliases: ['issuing company'], sample: ['Nandini Infosystems', ''] },
             { key: 'quotationDate', label: 'Quotation Date', required: false, aliases: ['quote date', 'date'], sample: ['28-11-2026', ''] },
             { key: 'validationPeriod', label: 'Validation Period', required: false, aliases: ['validity', 'validity period'], sample: ['30 Days', '15 Days'] },
             { key: 'validUntil', label: 'Valid Until', required: false, aliases: ['valid till', 'expiry date', 'valid until date'], sample: ['', ''] },
-            { key: 'quoteStage', label: 'Quote Stage', required: false, aliases: ['stage', 'status', 'quotation stage'], sample: ['Draft', 'Negotiation'] },
             { key: 'preparedFor', label: 'Prepared For', required: false, aliases: [], sample: ['Customer', ''] },
             { key: 'otherRef', label: 'Other Ref.', required: false, aliases: ['other ref', 'reference', 'po number', 'ref'], sample: ['PO-4512', ''] },
             { key: 'remarks', label: 'Remarks', required: false, aliases: ['notes', 'comments'], sample: ['Price valid for 5 users', ''] },

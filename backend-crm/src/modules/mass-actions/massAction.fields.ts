@@ -127,6 +127,7 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         // Lead Source is paired with Referred By / Partner Company.
         'leadSource',
         // Amounts worked out from the line items, the commission pair and the payee bank details checked together.
+        'actualBeforeTax',
         'commission',
         'commissionAmount',
         'commissionType',
@@ -158,6 +159,8 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         // ignores when sent (QUOTATION_SERVER_SET_FIELDS).
         'opportunity',
         'productCategory',
+        // Shown from the linked organization, not stored on the quotation (CRM-242).
+        'tradeName',
     ],
     contracts: [
         ...COMMON_DENYLIST,

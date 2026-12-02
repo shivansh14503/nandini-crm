@@ -2,7 +2,6 @@
   {
     "id": "qt-1001",
     "quotationCode": "QT-2026-1001",
-    "quotationTitle": "B-Softwares Enterprise Deal",
     "quoteStage": "Draft",
     "quotationDate": "2026-10-18",
     "validUntil": "2026-11-17",
@@ -82,7 +81,6 @@
     "createdAt": "2026-10-18T10:00:00Z",
     "updatedAt": "2026-10-18T10:00:00Z",
     "createdBy": "mittal.sharma",
-    "opportunity": "B-Softwares Enterprise Deal",
     "contact": "Vikram Malhotra",
     "gstNumber": "07AAAAA0000A1Z5"
   }

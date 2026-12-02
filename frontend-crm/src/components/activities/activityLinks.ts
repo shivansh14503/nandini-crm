@@ -104,7 +104,7 @@ export function toLinkTarget(module: ActivityRelatedModule, record: AnyRecord): 
         case 'organizations':
             return { ...base, code: text(record.accountCode), label: text(record.organizationName), organizationId: record.id, contact: '', contactId: undefined };
         case 'quotations':
-            return { ...base, code: text(record.quotationCode), label: text(record.quotationTitle) };
+            return { ...base, code: text(record.quotationCode), label: text(record.organizationName) || text(record.contact) };
         case 'tickets':
             return { ...base, code: text(record.ticketNumber), label: text(record.ticketSubject) || text(record.organizationName) };
         case 'contracts':

@@ -286,7 +286,7 @@ describe('leaver record transfer: selection SQL', () => {
         assert.match(flat(open('leads')), /ISNULL\(NULLIF\(LTRIM\(RTRIM\(\[l\]\.\[status\]\)\), ''\), 'New'\) NOT IN \(\?,\?\)/);
         assert.deepEqual(open('leads').values, ['Converted', 'Unqualified / Lost']);
         assert.deepEqual(open('opportunities').values, ['Closed Won', 'Closed Lost']);
-        assert.deepEqual(open('quotations').values, ['Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote']);
+        assert.deepEqual(open('quotations').values, ['Confirmed', 'Closed Lost', 'Revised']);
         assert.deepEqual(open('tickets').values, ['Resolved', 'Closed']);
         assert.match(flat(open('contracts')), /COLLATE Latin1_General_CS_AS <> \? AND \(\[ct\]\.\[endDate\] IS NULL OR \[ct\]\.\[endDate\] >= CAST\(\? AS DATE\)\)/);
         assert.deepEqual(open('contracts').values, ['Expired', '2026-12-02']);

@@ -7,6 +7,7 @@ import { DEFAULT_CATEGORIES, type DefaultOption } from '../form-configs/formConf
 import { QUOTE_STAGES } from './quotation.validator.js';
 import {
     QUOTE_STAGE_FOR_SALES_STAGE,
+    QUOTE_STAGE_VALUES,
     REVISED_QUOTE_STAGE,
     opportunityHasQuotations,
     quoteStageForSalesStage,
@@ -129,5 +130,13 @@ describe('Quote Stage rules (CRM-102)', () => {
         }
         assert.ok(quoteStages.has('Draft') && quoteStages.has(REVISED_QUOTE_STAGE));
         for (const stage of quoteStages) assert.ok((QUOTE_STAGES as readonly string[]).includes(stage), `${stage} is in QUOTE_STAGES`);
+    });
+
+    it('offers exactly the six automatic stages, every one a system option (CRM-246)', () => {
+        const options = (DEFAULT_CATEGORIES.find((c) => c.key === 'quote_stage')?.options ?? []).map((o) => (typeof o === 'string' ? { value: o } : o));
+        assert.deepEqual(options.map((o) => o.value), [...QUOTE_STAGE_VALUES]);
+        assert.ok(options.every((o) => (o as DefaultOption).isSystem));
+        assert.deepEqual([...QUOTE_STAGES], [...QUOTE_STAGE_VALUES]);
+        assert.equal(REVISED_QUOTE_STAGE, 'Revised');
     });
 });

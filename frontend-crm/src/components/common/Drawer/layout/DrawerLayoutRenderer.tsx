@@ -22,6 +22,7 @@ import { ReadOnlyField } from '@/components/forms/ReadOnlyField';
 import { EmailActions, PhoneActions } from '@/components/common/ContactActions';
 import { DoubleClickCopyText } from '@/components/common/useDoubleClickCopy';
 import { useScorecardBadge } from '@/components/common/scorecard/scorecardDisplay';
+import { SALES_STAGE_FIELD, SalesStageChip, useSalesStageColor } from '@/components/opportunities/SalesStageChip';
 import { scorecardPaletteHex, scorecardTextColor } from '@/components/common/scorecard/scorecardUtils';
 import { findCrmUser } from '@/services/masterData.store';
 import { UserAvatar } from '@/components/common/UserAvatar';
@@ -369,6 +370,16 @@ function FieldBlockBody({ block, ctx, sectionStyle }: { block: Extract<DrawerBlo
                 </Box>
             );
         default:
+            // An opportunity's Sales Stage reads as a pill in its stage color, as in the header and the detail view.
+            if (ctx.module === 'opportunities' && block.field === SALES_STAGE_FIELD) {
+                const stored = rawList(ctx, block.field)[0] ?? '';
+                return (
+                    <Box>
+                        {heading}
+                        <SalesStageChip stage={stored} label={values.join(', ')} />
+                    </Box>
+                );
+            }
             return block.showLabel ? (
                 <ReadOnlyField label={label} value={copyable(values.join(', '))} clamp />
             ) : (
@@ -763,7 +774,7 @@ const paletteTone = (color: string): Tone => ({
 });
 
 /** Colours of an "auto" badge from what the value means (stages, statuses, priorities, money). */
-function autoTone(module: DrawerLayoutModule, field: string, value: string): Tone {
+function autoTone(module: DrawerLayoutModule, field: string, value: string, salesStageColor?: (stage: string) => string | undefined): Tone {
     if (module === 'contracts' && field === 'status') {
         const name = CONTRACT_STATUS_PALETTE[value];
         return name ? paletteTone(scorecardPaletteHex(name)) : BADGE_TONES.neutral;
@@ -774,13 +785,20 @@ function autoTone(module: DrawerLayoutModule, field: string, value: string): Ton
         case 'status':
         case 'grandTotal':
             return BADGE_TONES.success;
-        case 'salesStage':
+        case 'salesStage': {
+            // The stage's score card color, as in the list and the detail view (Jira CRM-240).
+            const color = module === 'opportunities' ? salesStageColor?.(value) : undefined;
+            if (color) return paletteTone(color);
             if (value === 'Closed Won') return BADGE_TONES.success;
             if (value === 'Closed Lost') return BADGE_TONES.danger;
             if (value === 'Negotiation' || value === 'Proposal/Price Quote') return BADGE_TONES.warning;
             return BADGE_TONES.brand;
+        }
         case 'quoteStage':
-            return value === 'Accepted' ? BADGE_TONES.success : value === 'Rejected' ? BADGE_TONES.danger : value === 'Sent' ? BADGE_TONES.brand : BADGE_TONES.neutral;
+            if (value === 'Confirmed' || value === 'Accepted') return BADGE_TONES.success;
+            if (value === 'Closed Lost' || value === 'Rejected') return BADGE_TONES.danger;
+            if (value === 'Negotiation' || value === 'On Hold') return BADGE_TONES.warning;
+            return value === 'Sent' ? BADGE_TONES.brand : BADGE_TONES.neutral;
         case 'accountStatus':
             return value === 'Inactive' ? BADGE_TONES.warning : BADGE_TONES.success;
         case 'leftJob':
@@ -815,6 +833,7 @@ export const isRatingBadge = (badge: DrawerBadge) => badge.field === 'rating';
 /** Header of a drawer from its layout. `showEmptyBadges` (builder) keeps empty badges, labelled with the field name. */
 export function useLayoutHeader(layout: DrawerLayoutDocument, ctx: LayoutCtx, showEmptyBadges = false): LayoutHeader {
     const scorecardBadge = useScorecardBadge(ctx.module, ctx.record);
+    const salesStageColor = useSalesStageColor();
     const { header } = layout;
     const first = (key: string) => fieldValues(ctx, key).join(', ');
     const title = first(header.titleField) || (ctx.record ? '—' : 'Record');
@@ -841,7 +860,7 @@ export function useLayoutHeader(layout: DrawerLayoutDocument, ctx: LayoutCtx, sh
         const label = `${badge.prefix}${values.join(', ') || '—'}`;
         if (badge.style !== 'auto') return { badge, item: { label, ...BADGE_TONES[badge.style] } };
         if (scorecardBadge && scorecardBadge.fieldKey === badge.field) return { badge, item: { ...scorecardBadge, label: `${badge.prefix}${scorecardBadge.label}` } };
-        return { badge, item: { label, ...autoTone(ctx.module, badge.field, String(def ? (rawFieldValue(ctx.record, def) ?? '') : '')) } };
+        return { badge, item: { label, ...autoTone(ctx.module, badge.field, String(def ? (rawFieldValue(ctx.record, def) ?? '') : ''), salesStageColor) } };
     });
 
     return { title, subtitle, avatarIcon: avatarContent(header.avatar), avatarBg: avatarBackground(header.avatar, hot), badges, rating };

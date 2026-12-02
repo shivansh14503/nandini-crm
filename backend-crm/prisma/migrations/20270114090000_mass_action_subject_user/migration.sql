@@ -6,7 +6,7 @@
 --   MassAction.moduleCountsJson the run's per-module counts (JSON), written with its progress so they stay exact past
 --                              the 500 kept details and across a resume (null for every other run).
 --
--- Must sort after every earlier migration (latest on main: 20270111090000_mass_actions).
+-- Must sort after every earlier migration (latest on main: 20270113090000_quote_stage_auto_options).
 BEGIN TRY
 
 BEGIN TRAN;

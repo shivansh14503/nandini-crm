@@ -41,9 +41,9 @@ describe('TARGET_MAPPERS', () => {
             contact: [null, ''],
         });
         assert.equal(TARGET_MAPPERS.organizations({ ...owned, assignedTo: null, accountCode: 'ORG-1', organizationName: 'X' }).assignedTo, '');
-        assert.deepEqual(pick(TARGET_MAPPERS.quotations({ ...owned, ...linked, quotationCode: 'QT-0001', quotationTitle: 'Annual licence' })), {
+        assert.deepEqual(pick(TARGET_MAPPERS.quotations({ ...owned, ...linked, quotationCode: 'QT-0001' })), {
             code: 'QT-0001',
-            label: 'Annual licence',
+            label: 'ACME',
             organization: ['o1', 'ACME'],
             contact: ['c1', 'Asha'],
         });
@@ -82,7 +82,7 @@ describe('TARGET_MAPPERS', () => {
 });
 
 describe('linksFromTarget / relatedChanged', () => {
-    const target = toLinkTarget(TARGET_MAPPERS.quotations({ ...owned, ...linked, quotationCode: 'QT-1', quotationTitle: 'Q' }));
+    const target = toLinkTarget(TARGET_MAPPERS.quotations({ ...owned, ...linked, quotationCode: 'QT-1' }));
 
     it('fills organization and contact from a picked record', () => {
         assert.deepEqual(linksFromTarget({}, target), { organization: { id: 'o1', name: 'ACME' }, contact: { id: 'c1', name: 'Asha' } });

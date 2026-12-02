@@ -27,7 +27,7 @@ test('a lean opportunity row is the full DTO minus the line items, plus each lin
 });
 
 test('a lean quotation row is the full DTO minus the line items', () => {
-    const row = { id: 'q1', quotationCode: 'QT-1', quotationTitle: 'Quote', createdAt: now, updatedAt: now, opportunityRecord: { opportunityCode: 'OPP-1' } } as unknown as QuotationRow;
+    const row = { id: 'q1', quotationCode: 'QT-1', organizationName: 'ACME', createdAt: now, updatedAt: now, opportunityRecord: { opportunityCode: 'OPP-1' } } as unknown as QuotationRow;
     const { lineItems, ...rest } = toQuotationDto({ ...row, lineItems: [line('l1', 'p1', 'Tally', 0)] as never });
     assert.equal(lineItems.length, 1);
     const lean = toQuotationListDto(row);

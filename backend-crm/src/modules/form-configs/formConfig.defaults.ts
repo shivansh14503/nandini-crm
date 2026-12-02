@@ -626,10 +626,10 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         label: 'Quote Stage',
         module: 'quotations',
         description:
-            "Changes automatically (CRM-102): a new quotation starts at 'Draft'; a new quotation on an opportunity that already has one moves the earlier ones to 'Revised Quote'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
+            "Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at 'Draft'; a new quotation on an opportunity that already has one moves the earlier ones to 'Revised'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost. Fixed options.",
         options: withSystem(
-            ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'],
-            ['Draft', 'Negotiation', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'],
+            ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
+            ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
         ),
     },
     { key: 'quote_company', label: 'Issuing Company', module: 'quotations', options: ['Nandini Infosystems', 'Nandini Infosys Pvt. Ltd.'] },
@@ -1035,6 +1035,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('leadGivenBy', 'Lead Given By', { type: 'lookup', soft: true }),
         sel('type', 'Type', 'opportunity_type', { soft: true }),
         sel('leadSource', 'Lead Source', 'shared_lead_source', { soft: true }),
+        // Shown in the detail view only (worked out from the line items, never typed in), just before Sales Stage.
+        t('actualBeforeTax', 'Actual (Before Tax)', { type: 'amount', lock: true }),
         sel('salesStage', 'Sales Stage', 'opportunity_sales_stage', { req: true }),
         sel('followupType', 'Followup Type', 'shared_followup_type'),
         // Own list (Response Rules), not the Leads one: see CUSTOMER_RESPONSE_CATEGORY_KEYS.
@@ -1074,8 +1076,6 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
 
     // ── Quotations ──
     ...section('quotations', 'overview', 'OVERVIEW', [
-        t('quotationTitle', 'Quotation Title', { req: true }),
-        t('opportunity', 'Opportunity', { req: true }),
         // Same field (label, key, dropdown) as on Leads / Opportunities: read-only here, copied from the opportunity
         // the quotation is made from (CRM-190).
         { key: 'productCategory', label: 'Product Category', type: 'multiselect', cat: 'shared_product_category' },
@@ -1098,6 +1098,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
     ]),
     ...section('quotations', 'address', 'ACCOUNT & CONTACT CONTEXT', [
         t('organizationName', 'Organization Name', { type: 'lookup' }),
+        // Read-only, from the linked organization (same field as the Organization form's Trade Name, CRM-242).
+        t('tradeName', 'Trade Name'),
         t('mailingName', 'Mailing Name'),
         t('gstNumber', 'GST Number', { type: 'uppercase' }),
         t('contact', 'Contact', { type: 'lookup', req: true }),

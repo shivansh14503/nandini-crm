@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { Box, Divider } from '@mui/material';
+import React, { useEffect, useRef, useState } from 'react';
+import { Box, Divider, Typography } from '@mui/material';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
@@ -18,14 +18,19 @@ import {
     RhfEmailField,
 } from '@/components/forms';
 import type { QuotationFormData } from '@/types/quotation.types';
-import { normalizeLegacyStateName } from '@/data/addressMaster';
-import { normalizeCountryValue } from '@/utils/address';
+import { getSubdivisionsByCountry } from '@/data/addressMaster';
+import { countryIso2OrDefault } from '@/components/forms/AddressPrimitives';
+import { resolveQuoteAddress } from '@/services/quotation.service';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { currentContactsFirst } from '@/components/common/lookup';
+import { currentContactsFirst, organizationContactLookupFilters } from '@/components/common/lookup';
 import { sameName, useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import type { Contact } from '@/types/contact.types';
+
+type AddressField =
+    | 'billingAddress' | 'billingCity' | 'billingState' | 'billingPostalCode' | 'billingCountry'
+    | 'shippingAddress' | 'shippingCity' | 'shippingState' | 'shippingPostalCode' | 'shippingCountry';
 
 const primaryEmail = (c: Contact) => (c.emailAddress.find((e) => e.isPrimary) ?? c.emailAddress[0])?.email ?? '';
 
@@ -35,9 +40,16 @@ export function QuotationAddressSection() {
     const organizationName = useWatch({ control, name: 'organizationName' });
     const contactName = useWatch({ control, name: 'contact' });
     const gstNumber = useWatch({ control, name: 'gstNumber' });
+    const organizationId = useWatch({ control, name: 'organizationId' });
+    const [billingAddress, billingCity, billingState, billingPostalCode, billingCountry] = useWatch({
+        control,
+        name: ['billingAddress', 'billingCity', 'billingState', 'billingPostalCode', 'billingCountry'],
+    });
 
     const prevOrgRef = useRef(organizationName);
     const prevContactRef = useRef(contactName);
+    // Set once the user changes the organization in this form; from then on every organization refills the address.
+    const orgChangedByUserRef = useRef(false);
     // The contact last picked in the Contact field (Search popup or an exact match), so a namesake can't replace it.
     const pickedContactRef = useRef<Contact | null>(null);
 
@@ -58,6 +70,25 @@ export function QuotationAddressSection() {
     const contacts = contactRecords.records;
     // Number and email filled from a picked contact are locked, as on Convert Lead.
     const contactLocks = usePickedContactLocks<QuotationFormData>(control, contacts, { contact: 'contact', number: 'contactNumber', email: 'contactEmail', organization: 'organizationName' });
+
+    // Trade Name is the organization's, read-only (CRM-242): shown from the organization record, never saved on the quotation.
+    const tradeName = orgRecords.records.find((o) => sameName(o.organizationName, organizationName ?? ''))?.tradeName?.trim() ?? '';
+
+    // ── Address follows the organization (CRM-245) ─────────────────────────────
+    // Read-only while the quotation is linked to an organization record, like GST Number. Editable only when it would
+    // otherwise block saving: no organization record (a typed name), the organization has no complete billing
+    // address on file, or the quotation's own billing address is incomplete (an older quotation).
+    const linkedOrg = organizationId ? orgRecords.records.find((o) => o.id === organizationId) : undefined;
+    const orgAddressIncomplete = Boolean(linkedOrg) && !resolveQuoteAddress(linkedOrg).hasCompleteAddress;
+    const billingHasStates = getSubdivisionsByCountry(countryIso2OrDefault(billingCountry ?? '')).length > 0;
+    const quoteBillingComplete = Boolean(
+        billingAddress?.trim() && billingCity?.trim() && billingPostalCode?.trim() && (!billingHasStates || billingState?.trim())
+    );
+    // Once found incomplete for this organization, the address stays editable until the organization changes, so it
+    // doesn't lock halfway through the user typing it.
+    const [unlockedFor, setUnlockedFor] = useState<string | null>(null);
+    if (organizationId && !quoteBillingComplete && unlockedFor !== organizationId) setUnlockedFor(organizationId);
+    const addressLocked = Boolean(organizationId) && !orgAddressIncomplete && quoteBillingComplete && unlockedFor !== organizationId;
 
     // ── Mailing name always equals the organization name (shown locked below) ─────
     // Dirty only when the user changed the organization, so opening an older quotation whose saved
@@ -91,28 +122,33 @@ export function QuotationAddressSection() {
         const orgGst = org?.gstNumber?.trim() ?? '';
         if ((getValues('gstNumber') ?? '') !== orgGst) setValue('gstNumber', orgGst, { shouldDirty: true, shouldValidate: true });
 
-        if (org) {
+        // A saved quotation (or one made from an opportunity) keeps the address it was loaded with: only an
+        // organization the user picked here refills it.
+        if (getFieldState('organizationName').isDirty) orgChangedByUserRef.current = true;
+        if (org && orgChangedByUserRef.current) {
+            // The address is read-only and follows the organization (CRM-245): always overwritten, blank where the
+            // organization has nothing, so a previous organization's address never stays behind. Shipping is the
+            // organization's own shipping address, falling back to its billing address.
             const opts = { shouldDirty: true, shouldValidate: true } as const;
-
+            const addr = resolveQuoteAddress(org);
+            const fill = (name: AddressField, value: string) => {
+                if ((getValues(name) ?? '') !== value) setValue(name, value, opts);
+            };
+            setUnlockedFor(null);
+            if (getValues('copyAddressFromBilling')) setValue('copyAddressFromBilling', false, { shouldDirty: true });
             // Country is set before state so the state field validates against the right country.
-            const billingCountry = normalizeCountryValue(org.billingCountry);
-            const shippingCountry = normalizeCountryValue(org.shippingCountry || org.billingCountry);
-
-            const billingStreet = org.billingStreet || org.billingAddress;
-            if (billingStreet) setValue('billingAddress', billingStreet, opts);
-            setValue('billingCountry', billingCountry, opts);
-            if (org.billingState) setValue('billingState', normalizeLegacyStateName(org.billingState, billingCountry), opts);
-            if (org.billingCity) setValue('billingCity', org.billingCity, opts);
-            if (org.billingPostalCode) setValue('billingPostalCode', org.billingPostalCode, opts);
-
-            const shippingStreet = org.shippingStreet || org.shippingAddress;
-            if (shippingStreet) setValue('shippingAddress', shippingStreet, opts);
-            setValue('shippingCountry', shippingCountry, opts);
-            if (org.shippingState) setValue('shippingState', normalizeLegacyStateName(org.shippingState, shippingCountry), opts);
-            if (org.shippingCity) setValue('shippingCity', org.shippingCity, opts);
-            if (org.shippingPostalCode) setValue('shippingPostalCode', org.shippingPostalCode, opts);
+            fill('billingCountry', addr.billingCountry);
+            fill('billingState', addr.billingState);
+            fill('billingCity', addr.billingCity);
+            fill('billingPostalCode', addr.billingPostalCode);
+            fill('billingAddress', addr.billingStreet);
+            fill('shippingCountry', addr.shippingCountry);
+            fill('shippingState', addr.shippingState);
+            fill('shippingCity', addr.shippingCity);
+            fill('shippingPostalCode', addr.shippingPostalCode);
+            fill('shippingAddress', addr.shippingStreet);
         }
-    }, [organizationName, orgRecords.settledFor, orgRecords.records, getValues, setValue]);
+    }, [organizationName, orgRecords.settledFor, orgRecords.records, getValues, getFieldState, setValue]);
 
     // ── When Contact changes, auto-fill mobile & email ──────────────────────────
     useEffect(() => {
@@ -182,6 +218,14 @@ export function QuotationAddressSection() {
                         maxLength={FIELD_MAX_LENGTH.organizationName}
                     />
                 </LockedInputs>
+                {/* Organization, Trade and Mailing Name on one row (CRM-242); Trade Name follows the organization. */}
+                <LockedField
+                    name="tradeName"
+                    label="Trade Name"
+                    value={tradeName}
+                    placeholder="Not set"
+                    hint="From the organization"
+                />
                 <LockedField
                     name="mailingName"
                     label="Mailing Name"
@@ -204,6 +248,7 @@ export function QuotationAddressSection() {
                     required
                     options={contactOptions}
                     lookupType="contact"
+                    lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                     onSelectRecord={handleContactPicked}
                     onClearRecord={handleContactCleared}
                     placeholder="Search or select contact..."
@@ -232,8 +277,15 @@ export function QuotationAddressSection() {
             <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
 
             {/* ── Bottom Section: Reusable Billing & Shipping Address Grid ── */}
+            {organizationId && orgAddressIncomplete && !addressLocked && (
+                <Typography sx={{ mb: 2, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
+                    The organization has no complete address on file, so enter it here (or complete it on the organization).
+                </Typography>
+            )}
             <RhfAddressSection<QuotationFormData>
                 required
+                locked={addressLocked}
+                lockedNote="From the organization"
                 billingTitle="BILLING ADDRESS"
                 shippingTitle="SHIPPING ADDRESS"
                 streetLabel="Street"

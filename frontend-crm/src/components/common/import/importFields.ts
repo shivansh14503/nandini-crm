@@ -26,8 +26,8 @@ const NOT_IMPORTABLE_TYPES = new Set(['file']);
 const NOT_IMPORTABLE_FIELDS: Partial<Record<CrmModuleKey, ReadonlySet<string>>> = {
     products: new Set(['status']),
     activities: new Set(['videoMeeting', 'attendees']),
-    // Copied from the quotation's opportunity (read-only on the quotation).
-    quotations: new Set(['productCategory']),
+    // Copied from the quotation's opportunity (read-only on the quotation); Trade Name is shown from its organization.
+    quotations: new Set(['productCategory', 'tradeName']),
 };
 
 /**
@@ -98,9 +98,7 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
     'partner-companies': { natureOfPartner: 'Other', assignedTo: YOU },
     // Mirrors backend-crm/src/modules/imports/builders/quotations.ts: what the form pre-fills from the opportunity.
     quotations: {
-        quotationTitle: "the opportunity's name",
         company: "the dropdown's default option (else the first one)",
-        quoteStage: "the dropdown's default option (else the first one)",
         quotationDate: 'today',
         validationPeriod: "the dropdown's default option",
         validUntil: 'Quotation Date + Validation Period (30 days)',

@@ -417,6 +417,16 @@ export const CONTACT_LOOKUP_PRESET: LookupPreset<ContactLookupRow> = {
  */
 export const CONTACT_LOCKED_FILTERS: LookupFilterValues = { leftJob: 'No' };
 
+/**
+ * The Contact Search popup's locked filters for a form tied to an organization (CRM-244): only that organization's
+ * contacts, with its Organization Name filter shown locked. Undefined while the form has no organization, so the
+ * popup lists every contact still in their job.
+ */
+export const organizationContactLookupFilters = (organizationName: string | null | undefined): LookupFilterValues | undefined => {
+    const org = organizationName?.trim();
+    return org ? { organizationName: org } : undefined;
+};
+
 /** Whether a contact picker may offer this contact: anyone whose Left Job isn't Yes (see CONTACT_LOCKED_FILTERS). */
 export const isPickableContact = (contact: Pick<Contact, 'leftJob'>): boolean => contact.leftJob !== 'Yes';
 

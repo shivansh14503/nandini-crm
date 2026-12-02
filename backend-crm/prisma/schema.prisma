@@ -881,7 +881,8 @@ model Quotation {
   quotationCode String @unique @db.NVarChar(50)
 
   // Overview
-  quotationTitle               String   @db.NVarChar(200)
+  /// Retired (CRM-105): no longer on the form, lists or PDFs. Kept only for quotations saved before; new ones leave it NULL.
+  quotationTitle               String?  @db.NVarChar(200)
   quoteStage                   String   @default("Draft") @db.NVarChar(30)
   quotationDate                DateTime @db.Date
   validUntil                   DateTime @db.Date
@@ -889,7 +890,8 @@ model Quotation {
   termsAndCondition            String?  @db.NVarChar(100)
   termsAndConditionDescription String?  @db.NVarChar(Max)
   assignedTo                   String   @db.NVarChar(50)
-  opportunity                  String   @db.NVarChar(200)
+  /// Retired (CRM-105): the opportunity's title text. The link is `opportunityId`; new quotations leave this NULL.
+  opportunity                  String?  @db.NVarChar(200)
   company                      String   @db.NVarChar(100)
   validationPeriod             String?  @db.NVarChar(30)
   otherRef                     String?  @db.NVarChar(80)

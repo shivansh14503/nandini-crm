@@ -37,7 +37,8 @@ export function opportunityCommissionAmount(o: Opportunity): number {
  * BUILT_IN_SCORECARD_AMOUNTS (backend scorecard.validator.ts). Labels match the deal's Line Items totals.
  */
 export const OPPORTUNITY_CARD_AMOUNTS: readonly ScorecardAmount<Opportunity>[] = [
-    LINE_ITEM_CARD_AMOUNTS.actualBeforeTax,
+    // Also a form field (shown in the detail view): offered once, as this total.
+    { ...LINE_ITEM_CARD_AMOUNTS.actualBeforeTax, fieldKey: 'actualBeforeTax' },
     LINE_ITEM_CARD_AMOUNTS.totalAmount,
     LINE_ITEM_CARD_AMOUNTS.subtotal,
     LINE_ITEM_CARD_AMOUNTS.totalDiscount,
