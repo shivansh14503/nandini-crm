@@ -7,6 +7,8 @@ export interface AdminSessionDto {
     /** Full name, else username; null when the user row is gone. */
     name: string | null;
     role: string | null;
+    /** The person's profile photo URL, null when they have none. */
+    photoUrl?: string | null;
     /** The admin's own session (can't be signed out here). */
     current: boolean;
     ip: string | null;

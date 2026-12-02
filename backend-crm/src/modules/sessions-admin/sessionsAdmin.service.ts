@@ -38,7 +38,7 @@ export const sessionsAdminService = {
         if (!all) return { available: false, more: false, sessions: [] };
         const ids = [...new Set(all.sessions.map((s) => s.userId))];
         const owners = ids.length
-            ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, fullName: true, role: true } })
+            ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, fullName: true, role: true, photo: { select: { id: true } } } })
             : [];
         return { available: true, more: all.more, sessions: toAdminSessionDtos(all.sessions, new Map(owners.map((o) => [o.id, o])), session) };
     },

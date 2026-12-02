@@ -820,7 +820,7 @@ longestSessionHours 1–168 }`).
 
 | Method | Route | Notes |
 | --- | --- | --- |
-| GET | `/admin/sessions` | `{ available, more, sessions: AdminSessionDto[] }` (`Cache-Control: no-store`): every tracked session (`{ id, userId, username, name, role, current, ip, userAgent, device, createdAt, lastSeenAt, expiresAt, endsAt, idleMinutes }`), most recently active first; at most 2,000 (`more: true` beyond); `available: false` and no rows while Redis is down |
+| GET | `/admin/sessions` | `{ available, more, sessions: AdminSessionDto[] }` (`Cache-Control: no-store`): every tracked session (`{ id, userId, username, name, role, photoUrl, current, ip, userAgent, device, createdAt, lastSeenAt, expiresAt, endsAt, idleMinutes }`), most recently active first; at most 2,000 (`more: true` beyond); `available: false` and no rows while Redis is down |
 | DELETE | `/admin/sessions/:userId/:sessionId` | Signs out one session → `{ signedOut: true }`. `400 CURRENT_SESSION` for the admin's own current session; `404` when the session is gone (a person whose user row is gone can still be signed out); `403 SUPER_ADMIN_ONLY` when someone other than a Super Admin signs out a Super Admin; `503 SESSIONS_UNAVAILABLE` while Redis is down. Audited `SESSION_REVOKE` on the user (`scope: admin_one`) |
 | POST | `/admin/sessions/:userId/sign-out-all` | Signs out every session of the user (the admin's own: every other one) → `{ signedOutSessions }`. `404` unknown user with no sessions; `403 SUPER_ADMIN_ONLY` as above; `503 SESSIONS_UNAVAILABLE` when Redis is down or fails partway. Audited `SESSION_REVOKE` (`scope: admin_all`) |
 

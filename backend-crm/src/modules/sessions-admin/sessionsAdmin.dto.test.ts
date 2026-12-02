@@ -17,7 +17,7 @@ const rec = (userId: number, jti: string, createdAt: string | null, lastSeenAt: 
 
 describe('toAdminSessionDtos', () => {
     const owners = new Map([
-        [5, { id: 5, username: 'asha.k', fullName: 'Asha Kapoor', role: 'Sales Executive' }],
+        [5, { id: 5, username: 'asha.k', fullName: 'Asha Kapoor', role: 'Sales Executive', photo: { id: 'p1' } }],
         [1, { id: 1, username: 'admin', fullName: null, role: 'Admin' }],
     ]);
 
@@ -38,5 +38,8 @@ describe('toAdminSessionDtos', () => {
         assert.equal(dtos[2].device, 'Chrome on Windows');
         assert.equal(dtos[2].role, 'Sales Executive');
         assert.equal(dtos[2].idleMinutes, 30);
+        assert.equal(dtos[2].photoUrl, '/api/user-photos/p1', 'the person’s profile photo');
+        assert.equal(dtos[1].photoUrl, null);
+        assert.equal(dtos[0].photoUrl, null, 'a removed user has none');
     });
 });
