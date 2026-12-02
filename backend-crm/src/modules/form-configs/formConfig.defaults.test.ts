@@ -254,3 +254,18 @@ describe('Customer Response lists', () => {
         assert.deepEqual(options.filter((o) => noFollowUpFromMeta(o.meta)).map((o) => o.value), ['Do Not Contact']);
     });
 });
+
+/** prisma/schema.prisma: DropdownCategory key 80 / label 120 / description 300, DropdownOption value / label 200. */
+describe('default dropdowns fit their columns (CRM-247)', () => {
+    it('keeps every key, label, description and option within the column size', () => {
+        for (const c of DEFAULT_CATEGORIES) {
+            assert.ok(c.key.length <= 80, `${c.key}: key is ${c.key.length} characters (max 80)`);
+            assert.ok(c.label.length <= 120, `${c.key}: label is ${c.label.length} characters (max 120)`);
+            assert.ok((c.description ?? '').length <= 300, `${c.key}: description is ${c.description?.length} characters (max 300)`);
+            for (const o of c.options) {
+                const { value, label = value } = typeof o === 'string' ? { value: o } : o;
+                assert.ok(value.length <= 200 && label.length <= 200, `${c.key}: option "${value}" is longer than 200 characters`);
+            }
+        }
+    });
+});
