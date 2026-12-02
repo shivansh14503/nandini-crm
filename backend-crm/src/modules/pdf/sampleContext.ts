@@ -14,7 +14,7 @@ const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
     subject: 'Supply and installation of managed switches and Wi-Fi access points',
     date: '2026-11-05',
     validUntil: '2026-12-05',
-    stage: 'Delivered',
+    stage: 'Confirmed',
     opportunityCode: 'OP-00117',
     preparedFor: 'Mr. Rakesh Mehta',
     otherRef: 'RFQ/IT/2026/118',

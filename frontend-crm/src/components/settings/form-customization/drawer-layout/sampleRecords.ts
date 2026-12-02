@@ -180,7 +180,7 @@ const SAMPLE_QUOTATION: Record<string, unknown> = {
     quotationDate: '2026-11-21',
     validationPeriod: '30 Days',
     validUntil: '2026-12-21',
-    quoteStage: 'Sent',
+    quoteStage: 'Negotiation',
     preparedFor: 'Rohan Sharma',
     assignedTo: 'Priya Mehta',
     otherRef: 'PO-REQ-778',

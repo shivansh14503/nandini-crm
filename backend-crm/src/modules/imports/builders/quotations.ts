@@ -12,6 +12,7 @@ import { buildAccessScopeWhere } from '../../shared/accessControl.js';
 import { LINE_PRODUCT_SELECT, lineItemsInclude, normalizeTaxRate, toLineItemDtos } from '../../shared/lineItems.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../../shared/prefetch.js';
 import { buildImportPayload } from '../importValues.js';
+import { DRAFT_QUOTE_STAGE } from '../../quotations/quotation.stageRules.js';
 import {
     discountCells,
     hasLineCells,
@@ -266,7 +267,8 @@ export function buildQuotationImportRow(
             ...payload,
             opportunityId: opportunity.id,
             company: firstOf(payload.company, defaults.company),
-            quoteStage: firstOf(payload.quoteStage, defaults.quoteStage),
+            // Set by the server, never imported (quotation.stageRules, CRM-246).
+            quoteStage: DRAFT_QUOTE_STAGE,
             quotationDate,
             validationPeriod: validationPeriod || undefined,
             validUntil: firstOf(payload.validUntil) || validUntilFor(quotationDate, validationPeriod, QUOTATION_IMPORT_DEFAULTS.validityDays),

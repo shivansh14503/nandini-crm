@@ -115,7 +115,6 @@ export interface DropdownConfigs {
 /** What blank dropdown cells of a quotation row become, and the descriptions the terms options pre-fill. */
 export interface QuotationDropdownDefaults {
     company: string;
-    quoteStage: string;
     validationPeriod: string;
     termsAndCondition: string;
     paymentTerms: string;
@@ -126,12 +125,12 @@ export interface QuotationDropdownDefaults {
 }
 
 /** Built-in dropdowns that fall back to their first active option when the admin set no default (the API requires them). */
-const REQUIRED_DROPDOWNS = new Set(['company', 'quoteStage']);
+const REQUIRED_DROPDOWNS = new Set(['company']);
 
 /**
  * The quotation form's dropdown defaults, as a new quotation pre-selects them: the admin's default option (Dropdown
- * Manager ☆) of each built-in dropdown, else empty; Company and Quote Stage, which every quotation needs, else take
- * their first active option. The terms options' descriptions come from their `meta.description`.
+ * Manager ☆) of each built-in dropdown, else empty; Company, which every quotation needs, else takes its first active
+ * option. Quote Stage is not imported: the server sets it (quotation.stageRules, CRM-246). The terms options' descriptions come from their `meta.description`.
  */
 export function quotationDropdownDefaults(configs: DropdownConfigs): QuotationDropdownDefaults {
     const fields = configs.fieldsByModule.quotations ?? [];
@@ -154,7 +153,6 @@ export function quotationDropdownDefaults(configs: DropdownConfigs): QuotationDr
         );
     return {
         company: pick('company'),
-        quoteStage: pick('quoteStage'),
         validationPeriod: pick('validationPeriod'),
         termsAndCondition: pick('termsAndCondition'),
         paymentTerms: pick('paymentTerms'),
