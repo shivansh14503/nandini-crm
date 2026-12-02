@@ -37,6 +37,10 @@ export interface AuditListItem {
     changedBy: string;
     actorId: number | null;
     actorRole: string | null;
+    /** "Sign in as" (SEC-11c): the admin's username when an admin signed in as `changedBy` made the change; else null. */
+    impersonatedBy: string | null;
+    /** The id of that admin; null otherwise. */
+    impersonatorId: number | null;
     /** UI | API | IMPORT | JOB */
     source: string | null;
     ipAddress: string | null;

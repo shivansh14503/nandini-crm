@@ -172,6 +172,19 @@ export interface AuthMeDto {
     photoUrl: string | null;
     /** What the user's role allows (Admin › Roles): the app hides what it doesn't, and the API refuses it. */
     access: UserAccessDto;
+    /**
+     * Set while an admin is signed in as this user (Admin › Users › Sign in as, SEC-11c): the admin. The app then shows
+     * the "Return to your account" banner and hides what the session can't do (password, profile, sessions).
+     */
+    impersonator: ImpersonatorDto | null;
+}
+
+/** The admin behind a "Sign in as" session. */
+export interface ImpersonatorDto {
+    id: number;
+    username: string;
+    /** Full name, else the username (also while the database can't be read). */
+    name: string;
 }
 
 export interface UserAccessDto {
@@ -203,7 +216,10 @@ export function accessDtoOf(role: string, username: string): UserAccessDto {
     };
 }
 
-export const toAuthMeDto = (row: Omit<AuthMeDto, 'photoUrl' | 'access'> & { photo: { id: string } | null }): AuthMeDto => ({
+export const toAuthMeDto = (
+    row: Omit<AuthMeDto, 'photoUrl' | 'access' | 'impersonator'> & { photo: { id: string } | null },
+    impersonator: ImpersonatorDto | null = null,
+): AuthMeDto => ({
     id: row.id,
     username: row.username,
     role: row.role,
@@ -211,6 +227,7 @@ export const toAuthMeDto = (row: Omit<AuthMeDto, 'photoUrl' | 'access'> & { phot
     ...resolveNameParts(row),
     photoUrl: photoUrlOf(row.photo?.id),
     access: accessDtoOf(row.role, row.username),
+    impersonator,
 });
 
 // ── Sessions ─────────────────────────────────────────────────────────────────
@@ -228,6 +245,8 @@ export interface SessionDto {
     expiresAt: string | null;
     /** Last request seen (to the minute; SEC-02), null for sessions opened before it was kept. */
     lastSeenAt: string | null;
+    /** Username of the admin who opened this session as the user (Sign in as, SEC-11c); null for the user's own. */
+    impersonatedBy: string | null;
 }
 
 export interface SessionsResponse {
@@ -249,6 +268,7 @@ export function toSessionDtos(records: readonly SessionRecord[], currentJti: str
                 createdAt: record.createdAt,
                 expiresAt: record.expiresAt,
                 lastSeenAt: record.lastSeenAt,
+                impersonatedBy: record.impersonatorUsername ?? null,
             }),
         )
         .sort((a, b) => {

@@ -1011,7 +1011,7 @@ changes for users until an admin turns them on.
       some admin areas (Admin › Roles › Admin access); every admin route checks its area, the admin home, search and
       recent pages show only the person's areas, a non-full admin can only give or manage areas they hold, and the
       last full admin is protected (system-design *Authorization*).
-- [ ] SEC-11 User admin extras (leavers, reassign on deactivate) — M, Must, P1
+- [x] SEC-11 User admin extras (leavers, reassign on deactivate) — M, Must, P1 (2026-12-02, CRM-222: a, b and c below)
       - [x] Leaver record transfer (2026-12-02, CRM-222): on deactivate, or later for an inactive user, move their records
             to a new owner per module, open records or all, follow-ups and repeating activities included, in one
             audited background Mass Update run (`module = 'leaver'`, system-design §5.7; new owners get one bell).
@@ -1024,6 +1024,14 @@ changes for users until an admin turns them on.
             ones in small sequential requests, each with its invite; rows not added download with their errors
             (`POST /api/admin/users/import`, system-design §8.7). A re-sent batch (answer lost to a timeout) never adds
             a row twice (`UserImportRows`, migration `20270115090000_user_import_rows`).
+      - [x] Sign in as (2026-12-02, CRM-222, SEC-11c): an admin holding the Users area signs in as an active user from
+            the Admin › Users row menu to see the CRM as they do, for at most an hour (never past their own session),
+            outside the user's session limit; a banner offers "Return to your account". Everything is saved as the
+            user and audited with the admin (`AuditLog.impersonatorId` / `impersonatedBy`, migration
+            `20270116090000_audit_impersonator`; `IMPERSONATE_START` / `IMPERSONATE_END`); password, profile, sessions,
+            booking links and logged email stay off limits (`403 IMPERSONATION_FORBIDDEN`). The session ends at once
+            when the admin's own session does (`POST /api/admin/users/:id/impersonate`,
+            `POST /api/auth/impersonation/return`, system-design §3.6 *Sign in as*).
 - [ ] SEC-12 Security alerts — M, Should, P1
 
 **Company and localization (ORG)**

@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { acceptInvite, changePassword, forgotPassword, getMe, getPasswordPolicy, login, logout, verifyInvite } from './auth.controller.js';
-import { authenticate } from '../../middlewares/authMiddleware.js';
+import { acceptInvite, changePassword, forgotPassword, getMe, getPasswordPolicy, login, logout, returnToAccount, verifyInvite } from './auth.controller.js';
+import { authenticate, forbidWhileImpersonating } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter, loginRateLimit } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -20,10 +20,18 @@ import { acceptInviteSchema, changePasswordSchema, forgotPasswordSchema, loginSc
  *                             set-password link (purpose `expired`) for /set-password?token=…
  *   GET    /password-policy   (public) → { status, policy: { minLength, requireLetter, requireDigit, requireUppercase,
  *                             requireLowercase, requireSymbol, blockUsername, historyCount, expiryDays } }
- *   POST   /logout                                                      clears the cookie, ends the session
- *   GET    /me                → { status, user: { id, username, role, fullName, firstName, lastName, photoUrl } }
+ *   POST   /logout                                                      clears the cookie, ends the session. While signed
+ *                             in as someone (SEC-11c): ends only that session and, when the admin's own session is still
+ *                             signed in, re-issues its cookie → { status, message, returnedToAccount: true, user (admin) }
+ *   GET    /me                → { status, user: { id, username, role, fullName, firstName, lastName, photoUrl, access,
+ *                             impersonator: { id, username, name } | null } }
+ *   POST   /impersonation/return  (signed in as someone, Admin › Users › Sign in as) ends that session and signs the
+ *                             admin's own session back in (same session id, its remaining time, their current role)
+ *                             → { status, message, user (admin, as /me) }   400 VALIDATION_ERROR (not signed in as anyone)
+ *                             · 401 (cookie cleared) when the admin's own session has ended. Audited IMPERSONATE_END.
  *   POST   /change-password   { currentPassword, newPassword }          → { passwordChangedAt, signedOutSessions }
  *                             400 WRONG_PASSWORD (currentPassword) · 400 WEAK_PASSWORD (newPassword) · 429 after 10 / 15 min
+ *                             403 IMPERSONATION_FORBIDDEN while signed in as someone
  *   Emailed set-password links (no sign-in needed; 30 requests / 15 min per IP across both, counted always):
  *   POST   /invite/verify     { token }                                → { username, name, purpose: invite|reset|expired, expiresAt }
  *   POST   /invite/accept     { token, newPassword }                   sets the password, burns the link, signs in (cookie)
@@ -135,8 +143,11 @@ router.get('/password-policy', getPasswordPolicy);
 // GET /api/auth/me
 router.get('/me', authenticate, getMe);
 
-// POST /api/auth/change-password — signs out the user's other sessions on success.
-router.post('/change-password', authenticate, changePasswordLimiter, validateRequest({ body: changePasswordSchema }), changePassword);
+// POST /api/auth/impersonation/return — "Return to your account" after Admin › Users › Sign in as (SEC-11c).
+router.post('/impersonation/return', authenticate, returnToAccount);
+
+// POST /api/auth/change-password — signs out the user's other sessions on success. Not while signed in as someone.
+router.post('/change-password', authenticate, forbidWhileImpersonating, changePasswordLimiter, validateRequest({ body: changePasswordSchema }), changePassword);
 
 // POST /api/auth/invite/verify — who an emailed link is for.
 router.post('/invite/verify', noStore, inviteLimiter, validateRequest({ body: verifyInviteSchema }), verifyInvite);

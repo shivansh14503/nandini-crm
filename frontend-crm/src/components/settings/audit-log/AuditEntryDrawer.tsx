@@ -163,6 +163,7 @@ export function AuditEntryDrawer({ id, userNames, onClose, onOpenEntry, onOpenRe
                             <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
                                 by {displayUser(entry.changedBy, userNames)}
                                 {entry.actorRole ? ` (${entry.actorRole})` : ''}
+                                {entry.impersonatedBy ? `, via ${displayUser(entry.impersonatedBy, userNames)} (Sign in as)` : ''}
                             </Typography>
                         </>
                     ) : (
@@ -283,6 +284,10 @@ export function AuditEntryDrawer({ id, userNames, onClose, onOpenEntry, onOpenRe
                                     : `${displayUser(entry.changedBy, userNames)} (${entry.changedBy})${entry.actorRole ? ` · ${entry.actorRole}` : ''}`
                             }
                         />
+                        {/* "Sign in as" (SEC-11c): the admin who was signed in as the user above. */}
+                        {entry.impersonatedBy && (
+                            <InfoRow label="Signed in as them" value={`${displayUser(entry.impersonatedBy, userNames)} (${entry.impersonatedBy}), an admin`} />
+                        )}
                         <InfoRow label="When" value={entry.time} />
                         <InfoRow label="Source" value={entry.source ? (SOURCE_LABELS[entry.source] ?? entry.source) : null} />
                         <InfoRow label="Screen" value={entry.page} />

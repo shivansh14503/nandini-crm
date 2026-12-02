@@ -147,6 +147,8 @@ export function subscribeCrmUpdates(onUpdate: (detail: CrmSyncEventDetail) => vo
         onUpdate((event as CustomEvent<CrmSyncEventDetail>).detail ?? { timestamp: Date.now() });
     };
     const handleRemote = (event: MessageEvent<CrmSyncEventDetail>) => {
+        // A user switch is not a data update: AuthContext handles it (and drops every cached query).
+        if (isIdentitySwitch(event.data)) return;
         onUpdate(event.data ?? { timestamp: Date.now() });
     };
 
@@ -157,6 +159,40 @@ export function subscribeCrmUpdates(onUpdate: (detail: CrmSyncEventDetail) => vo
         window.removeEventListener(CRM_SYNC_EVENT, handleLocal);
         syncChannel?.removeEventListener('message', handleRemote);
     };
+}
+
+/**
+ * "Sign in as" and back (SEC-11c): the session cookie, shared by every tab of this browser, now belongs to another
+ * user. Sent on the same channel as the data updates, flagged `identitySwitch`, which `subscribeCrmUpdates` skips.
+ */
+export interface IdentitySwitchMessage {
+    identitySwitch: true;
+    /** The user the cookie now signs in as. */
+    userId: number;
+    timestamp: number;
+}
+
+const isIdentitySwitch = (data: unknown): data is IdentitySwitchMessage =>
+    typeof data === 'object' && data !== null && (data as Partial<IdentitySwitchMessage>).identitySwitch === true;
+
+/** Tells the other tabs that this browser now signs in as `userId` (they re-read the user and drop their cache). */
+export function notifyIdentitySwitch(userId: number): void {
+    try {
+        syncChannel?.postMessage({ identitySwitch: true, userId, timestamp: Date.now() } satisfies IdentitySwitchMessage);
+    } catch {
+        // Closed or failed channel: the other tabs find out on their next request or focus.
+    }
+}
+
+/** Another tab switched this browser's signed-in user ("Sign in as" or back). */
+export function subscribeIdentitySwitch(onSwitch: (userId: number) => void): () => void {
+    if (!syncChannel) return () => {};
+    const channel = syncChannel;
+    const handle = (event: MessageEvent) => {
+        if (isIdentitySwitch(event.data)) onSwitch(event.data.userId);
+    };
+    channel.addEventListener('message', handle);
+    return () => channel.removeEventListener('message', handle);
 }
 
 let crmDataVersion = 0;

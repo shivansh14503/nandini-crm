@@ -73,6 +73,20 @@ describe('auditContextMiddleware', () => {
         );
     });
 
+    it('adds the admin behind a "Sign in as" session (SEC-11c), and only then', async () => {
+        const req = fakeRequest({});
+        const res = { setHeader: () => undefined } as unknown as Response;
+        Object.assign(req, { user: { id: 7, username: 'asha', role: 'Sales' }, auth: { jti: 'imp-1', tracked: true, impersonator: { id: 2, username: 'meera', jti: 'admin-j' } } });
+        const origin = await new Promise<ReturnType<typeof currentAuditOrigin>>((resolve) => auditContextMiddleware(req, res, () => resolve(currentAuditOrigin())));
+        assert.equal(origin!.actorId, 7);
+        assert.equal(origin!.sessionId, 'imp-1');
+        assert.equal(origin!.impersonatorId, 2);
+        assert.equal(origin!.impersonatedBy, 'meera');
+        // A job started by the request keeps them (jobs spread the request's origin).
+        const jobOrigin = runWithAuditOrigin({ ...origin!, source: 'JOB' }, () => currentAuditOrigin());
+        assert.equal(jobOrigin!.impersonatedBy, 'meera');
+    });
+
     it('marks requests from other clients as API', async () => {
         const req = fakeRequest({});
         const res = { setHeader: () => undefined } as unknown as Response;

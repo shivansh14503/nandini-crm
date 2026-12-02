@@ -13,6 +13,19 @@ export interface User {
     photoUrl?: string | null;
     /** What the user's role allows (Admin › Roles). Read with `usePermissions`; the API enforces the same rules. */
     access?: UserAccess;
+    /**
+     * Set while an admin is signed in as this user ("Sign in as", SEC-11c): the admin behind the session. Everything
+     * is done as this user and recorded under the admin's name too. Null (or missing on older servers) otherwise.
+     */
+    impersonator?: Impersonator | null;
+}
+
+/** The admin behind a "Sign in as" session (GET /api/auth/me `impersonator`). */
+export interface Impersonator {
+    id: number;
+    username: string;
+    /** Full name, else the username. */
+    name: string;
 }
 
 export interface UserAccess {

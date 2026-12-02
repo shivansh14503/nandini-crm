@@ -16,7 +16,7 @@ import { assertSessionAllowed, openSession } from './sessionStart.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
 import type { ChangePasswordInput, LoginInput } from './auth.validator.js';
-import type { AuthSession, AuthUser } from '../../types/user.types.js';
+import type { AuthSession, AuthUser, Impersonator } from '../../types/user.types.js';
 
 const BCRYPT_ROUNDS = 12;
 const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
@@ -292,11 +292,20 @@ export const authService = {
         return { user: toAuthMeDto(user), token: tokenService.generateToken(authUser, { jti, tracked }, ttlSeconds), maxAgeMs: ttlSeconds * 1000 };
     },
 
-    /** GET /api/auth/me: the signed-in user read from the database (name and photo for the navbar). */
-    async me(userId: number): Promise<AuthMeDto> {
-        const row = await prisma.user.findUnique({ where: { id: userId }, select: AUTH_ME_SELECT });
+    /**
+     * GET /api/auth/me: the signed-in user read from the database (name and photo for the navbar), and the admin behind
+     * a "Sign in as" session (`impersonator`, SEC-11c) with their name.
+     */
+    async me(userId: number, impersonator?: Impersonator): Promise<AuthMeDto> {
+        const [row, admin] = await Promise.all([
+            prisma.user.findUnique({ where: { id: userId }, select: AUTH_ME_SELECT }),
+            impersonator ? prisma.user.findUnique({ where: { id: impersonator.id }, select: { fullName: true } }) : null,
+        ]);
         if (!row) throw HttpError.unauthorized(SESSION_ENDED);
-        return toAuthMeDto(row);
+        return toAuthMeDto(
+            row,
+            impersonator ? { id: impersonator.id, username: impersonator.username, name: admin?.fullName?.trim() || impersonator.username } : null,
+        );
     },
 
     /**

@@ -239,7 +239,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   while counting is logged and the sign-in still answers `401` (the per-address limit still applies). The lock message
   names the account only after five wrong passwords, a deliberate trade-off for a clear message.
 - On success the API signs a **JWT** (HS256, `JWT_SECRET`, expiry = `SESSION_TTL_SECONDS`, default 8 h) with
-  `{ id, username, role, tracked, jti }` and sets it as an **httpOnly cookie** named `token`
+  `{ id, username, role, tracked, jti }` (plus `imp` on a "Sign in as" session, below) and sets it as an **httpOnly cookie** named `token`
   (`secure` + `SameSite=None` in production, `Lax` in dev). A `Bearer` header is accepted as a fallback.
 - The session is also written to Redis as `session:{userId}:{jti}` with the same TTL. A *tracked* token whose key
   is missing is treated as revoked (logout, a password change, "Sign out" on My Profile). If Redis is unreachable at
@@ -297,7 +297,9 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     load data into this tab's cache nor save this draft (e.g. Ctrl+S behind the dialog). File and PDF fetches
     (`fetchWithSession`, `pdfTemplate.service` `fetchBinary`) are held the same way and report their errors to the
     same listeners (`notifyApiError`), so their 401s end the session too. If the unsaved work goes away while the dialog is up (the browser's Back button), it falls
-    through to the next case (`subscribeUnsavedWork`). **Discard changes** (`endExpiredSession`) does too.
+    through to the next case (`subscribeUnsavedWork`). **Discard changes** (`endExpiredSession`) does too. The same hold
+    applies when another tab switches this browser to another user ("Sign in as" or back, SEC-11c, §3.6); Discard and
+    the work going away then reload the page as that user instead of going to `/login`.
   - **Nothing unsaved**: `AuthContext` drops the user and sets the "session expired" note, and the guard sends the
     user to `/login?next=<this page>`; signing in again opens the dashboard.
 
@@ -409,6 +411,63 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   says it can't be read (`available: false`) and sign-outs answer `503 SESSIONS_UNAVAILABLE`.
   Screen: `app/admin/sessions`, `components/settings/sessions/` (`SessionsAdminView`: tabs Who's signed in, grouped
   by person with a search and a 30-second refresh, and Session rules, `?tab=rules`; hooks `useSessionsAdmin`).
+  A "Sign in as" session is listed under the person it signs in as, labelled with the admin (`impersonatedBy`), and can
+  be signed out like any other (that ends the admin's Sign in as).
+- **Sign in as** (SEC-11c, Jira CRM-222; Admin › Users row menu, `POST /api/admin/users/:id/impersonate`,
+  `modules/auth/impersonation.service.ts`): an admin holding the Users area sees the CRM as another user does, to
+  answer "what does Asha see?" without asking for her password. Rules: not their own account, not a deactivated user or
+  one still Invited, the manage rule of Admin › Users (`assertMayManageUser`: a Super Admin only by a Super Admin, no
+  user holding admin areas the admin lacks), not from a Sign in as session (`403 IMPERSONATION_FORBIDDEN`), 10 / 10 min
+  per admin, and Redis must be up (the admin's own session has to be checked on every request: `503
+  SERVICE_UNAVAILABLE` otherwise).
+  - **The session**: a new tracked session **of the user** (`session:{userId}:{jti}` with `impersonatorId`,
+    `impersonatorUsername`, `impersonatorJti` in its JSON) opened without `openSession`, so it takes no part in the
+    user's session limit (`countsTowardSessionLimit`: never counted, never signed out to make room, never blocks the
+    user's own sign-in). It ends after an hour (`IMPERSONATION_MAX_SECONDS`) or with the admin's own session, whichever
+    comes first; its idle timeout is the admin's own (else the user's role's). The user's `lastLoginAt` and
+    wrong-password count, and the admin's own session, are left alone. The JWT carries `imp: { id, username, jti }`
+    (`tokenService.verifyToken` refuses a malformed `imp`, or one on an untracked token).
+  - **Every request** (`authenticate`): besides the session itself, the admin's own session `session:{imp.id}:{imp.jti}`
+    must still be signed in (checked, and kept from idling out, with the same touch rule), the admin's current
+    role (role registry) must still hold the Users area, and the manage rule must still hold for both current roles
+    (`superAdminOnly` and `adminAreasNotHeldIssue`, as `assertMayManageUser` at the start: a role edited in Admin › Roles
+    revokes no session, so the user's role gaining an admin area the admin lacks, or becoming Super Admin, must end it
+    here). Otherwise the Sign in as session is deleted and the request gets the usual `401` (an admin who signs out, is
+    deactivated, has their sessions signed out or loses the area ends it at once). While Redis can't be asked the token is trusted, as for every session; it lasts at most an hour.
+    `req.auth.impersonator` carries the admin; `req.user` is the user, so every permission, record rule and admin page
+    is the user's.
+  - **What it can't do** (`forbidWhileImpersonating`, `403 IMPERSONATION_FORBIDDEN` "Not available while you’re signed
+    in as someone else."): change the password, edit the profile, photo or preferences, sign sessions out
+    (My Profile), write booking links, read logged email (`GET /api/email-logs`, private mail), or Sign in as again.
+    Everything else works as the user; meetings created send real invitations from the user's calendar.
+  - **Audit**: `IMPERSONATE_START` (SECURITY, WARNING) and `IMPERSONATE_END` (NOTICE) on `User:<id>` with `changedBy`
+    = the admin. Every other entry the session writes is the user's (`changedBy`, `actorId`, `sessionId`) with the
+    admin in `AuditLog.impersonatorId` / `impersonatedBy` (`currentAuditOrigin` reads `req.auth.impersonator`; imports,
+    mass actions and other jobs started from the session spread that origin, so they keep it). The Audit Log list shows
+    "<user> (via <admin>)", the entry drawer the admin, and the export an "Impersonated By" column (last).
+  - **Return to your account** (`POST /api/auth/impersonation/return`, or Sign out while signed in as): first checks the
+    Sign in as session itself is still signed in (`/auth/logout` runs without `authenticate`, so a token whose session
+    was signed out from My Profile or Who's signed in, or already returned, must not be swapped for the admin's session;
+    such a session, or one that can't be checked while Redis is down, just has its cookie cleared, with no audit entry).
+    Then it deletes the Sign in as session and, when the admin's own session is still signed in and they are still active, signs it back in
+    with a new token for the **same** `jti` (their role read from the database, the rest of that session's life as the
+    token's); otherwise the cookie is cleared (`401` on the return route).
+  - **Web app**: `/me` answers `impersonator: { id, username, name }`. AuthContext `startImpersonation` /
+    `stopImpersonation` drop every cached query, module store and the stored cache copy (`switchQueryCacheOwner`),
+    tell the other tabs on the `crmSync` BroadcastChannel (an `identitySwitch` message, which data-update subscribers
+    skip), then load `/dashboard` or `/admin/users` with a full page load,
+    so no draft or in-memory store of one identity is shown to or saved as the other (both refuse while the page holds
+    unsaved edits, `hasUnsavedWork`, so a leave prompt can't keep the old page open on the new cookie). A tab that hears
+    of a switch to another user drops its cache (`switchQueryCacheOwner`) and reloads; with unsaved edits of its own
+    (`hasUnsavedWork` counts one tab) it is held instead, as for an ended session (`SessionExpiredDialog`, which resumes
+    only for that tab's own user; Discard reloads as the new identity), so a draft is never saved as the other identity.
+    The held tab of an admin signed in as someone is never asked for the user's password: it resumes when they sign in as
+    that user again elsewhere. Signing in again from the dialog tells the other tabs too (it replaced the shared cookie).
+    While signed in as someone,
+    `ImpersonationBanner` (root layout) floats a warning-tone pill at the bottom with "Return to your account" (also the
+    first item of the navbar user menu, replacing Sign Out there and in the phone menu); My Profile hides the
+    change-password card and the session sign-out buttons; and a `401` never opens the session-expired dialog (it would
+    ask for the user's password): the cache is cleared and the browser goes to plain `/login`.
 
 **Authorization** (Admin › Roles; `modules/roles`, `modules/shared/accessControl.ts`)
 
@@ -853,9 +912,10 @@ commands fail immediately instead of hanging, and reconnects in the background (
 
 | Key pattern | Type | TTL | Written by | Purpose |
 | --- | --- | --- | --- | --- |
-| `session:{userId}:{jti}` | string (JSON: ip, userAgent, createdAt, lastSeenAt, endsAt, idleMinutes) | the longest session (built in `SESSION_TTL_SECONDS`, 8 h), or the idle timeout when sooner, slid forward by requests (SEC-02) | login | Revocable sessions; logout deletes the key; a password change deletes every other key of the user, a set-password link deletes all of them; My Profile lists them (`SCAN` + `GET` + `PTTL`) and signs out one or all others; Admin › Sessions lists everyone's (`SCAN session:*`) and signs any out; a sign-in beyond the session limit deletes the oldest; Admin › Users deletes all of a user's keys on deactivation or a role change |
+| `session:{userId}:{jti}` | string (JSON: ip, userAgent, createdAt, lastSeenAt, endsAt, idleMinutes; a "Sign in as" session also impersonatorId, impersonatorUsername, impersonatorJti, SEC-11c) | the longest session (built in `SESSION_TTL_SECONDS`, 8 h), or the idle timeout when sooner, slid forward by requests (SEC-02); a "Sign in as" session at most 1 h and never past the admin's own | login, Sign in as | Revocable sessions; logout deletes the key; a password change deletes every other key of the user, a set-password link deletes all of them; My Profile lists them (`SCAN` + `GET` + `PTTL`) and signs out one or all others; Admin › Sessions lists everyone's (`SCAN session:*`) and signs any out; a sign-in beyond the session limit deletes the oldest; Admin › Users deletes all of a user's keys on deactivation or a role change |
 | `ratelimit:admin-send-invite:user:{id}` | counter | 10 min | `POST /api/admin/users/:id/send-invite` | 20 invite / reset-link emails / 10 min / admin |
 | `ratelimit:admin-user-import:user:{id}` | counter | 10 min | `POST /api/admin/users/import` with `dryRun: false` (Bulk add, SEC-11b) | 60 adding requests (≤ 10 users each: ≤ 600 users and invite emails) / 10 min / admin; dry runs aren't counted |
+| `ratelimit:admin-impersonate:user:{id}` | counter | 10 min | `POST /api/admin/users/:id/impersonate` (Sign in as, SEC-11c) | 10 / 10 min / admin |
 | `ratelimit:set-password-link:ip:{ip}` | counter | 15 min | `POST /api/auth/invite/verify`, `/invite/accept` | 30 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
 | `ratelimit:change-password:user:{id}` | counter | 15 min | `POST /api/auth/change-password` | 10 password changes (right or wrong) / 15 min / user |
 | `ratelimit:session-revoke:user:{id}` | counter | 10 min | `DELETE /api/me/sessions[/:id]` | 30 session sign-outs / 10 min / user |

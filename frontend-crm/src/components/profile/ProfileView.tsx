@@ -12,6 +12,7 @@ import { CalendarConnectionsCard } from '@/components/integrations/CalendarConne
 import { EmailLoggingStatusCard } from '@/components/integrations/EmailLoggingStatusCard';
 import { PillTabs, errorMessage, secondaryButtonSx, surfaceSx, type PillTabItem } from '@/components/settings/form-customization/builderUi';
 import { useMyProfile } from '@/hooks/queries/useProfile';
+import { useAuth } from '@/context/AuthContext';
 import type { ProfileDto } from '@/types/profile.types';
 import { ChangePasswordCard } from './ChangePasswordCard';
 import { NotificationsPanel } from './NotificationsPanel';
@@ -69,6 +70,8 @@ export function ProfileView() {
     const searchParams = useSearchParams();
     const tab: ProfileTab = parseTab(searchParams.get('tab'));
     const { data: profile, isLoading, isError, error, refetch, isFetching } = useMyProfile();
+    // "Sign in as" (SEC-11c): an admin signed in as this user sees My Profile read-only (the server refuses the writes).
+    const impersonating = Boolean(useAuth().user?.impersonator);
 
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: ToastSeverity }>({ open: false, message: '', severity: 'success' });
     const notify = useCallback<Notify>((message, severity = 'success') => setToast({ open: true, message, severity }), []);
@@ -95,8 +98,8 @@ export function ProfileView() {
             case 'security':
                 return (
                     <Box role="tabpanel" aria-label="Security" sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                        <ChangePasswordCard profile={data} notify={notify} />
-                        <SessionsCard notify={notify} />
+                        {!impersonating && <ChangePasswordCard profile={data} notify={notify} />}
+                        <SessionsCard notify={notify} readOnly={impersonating} />
                     </Box>
                 );
             default:
@@ -131,11 +134,21 @@ export function ProfileView() {
                 </Alert>
             ) : (
                 <>
-                    <ProfileHeaderCard profile={profile} notify={notify} />
+                    {impersonating && (
+                        <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.82rem', overflowWrap: 'anywhere' }}>
+                            You&apos;re signed in as this user, so their profile, photo, preferences, password and sessions are read-only here.
+                        </Alert>
+                    )}
+                    {/* "Sign in as" (SEC-11c): the server refuses these writes, so the controls can't be used either. */}
+                    <Box inert={impersonating} sx={{ minWidth: 0 }}>
+                        <ProfileHeaderCard profile={profile} notify={notify} />
+                    </Box>
 
                     <PillTabs<ProfileTab> items={TABS} value={tab} onChange={changeTab} sx={{ '& [role="tab"]': { minHeight: 40 } }} />
 
-                    {renderPanel(tab, profile)}
+                    <Box inert={impersonating} sx={{ minWidth: 0 }}>
+                        {renderPanel(tab, profile)}
+                    </Box>
                 </>
             )}
 

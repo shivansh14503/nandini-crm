@@ -7,12 +7,25 @@ export interface AuthUser {
     role: string;
 }
 
+/**
+ * The admin behind a "Sign in as" session (SEC-11c): the JWT's `imp` claim. Their own session
+ * (`session:{id}:{jti}`) must stay signed in for this one to work.
+ */
+export interface Impersonator {
+    id: number;
+    username: string;
+    /** The admin's own session (JWT id), which "Return to your account" signs back into. */
+    jti: string;
+}
+
 /** Session identity carried by the JWT, used for Redis-backed revocation. */
 export interface AuthSession {
     /** JWT id; the Redis session key is `session:{userId}:{jti}`. */
     jti: string;
     /** False when Redis was down at login, so the session could not be recorded (and can't be revoked early). */
     tracked: boolean;
+    /** Set while an admin is signed in as this user (Admin › Users › Sign in as); absent otherwise. */
+    impersonator?: Impersonator;
 }
 
 declare global {

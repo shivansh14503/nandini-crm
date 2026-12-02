@@ -24,4 +24,19 @@ describe('session tokens', () => {
         const old = jwt.sign({ id: 7, username: 'palak', role: 'Admin' }, ENV.JWT_SECRET, { algorithm: 'HS256', expiresIn: 60, jwtid: 'j-3' });
         assert.deepEqual(tokenService.verifyToken(old), { id: 7, username: 'palak', role: 'Admin', jti: 'j-3', tracked: false });
     });
+
+    it('carries the admin behind a "Sign in as" session as the imp claim (SEC-11c)', () => {
+        const impersonator = { id: 2, username: 'meera', jti: 'admin-j' };
+        const token = tokenService.generateToken(user, { jti: 'j-4', tracked: true, impersonator });
+        assert.deepEqual((jwt.decode(token) as Record<string, unknown>).imp, impersonator);
+        assert.deepEqual(tokenService.verifyToken(token), { ...user, jti: 'j-4', tracked: true, impersonator });
+    });
+
+    it('refuses a malformed imp claim, and an untracked one', () => {
+        const sign = (claims: Record<string, unknown>) => jwt.sign({ ...user, tracked: true, ...claims }, ENV.JWT_SECRET, { algorithm: 'HS256', expiresIn: 60, jwtid: 'j-5' });
+        for (const imp of [null, 'meera', [], { id: '2', username: 'meera', jti: 'a' }, { id: 0, username: 'meera', jti: 'a' }, { id: 2, username: '', jti: 'a' }, { id: 2, username: 'meera' }]) {
+            assert.throws(() => tokenService.verifyToken(sign({ imp })), Error, JSON.stringify(imp));
+        }
+        assert.throws(() => tokenService.verifyToken(sign({ tracked: false, imp: { id: 2, username: 'meera', jti: 'a' } })));
+    });
 });

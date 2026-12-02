@@ -41,5 +41,16 @@ describe('toAdminSessionDtos', () => {
         assert.equal(dtos[2].photoUrl, '/api/user-photos/p1', 'the person’s profile photo');
         assert.equal(dtos[1].photoUrl, null);
         assert.equal(dtos[0].photoUrl, null, 'a removed user has none');
+        assert.equal(dtos[2].impersonatedBy, null);
+    });
+
+    it('labels a session an admin opened as the person (Sign in as, SEC-11c)', () => {
+        const [dto] = toAdminSessionDtos([{ ...rec(5, 'imp', '2026-12-02T08:00:00.000Z', null), impersonatorId: 1, impersonatorUsername: 'admin', impersonatorJti: 'mine' }], owners, {
+            userId: 1,
+            jti: 'mine',
+        });
+        assert.equal(dto.impersonatedBy, 'admin');
+        assert.equal(dto.name, 'Asha Kapoor');
+        assert.equal(dto.current, false);
     });
 });

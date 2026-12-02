@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate } from '../../middlewares/authMiddleware.js';
+import { authenticate, forbidWhileImpersonating } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -23,7 +23,8 @@ import { photoUploadSchema, profileUpdateSchema, sessionIdParamSchema, type Phot
  *   PUT    /photo            { mimeType: image/png|image/jpeg|image/webp, data: base64 or data: URI, fileName? }
  *                              ≤ 512 KB decoded → { photoUrl }   400 INVALID_IMAGE · 400 IMAGE_TOO_LARGE
  *   DELETE /photo            → { photoUrl: null }
- *   GET    /sessions         → { tracked, sessions: [{ id, current, ip, userAgent, device, createdAt, expiresAt }] }
+ *   GET    /sessions         → { tracked, sessions: [{ id, current, ip, userAgent, device, createdAt, expiresAt, lastSeenAt,
+ *                              impersonatedBy }] }
  *                              current first, then newest; { tracked: false, sessions: [] } while Redis is down
  *   DELETE /sessions/:id     signs out one other session → { id }   400 CURRENT_SESSION · 404 · 503 SESSIONS_UNAVAILABLE
  *   DELETE /sessions         signs out all other sessions → { signedOutSessions }
@@ -36,6 +37,9 @@ import { photoUploadSchema, profileUpdateSchema, sessionIdParamSchema, type Phot
  *                              400 VALIDATION_ERROR (path ['outOfOffice', 'from' | 'to' | 'message'] for the date rules)
  *
  * Changing the password is POST /api/auth/change-password; photos are served by GET /api/user-photos/:id.
+ * While an admin is signed in as the user (Admin › Users › Sign in as, SEC-11c) every write here is refused with 403
+ * IMPERSONATION_FORBIDDEN (profile, photo, preferences, signing sessions out); the GETs work. Sessions list
+ * `impersonatedBy` (the admin's username) on a "Sign in as" session, null on the user's own.
  */
 const router = Router();
 router.use(authenticate);
@@ -57,15 +61,15 @@ router.get('/profile', async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.get(requireUser(req)));
 });
 
-router.patch('/profile', validateRequest({ body: profileUpdateSchema }), async (req: Request, res: Response) => {
+router.patch('/profile', forbidWhileImpersonating, validateRequest({ body: profileUpdateSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.update(requireUser(req), req.body as ProfileUpdateInput), 'Profile updated');
 });
 
-router.put('/photo', validateRequest({ body: photoUploadSchema }), async (req: Request, res: Response) => {
+router.put('/photo', forbidWhileImpersonating, validateRequest({ body: photoUploadSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.setPhoto(requireUser(req), req.body as PhotoUploadInput), 'Photo updated');
 });
 
-router.delete('/photo', async (req: Request, res: Response) => {
+router.delete('/photo', forbidWhileImpersonating, async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.removePhoto(requireUser(req)), 'Photo removed');
 });
 
@@ -73,7 +77,7 @@ router.get('/preferences', async (req: Request, res: Response) => {
     sendSuccess(res, await preferencesService.get(requireUser(req)));
 });
 
-router.patch('/preferences', validateRequest({ body: preferencesPatchSchema }), async (req: Request, res: Response) => {
+router.patch('/preferences', forbidWhileImpersonating, validateRequest({ body: preferencesPatchSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await preferencesService.update(requireUser(req), req.body as PreferencesPatch), 'Preferences saved');
 });
 
@@ -81,13 +85,13 @@ router.get('/sessions', async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.sessions(requireUser(req), requireSession(req)));
 });
 
-router.delete('/sessions/:id', sessionRevokeLimiter, validateRequest({ params: sessionIdParamSchema }), async (req: Request, res: Response) => {
+router.delete('/sessions/:id', forbidWhileImpersonating, sessionRevokeLimiter, validateRequest({ params: sessionIdParamSchema }), async (req: Request, res: Response) => {
     const id = String(req.params.id);
     await profileService.revokeSession(requireUser(req), requireSession(req), id);
     sendSuccess(res, { id }, 'Session signed out');
 });
 
-router.delete('/sessions', sessionRevokeLimiter, async (req: Request, res: Response) => {
+router.delete('/sessions', forbidWhileImpersonating, sessionRevokeLimiter, async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.revokeOtherSessions(requireUser(req), requireSession(req)), 'Other sessions signed out');
 });
 

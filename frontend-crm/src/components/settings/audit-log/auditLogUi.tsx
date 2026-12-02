@@ -70,6 +70,8 @@ function actionTone(action: string): Tone {
         case 'LOGIN_FAILED':
         case 'ACCESS_DENIED':
         case 'ACCOUNT_LOCKED':
+        case 'IMPERSONATE_START':
+        case 'IMPERSONATE_END':
             return TONES.warning;
         case 'REVERT':
         case 'CONVERT':
@@ -184,6 +186,36 @@ export function RecordCell({ item, onOpen }: { item: AuditListItem; onOpen?: (hr
             {item.recordStatus === 'deleted' && <MutedBadge title="The record is in the recycle state (soft-deleted).">Deleted</MutedBadge>}
             {item.recordStatus === 'missing' && <MutedBadge title="The record no longer exists in the database.">Removed</MutedBadge>}
         </Box>
+    );
+}
+
+/**
+ * "via <admin>": the entry was made by an admin signed in as the user ("Sign in as", SEC-11c). A small amber chip
+ * beside the user's name.
+ */
+export function ImpersonatedByChip({ username, names }: { username: string; names: Map<string, string> }) {
+    const admin = displayUser(username, names);
+    return (
+        <Tooltip title={`Done by ${admin} (${username}) while signed in as this user`} arrow>
+            <Box
+                component="span"
+                sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    px: 0.75,
+                    py: 0.1,
+                    borderRadius: '9999px',
+                    fontSize: '0.68rem',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    color: TONES.warning.color,
+                    backgroundColor: TONES.warning.bg,
+                    border: `1px solid ${TONES.warning.border}`,
+                }}
+            >
+                via {admin}
+            </Box>
+        </Tooltip>
     );
 }
 
