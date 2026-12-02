@@ -320,5 +320,30 @@ export function compileCriteria(
     return out;
 }
 
+/** A condition `compileCriteria` would skip: its field is unknown, or it lacks what its operator needs. */
+export interface CriteriaProblem {
+    key: string;
+    reason: 'unknown' | 'incomplete';
+}
+
+/**
+ * The conditions `compileCriteria` would silently skip (unknown keys, incomplete conditions). A list just shows more
+ * records then; a mass update (DAT-03) must refuse them instead, since a dropped condition widens what it changes.
+ */
+export function criteriaProblems(
+    criteria: Pick<TableFilterCriteria, 'conditions'> | null | undefined,
+    fields: ReadonlyMap<string, SqlFilterField>,
+    ctx: CriteriaContext,
+): CriteriaProblem[] {
+    if (!criteria) return [];
+    const out: CriteriaProblem[] = [];
+    for (const [key, c] of Object.entries(criteria.conditions)) {
+        const field = fields.get(key);
+        if (!field) out.push({ key, reason: 'unknown' });
+        else if (!isConditionComplete(field.kind, c, ctx.today) || !field.match(c, ctx)) out.push({ key, reason: 'incomplete' });
+    }
+    return out;
+}
+
 /** `a AND b AND …` (`1 = 1` when empty). */
 export const andAll = (parts: Prisma.Sql[]): Prisma.Sql => (parts.length === 0 ? Prisma.sql`1 = 1` : Prisma.join(parts, ' AND '));

@@ -1075,7 +1075,11 @@ changes for users until an admin turns them on.
 **Data management (DAT)**
 - [ ] DAT-01 Duplicate rules — L, Must, P2
 - [ ] DAT-02 Duplicate finder and merge — L, Must, P2
-- [ ] DAT-03 Mass transfer, update and delete — M, Must, P1
+- [x] DAT-03 Mass transfer, update and delete — M, Must, P1 (2026-12-02, CRM-221): Admin › Data › Mass Update picks
+      a module's records with its Filter dialog, previews them, then changes their owner, sets one field or
+      soft-deletes them in a background run (`crm-mass-action`) that writes each record through its module's service
+      as the admin, with live progress, cancel, resume after a restart, per-record failures and a run history; no
+      notification per record (system-design §5.7, api-plan *Mass update*, database-design §4.35 `MassAction`).
 - [ ] DAT-04 Import upgrades — M, Should, P2
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2

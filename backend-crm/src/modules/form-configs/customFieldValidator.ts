@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { StatusCodes } from 'http-status-codes';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { businessNow } from '../../validators/notInPast.js';
@@ -62,6 +63,23 @@ export interface PayloadCheckOptions {
      * and not checked, like a hidden field. Needed on create too, where there are no `submittedKeys`.
      */
     notApplicableKeys?: ReadonlySet<string>;
+    /**
+     * Updates only: a required custom field is enforced only when this write changes its value (against
+     * `previousCustomFields`), so a write that sets one custom field isn't blocked by another required custom field the
+     * record has always left empty. Defaults to on inside `runWithChangedCustomFieldsRequired` (mass updates, DAT-03).
+     */
+    changedCustomFieldsOnly?: boolean;
+}
+
+const changedOnlyScope = new AsyncLocalStorage<true>();
+
+/**
+ * Runs `fn` with `changedCustomFieldsOnly` on for every update it makes (every await inside it included). A mass update
+ * (DAT-03) sets one custom field on records through their module's normal service, which sends the record's whole
+ * custom field bag: only the field being set must then pass its required check.
+ */
+export function runWithChangedCustomFieldsRequired<T>(fn: () => T): T {
+    return changedOnlyScope.run(true, fn);
 }
 
 const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -260,6 +278,7 @@ export function checkModulePayload(
     options: PayloadCheckOptions = {},
 ): Record<string, unknown> {
     const { submittedKeys, notRequired, previousCustomFields, allowPastDates, notApplicableKeys } = options;
+    const changedCustomOnly = previousCustomFields !== undefined && (options.changedCustomFieldsOnly ?? changedOnlyScope.getStore() === true);
     const today = (options.now ?? businessNow()).slice(0, 10);
     const input = customFields ?? {};
     const issues: ApiFieldError[] = [];
@@ -274,7 +293,9 @@ export function checkModulePayload(
         const path = isCustom ? [CUSTOM_FIELDS_KEY, field.fieldKey] : [field.fieldKey];
         const value = isCustom ? input[field.fieldKey] : payload[field.fieldKey];
         const requiredApplies =
-            (!submittedKeys || submittedKeys.has(isCustom ? CUSTOM_FIELDS_KEY : field.fieldKey)) && !(!isCustom && notRequired?.has(field.fieldKey));
+            (!submittedKeys || submittedKeys.has(isCustom ? CUSTOM_FIELDS_KEY : field.fieldKey)) &&
+            !(!isCustom && notRequired?.has(field.fieldKey)) &&
+            !(isCustom && changedCustomOnly && sameValue(value, previousCustomFields?.[field.fieldKey]));
 
         if (field.isRequired && requiredApplies) {
             const isCheckbox = field.fieldType === 'checkbox';

@@ -10,7 +10,7 @@ import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
 import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js';
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
-import { andAll, col, compileCriteria, inJsonList, numberOf, type SqlFilterField } from './criteriaSql.js';
+import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
 import {
     accessScopeSql,
     fieldScalar,
@@ -469,6 +469,19 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
                 Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${andAll([live, access(user), where])}`,
             );
             return toNumber(rows[0]?.total);
+        },
+
+        /**
+         * Mass update (DAT-03): the records the Filter dialog `criteria` keep (live, visible to the user), counted, with
+         * the first `take` ids by id. Conditions the list would skip (unknown fields, incomplete) are returned as
+         * `problems` instead, with no count, since skipping them would widen the selection.
+         */
+        async massSelection(criteria: ListCriteria, user: AuthUser, take: number): Promise<{ problems: CriteriaProblem[]; total: number; ids: string[] }> {
+            const parts = await loadParts(user);
+            const problems = criteriaProblems(criteria, parts.fields, parts.ctx);
+            if (problems.length > 0) return { problems, total: 0, ids: [] };
+            const { total, ids } = await idWindow(baseWhere(user, parts, criteria), Prisma.sql`${col(A, 'id')} ASC`, 0, take);
+            return { problems, total, ids };
         },
 
         /** Ids of every matching record (up to MAX_EXPORT_ROWS), for "Select all matching". */

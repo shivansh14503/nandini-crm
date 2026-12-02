@@ -13,6 +13,7 @@ export const QUEUE_NAMES = {
     mail: 'crm-mail',
     calendarSync: 'crm-calendar-sync',
     recordEvents: 'crm-events',
+    massAction: 'crm-mass-action',
 } as const;
 
 /** How long a producer waits for Redis before falling back to synchronous processing. */
@@ -131,6 +132,18 @@ export const recordEventsQueue = () =>
     getQueue(QUEUE_NAMES.recordEvents, {
         attempts: 1,
         removeOnComplete: { age: 60 * 60, count: 200 },
+        removeOnFail: { age: 7 * 24 * 60 * 60 },
+    });
+
+/**
+ * Mass updates (Admin › Data › Mass Update, DAT-03; src/jobs/workers/massAction.worker.ts): one job per run. Once each:
+ * the MassAction row holds the progress and outcome, and a run is resumable from it (a stalled job's run is picked
+ * up again from its row, never by a BullMQ retry).
+ */
+export const massActionQueue = () =>
+    getQueue(QUEUE_NAMES.massAction, {
+        attempts: 1,
+        removeOnComplete: { age: 24 * 60 * 60, count: 200 },
         removeOnFail: { age: 7 * 24 * 60 * 60 },
     });
 
