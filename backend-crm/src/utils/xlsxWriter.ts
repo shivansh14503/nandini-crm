@@ -7,7 +7,7 @@ import { createDeflateRaw, deflateRawSync } from 'node:zlib';
  * A one-sheet .xlsx written as a stream, so memory stays flat whatever the row count (SheetJS builds the whole
  * workbook in memory: ~1.2 GB for 100 k rows × 24 columns). Cells are inline strings; the header row is bold,
  * frozen and filterable. The file is a ZIP (deflate, data descriptors) of the minimal SpreadsheetML parts.
- * Used by the audit log export (modules/audit/auditExport.service.ts); read back by SheetJS in xlsxWriter.test.ts.
+ * Used by the audit log export (modules/audit/auditExport.service.ts); read back by exceljs in xlsxWriter.test.ts.
  */
 
 // ── ZIP ──────────────────────────────────────────────────────────────────────
@@ -177,14 +177,17 @@ export function columnName(index: number): string {
 const STYLE_HEADER = 1;
 const STYLE_WRAP = 2;
 
-function cellXml(value: string, style: number): string {
+function cellXml(ref: string, value: string, style: number): string {
     const text = value.length > MAX_CELL_LENGTH ? `${value.slice(0, MAX_CELL_LENGTH - 1)}…` : value;
     const space = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : '';
-    return `<c t="inlineStr" s="${style}"><is><t${space}>${xmlEscape(text)}</t></is></c>`;
+    return `<c r="${ref}" t="inlineStr" s="${style}"><is><t${space}>${xmlEscape(text)}</t></is></c>`;
 }
 
+/** Column letters by index, cached: every cell carries its reference (`B7`), which stricter readers such as exceljs need. */
+const COLUMN_NAMES: string[] = [];
+
 function rowXml(index: number, cells: string[], style: number): string {
-    return `<row r="${index}">${cells.map((cell) => cellXml(cell, style)).join('')}</row>`;
+    return `<row r="${index}">${cells.map((cell, i) => cellXml(`${(COLUMN_NAMES[i] ??= columnName(i))}${index}`, cell, style)).join('')}</row>`;
 }
 
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';

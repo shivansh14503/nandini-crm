@@ -20,7 +20,6 @@ import * as fs from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import * as XLSX from 'xlsx';
 import { ENV } from '../src/config/env.js';
 import { prisma } from '../src/config/prisma.js';
 import { connectRedis, isRedisReady, redis } from '../src/config/redis.js';
@@ -49,6 +48,7 @@ import type { AuthUser } from '../src/types/user.types.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import { cityMasterSeedKey, normalizePlaceName, parseCsvRecords, parsePopulation } from '../src/utils/cityMaster.js';
 import { parseStringArray, stringifyStringArray } from '../src/utils/mappers.js';
+import { readSheets } from '../src/utils/xlsxReader.js';
 import {
     NATURE_OF_CALLS,
     ORGANIZATION_PRODUCT_COMPANIES,
@@ -57,7 +57,6 @@ import {
     PRODUCT_COMPANIES,
 } from './seed-data/masters.js';
 
-XLSX.set_fs(fs);
 
 const SEED_DIR = dirname(fileURLToPath(import.meta.url));
 const ADDRESS_WORKBOOK = resolve(SEED_DIR, 'seed-data', 'CRM_Address_Master.xlsx');
@@ -149,9 +148,8 @@ async function seedAddressMaster(): Promise<void> {
         log(`address master skipped: ${ADDRESS_WORKBOOK} not found`);
         return;
     }
-    const workbook = XLSX.readFile(ADDRESS_WORKBOOK);
-    const countries = XLSX.utils
-        .sheet_to_json<CountryRow>(workbook.Sheets.Country_Master, { defval: '' })
+    const workbook = await readSheets(ADDRESS_WORKBOOK, ['Country_Master', 'State_Region_Master']);
+    const countries = (workbook.Country_Master as unknown as CountryRow[])
         .filter((row) => /^[A-Z]{2}$/.test(String(row.iso2_code).trim()))
         .map((row) => ({
             iso2Code: String(row.iso2_code).trim(),
@@ -161,7 +159,7 @@ async function seedAddressMaster(): Promise<void> {
         }));
     const countryCodes = new Set(countries.map((c) => c.iso2Code));
     const subdivisionsByCode = new Map<string, { subdivisionCode: string; countryIso2: string; subdivisionName: string; subdivisionType: string }>();
-    for (const row of XLSX.utils.sheet_to_json<SubdivisionRow>(workbook.Sheets.State_Region_Master, { defval: '' })) {
+    for (const row of workbook.State_Region_Master as unknown as SubdivisionRow[]) {
         const code = String(row.subdivision_code).trim();
         const countryIso2 = String(row.country_iso2).trim();
         if (!code || !countryCodes.has(countryIso2)) continue;
