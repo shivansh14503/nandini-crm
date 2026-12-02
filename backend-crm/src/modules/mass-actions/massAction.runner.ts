@@ -33,7 +33,7 @@ import { MASS_MODULES, type MassActionKind, type MassModuleInfo, type MassModule
  */
 
 /** A running run whose heartbeat is older than this was interrupted (crash, restart) and is picked up again. */
-export const STALE_AFTER_MS = 60 * 1000;
+export const STALE_AFTER_MS = 2 * 60 * 1000;
 /** A running run writes its heartbeat at least this often, also while one slow record runs. */
 export const HEARTBEAT_MS = 15 * 1000;
 /** Records per chunk (progress, heartbeat and cancel check after each). */

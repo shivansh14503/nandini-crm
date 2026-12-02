@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiClientError } from '@/services/apiClient';
 import { massActionsService } from '@/services/massActions.service';
 import { isMassActionActive, type MassActionDto, type MassActionModule, type MassCriteria, type StartMassActionBody } from '@/types/massActions.types';
 
@@ -34,8 +35,12 @@ export function useMassPreview(module: MassActionModule | null, criteria: MassCr
     });
 }
 
-/** Polling stops while the last fetch failed (no access any more, run gone, server error) instead of retrying forever. */
-const failed = (q: { state: { status: string } }) => q.state.status === 'error';
+/**
+ * Polling stops on an error that won't go away (no access any more, run gone), not on a failed refresh: a deploy
+ * restarting the API mid-run must not freeze the progress card.
+ */
+const failed = (q: { state: { error: unknown } }) =>
+    q.state.error instanceof ApiClientError && (q.state.error.status === 403 || q.state.error.status === 404);
 
 /** Recent runs (all admins), newest first; refreshes while one is still going. */
 export function useMassActionHistory(limit = 20) {

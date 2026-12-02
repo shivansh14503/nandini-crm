@@ -1283,7 +1283,7 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
 - `originJson` NVARCHAR(MAX) NULL: the starting request's audit origin (IP, browser, screen, session).
 - `requestedById` INT, `requestedBy` NVARCHAR(50): the admin who started it (every record is written as them).
 - `createdAt`, `startedAt` NULL, `finishedAt` NULL, `heartbeatAt` NULL (written after every chunk and every 15 s; a
-  running run whose heartbeat is older than 60 s is picked up again), `claimToken` NVARCHAR(36) NULL (set by the runner
+  running run whose heartbeat is older than 2 minutes is picked up again), `claimToken` NVARCHAR(36) NULL (set by the runner
   that claims the run; its progress and finish writes require it, so a runner whose run was taken over writes nothing
   more).
 
