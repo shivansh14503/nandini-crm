@@ -25,8 +25,13 @@ import { LEAVER_MODULES, SERIES_ITEM, type LeaverModuleKey, type LeaverScope } f
  *
  * Activities: never follow-up activities (an open one moves with its lead or opportunity; completed ones are history)
  * nor meetings organised outside the CRM (the organiser's calendar owns them). A repeating activity the leaver owns
- * moves as a series item (`activity-series:<id>`, the series' owner and template; its future, not-on-their-own
- * occurrences are rewritten with it), so those occurrences are not activity items of their own.
+ * that still creates or holds future occurrences moves as a series item (`activity-series:<id>`: the series' owner and
+ * template, and its Planned, not-changed-alone occurrences from the selection time on, through the series service), so
+ * those occurrences are not activity items of their own (moved one by one they would become exceptions). The run
+ * stores the selection time (`LeaverParams.selectedAt`) so the series item moves exactly the occurrences left to it.
+ *
+ * The leaver's names: the username, and the full name only when no other user has it as username or full name
+ * (leaver.service.ts resolves that and passes a blank full name otherwise), so a colleague's records are never matched.
  */
 
 /** Most records one leaver transfer moves (all modules together, series included). */
@@ -42,7 +47,7 @@ export interface LeaverModuleCount {
     module: LeaverModuleKey;
     all: number;
     open: number;
-    /** activities only: repeating series the leaver owns that still create occurrences. */
+    /** activities only: repeating series the leaver owns that still create or hold future occurrences. */
     series?: number;
 }
 
@@ -84,8 +89,13 @@ export function leaverNames(leaver: Pick<Leaver, 'username' | 'fullName'>): stri
 /** `column` (trimmed) is one of the leaver's names: exact, case-insensitive under the database collation. */
 const isLeaver = (column: Prisma.Sql, leaver: Leaver) => Prisma.sql`LTRIM(RTRIM(${column})) COLLATE DATABASE_DEFAULT IN (${Prisma.join(leaverNames(leaver))})`;
 
-/** Repeating series the leaver owns that still create occurrences (alias `s`). */
-const seriesWhere = (leaver: Leaver) => Prisma.sql`[s].[isDeleted] = 0 AND [s].[endedAt] IS NULL AND ${isLeaver(col('s', 'assignedTo'), leaver)}`;
+/**
+ * Repeating series the leaver owns (alias `s`) that still create occurrences, or have ended (their last occurrence is
+ * created) but still hold a future Planned occurrence the series item moves. `now`: the selection's.
+ */
+const seriesWhere = (leaver: Leaver, now: Date) => Prisma.sql`[s].[isDeleted] = 0 AND ${isLeaver(col('s', 'assignedTo'), leaver)} AND ([s].[endedAt] IS NULL OR EXISTS (
+        SELECT 1 FROM [dbo].[Activity] AS [fa] WHERE [fa].[seriesId] = [s].[id] AND [fa].[isDeleted] = 0 AND [fa].[seriesException] = 0
+        AND [fa].[status] = ${PLANNED_STATUS} AND [fa].[externalOrganizer] = 0 AND [fa].[startAt] >= ${now}))`;
 
 /** The leaver owns the record, and it is live. */
 export function ownerSql(module: LeaverModuleKey, leaver: Leaver, ctx: LeaverSqlContext): Prisma.Sql {
@@ -99,7 +109,7 @@ export function ownerSql(module: LeaverModuleKey, leaver: Leaver, ctx: LeaverSql
     // Follow-ups move with their lead / opportunity; meetings organised outside the CRM keep their owner; the future
     // occurrences a series item rewrites (Planned, not changed on their own, not started) go with their series.
     const seriesMoves = Prisma.sql`CASE WHEN ${col(A, 'seriesException')} = 0 AND ${col(A, 'status')} = ${PLANNED_STATUS} AND ${col(A, 'startAt')} >= ${ctx.now}
-        AND EXISTS (SELECT 1 FROM [dbo].[ActivitySeries] AS [s] WHERE [s].[id] = ${col(A, 'seriesId')} AND ${seriesWhere(leaver)}) THEN 1 ELSE 0 END`;
+        AND EXISTS (SELECT 1 FROM [dbo].[ActivitySeries] AS [s] WHERE [s].[id] = ${col(A, 'seriesId')} AND ${seriesWhere(leaver, ctx.now)}) THEN 1 ELSE 0 END`;
     return Prisma.sql`${live} AND ISNULL(${col(A, 'origin')}, '') <> 'followup' AND ${col(A, 'externalOrganizer')} = 0 AND ${seriesMoves} = 0`;
 }
 
@@ -146,8 +156,8 @@ export function leaverCountSql(module: LeaverModuleKey, leaver: Leaver, ctx: Lea
     return Prisma.sql`SELECT COUNT(*) AS [all], SUM(CASE WHEN ${openSql(module, ctx)} THEN 1 ELSE 0 END) AS [open] FROM ${fromOf(module)} WHERE ${ownerSql(module, leaver, ctx)}`;
 }
 
-export function leaverSeriesSql(leaver: Leaver, take: number): Prisma.Sql {
-    return Prisma.sql`SELECT TOP (${take}) [s].[id] AS [id] FROM [dbo].[ActivitySeries] AS [s] WHERE ${seriesWhere(leaver)} ORDER BY [s].[id] ASC`;
+export function leaverSeriesSql(leaver: Leaver, ctx: Pick<LeaverSqlContext, 'now'>, take: number): Prisma.Sql {
+    return Prisma.sql`SELECT TOP (${take}) [s].[id] AS [id] FROM [dbo].[ActivitySeries] AS [s] WHERE ${seriesWhere(leaver, ctx.now)} ORDER BY [s].[id] ASC`;
 }
 
 const toNumber = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -163,7 +173,7 @@ export async function countLeaverRecords(leaver: Leaver, ctx?: LeaverSqlContext)
     const c = ctx ?? (await leaverSqlContext());
     const [rows, series] = await Promise.all([
         Promise.all(LEAVER_MODULES.map((module) => prisma.$queryRaw<{ all: unknown; open: unknown }[]>(leaverCountSql(module, leaver, c)))),
-        prisma.$queryRaw<{ total: unknown }[]>(Prisma.sql`SELECT COUNT(*) AS [total] FROM [dbo].[ActivitySeries] AS [s] WHERE ${seriesWhere(leaver)}`),
+        prisma.$queryRaw<{ total: unknown }[]>(Prisma.sql`SELECT COUNT(*) AS [total] FROM [dbo].[ActivitySeries] AS [s] WHERE ${seriesWhere(leaver, c.now)}`),
     ]);
     return LEAVER_MODULES.map((module, i) => ({
         module,
@@ -193,10 +203,26 @@ export async function selectLeaverIds(leaver: Leaver, scope: LeaverScope, module
         const rows = await prisma.$queryRaw<{ id: string }[]>(leaverSelectSql(module, leaver, scope, c, room()));
         out.push(...rows.map((r) => `${module}:${r.id}`));
         if (module === 'activities' && out.length <= MAX_LEAVER_RECORDS) {
-            const series = await prisma.$queryRaw<{ id: string }[]>(leaverSeriesSql(leaver, room()));
+            const series = await prisma.$queryRaw<{ id: string }[]>(leaverSeriesSql(leaver, c, room()));
             out.push(...series.map((r) => `${SERIES_ITEM}:${r.id}`));
         }
         if (out.length > MAX_LEAVER_RECORDS) throw tooManyLeaverRecords(MAX_LEAVER_RECORDS);
     }
     return out;
+}
+
+const sameName = (a: string | null | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The occurrences of series `seriesId` a leaver run left to its series item that still belong to one of `owners`:
+ * live, Planned, not changed on their own, not organised outside the CRM, starting at or after `since` (the run's
+ * selection time). The runner moves them one by one when the series item couldn't move the series.
+ */
+export async function leaverSeriesLeftovers(seriesId: string, owners: readonly string[], since: Date): Promise<string[]> {
+    const rows = await prisma.activity.findMany({
+        where: { seriesId, isDeleted: false, status: PLANNED_STATUS, seriesException: false, externalOrganizer: false, startAt: { gte: since } },
+        select: { id: true, assignedTo: true },
+        orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.filter((row) => owners.some((owner) => sameName(row.assignedTo, owner))).map((row) => row.id);
 }

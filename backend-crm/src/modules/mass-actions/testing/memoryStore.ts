@@ -33,6 +33,7 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
             heartbeatAt: null,
             claimToken: null,
             subjectUserId: null,
+            moduleCountsJson: null,
             ...row,
         } as MassAction;
         rows.set(full.id, full);

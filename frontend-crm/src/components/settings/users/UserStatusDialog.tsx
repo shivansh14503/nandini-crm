@@ -46,7 +46,8 @@ export function UserStatusDialog({
     const nameOf = useOwnerName(user?.username ?? '');
     const [step, setStep] = useState<'records' | 'confirm'>('records');
     const [moveChoice, setMoveChoice] = useState<boolean | null>(null);
-    const move = moveChoice ?? transfer.hasRecords;
+    // On by default only when the admin may move something (edit rights on a module they own records in).
+    const move = moveChoice ?? transfer.canMoveAny;
     const showRecordsStep = action === 'deactivate' && (transfer.records.isLoading || transfer.hasRecords || transfer.records.isError);
     const shownStep = showRecordsStep ? step : 'confirm';
     const moving = move && transfer.hasRecords ? transfer.body : null;
@@ -111,7 +112,9 @@ export function UserStatusDialog({
                         {move && transfer.hasRecords && !transfer.valid && (
                             <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
                                 {transfer.movableModules === 0
-                                    ? 'Nothing you can move with these choices. Pick “All records”, or turn off “Move their records”.'
+                                    ? transfer.draft.scope === 'open' && transfer.movableInAll > 0
+                                        ? 'No open records you can move. Pick “All records”, or turn off “Move their records”.'
+                                        : 'You can’t move any of their records (you need edit rights on those modules). Turn off “Move their records”.'
                                     : transfer.draft.owner || transfer.draft.perModule
                                       ? `Pick a new owner for every module that moves, or “Keep with ${name}”.`
                                       : 'Pick who takes over, or turn off “Move their records”.'}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, TextField, Typography } from '@mui/material';
 import { errorMessage, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { flattenTree } from '@/components/settings/security-groups/securityGroupTree';
@@ -32,9 +32,18 @@ const groupLabel = (g: AdminUserGroupRef) => (g.isActive ? g.name : `${g.name} (
 /**
  * The user's security groups in the user drawer (SEC-11a), saved on their own ("Save groups", PUT
  * /:id/security-groups) apart from the user form. New picks are active groups only, and only for an active user;
- * archived groups they are in stay listed. Read-only chips when the admin may not manage the user.
+ * archived groups they are in stay listed. Read-only chips when the admin may not manage the user. `onDirtyChange` tells
+ * the drawer while picks are unsaved, so its leave guard and discard prompt cover them.
  */
-export function UserSecurityGroupsField({ user, lockedReason }: { user: AdminUserDto; lockedReason: string | null }) {
+export function UserSecurityGroupsField({
+    user,
+    lockedReason,
+    onDirtyChange,
+}: {
+    user: AdminUserDto;
+    lockedReason: string | null;
+    onDirtyChange?: (dirty: boolean) => void;
+}) {
     const groups = useSecurityGroups();
     const save = useSetUserSecurityGroups();
     /** What the server holds (updated after each save; the drawer's `user` is fixed for its life). */
@@ -52,6 +61,12 @@ export function UserSecurityGroupsField({ user, lockedReason }: { user: AdminUse
     }, [groups.data, saved]);
     const byId = useMemo(() => new Map(options.map((o) => [o.id, o])), [options]);
     const selected = selectedIds.map((id) => byId.get(id)).filter((o): o is GroupOption => Boolean(o));
+    // A locked field is never dirty (nothing can be picked).
+    const dirty = !lockedReason && !sameIds(selectedIds, savedIds);
+    useEffect(() => {
+        onDirtyChange?.(dirty);
+    }, [dirty, onDirtyChange]);
+    useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
     if (lockedReason) {
         return (
@@ -70,7 +85,6 @@ export function UserSecurityGroupsField({ user, lockedReason }: { user: AdminUse
         );
     }
 
-    const dirty = !sameIds(selectedIds, savedIds);
     const pending = save.isPending;
 
     const submit = async () => {

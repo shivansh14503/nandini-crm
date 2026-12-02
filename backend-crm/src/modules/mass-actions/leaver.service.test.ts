@@ -6,7 +6,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import type { StatusChangeResult } from '../user-admin/userAdmin.service.js';
 import type { LeaverModuleKey } from './leaver.items.js';
-import { leaverSelectSql, leaverSeriesSql, MAX_LEAVER_RECORDS, openSql, ownerSql } from './leaver.selection.js';
+import { leaverSelectSql, leaverSeriesSql, MAX_LEAVER_RECORDS, openSql, ownerSql, type Leaver } from './leaver.selection.js';
 import { createLeaverService, leaverSummary, type LeaverServiceDeps } from './leaver.service.js';
 import type { LeaverParams } from './massAction.runner.js';
 import { memoryStore } from './testing/memoryStore.js';
@@ -17,12 +17,15 @@ const HR: AuthUser = { id: 7, username: 'hr', role: 'HR Admin' };
 const LEAVER = { id: 42, username: 'asha', fullName: 'Asha Rao', role: 'Sales', isActive: false };
 const BOSS = { id: 1, username: 'root', fullName: 'Root', role: 'Super Admin', isActive: false };
 
-function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER } = {}) {
+const SELECTED_AT = new Date('2026-12-02T09:30:00.000Z');
+
+function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER; takenNames?: string[] } = {}) {
     const store = memoryStore(opts.active ? [{ id: 'busy', status: 'running', heartbeatAt: new Date() }] : []);
     const dispatched: string[] = [];
     const audits: AuditEntry[] = [];
     const deactivated: number[] = [];
-    const selected: { scope: string; modules: LeaverModuleKey[] }[] = [];
+    const selected: { scope: string; modules: LeaverModuleKey[]; leaver: Leaver }[] = [];
+    const counted: Leaver[] = [];
     let target = opts.target ?? LEAVER;
     const deps: LeaverServiceDeps = {
         store,
@@ -35,15 +38,19 @@ function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER 
             return username.toLowerCase();
         },
         userNames: async (names) => new Map(names.map((n) => [n.toLowerCase(), n === 'ravi' ? 'Ravi Kumar' : n === 'meena' ? 'Meena Iyer' : n])),
-        counts: async () => [
+        nameTaken: async (_userId, name) => (opts.takenNames ?? []).some((n) => n.toLowerCase() === name.toLowerCase()),
+        counts: async (leaver) => {
+            counted.push(leaver);
+            return [
             { module: 'leads', all: 40, open: 12 },
             { module: 'contacts', all: 3, open: 3 },
             { module: 'activities', all: 0, open: 0, series: 2 },
             { module: 'tickets', all: 0, open: 0 },
-        ],
-        select: async (_leaver, scope, modules) => {
-            selected.push({ scope, modules });
-            return opts.ids ?? ['leads:l1', 'leads:l2', 'contacts:c1'];
+            ];
+        },
+        select: async (leaver, scope, modules) => {
+            selected.push({ scope, modules, leaver });
+            return { ids: opts.ids ?? ['leads:l1', 'leads:l2', 'contacts:c1'], selectedAt: SELECTED_AT };
         },
         dispatch: async (id) => {
             dispatched.push(id);
@@ -64,7 +71,7 @@ function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER 
         },
         origin: () => ({ requestId: 'req-1', source: 'UI', route: '/api/admin/users/42/transfer' }),
     };
-    return { service: createLeaverService(deps), store, dispatched, audits, deactivated, selected };
+    return { service: createLeaverService(deps), store, dispatched, audits, deactivated, selected, counted };
 }
 
 async function rejects(promise: Promise<unknown>, status: number, code: string, path?: string[]) {
@@ -127,7 +134,7 @@ describe('leaver record transfer: service', () => {
         assert.equal(dto.total, 3);
         assert.equal(dto.subjectUserId, 42);
         assert.equal(dto.summary, "Move Asha Rao's open records (2 modules)");
-        assert.deepEqual(t.selected, [{ scope: 'open', modules: ['leads', 'contacts'] }]);
+        assert.deepEqual(t.selected, [{ scope: 'open', modules: ['leads', 'contacts'], leaver: { id: 42, username: 'asha', fullName: 'Asha Rao' } }]);
         assert.deepEqual(t.dispatched, [dto.id]);
         const row = (await t.store.get(dto.id))!;
         assert.equal(row.subjectUserId, 42);
@@ -142,6 +149,8 @@ describe('leaver record transfer: service', () => {
                 { module: 'leads', assignTo: 'ravi', assignToName: 'Ravi Kumar' },
                 { module: 'contacts', assignTo: 'meena', assignToName: 'Meena Iyer' },
             ],
+            ownerNames: ['asha', 'Asha Rao'],
+            selectedAt: SELECTED_AT.toISOString(),
         });
         assert.deepEqual(
             t.audits.map((a) => [a.entityType, a.entityId, a.action, a.changedBy, (a.changes as Record<string, unknown>).outcome]),
@@ -151,6 +160,26 @@ describe('leaver record transfer: service', () => {
         assert.equal((await t.service.latest(42)).id, dto.id);
         assert.equal((await t.service.cancelLatest(HR, 42)).status, 'cancelled');
         await rejects(t.service.latest(1), 404, 'NOT_FOUND');
+    });
+
+    it('matches the full name only when no other user has it as username or full name', async () => {
+        // A leaver "Ravi" (username ravi.k) and a colleague whose username is "ravi": only ravi.k's records are theirs.
+        const ravi = { ...LEAVER, username: 'ravi.k', fullName: 'Ravi' };
+        const clash = setup({ target: ravi, takenNames: ['ravi'], ids: ['leads:l1'] });
+        await clash.service.records(HR, 42);
+        assert.deepEqual(clash.counted, [{ id: 42, username: 'ravi.k', fullName: '' }]);
+        const dto = await clash.service.transfer(HR, 42, { scope: 'all', owners: { leads: 'meena' } });
+        assert.equal(clash.selected[0].leaver.fullName, '');
+        const params = JSON.parse((await clash.store.get(dto.id))!.paramsJson) as LeaverParams;
+        assert.deepEqual(params.ownerNames, ['ravi.k']);
+        // The name is still shown.
+        assert.equal(params.leaverName, 'Ravi');
+        assert.equal(dto.summary, "Move Ravi's records (1 module)");
+
+        // No other user has it: the full name counts.
+        const free = setup({ target: ravi });
+        await free.service.records(HR, 42);
+        assert.deepEqual(free.counted, [{ id: 42, username: 'ravi.k', fullName: 'Ravi' }]);
     });
 
     it('checks the body, the user, the owners and the admin’s rights before anything starts', async () => {
@@ -242,8 +271,14 @@ describe('leaver record transfer: selection SQL', () => {
         assert.match(sql, /ISNULL\(\[a\]\.\[origin\], ''\) <> 'followup'/);
         assert.match(sql, /\[a\]\.\[externalOrganizer\] = 0/);
         assert.match(sql, /\[a\]\.\[seriesException\] = 0 AND \[a\]\.\[status\] = \? AND \[a\]\.\[startAt\] >= \?/);
-        assert.match(sql, /\[s\]\.\[isDeleted\] = 0 AND \[s\]\.\[endedAt\] IS NULL/);
-        assert.match(flat(leaverSeriesSql(leaver, 10)), /SELECT TOP \(\?\) \[s\]\.\[id\] AS \[id\] FROM \[dbo\]\.\[ActivitySeries\]/);
+        // Live series, and ended ones (last occurrence created) that still hold a future Planned occurrence.
+        assert.match(sql, /\[s\]\.\[isDeleted\] = 0 AND .* AND \(\[s\]\.\[endedAt\] IS NULL OR EXISTS \( SELECT 1 FROM \[dbo\]\.\[Activity\] AS \[fa\]/);
+        assert.match(sql, /\[fa\]\.\[seriesException\] = 0 AND \[fa\]\.\[status\] = \? AND \[fa\]\.\[externalOrganizer\] = 0 AND \[fa\]\.\[startAt\] >= \?/);
+        const series = leaverSeriesSql(leaver, ctx, 10);
+        assert.match(flat(series), /SELECT TOP \(\?\) \[s\]\.\[id\] AS \[id\] FROM \[dbo\]\.\[ActivitySeries\] AS \[s\] WHERE .*\[fa\]\.\[startAt\] >= \?/);
+        // The series items and the occurrences left out of the activity items use the same cut-off.
+        assert.ok(series.values.some((v) => v instanceof Date && v.getTime() === ctx.now.getTime()));
+        assert.equal(ownerSql('activities', leaver, ctx).values.filter((v) => v instanceof Date && v.getTime() === ctx.now.getTime()).length, 2);
     });
 
     it('defines open per module', () => {

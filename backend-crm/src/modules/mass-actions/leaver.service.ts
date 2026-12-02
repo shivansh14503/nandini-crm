@@ -10,7 +10,7 @@ import { assertAssigneeValid, canDo } from '../shared/accessControl.js';
 import { assertMayManageUser } from '../user-admin/manageGuard.js';
 import { userAdminService, type StatusChangeResult } from '../user-admin/userAdmin.service.js';
 import { LEAVER_MODULES, LEAVER_SCOPES, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
-import { countLeaverRecords, selectLeaverIds, type Leaver, type LeaverModuleCount } from './leaver.selection.js';
+import { countLeaverRecords, leaverNames, leaverSqlContext, selectLeaverIds, type Leaver, type LeaverModuleCount } from './leaver.selection.js';
 import { MASS_MODULES } from './massAction.modules.js';
 import { LEAVER_MODULE, leaverItemModule, type LeaverParams, type LeaverPart, type MassActionStore } from './massAction.runner.js';
 import { dispatchMassAction, massActionService, toMassActionDto, userNames, type MassActionDto } from './massAction.service.js';
@@ -85,8 +85,11 @@ export interface LeaverServiceDeps {
     /** The new owner as stored (400 when not an active user or outside the actor's assignment rules; path `owners.<module>`). */
     assertAssignee: (username: string, actor: AuthUser, module: LeaverModuleKey) => Promise<string>;
     userNames: (usernames: string[]) => Promise<Map<string, string>>;
+    /** True when a user other than `userId` has `name` as username or full name (case-insensitive). */
+    nameTaken: (userId: number, name: string) => Promise<boolean>;
     counts: (leaver: Leaver) => Promise<LeaverModuleCount[]>;
-    select: (leaver: Leaver, scope: LeaverScope, modules: LeaverModuleKey[]) => Promise<string[]>;
+    /** The frozen items, and the moment the selection ran (its `now`: the series items' cut-off). */
+    select: (leaver: Leaver, scope: LeaverScope, modules: LeaverModuleKey[]) => Promise<{ ids: string[]; selectedAt: Date }>;
     dispatch: (runId: string) => Promise<void>;
     resumeStale: () => Promise<void>;
     cancel: (runId: string, actor: AuthUser) => Promise<MassActionDto>;
@@ -118,6 +121,16 @@ interface TransferPlan {
 export function createLeaverService(deps: LeaverServiceDeps) {
     async function dto(row: MassAction, withDetails = true): Promise<MassActionDto> {
         return toMassActionDto(row, await deps.userNames([row.requestedBy]), withDetails);
+    }
+
+    /**
+     * The leaver as the selection matches records: the username always, the full name only when no other user has it
+     * as username or full name (a leaver "Ravi" must not take the records of a colleague whose username is "ravi").
+     */
+    async function leaverOf(target: TargetUser): Promise<Leaver> {
+        const full = target.fullName.trim();
+        const clash = Boolean(full) && !sameUser(full, target.username) && (await deps.nameTaken(target.id, full));
+        return { id: target.id, username: target.username, fullName: clash ? '' : target.fullName };
     }
 
     async function loadTarget(id: number): Promise<TargetUser> {
@@ -156,9 +169,9 @@ export function createLeaverService(deps: LeaverServiceDeps) {
             await deps.resumeStale();
             throw runningConflict();
         }
-        const leaver: Leaver = { id: target.id, username: target.username, fullName: target.fullName };
+        const leaver = await leaverOf(target);
         const leaverName = target.fullName.trim() || target.username;
-        const ids = await deps.select(
+        const { ids, selectedAt } = await deps.select(
             leaver,
             scope,
             parts.map((p) => p.module),
@@ -167,7 +180,16 @@ export function createLeaverService(deps: LeaverServiceDeps) {
             const message = `${leaverName} has no ${scope === 'open' ? 'open ' : ''}records to move in these modules.`;
             throw new HttpError(message, 400, { code: 'MASS_ACTION_NOTHING' });
         }
-        const params: LeaverParams = { kind: 'leaver', leaverUserId: target.id, leaver: target.username, leaverName, scope, parts };
+        const params: LeaverParams = {
+            kind: 'leaver',
+            leaverUserId: target.id,
+            leaver: target.username,
+            leaverName,
+            scope,
+            parts,
+            ownerNames: leaverNames(leaver),
+            selectedAt: selectedAt.toISOString(),
+        };
         const moved = new Set(ids.map(leaverItemModule).filter(Boolean));
         const summary = leaverSummary(leaverName, scope, moved.size);
         const origin = deps.origin();
@@ -211,7 +233,7 @@ export function createLeaverService(deps: LeaverServiceDeps) {
         /** GET /api/admin/users/:id/records: what the user owns per module, what the admin may move, the latest transfer. */
         async records(actor: AuthUser, id: number): Promise<UserRecordsDto> {
             const target = await loadTarget(id);
-            const [counts, latest] = await Promise.all([deps.counts({ id: target.id, username: target.username, fullName: target.fullName }), deps.store.latestForSubject(id)]);
+            const [counts, latest] = await Promise.all([deps.counts(await leaverOf(target)), deps.store.latestForSubject(id)]);
             const modules = counts.map((count): LeaverModuleRow => {
                 const info = MASS_MODULES[count.module];
                 const label = capital(info.plural);
@@ -296,8 +318,15 @@ export const leaverService = createLeaverService({
         return stored;
     },
     userNames,
+    nameTaken: async (userId, name) =>
+        // Equality under the database collation: case-insensitive.
+        Boolean(await prisma.user.findFirst({ where: { id: { not: userId }, OR: [{ username: name }, { fullName: name }] }, select: { id: true } })),
     counts: (leaver) => countLeaverRecords(leaver),
-    select: (leaver, scope, modules) => selectLeaverIds(leaver, scope, modules),
+    select: async (leaver, scope, modules) => {
+        // One context: the stored `selectedAt` is exactly the `now` the selection's SQL used.
+        const ctx = await leaverSqlContext();
+        return { ids: await selectLeaverIds(leaver, scope, modules, ctx), selectedAt: ctx.now };
+    },
     dispatch: (runId) => dispatchMassAction(runId),
     resumeStale: () => massActionService.resumeStale(),
     cancel: (runId, actor) => massActionService.cancel({ id: runId }, actor),

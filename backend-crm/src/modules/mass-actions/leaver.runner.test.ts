@@ -57,6 +57,8 @@ const PARAMS: LeaverParams = {
         { module: 'contacts', assignTo: 'meena', assignToName: 'Meena Iyer' },
         { module: 'activities', assignTo: 'ravi', assignToName: 'Ravi Kumar' },
     ],
+    ownerNames: ['asha', 'Asha Rao'],
+    selectedAt: '2026-12-02T09:00:00.000Z',
 };
 
 function setup(opts: {
@@ -64,6 +66,7 @@ function setup(opts: {
     tables: Partial<Record<MassModuleKey, Record<string, Record<string, unknown>>>>;
     refuse?: Record<string, Error>;
     series?: SeriesTransfer;
+    leftovers?: Record<string, string[]>;
     params?: LeaverParams;
     run?: Record<string, unknown>;
 }) {
@@ -88,6 +91,7 @@ function setup(opts: {
     const audits: AuditEntry[] = [];
     const invalidated: string[] = [];
     const notices: OwnerNotice[] = [];
+    const leftoverCalls: { seriesId: string; owners: readonly string[]; since: Date }[] = [];
     let clock = NOW.getTime();
     const deps: MassRunnerDeps = {
         store,
@@ -101,13 +105,17 @@ function setup(opts: {
             invalidated.push(module);
         },
         transferSeries: opts.series,
+        seriesLeftovers: async (seriesId, owners, since) => {
+            leftoverCalls.push({ seriesId, owners, since });
+            return opts.leftovers?.[seriesId] ?? [];
+        },
         notifyOwners: async (list) => {
             notices.push(...list);
         },
         now: () => new Date((clock += 1000)),
         chunkRecords: 2,
     };
-    return { store, deps, updates, audits, invalidated, notices, tables: opts.tables };
+    return { store, deps, updates, audits, invalidated, notices, leftoverCalls, tables: opts.tables };
 }
 
 const detailsOf = async (store: ReturnType<typeof memoryStore>) => JSON.parse((await store.get('run-1'))!.detailsJson) as MassDetail[];
@@ -128,7 +136,7 @@ describe('leaver record transfer run', () => {
     afterEach(() => setSnapshotForTests(null));
 
     it('moves each module to its own new owner, quietly, with per-module counts, audits and one notice per owner', async () => {
-        const series: { id: string; assignTo: string; fromOwners: readonly string[] }[] = [];
+        const series: { id: string; assignTo: string; fromOwners: readonly string[]; since?: Date }[] = [];
         const t = setup({
             ids: ['leads:l1', 'leads:l2', 'contacts:c1', 'activities:a1', 'activity-series:s1'],
             tables: {
@@ -136,8 +144,8 @@ describe('leaver record transfer run', () => {
                 contacts: { c1: { id: 'c1', contactCode: 'CT-1', firstName: 'Kiran', assignedTo: 'asha' } },
                 activities: { a1: { id: 'a1', subject: 'Call', assignedTo: 'asha' } },
             },
-            series: async (id, assignTo, _user, fromOwners) => {
-                series.push({ id, assignTo, fromOwners });
+            series: async (id, assignTo, _user, fromOwners, since) => {
+                series.push({ id, assignTo, fromOwners, since });
                 return { result: 'moved', subject: 'Weekly review', owner: 'asha' };
             },
         });
@@ -155,7 +163,10 @@ describe('leaver record transfer run', () => {
             ],
         );
         assert.ok(t.updates.every((u) => u.quiet && u.user.username === 'hr'));
-        assert.deepEqual(series, [{ id: 's1', assignTo: 'ravi', fromOwners: ['asha', 'Asha Rao'] }]);
+        // The series moves its occurrences from the moment the records were picked.
+        assert.deepEqual(series, [{ id: 's1', assignTo: 'ravi', fromOwners: ['asha', 'Asha Rao'], since: new Date(PARAMS.selectedAt!) }]);
+        // A moved series leaves nothing to move one by one.
+        assert.deepEqual(t.leftoverCalls, []);
         assert.deepEqual(t.invalidated.sort(), ['activities', 'contacts', 'leads']);
 
         // One MASS_ACTION entry on the run and the same on the leaver's User trail.
@@ -237,7 +248,7 @@ describe('leaver record transfer run', () => {
                 ['l1', 'skipped', 'Now assigned to kumar', 'leads'],
                 ['l2', 'skipped', 'Already assigned to Ravi Kumar', 'leads'],
                 ['l3', 'skipped', 'Already deleted', 'leads'],
-                ['s1', 'skipped', 'The series has ended or was deleted.', 'activities'],
+                ['s1', 'skipped', 'The series was deleted.', 'activities'],
                 ['s2', 'skipped', 'Now assigned to kumar', 'activities'],
                 ['s3', 'failed', 'This Google Meet link needs Ravi’s calendar.', 'activities'],
             ],
@@ -285,5 +296,108 @@ describe('leaver record transfer run', () => {
                 ['meena', 1],
             ],
         );
+    });
+
+    it('moves the occurrences a series item could not take one by one, so none stays with the leaver', async () => {
+        const calls: (Date | undefined)[] = [];
+        const t = setup({
+            ids: ['activity-series:s1', 'activity-series:s2', 'activity-series:s3', 'activity-series:s4'],
+            tables: {
+                activities: {
+                    o1: { id: 'o1', subject: 'Weekly review', assignedTo: 'asha' },
+                    o2: { id: 'o2', subject: 'Weekly review', assignedTo: 'Asha Rao' },
+                    o3: { id: 'o3', subject: 'Standup', assignedTo: 'asha' },
+                    o4: { id: 'o4', subject: 'Demo', assignedTo: 'asha' },
+                    o5: { id: 'o5', subject: 'Demo', assignedTo: 'asha' },
+                },
+            },
+            refuse: { 'activities:o5': new HttpError('You can’t edit this activity.', 403) },
+            leftovers: { s1: ['o1', 'o2'], s2: ['o3'], s3: ['o4', 'o5'] },
+            series: async (id, _assignTo, _user, _from, since) => {
+                calls.push(since);
+                if (id === 's1') return { result: 'gone', subject: '', owner: '' };
+                if (id === 's2') return { result: 'changed', subject: 'Standup', owner: 'kumar' };
+                if (id === 's3') throw new HttpError('Only the owner or the creator of this repeating activity can change its other events.', 403);
+                return { result: 'same', subject: 'Plan', owner: 'ravi' };
+            },
+        });
+        await runMassAction('run-1', t.deps);
+        assert.deepEqual(
+            t.updates.map((u) => [u.id, u.patch]),
+            [
+                ['o1', { assignedTo: 'ravi' }],
+                ['o2', { assignedTo: 'ravi' }],
+                ['o3', { assignedTo: 'ravi' }],
+                ['o4', { assignedTo: 'ravi' }],
+                ['o5', { assignedTo: 'ravi' }],
+            ],
+        );
+        // Each looked for the leaver's occurrences from the selection time.
+        assert.deepEqual(
+            t.leftoverCalls.map((c) => [c.seriesId, c.owners, c.since.toISOString()]),
+            ['s1', 's2', 's3', 's4'].map((id) => [id, ['asha', 'Asha Rao'], PARAMS.selectedAt]),
+        );
+        assert.ok(calls.every((since) => since?.toISOString() === PARAMS.selectedAt));
+        assert.deepEqual(
+            (await detailsOf(t.store)).map((d) => [d.id, d.kind, d.reason]),
+            [
+                ['s1', 'skipped', 'The series was deleted. 2 future events still with Asha Rao moved one by one.'],
+                ['s2', 'skipped', 'Now assigned to kumar. 1 future event still with Asha Rao moved one by one.'],
+                [
+                    's3',
+                    'failed',
+                    'Only the owner or the creator of this repeating activity can change its other events. 1 future event still with Asha Rao moved one by one. 1 could not be moved: You can’t edit this activity.',
+                ],
+                ['s4', 'skipped', 'Already assigned to Ravi Kumar'],
+            ],
+        );
+    });
+
+    it('moves only records held by the names the selection matched (a colleague’s username is not the leaver’s full name)', async () => {
+        const t = setup({
+            ids: ['leads:l1', 'leads:l2'],
+            params: { ...PARAMS, leaver: 'ravi.k', leaverName: 'Ravi', ownerNames: ['ravi.k'], parts: [{ module: 'leads', assignTo: 'meena', assignToName: 'Meena Iyer' }] },
+            tables: { leads: { l1: { id: 'l1', name: 'Mine', assignedTo: 'ravi.k' }, l2: { id: 'l2', name: 'Colleague’s', assignedTo: 'ravi' } } },
+        });
+        await runMassAction('run-1', t.deps);
+        assert.deepEqual(t.updates.map((u) => u.id), ['l1']);
+        assert.deepEqual((await detailsOf(t.store)).map((d) => [d.id, d.reason]), [['l2', 'Now assigned to ravi']]);
+    });
+
+    it('keeps the per-module counts exact past the kept details and across a resume', async () => {
+        const leads = Array.from({ length: 510 }, (_, i) => `l${i + 1}`);
+        const ids = [...leads.map((id) => `leads:${id}`), 'contacts:c1'];
+        const refuse = Object.fromEntries(leads.map((id) => [`leads:${id}`, new HttpError('You can’t edit this lead.', 403)]));
+        const table = () => Object.fromEntries(leads.map((id) => [id, { id, name: id, assignedTo: 'asha' }]));
+        const t = setup({ ids, refuse, tables: { leads: table(), contacts: { c1: { id: 'c1', firstName: 'Kiran', assignedTo: 'asha' } } } });
+        t.deps.chunkRecords = 100;
+        await runMassAction('run-1', t.deps);
+        const run = (await t.store.get('run-1'))!;
+        assert.equal((await detailsOf(t.store)).length, 500);
+        const exact = { leads: { succeeded: 0, skipped: 0, failed: 510 }, contacts: { succeeded: 1, skipped: 0, failed: 0 } };
+        assert.deepEqual(JSON.parse(run.moduleCountsJson!), exact);
+        assert.deepEqual((t.audits[0].changes as Record<string, unknown>).modules, exact);
+        assert.deepEqual(t.notices.map((n) => [n.username, n.count]), [['meena', 1]]);
+
+        // Interrupted after the leads: the resumed run carries on from the stored counts, not from the capped details.
+        const details = (await detailsOf(t.store)).slice(0, 500);
+        const resumed = setup({
+            ids,
+            tables: { contacts: { c1: { id: 'c1', firstName: 'Kiran', assignedTo: 'asha' } } },
+            run: {
+                status: 'running',
+                heartbeatAt: new Date(NOW.getTime() - 10 * 60 * 1000),
+                processed: 510,
+                failed: 510,
+                detailsJson: JSON.stringify(details),
+                moduleCountsJson: JSON.stringify({ leads: { succeeded: 0, skipped: 0, failed: 510 } }),
+            },
+        });
+        await runMassAction('run-1', resumed.deps);
+        assert.deepEqual((resumed.audits[0].changes as Record<string, unknown>).modules, exact);
+        assert.deepEqual(resumed.notices.map((n) => [n.username, n.count]), [['meena', 1]]);
+
+        // A row without stored counts: the skips and failures past the kept details are never counted as moved.
+        assert.deepEqual(leaverModuleCounts(ids, 510, details, { skipped: 0, failed: 510 }), { leads: { succeeded: 0, skipped: 0, failed: 510 } });
     });
 });

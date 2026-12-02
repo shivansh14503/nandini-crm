@@ -500,7 +500,7 @@ interface PreferencesPatch {                                   // every key opti
   is fine while the end is today or later), "Start Date must be within the next 365 days." (`preferences.rules.ts`,
   contract-tested with `frontend-crm/src/utils/notificationPreferences.ts`).
 - Kinds without a switch (`calendar_sync_issue`, `calendar_sync_error`, `calendar_invites_held`,
-  `integration_secret_expiring`) are not configurable and always deliver. Bell notifications keep
+  `integration_secret_expiring`, `booking_created`, `records_transferred`) are not configurable and always deliver. Bell notifications keep
   arriving while out of office; muting a kind stops new rows only (ones already in the bell stay).
 - Saves take the per-user lock `user:id:<id>` and are audited as User `UPDATE` with the changed columns (dates as
   `YYYY-MM-DD`); no change → nothing written, no audit entry. An out-of-office change drops `cache:lookups:users:*`.
@@ -513,7 +513,7 @@ one.
 
 `NotificationDto` (empty values are `''`, never `null`):
 `{ id, kind: 'activity_reminder' | 'activity_assigned' | 'activity_invited' | 'contract_renewal' | 'calendar_sync_issue' |
-'calendar_sync_error' | 'calendar_invites_held' | 'integration_secret_expiring',
+'calendar_sync_error' | 'calendar_invites_held' | 'integration_secret_expiring' | 'booking_created' | 'records_transferred',
 title, body, entityModule: 'activities' | 'contracts' | 'admin-integrations' | '', entityId, dueAt (ISO or ''), actor
 (username, 'system' or ''), readAt (ISO, '' while unread), createdAt (ISO), href }`. `href` is the app route to open:
 activities `/calendar?activity=<id>` (the calendar opens the activity drawer), contracts `/contracts/<id>`,
@@ -533,6 +533,12 @@ calendar refused its push (entity `activities`, dedupe `calendar_sync_error:<act
 admins while a provider's client secret ends within 30 days (entity `admin-integrations`, entityId = the provider,
 from the 00:25 calendar nightly, dedupe `integration_secret_expiring:<provider>:<expiresOn>:<ISO week>:<admin>`, so
 at most once a week).
+`booking_created` (Calendar Phase 4, booking links; always delivers): to the booking link's owner when a visitor books a
+time (entity `activities`, entityId the booked activity, dedupe `booking_created:<bookingId>`).
+`records_transferred` (SEC-11; actor = the admin who started the leaver transfer; always delivers): one per new owner
+who received at least one record when a leaver record transfer ends (also when an interrupted one is cancelled), title
+"<n> records from <leaver> were moved to you", body the per-module breakdown ("40 leads, 12 contacts"); entityModule
+'', entityId '', so href ''; dedupe `records_transferred:<runId>:<username lower-cased>`.
 Titles: `Reminder: <subject>`, `Assigned to you: <subject>`, `Invitation: <subject>`, `Contract renewal due: <title>`;
 bodies say when and what it is related to (e.g. "Starts at 10:30 AM (in 15 min) · Related to LD-0012 Ramesh").
 

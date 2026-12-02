@@ -19,8 +19,12 @@ import type { ListCriteria } from '../shared/listQuery/listEngine.js';
 import { massSettableFieldDefs, massSettableFields, massValueLabel, normalizeMassValue, ownerLabelOf, type MassFieldDto } from './massAction.fields.js';
 import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
 import { MASS_RUNTIME } from './massAction.registry.js';
+import { leaverSeriesLeftovers } from './leaver.selection.js';
 import {
+    isLeaverParams,
+    LEAVER_MODULE,
     massRunAuditEntries,
+    ownerNotices,
     recordLabel,
     runMassAction as runMassActionWith,
     STALE_AFTER_MS,
@@ -29,6 +33,8 @@ import {
     type MassDetail,
     type MassParams,
     type MassRunnerDeps,
+    type OwnerNotice,
+    storedModuleCounts,
 } from './massAction.runner.js';
 import { prismaMassActionStore, runningConflict } from './massAction.store.js';
 import {
@@ -93,8 +99,15 @@ export interface MassServiceDeps {
     userNames: (usernames: string[]) => Promise<Map<string, string>>;
     /** Starts the run: queue, or in the API process. `resume`: a stale run picked up again. */
     dispatch: (runId: string, resume?: boolean) => Promise<void>;
-    /** The summary entry of a run cancelled while nobody processed it (`auditService.enqueue`). */
+    /**
+     * The summary entry of a run cancelled while nobody processed it, and of a leaver run cancelled while still queued
+     * (it closes the "queued" entry on the leaver's User trail) (`auditService.enqueue`).
+     */
     audit: (entry: AuditEntry) => Promise<void>;
+    /** Leaver runs cancelled while nobody processed them: the new owners' bell, as the runner's end sends it. */
+    notifyOwners?: (notices: OwnerNotice[]) => Promise<void>;
+    /** Leaver runs cancelled while nobody processed them: drops the caches of the modules they changed. */
+    invalidate?: (module: MassModuleKey) => Promise<void>;
     origin: () => AuditOrigin | undefined;
     today: () => string;
     now: () => Date;
@@ -173,6 +186,24 @@ export function createMassActionService(deps: MassServiceDeps) {
         } catch (err) {
             logger.warn({ err: (err as Error).message }, 'Could not resume mass updates');
         }
+    }
+
+    /**
+     * A leaver run that ended without its runner (cancelled while nobody processed it): what the runner's end would
+     * have done besides the audit, i.e. the caches of the modules it changed and one bell per new owner who received
+     * records (same dedupe key, so a runner believed dead can't send a second one).
+     */
+    async function leaverRunEnded(ended: MassAction): Promise<void> {
+        const params = parseJson(ended.paramsJson);
+        if (ended.module !== LEAVER_MODULE || !isLeaverParams(params) || ended.succeeded <= 0) return;
+        if (deps.invalidate) {
+            for (const module of new Set(params.parts.map((p) => p.module))) {
+                await deps.invalidate(module).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not drop caches after a mass update'));
+            }
+        }
+        if (!deps.notifyOwners) return;
+        const notices = ownerNotices(ended.id, params, storedModuleCounts(ended, ended), ended.requestedBy);
+        if (notices.length > 0) await deps.notifyOwners(notices).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not notify the new owners'));
     }
 
     return {
@@ -309,13 +340,18 @@ export function createMassActionService(deps: MassServiceDeps) {
             const row = await loadRun(params);
             const message = `Cancelled by ${user.username}.`;
             const now = deps.now();
-            if (await deps.store.cancelQueued(row.id, message, now)) {
-                // Nothing ran.
-            } else if (await deps.store.cancelStale(row.id, message, now, staleBefore(now))) {
-                const ended = (await deps.store.get(row.id)) ?? row;
+            const audit = async (ended: MassAction) => {
                 for (const entry of massRunAuditEntries(ended, 'cancelled', ended, message, user.username)) {
                     await deps.audit(entry).catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
                 }
+            };
+            if (await deps.store.cancelQueued(row.id, message, now)) {
+                // Nothing ran. A leaver run still closes the "queued" entry on the leaver's User trail.
+                if (row.module === LEAVER_MODULE) await audit((await deps.store.get(row.id)) ?? row);
+            } else if (await deps.store.cancelStale(row.id, message, now, staleBefore(now))) {
+                const ended = (await deps.store.get(row.id)) ?? row;
+                await audit(ended);
+                await leaverRunEnded(ended);
             } else if (!(await deps.store.requestCancel(row.id, message))) {
                 const current = await deps.store.get(row.id);
                 if (current && current.status !== 'queued' && current.status !== 'running') {
@@ -337,6 +373,20 @@ export async function userNames(usernames: string[]): Promise<Map<string, string
     return new Map(rows.map((r) => [r.username.toLowerCase(), r.fullName.trim() || r.username]));
 }
 
+/** The leaver run's bell: one per new owner who received records (also sent when a dead run is cancelled). */
+async function notifyNewOwners(notices: OwnerNotice[]): Promise<void> {
+    await notify(
+        notices.map((n) => ({
+            username: n.username,
+            kind: 'records_transferred' as const,
+            title: `${n.count.toLocaleString('en-IN')} ${n.count === 1 ? 'record' : 'records'} from ${n.leaverName} ${n.count === 1 ? 'was' : 'were'} moved to you`,
+            body: n.breakdown,
+            actor: n.actor,
+            dedupeKey: `records_transferred:${n.runId}:${n.username.toLowerCase()}`,
+        })),
+    );
+}
+
 export const massRunnerDeps: MassRunnerDeps = {
     store: prismaMassActionStore,
     services: (module) => MASS_RUNTIME[module].service,
@@ -347,19 +397,9 @@ export const massRunnerDeps: MassRunnerDeps = {
     },
     audit: (entry) => auditService.enqueue(entry),
     invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
-    transferSeries: (seriesId, assignTo, user, fromOwners) => activitySeriesService.transferOwner(seriesId, assignTo, user, fromOwners),
-    notifyOwners: async (notices) => {
-        await notify(
-            notices.map((n) => ({
-                username: n.username,
-                kind: 'records_transferred' as const,
-                title: `${n.count.toLocaleString('en-IN')} ${n.count === 1 ? 'record' : 'records'} from ${n.leaverName} ${n.count === 1 ? 'was' : 'were'} moved to you`,
-                body: n.breakdown,
-                actor: n.actor,
-                dedupeKey: `records_transferred:${n.runId}:${n.username.toLowerCase()}`,
-            })),
-        );
-    },
+    transferSeries: (seriesId, assignTo, user, fromOwners, since) => activitySeriesService.transferOwner(seriesId, assignTo, user, fromOwners, since),
+    seriesLeftovers: leaverSeriesLeftovers,
+    notifyOwners: notifyNewOwners,
     now: () => new Date(),
 };
 
@@ -395,6 +435,8 @@ export const massActionService = createMassActionService({
     userNames,
     dispatch: dispatchMassAction,
     audit: (entry) => auditService.enqueue(entry),
+    notifyOwners: notifyNewOwners,
+    invalidate: massRunnerDeps.invalidate,
     origin: currentAuditOrigin,
     today: businessToday,
     now: () => new Date(),

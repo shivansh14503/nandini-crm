@@ -560,6 +560,93 @@ describe('activitySeriesService.remove', () => {
     });
 });
 
+describe('activitySeriesService.transferOwner (leaver record transfer)', () => {
+    const HOUR = 3_600_000;
+    const seriesAudits = (state: ActivityDoubleState) => state.audits.filter((a) => a.entityType === 'ActivitySeries' && a.action === 'UPDATE');
+
+    it('moves the series, its template and its future planned occurrences, owner only; finished, changed-alone and started ones stay', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state);
+        const rows = live(state, seriesId);
+        await activitySeriesService.update(rows[1].id, { subject: 'Alone' }, PALAK);
+        (state.activities.find((a) => a.id === rows[2].id) as Activity).status = 'Completed';
+        // Started an hour ago (before now, no `since`): stays.
+        const started = state.activities.find((a) => a.id === rows[3].id) as Activity;
+        started.startAt = new Date(Date.now() - HOUR);
+        const revision = state.series[0].revision;
+        const audits = seriesAudits(state).length;
+
+        const result = await activitySeriesService.transferOwner(seriesId, 'asha', PALAK, ['palak']);
+        assert.deepEqual(result, { result: 'moved', subject: 'Weekly review', owner: 'palak' });
+        assert.equal(state.series[0].assignedTo, 'asha');
+        assert.equal(JSON.parse(state.series[0].templateJson).assignedTo, 'asha');
+        assert.equal(state.series[0].revision, revision + 1);
+        assert.equal(state.series[0].endedAt, null);
+        const after = live(state, seriesId);
+        const kept = new Set([rows[1].id, rows[2].id, rows[3].id]);
+        assert.ok(after.filter((a) => kept.has(a.id)).every((a) => a.assignedTo === 'palak'));
+        const moved = after.filter((a) => !kept.has(a.id));
+        assert.equal(moved.length, rows.length - 3);
+        // Owner only: still plain occurrences of the series (not exceptions), everything else as it was.
+        assert.ok(moved.every((a) => a.assignedTo === 'asha' && !a.seriesException && a.subject === 'Weekly review' && a.location === 'Room 1'));
+        assert.equal(after.length, rows.length, 'nothing created or deleted');
+        const entries = seriesAudits(state).slice(audits);
+        assert.equal(entries.length, 1);
+        assert.equal((entries[0].changes as { scope: string }).scope, 'all');
+        assert.deepEqual((entries[0].changes as { assignedTo: unknown }).assignedTo, { from: 'palak', to: 'asha' });
+    });
+
+    it('also moves the occurrences that started after `since` (the run’s selection), never those before it', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state);
+        const rows = live(state, seriesId);
+        const sinceSelection = state.activities.find((a) => a.id === rows[0].id) as Activity;
+        sinceSelection.startAt = new Date(Date.now() - HOUR);
+        const beforeSelection = state.activities.find((a) => a.id === rows[1].id) as Activity;
+        beforeSelection.startAt = new Date(Date.now() - 3 * HOUR);
+        await activitySeriesService.transferOwner(seriesId, 'asha', PALAK, ['palak'], new Date(Date.now() - 2 * HOUR));
+        assert.equal(sinceSelection.assignedTo, 'asha');
+        assert.equal(sinceSelection.seriesException, false);
+        assert.equal(beforeSelection.assignedTo, 'palak');
+    });
+
+    it('moves a series that has ended (its last occurrence created) without creating anything', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state, { repeat: { frequency: 'daily', ends: 'after', count: 4 } });
+        const endedAt = state.series[0].endedAt;
+        assert.ok(endedAt);
+        const count = state.activities.length;
+        assert.equal((await activitySeriesService.transferOwner(seriesId, 'asha', PALAK, ['palak'])).result, 'moved');
+        assert.ok(live(state, seriesId).every((a) => a.assignedTo === 'asha'));
+        assert.equal(state.activities.length, count);
+        assert.equal(state.series[0].endedAt, endedAt);
+    });
+
+    it('changes nothing when the series already has that owner, was taken over, or was deleted', async () => {
+        const state = installActivityDouble({ users: USERS });
+        const { seriesId } = await createWeekly(state);
+        const revision = state.series[0].revision;
+        const audits = state.audits.length;
+        assert.equal((await activitySeriesService.transferOwner(seriesId, ' PALAK ', PALAK)).result, 'same');
+        assert.deepEqual(await activitySeriesService.transferOwner(seriesId, 'asha', PALAK, ['someone-else']), { result: 'changed', subject: 'Weekly review', owner: 'palak' });
+        assert.deepEqual(await activitySeriesService.transferOwner('nope', 'asha', PALAK, ['palak']), { result: 'gone', subject: '', owner: '' });
+        assert.equal(state.series[0].revision, revision);
+        assert.equal(state.audits.length, audits);
+        await activitySeriesService.remove(live(state, seriesId)[0].id, PALAK, { scope: 'all' });
+        assert.equal((await activitySeriesService.transferOwner(seriesId, 'asha', PALAK, ['palak'])).result, 'gone');
+    });
+
+    it('needs the right to change the series, and a new owner who is still an active user', async () => {
+        const state = installActivityDouble({ users: [...USERS, { username: 'ravi', fullName: 'Ravi Kumar', isActive: false }] });
+        const { seriesId } = await createWeekly(state);
+        await assert.rejects(activitySeriesService.transferOwner(seriesId, 'asha', ASHA, ['palak']), rejectsWith(403));
+        await assert.rejects(activitySeriesService.transferOwner(seriesId, 'ravi', PALAK, ['palak']), rejectsWith(400));
+        assert.equal(state.series[0].assignedTo, 'palak');
+        assert.equal(JSON.parse(state.series[0].templateJson).assignedTo, 'palak');
+        assert.ok(live(state, seriesId).every((a) => a.assignedTo === 'palak'));
+    });
+});
+
 describe('extendSeriesHorizons', () => {
     it('creates the missing occurrences up to the horizon once (a second run creates nothing)', async () => {
         const state = installActivityDouble({ users: USERS });

@@ -104,6 +104,10 @@ export function useLeaverTransfer(userId: number | null, enabled = true) {
         movingModules: moving.length,
         /** Modules that could move with this scope (the admin may edit them, and they hold records in it). */
         movableModules: movable.length,
+        /** The admin may move at least one module that holds records (edit rights): "Move their records" starts on. */
+        canMoveAny: modules.some((m) => m.canTransfer),
+        /** Modules that could move with "All records" (so suggesting it helps). */
+        movableInAll: modules.filter((m) => m.canTransfer && countFor(m, 'all') > 0).length,
         /** Usernames of the new owners. */
         ownerNames,
     };
@@ -284,7 +288,7 @@ export function LeaverTransferForm({
                                 </Typography>
                             </Box>
                             {!m.canTransfer ? (
-                                <Typography sx={{ ...hintSx, color: 'var(--crm-amber-700)' }}>{m.reason ?? 'You can’t move these.'} They stay with {leaverName}.</Typography>
+                                <Typography sx={{ ...hintSx, color: 'var(--crm-amber-700)' }}>{m.reason ? `${m.reason.replace(/[.!?]\s*$/, '')}.` : 'You can’t move these.'} They stay with {leaverName}.</Typography>
                             ) : count === 0 ? (
                                 <Typography sx={hintSx}>Nothing open to move.</Typography>
                             ) : draft.perModule ? (

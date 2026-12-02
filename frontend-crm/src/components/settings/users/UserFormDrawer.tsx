@@ -320,10 +320,13 @@ export function UserFormDrawer({
         methods.resetField('allowOtherDomain', { defaultValue: needsOtherDomain(user.email ?? '', meta.companyDomains) });
     }, [meta, user, methods]);
 
-    useLeaveGuard(open && isDirty && !saving, LEAVE_MESSAGE);
+    // Security group picks not saved yet ("Save groups") are unsaved work too.
+    const [groupsDirty, setGroupsDirty] = useState(false);
+    const hasUnsaved = isDirty || groupsDirty;
+    useLeaveGuard(open && hasUnsaved && !saving, LEAVE_MESSAGE);
     // The leave prompt is off while saving, but the draft still counts as unsaved work until the save lands: a Save
     // answered 401 (the session ended) then opens the sign-in dialog over the drawer instead of unmounting it.
-    const holdDraft = open && isDirty;
+    const holdDraft = open && hasUnsaved;
     useEffect(() => (holdDraft ? holdUnsavedWork() : undefined), [holdDraft]);
 
     // Only a Super Admin may give the Super Admin role (the API answers 403 SUPER_ADMIN_ONLY otherwise), and only roles
@@ -360,7 +363,7 @@ export function UserFormDrawer({
 
     const requestClose = () => {
         if (saving) return;
-        if (isDirty) setConfirmDiscard(true);
+        if (hasUnsaved) setConfirmDiscard(true);
         else onClose();
     };
 
@@ -372,6 +375,11 @@ export function UserFormDrawer({
                     const result = await createUser.mutateAsync(toCreatePayload(values));
                     onCreated(result);
                 } else {
+                    // Saving closes the drawer: group picks would be lost without a word (they have their own save).
+                    if (groupsDirty) {
+                        setFormError('Save or undo the security group changes first (“Save groups”).');
+                        return;
+                    }
                     const payload = changedFields(values, initialValues);
                     if (Object.keys(payload).length === 0) {
                         onClose();
@@ -809,7 +817,7 @@ export function UserFormDrawer({
                             {/* Saved on its own ("Save groups"), not with the form. */}
                             <Section icon={<GroupsOutlinedIcon sx={{ fontSize: 18 }} />} title="Security groups">
                                 {user ? (
-                                    <UserSecurityGroupsField user={user} lockedReason={lockedReason} />
+                                    <UserSecurityGroupsField user={user} lockedReason={lockedReason} onDirtyChange={setGroupsDirty} />
                                 ) : (
                                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>Add groups after the user is created.</Typography>
                                 )}
@@ -872,7 +880,7 @@ export function UserFormDrawer({
                     setConfirmDiscard(false);
                     onClose();
                 }}
-                description="You have unsaved changes to this user. If you close now, they will be lost."
+                description="You have unsaved changes to this user (their details or security groups). If you close now, they will be lost."
             />
         </>
     );

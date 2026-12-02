@@ -6,6 +6,7 @@ import type { AuditEntry } from '../../services/audit.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { criteriaProblems, optionsField, textField, type SqlFilterField } from '../shared/listQuery/criteriaSql.js';
+import type { LeaverParams, OwnerNotice } from './massAction.runner.js';
 import { createMassActionService, type MassServiceDeps } from './massAction.service.js';
 import { MAX_MASS_RECORDS } from './massAction.validator.js';
 import { memoryStore } from './testing/memoryStore.js';
@@ -42,6 +43,8 @@ function setup(opts: { matches?: number; active?: boolean; idsFound?: number } =
     const store = memoryStore(opts.active ? [{ id: 'busy', status: 'running', heartbeatAt: new Date('2026-12-02T09:59:30.000Z') }] : []);
     const dispatched: { id: string; resume?: boolean }[] = [];
     const audits: AuditEntry[] = [];
+    const notices: OwnerNotice[] = [];
+    const invalidated: string[] = [];
     const matches = opts.matches ?? 3;
     const deps: MassServiceDeps = {
         store,
@@ -65,11 +68,17 @@ function setup(opts: { matches?: number; active?: boolean; idsFound?: number } =
         audit: async (entry) => {
             audits.push(entry);
         },
+        notifyOwners: async (list) => {
+            notices.push(...list);
+        },
+        invalidate: async (module) => {
+            invalidated.push(module);
+        },
         origin: () => ({ requestId: 'req-1', source: 'UI', route: '/api/admin/mass-actions/' }),
         today: () => '2026-12-02',
         now: () => new Date('2026-12-02T10:00:00.000Z'),
     };
-    return { service: createMassActionService(deps), store, dispatched, audits };
+    return { service: createMassActionService(deps), store, dispatched, audits, notices, invalidated };
 }
 
 const byStatus = { conditions: { status: { op: 'in', values: ['New'] } } };
@@ -235,6 +244,77 @@ describe('mass update: preview, history and cancel', () => {
         assert.deepEqual(audits[0].changes, { entity: 'leads', action: 'transfer', summary: '', outcome: 'cancelled', total: 10, processed: 4, succeeded: 3, skipped: 1, failed: 0, message: 'Cancelled by asha.' });
         // A new run can start now.
         assert.equal((await service.start({ module: 'leads', criteria: byStatus, action: 'transfer', assignTo: 'ravi' }, ADMIN)).status, 'queued');
+    });
+
+    const LEAVER_PARAMS: LeaverParams = {
+        kind: 'leaver',
+        leaverUserId: 42,
+        leaver: 'asha.r',
+        leaverName: 'Asha Rao',
+        scope: 'open',
+        parts: [
+            { module: 'leads', assignTo: 'ravi', assignToName: 'Ravi Kumar' },
+            { module: 'contacts', assignTo: 'meena', assignToName: 'Meena Iyer' },
+        ],
+        ownerNames: ['asha.r', 'Asha Rao'],
+    };
+    const leaverRun = (over: Record<string, unknown>) => ({
+        module: 'leaver',
+        action: 'transfer',
+        summary: "Move Asha Rao's open records (2 modules)",
+        paramsJson: JSON.stringify(LEAVER_PARAMS),
+        idsJson: JSON.stringify(['leads:l1', 'leads:l2', 'leads:l3', 'contacts:c1']),
+        total: 4,
+        subjectUserId: 42,
+        requestedBy: 'hr',
+        ...over,
+    });
+
+    it('a leaver run nobody processes, cancelled: audits on both trails, drops caches and tells the new owners', async () => {
+        const { service, store, audits, notices, invalidated } = setup();
+        store.put(
+            leaverRun({
+                id: 'dead',
+                status: 'running',
+                processed: 3,
+                succeeded: 2,
+                skipped: 1,
+                heartbeatAt: new Date('2026-12-02T09:50:00.000Z'),
+                moduleCountsJson: JSON.stringify({ leads: { succeeded: 2, skipped: 1, failed: 0 } }),
+            }),
+        );
+        assert.equal((await service.cancel({ id: 'dead' }, ADMIN)).status, 'cancelled');
+        assert.deepEqual(
+            audits.map((a) => [a.entityType, a.entityId, (a.changes as Record<string, unknown>).outcome]),
+            [
+                ['MassAction', 'dead', 'cancelled'],
+                ['User', '42', 'cancelled'],
+            ],
+        );
+        assert.deepEqual((audits[0].changes as Record<string, unknown>).modules, { leads: { succeeded: 2, skipped: 1, failed: 0 } });
+        assert.deepEqual(invalidated.sort(), ['contacts', 'leads']);
+        // As the runner's end: from the requester, one per owner who received records.
+        assert.deepEqual(
+            notices.map((n) => [n.runId, n.username, n.count, n.breakdown, n.leaverName, n.actor]),
+            [['dead', 'ravi', 2, '2 leads', 'Asha Rao', 'hr']],
+        );
+    });
+
+    it('a leaver run cancelled while queued closes its "queued" entry on the User trail; a plain run writes nothing', async () => {
+        const { service, store, audits, notices } = setup();
+        store.put(leaverRun({ id: 'waiting', status: 'queued' }));
+        assert.equal((await service.cancel({ id: 'waiting' }, ADMIN)).status, 'cancelled');
+        assert.deepEqual(
+            audits.map((a) => [a.entityType, a.entityId, (a.changes as Record<string, unknown>).outcome, (a.changes as Record<string, unknown>).processed]),
+            [
+                ['MassAction', 'waiting', 'cancelled', 0],
+                ['User', '42', 'cancelled', 0],
+            ],
+        );
+        assert.equal(notices.length, 0);
+        store.put({ id: 'plain', status: 'queued' });
+        await service.cancel({ id: 'plain' }, ADMIN);
+        assert.equal(audits.length, 2);
     });
 });
 
