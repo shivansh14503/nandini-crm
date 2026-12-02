@@ -59,7 +59,10 @@ export function RoleAccessBadges({
                         Admin: {someAreas}
                     </StatusChip>
                 ) : (
-                    <StatusChip tone="brand" title="Full admin: every part of Admin (users, forms, PDF templates, …), including areas added later.">
+                    <StatusChip
+                        tone="brand"
+                        title={fullAdmin === true ? 'Full admin: every part of Admin (users, forms, PDF templates, …), including areas added later.' : 'Opens the admin panel.'}
+                    >
                         Admin
                     </StatusChip>
                 ))}

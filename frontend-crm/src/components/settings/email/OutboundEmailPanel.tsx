@@ -234,7 +234,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
 
                     {!mayChangeTransport && (
                         <Alert severity="info" sx={{ borderRadius: '10px' }}>
-                            Only a full admin can change how mail is sent (Send with, the sender address and the SMTP server), because set-password and reset links travel through it. You can change the rest.
+                            Only a full admin can change how mail is sent (Send with, the sender and reply-to addresses and the SMTP server), because set-password and reset links travel through it. You can change the rest.
                         </Alert>
                     )}
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
@@ -308,6 +308,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                             </Typography>
                             <TextField
                                 id="outbound-reply"
+                                disabled={!mayChangeTransport}
                                 fullWidth
                                 size="small"
                                 type="email"

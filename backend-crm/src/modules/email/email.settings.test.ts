@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
+import { prisma } from '../../config/prisma.js';
+import { HttpError } from '../../utils/httpError.js';
 import {
     changedTransportFields,
     firstSaveDefaults,
@@ -8,6 +10,7 @@ import {
     outboundSettingsPatchSchema,
     parseFromHeader,
     readinessOf,
+    saveOutboundSettings,
     smtpSettingsOf,
     smtpSourceOf,
     type MailConfig,
@@ -176,13 +179,64 @@ describe('changedTransportFields (SEC-10: transport changes are full admin only)
     });
 
     it('reports each changed transport field', () => {
-        const changed = changedTransportFields({ provider: 'smtp', senderEmail: 'sales@nandiniinfosys.com', smtpHost: 'smtp.evil.test', smtpPort: 465, smtpSecure: true, smtpUser: 'x' }, settings());
-        assert.deepEqual(changed, ['provider', 'senderEmail', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser']);
+        const changed = changedTransportFields(
+            { provider: 'smtp', senderEmail: 'sales@nandiniinfosys.com', replyTo: 'x@evil.test', smtpHost: 'smtp.evil.test', smtpPort: 465, smtpSecure: true, smtpUser: 'x' },
+            settings(),
+        );
+        assert.deepEqual(changed, ['provider', 'senderEmail', 'replyTo', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser']);
     });
 
     it('reports a new or removed password, not a cleared one that was never set', () => {
         assert.deepEqual(changedTransportFields({ smtpPassEnc: 'sealed' }, settings()), ['smtpPassword']);
         assert.deepEqual(changedTransportFields({ smtpPassEnc: null }, settings({ smtpPassEnc: 'sealed' })), ['smtpPassword']);
         assert.deepEqual(changedTransportFields({ smtpPassEnc: null }, settings()), []);
+    });
+});
+
+describe('saveOutboundSettings for an admin who may not change the transport (SEC-10)', () => {
+    const real = (prisma as unknown as Record<string, unknown>).outboundEmailSetting;
+    afterEach(() => Object.defineProperty(prisma, 'outboundEmailSetting', { value: real, configurable: true, writable: true }));
+    const row = (over: Record<string, unknown> = {}) => ({ id: 1, ...settings({ provider: 'smtp', senderName: 'CRM', smtpHost: null, smtpUser: 'relay@corp.com', smtpPassEnc: 'sealed', ...over }) });
+    const fake = (stored: Record<string, unknown>) => {
+        const writes: unknown[] = [];
+        Object.defineProperty(prisma, 'outboundEmailSetting', {
+            value: {
+                findUnique: async () => stored,
+                upsert: async (args: { update: Record<string, unknown> }) => {
+                    writes.push(args.update);
+                    return { ...stored, ...args.update };
+                },
+            },
+            configurable: true,
+            writable: true,
+        });
+        return writes;
+    };
+
+    it('saves the display name when the page repeats an empty host over a login saved without one', async () => {
+        const writes = fake(row());
+        const page = outboundSettingsPatchSchema.parse({ provider: 'smtp', enabled: true, senderEmail: 'crm@nandiniinfosys.com', senderName: 'Nandini', replyTo: null, dailyLimit: 1500, smtpHost: null });
+        const { after } = await saveOutboundSettings(page, 'chan', { mayChangeTransport: false });
+        assert.equal(after.senderName, 'Nandini');
+        assert.equal(after.smtpUser, 'relay@corp.com');
+        assert.equal(writes.length, 1);
+    });
+
+    it('refuses a new reply-to or SMTP host with 403 ADMIN_AREA_NOT_HELD on each field, writing nothing', async () => {
+        const writes = fake(row());
+        await assert.rejects(saveOutboundSettings(outboundSettingsPatchSchema.parse({ replyTo: 'x@evil.test', smtpHost: 'smtp.evil.test' }), 'chan', { mayChangeTransport: false }), (err: unknown) => {
+            assert.ok(err instanceof HttpError);
+            assert.equal(err.statusCode, 403);
+            assert.equal(err.code, 'ADMIN_AREA_NOT_HELD');
+            assert.deepEqual(err.errors?.map((e) => e.path?.[0]), ['replyTo', 'smtpHost']);
+            return true;
+        });
+        assert.equal(writes.length, 0);
+    });
+
+    it('a full admin clearing the host still drops the login', async () => {
+        const writes = fake(row({ smtpHost: 'smtp.corp.com' }));
+        await saveOutboundSettings(outboundSettingsPatchSchema.parse({ smtpHost: null }), 'admin');
+        assert.deepEqual(writes[0], { smtpHost: null, smtpUser: null, smtpPassEnc: null, lastTestAt: null, lastTestOk: null, lastTestMessage: null, updatedBy: 'admin' });
     });
 });

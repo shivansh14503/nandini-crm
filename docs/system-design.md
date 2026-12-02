@@ -440,8 +440,9 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   (`403 ADMIN_AREA_NOT_HELD`). The same guard (`user-admin/manageGuard.ts`, read on the write's transaction) covers
   every other place an admin acts on a person: signing out their sessions, setting their company email in API
   Integrations, and re-sending their set-password link from the Email Queue. Changing how or as whom mail is sent
-  (Email provider, sender address, SMTP server and login) is full admin only, since it decides where every email and
-  password link goes; the Channels area keeps the rest of the Email page. **Keeping someone in charge:** a role, role change, deletion or deactivation that would
+  (Email provider, sender and reply-to addresses, SMTP server and login) and the wording of the emails that carry a
+  set-password link (invite, reset) is full admin only, since either could send a password link elsewhere; the
+  Channels area keeps the rest of the Email page. **Keeping someone in charge:** a role, role change, deletion or deactivation that would
   leave no active full admin is `400 LAST_ADMIN`; one that takes any area away from the person making it is
   `400 SELF_LOCKOUT`. Both are counted from the write's own transaction, under the `user-admin:admins` lock.
 - **Module permissions** (`Roles.permissionsJson`, `roles/permissions.ts`): for each of 12 modules (leads, contacts,

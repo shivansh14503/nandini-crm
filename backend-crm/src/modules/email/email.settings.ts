@@ -354,10 +354,13 @@ export const SETTINGS_FIELDS = ['provider', 'enabled', 'senderEmail', 'senderNam
 /** Changing any of these makes the last check stale. */
 const TEST_RESET_FIELDS = ['provider', 'senderEmail', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPassEnc'] as const;
 
-/** How and as whom mail is sent (the SMTP password too): set-password and reset links travel through it. */
-export const OUTBOUND_TRANSPORT_FIELDS = ['provider', 'senderEmail', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser'] as const;
+/**
+ * How and as whom mail is sent, and where replies go (the SMTP password too): set-password and reset links travel
+ * through it, and a reply quotes them.
+ */
+export const OUTBOUND_TRANSPORT_FIELDS = ['provider', 'senderEmail', 'replyTo', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser'] as const;
 
-export const OUTBOUND_TRANSPORT_FULL_ADMIN_MESSAGE = 'Only a full admin can change how mail is sent: the provider, sender address or SMTP server.';
+export const OUTBOUND_TRANSPORT_FULL_ADMIN_MESSAGE = 'Only a full admin can change how mail is sent: the provider, sender or reply-to address, or SMTP server.';
 
 /**
  * The transport fields a save changes (`smtpPassword` when it sets or removes a password). Pure. A field sent with its
@@ -390,8 +393,9 @@ export async function saveOutboundSettings(
     } else if (patch.smtpPassword === null) {
         data.smtpPassEnc = null;
     }
-    // Back to the server's settings: drop the page's login too.
-    if (patch.smtpHost === null) {
+    // Back to the server's settings: drop the page's login too. A save that only repeats an empty host (the page sends
+    // it with every save) leaves a login saved without a host alone when the caller may not change the transport.
+    if (patch.smtpHost === null && (before.smtpHost !== null || options.mayChangeTransport !== false)) {
         data.smtpUser = null;
         data.smtpPassEnc = null;
     }

@@ -12,9 +12,11 @@ import { useAuth } from '@/context/AuthContext';
 import { relativeInSentence } from '@/components/profile/profileUi';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useAdminRevokeAllSessions, useAdminRevokeSession, useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
+import { useAdminUsersMeta } from '@/hooks/queries/useUserAdmin';
 import type { AdminSessionDto } from '@/types/sessionsAdmin.types';
 import { formatDateTime } from '@/utils/date';
-import { isSuperAdminRole } from '@/utils/roleAccess';
+import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
+import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -136,6 +138,8 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
     const revokeOne = useAdminRevokeSession();
     const revokeAll = useAdminRevokeAllSessions();
     const { user: me } = useAuth();
+    // The roles' admin areas, to lock sign-outs the server refuses (ADMIN_AREA_NOT_HELD), as Admin › Users does.
+    const meta = useAdminUsersMeta();
     const [search, setSearch] = useState('');
     const [confirm, setConfirm] = useState<{ kind: 'one'; session: AdminSessionDto } | { kind: 'all'; person: Person } | null>(null);
 
@@ -227,8 +231,11 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
             ) : (
                 shown.map((person) => {
                     const others = person.sessions.filter((s) => !s.current).length;
-                    // Only a Super Admin signs out a Super Admin (as in Admin › Users).
-                    const locked = isSuperAdminRole(person.role) && !isSuperAdminRole(me?.role);
+                    // Only a Super Admin signs out a Super Admin, and only an admin holding every admin area of the person's
+                    // role signs them out (as in Admin › Users).
+                    const superLocked = isSuperAdminRole(person.role) && !isSuperAdminRole(me?.role);
+                    const role = (meta.data?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(person.role ?? ''));
+                    const locked = superLocked || !mayManageRoleAreas(adminGrantOf(me), role);
                     return (
                         <Box key={person.userId} component="section" aria-label={person.name} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
@@ -240,7 +247,9 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
                                     </Typography>
                                 </Box>
                                 {locked && others > 0 && (
-                                    <Typography sx={{ ...metaSx, fontStyle: 'italic' }}>Only a Super Admin can sign out a Super Admin.</Typography>
+                                    <Typography sx={{ ...metaSx, fontStyle: 'italic' }}>
+                                        {superLocked ? 'Only a Super Admin can sign out a Super Admin.' : 'Their role holds admin areas you don’t hold.'}
+                                    </Typography>
                                 )}
                                 {others > 0 && !locked && (
                                     <Button variant="outlined" disabled={busy} onClick={() => setConfirm({ kind: 'all', person })} sx={{ ...signOutButtonSx, flex: { xs: '1 1 100%', sm: 'none' } }}>

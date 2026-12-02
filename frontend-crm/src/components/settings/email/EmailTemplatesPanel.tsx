@@ -6,10 +6,12 @@ import { AppToast } from '@/components/common/AppToast';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
+import { useAuth } from '@/context/AuthContext';
 import { useEmailTemplates, useResetEmailTemplate, useSaveEmailTemplate } from '@/hooks/queries/useEmailAdmin';
 import { emailAdminService } from '@/services/emailAdmin.service';
 import { ApiClientError } from '@/services/apiClient';
 import type { EmailTemplateContent, EmailTemplateDto, EmailTemplateKey, RenderedEmailPreview } from '@/types/emailAdmin.types';
+import { isFullAdmin } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
 import { buttonSize, fieldLabelSx, hintSx, StatusChip } from './emailUi';
 
@@ -127,6 +129,9 @@ export function EmailTemplatesPanel() {
 function TemplateEditor({ template }: { template: EmailTemplateDto }) {
     const save = useSaveEmailTemplate();
     const reset = useResetEmailTemplate();
+    const { user } = useAuth();
+    // An email that carries a set-password link is full admin only (SEC-10): its wording could send the link elsewhere.
+    const locked = template.hasLink && !isFullAdmin(user);
     const [draft, setDraft] = useState<Draft>(() => draftOf(template.content));
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [lastField, setLastField] = useState<FieldKey>('body');
@@ -209,6 +214,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDto }) {
                 id={`tpl-${key}`}
                 fullWidth
                 size="small"
+                disabled={locked}
                 value={draft[key]}
                 onChange={(e) => set(key, e.target.value)}
                 onFocus={() => setLastField(key)}
@@ -221,7 +227,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDto }) {
     const longField = (key: 'body' | 'afterButton' | 'footer', label: string, hint: string) => (
         <Box onFocusCapture={() => setLastField(key)}>
             <Typography sx={fieldLabelSx}>{label}</Typography>
-            <LongTextInput label={label} value={draft[key]} onChange={(v) => set(key, v)} error={errors[key] || undefined} helperText={hint} crmFieldStyle={false} sx={inputSx} />
+            <LongTextInput label={label} disabled={locked} value={draft[key]} onChange={(v) => set(key, v)} error={errors[key] || undefined} helperText={hint} crmFieldStyle={false} sx={inputSx} />
         </Box>
     );
 
@@ -235,24 +241,30 @@ function TemplateEditor({ template }: { template: EmailTemplateDto }) {
                 {template.status === 'reserved' && <StatusChip tone="neutral">Reserved: not sent yet</StatusChip>}
             </Box>
             <Box sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Box>
-                    <Typography sx={fieldLabelSx}>Merge fields</Typography>
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                        {template.mergeFields.map((f) => (
-                            <Tooltip key={f.key} title={`${f.label}, e.g. ${f.sample}`} arrow>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    onClick={() => insertTag(f.key)}
-                                    sx={{ ...secondaryButtonSx, minHeight: 32, fontFamily: 'Consolas, Menlo, monospace', fontWeight: 500, fontSize: '0.74rem', py: 0.25 }}
-                                >
-                                    {`{{${f.key}}}`}
-                                </Button>
-                            </Tooltip>
-                        ))}
+                {locked ? (
+                    <Alert severity="info" sx={{ borderRadius: '10px' }}>
+                        Only a full admin can change this email, because it carries a set-password link. You can preview it and send yourself a test.
+                    </Alert>
+                ) : (
+                    <Box>
+                        <Typography sx={fieldLabelSx}>Merge fields</Typography>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                            {template.mergeFields.map((f) => (
+                                <Tooltip key={f.key} title={`${f.label}, e.g. ${f.sample}`} arrow>
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        onClick={() => insertTag(f.key)}
+                                        sx={{ ...secondaryButtonSx, minHeight: 32, fontFamily: 'Consolas, Menlo, monospace', fontWeight: 500, fontSize: '0.74rem', py: 0.25 }}
+                                    >
+                                        {`{{${f.key}}}`}
+                                    </Button>
+                                </Tooltip>
+                            ))}
+                        </Box>
+                        <Typography sx={hintSx}>Tap a field to add it where you were last typing. Values are filled in when the email is sent.</Typography>
                     </Box>
-                    <Typography sx={hintSx}>Tap a field to add it where you were last typing. Values are filled in when the email is sent.</Typography>
-                </Box>
+                )}
 
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
                     {shortField('subject', 'Subject *')}
@@ -284,7 +296,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDto }) {
                         variant="outlined"
                         sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 45%', sm: 'none' } }}
                         onClick={() => setConfirmReset(true)}
-                        disabled={busy || !template.customised}
+                        disabled={locked || busy || !template.customised}
                     >
                         Reset to default
                     </Button>
@@ -292,7 +304,7 @@ function TemplateEditor({ template }: { template: EmailTemplateDto }) {
                     <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 45%', sm: 'none' } }} disabled={!dirty || busy} onClick={() => setDraft(saved)}>
                         Cancel
                     </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: '1 1 100%', sm: 'none' } }} disabled={!dirty || busy} onClick={onSave}>
+                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: '1 1 100%', sm: 'none' } }} disabled={locked || !dirty || busy} onClick={onSave}>
                         {save.isPending ? 'Saving…' : 'Save template'}
                     </Button>
                 </Box>
