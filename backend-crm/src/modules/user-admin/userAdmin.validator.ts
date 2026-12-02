@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { optionalPhone, requiredPersonName } from '../../validators/common.js';
+import { optionalPhone, optionalText, requiredPersonName } from '../../validators/common.js';
 import { clearable } from '../profile/profile.validator.js';
 import { normalizeUserEmail, USER_EMAIL_MAX_LENGTH } from '../users/userEmail.service.js';
 import { ROLE_NAME_MAX_LENGTH } from './roles.js';
@@ -12,6 +12,16 @@ export const DEPARTMENT_MAX_LENGTH = 50;
 export const JOB_TITLE_MAX_LENGTH = 100;
 export const ADMIN_USERS_MAX_PAGE_SIZE = 100;
 export const ADMIN_USERS_DEFAULT_PAGE_SIZE = 25;
+/** Rows one bulk add (POST /import) may check at once: the dialog's whole sheet. */
+export const MAX_USER_IMPORT_ROWS = 200;
+/**
+ * Rows one non-dry-run POST /import may add: each costs a bcrypt hash, a locked transaction and a synchronous invite
+ * email, so the dialog sends 5 per request and the server refuses more than this. A slow mail server can still hold a
+ * request for a minute or more (each send may wait ~20 s per step), so the server stops sending invites after
+ * USER_IMPORT_INVITE_BUDGET_MS, the dialog gives an add request 2 minutes, and a batch sent again (same `importId`)
+ * reports the rows already added instead of adding them twice (`UserImportRows`).
+ */
+export const MAX_USER_IMPORT_COMMIT_ROWS = 10;
 export const ADMIN_USER_STATUSES = ['active', 'inactive', 'all'] as const;
 export type AdminUserStatus = (typeof ADMIN_USER_STATUSES)[number];
 
@@ -110,3 +120,68 @@ export const listUsersQuerySchema = z.object({
     pageSize: z.coerce.number().int().min(1).max(ADMIN_USERS_MAX_PAGE_SIZE).catch(ADMIN_USERS_DEFAULT_PAGE_SIZE).default(ADMIN_USERS_DEFAULT_PAGE_SIZE),
 });
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
+
+/** A spreadsheet cell: text or a number (Excel stores phone numbers as numbers), trimmed; null / blank = ''. */
+const importCell = z
+    .union([z.string(), z.number(), z.null()], { error: 'Cells must be text or numbers.' })
+    .transform((value) => (value === null ? '' : String(value).trim()))
+    .pipe(z.string().max(200, { message: 'Cells cannot exceed 200 characters.' }));
+
+/** The sheet columns bulk add reads (the dialog maps the file's headers onto them). */
+export const USER_IMPORT_FIELDS = [
+    'firstName',
+    'lastName',
+    'email',
+    'username',
+    'role',
+    'department',
+    'jobTitle',
+    'reportsTo',
+    'mobile',
+    'officePhone',
+    'isGroupUser',
+] as const;
+export type UserImportField = (typeof USER_IMPORT_FIELDS)[number];
+
+/**
+ * POST /api/admin/users/import (Admin › Users › Bulk add). `dryRun` checks the rows (the dialog's Check step, up to
+ * MAX_USER_IMPORT_ROWS); otherwise the rows are added, at most MAX_USER_IMPORT_COMMIT_ROWS per request (the dialog
+ * sends the ready rows in chunks, all with the same `importId`; sending a chunk again with it doesn't add a row
+ * twice). `defaultRole` fills rows without a role;
+ * `allowOtherDomain` applies to every row (the Add user drawer's checkbox).
+ */
+export const userImportSchema = z
+    .strictObject({
+        rows: z
+            .array(
+                z.strictObject({
+                    rowNumber: z.number({ error: 'rowNumber must be a whole number.' }).int({ message: 'rowNumber must be a whole number.' }).min(1, { message: 'rowNumber must be 1 or more.' }),
+                    values: z.strictObject(Object.fromEntries(USER_IMPORT_FIELDS.map((key) => [key, importCell.optional()])) as Record<UserImportField, z.ZodOptional<typeof importCell>>),
+                }),
+                { error: 'rows must be an array.' },
+            )
+            .min(1, { message: 'There are no rows to add.' })
+            .max(MAX_USER_IMPORT_ROWS, { message: `At most ${MAX_USER_IMPORT_ROWS} users can be added at once.` }),
+        defaultRole: z
+            .preprocess((value) => (value === null || tidy(value) === '' ? undefined : tidy(value)), z.string().max(ROLE_NAME_MAX_LENGTH, { message: `Role cannot exceed ${ROLE_NAME_MAX_LENGTH} characters.` }).optional())
+            .optional(),
+        allowOtherDomain: flag('Allow another domain').default(false),
+        fileName: optionalText('File name', 255),
+        // Lower case: the row lock (sp_getapplock) compares names in binary, the unique key ignores case.
+        importId: z
+            .uuid({ message: 'importId must be a UUID.' })
+            .transform((id) => id.toLowerCase())
+            .optional(),
+        dryRun: flag('dryRun').default(false),
+    })
+    .superRefine((body, ctx) => {
+        if (!body.dryRun && body.rows.length > MAX_USER_IMPORT_COMMIT_ROWS) {
+            ctx.addIssue({ code: 'custom', path: ['rows'], message: `Send at most ${MAX_USER_IMPORT_COMMIT_ROWS} rows per request when adding users.` });
+        }
+        // The row number names the row in the results and, with `importId`, keeps a batch sent again from adding it twice.
+        if (new Set(body.rows.map((r) => r.rowNumber)).size !== body.rows.length) {
+            ctx.addIssue({ code: 'custom', path: ['rows'], message: 'Each row needs its own rowNumber.' });
+        }
+    });
+export type UserImportBody = z.infer<typeof userImportSchema>;
+export type UserImportRow = UserImportBody['rows'][number];

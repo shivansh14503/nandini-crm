@@ -84,7 +84,16 @@ import { NOTIFICATION_KINDS } from '../modules/notifications/notification.produc
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
 import { EMAIL_LOGGING_SETTING_KEY } from '../modules/email-log/emailLog.settings.js';
-import { normalizeUsername, RESERVED_USERNAMES, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, USERNAME_PATTERN, usernameIssue } from '../modules/user-admin/username.js';
+import {
+    firstFreeUsername,
+    normalizeUsername,
+    RESERVED_USERNAMES,
+    suggestUsername,
+    USERNAME_MAX_LENGTH,
+    USERNAME_MIN_LENGTH,
+    USERNAME_PATTERN,
+    usernameIssue,
+} from '../modules/user-admin/username.js';
 import { isSuperAdminRole, normalizeRole, ROLE_ACCESS_LEVELS, ROLE_NAME_MAX_LENGTH } from '../modules/user-admin/roles.js';
 import { GLOBAL_ACCESS_ROLES, LEGACY_ADMIN_ROLES, SUPER_ADMIN_ROLE } from '../modules/roles/roleDefaults.js';
 import * as rolePermissions from '../modules/roles/permissions.js';
@@ -249,6 +258,8 @@ interface FrontendUsername {
     RESERVED_USERNAMES: readonly string[];
     normalizeUsername(value: string): string;
     usernameIssue(value: string): string | null;
+    suggestUsername(firstName: string | null | undefined, lastName: string | null | undefined): string;
+    firstFreeUsername(base: string, taken: ReadonlySet<string>): string;
 }
 
 interface FrontendRoleAccess {
@@ -625,6 +636,45 @@ describe('backend ↔ frontend contract', { skip }, () => {
         for (const value of values) {
             assert.equal(frontend.normalizeUsername(value), normalizeUsername(value), JSON.stringify(value));
             assert.equal(frontend.usernameIssue(value), usernameIssue(value), JSON.stringify(value));
+        }
+    });
+
+    it('frontend utils/username.ts suggests the same username as bulk add derives for a blank one', async () => {
+        const frontend = await loadFrontend<FrontendUsername>('utils/username.ts');
+        const names: [string | null | undefined, string | null | undefined][] = [
+            ['Rajesh', 'Kumar'],
+            ['Asha', null],
+            [undefined, 'Rao'],
+            ['', ''],
+            ['  Mary Ann ', "D'Souza"],
+            ['José', 'Müller-Lüdenscheidt'],
+            ['Ñandú', 'Çelik'],
+            ['--Ravi--', '__x__'],
+            ['राहुल', 'Sharma'],
+            ['राहुल', 'शर्मा'],
+            ['A'.repeat(30), 'B'.repeat(30)],
+            ['a'.repeat(49), 'z'],
+            ['a'.repeat(50), '-b'],
+            ['R.K.', 'Sharma'],
+            ['Anne-Marie', 'O’Brien'],
+            ['ＡＢＣ', '①②'],
+        ];
+        for (const [first, last] of names) {
+            assert.equal(frontend.suggestUsername(first, last), suggestUsername(first, last), JSON.stringify([first, last]));
+        }
+        const cases: [string, string[]][] = [
+            ['', []],
+            ['', ['']],
+            ['rajesh.kumar', []],
+            ['rajesh.kumar', ['rajesh.kumar']],
+            ['rajesh.kumar', ['rajesh.kumar', 'rajesh.kumar2', 'rajesh.kumar3']],
+            ['a'.repeat(50), ['a'.repeat(50)]],
+            ['a'.repeat(48) + '.b', ['a'.repeat(48) + '.b']],
+            ['a'.repeat(49) + '.', ['a'.repeat(49) + '.']],
+            ['x'.repeat(49), ['x'.repeat(49), ...Array.from({ length: 12 }, (_, i) => 'x'.repeat(i + 2 >= 10 ? 48 : 49) + String(i + 2))]],
+        ];
+        for (const [base, taken] of cases) {
+            assert.equal(frontend.firstFreeUsername(base, new Set(taken)), firstFreeUsername(base, new Set(taken)), JSON.stringify([base, taken.length]));
         }
     });
 

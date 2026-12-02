@@ -6,7 +6,7 @@ import type { AuditEntry } from '../../services/audit.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { criteriaProblems, optionsField, textField, type SqlFilterField } from '../shared/listQuery/criteriaSql.js';
-import type { LeaverParams, OwnerNotice } from './massAction.runner.js';
+import { runMassAction, type LeaverParams, type MassRunnerDeps, type OwnerNotice } from './massAction.runner.js';
 import { createMassActionService, type MassServiceDeps } from './massAction.service.js';
 import { MAX_MASS_RECORDS } from './massAction.validator.js';
 import { memoryStore } from './testing/memoryStore.js';
@@ -234,14 +234,16 @@ describe('mass update: preview, history and cancel', () => {
         await rejects(service.cancel({ id: 'done' }, ADMIN), 409, 'MASS_ACTION_FINISHED');
     });
 
-    it('ends a running run nobody processes (stale heartbeat) at once, with its summary entry', async () => {
-        const { service, store, audits } = setup();
+    it('ends a running run nobody processes (stale heartbeat) at once, with its summary entry and its caches dropped', async () => {
+        const { service, store, audits, invalidated } = setup();
         store.put({ id: 'orphan', status: 'running', module: 'leads', action: 'transfer', total: 10, processed: 4, succeeded: 3, skipped: 1, heartbeatAt: new Date('2026-12-02T09:50:00.000Z') });
         const run = await service.cancel({ id: 'orphan' }, ADMIN);
         assert.deepEqual([run.status, run.message, run.processed], ['cancelled', 'Cancelled by asha.', 4]);
         assert.ok(run.finishedAt);
         assert.equal(audits.length, 1);
         assert.deepEqual(audits[0].changes, { entity: 'leads', action: 'transfer', summary: '', outcome: 'cancelled', total: 10, processed: 4, succeeded: 3, skipped: 1, failed: 0, message: 'Cancelled by asha.' });
+        // It changed 3 leads: the lead lists refresh, as when its runner ends it.
+        assert.deepEqual(invalidated, ['leads']);
         // A new run can start now.
         assert.equal((await service.start({ module: 'leads', criteria: byStatus, action: 'transfer', assignTo: 'ravi' }, ADMIN)).status, 'queued');
     });
@@ -324,8 +326,53 @@ describe('mass update: preview, history and cancel', () => {
         );
     });
 
-    it('a leaver run cancelled while queued closes its "queued" entry on the User trail; a plain run writes nothing', async () => {
-        const { service, store, audits, notices } = setup();
+    it('a stale run that changed nothing drops no caches; one of an unknown module still gets its entry', async () => {
+        const { service, store, audits, invalidated } = setup();
+        const stale = new Date('2026-12-02T09:50:00.000Z');
+        store.put({ id: 'idle', status: 'running', module: 'contacts', total: 5, processed: 2, skipped: 1, failed: 1, heartbeatAt: stale });
+        store.put({ id: 'odd', status: 'running', module: 'gadgets', total: 1, processed: 1, succeeded: 1, heartbeatAt: stale });
+        await service.cancel({ id: 'idle' }, ADMIN);
+        await service.cancel({ id: 'odd' }, ADMIN);
+        assert.deepEqual(
+            audits.map((a) => [a.entityId, (a.changes as Record<string, unknown>).outcome]),
+            [
+                ['idle', 'cancelled'],
+                ['odd', 'cancelled'],
+            ],
+        );
+        assert.deepEqual(invalidated, []);
+    });
+
+    it('a stale run cancelled here is never ended twice: a resume or a runner believed dead writes nothing more', async () => {
+        const { service, store, audits, invalidated } = setup();
+        store.put({ id: 'orphan', status: 'running', module: 'leads', total: 4, processed: 2, succeeded: 2, idsJson: '["a","b","c","d"]', claimToken: 'old-runner', heartbeatAt: new Date('2026-12-02T09:50:00.000Z') });
+        await service.cancel({ id: 'orphan' }, ADMIN);
+        assert.equal(audits.length, 1);
+        assert.deepEqual(invalidated, ['leads']);
+        // The runner that was only slow can't write its outcome (it then stops without an entry or a cache drop) …
+        assert.equal(await store.finish('orphan', { processed: 3, succeeded: 3, skipped: 0, failed: 0, detailsJson: '[]', heartbeatAt: new Date(), status: 'completed', message: null, finishedAt: new Date() }, 'old-runner'), false);
+        // … and the resume sweep's runner can't claim it.
+        const runnerAudits: unknown[] = [];
+        const runnerDeps: MassRunnerDeps = {
+            store,
+            services: () => assert.fail('a cancelled run is not processed'),
+            loadActor: async () => ({ ...ADMIN, isActive: true }),
+            loadRoles: async () => true,
+            audit: async (entry) => void runnerAudits.push(entry),
+            invalidate: async (module) => void invalidated.push(module),
+            now: () => new Date('2026-12-02T10:00:01.000Z'),
+        };
+        await runMassAction('orphan', runnerDeps);
+        assert.deepEqual(runnerAudits, []);
+        assert.deepEqual(invalidated, ['leads']);
+        assert.equal((await store.get('orphan'))!.status, 'cancelled');
+        // A second cancel finds it finished.
+        await rejects(service.cancel({ id: 'orphan' }, ADMIN), 409, 'MASS_ACTION_FINISHED');
+        assert.equal(audits.length, 1);
+    });
+
+    it('a run cancelled while queued logs its end (a leaver run on the User trail too) and drops no caches', async () => {
+        const { service, store, audits, notices, invalidated } = setup();
         store.put(leaverRun({ id: 'waiting', status: 'queued' }));
         assert.equal((await service.cancel({ id: 'waiting' }, ADMIN)).status, 'cancelled');
         assert.deepEqual(
@@ -336,9 +383,13 @@ describe('mass update: preview, history and cancel', () => {
             ],
         );
         assert.equal(notices.length, 0);
-        store.put({ id: 'plain', status: 'queued' });
+        store.put({ id: 'plain', status: 'queued', module: 'leads', total: 3 });
         await service.cancel({ id: 'plain' }, ADMIN);
-        assert.equal(audits.length, 2);
+        assert.deepEqual(
+            audits.slice(2).map((a) => [a.entityType, a.entityId, (a.changes as Record<string, unknown>).outcome, (a.changes as Record<string, unknown>).processed]),
+            [['MassAction', 'plain', 'cancelled', 0]],
+        );
+        assert.deepEqual(invalidated, []);
     });
 });
 
