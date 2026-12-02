@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { isAdminUser } from '@/utils/adminRoles';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useForm, type Path } from 'react-hook-form';
@@ -242,8 +242,8 @@ export default function OrganizationForm({
 }: OrganizationFormProps) {
     const router = useRouter();
     const { user } = useAuth();
-    // Roles with the admin panel (Admin › Roles) may open and edit an inactive account.
-    const isAdmin = isAdminUser(user);
+    // Admins holding the Data area (Admin › Roles, SEC-10) may open and edit an inactive account, as the API's lock does.
+    const isAdmin = hasAdminArea(user, 'data');
 
     // A new record starts from the admin's dropdown defaults (Form Builder › Dropdowns); read once, like useForm.
     const [startValues] = useState<OrganizationFormData>(() =>
@@ -579,12 +579,12 @@ export default function OrganizationForm({
                         editHref: organizationId ? ROUTES.ORGANIZATION_EDIT(organizationId) : undefined,
                         editLabel: 'Edit Organization',
                         editDisabled: isLocked,
-                        editDisabledTooltip: 'Only Admins can edit inactive organizations',
+                        editDisabledTooltip: 'Only admins with Data access can edit inactive organizations',
                         backHref: ROUTES.ORGANIZATIONS,
                         audit,
                     }}
                     saveDisabled={isLocked || saveGate.saveDisabled}
-                    saveDisabledTooltip={isLocked ? 'Only Admins can edit inactive organizations' : saveGate.saveDisabledTooltip}
+                    saveDisabledTooltip={isLocked ? 'Only admins with Data access can edit inactive organizations' : saveGate.saveDisabledTooltip}
                     banner={
                         isLocked ? (
                             <Alert severity="warning" sx={{ mb: 2.5, borderRadius: '8px' }}>
@@ -593,7 +593,7 @@ export default function OrganizationForm({
                                     <strong>Reason:</strong> {form.inactivityReason || 'No reason specified'}
                                 </Typography>
                                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5 }}>
-                                    This record is locked. Only users with the <strong>Admin</strong> role can edit or reactivate this account.
+                                    This record is locked. Only admins with <strong>Data</strong> access can edit or reactivate this account.
                                 </Typography>
                             </Alert>
                         ) : isInactive ? (

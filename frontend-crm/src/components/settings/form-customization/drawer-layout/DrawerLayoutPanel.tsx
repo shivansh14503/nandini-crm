@@ -667,7 +667,7 @@ function LayoutBuilder({
                 )}
                 {readOnly && (
                     <Alert severity="info" sx={{ borderRadius: '8px' }}>
-                        Only admins can change the drawer layout. You can look around and preview it.
+                        Changing the drawer layout needs the Customization admin area. You can look around and preview it.
                     </Alert>
                 )}
 

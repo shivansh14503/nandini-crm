@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -17,14 +17,16 @@ import {
 } from './userAdmin.validator.js';
 
 /**
- * /api/admin/users (Admin › Users; admin roles only). Bodies are strict (an unknown key → 400). Every write is audited
- * as the acting admin (User CREATE / UPDATE / STATUS_CHANGE / INVITE_SENT) and drops the user lookup caches. Admins
- * never see or set a password: users set their own from a one-time emailed link (auth/invite.service.ts).
+ * /api/admin/users (Admin › Users; roles holding the Users and security admin area). Bodies are strict (an unknown key
+ * → 400). Every write is audited as the acting admin (User CREATE / UPDATE / STATUS_CHANGE / INVITE_SENT) and drops the
+ * user lookup caches. Admins never see or set a password: users set their own from a one-time emailed link
+ * (auth/invite.service.ts).
  *
  *   GET    /                    ?search&status=active|inactive|all (active)&role&department&page&pageSize (≤ 100, 25)
  *                                → { success, data: AdminUserDto[], meta: { total, page, pageSize } }  by fullName, username
- *   GET    /meta                → { roles: [{ name, access, adminPanel, allRecords, userCount }], departments: [{ name, userCount }],
- *                                   managers: [{ id, name, username, photoUrl }] (active, non-group), companyDomains }
+ *   GET    /meta                → { roles: [{ name, access, adminPanel, adminAreas, fullAdmin, allRecords, userCount }],
+ *                                   departments: [{ name, userCount }], managers: [{ id, name, username, photoUrl }]
+ *                                   (active, non-group), companyDomains }
  *   GET    /:id                 → AdminUserDto   404
  *   POST   /                    { username, firstName, lastName?, email, allowOtherDomain?, role, department?, jobTitle?,
  *                                 reportsToId?, mobile?, officePhone?, isGroupUser? }   (email required: the invite goes there)
@@ -41,7 +43,10 @@ import {
  *                                → AdminUserDto (lockedUntil: null) + { unlocked } (false: nothing to clear)   404
  *                                Audited as ACCOUNT_UNLOCKED.
  *   Super Admin users (and the Super Admin role) can only be added, edited, deactivated, activated, unlocked or sent a link by a
- *   Super Admin: 403 SUPER_ADMIN_ONLY otherwise.
+ *   Super Admin: 403 SUPER_ADMIN_ONLY otherwise. Likewise an admin who isn't a full admin can only do those to users whose
+ *   role (before and after the change) holds no admin area they don't hold themselves: 403 ADMIN_AREA_NOT_HELD otherwise
+ *   (SEC-10). SELF_LOCKOUT: a change of your own role that takes away any admin area you hold; LAST_ADMIN: no active full
+ *   admin would be left.
  *   POST   /:id/send-invite     (no body) emails a new set-password link (72 h, single use) and stops the older ones:
  *                                the invite again for an Invited user ("Resend invite"), a password reset link otherwise
  *                                → { user: AdminUserDto, purpose: invite | reset, sentTo, expiresAt }
@@ -49,7 +54,7 @@ import {
  *                                502 INVITE_EMAIL_FAILED · 503 MAIL_DISABLED (message says why) · 429 after 20 / 10 min per admin
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('users'));
 
 const sendInviteLimiter = createRateLimiter({
     keyPrefix: 'ratelimit:admin-send-invite',

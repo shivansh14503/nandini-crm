@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { ADMIN_AREA_KEYS } from './adminAreas.js';
 import {
     accessSummary,
     describeModulePermissions,
@@ -78,13 +79,21 @@ describe('PERMISSION_MODULES', () => {
 
 describe('legacy roles (what each role name gave before Admin › Roles)', () => {
     it('keeps the old access', () => {
-        assert.deepEqual(legacyRole('Admin'), { name: 'Admin', adminPanel: true, superAdmin: false, permissions: FULL_PERMISSIONS });
+        assert.deepEqual(legacyRole('Admin'), {
+            name: 'Admin',
+            adminPanel: true,
+            adminAreas: [...ADMIN_AREA_KEYS],
+            fullAdmin: true,
+            superAdmin: false,
+            permissions: FULL_PERMISSIONS,
+        });
         assert.equal(legacyRole('Administrator').adminPanel, true);
         assert.deepEqual(legacyRole('Administrator').permissions, OWN_RECORDS_PERMISSIONS);
         assert.deepEqual(legacyRole('Director - Operations').permissions, FULL_PERMISSIONS);
         assert.equal(legacyRole('super admin').superAdmin, true);
         const rep = legacyRole('Sales Executive');
         assert.equal(rep.adminPanel, false);
+        assert.deepEqual([rep.adminAreas, rep.fullAdmin], [[], false]);
         assert.equal(rep.permissions.leads.view, 'own');
         assert.equal(rep.permissions.leads.create, 'all');
         assert.equal(rep.permissions.referrals.view, 'all');

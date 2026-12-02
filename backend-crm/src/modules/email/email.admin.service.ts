@@ -8,6 +8,8 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { secretBox } from '../../services/secretBox.js';
 import { inviteService } from '../auth/invite.service.js';
+import { isFullAdmin } from '../shared/accessControl.js';
+import { assertMayManageUser } from '../user-admin/manageGuard.js';
 import { checkGmailAccess, MailSendError } from './gmail.sender.js';
 import {
     GMAIL_SEND_SCOPE,
@@ -223,6 +225,18 @@ function assertKey(key: string): EmailTemplateKey {
     return key;
 }
 
+export const LINK_TEMPLATE_FULL_ADMIN_MESSAGE = 'Only a full admin can change the emails that carry set-password links.';
+
+/**
+ * The emails that carry a set-password link (invite, reset) are full admin only (SEC-10), like the mail transport:
+ * their wording could carry the link elsewhere and hand any account, a Super Admin's included, to whoever edits them.
+ */
+export function assertMayEditTemplate(key: EmailTemplateKey, actor: AuthUser): void {
+    if (EMAIL_TEMPLATES[key].hasLink && !isFullAdmin(actor)) {
+        throw new HttpError(LINK_TEMPLATE_FULL_ADMIN_MESSAGE, 403, { code: 'ADMIN_AREA_NOT_HELD' });
+    }
+}
+
 async function templateDto(key: EmailTemplateKey): Promise<TemplateDto> {
     const def = EMAIL_TEMPLATES[key];
     const row = await prisma.emailTemplate.findUnique({ where: { key } });
@@ -346,7 +360,7 @@ export const emailAdminService = {
 
     async saveOutbound(body: unknown, actor: AuthUser): Promise<OutboundEmailDto> {
         const patch = outboundSettingsPatchSchema.parse(body);
-        const { before, after } = await saveOutboundSettings(patch, actor.username);
+        const { before, after } = await saveOutboundSettings(patch, actor.username, { mayChangeTransport: isFullAdmin(actor) });
         // The password itself is never audited: only whether one is saved.
         const pickFields = (s: OutboundSettings) => ({ ...Object.fromEntries(SETTINGS_FIELDS.map((f) => [f, s[f]])), smtpPasswordSaved: Boolean(s.smtpPassEnc) });
         const changes = diffRecords(pickFields(before), pickFields(after));
@@ -446,6 +460,7 @@ export const emailAdminService = {
 
     async saveTemplate(rawKey: string, body: unknown, actor: AuthUser): Promise<TemplateDto> {
         const key = assertKey(rawKey);
+        assertMayEditTemplate(key, actor);
         const data = templateBodySchema.parse(body);
         const issues = templateIssues(key, data);
         if (issues.length) throw HttpError.badRequest(issues[0].message, issues);
@@ -461,6 +476,7 @@ export const emailAdminService = {
 
     async resetTemplate(rawKey: string, actor: AuthUser): Promise<TemplateDto> {
         const key = assertKey(rawKey);
+        assertMayEditTemplate(key, actor);
         const { count } = await prisma.emailTemplate.deleteMany({ where: { key } });
         invalidateTemplateCache();
         if (count) void auditService.enqueue({ entityType: 'EmailTemplate', entityId: key, action: 'DELETE', changedBy: actor.username, changes: { name: EMAIL_TEMPLATES[key].name, resetToDefault: true } });
@@ -532,9 +548,11 @@ export const emailAdminService = {
         if (action === 'resend_link') {
             const user = await prisma.user.findUnique({
                 where: { username: row.toUsername! },
-                select: { id: true, username: true, email: true, firstName: true, fullName: true, isActive: true },
+                select: { id: true, username: true, email: true, firstName: true, fullName: true, isActive: true, role: true },
             });
             if (!user || !user.isActive || !user.email) throw HttpError.conflict('This user is no longer active or has no email address, so no new link can be sent.');
+            // A new link is what Admin › Users › Send link sends: only an admin who may manage the person sends it (SEC-10).
+            await assertMayManageUser(prisma, actor, user.role, null);
             const outcome = await inviteService.send(actor, { id: user.id, username: user.username, email: user.email, firstName: user.firstName, fullName: user.fullName }, LINK_KINDS[row.kind]);
             await prisma.emailLog.update({ where: { id }, data: { nextAttemptAt: null, error: `${row.error ?? ''} (a new link was sent from the Email Queue)`.trim().slice(0, 500) } }).catch(() => undefined);
             return outcome.status === 'sent'

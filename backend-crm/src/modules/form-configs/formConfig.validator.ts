@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { booleanQuery } from '../../validators/common.js';
+import type { AdminAreaKey } from '../roles/adminAreas.js';
 import { CATEGORY_MODULES, CRM_MODULES, CUSTOM_FIELD_TYPES, FIELD_SIZES } from './formConfig.defaults.js';
 import { CLOSES_LEAD_META_KEY, RATING_RULE_META_KEY, ratingLimitsSchema, ratingRuleSchema } from '../leads/lead.rating.js';
 import { NO_FOLLOW_UP_META_KEY, OPPORTUNITY_STAGES_META_KEY, opportunityStagesSchema } from '../opportunities/opportunity.followUp.js';
@@ -120,6 +121,25 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     /** Company email-logging settings: switch, default for people, visibility, retention (email-log/emailLog.settings.ts). */
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: emailLoggingSettingsSchema,
 };
+
+/**
+ * The admin area that may change each module setting (SEC-10), by the same `module:settingKey` keys as
+ * MODULE_SETTING_SCHEMAS (formConfig.validator.test.ts checks): the new-lead Rating limits belong to Automation (the
+ * Rating Rules page), Convert Lead sections to Customization, the company calendar / booking / email-logging switches
+ * to Channels and integrations (the API Integrations page).
+ */
+export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
+    'leads:ratingNewLead': 'automation',
+    'contacts:convertSections': 'customization',
+    'organizations:convertSections': 'customization',
+    'opportunities:convertSections': 'customization',
+    [`activities:${CALENDAR_SYNC_SETTING_KEY}`]: 'channels',
+    [`activities:${BOOKING_SETTING_KEY}`]: 'channels',
+    [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: 'channels',
+};
+
+/** The admin area a module setting needs; Customization for a key the table doesn't name (the save answers 404 then). */
+export const moduleSettingArea = (module: string, settingKey: string): AdminAreaKey => MODULE_SETTING_AREAS[`${module}:${settingKey}`] ?? 'customization';
 
 export const moduleSchema = z.enum(CRM_MODULES, { error: `module must be one of: ${CRM_MODULES.join(', ')}.` });
 

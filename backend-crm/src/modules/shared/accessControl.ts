@@ -2,6 +2,7 @@ import type { TransactionClient } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 
+import type { AdminAreaKey } from '../roles/adminAreas.js';
 import { PERMISSION_ACTION_LABELS, PERMISSION_MODULE_BY_KEY, levelOf, type AccessLevel, type PermissionAction, type PermissionModule } from '../roles/permissions.js';
 import { GLOBAL_ACCESS_ROLES, normalizeRole, type ResolvedRole } from '../roles/roleDefaults.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
@@ -38,9 +39,20 @@ export function canDo(user: Pick<AuthUser, 'role'>, module: PermissionModule, ac
     return accessLevel(user, module, action) !== 'none';
 }
 
-/** Whether the role opens the admin panel. */
+/** Whether the role opens the admin panel: holds at least one admin area (Admin › Roles › Admin access). */
 export function isAdminUser(user: Pick<AuthUser, 'role'>): boolean {
     return roleOf(user).adminPanel;
+}
+
+/** Whether the role is a full admin: every admin area, including areas added later (Super Admin always). */
+export function isFullAdmin(user: Pick<AuthUser, 'role'>): boolean {
+    return roleOf(user).fullAdmin;
+}
+
+/** Whether the role holds the admin area `area` (a full admin holds every area). */
+export function hasAdminArea(user: Pick<AuthUser, 'role'>, area: AdminAreaKey): boolean {
+    const role = roleOf(user);
+    return role.fullAdmin || role.adminAreas.includes(area);
 }
 
 /** The 403 message for an action the role doesn't allow, e.g. "Your role doesn't allow you to delete Leads." */

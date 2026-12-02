@@ -1,3 +1,4 @@
+import { FULL_ADMIN_AREAS, NO_ADMIN_AREAS, type AdminAreaGrant, type AdminAreaKey } from './adminAreas.js';
 import { FULL_PERMISSIONS, OWN_RECORDS_PERMISSIONS, type RolePermissions } from './permissions.js';
 
 /**
@@ -44,20 +45,32 @@ export function isSuperAdminRole(role: string | null | undefined): boolean {
 export interface ResolvedRole {
     /** The role's name as stored in Admin › Roles (or the user's role text when no role matches). */
     name: string;
-    /** Opens the admin panel (forms, users, roles, PDF templates, …). */
+    /** Opens the admin panel: holds at least one admin area. */
     adminPanel: boolean;
+    /** The admin areas the role holds (roles/adminAreas.ts); every key for a full admin. */
+    adminAreas: readonly AdminAreaKey[];
+    /** Full admin: every area, including areas added later (Super Admin always). */
+    fullAdmin: boolean;
     /** Super Admin: full access, can't be edited. */
     superAdmin: boolean;
     permissions: RolePermissions;
 }
 
+/** The admin areas of a resolved role, as roles/adminAreas.ts reads them. */
+export const adminGrantOf = (role: Pick<ResolvedRole, 'fullAdmin' | 'adminAreas'>): AdminAreaGrant => ({ fullAdmin: role.fullAdmin, areas: role.adminAreas });
+
 /** The access a role name gave before Admin › Roles. */
 export function legacyRole(name: string): ResolvedRole {
     const key = normalizeRole(name);
     const superAdmin = isSuperAdminRole(name);
+    // The admin roles of old opened every admin page: they are full admins.
+    const admin = superAdmin || LEGACY_ADMIN_KEYS.has(key);
+    const areas = admin ? FULL_ADMIN_AREAS : NO_ADMIN_AREAS;
     return {
         name: name.trim(),
-        adminPanel: superAdmin || LEGACY_ADMIN_KEYS.has(key),
+        adminPanel: admin,
+        adminAreas: areas.areas,
+        fullAdmin: areas.fullAdmin,
         superAdmin,
         permissions: superAdmin || GLOBAL_ROLE_KEYS.has(key) ? FULL_PERMISSIONS : OWN_RECORDS_PERMISSIONS,
     };

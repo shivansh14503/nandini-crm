@@ -6,6 +6,7 @@ import type { SetPasswordLinkPurpose } from './auth.types';
  */
 import type { RoleAccess } from '../utils/roleAccess';
 import type { UserEmailIssue } from './integration.types';
+import type { AdminAreaKey } from '../config/adminPages';
 
 export type { RoleAccess };
 
@@ -91,6 +92,10 @@ export interface AdminRoleOption {
     access: RoleAccess;
     /** Opens the admin panel. */
     adminPanel?: boolean;
+    /** The admin areas the role holds (SEC-10; every area for a full admin). */
+    adminAreas?: AdminAreaKey[];
+    /** Full admin: every admin area, including areas added later. */
+    fullAdmin?: boolean;
     /** Sees every record. */
     allRecords?: boolean;
     /** Active users with this role. */

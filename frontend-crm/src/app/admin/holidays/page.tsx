@@ -7,6 +7,7 @@ import { HolidaysView } from '@/components/settings/holidays/HolidaysView';
 export default function HolidaysPage() {
     return (
         <AdminPageShell
+            area="company"
             loadingMessage="Loading holidays..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Holidays' }]}

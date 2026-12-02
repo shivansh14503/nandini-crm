@@ -9,14 +9,17 @@ import { ContentSkeleton, type PageSkeletonVariant } from '@/components/common/s
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { AppBreadcrumbsBar } from '@/components/common/AppBreadcrumbsBar';
 import type { BreadcrumbItem } from '@/components/common/AppBreadcrumbs';
-import { isAdminUser } from '@/utils/adminRoles';
+import type { AdminAreaKey } from '@/config/adminPages';
+import { hasAdminArea, isAdminUser, missingAreaMessage } from '@/utils/adminRoles';
 
 /**
- * Auth + admin guard and the standard admin chrome (Navbar, breadcrumbs) for the admin pages. The chrome renders at
- * once, before the session check answers (so it is part of the prerendered shell, CRM-155); the page itself, or the
- * "admins only" note, replaces the `loadingVariant` skeleton once the user is known.
+ * Auth + admin area guard and the standard admin chrome (Navbar, breadcrumbs) for the admin pages. The chrome renders
+ * at once, before the session check answers (so it is part of the prerendered shell, CRM-155); the page itself, or the
+ * "admins only" note, replaces the `loadingVariant` skeleton once the user is known. The page opens only for roles
+ * holding its admin area (SEC-10; any of them when a list is given), as the API's `requireAdminArea` decides.
  */
 export function AdminPageShell({
+    area,
     breadcrumbs,
     loadingMessage,
     loadingVariant = 'page',
@@ -24,13 +27,18 @@ export function AdminPageShell({
     maxWidth = 'xl',
     deniedMessage = 'Only administrators can manage PDF templates. Ask an Admin or Super Admin for access.',
 }: {
+    /** The admin area (config/adminPages ADMIN_AREAS) the page belongs to; a list opens it for any of them. */
+    area: AdminAreaKey | readonly AdminAreaKey[];
     breadcrumbs: BreadcrumbItem[];
     loadingMessage: string;
     /** Shape of the placeholder while the session check runs. */
     loadingVariant?: PageSkeletonVariant;
     children: React.ReactNode;
     maxWidth?: 'lg' | 'xl' | false;
-    /** Shown instead of the page to signed-in users who aren't administrators. */
+    /**
+     * Shown instead of the page to signed-in users who aren't administrators. Admins holding other areas but not this
+     * one see which area they lack instead.
+     */
     deniedMessage?: string;
 }) {
     const { user, loading, error, clearError } = useAuth();
@@ -49,11 +57,11 @@ export function AdminPageShell({
                     <Box role="status" aria-busy="true" aria-label={loadingMessage} sx={{ minWidth: 0 }}>
                         <ContentSkeleton variant={loadingVariant} />
                     </Box>
-                ) : isAdminUser(user) ? (
+                ) : hasAdminArea(user, area) ? (
                     children
                 ) : (
                     <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '13px' }}>
-                        {deniedMessage}
+                        {isAdminUser(user) ? missingAreaMessage(area) : deniedMessage}
                     </Alert>
                 )}
             </Container>

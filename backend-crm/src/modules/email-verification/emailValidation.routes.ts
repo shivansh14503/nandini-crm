@@ -1,12 +1,12 @@
 import { Router, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { emailValidationAdminService, runIdParamSchema } from './emailValidation.admin.service.js';
 
 /**
- * /api/email-validation (admin only) — Settings › Email Validation
+ * /api/email-validation (Data admin area only) — Settings › Email Validation
  *   GET  /summary            address counts per status, provider state, the active run (if any)
  *   GET  /addresses          ?status=all|unchecked|valid|risky|invalid|attention &search &sort=oldest|newest|email &page &pageSize
  *                            → { items: EmailAddressDto[], total, page, pageSize } (distinct addresses of live records)
@@ -19,7 +19,7 @@ import { emailValidationAdminService, runIdParamSchema } from './emailValidation
  */
 const router = Router();
 
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('data'));
 
 router.get('/summary', async (_req: Request, res: Response) => {
     sendSuccess(res, await emailValidationAdminService.summary());

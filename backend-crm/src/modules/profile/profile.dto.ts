@@ -1,3 +1,4 @@
+import type { AdminAreaKey } from '../roles/adminAreas.js';
 import type { RolePermissions } from '../roles/permissions.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import type { SessionRecord } from '../auth/sessionRecord.js';
@@ -174,8 +175,12 @@ export interface AuthMeDto {
 }
 
 export interface UserAccessDto {
-    /** Opens the admin panel. */
+    /** Opens the admin panel: holds at least one admin area. */
     adminPanel: boolean;
+    /** The admin areas the role holds (SEC-10); every key for a full admin. */
+    adminAreas: AdminAreaKey[];
+    /** Full admin: every area, including areas added later. */
+    fullAdmin: boolean;
     /** Super Admin (manages Super Admin users). */
     superAdmin: boolean;
     permissions: RolePermissions;
@@ -188,7 +193,14 @@ export interface UserAccessDto {
 
 export function accessDtoOf(role: string, username: string): UserAccessDto {
     const resolved = resolveRole(role);
-    return { adminPanel: resolved.adminPanel, superAdmin: resolved.superAdmin, permissions: resolved.permissions, teammates: teammatesOf(username) };
+    return {
+        adminPanel: resolved.adminPanel,
+        adminAreas: [...resolved.adminAreas],
+        fullAdmin: resolved.fullAdmin,
+        superAdmin: resolved.superAdmin,
+        permissions: resolved.permissions,
+        teammates: teammatesOf(username),
+    };
 }
 
 export const toAuthMeDto = (row: Omit<AuthMeDto, 'photoUrl' | 'access'> & { photo: { id: string } | null }): AuthMeDto => ({

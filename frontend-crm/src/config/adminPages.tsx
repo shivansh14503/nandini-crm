@@ -76,11 +76,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'roles',
         area: 'users',
         title: 'Roles',
-        description: 'Create roles and set what each may view, create, edit, delete, export and import in every module, for all records, their group’s or only their own, and who opens the admin panel.',
+        description: 'Create roles and set what each may view, create, edit, delete, export and import in every module, for all records, their group’s or only their own, and which parts of Admin each opens.',
         icon: <AccountTreeOutlinedIcon />,
         href: ROUTES.ADMIN_ROLES,
-        highlights: ['Module permissions', 'All, group or own records', 'Admin panel access'],
-        keywords: ['permissions', 'access', 'security', 'profiles', 'export permission', 'import permission'],
+        highlights: ['Module permissions', 'All, group or own records', 'Admin access by area'],
+        keywords: ['permissions', 'access', 'security', 'profiles', 'export permission', 'import permission', 'admin panel', 'admin areas', 'full admin'],
     },
     {
         key: 'security-groups',
@@ -318,6 +318,11 @@ export function searchAdminPages(query: string, pages: readonly AdminPage[] = AD
     // A setting is still worth showing under a listed page when its own label matches (it opens the right tab).
     const settings = settingHits.filter((r) => !listed.has(r.page.key) || matches(query, [r.setting!.label]));
     return [...titleHits, ...pageHits, ...settings];
+}
+
+/** The admin pages of the areas a role holds (SEC-10), in display order: what the admin home, its search and recent pages show. Pure. */
+export function adminPagesForAreas(areas: readonly AdminAreaKey[], pages: readonly AdminPage[] = ADMIN_PAGES): AdminPage[] {
+    return pages.filter((page) => areas.includes(page.area));
 }
 
 /** The admin page a path belongs to (the longest matching href wins), for "Recently opened". Pure. */

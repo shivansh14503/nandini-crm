@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
@@ -8,7 +8,7 @@ import { sessionsAdminService } from './sessionsAdmin.service.js';
 import { sessionParamSchema, sessionUserParamSchema } from './sessionsAdmin.validator.js';
 
 /**
- * Admin › Sessions › Who's signed in (admin plan SEC-02). Admins only.
+ * Admin › Sessions › Who's signed in (admin plan SEC-02). Users and security admin area only.
  *
  *   GET    /api/admin/sessions                           → { available, more, sessions: AdminSessionDto[] }
  *   DELETE /api/admin/sessions/:userId/:sessionId        → signs out one session (400 CURRENT_SESSION for your own)
@@ -18,7 +18,7 @@ import { sessionParamSchema, sessionUserParamSchema } from './sessionsAdmin.vali
  * out a Super Admin. A person whose user row is gone can still be signed out. Each sign-out is audited SESSION_REVOKE.
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('users'));
 
 const sessionOf = (req: Request) => {
     if (!req.auth) throw HttpError.unauthorized();

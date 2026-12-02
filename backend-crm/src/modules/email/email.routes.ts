@@ -1,12 +1,12 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { emailAdminService } from './email.admin.service.js';
 
 /**
- * /api/admin/email: Admin › Email (admins only). docs/api-plan.md › Admin email.
+ * /api/admin/email: Admin › Email (Channels and integrations admin area only). docs/api-plan.md › Admin email.
  *   GET  /outbound                     → OutboundEmailDto (settings, readiness, Google key facts, SMTP host; no secrets)
  *   PUT  /outbound                     { provider?, enabled?, senderEmail?, senderName?, replyTo?, dailyLimit?, smtpHost?, smtpPort?,
  *                                        smtpSecure?, smtpUser?, smtpPassword? } → OutboundEmailDto (the password is never returned)
@@ -24,7 +24,7 @@ import { emailAdminService } from './email.admin.service.js';
  * Check, test and retry calls are rate limited (they reach Google / the SMTP server).
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('channels'));
 
 const outboundCalls = createRateLimiter({ windowSeconds: 60, max: 10, keyPrefix: 'ratelimit:admin-email', keyGenerator: (req) => req.user?.username ?? req.ip ?? 'unknown' });
 

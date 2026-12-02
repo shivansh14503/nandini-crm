@@ -1,5 +1,5 @@
 import express, { Router, type Request } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { idParamSchema } from '../../validators/common.js';
@@ -14,7 +14,7 @@ import {
 } from './pdfTemplate.validator.js';
 import type { PdfModule } from './pdf.types.js';
 
-const admin = requireAdmin;
+const admin = requireAdminArea('customization');
 const perUser = (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`);
 
 /** Template documents can be large once JSON-encoded, so these routers parse with 2 MB. */
@@ -22,9 +22,9 @@ const jsonBody = express.json({ limit: '2mb' });
 
 /**
  * /api/pdf-templates   (mounted before the global 1 MB JSON parser)
- *   GET    /?module=QUOTATION&includeInactive     list without documents (any user; includeInactive honoured for admins)
+ *   GET    /?module=QUOTATION&includeInactive     list without documents (any user; includeInactive honoured for the Customization area)
  *   GET    /fields?module=QUOTATION               field registry (incl. active custom fields) + line-item columns
- *   ── Admin only ──
+ *   ── Customization admin area only ──
  *   GET    /context?module&recordId?              record (or sample) context the builder canvas renders with
  *   POST   /preview { module, document, recordId? }   PDF of an unsaved document (rate-limited 20/min/user)
  *   GET    /:id                                   full template
@@ -75,7 +75,7 @@ pdfAssetRouter.get('/:key', validateRequest({ params: assetKeyParamSchema }), pd
 pdfAssetRouter.delete('/:key', admin, validateRequest({ params: assetKeyParamSchema }), pdfAssetController.remove);
 
 /**
- * /api/pdf-saved-items   (admin; mounted before the global 1 MB JSON parser)
+ * /api/pdf-saved-items   (Customization admin area; mounted before the global 1 MB JSON parser)
  *   GET    /?module=QUOTATION     the module's library (newest first)
  *   POST   /  { module, name, content: { kind: 'section', section } | { kind: 'block', block } }
  *   DELETE /:id                    soft delete (templates keep their copies)

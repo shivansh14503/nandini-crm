@@ -47,7 +47,8 @@ export async function logout(req: Request, res: Response): Promise<void> {
 
 /**
  * GET /api/auth/me — requires `authenticate`. Read from the database (not the JWT) so a name or photo change shows at
- * once: `{ id, username, role, fullName, firstName, lastName, photoUrl, access: { adminPanel, superAdmin, permissions } }`. 401 when the account no longer exists.
+ * once: `{ id, username, role, fullName, firstName, lastName, photoUrl, access: { adminPanel, adminAreas, fullAdmin,
+ * superAdmin, permissions } }`. 401 when the account no longer exists.
  * When the database can't answer (an outage, SQL Server restarting), it falls back to the verified JWT's claims
  * with no name or photo, so a database blip never signs the user out.
  */

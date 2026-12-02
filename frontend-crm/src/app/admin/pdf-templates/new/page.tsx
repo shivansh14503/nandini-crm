@@ -14,6 +14,7 @@ function NewPdfTemplateContent() {
     const pdfModule: PdfModule = (PDF_MODULES as readonly string[]).includes(moduleParam ?? '') ? (moduleParam as PdfModule) : 'QUOTATION';
     return (
         <AdminPageShell
+            area="customization"
             loadingMessage="Loading editor..."
             loadingVariant="form"
             maxWidth={false}

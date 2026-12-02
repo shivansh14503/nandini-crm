@@ -40,7 +40,8 @@ import { TableSkeleton } from '@/components/common/skeletons';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { EmptyState, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { formatDateTime } from '@/utils/date';
-import { isSuperAdminRole } from '@/utils/roleAccess';
+import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
+import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminUsers, useAdminUsersMeta, useDeactivateAdminUser, useUnlockAdminUser } from '@/hooks/queries/useUserAdmin';
 import type { AdminUserDto, AdminUserListParams, SendInviteResult, UserStatusFilter } from '@/types/userAdmin.types';
@@ -118,16 +119,24 @@ type Toast = { open: boolean; message: string; severity: 'success' | 'error' | '
 const sessionsText = (n: number | null | undefined) =>
     n === null || n === undefined ? '' : n === 0 ? ' No open sessions.' : ` ${n} session${n === 1 ? ' was' : 's were'} signed out.`;
 
-/** The user's name (opens Edit), with avatar and username. */
-function UserIdentity({ user, onOpen }: { user: AdminUserDto; onOpen: () => void }) {
+/** The user's name (opens Edit, unless `lockedReason` says why this admin may not manage them), with avatar and username. */
+function UserIdentity({ user, onOpen, lockedReason }: { user: AdminUserDto; onOpen: () => void; lockedReason?: string | null }) {
     const name = userLabel(user);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
             <UserAvatar name={name} photoUrl={user.photoUrl} size={34} sx={user.isActive ? undefined : { filter: 'grayscale(1)', opacity: 0.7 }} />
             <Box sx={{ minWidth: 0 }}>
-                <Box component="button" type="button" onClick={onOpen} sx={nameButtonSx}>
-                    {name}
-                </Box>
+                {lockedReason ? (
+                    <Tooltip title={lockedReason} arrow>
+                        <Typography component="span" tabIndex={0} sx={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                            {name}
+                        </Typography>
+                    </Tooltip>
+                ) : (
+                    <Box component="button" type="button" onClick={onOpen} sx={nameButtonSx}>
+                        {name}
+                    </Box>
+                )}
                 <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{user.username}</Typography>
             </Box>
         </Box>
@@ -195,6 +204,14 @@ export function UsersView() {
     };
     const list = useAdminUsers(params);
     const meta = useAdminUsersMeta();
+    // The roles' admin areas, for "Admin: Users, Data" badges on the rows (SEC-10).
+    const roleByName = useMemo(() => new Map((meta.data?.roles ?? []).map((r) => [normalizeRole(r.name), r])), [meta.data?.roles]);
+    const roleOfUser = (u: AdminUserDto) => roleByName.get(normalizeRole(u.role));
+    /** Why this admin may not manage the user (the server's SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD), or null. */
+    const lockReasonOf = (u: AdminUserDto): string | null => {
+        if (isSuperAdminRole(u.role) && !isSuperAdminRole(me?.role)) return 'Only a Super Admin can manage this user';
+        return mayManageRoleAreas(adminGrantOf(me), roleOfUser(u)) ? null : 'Their role holds admin areas you don’t hold';
+    };
     const rows = useMemo(() => list.data?.data ?? [], [list.data]);
     const total = list.data?.meta.total ?? 0;
     const filtered = Boolean(search) || status !== 'active' || Boolean(role) || Boolean(department);
@@ -260,8 +277,10 @@ export function UsersView() {
 
     const menuUser = menu?.user ?? null;
     const menuIsSelf = Boolean(menuUser && me && menuUser.id === me.id);
-    // Super Admin users are managed only by a Super Admin (the API answers 403 SUPER_ADMIN_ONLY otherwise).
-    const menuLocked = Boolean(menuUser && isSuperAdminRole(menuUser.role) && !isSuperAdminRole(me?.role));
+    // Super Admin users are managed only by a Super Admin (the API answers 403 SUPER_ADMIN_ONLY otherwise), and a user
+    // whose role holds admin areas the admin lacks only by someone holding them (403 ADMIN_AREA_NOT_HELD, SEC-10).
+    const menuLockReason = menuUser ? lockReasonOf(menuUser) : null;
+    const menuLocked = menuLockReason !== null;
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -456,7 +475,7 @@ export function UsersView() {
                                     >
                                         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                                                <UserIdentity user={user} onOpen={() => openEditor(user)} />
+                                                <UserIdentity user={user} onOpen={() => openEditor(user)} lockedReason={lockReasonOf(user)} />
                                             </Box>
                                             {rowActions(user)}
                                         </Box>
@@ -464,7 +483,7 @@ export function UsersView() {
                                             <Box component="span" sx={{ fontWeight: 600 }}>
                                                 {user.role}
                                             </Box>
-                                            <RoleAccessBadges access={user.roleAccess} />
+                                            <RoleAccessBadges access={user.roleAccess} adminAreas={roleOfUser(user)?.adminAreas} fullAdmin={roleOfUser(user)?.fullAdmin} />
                                         </Box>
                                         {(user.jobTitle || user.department) && (
                                             <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
@@ -510,7 +529,7 @@ export function UsersView() {
                                                 sx={{ ...(user.isActive ? {} : { backgroundColor: 'var(--mui-palette-background-subtle)' }), '&:last-child td': { borderBottom: 0 } }}
                                             >
                                                 <TableCell sx={{ ...cellSx, maxWidth: 260 }}>
-                                                    <UserIdentity user={user} onOpen={() => openEditor(user)} />
+                                                    <UserIdentity user={user} onOpen={() => openEditor(user)} lockedReason={lockReasonOf(user)} />
                                                 </TableCell>
                                                 <TableCell sx={{ ...cellSx, maxWidth: 180, overflowWrap: 'anywhere' }}>
                                                     {user.jobTitle || <Box component="span" sx={mutedSx}>—</Box>}
@@ -520,7 +539,7 @@ export function UsersView() {
                                                         <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
                                                             {user.role}
                                                         </Box>
-                                                        <RoleAccessBadges access={user.roleAccess} />
+                                                        <RoleAccessBadges access={user.roleAccess} adminAreas={roleOfUser(user)?.adminAreas} fullAdmin={roleOfUser(user)?.fullAdmin} />
                                                     </Box>
                                                 </TableCell>
                                                 <TableCell sx={{ ...cellSx, maxWidth: 160, overflowWrap: 'anywhere' }}>
@@ -586,7 +605,7 @@ export function UsersView() {
                     <ListItemIcon>
                         <EditOutlinedIcon fontSize="small" />
                     </ListItemIcon>
-                    <ListItemText primary="Edit" secondary={menuLocked ? 'Only a Super Admin can manage this user' : undefined} />
+                    <ListItemText primary="Edit" secondary={menuLockReason ?? undefined} />
                 </MenuItem>
                 <MenuItem
                     disabled={menuIsSelf || menuLocked || !menuUser?.isActive || !menuUser?.email}

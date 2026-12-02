@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Box, Container, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
+import { Alert, Box, Container, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -15,7 +15,8 @@ import { Navbar } from '@/components/layout/Navbar';
 import { AppBreadcrumbsBar } from '@/components/common/AppBreadcrumbsBar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { ADMIN_AREAS, ADMIN_PAGES, searchAdminPages, type AdminPage, type AdminSearchResult } from '@/config/adminPages';
+import { ADMIN_AREAS, adminPagesForAreas, searchAdminPages, type AdminPage, type AdminSearchResult } from '@/config/adminPages';
+import { adminAreaTitle, adminAreasOf } from '@/utils/adminRoles';
 import { readRecentAdminPages, serverRecentAdminPages, subscribeRecentAdminPages } from '@/utils/adminRecentPages';
 
 const surfaceSx = {
@@ -147,7 +148,8 @@ function SearchResultRow({ result }: { result: AdminSearchResult }) {
 
 /**
  * Administration home (admin plan F-06): admin pages grouped by admin area, a search over pages and the settings
- * inside them, and the pages this browser opened last. Pages and areas come from `config/adminPages`.
+ * inside them, and the pages this browser opened last. Pages and areas come from `config/adminPages`. Only the areas the
+ * user's role holds are shown (SEC-10); a role without any gets a note instead.
  */
 export default function AdminHubPage() {
     const { user, loading, error, clearError } = useAuth();
@@ -158,15 +160,24 @@ export default function AdminHubPage() {
 
     useRequireAuth();
 
-    const results = useMemo(() => searchAdminPages(query), [query]);
+    const areas = useMemo(() => adminAreasOf(user), [user]);
+    const pages = useMemo(() => adminPagesForAreas(areas), [areas]);
+    const results = useMemo(() => searchAdminPages(query, pages), [query, pages]);
     const searching = query.trim().length > 0;
     const recentPages = useMemo(
-        () => recentKeys.map((key) => ADMIN_PAGES.find((p) => p.key === key)).filter((p): p is AdminPage => Boolean(p)),
-        [recentKeys],
+        () => {
+            const seen = new Set<string>();
+            return recentKeys
+                // Rating & Response Rules shares Form Customization's path, so its visits are recorded as
+                // 'form-customization': someone holding Automation without Customization sees them as the rules page.
+                .map((key) => pages.find((p) => p.key === key) ?? (key === 'form-customization' ? pages.find((p) => p.key === 'rating-rules') : undefined))
+                .filter((p): p is AdminPage => Boolean(p) && !seen.has(p!.key) && Boolean(seen.add(p!.key)));
+        },
+        [recentKeys, pages],
     );
     const sections = useMemo(
-        () => ADMIN_AREAS.map((area) => ({ area, pages: ADMIN_PAGES.filter((p) => p.area === area.key) })).filter((s) => s.pages.length > 0),
-        [],
+        () => ADMIN_AREAS.map((area) => ({ area, pages: pages.filter((p) => p.area === area.key) })).filter((s) => s.pages.length > 0),
+        [pages],
     );
 
     if (loading) return <PendingPage variant="page" label="Loading administration..." />;
@@ -180,155 +191,167 @@ export default function AdminHubPage() {
             <Container maxWidth="xl" sx={{ pt: 2, pb: 4, flex: 1 }}>
                 <AppBreadcrumbsBar items={[{ label: 'Admin' }]} />
 
-                <Box
-                    sx={{
-                        ...surfaceSx,
-                        mb: 2.5,
-                        p: { xs: 2, md: 3 },
-                        display: 'flex',
-                        flexDirection: { xs: 'column', md: 'row' },
-                        alignItems: { xs: 'stretch', md: 'center' },
-                        gap: 2,
-                    }}
-                >
-                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flex: 1, minWidth: 0 }}>
-                        <Box sx={iconTileSx(40)}>
-                            <AdminPanelSettingsOutlinedIcon />
-                        </Box>
-                        <Box sx={{ minWidth: 0 }}>
-                            <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--crm-slate-900)' }}>
-                                Administration Hub
-                            </Typography>
-                            <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, overflowWrap: 'anywhere' }}>
-                                Configure how Nandini CRM works for your organization. Signed in as{' '}
-                                <strong style={{ color: 'var(--crm-slate-700)' }}>{user.username}</strong> ({user.role}).
-                            </Typography>
-                        </Box>
-                    </Box>
-                    <TextField
-                        size="small"
-                        placeholder="Search settings, e.g. password, numbering, email"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && results[0]) router.push(results[0].href);
-                            if (e.key === 'Escape') setQuery('');
-                        }}
-                        sx={{
-                            width: { xs: '100%', md: 380 },
-                            flexShrink: 0,
-                            '& .MuiOutlinedInput-root': { backgroundColor: 'var(--mui-palette-background-paper)', borderRadius: '10px' },
-                        }}
-                        slotProps={{
-                            input: {
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
-                                    </InputAdornment>
-                                ),
-                                endAdornment: query ? (
-                                    <InputAdornment position="end">
-                                        <IconButton
-                                            size="small"
-                                            aria-label="Clear search"
-                                            onClick={() => setQuery('')}
-                                            sx={{ color: 'var(--mui-palette-text-secondary)', '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } }}
-                                        >
-                                            <CloseRoundedIcon sx={{ fontSize: 16 }} />
-                                        </IconButton>
-                                    </InputAdornment>
-                                ) : undefined,
-                            },
-                            htmlInput: { 'aria-label': 'Search admin pages and settings' },
-                        }}
-                    />
-                </Box>
-
-                {searching ? (
-                    <Box component="section" aria-label="Search results">
-                        <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
-                            {results.length === 0
-                                ? `Nothing in the admin panel matches “${query.trim()}”.`
-                                : `${results.length} result${results.length === 1 ? '' : 's'} · Enter opens the first`}
-                        </Typography>
-                        <Box role="list" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1 }}>
-                            {results.map((r) => (
-                                <SearchResultRow key={`${r.page.key}:${r.setting?.label ?? ''}`} result={r} />
-                            ))}
-                        </Box>
-                    </Box>
+                {areas.length === 0 ? (
+                    <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '13px' }}>
+                        Your role doesn&apos;t include any part of Admin. Ask an Admin or Super Admin for access.
+                    </Alert>
+                ) : pages.length === 0 ? (
+                    <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '13px' }}>
+                        The admin areas your role holds ({areas.map(adminAreaTitle).join(', ')}) have no pages yet.
+                    </Alert>
                 ) : (
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        {recentPages.length > 0 && (
-                            <Box component="section" aria-labelledby="admin-recent">
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1 }}>
-                                    <HistoryRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
-                                    <Typography id="admin-recent" component="h2" sx={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--crm-slate-700)' }}>
-                                        Recently opened
+                    <>
+                        <Box
+                            sx={{
+                                ...surfaceSx,
+                                mb: 2.5,
+                                p: { xs: 2, md: 3 },
+                                display: 'flex',
+                                flexDirection: { xs: 'column', md: 'row' },
+                                alignItems: { xs: 'stretch', md: 'center' },
+                                gap: 2,
+                            }}
+                        >
+                            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flex: 1, minWidth: 0 }}>
+                                <Box sx={iconTileSx(40)}>
+                                    <AdminPanelSettingsOutlinedIcon />
+                                </Box>
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--crm-slate-900)' }}>
+                                        Administration Hub
+                                    </Typography>
+                                    <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, overflowWrap: 'anywhere' }}>
+                                        Configure how Nandini CRM works for your organization. Signed in as{' '}
+                                        <strong style={{ color: 'var(--crm-slate-700)' }}>{user.username}</strong> ({user.role}).
                                     </Typography>
                                 </Box>
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                                    {recentPages.map((page) => (
+                            </Box>
+                            <TextField
+                                size="small"
+                                placeholder="Search settings, e.g. password, numbering, email"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && results[0]) router.push(results[0].href);
+                                    if (e.key === 'Escape') setQuery('');
+                                }}
+                                sx={{
+                                    width: { xs: '100%', md: 380 },
+                                    flexShrink: 0,
+                                    '& .MuiOutlinedInput-root': { backgroundColor: 'var(--mui-palette-background-paper)', borderRadius: '10px' },
+                                }}
+                                slotProps={{
+                                    input: {
+                                        startAdornment: (
+                                            <InputAdornment position="start">
+                                                <SearchRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
+                                            </InputAdornment>
+                                        ),
+                                        endAdornment: query ? (
+                                            <InputAdornment position="end">
+                                                <IconButton
+                                                    size="small"
+                                                    aria-label="Clear search"
+                                                    onClick={() => setQuery('')}
+                                                    sx={{ color: 'var(--mui-palette-text-secondary)', '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } }}
+                                                >
+                                                    <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                                                </IconButton>
+                                            </InputAdornment>
+                                        ) : undefined,
+                                    },
+                                    htmlInput: { 'aria-label': 'Search admin pages and settings' },
+                                }}
+                            />
+                        </Box>
+
+                        {searching ? (
+                            <Box component="section" aria-label="Search results">
+                                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
+                                    {results.length === 0
+                                        ? `Nothing in the admin panel matches “${query.trim()}”.`
+                                        : `${results.length} result${results.length === 1 ? '' : 's'} · Enter opens the first`}
+                                </Typography>
+                                <Box role="list" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1 }}>
+                                    {results.map((r) => (
+                                        <SearchResultRow key={`${r.page.key}:${r.setting?.label ?? ''}`} result={r} />
+                                    ))}
+                                </Box>
+                            </Box>
+                        ) : (
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                {recentPages.length > 0 && (
+                                    <Box component="section" aria-labelledby="admin-recent">
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1 }}>
+                                            <HistoryRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
+                                            <Typography id="admin-recent" component="h2" sx={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--crm-slate-700)' }}>
+                                                Recently opened
+                                            </Typography>
+                                        </Box>
+                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                            {recentPages.map((page) => (
+                                                <Box
+                                                    key={page.key}
+                                                    component={NextLink}
+                                                    href={page.href}
+                                                    sx={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 0.75,
+                                                        minHeight: 36,
+                                                        px: 1.5,
+                                                        borderRadius: '9999px',
+                                                        border: '1px solid var(--mui-palette-border-main)',
+                                                        backgroundColor: 'var(--mui-palette-background-paper)',
+                                                        color: 'var(--crm-slate-700)',
+                                                        fontSize: '0.8rem',
+                                                        fontWeight: 600,
+                                                        textDecoration: 'none',
+                                                        maxWidth: '100%',
+                                                        transition: 'all 0.15s ease',
+                                                        '& svg': { fontSize: 16, color: 'var(--crm-text-blue-600)' },
+                                                        '&:hover, &:focus-visible': {
+                                                            borderColor: 'var(--crm-blue-300)',
+                                                            backgroundColor: 'var(--mui-palette-primary-soft)',
+                                                            color: 'var(--crm-text-blue-700)',
+                                                            outline: 'none',
+                                                        },
+                                                    }}
+                                                >
+                                                    {page.icon}
+                                                    <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                        {page.title}
+                                                    </Box>
+                                                </Box>
+                                            ))}
+                                        </Box>
+                                    </Box>
+                                )}
+
+                                {sections.map(({ area, pages }) => (
+                                    <Box key={area.key} component="section" aria-labelledby={`admin-area-${area.key}`}>
+                                        <Box sx={{ mb: 1.25 }}>
+                                            <Typography id={`admin-area-${area.key}`} component="h2" sx={{ fontSize: '1rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                                                {area.title}
+                                            </Typography>
+                                            <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{area.description}</Typography>
+                                        </Box>
                                         <Box
-                                            key={page.key}
-                                            component={NextLink}
-                                            href={page.href}
                                             sx={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: 0.75,
-                                                minHeight: 36,
-                                                px: 1.5,
-                                                borderRadius: '9999px',
-                                                border: '1px solid var(--mui-palette-border-main)',
-                                                backgroundColor: 'var(--mui-palette-background-paper)',
-                                                color: 'var(--crm-slate-700)',
-                                                fontSize: '0.8rem',
-                                                fontWeight: 600,
-                                                textDecoration: 'none',
-                                                maxWidth: '100%',
-                                                transition: 'all 0.15s ease',
-                                                '& svg': { fontSize: 16, color: 'var(--crm-text-blue-600)' },
-                                                '&:hover, &:focus-visible': {
-                                                    borderColor: 'var(--crm-blue-300)',
-                                                    backgroundColor: 'var(--mui-palette-primary-soft)',
-                                                    color: 'var(--crm-text-blue-700)',
-                                                    outline: 'none',
-                                                },
+                                                display: 'grid',
+                                                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' },
+                                                gap: 2,
                                             }}
                                         >
-                                            {page.icon}
-                                            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                {page.title}
-                                            </Box>
+                                            {pages.map((page) => (
+                                                <PageCard key={page.key} page={page} />
+                                            ))}
                                         </Box>
-                                    ))}
-                                </Box>
+                                    </Box>
+                                ))}
                             </Box>
                         )}
-
-                        {sections.map(({ area, pages }) => (
-                            <Box key={area.key} component="section" aria-labelledby={`admin-area-${area.key}`}>
-                                <Box sx={{ mb: 1.25 }}>
-                                    <Typography id={`admin-area-${area.key}`} component="h2" sx={{ fontSize: '1rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                                        {area.title}
-                                    </Typography>
-                                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{area.description}</Typography>
-                                </Box>
-                                <Box
-                                    sx={{
-                                        display: 'grid',
-                                        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' },
-                                        gap: 2,
-                                    }}
-                                >
-                                    {pages.map((page) => (
-                                        <PageCard key={page.key} page={page} />
-                                    ))}
-                                </Box>
-                            </Box>
-                        ))}
-                    </Box>
+                    </>
                 )}
             </Container>
         </Box>

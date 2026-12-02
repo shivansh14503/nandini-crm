@@ -1,29 +1,27 @@
 'use client';
 
 import { Suspense } from 'react';
-import { Box } from '@mui/material';
-import { useAuth } from '@/context/AuthContext';
-import { useRequireAuth } from '@/hooks/useRequireAuth';
-import { Navbar } from '@/components/layout/Navbar';
-import { PendingPage } from '@/components/layout/PendingPage';
-import { ErrorAlert } from '@/components/common/ErrorAlert';
+import { ROUTES } from '@/config/constants';
+import { AdminPageShell } from '@/components/pdf/admin/AdminPageShell';
 import { FormCustomizationView } from '@/components/settings/form-customization/FormCustomizationView';
 
+/**
+ * Admin › Form Customization. Opens with the Customization admin area (forms, dropdowns, drawer layouts) or Automation
+ * (its Rating and Response Rules, the admin home's "Rating & Response Rules" page); the view decides what each may change.
+ */
 export default function FormCustomizationPage() {
-    const { user, loading, error, clearError } = useAuth();
-
-    useRequireAuth();
-
-    if (loading) return <PendingPage variant="page" label="Loading form customization..." />;
-    if (!user) return null;
-
     return (
-        <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)', display: 'flex', flexDirection: 'column' }}>
-            <Navbar />
-            <ErrorAlert error={error} onClose={clearError} />
+        <AdminPageShell
+            area={['customization', 'automation']}
+            loadingMessage="Loading form customization..."
+            maxWidth={false}
+            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Form Customization' }]}
+            deniedMessage="Only administrators can customize forms and dropdowns. Ask an Admin or Super Admin for access."
+        >
+            {/* The view reads useSearchParams. */}
             <Suspense fallback={null}>
                 <FormCustomizationView />
             </Suspense>
-        </Box>
+        </AdminPageShell>
     );
 }

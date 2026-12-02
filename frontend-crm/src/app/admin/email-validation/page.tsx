@@ -7,6 +7,7 @@ import { EmailValidationView } from '@/components/settings/email-validation/Emai
 export default function EmailValidationPage() {
     return (
         <AdminPageShell
+            area="data"
             loadingMessage="Loading email validation..."
             loadingVariant="list"
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Email Validation' }]}

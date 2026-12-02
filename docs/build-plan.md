@@ -1007,7 +1007,10 @@ changes for users until an admin turns them on.
       same security groups. Not done here: inheriting groups on new records and a sign-in IP allow-list.
 - [ ] SEC-08 Record sharing and sharing rules — L, Later, P11
 - [ ] SEC-09 "My team" access level — M, Should, P11
-- [ ] SEC-10 Admin areas per role — M, Should, P1
+- [x] SEC-10 Admin areas per role — M, Should, P1 (2026-12-02, CRM-220): a role holds no admin access, full admin or
+      some admin areas (Admin › Roles › Admin access); every admin route checks its area, the admin home, search and
+      recent pages show only the person's areas, a non-full admin can only give or manage areas they hold, and the
+      last full admin is protected (system-design *Authorization*).
 - [ ] SEC-11 User admin extras (leavers, reassign on deactivate) — M, Must, P1
 - [ ] SEC-12 Security alerts — M, Should, P1
 

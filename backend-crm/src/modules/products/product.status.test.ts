@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { TransactionClient } from '../../config/prisma.js';
 import { HttpError } from '../../utils/httpError.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { resolveProductIds } from '../shared/lineItems.js';
 import { INACTIVITY_REASON_REQUIRED, PRODUCT_STATUS_ADMIN_ONLY, productStatusData } from './product.status.js';
 import { productInputSchema, productListQuerySchema } from './product.validator.js';
@@ -31,6 +32,20 @@ describe('productInputSchema Status', () => {
 });
 
 describe('productStatusData', () => {
+    it('lets only the Sales setup admin area change the Status, not any admin area (SEC-10)', () => {
+        setSnapshotForTests([
+            { name: 'Sales Ops', adminPanel: true, adminAreas: ['sales'], permissions: {} },
+            { name: 'HR', adminPanel: true, adminAreas: ['users'], permissions: {} },
+        ]);
+        try {
+            const input = { status: 'Inactive' as const, inactivityReason: 'Discontinued' };
+            assert.equal(productStatusData(input, activeRow, { username: 'asha', role: 'Sales Ops' }, now).status, 'Inactive');
+            rejects(() => productStatusData(input, activeRow, { username: 'kiran', role: 'HR' }, now), 403, PRODUCT_STATUS_ADMIN_ONLY);
+        } finally {
+            setSnapshotForTests(null);
+        }
+    });
+
     it('stores the reason, the time and the admin when an admin makes a product Inactive', () => {
         assert.deepEqual(productStatusData({ status: 'Inactive', inactivityReason: '  Discontinued  ' }, activeRow, admin, now), {
             status: 'Inactive',

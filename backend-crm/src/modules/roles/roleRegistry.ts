@@ -2,8 +2,9 @@ import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { reportsByManager } from '../assignment/assignmentRules.js';
 import { teammatesByUser } from '../security-groups/securityGroup.tree.js';
+import { FULL_ADMIN_AREAS, holdsAdminArea, holdsAnyAdminArea, NO_ADMIN_AREAS, parseAdminAreas, type AdminAreaKey } from './adminAreas.js';
 import { FULL_PERMISSIONS, normalizePermissions } from './permissions.js';
-import { isSuperAdminRole, LEGACY_ADMIN_ROLES, legacyRole, normalizeRole, type ResolvedRole } from './roleDefaults.js';
+import { adminGrantOf, isSuperAdminRole, LEGACY_ADMIN_ROLES, legacyRole, normalizeRole, type ResolvedRole } from './roleDefaults.js';
 
 /**
  * In-process snapshot of Admin › Roles (every role with its permissions) and each user's current role, so the access
@@ -34,8 +35,9 @@ interface Snapshot {
 let snapshot: Snapshot | null = null;
 let loading: Promise<void> | null = null;
 
-function toResolved(row: { name: string; adminPanel: boolean; permissionsJson: string }): ResolvedRole {
+function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; permissionsJson: string }): ResolvedRole {
     const superAdmin = isSuperAdminRole(row.name);
+    const areas = superAdmin ? FULL_ADMIN_AREAS : parseAdminAreas(row.adminPanel, row.adminAreasJson);
     let parsed: unknown = {};
     try {
         parsed = JSON.parse(row.permissionsJson);
@@ -44,7 +46,9 @@ function toResolved(row: { name: string; adminPanel: boolean; permissionsJson: s
     }
     return {
         name: row.name,
-        adminPanel: superAdmin || row.adminPanel,
+        adminPanel: holdsAnyAdminArea(areas),
+        adminAreas: areas.areas,
+        fullAdmin: areas.fullAdmin,
         superAdmin,
         permissions: superAdmin ? FULL_PERMISSIONS : normalizePermissions(parsed),
     };
@@ -52,7 +56,7 @@ function toResolved(row: { name: string; adminPanel: boolean; permissionsJson: s
 
 async function load(): Promise<void> {
     const [roles, users, groups, members] = await Promise.all([
-        prisma.role.findMany({ select: { name: true, adminPanel: true, permissionsJson: true } }),
+        prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true } }),
         prisma.user.findMany({ select: { id: true, role: true, username: true, reportsToId: true } }),
         prisma.securityGroup.findMany({ select: { id: true, parentId: true, isActive: true } }),
         prisma.securityGroupMember.findMany({ select: { groupId: true, user: { select: { username: true } } } }),
@@ -100,7 +104,7 @@ export function resolveRole(name: string | null | undefined): ResolvedRole {
     const found = snapshot?.roles.get(normalizeRole(text));
     if (found) return found;
     if (!snapshot || isSuperAdminRole(text)) return legacyRole(text);
-    return { ...legacyRole(text), adminPanel: false, permissions: legacyRole('').permissions };
+    return { ...legacyRole(text), adminPanel: false, adminAreas: NO_ADMIN_AREAS.areas, fullAdmin: false, permissions: legacyRole('').permissions };
 }
 
 /** The user's current role (the snapshot's), else `fallback` (the role in their session token). */
@@ -122,15 +126,23 @@ export function reportsOf(username: string): string[] {
     return snapshot?.reports.get(username.trim().toLowerCase()) ?? [];
 }
 
-/** Names of the roles that open the admin panel (for "notify the admins" queries). */
-export function adminRoleNames(): string[] {
+/**
+ * Names of the roles that hold `area` (any admin area when left out), for "notify the admins" queries. Before the
+ * snapshot loads: the admin roles of old (full admins).
+ */
+export function adminRoleNames(area?: AdminAreaKey): string[] {
     if (!snapshot) return [...LEGACY_ADMIN_ROLES];
-    return [...snapshot.roles.values()].filter((r) => r.adminPanel).map((r) => r.name);
+    return [...snapshot.roles.values()]
+        .filter((r) => (area ? holdsAdminArea(adminGrantOf(r), area) : r.adminPanel))
+        .map((r) => r.name);
 }
 
-/** Test hook: replaces the snapshot (null clears it). */
+/**
+ * Test hook: replaces the snapshot (null clears it). A role's `adminAreas` left out or null with `adminPanel` on is a
+ * full admin; a list holds only those areas.
+ */
 export function setSnapshotForTests(
-    roles: { name: string; adminPanel: boolean; permissions: unknown }[] | null,
+    roles: { name: string; adminPanel: boolean; permissions: unknown; adminAreas?: string[] | null }[] | null,
     userRoles: [number, string][] = [],
     teammates: [string, string[]][] = [],
     reports: [string, string[]][] = [],
@@ -138,7 +150,17 @@ export function setSnapshotForTests(
     snapshot = roles
         ? {
               loadedAt: Date.now(),
-              roles: new Map(roles.map((r) => [normalizeRole(r.name), toResolved({ name: r.name, adminPanel: r.adminPanel, permissionsJson: JSON.stringify(r.permissions) })])),
+              roles: new Map(
+                  roles.map((r) => [
+                      normalizeRole(r.name),
+                      toResolved({
+                          name: r.name,
+                          adminPanel: r.adminPanel,
+                          adminAreasJson: r.adminAreas ? JSON.stringify(r.adminAreas) : null,
+                          permissionsJson: JSON.stringify(r.permissions),
+                      }),
+                  ]),
+              ),
               userRoles: new Map(userRoles),
               teammates: new Map(teammates.map(([user, names]) => [user.toLowerCase(), names])),
               reports: new Map(reports.map(([user, names]) => [user.toLowerCase(), names])),

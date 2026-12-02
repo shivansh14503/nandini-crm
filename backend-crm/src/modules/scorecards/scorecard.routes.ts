@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { scorecardService } from './scorecard.service.js';
@@ -7,7 +7,7 @@ import { scorecardService } from './scorecard.service.js';
 /**
  * /api/scorecards   (the summary cards above each module's list screen)
  *   GET    /           { [module]: ScorecardDto } for every configured module (any signed-in user)
- *   ── Admin only ──
+ *   ── Customization admin area only ──
  *   PUT    /:module    { fieldKey, currencyFieldKey?, options: [{ value, color, hidden? }], listViewColor, drawerViewColor,
  *                        enabled, allLabel?, version }
  *                      (currencyFieldKey: an amount / number form field, or a built-in total of the list such as builtin.grandTotal;
@@ -21,7 +21,7 @@ router.get('/', async (_req: Request, res: Response) => {
     sendSuccess(res, await scorecardService.listAll());
 });
 
-const admin = requireAdmin;
+const admin = requireAdminArea('customization');
 
 router.put('/:module', admin, async (req: Request, res: Response) => {
     sendSuccess(res, await scorecardService.save(req.params, req.body, requireUser(req)), 'Scorecard saved');

@@ -10,6 +10,7 @@ import { ApiClientError } from '@/services/apiClient';
 import type { UserEmailIssue } from '@/types/integration.types';
 import type { AdminUserDto } from '@/types/userAdmin.types';
 import type { RoleAccess } from '@/utils/roleAccess';
+import { ALL_ADMIN_AREA_KEYS, adminAreaTitle, adminAreasShortLabel } from '@/utils/adminRoles';
 import { isOutOfOfficeOn } from '@/utils/notificationPreferences';
 import { shortDayLabel, useBusinessToday } from '@/utils/userAvailability';
 
@@ -21,16 +22,50 @@ export const EMAIL_ISSUE_CHIP: Record<UserEmailIssue, { tone: ChipTone; label: s
     not_company: { tone: 'warning', label: 'Other domain', title: 'Not one of the company email domains.' },
 };
 
-/** "Admin" (opens the admin panel) and "Sees all" (every record) badges for a role's access; "Custom" for a mix. */
-export function RoleAccessBadges({ access }: { access: RoleAccess | null | undefined }) {
+/**
+ * The admin areas a role holds as badge text: null for a full admin (or when the areas aren't known), else the areas'
+ * short names ("Users, Data"). Pure.
+ */
+export function limitedAdminAreasLabel(adminAreas: readonly string[] | null | undefined, fullAdmin: boolean | undefined): string | null {
+    if (fullAdmin !== false || !adminAreas || adminAreas.length === 0) return null;
+    if (ALL_ADMIN_AREA_KEYS.every((key) => adminAreas.includes(key))) return null;
+    return adminAreasShortLabel(adminAreas);
+}
+
+/**
+ * "Admin" (full admin: every admin area) or "Admin: Users, Data" (some areas, SEC-10) and "Sees all" (every record)
+ * badges for a role's access; "Custom" for a mix. Without `adminAreas` / `fullAdmin` an admin role shows "Admin".
+ */
+export function RoleAccessBadges({
+    access,
+    adminAreas,
+    fullAdmin,
+}: {
+    access: RoleAccess | null | undefined;
+    adminAreas?: readonly string[] | null;
+    fullAdmin?: boolean;
+}) {
     if (!access || access === 'own-records') return null;
+    const someAreas = access === 'admin' ? limitedAdminAreasLabel(adminAreas, fullAdmin) : null;
     return (
-        <Box component="span" sx={{ display: 'inline-flex', gap: 0.5, flexWrap: 'wrap' }}>
-            {access === 'admin' && (
-                <StatusChip tone="brand" title="Opens the admin panel (forms, users, roles, PDF templates, …).">
-                    Admin
-                </StatusChip>
-            )}
+        <Box component="span" sx={{ display: 'inline-flex', gap: 0.5, flexWrap: 'wrap', minWidth: 0 }}>
+            {access === 'admin' &&
+                (someAreas ? (
+                    <StatusChip
+                        tone="brand"
+                        truncate
+                        title={`Opens these parts of Admin: ${ALL_ADMIN_AREA_KEYS.filter((k) => adminAreas!.includes(k)).map(adminAreaTitle).join(', ')}.`}
+                    >
+                        Admin: {someAreas}
+                    </StatusChip>
+                ) : (
+                    <StatusChip
+                        tone="brand"
+                        title={fullAdmin === true ? 'Full admin: every part of Admin (users, forms, PDF templates, …), including areas added later.' : 'Opens the admin panel.'}
+                    >
+                        Admin
+                    </StatusChip>
+                ))}
             {access === 'all-records' && (
                 <StatusChip tone="info" title="Sees and changes every CRM record, not only their own.">
                     Sees all
@@ -45,10 +80,15 @@ export function RoleAccessBadges({ access }: { access: RoleAccess | null | undef
     );
 }
 
-/** What a role gives access to, in a sentence (the role picker's hint). */
-export function roleAccessHint(access: RoleAccess | null | undefined): string {
+/** What a role gives access to, in a sentence (the role picker's hint); names the admin areas of a limited admin. */
+export function roleAccessHint(access: RoleAccess | null | undefined, adminAreas?: readonly string[] | null, fullAdmin?: boolean): string {
     if (!access) return 'Pick a role. Roles and what each may do are set in Admin › Roles.';
-    if (access === 'admin') return 'Opens the admin panel. Module permissions as set in Admin › Roles.';
+    if (access === 'admin') {
+        const someAreas = limitedAdminAreasLabel(adminAreas, fullAdmin);
+        return someAreas
+            ? `Opens these parts of Admin: ${someAreas}. Module permissions as set in Admin › Roles.`
+            : 'Opens the whole admin panel. Module permissions as set in Admin › Roles.';
+    }
     if (access === 'all-records') return 'Sees and changes every record. No admin panel.';
     if (access === 'own-records') return 'Sees only the records they own or created. No admin panel.';
     return 'Its own module permissions, as set in Admin › Roles. No admin panel.';

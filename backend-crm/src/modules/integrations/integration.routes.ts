@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -20,7 +20,7 @@ import {
 } from './integration.validator.js';
 
 /**
- * /api/admin/integrations (Admin › API Integrations; admin roles only). Secrets are write-only: no response carries
+ * /api/admin/integrations (Admin › API Integrations; Channels and integrations admin area only). Secrets are write-only: no response carries
  * one. Errors: 409 INTEGRATION_NOT_CONFIGURED, 409 INTEGRATION_NOT_TESTED, 409 INTEGRATION_NOT_AVAILABLE (Zoom before
  * Phase 3), 409 DOMAIN_IN_USE, 409 CALENDAR_NOT_SYNCED, 503 INTEGRATIONS_NOT_READY (INTEGRATIONS_ENCRYPTION_KEY unset),
  * 409 DUPLICATE_RECORD (email), 429 RATE_LIMITED.
@@ -75,7 +75,7 @@ import {
  * Removed in P2-2b: GET /connections and POST /connections/:id/disconnect (the People tab covers both).
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('channels'));
 
 const TEST_LIMIT = 6;
 const TEST_WINDOW_SECONDS = 60;

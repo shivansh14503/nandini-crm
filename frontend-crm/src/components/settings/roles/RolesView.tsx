@@ -18,6 +18,9 @@ import type { RoleDto, RolePayload } from '@/types/role.types';
 import { PERMISSION_MODULES, levelOf } from '@/utils/permissions';
 import { ROLE_NAME_MAX_LENGTH } from '@/utils/roleAccess';
 import { DeleteRoleDialog } from './DeleteRoleDialog';
+import { roleAdminAreas } from './adminAccess';
+import { useAuth } from '@/context/AuthContext';
+import { ALL_ADMIN_AREA_KEYS, adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { RoleEditorDialog } from './RoleEditorDialog';
 
 const iconButtonSx = {
@@ -61,11 +64,16 @@ export function RolesView() {
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
     const totalUsers = useMemo(() => roles.reduce((sum, r) => sum + r.userCount, 0), [roles]);
 
-    const duplicate = (role: RoleDto) =>
-        setEditing({
-            role: null,
-            template: { name: copyName(role.name, roles), description: role.description, adminPanel: role.isSystem ? true : role.adminPanel, permissions: role.permissions },
-        });
+    const { user } = useAuth();
+    const actor = useMemo(() => adminGrantOf(user), [user]);
+
+    const duplicate = (role: RoleDto) => {
+        // The copy gets the same admin areas (a copy of Super Admin is a full admin), as far as the admin may give them:
+        // an admin who isn't a full admin copies only the areas they hold (SEC-10).
+        const areas = roleAdminAreas(role);
+        const adminAreas = actor.fullAdmin ? areas : (areas ?? [...ALL_ADMIN_AREA_KEYS]).filter((key) => actor.areas.includes(key));
+        setEditing({ role: null, template: { name: copyName(role.name, roles), description: role.description, adminAreas, permissions: role.permissions } });
+    };
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -126,6 +134,7 @@ export function RolesView() {
                                 onOpen={() => setEditing({ role, template: null })}
                                 onDuplicate={() => duplicate(role)}
                                 onDelete={() => setDeleting(role)}
+                                mayManage={mayManageRoleAreas(actor, { ...role, superAdmin: role.isSystem })}
                             />
                         ))}
                     </Box>
@@ -160,7 +169,20 @@ export function RolesView() {
     );
 }
 
-function RoleCard({ role, onOpen, onDuplicate, onDelete }: { role: RoleDto; onOpen: () => void; onDuplicate: () => void; onDelete: () => void }) {
+function RoleCard({
+    role,
+    onOpen,
+    onDuplicate,
+    onDelete,
+    mayManage,
+}: {
+    role: RoleDto;
+    onOpen: () => void;
+    onDuplicate: () => void;
+    onDelete: () => void;
+    /** Whether the admin holds every admin area of the role, so may delete it (the API's ADMIN_AREA_NOT_HELD). */
+    mayManage: boolean;
+}) {
     const modules = visibleModules(role);
     return (
         <Box sx={{ ...surfaceSx, p: 2, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
@@ -196,7 +218,7 @@ function RoleCard({ role, onOpen, onDuplicate, onDelete }: { role: RoleDto; onOp
                         </Typography>
                     </Box>
                     <Box sx={{ mt: 0.5 }}>
-                        <RoleAccessBadges access={role.access} />
+                        <RoleAccessBadges access={role.access} adminAreas={role.adminAreas} fullAdmin={role.fullAdmin || role.isSystem} />
                     </Box>
                 </Box>
             </Box>
@@ -238,10 +260,12 @@ function RoleCard({ role, onOpen, onDuplicate, onDelete }: { role: RoleDto; onOp
                     </IconButton>
                 </Tooltip>
                 {!role.isSystem && (
-                    <Tooltip title="Delete" arrow>
-                        <IconButton aria-label={`Delete ${role.name}`} sx={dangerIconButtonSx} onClick={onDelete}>
-                            <DeleteOutlineRoundedIcon sx={{ fontSize: 18 }} />
-                        </IconButton>
+                    <Tooltip title={mayManage ? 'Delete' : 'This role holds admin areas you don’t hold'} arrow>
+                        <span>
+                            <IconButton aria-label={`Delete ${role.name}`} sx={dangerIconButtonSx} onClick={onDelete} disabled={!mayManage}>
+                                <DeleteOutlineRoundedIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                        </span>
                     </Tooltip>
                 )}
             </Box>

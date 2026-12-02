@@ -9,6 +9,8 @@ import { loadAssignScope, mayAssign } from './assignmentPolicy.js';
 const roles = [
     { name: 'Sales', adminPanel: false, permissions: {} },
     { name: 'Admin', adminPanel: true, permissions: {} },
+    { name: 'HR', adminPanel: true, adminAreas: ['users'], permissions: {} },
+    { name: 'Auditor', adminPanel: true, adminAreas: ['monitoring'], permissions: {} },
 ];
 
 afterEach(() => {
@@ -31,6 +33,17 @@ describe('loadAssignScope', () => {
         const scope = await loadAssignScope({ id: 1, username: 'asha', role: 'Sales' });
         assert.equal(scope.assign, null);
         assert.equal(scope.listed, null);
+    });
+
+    it('leaves only holders of the Users and security area unlimited, not every admin area (SEC-10)', async () => {
+        mock.method(settingsService, 'read', async () => ({ assignTo: 'myGroups', pickersMyGroupsOnly: true }));
+        setSnapshotForTests(roles, [[1, 'HR'], [2, 'Auditor']], [['asha', ['asha', 'kiran']], ['ravi', ['ravi']]]);
+        const hr = await loadAssignScope({ id: 1, username: 'asha', role: 'HR' });
+        assert.equal(hr.assign, null);
+        assert.ok(mayAssign(hr, 'ravi'));
+        const auditor = await loadAssignScope({ id: 2, username: 'ravi', role: 'Auditor' });
+        assert.ok(mayAssign(auditor, 'ravi'));
+        assert.equal(mayAssign(auditor, 'asha'), false);
     });
 
     it('fails closed when the rules can’t be read, and limits nobody only for display (lenient)', async () => {

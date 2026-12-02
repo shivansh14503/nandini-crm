@@ -1,15 +1,15 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { drawerLayoutService, drawerPieceService } from './drawerLayout.service.js';
 
-const admin = requireAdmin;
+const admin = requireAdminArea('customization');
 
 /**
  * /api/drawer-layouts   (record side drawer layouts, Admin › Form Customization › Drawer Layout)
  *   GET    /           { [module]: { module, layout, version, updatedBy, updatedAt } } for saved layouts (any signed-in user)
- *   ── Admin only ──
+ *   ── Customization admin area only ──
  *   PUT    /:module    { layout, version }   version = the one edited (null for none yet); 409 when someone saved since
  *   DELETE /:module    back to the built-in drawer
  */
@@ -29,7 +29,7 @@ drawerLayoutRouter.delete('/:module', admin, async (req: Request, res: Response)
 });
 
 /**
- * /api/drawer-pieces   (the builder's library of saved sections; admin only)
+ * /api/drawer-pieces   (the builder's library of saved sections; Customization admin area only)
  *   GET    /?module=   newest first
  *   POST   /           { module, name, section }
  *   DELETE /:id

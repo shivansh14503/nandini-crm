@@ -40,7 +40,8 @@ const key = (username: string) => username.trim().toLowerCase();
 const setOf = (self: string, others: readonly string[]) => new Set([key(self), ...others.map(key)]);
 
 /**
- * The scope of a person under `policy`. Admins (roles with the admin panel) are never limited. `teammates`: everyone
+ * The scope of a person under `policy`. Admins (`isAdmin`: roles holding the Users and security admin area, SEC-10)
+ * are never limited. `teammates`: everyone
  * sharing an active security group with them, sub-groups included (roleRegistry `teammatesOf`); `reports`: everyone
  * below them in Reports to, at any depth.
  */

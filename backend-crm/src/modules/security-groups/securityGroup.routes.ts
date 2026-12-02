@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdmin } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
@@ -15,7 +15,7 @@ import {
 } from './securityGroup.validator.js';
 
 /**
- * /api/admin/security-groups (Admin › Security Groups; roles with the admin panel only). Bodies are strict.
+ * /api/admin/security-groups (Admin › Security Groups; roles holding the Users and security admin area). Bodies are strict.
  *   GET    /             → SecurityGroupDto[]  (by name, with members)
  *   GET    /users        → SecurityGroupUserOptionDto[]  (member picker: every user, active first, with their groups)
  *   GET    /:id          → SecurityGroupDto   404
@@ -26,7 +26,7 @@ import {
  * A role's "Group" access level (Admin › Roles) reads these groups.
  */
 const router = Router();
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminArea('users'));
 
 const idOf = (req: Request) => Number(req.params.id);
 

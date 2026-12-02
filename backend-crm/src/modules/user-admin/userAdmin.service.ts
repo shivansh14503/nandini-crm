@@ -38,6 +38,7 @@ import {
 } from './userAdmin.dto.js';
 import {
     ADMIN_GUARD_MESSAGES,
+    adminAreasNotHeldIssue,
     adminGuardIssue,
     fullNameLengthIssue,
     losesAdminAccess,
@@ -47,9 +48,11 @@ import {
     superAdminOnly,
 } from './userAdmin.rules.js';
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from './userAdmin.validator.js';
-import { canonicalRoleName, isAdminAccessRole, roleOptionsFrom, type RoleOption } from './roles.js';
+import { canonicalRoleName, roleOptionsFrom, type RoleOption } from './roles.js';
+import { adminAreaNotHeldMessage, type AdminAreaGrant } from '../roles/adminAreas.js';
 import { normalizePermissions } from '../roles/permissions.js';
-import { ADMIN_ROSTER_LOCK } from '../roles/role.service.js';
+import { ADMIN_ROSTER_LOCK, grantIn, roleGrantsIn } from '../roles/role.service.js';
+import { assertMayManageUser, type RoleGrants } from './manageGuard.js';
 
 /**
  * Admin › Users (/api/admin/users): list, add (with an emailed invite link), edit, deactivate / activate CRM users and
@@ -72,10 +75,7 @@ const fieldError = (message: string, status: number, code: string, path?: string
     new HttpError(message, status, { code, ...(path ? { errors: [{ message, path: [path] }] satisfies ApiFieldError[] } : {}) });
 
 const userNotFound = () => HttpError.notFound('User not found.');
-/** 403 SUPER_ADMIN_ONLY when a non-Super Admin touches a Super Admin (or the role). */
-function assertSuperAdminRule(actor: AuthUser, targetRole: string | null, nextRole: string | null, path?: string): void {
-    if (superAdminOnly(actor.role, targetRole, nextRole)) throw fieldError(SUPER_ADMIN_ONLY_MESSAGE, StatusCodes.FORBIDDEN, 'SUPER_ADMIN_ONLY', path);
-}
+const assertMayManage = assertMayManageUser;
 
 const invalidManager = (message: string) => fieldError(message, StatusCodes.BAD_REQUEST, 'INVALID_MANAGER', 'reportsToId');
 
@@ -106,10 +106,10 @@ async function knownDepartments(tx: TransactionClient): Promise<string[]> {
     return rows.map((r) => r.department?.trim() ?? '').filter(Boolean);
 }
 
-/** Active users whose role opens the admin panel (matched as requireRole matches). */
-async function countActiveAdmins(tx: TransactionClient): Promise<number> {
+/** Active users whose role is a full admin, with the roles read in the transaction (`grants`). */
+async function countActiveFullAdmins(tx: TransactionClient, grants: RoleGrants): Promise<number> {
     const rows = await tx.user.findMany({ where: { isActive: true }, select: { role: true } });
-    return rows.filter((r) => isAdminAccessRole(r.role)).length;
+    return rows.filter((r) => grantIn(grants, r.role).fullAdmin).length;
 }
 
 const safeJson = (json: string): unknown => {
@@ -137,17 +137,23 @@ async function assertManager(tx: TransactionClient, userId: number | null, manag
     if (issue) throw invalidManager(MANAGER_MESSAGES[issue]);
 }
 
-/** 400 SELF_LOCKOUT / LAST_ADMIN when the change would take admin access away. The caller holds ADMIN_ROSTER_LOCK. */
+/**
+ * 400 SELF_LOCKOUT / LAST_ADMIN when the change would take admin areas from the actor, or leave no active full admin
+ * (`grants`: the roles read in the transaction). The caller holds ADMIN_ROSTER_LOCK.
+ */
 async function assertAdminsKept(
     tx: TransactionClient,
     actor: AuthUser,
+    grants: RoleGrants,
     target: { id: number; role: string; isActive: boolean },
     next: { role: string; isActive: boolean },
     path?: string,
 ): Promise<void> {
+    const before = { id: target.id, grant: grantIn(grants, target.role), isActive: target.isActive };
+    const after = { grant: grantIn(grants, next.role), isActive: next.isActive };
     // Most changes don't take admin access from anybody: no need to count the admins.
-    if (!losesAdminAccess(target, next)) return;
-    const issue = adminGuardIssue({ actorId: actor.id, target, next, activeAdminCount: await countActiveAdmins(tx) });
+    if (!losesAdminAccess(before, after)) return;
+    const issue = adminGuardIssue({ actorId: actor.id, target: before, next: after, activeFullAdminCount: await countActiveFullAdmins(tx, grants) });
     if (issue) throw fieldError(ADMIN_GUARD_MESSAGES[issue], StatusCodes.BAD_REQUEST, issue, path);
 }
 
@@ -256,7 +262,7 @@ export const userAdminService = {
 
     async meta(): Promise<AdminUsersMeta> {
         const [roleRows, roleCounts, departmentCounts, managers, settings] = await Promise.all([
-            prisma.role.findMany({ select: { id: true, name: true, adminPanel: true, permissionsJson: true } }),
+            prisma.role.findMany({ select: { id: true, name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true } }),
             prisma.user.groupBy({ by: ['role', 'isActive'], _count: { _all: true } }),
             prisma.user.groupBy({ by: ['department', 'isActive'], _count: { _all: true } }),
             prisma.user.findMany({
@@ -268,7 +274,13 @@ export const userAdminService = {
         ]);
         return {
             roles: roleOptionsFrom(
-                roleRows.map((r) => ({ id: r.id, name: r.name, adminPanel: r.adminPanel, permissions: normalizePermissions(safeJson(r.permissionsJson)) })),
+                roleRows.map((r) => ({
+                    id: r.id,
+                    name: r.name,
+                    adminPanel: r.adminPanel,
+                    adminAreasJson: r.adminAreasJson,
+                    permissions: normalizePermissions(safeJson(r.permissionsJson)),
+                })),
                 roleCounts.map((r) => ({ role: r.role, count: r.isActive ? r._count._all : 0, inactiveCount: r.isActive ? 0 : r._count._all })),
             ),
             departments: departmentOptionsFrom(departmentCounts.map((d) => ({ department: d.department, count: d.isActive ? d._count._all : 0 }))),
@@ -305,7 +317,7 @@ export const userAdminService = {
             if (checksEmail) await assertUserEmailFree(tx, email, null);
             if (input.reportsToId) await assertManager(tx, null, input.reportsToId);
             const role = await pickedRole(tx, input.role);
-            assertSuperAdminRule(actor, null, role, 'role');
+            await assertMayManage(tx, actor, null, role, 'role');
             const department = input.department ? canonicalDepartment(input.department, await knownDepartments(tx)) : null;
 
             const created = await tx.user.create({
@@ -353,7 +365,7 @@ export const userAdminService = {
             await acquireLocks(tx, [userLock(id), input.role !== undefined ? ADMIN_ROSTER_LOCK : null, input.reportsToId ? REPORTS_TO_LOCK : null]);
             const before = await tx.user.findUnique({ where: { id }, select: ADMIN_USER_SELECT });
             if (!before) throw userNotFound();
-            assertSuperAdminRule(actor, before.role, null);
+            await assertMayManage(tx, actor, before.role, null);
 
             // Names as shown (split from fullName when the stored parts are stale), so an edit of other fields keeps them.
             const shown = resolveNameParts(before);
@@ -384,8 +396,8 @@ export const userAdminService = {
 
             const role = input.role !== undefined && input.role !== before.role ? await pickedRole(tx, input.role) : before.role;
             if (role !== before.role) {
-                assertSuperAdminRule(actor, before.role, role, 'role');
-                await assertAdminsKept(tx, actor, before, { role, isActive: before.isActive }, 'role');
+                const grants = await assertMayManage(tx, actor, before.role, role, 'role');
+                await assertAdminsKept(tx, actor, grants, before, { role, isActive: before.isActive }, 'role');
             }
 
             let department = before.department;
@@ -432,7 +444,7 @@ export const userAdminService = {
 
     /**
      * Deactivates a user and signs out all their sessions. Their records, direct reports and username stay. 400
-     * SELF_LOCKOUT for the acting admin, 400 LAST_ADMIN for the only active admin. Already inactive: no change, no
+     * SELF_LOCKOUT for the acting admin, 400 LAST_ADMIN for the only active full admin. Already inactive: no change, no
      * audit entry (their sessions are still signed out).
      */
     async deactivate(actor: AuthUser, id: number): Promise<StatusChangeResult> {
@@ -443,9 +455,9 @@ export const userAdminService = {
             await acquireLocks(tx, [userLock(id), ADMIN_ROSTER_LOCK]);
             const before = await tx.user.findUnique({ where: { id }, select: { id: true, role: true, isActive: true } });
             if (!before) throw userNotFound();
-            assertSuperAdminRule(actor, before.role, null);
+            const grants = await assertMayManage(tx, actor, before.role, null);
             if (!before.isActive) return false;
-            await assertAdminsKept(tx, actor, before, { role: before.role, isActive: false });
+            await assertAdminsKept(tx, actor, grants, before, { role: before.role, isActive: false });
             const deactivatedAt = new Date();
             await tx.user.update({ where: { id }, data: { isActive: false, deactivatedAt } });
             // Set-password links stop working too (they also check the account is active when used).
@@ -471,7 +483,7 @@ export const userAdminService = {
             await acquireLocks(tx, [userLock(id)]);
             const before = await tx.user.findUnique({ where: { id }, select: { isActive: true, isGroupUser: true, email: true, role: true } });
             if (!before) throw userNotFound();
-            assertSuperAdminRule(actor, before.role, null);
+            await assertMayManage(tx, actor, before.role, null);
             if (before.isActive) return false;
             const email = normalizeUserEmail(before.email);
             if (email && !before.isGroupUser) {
@@ -499,7 +511,7 @@ export const userAdminService = {
             const now = new Date();
             const before = await tx.user.findUnique({ where: { id }, select: { role: true, failedLoginCount: true, lockedUntil: true } });
             if (!before) throw userNotFound();
-            assertSuperAdminRule(actor, before.role, null);
+            await assertMayManage(tx, actor, before.role, null);
             if (!hasLockoutState(before, now)) return false;
             const wasLocked = isLocked(before.lockedUntil, now);
             await tx.user.update({ where: { id }, data: LOCKOUT_CLEARED });
@@ -533,7 +545,7 @@ export const userAdminService = {
             select: { id: true, username: true, email: true, firstName: true, fullName: true, role: true, isActive: true, invitePending: true },
         });
         if (!target) throw userNotFound();
-        assertSuperAdminRule(actor, target.role, null);
+        await assertMayManage(prisma, actor, target.role, null);
         if (!target.isActive) throw fieldError('Activate this user first: a deactivated account can’t set a password.', StatusCodes.BAD_REQUEST, 'USER_INACTIVE');
         const email = normalizeUserEmail(target.email);
         if (!email) throw fieldError('Add a work email first: the link is sent there.', StatusCodes.BAD_REQUEST, 'NO_EMAIL', 'email');
