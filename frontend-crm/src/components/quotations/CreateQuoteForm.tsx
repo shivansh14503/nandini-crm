@@ -117,6 +117,7 @@ const ADDRESS_FIELD_KEYS = [
     'contactId',
     'contactNumber',
     'mailingName',
+    'tradeName',
     'gstNumber',
     'contactEmail',
     'billingAddress',
@@ -142,11 +143,12 @@ function quotationFieldTab(path: string): QuotationTabKey | undefined {
 }
 
 /**
- * Fields the server fills in itself (Product Category, from the opportunity; GST Number, from the organization): an
+ * Fields the server fills in itself (Product Category, from the opportunity; GST Number and Trade Name, from the
+ * organization): an
  * admin's Required switch doesn't apply, as no one types them. Mirrors QUOTATION_SERVER_SET_FIELDS of the backend
  * quotation service.
  */
-const SERVER_SET_FIELDS = ['productCategory', 'gstNumber'] as const;
+const SERVER_SET_FIELDS = ['productCategory', 'gstNumber', 'tradeName'] as const;
 const quotationServerSetFields = () => SERVER_SET_FIELDS;
 
 /**

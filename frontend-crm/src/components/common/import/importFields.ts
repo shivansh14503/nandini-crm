@@ -26,8 +26,8 @@ const NOT_IMPORTABLE_TYPES = new Set(['file']);
 const NOT_IMPORTABLE_FIELDS: Partial<Record<CrmModuleKey, ReadonlySet<string>>> = {
     products: new Set(['status']),
     activities: new Set(['videoMeeting', 'attendees']),
-    // Copied from the quotation's opportunity (read-only on the quotation).
-    quotations: new Set(['productCategory']),
+    // Copied from the quotation's opportunity (read-only on the quotation); Trade Name is shown from its organization.
+    quotations: new Set(['productCategory', 'tradeName']),
 };
 
 /**

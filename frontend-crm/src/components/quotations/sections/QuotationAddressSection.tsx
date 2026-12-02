@@ -59,6 +59,9 @@ export function QuotationAddressSection() {
     // Number and email filled from a picked contact are locked, as on Convert Lead.
     const contactLocks = usePickedContactLocks<QuotationFormData>(control, contacts, { contact: 'contact', number: 'contactNumber', email: 'contactEmail', organization: 'organizationName' });
 
+    // Trade Name is the organization's, read-only (CRM-242): shown from the organization record, never saved on the quotation.
+    const tradeName = orgRecords.records.find((o) => sameName(o.organizationName, organizationName ?? ''))?.tradeName?.trim() ?? '';
+
     // ── Mailing name always equals the organization name (shown locked below) ─────
     // Dirty only when the user changed the organization, so opening an older quotation whose saved
     // mailing name differs doesn't flag the form as edited.
@@ -182,6 +185,14 @@ export function QuotationAddressSection() {
                         maxLength={FIELD_MAX_LENGTH.organizationName}
                     />
                 </LockedInputs>
+                {/* Organization, Trade and Mailing Name on one row (CRM-242); Trade Name follows the organization. */}
+                <LockedField
+                    name="tradeName"
+                    label="Trade Name"
+                    value={tradeName}
+                    placeholder="Not set"
+                    hint="From the organization"
+                />
                 <LockedField
                     name="mailingName"
                     label="Mailing Name"

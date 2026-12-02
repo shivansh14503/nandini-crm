@@ -159,6 +159,8 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         // ignores when sent (QUOTATION_SERVER_SET_FIELDS).
         'opportunity',
         'productCategory',
+        // Shown from the linked organization, not stored on the quotation (CRM-242).
+        'tradeName',
     ],
     contracts: [
         ...COMMON_DENYLIST,

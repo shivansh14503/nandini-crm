@@ -452,6 +452,8 @@ function quotationsLayout(): DrawerLayoutDocument {
             address: [
                 sec('s-account', 'ORGANIZATION & CONTACT', 'card', 2, [
                     f('b-org', 'organizationName', 'emphasis', { ...full, ...bare, copy: true }),
+                    // Trade Name and Mailing Name side by side under the organization, as on the form (CRM-242).
+                    f('b-trade', 'tradeName', 'standard'),
                     f('b-mailing', 'mailingName', 'standard'),
                     f('b-gst', 'gstNumber', 'code'),
                     f('b-contact', 'contact', 'standard', full),
