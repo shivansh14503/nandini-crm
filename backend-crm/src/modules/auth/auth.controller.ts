@@ -26,7 +26,7 @@ export async function login(req: Request, res: Response): Promise<void> {
         return;
     }
 
-    setAuthCookie(res, result.token);
+    setAuthCookie(res, result.token, result.maxAgeMs);
     res.status(StatusCodes.OK).json({ status: 'ok', message: 'Login successful', user: result.user });
 }
 
@@ -91,8 +91,8 @@ export async function verifyInvite(req: Request, res: Response): Promise<void> {
  */
 export async function acceptInvite(req: Request, res: Response): Promise<void> {
     const body = req.body as AcceptInviteInput;
-    const { user, token } = await inviteService.accept(body.token, body.newPassword, { ip: req.ip, userAgent: req.get('user-agent') });
-    setAuthCookie(res, token);
+    const { user, token, maxAgeMs } = await inviteService.accept(body.token, body.newPassword, { ip: req.ip, userAgent: req.get('user-agent') });
+    setAuthCookie(res, token, maxAgeMs);
     res.status(StatusCodes.OK).json({ status: 'ok', message: 'Password set', user });
 }
 

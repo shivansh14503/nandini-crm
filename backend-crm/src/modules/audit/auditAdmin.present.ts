@@ -488,6 +488,11 @@ export function summarize(action: string, module: string, changes: unknown, labe
             if (c.purpose === 'expired') return 'Chose a new password after it expired';
             return 'Set their password from the invite link';
         case 'SESSION_REVOKE': {
+            if (c.scope === 'admin_one') return `Signed out a session of ${text(c.username) || 'a person'}`;
+            if (c.scope === 'admin_all') {
+                const n = count(c.signedOutSessions);
+                return `Signed out ${n !== undefined ? `${n} session${n === 1 ? '' : 's'}` : 'every session'} of ${text(c.username) || 'a person'}`;
+            }
             if (c.scope !== 'others') return 'Signed out one of their other sessions';
             const signedOut = count(c.signedOutSessions);
             return signedOut !== undefined

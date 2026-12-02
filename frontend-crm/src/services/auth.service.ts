@@ -1,7 +1,7 @@
 import { apiClient } from './apiClient';
 import type { AcceptSetPasswordLinkPayload, ChangePasswordPayload, ChangePasswordResult, LoginPayload, SetPasswordLinkInfo } from '../types/auth.types';
 import type { ApiResponse, AuthResponse, LoginResponse, LogoutResponse } from '../types/api.types';
-import type { PublicPasswordPolicy } from '../lib/password-rules/passwordRules';
+import type { PublicPasswordPolicy } from '../lib/auth-rules/passwordRules';
 
 export const authService = {
     /** Signs in; or, when the password has expired, no session and a short set-password link token instead. */

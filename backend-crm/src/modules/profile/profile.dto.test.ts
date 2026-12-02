@@ -117,6 +117,9 @@ describe('toSessionDtos', () => {
         userAgent,
         createdAt,
         expiresAt: '2026-11-26T18:00:00.000Z',
+        lastSeenAt: null,
+        endsAt: null,
+        idleMinutes: 0,
     });
 
     it('puts the current session first, then newest, unknown times last', () => {
@@ -146,6 +149,7 @@ describe('toSessionDtos', () => {
                 device: 'Chrome on Windows',
                 createdAt: '2026-11-26T09:00:00.000Z',
                 expiresAt: '2026-11-26T18:00:00.000Z',
+                lastSeenAt: null,
             },
         ]);
         assert.equal(toSessionDtos([record('s2', null)], 'x')[0].device, 'Unknown device');

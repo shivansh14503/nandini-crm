@@ -1,5 +1,6 @@
 /**
- * Reading a Redis session row (`session:{userId}:{jti}` → JSON `{ ip?, userAgent?, createdAt }`) back into a record.
+ * Reading a Redis session row (`session:{userId}:{jti}` → JSON `{ ip?, userAgent?, createdAt, lastSeenAt?, endsAt?,
+ * idleMinutes? }`) back into a record. Rows written before the session rules (SEC-02) have only the first three.
  * Pure (no Redis here) so it can be unit tested; session.service.ts does the SCAN / GET / PTTL.
  */
 
@@ -8,6 +9,29 @@ export const sessionKey = (userId: number, jti: string) => `session:${userId}:${
 
 /** SCAN pattern matching every session of a user. */
 export const sessionKeyPattern = (userId: number) => `session:${userId}:*`;
+
+/** SCAN pattern matching every session of everyone (Admin › Sessions › Who's signed in). */
+export const ALL_SESSIONS_PATTERN = 'session:*';
+
+/** The user id in a session key, or null when the key isn't one. */
+export function userIdOfSessionKey(key: string): number | null {
+    const match = /^session:([1-9][0-9]{0,9}):./.exec(key);
+    return match ? Number(match[1]) : null;
+}
+
+/** What a session row stores (JSON). */
+export interface StoredSession {
+    ip?: string;
+    userAgent?: string;
+    /** ISO sign-in time. */
+    createdAt: string;
+    /** ISO time of the last request (refreshed at most once a minute). */
+    lastSeenAt?: string;
+    /** ISO time the session ends however active (the longest session; the token expires then too). */
+    endsAt?: string;
+    /** Idle timeout of the session's rules at sign-in; 0 = none. */
+    idleMinutes?: number;
+}
 
 /** One tracked session as stored, with its expiry. */
 export interface SessionRecord {
@@ -19,6 +43,12 @@ export interface SessionRecord {
     createdAt: string | null;
     /** ISO time the session (and its JWT) expires, null when the key has no expiry. */
     expiresAt: string | null;
+    /** ISO time of the last request seen (to the minute), null for rows from before it was kept. */
+    lastSeenAt: string | null;
+    /** ISO time the session ends however active, null for rows from before it was kept. */
+    endsAt: string | null;
+    /** Idle timeout in minutes (0 = none). */
+    idleMinutes: number;
 }
 
 /** Longest User-Agent kept (matches AuditLog.userAgent); longer ones are cut. */
@@ -56,5 +86,8 @@ export function parseSessionRecord(key: string, value: string | null, ttlMs: num
         userAgent: textOrNull(stored.userAgent, MAX_USER_AGENT),
         createdAt: isoOrNull(stored.createdAt),
         expiresAt: ttlMs > 0 ? new Date(now.getTime() + ttlMs).toISOString() : null,
+        lastSeenAt: isoOrNull(stored.lastSeenAt),
+        endsAt: isoOrNull(stored.endsAt),
+        idleMinutes: typeof stored.idleMinutes === 'number' && Number.isInteger(stored.idleMinutes) && stored.idleMinutes > 0 ? stored.idleMinutes : 0,
     };
 }

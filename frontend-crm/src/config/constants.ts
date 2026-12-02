@@ -104,6 +104,8 @@ export const ROUTES = {
     /** Admin › Password & Sign-in (SEC-01): the company's password rules, history, expiry and lockout. */
     ADMIN_PASSWORD_POLICY: '/admin/password-policy',
     ADMIN_ROLES: '/admin/roles',
+    /** Admin › Sessions (SEC-02): who's signed in, and the session rules (`?tab=rules`). */
+    ADMIN_SESSIONS: '/admin/sessions',
     ADMIN_SECURITY_GROUPS: '/admin/security-groups',
     ADMIN_USERS: '/admin/users',
 };

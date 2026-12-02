@@ -245,6 +245,28 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   is missing is treated as revoked (logout, a password change, "Sign out" on My Profile). If Redis is unreachable at
   login the token is issued *untracked*; if Redis is unreachable at request time, a valid JWT is trusted so an outage
   doesn't log everyone out.
+- **Session rules** (SEC-02; Admin › Sessions › Session rules, company setting `security.sessionPolicy`,
+  `modules/auth/sessionPolicy.ts`, pure core `auth/core/sessionRules.ts` copied to the frontend with the password
+  rules): rules for everyone and, optionally, per role (keyed by `Roles.id`; a role without its own follows
+  everyone's): **sessions at once** (0 = no limit, up to 20), **at the limit** (`signOutOldest`: the new sign-in wins
+  and the oldest sessions are signed out, or `refuse`: `409 SESSION_LIMIT`, audited `LOGIN_FAILED` with reason
+  `Session limit reached`), **idle timeout** (0 = none, up to 24 h) and **longest session** (1–168 h; the JWT, the
+  cookie's `maxAge` and the Redis key all end then). Until an admin saves, the built-in rules are the CRM's earlier
+  behaviour (no limit, no idle timeout, `SESSION_TTL_SECONDS`). The user's role is matched by name
+  (`normalizeRole`); a failed read of the setting or the roles uses the built-in / everyone's rules rather than
+  failing a sign-in. Sign-in and a password set from a link both open sessions through `auth/sessionStart.ts`:
+  `assertSessionAllowed` (refuse mode, after the password checks, before anything is written) then `openSession`
+  (records the session, then, in sign-out-oldest mode, lists the user's sessions and revokes the ones beyond the
+  limit, newest sign-in first, so two sign-ins at the same moment still end at the limit; the LOGIN audit says how many
+  were signed out). Rules are stored in each session record (`endsAt`, `idleMinutes`), so a change applies from the
+  next sign-in.
+  - **Idle timeout as a sliding TTL**: the key's TTL is `min(endsAt − now, idleMinutes)`. `authenticate` →
+    `sessionService.isActive` reads the record and its PTTL in one pipeline and, at most once a minute (or every
+    quarter of a short idle timeout, `sessionTouchIntervalMs`), rewrites it with a new `lastSeenAt` and TTL using
+    `SET … PX … XX`, so a revoked (deleted) key is never brought back. A session past `endsAt` is deleted. Records
+    from before SEC-02 keep their remaining TTL.
+  - **Redis down**: sessions opened then are untracked, so the limit and the idle timeout don't apply to them (the
+    token still ends at the longest session).
 - `GET /api/auth/me` reads the user from the database on every call (name, first / last name, photo URL), so the JWT
   stays `{ id, username, role }` and a profile edit shows at once; a token whose user row is gone gets 401. If the
   database can't answer (an outage, SQL Server restarting), it answers from the JWT with no name or photo and
@@ -284,8 +306,8 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   rules apply, exactly the CRM's earlier ones (8+, a letter and a number, not the username, no history, no expiry,
   5 / 15 / 15). `loadPasswordPolicy()` never throws (a failed read uses the built-in rules).
   - **One rules core**: `modules/auth/core/passwordRules.ts` (pure: `passwordRulesFor(policy, audience)`,
-    `passwordPolicyIssue`, expiry helpers, the limits) is copied to `frontend-crm/src/lib/password-rules` by
-    `npm run sync:password-rules`; `contractSync.test.ts` fails while the copies differ. Character classes work in any
+    `passwordPolicyIssue`, expiry helpers, the limits) is copied to `frontend-crm/src/lib/auth-rules` by
+    `npm run sync:auth-rules`; `contractSync.test.ts` fails while the copies differ. Character classes work in any
     script (`\p{Lu}`, `\p{Ll}`, a symbol is anything not a letter, number or space).
   - **Public rules**: `GET /api/auth/password-policy` (no sign-in) returns the policy without the lockout numbers, so
     the set-password page and My Profile show the same checklist the API enforces (`usePasswordPolicy`, the built-in
@@ -370,6 +392,14 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   others (`revokeAllExcept`), both audited as `SESSION_REVOKE`; the current session can only end with Sign out. With
   Redis down the list is empty (`tracked: false`) and nothing can be revoked (both sign-out routes answer
   `503 SESSIONS_UNAVAILABLE`).
+- **Who's signed in** (SEC-02, Admin › Sessions, `/api/admin/sessions`, `modules/sessions-admin`, admins only):
+  `sessionService.listAll` scans every `session:*` key (at most 2,000 listed, `more: true` beyond) with the person's
+  name and role from SQL, device, IP, sign-in, last active and end times, newest activity first. An admin can sign
+  out one session (not their own current one: `400 CURRENT_SESSION`) or all of a person's sessions (for themselves,
+  every other one), audited `SESSION_REVOKE` on that person (scope `admin_one` / `admin_all`). Redis down: the list
+  says it can't be read (`available: false`) and sign-outs answer `503 SESSIONS_UNAVAILABLE`.
+  Screen: `app/admin/sessions`, `components/settings/sessions/` (`SessionsAdminView`: tabs Who's signed in, grouped
+  by person with a search and a 30-second refresh, and Session rules, `?tab=rules`; hooks `useSessionsAdmin`).
 
 **Authorization** (Admin › Roles; `modules/roles`, `modules/shared/accessControl.ts`)
 
@@ -755,7 +785,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 
 | Key pattern | Type | TTL | Written by | Purpose |
 | --- | --- | --- | --- | --- |
-| `session:{userId}:{jti}` | string (JSON: ip, userAgent, createdAt) | `SESSION_TTL_SECONDS` (8 h) | login | Revocable sessions; logout deletes the key; a password change deletes every other key of the user, a set-password link deletes all of them; My Profile lists them (`SCAN` + `GET` + `PTTL`) and signs out one or all others; Admin › Users deletes all of a user's keys on deactivation or a role change |
+| `session:{userId}:{jti}` | string (JSON: ip, userAgent, createdAt, lastSeenAt, endsAt, idleMinutes) | the longest session (built in `SESSION_TTL_SECONDS`, 8 h), or the idle timeout when sooner, slid forward by requests (SEC-02) | login | Revocable sessions; logout deletes the key; a password change deletes every other key of the user, a set-password link deletes all of them; My Profile lists them (`SCAN` + `GET` + `PTTL`) and signs out one or all others; Admin › Sessions lists everyone's (`SCAN session:*`) and signs any out; a sign-in beyond the session limit deletes the oldest; Admin › Users deletes all of a user's keys on deactivation or a role change |
 | `ratelimit:admin-send-invite:user:{id}` | counter | 10 min | `POST /api/admin/users/:id/send-invite` | 20 invite / reset-link emails / 10 min / admin |
 | `ratelimit:set-password-link:ip:{ip}` | counter | 15 min | `POST /api/auth/invite/verify`, `/invite/accept` | 30 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
 | `ratelimit:change-password:user:{id}` | counter | 15 min | `POST /api/auth/change-password` | 10 password changes (right or wrong) / 15 min / user |
@@ -860,7 +890,7 @@ opens) always counts in SQL and re-caches that the same way.
 | Feature | Behaviour |
 | --- | --- |
 | Caching | Every read goes to SQL Server |
-| Sessions | New logins issue untracked tokens; existing tokens are trusted until they expire; logout, a password change and My Profile's Sign out can't revoke; the My Profile session list is empty |
+| Sessions | New logins issue untracked tokens (no session limit or idle timeout for them; they end at the longest session); existing tokens are trusted until they expire; logout, a password change, My Profile's Sign out and Admin › Sessions can't revoke; the My Profile and Admin › Sessions lists are empty |
 | Rate limiting | Disabled (requests allowed), except the integration connection test, busy times (`GET /api/activities/busy`, P2-6) and the public booking page (Phase 4), which count in memory per process instead |
 | Public booking page (Phase 4) | Link lookups, holidays and busy times read SQL on every request; rate limits count in process (never open); the booking itself is unchanged (SQL application lock) |
 | Busy times (P2-6) | The CRM part reads SQL on every request; the company-calendar part is memoised in process (60 s, at most 1,000 entries) instead of Redis; the provider call budget counts in process |

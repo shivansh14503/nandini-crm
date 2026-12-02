@@ -42,6 +42,8 @@ export interface SessionDto {
     device: string;
     createdAt: string | null;
     expiresAt: string | null;
+    /** Last request seen, to the minute; null for sessions opened before it was kept. */
+    lastSeenAt: string | null;
 }
 
 export interface SessionsResponse {

@@ -8,7 +8,7 @@ import { DRAWER_LAYOUT_DEST, expectedDrawerLayoutFiles } from '../../scripts/syn
 import { DISPLAY_FORMATS_DEST, expectedDisplayFormatsFiles } from '../../scripts/syncDisplayFormats.js';
 import { CONDITIONS_DEST, expectedConditionsFiles } from '../../scripts/syncConditions.js';
 import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncMergeFields.js';
-import { expectedPasswordRulesFiles, PASSWORD_RULES_DEST } from '../../scripts/syncPasswordRules.js';
+import { AUTH_RULES_DEST, expectedAuthRulesFiles } from '../../scripts/syncAuthRules.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
 import { TALLY_SERIAL_LENGTH, tallySerialIssue } from './tallySerial.js';
 import { leadSourceDetailIssues, PARTNER_LEAD_SOURCE, REFERRED_BY_LEAD_SOURCES } from '../modules/shared/leadSource.js';
@@ -324,11 +324,11 @@ describe('backend ↔ frontend contract', { skip }, () => {
         }
     });
 
-    it('frontend lib/password-rules is an exact copy of the password rules core (run npm run sync:password-rules)', () => {
-        const expected = expectedPasswordRulesFiles();
-        assert.deepEqual(readdirSync(PASSWORD_RULES_DEST).sort(), Object.keys(expected).sort());
+    it('frontend lib/auth-rules is an exact copy of the sign-in rules core (run npm run sync:auth-rules)', () => {
+        const expected = expectedAuthRulesFiles();
+        assert.deepEqual(readdirSync(AUTH_RULES_DEST).sort(), Object.keys(expected).sort());
         for (const [name, content] of Object.entries(expected)) {
-            assert.equal(readFileSync(path.join(PASSWORD_RULES_DEST, name), 'utf8'), content, `${name} is out of date`);
+            assert.equal(readFileSync(path.join(AUTH_RULES_DEST, name), 'utf8'), content, `${name} is out of date`);
         }
     });
 

@@ -11,6 +11,8 @@ import { AUTH_ME_SELECT, toAuthMeDto, type AuthMeDto } from '../profile/profile.
 import { accountLocked, afterFailedLogin, getLockoutPolicy, isLocked, LOCKOUT_CLEARED } from './accountLockout.js';
 import { isPasswordExpired, loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from './passwordPolicy.js';
 import { matchesAnyHash, recentPasswordHashes, rememberReplacedPassword } from './passwordHistory.js';
+import { loadSessionRules } from './sessionPolicy.js';
+import { assertSessionAllowed, openSession } from './sessionStart.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
 import type { ChangePasswordInput, LoginInput } from './auth.validator.js';
@@ -64,6 +66,8 @@ export interface LoginResult {
     /** The same shape as GET /api/auth/me, so the navbar shows the name and photo right after sign-in. */
     user: AuthMeDto;
     token: string;
+    /** How long the token (and so the cookie) lasts: the longest session of the user's session rules (SEC-02). */
+    maxAgeMs: number;
 }
 
 /**
@@ -238,6 +242,22 @@ export const authService = {
             return { passwordExpired: true, setPasswordToken };
         }
 
+        // The session limit (SEC-02): a role that refuses new sign-ins at the limit says so here, before anything is written.
+        const sessionRules = await loadSessionRules(user.role);
+        try {
+            await assertSessionAllowed(user.id, sessionRules);
+        } catch (err) {
+            void auditService.enqueue({
+                entityType: 'User',
+                entityId: String(user.id),
+                action: 'LOGIN_FAILED',
+                changedBy: user.username,
+                actor: { id: user.id, role: user.role },
+                changes: { ip: context.ip, reason: 'Session limit reached', maxSessions: sessionRules.maxSessions },
+            });
+            throw err;
+        }
+
         const rehashed = needsRehash ? await hashPassword(credentials.password) : null;
         await prisma.user.update({
             where: { id: user.id },
@@ -249,8 +269,7 @@ export const authService = {
         await loginRateLimit.reset(context.ip);
 
         const authUser: AuthUser = { id: user.id, username: user.username, role: user.role };
-        const jti = randomUUID();
-        const tracked = await sessionService.create(user.id, jti, context);
+        const { jti, tracked, ttlSeconds, signedOut } = await openSession(user.id, context, sessionRules);
         // Read again after the session exists: a deactivation or a password set from a link that committed while the
         // password was being checked ran its revokeAll before this session was recorded, so it is caught here instead.
         // One that commits after this read revokes the session itself (its revokeAll runs after its commit).
@@ -266,11 +285,11 @@ export const authService = {
             action: 'LOGIN',
             changedBy: user.username,
             actor: { id: user.id, role: user.role, sessionId: jti },
-            changes: { ip: context.ip },
+            changes: { ip: context.ip, ...(signedOut ? { signedOutOldest: signedOut } : {}) },
         });
 
         // The token carries only { id, username, role }; the response user also has the name and photo (as /me).
-        return { user: toAuthMeDto(user), token: tokenService.generateToken(authUser, { jti, tracked }) };
+        return { user: toAuthMeDto(user), token: tokenService.generateToken(authUser, { jti, tracked }, ttlSeconds), maxAgeMs: ttlSeconds * 1000 };
     },
 
     /** GET /api/auth/me: the signed-in user read from the database (name and photo for the navbar). */

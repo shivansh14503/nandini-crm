@@ -14,6 +14,7 @@ import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlin
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
+import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import { ROUTES } from '@/config/constants';
 
@@ -103,6 +104,20 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Password rules', href: `${ROUTES.ADMIN_PASSWORD_POLICY}#password-policy-rules`, keywords: ['minimum length', 'capital letter', 'symbol', 'special character'] },
             { label: 'Password expiry', href: `${ROUTES.ADMIN_PASSWORD_POLICY}#password-policy-history`, keywords: ['expire', 'change every', 'remembered passwords', 'reuse'] },
             { label: 'Account lockout', href: `${ROUTES.ADMIN_PASSWORD_POLICY}#password-policy-lockout`, keywords: ['locked', 'failed attempts', 'wrong passwords'] },
+        ],
+    },
+    {
+        key: 'sessions',
+        area: 'users',
+        title: 'Sessions',
+        description: 'See who’s signed in, on which devices and from where, and sign people out. Limit how many devices someone may use at once, and set idle timeouts and the longest session, per role.',
+        icon: <DevicesOutlinedIcon />,
+        href: ROUTES.ADMIN_SESSIONS,
+        highlights: ['Who’s signed in', 'Sign out', 'Concurrent sign-in limit', 'Idle timeout'],
+        keywords: ['prevent concurrent login', 'concurrent sessions', 'active sessions', 'logged in users', 'online users', 'force logout', 'session timeout', 'auto logout', 'devices'],
+        settings: [
+            { label: 'Who’s signed in', href: ROUTES.ADMIN_SESSIONS, keywords: ['online', 'logged in', 'sign out', 'force logout'] },
+            { label: 'Session rules', href: `${ROUTES.ADMIN_SESSIONS}?tab=rules`, keywords: ['concurrent login', 'one device', 'idle timeout', 'session length', 'auto logout'] },
         ],
     },
     // Company
