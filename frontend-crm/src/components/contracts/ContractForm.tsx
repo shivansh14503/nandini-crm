@@ -2,6 +2,7 @@
 
 import { NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
 import { Divider } from '@mui/material';
@@ -397,6 +398,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                             required
                             options={contactNames}
                             lookupType="contact"
+                            lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                             onSelectRecord={handleContactPicked}
                             onClearRecord={() => setValue('contactId', '', dirty)}
                             placeholder="Search or select contact..."

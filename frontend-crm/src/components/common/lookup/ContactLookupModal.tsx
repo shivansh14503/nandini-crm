@@ -12,12 +12,27 @@ import type { EntityLookupModalProps } from '@/types/lookup.types';
 import { GenericLookupModal } from './GenericLookupModal';
 import { CONTACT_LOCKED_FILTERS, CONTACT_LOOKUP_PRESET, type ContactLookupRow } from './lookupConfigs';
 
+/** List filter (backend `CONTACT_ORGANIZATION_FILTER`): the contact's organization is exactly the value. */
+const CONTACT_ORGANIZATION_FILTER = 'contactOrganization';
+
 /** Customer Type belongs to the contact's organization: the server sends it with each row. */
 const toLookupRow = (c: ContactListRow): ContactLookupRow => ({ ...c, customerType: c.organizationCustomerType ?? '' });
 
-export function ContactLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<Contact>) {
+export function ContactLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues, lockedFilterValues }: EntityLookupModalProps<Contact>) {
     const queryClient = useQueryClient();
     const { users } = useMasterData();
+
+    // A form tied to an organization (quotation, opportunity, contract, ticket) locks the Organization Name filter to
+    // it: only that organization's contacts are listed (exact name, CRM-244). Left Job stays fixed at No.
+    const lockedOrg = lockedFilterValues?.organizationName?.trim() ?? '';
+    const lockedFilters = React.useMemo(
+        () => ({ ...CONTACT_LOCKED_FILTERS, ...(lockedOrg ? { organizationName: lockedOrg } : {}) }),
+        [lockedOrg]
+    );
+    const extraCriteria = React.useMemo(
+        () => (lockedOrg ? { conditions: { [CONTACT_ORGANIZATION_FILTER]: { op: 'in' as const, values: [lockedOrg] } } } : undefined),
+        [lockedOrg]
+    );
 
     // Assigned-to options come from the user directory, which loads after module import.
     const filterFields = React.useMemo(() => {
@@ -34,7 +49,8 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue }: E
         open,
         spec: CONTACT_LOOKUP_PRESET.serverSpec,
         filterFields,
-        lockedFilterValues: CONTACT_LOCKED_FILTERS,
+        lockedFilterValues: lockedFilters,
+        extraCriteria,
         mapRow: toLookupRow,
     });
 
@@ -66,9 +82,11 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue }: E
             server={server}
             selectedId={selectedId}
             {...CONTACT_LOOKUP_PRESET}
+            subtitle={lockedOrg ? `Contacts of ${lockedOrg}. Click a row to choose it.` : CONTACT_LOOKUP_PRESET.subtitle}
             filterFields={filterFields}
-            // Contacts still in their job only: Left Job is fixed at No.
-            lockedFilterValues={CONTACT_LOCKED_FILTERS}
+            initialFilterValues={initialFilterValues}
+            // Contacts still in their job only: Left Job is fixed at No (and the organization, when the form has one).
+            lockedFilterValues={lockedFilters}
             createAction={{ label: 'Create Contact', onClick: () => window.open(ROUTES.CONTACT_NEW, '_blank', 'noopener') }}
         />
     );
