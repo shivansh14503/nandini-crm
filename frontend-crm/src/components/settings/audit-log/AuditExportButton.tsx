@@ -8,6 +8,7 @@ import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownR
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import GridOnOutlinedIcon from '@mui/icons-material/GridOnOutlined';
 import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { ApiClientError } from '@/services/apiClient';
 import { auditAdminService, type AuditExport, type AuditExportFormat, type AuditListQuery } from '@/services/auditAdmin.service';
 import { AUDIT_LOG_KEY } from './auditLogUi';
 import { fmtCount } from '@/utils/formats';
@@ -20,6 +21,8 @@ const POLL_MS = 1500;
 /** A count in the company number grouping (Indian until it is changed). */
 const count = (value: number) => fmtCount(value);
 const isPending = (row: AuditExport) => row.status === 'queued' || row.status === 'running';
+/** An error checking the export that won't go away (no access any more, or the export is gone): stop checking. */
+const isLost = (error: unknown) => error instanceof ApiClientError && (error.status === 403 || error.status === 404);
 
 /** Hands the finished file to the browser, which streams it to disk (the session cookie authenticates it). */
 function download(id: string) {
@@ -50,9 +53,10 @@ export function useAuditExport(query: AuditListQuery, { hint = 'Download everyth
         queryKey: [...AUDIT_LOG_KEY, 'export', current?.id],
         queryFn: () => auditAdminService.getExport(current!.id),
         enabled: Boolean(current && isPending(current)),
-        // Until the export has finished one way or the other.
-        refetchInterval: (q) => (q.state.data && !isPending(q.state.data) ? false : POLL_MS),
+        // Until the export has finished one way or the other, or can't be read any more.
+        refetchInterval: (q) => ((q.state.data && !isPending(q.state.data)) || isLost(q.state.error) ? false : POLL_MS),
     });
+    const lost = Boolean(current && isLost(poll.error));
     const latest = poll.data && poll.data.id === current?.id ? poll.data : current;
 
     // Download once, as soon as the file is ready; the export is then in the log too.
@@ -63,7 +67,7 @@ export function useAuditExport(query: AuditListQuery, { hint = 'Download everyth
         void queryClient.invalidateQueries({ queryKey: [...AUDIT_LOG_KEY, 'list'] });
     }, [latest, queryClient]);
 
-    const busy = start.isPending || Boolean(latest && isPending(latest));
+    const busy = start.isPending || Boolean(latest && isPending(latest) && !lost);
 
     // The tooltip wraps only the button: React events from the menu (a portal) would otherwise bubble up and open it.
     const button = (
@@ -109,6 +113,10 @@ export function useAuditExport(query: AuditListQuery, { hint = 'Download everyth
     const status = start.isError ? (
         <Alert severity="error" onClose={() => start.reset()} sx={{ mx: 2, mt: 1.5, fontSize: '0.8rem' }}>
             {errorMessage(start.error, 'Could not start the export.')}
+        </Alert>
+    ) : lost ? (
+        <Alert severity="error" onClose={() => setCurrent(null)} sx={{ mx: 2, mt: 1.5, fontSize: '0.8rem' }}>
+            {errorMessage(poll.error, 'This export can no longer be read. Please export again.')}
         </Alert>
     ) : latest ? (
         <ExportStatus row={latest} onDismiss={() => setCurrent(null)} onDownload={() => download(latest.id)} />
