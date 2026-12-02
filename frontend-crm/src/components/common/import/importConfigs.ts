@@ -148,7 +148,6 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
         fields: [
             // Its number (OPP-0042 or the Document Series format), or its exact name.
             { key: 'opportunity', label: 'Opportunity', required: true, aliases: ['opportunity name', 'opportunity number', 'opportunity no', 'opportunity code', 'deal', 'deal name'], sample: ['OPP-0001', 'Annual cloud renewal'] },
-            { key: 'quotationTitle', label: 'Quotation Title', required: false, aliases: ['title', 'quote title', 'subject', 'quotation subject'], sample: ['TallyPrime Silver licences', ''] },
             { key: 'company', label: 'Company', required: false, aliases: ['issuing company'], sample: ['Nandini Infosystems', ''] },
             { key: 'quotationDate', label: 'Quotation Date', required: false, aliases: ['quote date', 'date'], sample: ['28-11-2026', ''] },
             { key: 'validationPeriod', label: 'Validation Period', required: false, aliases: ['validity', 'validity period'], sample: ['30 Days', '15 Days'] },

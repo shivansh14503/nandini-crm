@@ -310,10 +310,8 @@ export const quotationService = {
             if (code) where.OR = [{ quotationCode: { startsWith: code } }];
             else where.OR = [
                 { quotationCode: { contains: page.search } },
-                { quotationTitle: { contains: page.search } },
                 { organizationName: { contains: page.search } },
                 { contact: { contains: page.search } },
-                { opportunity: { contains: page.search } },
             ];
         }
 

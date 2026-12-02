@@ -116,7 +116,6 @@ export interface QuotationFormData {
     customFields?: Record<string, unknown>;
 
     // ── Tab 1: Overview ───────────────────────────────────────────
-    quotationTitle: string;
     quoteStage: QuoteStage;
     quotationDate: string;
     validUntil: string;
@@ -125,7 +124,6 @@ export interface QuotationFormData {
     termsAndConditionDescription?: string;
     assignedTo: string;
 
-    opportunity: string;
     company: string;
     validationPeriod: string;
     otherRef?: string;

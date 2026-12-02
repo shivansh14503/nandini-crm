@@ -11,12 +11,10 @@ import { lineItemTotals } from '../shared/lineItemMath.js';
 const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
     id: 'sample',
     code: 'QT-00042',
-    title: 'Network Infrastructure Upgrade',
     subject: 'Supply and installation of managed switches and Wi-Fi access points',
     date: '2026-11-05',
     validUntil: '2026-12-05',
     stage: 'Delivered',
-    opportunityName: 'Head Office Network Refresh',
     opportunityCode: 'OP-00117',
     preparedFor: 'Mr. Rakesh Mehta',
     otherRef: 'RFQ/IT/2026/118',

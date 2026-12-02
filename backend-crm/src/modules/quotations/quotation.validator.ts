@@ -45,7 +45,6 @@ export const quotationInputSchema = z.preprocess(
     z
         .object({
             // Overview
-            quotationTitle: requiredText('Quotation Title', L.title),
             // Admin-customizable (quote_stage); the system stages keep their meaning.
             quoteStage: textWithDefault('Quote Stage', 30, 'Draft'),
             quotationDate: requiredDate('Quotation Date'),
@@ -55,7 +54,6 @@ export const quotationInputSchema = z.preprocess(
             termsAndCondition: optionalText('Terms & Condition', L.option),
             termsAndConditionDescription: optionalLongText(),
             assignedTo: requiredText('Assigned Representative', L.username),
-            opportunity: requiredText('Opportunity', L.organizationName),
             company: requiredText('Company', L.option),
             validationPeriod: optionalText('Validation Period', 30),
             otherRef: optionalText('Other Ref.', L.shortText),
@@ -138,7 +136,6 @@ export const QUOTATION_SORT_FIELDS = [
     'createdAt',
     'updatedAt',
     'quotationCode',
-    'quotationTitle',
     'organizationName',
     'quotationDate',
     'validUntil',

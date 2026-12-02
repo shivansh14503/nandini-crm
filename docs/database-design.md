@@ -393,9 +393,9 @@ replaced the single-column `productId` index: product usage counts read distinct
 
 ### 4.6 `Quotation` and `QuotationLineItem`
 
-`Quotation`: `quotationCode` (UNIQUE), `quotationTitle`, `quoteStage` (default `Draft`; changed automatically by `quotation.stageRules.ts`, CRM-102: `Revised Quote` when a newer quotation is made for the same opportunity, Negotiation / On Hold / Confirmed / Closed Lost when the opportunity moves to Negotiation / On Hold / Closed Won / Closed Lost; `Revised Quote`, Negotiation and On Hold are system options of `quote_stage`, and Negotiation / On Hold of `opportunity_sales_stage`, re-asserted at start-up), `quotationDate`,
+`Quotation`: `quotationCode` (UNIQUE), `quotationTitle` / `opportunity` (nullable, retired by CRM-105: no longer on the form, lists, search or PDFs; old values kept, new quotations leave them NULL; the opportunity link is `opportunityId`), `quoteStage` (default `Draft`; changed automatically by `quotation.stageRules.ts`, CRM-102: `Revised Quote` when a newer quotation is made for the same opportunity, Negotiation / On Hold / Confirmed / Closed Lost when the opportunity moves to Negotiation / On Hold / Closed Won / Closed Lost; `Revised Quote`, Negotiation and On Hold are system options of `quote_stage`, and Negotiation / On Hold of `opportunity_sales_stage`, re-asserted at start-up), `quotationDate`,
 `validUntil`, `validationPeriod`, `remarks`, terms (`termsAndCondition`, `termsAndConditionDescription`),
-payment terms, `assignedTo`, `opportunity` + `opportunityId` → `Opportunity`, `company`, `otherRef`,
+payment terms, `assignedTo`, `opportunityId` → `Opportunity`, `company`, `otherRef`,
 `preparedFor` (a CRM user's full name, picked from an autocomplete of users; older rows may hold free text such as
 `Customer`; migration `20270106090000_quotation_prepared_for_user_lookup` made its Form Builder row a lookup, Jira
 CRM-96), `productCategoryJson` (string[] as JSON: the linked opportunity's Product Category, copied by the server when

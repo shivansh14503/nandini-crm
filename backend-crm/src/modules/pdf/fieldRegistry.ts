@@ -47,12 +47,10 @@ const address = (prefix: 'billing' | 'shipping', group: PdfFieldGroup, defaultVi
 const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     ...COMPANY_FIELDS,
     f('quotationCode', 'quotation.code', 'Quotation No.', 'Quotation'),
-    f('quotationTitle', 'quotation.title', 'Quotation Title', 'Quotation', 'text', false),
     f('quotationSubject', 'quotation.subject', 'Subject', 'Quotation'),
     f('quotationDate', 'quotation.date', 'Quotation Date', 'Quotation', 'date'),
     f('validUntil', 'quotation.validUntil', 'Valid Until', 'Quotation', 'date'),
     f('quoteStage', 'quotation.stage', 'Stage', 'Quotation', 'text', false),
-    f('opportunityName', 'quotation.opportunityName', 'Opportunity', 'Quotation', 'text', false),
     f('opportunityCode', 'quotation.opportunityCode', 'Opportunity No.', 'Quotation', 'text', false),
     f('preparedFor', 'quotation.preparedFor', 'Prepared For', 'Quotation', 'text', false),
     f('otherRef', 'quotation.otherRef', 'Other Reference', 'Quotation', 'text', false),

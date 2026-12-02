@@ -15,7 +15,6 @@ const DEFAULT_COUNTRY = 'IN';
 export interface QuotationDto {
     id: string;
     quotationCode: string;
-    quotationTitle: string;
     quoteStage: string;
     quotationDate: string;
     validUntil: string;
@@ -23,7 +22,6 @@ export interface QuotationDto {
     termsAndCondition: string;
     termsAndConditionDescription: string;
     assignedTo: string;
-    opportunity: string;
     company: string;
     validationPeriod: string;
     otherRef: string;
@@ -100,7 +98,6 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
     return {
         id: row.id,
         quotationCode: row.quotationCode,
-        quotationTitle: row.quotationTitle,
         quoteStage: row.quoteStage,
         quotationDate,
         validUntil: toDateOnly(row.validUntil),
@@ -108,7 +105,6 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         termsAndCondition: text(row.termsAndCondition),
         termsAndConditionDescription: text(row.termsAndConditionDescription),
         assignedTo: row.assignedTo,
-        opportunity: row.opportunity,
         company: row.company,
         validationPeriod: text(row.validationPeriod),
         otherRef: text(row.otherRef),
@@ -195,7 +191,6 @@ export function toQuotationData(
 
     return {
         customDataJson: serializeCustomFields(input.customFields),
-        quotationTitle: input.quotationTitle,
         quoteStage: input.quoteStage,
         quotationDate: fromDateOnly(input.quotationDate),
         validUntil: fromDateOnly(input.validUntil),
@@ -203,7 +198,6 @@ export function toQuotationData(
         termsAndCondition: nullable(input.termsAndCondition),
         termsAndConditionDescription: nullable(input.termsAndConditionDescription),
         assignedTo: input.assignedTo,
-        opportunity: input.opportunity,
         company: input.company,
         validationPeriod: nullable(input.validationPeriod),
         otherRef: nullable(input.otherRef),

@@ -253,7 +253,6 @@ export function buildQuotationImportRow(
 
         const rowLine = cells.product ? await rowLineItem(tx, cells) : null;
         const lineItems = rowLine ? [rowLine.line] : opportunityLines(opportunity, opportunityCell);
-        const title = firstOf(opportunity.opportunityName, opportunity.organizationName);
         const quotationDate = firstOf(payload.quotationDate) || businessToday();
         const validationPeriod = firstOf(payload.validationPeriod, defaults.validationPeriod);
         const termsAndCondition = firstOf(payload.termsAndCondition, defaults.termsAndCondition);
@@ -265,8 +264,6 @@ export function buildQuotationImportRow(
 
         const raw: Record<string, unknown> = {
             ...payload,
-            quotationTitle: firstOf(payload.quotationTitle, title),
-            opportunity: title,
             opportunityId: opportunity.id,
             company: firstOf(payload.company, defaults.company),
             quoteStage: firstOf(payload.quoteStage, defaults.quoteStage),
@@ -301,7 +298,6 @@ export function buildQuotationImportRow(
             lumpSumDiscount: cells.product ? 0 : decimalToNumber(opportunity.lumpSumDiscount),
             roundOff: opportunity.roundOff,
             status: QUOTATION_IMPORT_DEFAULTS.status,
-            quotationSubject: firstOf(payload.quotationTitle, title),
             notes: text(opportunity.remarks) || undefined,
             termsAndConditions: termsDescription || undefined,
             customFields,

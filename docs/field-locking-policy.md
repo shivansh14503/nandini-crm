@@ -94,8 +94,6 @@ Fields not listed are ○ Free today and stay ○ Free.
 
 | Field | Current | Final | Why |
 |---|---|---|---|
-| Quotation Title | 🔒R | 🔒 | Identity |
-| Opportunity | 🔒R | 🔒 | Relation |
 | Company | 🔒R | 🔒 | Logic: PDF letterhead / company details |
 | Quotation Date | 🔒R | 🔒 | Logic: PDF, validity |
 | Validation Period | 🔒R | ⭐ | Printed on PDF only; Valid Until is entered on its own |

@@ -36,12 +36,10 @@ export interface QuotationSourceLineItem {
 export interface QuotationSource {
     id: string;
     code: string;
-    title: string;
     subject: string;
     date: Date | string | null;
     validUntil: Date | string | null;
     stage: string;
-    opportunityName: string;
     opportunityCode: string;
     preparedFor: string;
     otherRef: string;
@@ -172,12 +170,10 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     const quotation = {
         id: source.id,
         code: source.code,
-        title: source.title,
-        subject: source.subject || source.title,
+        subject: source.subject,
         date: formatDate(source.date, formats),
         validUntil: formatDate(source.validUntil, formats),
         stage: source.stage,
-        opportunityName: source.opportunityName,
         opportunityCode: source.opportunityCode,
         preparedFor: source.preparedFor,
         otherRef: source.otherRef,
@@ -244,7 +240,6 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         select: {
             id: true,
             quotationCode: true,
-            quotationTitle: true,
             organizationName: true,
             contact: true,
             updatedAt: true,
@@ -260,7 +255,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         id: row.id,
         updatedAt: row.updatedAt,
         fileBaseName: fileBaseName(code, row.organizationName, row.contact),
-        title: code ? `${code} · ${row.quotationTitle}` : row.quotationTitle,
+        title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
     };
 }
 
@@ -279,12 +274,10 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
         id: row.id,
         // Numbers without an admin-added series stay in the backend (blank, so `hideIfEmpty` fields drop out).
         code: shown.has('quotation') ? row.quotationCode : '',
-        title: row.quotationTitle,
         subject: text(row.quotationSubject),
         date: row.quotationDate,
         validUntil: row.validUntil,
         stage: row.quoteStage,
-        opportunityName: row.opportunity,
         opportunityCode: shown.has('opportunity') ? (row.opportunityRecord?.opportunityCode ?? '') : '',
         preparedFor: row.preparedFor,
         otherRef: text(row.otherRef),

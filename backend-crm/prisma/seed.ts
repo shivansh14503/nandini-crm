@@ -416,7 +416,7 @@ async function seedDemoRecords(admin: AuthUser): Promise<void> {
             contactId: remap(contactIds, q.contactId),
             lineItems: withProducts(q.lineItems),
         };
-        await attempt(quotations, q.quotationCode ?? q.quotationTitle, () =>
+        await attempt(quotations, q.quotationCode ?? q.organizationName, () =>
             runInTransaction((tx) => createQuotationRecord(tx, quotationInputSchema.parse(input), actorFor(q))),
         );
     }
