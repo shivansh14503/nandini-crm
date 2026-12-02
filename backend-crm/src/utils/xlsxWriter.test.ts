@@ -1,10 +1,26 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, open, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { columnName, writeXlsx, xmlEscape } from './xlsxWriter.js';
+import { plainCellValue } from './xlsxReader.js';
+
+/** Reads a file back with exceljs: the sheet names and the named sheet's rows as text, empty cells as ''. */
+async function readBack(file: string, name: string): Promise<{ names: string[]; sheet: ExcelJS.Worksheet; data: string[][] }> {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.readFile(file);
+    const sheet = book.getWorksheet(name);
+    assert.ok(sheet, `sheet ${name}`);
+    const data: string[][] = [];
+    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+        const cells: string[] = [];
+        for (let col = 1; col <= sheet.columnCount; col++) cells.push(String(plainCellValue(row.getCell(col).value)));
+        data[rowNumber - 1] = cells;
+    });
+    return { names: book.worksheets.map((w) => w.name), sheet, data };
+}
 
 async function* batches(rows: string[][], size = 2): AsyncGenerator<string[][]> {
     for (let i = 0; i < rows.length; i += size) yield rows.slice(i, i + size);
@@ -36,18 +52,17 @@ describe('xlsxWriter', () => {
             await handle.close();
             assert.equal(written, 5);
 
-            const book = XLSX.read(await readFile(file), { type: 'buffer' });
-            assert.deepEqual(book.SheetNames, ['Audit log']);
-            const sheet = book.Sheets['Audit log'];
-            const data = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, defval: '' });
+            const { names, sheet, data } = await readBack(file, 'Audit log');
+            assert.deepEqual(names, ['Audit log']);
             assert.deepEqual(data[0], ['ID', 'Name', 'Note']);
             assert.deepEqual(data[1], ['1', 'Asha & Sons <Pvt>', '=SUM(A1:A2)']);
-            assert.equal(sheet.C2.f, undefined, 'a formula-like text stays text');
+            assert.equal(sheet.getCell('C2').type, ExcelJS.ValueType.String, 'a formula-like text stays text');
             assert.deepEqual(data[2], ['2', 'Line one\nLine two', '  padded  ']);
             assert.deepEqual(data[3], ['3', 'हिन्दी · 😀', '']);
             assert.equal(data[4][1].length, 32_767);
             assert.deepEqual(data[5], ['5', 'ctrlchar', 'last']);
-            assert.equal(sheet['!autofilter']?.ref ?? 'A1:C6', 'A1:C6');
+            assert.equal(data.length, 6);
+            assert.equal(String(sheet.autoFilter), 'A1:C6');
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
@@ -60,8 +75,7 @@ describe('xlsxWriter', () => {
             const handle = await open(file, 'w');
             assert.equal(await writeXlsx(handle, 'Audit log', [{ header: 'ID', width: 8 }], batches([])), 0);
             await handle.close();
-            const book = XLSX.read(await readFile(file), { type: 'buffer' });
-            assert.deepEqual(XLSX.utils.sheet_to_json(book.Sheets['Audit log'], { header: 1 }), [['ID']]);
+            assert.deepEqual((await readBack(file, 'Audit log')).data, [['ID']]);
         } finally {
             await rm(dir, { recursive: true, force: true });
         }

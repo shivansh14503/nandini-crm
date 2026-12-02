@@ -20,7 +20,6 @@ import * as fs from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import * as XLSX from 'xlsx';
 import {
     CITY_MASTER_HEADER,
     normalizePlaceName,
@@ -29,8 +28,7 @@ import {
     toCsv,
     type CityMasterRow,
 } from '../src/utils/cityMaster.js';
-
-XLSX.set_fs(fs);
+import { readSheets } from '../src/utils/xlsxReader.js';
 
 const ROOT =resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ADDRESS_WORKBOOK = resolve(ROOT, 'prisma', 'seed-data', 'CRM_Address_Master.xlsx');
@@ -64,15 +62,15 @@ function requireColumns(records: Record<string, string>[], file: string, columns
     if (missing.length) fail(`${file} is missing column(s): ${missing.join(', ')}`);
 }
 
-function main(): void {
+async function main(): Promise<void> {
     const [citiesPath, statesPath] = process.argv.slice(2);
     if (!citiesPath) fail('usage: npm run build:city-master -- <cities.csv> [states.csv]');
 
     // ── Our subdivisions, per country ────────────────────────────────────────
-    const workbook = XLSX.readFile(ADDRESS_WORKBOOK);
+    const workbook = await readSheets(ADDRESS_WORKBOOK, ['Country_Master', 'State_Region_Master']);
     const codesByCountry = new Map<string, Set<string>>();
     const codeByCountryAndName = new Map<string, string>();
-    for (const row of XLSX.utils.sheet_to_json<SubdivisionRow>(workbook.Sheets.State_Region_Master, { defval: '' })) {
+    for (const row of workbook.State_Region_Master as unknown as SubdivisionRow[]) {
         const country = String(row.country_iso2).trim();
         const code = String(row.subdivision_code).trim();
         if (!country || !code) continue;
@@ -81,8 +79,7 @@ function main(): void {
         codeByCountryAndName.set(`${country}|${normalizePlaceName(String(row.subdivision_name))}`, code);
     }
     const countryCodes = new Set(
-        XLSX.utils
-            .sheet_to_json<{ iso2_code: string }>(workbook.Sheets.Country_Master, { defval: '' })
+        workbook.Country_Master
             .map((r) => String(r.iso2_code).trim())
             .filter((c) => /^[A-Z]{2}$/.test(c)),
     );
@@ -173,4 +170,4 @@ function main(): void {
     }
 }
 
-main();
+await main();
