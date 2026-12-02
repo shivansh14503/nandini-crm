@@ -214,6 +214,8 @@ export interface SessionDto {
     device: string;
     createdAt: string | null;
     expiresAt: string | null;
+    /** Last request seen (to the minute; SEC-02), null for sessions opened before it was kept. */
+    lastSeenAt: string | null;
 }
 
 export interface SessionsResponse {
@@ -234,6 +236,7 @@ export function toSessionDtos(records: readonly SessionRecord[], currentJti: str
                 device: describeUserAgent(record.userAgent),
                 createdAt: record.createdAt,
                 expiresAt: record.expiresAt,
+                lastSeenAt: record.lastSeenAt,
             }),
         )
         .sort((a, b) => {

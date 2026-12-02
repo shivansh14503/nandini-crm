@@ -3,3 +3,4 @@
  * the admin settings API answers. Add one import per settings file.
  */
 import '../auth/passwordPolicy.js';
+import '../auth/sessionPolicy.js';

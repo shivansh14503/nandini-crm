@@ -136,7 +136,10 @@ function install() {
     stub('user', user);
     stub('passwordHistory', passwordHistory);
     stub('moduleSetting', {
-        findUnique: async () => (storedPolicy ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() } : null),
+        findUnique: async ({ where }: { where: { module_key: { key: string } } }) =>
+            where.module_key.key === 'security.passwordPolicy' && storedPolicy
+                ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() }
+                : null,
     });
     stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => {
         const snapshot = { invites: invites.map((i) => ({ ...i })), users: users.map((u) => ({ ...u })) };

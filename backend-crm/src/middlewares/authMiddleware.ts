@@ -7,6 +7,9 @@ import { canDo, isAdminUser, permissionDeniedMessage } from '../modules/shared/a
 import type { PermissionAction, PermissionModule } from '../modules/roles/permissions.js';
 import { currentRoleOf, ensureFresh } from '../modules/roles/roleRegistry.js';
 
+/** Set by the web app on requests sent while nobody is using the page (frontend lib/user-activity). */
+export const USER_IDLE_HEADER = 'X-CRM-Idle';
+
 /** Reads the session token from the auth cookie, falling back to an `Authorization: Bearer` header. */
 export function readToken(req: Request): string | undefined {
     const fromCookie: unknown = req.cookies?.[ENV.COOKIE.NAME];
@@ -36,7 +39,10 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     const verified = tryVerifyToken(token);
     if (!verified) return next(HttpError.unauthorized('Invalid or expired session token'));
 
-    if (verified.tracked && (await sessionService.isActive(verified.id, verified.jti)) === false) {
+    // A request the web app sent on its own while nobody used the page (X-CRM-Idle, SEC-02) doesn't hold off the idle
+    // timeout. Trusting the header is safe: it can only shorten the sender's own session.
+    const touch = req.get(USER_IDLE_HEADER) !== '1';
+    if (verified.tracked && (await sessionService.isActive(verified.id, verified.jti, { touch })) === false) {
         return next(HttpError.unauthorized('Your session has ended. Please sign in again.'));
     }
 

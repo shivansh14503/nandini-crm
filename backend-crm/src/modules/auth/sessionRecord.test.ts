@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseSessionRecord, sessionKey, sessionKeyPattern } from './sessionRecord.js';
+import { parseSessionRecord, sessionKey, sessionKeyPattern, userIdOfSessionKey } from './sessionRecord.js';
 
 const now = new Date('2026-11-26T10:00:00.000Z');
 const jti = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
@@ -10,6 +10,10 @@ describe('session keys', () => {
     it('are session:{userId}:{jti}, matched per user', () => {
         assert.equal(key, `session:7:${jti}`);
         assert.equal(sessionKeyPattern(7), 'session:7:*');
+        assert.equal(userIdOfSessionKey(key), 7);
+        assert.equal(userIdOfSessionKey('session:x:abc'), null);
+        assert.equal(userIdOfSessionKey('session:7:'), null);
+        assert.equal(userIdOfSessionKey('cache:7:abc'), null);
     });
 });
 
@@ -22,7 +26,19 @@ describe('parseSessionRecord', () => {
             userAgent: 'Firefox/133.0',
             createdAt: '2026-11-26T08:00:00.000Z',
             expiresAt: '2026-11-26T11:00:00.000Z',
+            lastSeenAt: null,
+            endsAt: null,
+            idleMinutes: 0,
         });
+    });
+
+    it('reads the activity details kept since the session rules (SEC-02)', () => {
+        const value = JSON.stringify({ createdAt: '2026-11-26T08:00:00.000Z', lastSeenAt: '2026-11-26T09:59:00.000Z', endsAt: '2026-11-26T16:00:00.000Z', idleMinutes: 30 });
+        const record = parseSessionRecord(key, value, 1_800_000, now);
+        assert.equal(record?.lastSeenAt, '2026-11-26T09:59:00.000Z');
+        assert.equal(record?.endsAt, '2026-11-26T16:00:00.000Z');
+        assert.equal(record?.idleMinutes, 30);
+        assert.equal(parseSessionRecord(key, JSON.stringify({ idleMinutes: -5 }), -1, now)?.idleMinutes, 0);
     });
 
     it('skips a key that is gone', () => {
@@ -32,7 +48,7 @@ describe('parseSessionRecord', () => {
     });
 
     it('keeps a session whose value is not the expected JSON, without details', () => {
-        const empty = { jti, ip: null, userAgent: null, createdAt: null, expiresAt: null };
+        const empty = { jti, ip: null, userAgent: null, createdAt: null, expiresAt: null, lastSeenAt: null, endsAt: null, idleMinutes: 0 };
         assert.deepEqual(parseSessionRecord(key, 'not json', -1, now), empty);
         assert.deepEqual(parseSessionRecord(key, '[1,2]', -1, now), empty);
         assert.deepEqual(parseSessionRecord(key, JSON.stringify({ ip: 5, userAgent: '', createdAt: 'yesterday' }), -1, now), empty);

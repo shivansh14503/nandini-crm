@@ -59,7 +59,10 @@ beforeEach(async () => {
     stub('userInvite', userInvite);
     stub('passwordHistory', passwordHistory);
     stub('moduleSetting', {
-        findUnique: async () => (storedPolicy ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() } : null),
+        findUnique: async ({ where }: { where: { module_key: { key: string } } }) =>
+            where.module_key.key === 'security.passwordPolicy' && storedPolicy
+                ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() }
+                : null,
     });
     stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => fn({ user, userInvite, passwordHistory, $queryRaw: async () => [{ result: 0 }] }));
     mock.method(auditService, 'record', async () => undefined);

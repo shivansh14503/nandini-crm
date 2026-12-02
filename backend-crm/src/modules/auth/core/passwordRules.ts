@@ -3,7 +3,7 @@
  * password must pass, built from the company's policy (Admin › Password & Sign-in), plus password expiry. Pure and
  * dependency-free.
  *
- * The frontend gets an exact copy (frontend-crm/src/lib/password-rules, written by `npm run sync:password-rules`;
+ * The frontend gets an exact copy (frontend-crm/src/lib/auth-rules, written by `npm run sync:auth-rules`;
  * contractSync.test.ts fails while the copies differ), so the live checklist under a password field shows exactly the
  * rules the API enforces (400 WEAK_PASSWORD with the same message).
  */

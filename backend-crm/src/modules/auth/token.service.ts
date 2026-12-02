@@ -7,10 +7,11 @@ const ALGORITHM = 'HS256';
 export interface VerifiedToken extends AuthUser, AuthSession {}
 
 export const tokenService = {
-    generateToken(user: AuthUser, session: AuthSession): string {
+    /** A session token lasting `ttlSeconds` (the longest session of the user's session rules; default SESSION_TTL_SECONDS). */
+    generateToken(user: AuthUser, session: AuthSession, ttlSeconds: number = ENV.SESSION_TTL_SECONDS): string {
         return jwt.sign({ id: user.id, username: user.username, role: user.role, tracked: session.tracked }, ENV.JWT_SECRET, {
             algorithm: ALGORITHM,
-            expiresIn: ENV.SESSION_TTL_SECONDS,
+            expiresIn: ttlSeconds,
             jwtid: session.jti,
         });
     },

@@ -991,8 +991,11 @@ changes for users until an admin turns them on.
       Admin › Password & Sign-in (`/admin/password-policy`, company setting `security.passwordPolicy`): minimum length,
       letter / capital / small letter / number / symbol, not the username, remembered passwords (`PasswordHistory`),
       expiry (a short set-password link at sign-in) and the lockout numbers; one rules core shared with the frontend
-      (`npm run sync:password-rules`).
-- [ ] SEC-02 Sessions and concurrent login, "Who's signed in" — M, Must, P1
+      (`npm run sync:auth-rules`).
+- [x] SEC-02 Sessions and concurrent login, "Who's signed in" — M, Must, P1 (CRM-218): Admin › Sessions
+      (`/admin/sessions`): Who's signed in (everyone's sessions with device, IP and last active; sign out one or all of
+      a person's) and Session rules (company setting `security.sessionPolicy`, for everyone and per role): sessions at
+      once with sign-out-oldest or refuse at the limit, idle timeout (a sliding Redis TTL) and the longest session.
 - [ ] SEC-03 Two-step verification — M, Later (not wanted for now), P14
 - [ ] SEC-04 Sign in with Google or Microsoft — M, Later (not wanted for now), P14
 - [ ] SEC-05 Office network only (IP allow-list) — S, Later, P14

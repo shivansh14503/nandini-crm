@@ -78,8 +78,10 @@ beforeEach(async () => {
     };
     stub('user', user);
     stub('moduleSetting', {
-        findUnique: async () =>
-            storedPolicy ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() } : null,
+        findUnique: async ({ where }: { where: { module_key: { key: string } } }) =>
+            where.module_key.key === 'security.passwordPolicy' && storedPolicy
+                ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() }
+                : null,
     });
     const userInvite = {
         create: async ({ data }: { data: (typeof invites)[number] }) => {

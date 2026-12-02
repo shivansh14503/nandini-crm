@@ -31,7 +31,9 @@ import { currentMailConfig, parseFromHeader } from '../email/email.settings.js';
 import { loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from './passwordPolicy.js';
 import { rememberReplacedPassword } from './passwordHistory.js';
 import { normalizeUserEmail } from '../users/userEmail.service.js';
+import { loadSessionRules } from './sessionPolicy.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
+import { openSession } from './sessionStart.js';
 import { tokenService } from './token.service.js';
 
 /**
@@ -370,8 +372,8 @@ export const inviteService = {
 
         // After the commit: no session opened with the old password outlives it. Then sign in here, as POST /login does.
         await sessionService.revokeAll(user.id);
-        const jti = randomUUID();
-        const tracked = await sessionService.create(user.id, jti, context);
+        // Under the session rules (SEC-02): no other session is left, so the limit can't refuse this one.
+        const { jti, tracked, ttlSeconds } = await openSession(user.id, context, await loadSessionRules(user.role));
         const me = await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() }, select: AUTH_ME_SELECT });
         void auditService.enqueue({
             entityType: 'User',
@@ -381,7 +383,11 @@ export const inviteService = {
             actor: { id: user.id, role: me.role, sessionId: jti },
             changes: { ip: context.ip, via: 'set_password_link' },
         });
-        return { user: toAuthMeDto(me), token: tokenService.generateToken({ id: me.id, username: me.username, role: me.role }, { jti, tracked }) };
+        return {
+            user: toAuthMeDto(me),
+            token: tokenService.generateToken({ id: me.id, username: me.username, role: me.role }, { jti, tracked }, ttlSeconds),
+            maxAgeMs: ttlSeconds * 1000,
+        };
     },
 };
 

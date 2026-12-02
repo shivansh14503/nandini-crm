@@ -3,7 +3,7 @@
  * checklist under the field (components/common/PasswordRulesChecklist) and the check before submitting.
  *
  * The rules come from the company's password policy (Admin › Password & Sign-in, read with `usePasswordPolicy`) and the
- * shared core in lib/password-rules, an exact copy of the API's (backend `npm run sync:password-rules`), so the
+ * shared core in lib/auth-rules, an exact copy of the API's (backend `npm run sync:auth-rules`), so the
  * checklist shows exactly what the API enforces (400 WEAK_PASSWORD with the same message). Old passwords are checked
  * only by the API, against stored hashes.
  */
@@ -12,9 +12,9 @@ import {
     passwordPolicyIssue,
     type PasswordPolicyContext,
     type PasswordRulesPolicy,
-} from '@/lib/password-rules/passwordRules';
+} from '@/lib/auth-rules/passwordRules';
 
-export * from '@/lib/password-rules/passwordRules';
+export * from '@/lib/auth-rules/passwordRules';
 
 /** The first rule a password set from an emailed link (or after it expired) breaks, or null. */
 export function linkPasswordIssue(password: string, username: string, policy: PasswordRulesPolicy = DEFAULT_PASSWORD_POLICY): string | null {

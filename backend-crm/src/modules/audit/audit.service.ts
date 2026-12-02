@@ -209,7 +209,11 @@ function toRevisions(entry: AuditEntryDto, time: string): AuditRevisionItem[] {
         const note =
             changes.scope === 'others'
                 ? `All other sessions${signedOut !== undefined ? ` (${signedOut})` : ''}`
-                : 'One other session';
+                : changes.scope === 'admin_all'
+                  ? `Every session, by an admin${signedOut !== undefined ? ` (${signedOut})` : ''}`
+                  : changes.scope === 'admin_one'
+                    ? 'One session, by an admin'
+                    : 'One other session';
         return [{ ...base, ...known, note }];
     }
     return [{ ...base, ...known }];
