@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { Box } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch, type FieldValues, type Path } from 'react-hook-form';
 
 import { SectionLabel } from '../SectionLabel';
 import { ReadOnlyField } from '../ReadOnlyField';
+import { lockedInputSx } from '../LockedInputs';
 import { FormGrid, FormGridItem } from '../FormGrid';
 import { formatAddressLine } from '@/utils/address';
 import { countryIso2OrDefault } from '../AddressPrimitives';
@@ -38,6 +40,13 @@ export interface RhfAddressSectionProps<T extends FieldValues> {
     /** Makes the left (billing / primary) column's fields required. */
     required?: boolean;
     disabled?: boolean;
+    /**
+     * Shows every field read-only in the locked look (values kept and saved), e.g. a quotation's address that follows
+     * its organization. The copy checkbox gives way to `lockedNote`.
+     */
+    locked?: boolean;
+    /** Shown with a lock icon in the right column's heading while `locked`. */
+    lockedNote?: string;
 }
 
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
@@ -85,8 +94,11 @@ export function RhfAddressSection<T extends FieldValues>({
     copyFieldName = 'copyAddressFromBilling' as Path<T>,
     copyLabel = 'Copy address from left',
     required = true,
-    disabled = false,
+    disabled: disabledProp = false,
+    locked = false,
+    lockedNote,
 }: RhfAddressSectionProps<T>) {
+    const disabled = disabledProp || locked;
     const { control, getValues, setValue } = useFormContext<T>();
     const { mode } = useFormMode();
     const copy = Boolean(useWatch({ control, name: copyFieldName }));
@@ -173,6 +185,7 @@ export function RhfAddressSection<T extends FieldValues>({
                 display: 'grid',
                 gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
                 gap: { xs: 3, md: 4 },
+                ...(locked ? lockedInputSx : {}),
             }}
         >
             {/* ── Left Column: Billing Address ── */}
@@ -231,10 +244,21 @@ export function RhfAddressSection<T extends FieldValues>({
                         label={shippingTitle}
                         sx={{ mb: 0 }}
                     />
-                    {/* The checkbox's own bottom margin would make this row taller than the left one. */}
-                    <Box sx={{ display: 'flex', alignItems: 'center', '& .MuiFormControlLabel-root': { mb: 0 } }}>
-                        <RhfCheckbox<T> name={copyFieldName} label={copyLabel} />
-                    </Box>
+                    {locked ? (
+                        lockedNote && (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, color: 'var(--mui-palette-text-secondary)' }}>
+                                <LockOutlinedIcon sx={{ fontSize: 15, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
+                                <Typography component="span" sx={{ fontSize: '0.78rem', fontWeight: 600 }}>
+                                    {lockedNote}
+                                </Typography>
+                            </Box>
+                        )
+                    ) : (
+                        /* The checkbox's own bottom margin would make this row taller than the left one. */
+                        <Box sx={{ display: 'flex', alignItems: 'center', '& .MuiFormControlLabel-root': { mb: 0 } }}>
+                            <RhfCheckbox<T> name={copyFieldName} label={copyLabel} />
+                        </Box>
+                    )}
                 </Box>
 
                 <FormGrid columns={ADDRESS_GRID_COLUMNS}>
