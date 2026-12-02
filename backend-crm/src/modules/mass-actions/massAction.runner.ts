@@ -341,7 +341,7 @@ const parse = <T>(json: string | null | undefined, fallback: T): T => {
 
 export const staleBefore = (now: Date) => new Date(now.getTime() - STALE_AFTER_MS);
 
-const isMassModule = (key: string): key is MassModuleKey => Object.prototype.hasOwnProperty.call(MASS_MODULES, key);
+export const isMassModule = (key: string): key is MassModuleKey => Object.prototype.hasOwnProperty.call(MASS_MODULES, key);
 
 /** The run's summary audit entry (one per run, written when it ends). `extra`: more `changes` (leaver runs). */
 export function massRunAuditEntry(

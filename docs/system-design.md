@@ -1861,9 +1861,13 @@ table: [database design `MassAction`](database-design.md).
   API (`app.ts`) and the standalone worker (`jobs/worker.ts`) both sweep for stale runs at start-up and every 30 s
   (`startMassActionResume`), as does a start refused because a run is active: stale runs are queued again (one job per
   stale window) or run in the API process without Redis; the atomic claim keeps it to one runner. Cancel: a queued
-  run ends at once; a running one gets `cancelRequested` (a column, so it works without Redis) and stops before its
-  next chunk; a running one nobody processes (stale heartbeat, e.g. no worker is up) ends at once as cancelled with
-  its `MASS_ACTION` summary entry, so a dead run never blocks new ones. Records already changed stay changed.
+  run ends at once with its `MASS_ACTION` summary entry (outcome `cancelled`, zero counts); a running one gets
+  `cancelRequested` (a column, so it works without Redis) and stops before its next chunk, its runner writing the end;
+  a running one nobody processes (stale heartbeat, e.g. no worker is up) ends at once as cancelled with its
+  `MASS_ACTION` summary entry and, when it changed any record, its module's caches dropped (as of 2026-12-02), so a
+  dead run never blocks new ones and open lists refresh. The cancel's conditional update is what ends such a run, so
+  a runner believed dead (or the resume sweep) can no longer finish or claim it and nothing is written twice. Records
+  already changed stay changed.
 - **Caches.** Each service drops its module's caches; the run drops them once more when it ends. The page then calls
   `notifyCrmUpdate('/api/<module>')` so open lists refresh.
 
@@ -2528,7 +2532,9 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   transaction, locks, `User CREATE` audit), so one bad row never stops the others. **A batch sent again is safe:**
   each added row is kept in `UserImportRows` (importId + rowNumber → user, and later its invite outcome) in the user's
   own transaction, under a lock per row; a request with the same `importId` reports rows found there as added (their
-  user, the kept invite outcome or "not known") without checking, adding or inviting them again. So when an answer is
+  user, the kept invite outcome or "not known") without checking, adding or inviting them again; only rows whose
+  user the same admin created (`Users.createdBy`), since the id comes from the browser: another admin's row is refused
+  (`IMPORT_ID_IN_USE`), and the id is lower-cased so the lock name matches. So when an answer is
   lost (timeout, dropped connection), "Try the rest" re-sends that batch, and a group login with a blank username
   can't get a second account. A batch the admin leaves unknown (Finish without trying again) is listed "may already be
   added: check the Users list" in the results and the download. After a request's rows: user caches dropped once,

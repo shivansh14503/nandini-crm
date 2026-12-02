@@ -202,6 +202,15 @@ export interface UserImportRowKey {
 const importRowLock = (key: UserImportRowKey) => `user-import-row:${key.importId}:${key.rowNumber}`;
 
 /**
+ * Bulk add: a `UserImportRows` row counts as this admin's only when its user was created by them (`Users.createdBy`,
+ * the admin's username, which never changes). `importId` comes from the browser, so another admin sending the same id
+ * is refused the row instead of being told (or credited with) the user it added.
+ */
+export const importRowOwnedBy = (createdBy: string | null, actor: Pick<AuthUser, 'username'>): boolean =>
+    (createdBy ?? '').trim().toLowerCase() === actor.username.trim().toLowerCase();
+export const IMPORT_ID_IN_USE_MESSAGE = 'This import’s id was already used by another admin’s import, so this row was not added. Close Bulk add and upload the file again.';
+
+/**
  * Saves a new user (active, Invited) with every create rule, lock and the CREATE audit entry, in its own transaction.
  * No after-commit effects: the caller drops the user caches, reconciles calendar enrolment and sends the invite (Add
  * user does it per user, bulk add once per request). `companyDomains`: Admin › API Integrations' company domains.
@@ -209,7 +218,7 @@ const importRowLock = (key: UserImportRowKey) => `user-import-row:${key.importId
  * INVALID_MANAGER · 403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD (role).
  * `importRow` (bulk add): the row is recorded with the user, and a row this import already added (a batch sent again
  * after its answer was lost) returns that user with `replayed: true` instead of adding another; under a lock per row,
- * so two overlapping requests can't both add it.
+ * so two overlapping requests can't both add it. A row another admin's import added: 409 IMPORT_ID_IN_USE.
  */
 export async function createUserRecord(
     actor: AuthUser,
@@ -237,9 +246,12 @@ export async function createUserRecord(
         if (importRow) {
             const seen = await tx.userImportRow.findUnique({
                 where: { importId_rowNumber: importRow },
-                select: { user: { select: { id: true, username: true, email: true, firstName: true, fullName: true, isGroupUser: true } } },
+                select: { user: { select: { id: true, username: true, email: true, firstName: true, fullName: true, isGroupUser: true, createdBy: true } } },
             });
-            if (seen) return { replayed: true as const, user: seen.user };
+            if (seen) {
+                if (!importRowOwnedBy(seen.user.createdBy, actor)) throw new HttpError(IMPORT_ID_IN_USE_MESSAGE, StatusCodes.CONFLICT, { code: 'IMPORT_ID_IN_USE' });
+                return { replayed: true as const, user: seen.user };
+            }
         }
         // Case-insensitive (SQL Server collation): "Palak" already taken blocks "palak".
         if (await tx.user.findFirst({ where: { username: input.username }, select: { id: true } })) {

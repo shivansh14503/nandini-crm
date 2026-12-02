@@ -167,7 +167,11 @@ export const userImportSchema = z
             .optional(),
         allowOtherDomain: flag('Allow another domain').default(false),
         fileName: optionalText('File name', 255),
-        importId: z.uuid({ message: 'importId must be a UUID.' }).optional(),
+        // Lower case: the row lock (sp_getapplock) compares names in binary, the unique key ignores case.
+        importId: z
+            .uuid({ message: 'importId must be a UUID.' })
+            .transform((id) => id.toLowerCase())
+            .optional(),
         dryRun: flag('dryRun').default(false),
     })
     .superRefine((body, ctx) => {

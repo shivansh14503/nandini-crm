@@ -11,6 +11,7 @@ import {
     classifyUserImportRows,
     createUserImportService,
     describeRowError,
+    importedRowsWhere,
     INVITE_MESSAGES,
     readGroupUserCell,
     USER_IMPORT_INVITE_BUDGET_MS,
@@ -20,7 +21,7 @@ import {
     type UserImportOptions,
 } from './userAdmin.import.js';
 import { SUPER_ADMIN_ONLY_MESSAGE } from './userAdmin.rules.js';
-import type { CreatedUserRecord, UserImportRowKey } from './userAdmin.service.js';
+import { IMPORT_ID_IN_USE_MESSAGE, importRowOwnedBy, type CreatedUserRecord, type UserImportRowKey } from './userAdmin.service.js';
 import { MAX_USER_IMPORT_COMMIT_ROWS, userImportSchema, type CreateUserInput, type UserImportBody, type UserImportRow } from './userAdmin.validator.js';
 
 const HR: AuthUser = { id: 7, username: 'hr', role: 'HR Admin' };
@@ -328,6 +329,8 @@ describe('userImportSchema', () => {
         assert.equal(body.dryRun, false);
         assert.equal(body.allowOtherDomain, false);
         assert.equal(userImportSchema.safeParse({ rows: rows(1), importId: 'not-a-uuid' }).success, false);
+        // Lower case, so a re-sent batch takes the same row lock whatever case the id came in.
+        assert.equal(userImportSchema.parse({ rows: rows(1), importId: '5B0C8F3E-9D7A-4A51-8A4B-2F6C1D9E0A11' }).importId, '5b0c8f3e-9d7a-4a51-8a4b-2f6c1d9e0a11');
         assert.equal(userImportSchema.parse({ rows: rows(1), defaultRole: '  ' }).defaultRole, undefined);
         assert.equal(userImportSchema.parse({ rows: rows(1), defaultRole: ' Sales   Executive ' }).defaultRole, 'Sales Executive');
     });
@@ -348,6 +351,8 @@ interface StoredRow {
     record: CreatedUserRecord;
     input: CreateUserInput & { reportsToId?: number | null };
     invite: UserImportInvite | null;
+    /** The admin whose import added it (`Users.createdBy`). */
+    createdBy: string;
 }
 
 function setup(
@@ -384,11 +389,12 @@ function setup(
                 managers: [...base.managers, ...saved.filter((r) => !r.isGroupUser).map((r) => ({ id: r.id, username: r.username, fullName: r.fullName, email: r.email }))],
             };
         },
-        findImported: async (importId, rowNumbers) =>
+        findImported: async (actor, importId, rowNumbers) =>
             new Map(
                 (opts.racing ? [] : rowNumbers).flatMap((n) => {
                     const s = store.get(keyOf({ importId, rowNumber: n }));
-                    if (!s) return [];
+                    // As `importedRowsWhere`: only rows whose user this admin created.
+                    if (!s || s.createdBy !== actor.username) return [];
                     const seen: ImportedUserRow = {
                         userId: s.record.id,
                         username: s.record.username,
@@ -403,16 +409,20 @@ function setup(
                     return [[n, seen] as const];
                 }),
             ),
-        createRecord: async (_actor, input, ctx): Promise<CreatedUserRecord> => {
+        createRecord: async (actor, input, ctx): Promise<CreatedUserRecord> => {
             origins.push(currentAuditOrigin()?.requestId);
             const before = store.get(keyOf(ctx.importRow));
-            if (before) return { ...before.record, replayed: true };
+            if (before) {
+                // As createUserRecord under the row lock.
+                if (!importRowOwnedBy(before.createdBy, actor)) throw new HttpError(IMPORT_ID_IN_USE_MESSAGE, 409, { code: 'IMPORT_ID_IN_USE' });
+                return { ...before.record, replayed: true };
+            }
             const failure = opts.failOn?.[input.username];
             if (failure) throw failure;
             created.push(input);
             calls.push(`create:${input.username}`);
             const record = { id: 101 + store.size, username: input.username, email: input.email, firstName: input.firstName, fullName: input.firstName, isGroupUser: input.isGroupUser ?? false };
-            store.set(keyOf(ctx.importRow), { record, input, invite: null });
+            store.set(keyOf(ctx.importRow), { record, input, invite: null, createdBy: actor.username });
             return record;
         },
         recordInvite: async (key, invite) => {
@@ -583,6 +593,31 @@ describe('userImportService.import', () => {
         assert.deepEqual(again.created, []);
         assert.deepEqual(again.calls, []);
         assert.equal(store.size, 1);
+    });
+
+    it('another admin sending the same import id is refused those rows, never told or credited with the users', async () => {
+        const store = new Map<string, StoredRow>();
+        await setup({ store }).service.import(HR, body([person('Asha', 'Rao', {}, 2)], { importId: IMPORT_ID }));
+        const other: AuthUser = { id: 8, username: 'ops', role: 'HR Admin' };
+        for (const racing of [false, true]) {
+            const again = setup({ store, racing });
+            const result = await again.service.import(other, body([person('Uma', 'Rao', {}, 2)], { importId: IMPORT_ID }));
+            assert.deepEqual(
+                result.rows.map((r) => [r.outcome, r.userId, r.username, r.errors]),
+                [['failed', undefined, 'uma.rao', [{ field: 'row', message: IMPORT_ID_IN_USE_MESSAGE }]]],
+            );
+            assert.deepEqual(again.created, []);
+            assert.deepEqual(again.audits[0].changes, { entity: 'users', fileName: undefined, total: 1, created: 0, failed: 1 });
+        }
+        assert.equal(store.size, 1);
+    });
+
+    it('replays only rows whose user the same admin created', () => {
+        assert.deepEqual(importedRowsWhere(HR, IMPORT_ID, [2, 3]), { importId: IMPORT_ID, rowNumber: { in: [2, 3] }, user: { createdBy: 'hr' } });
+        assert.equal(importRowOwnedBy('hr', HR), true);
+        assert.equal(importRowOwnedBy('HR ', HR), true);
+        assert.equal(importRowOwnedBy('ops', HR), false);
+        assert.equal(importRowOwnedBy(null, HR), false);
     });
 
     it('after-save steps that throw never fail the answer: one invite failing marks only its row', async () => {

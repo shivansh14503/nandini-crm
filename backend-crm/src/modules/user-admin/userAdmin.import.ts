@@ -439,8 +439,8 @@ export const INVITE_MESSAGES = {
 /** The database and side effects bulk add uses: real ones in `userImportService`, doubles in the tests. */
 export interface UserImportDeps {
     loadContext(actor: AuthUser): Promise<UserImportContext>;
-    /** The rows of `rowNumbers` that import `importId` already added. */
-    findImported(importId: string, rowNumbers: readonly number[]): Promise<ReadonlyMap<number, ImportedUserRow>>;
+    /** The rows of `rowNumbers` that import `importId` of this admin already added. */
+    findImported(actor: AuthUser, importId: string, rowNumbers: readonly number[]): Promise<ReadonlyMap<number, ImportedUserRow>>;
     createRecord(actor: AuthUser, input: CreateUserInput, ctx: { companyDomains: readonly string[]; importRow: UserImportRowKey }): Promise<CreatedUserRecord>;
     /** Keeps a row's invite outcome, so a batch sent again can report it. */
     recordInvite(key: UserImportRowKey, invite: UserImportInvite): Promise<void>;
@@ -481,11 +481,21 @@ export async function loadUserImportContext(actor: AuthUser): Promise<UserImport
 
 const INVITE_STATUSES = new Set<string>(['sent', 'failed', 'mail_disabled']);
 
+/**
+ * Which `UserImportRows` a batch sent again may report: its import's rows, and only those whose user this admin created
+ * (`importId` comes from the browser; another admin's import id finds nothing, and adding the row is then refused).
+ */
+export const importedRowsWhere = (actor: Pick<AuthUser, 'username'>, importId: string, rowNumbers: readonly number[]) => ({
+    importId,
+    rowNumber: { in: [...rowNumbers] },
+    user: { createdBy: actor.username },
+});
+
 /** The users rows of an import added (`UserImportRows`), with what a results row shows of them. */
-export async function findImportedUserRows(importId: string, rowNumbers: readonly number[]): Promise<Map<number, ImportedUserRow>> {
+export async function findImportedUserRows(actor: AuthUser, importId: string, rowNumbers: readonly number[]): Promise<Map<number, ImportedUserRow>> {
     if (rowNumbers.length === 0) return new Map();
     const found = await prisma.userImportRow.findMany({
-        where: { importId, rowNumber: { in: [...rowNumbers] } },
+        where: importedRowsWhere(actor, importId, rowNumbers),
         select: {
             rowNumber: true,
             inviteStatus: true,
@@ -580,7 +590,7 @@ export function createUserImportService(deps: UserImportDeps) {
 
             const importId = body.importId ?? randomUUID();
             // Read after the context: a row saved since then is found by createRecord under its row lock instead.
-            const seen = body.importId ? await deps.findImported(importId, body.rows.map((r) => r.rowNumber)) : new Map<number, ImportedUserRow>();
+            const seen = body.importId ? await deps.findImported(actor, importId, body.rows.map((r) => r.rowNumber)) : new Map<number, ImportedUserRow>();
             const classified = new Map(classifyUserImportRows(body.rows.filter((r) => !seen.has(r.rowNumber)), ctx, options).map((c) => [c.result.rowNumber, c]));
 
             return runWithAuditOrigin({ ...deps.origin(), source: 'IMPORT', requestId: importId }, async (): Promise<UserImportCommitResult> => {

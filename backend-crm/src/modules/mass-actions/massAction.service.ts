@@ -22,6 +22,7 @@ import { MASS_RUNTIME } from './massAction.registry.js';
 import { leaverSeriesLeftovers } from './leaver.selection.js';
 import {
     isLeaverParams,
+    isMassModule,
     LEAVER_MODULE,
     leaverMovedAny,
     massRunAuditEntries,
@@ -101,13 +102,13 @@ export interface MassServiceDeps {
     /** Starts the run: queue, or in the API process. `resume`: a stale run picked up again. */
     dispatch: (runId: string, resume?: boolean) => Promise<void>;
     /**
-     * The summary entry of a run cancelled while nobody processed it, and of a leaver run cancelled while still queued
-     * (it closes the "queued" entry on the leaver's User trail) (`auditService.enqueue`).
+     * The summary entry of a run cancelled while still queued or while nobody processed it (a leaver run's also closes
+     * the "queued" entry on the leaver's User trail) (`auditService.enqueue`).
      */
     audit: (entry: AuditEntry) => Promise<void>;
     /** Leaver runs cancelled while nobody processed them: the new owners' bell, as the runner's end sends it. */
     notifyOwners?: (notices: OwnerNotice[]) => Promise<void>;
-    /** Leaver runs cancelled while nobody processed them: drops the caches of the modules they changed. */
+    /** Runs cancelled while nobody processed them: drops the caches of the modules they changed. */
     invalidate?: (module: MassModuleKey) => Promise<void>;
     origin: () => AuditOrigin | undefined;
     today: () => string;
@@ -190,23 +191,29 @@ export function createMassActionService(deps: MassServiceDeps) {
     }
 
     /**
-     * A leaver run that ended without its runner (cancelled while nobody processed it): what the runner's end would
-     * have done besides the audit, i.e. the caches of the modules it changed and one bell per new owner who received
-     * records (same dedupe key, so a runner believed dead can't send a second one).
+     * A run that ended without its runner (cancelled while queued, or while nobody processed it): what the runner's end
+     * would have done, i.e. its summary audit entries (`outcome: cancelled`), the caches of the modules it changed and,
+     * for a leaver run, one bell per new owner who received records (same dedupe key as the runner's). Only the caller
+     * whose conditional update ended the run calls this, and a runner (or a resume) can no longer finish or claim it
+     * then, so nothing is written twice.
      */
-    async function leaverRunEnded(ended: MassAction): Promise<void> {
+    async function runEndedWithoutRunner(ended: MassAction, message: string, by: string): Promise<void> {
+        for (const entry of massRunAuditEntries(ended, 'cancelled', ended, message, by)) {
+            await deps.audit(entry).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not audit a mass update'));
+        }
         const params = parseJson(ended.paramsJson);
-        if (ended.module !== LEAVER_MODULE || !isLeaverParams(params)) return;
+        const leaver = ended.module === LEAVER_MODULE && isLeaverParams(params) ? params : null;
         // Counted with the occurrences moved one by one (a run whose series items only moved those still notifies).
-        const modules = storedModuleCounts(ended, ended);
-        if (!leaverMovedAny(ended.succeeded, modules)) return;
+        const modules = leaver ? storedModuleCounts(ended, ended) : {};
+        if (leaver ? !leaverMovedAny(ended.succeeded, modules) : ended.succeeded <= 0) return;
+        const touched: MassModuleKey[] = leaver ? [...new Set(leaver.parts.map((p) => p.module))] : isMassModule(ended.module) ? [ended.module] : [];
         if (deps.invalidate) {
-            for (const module of new Set(params.parts.map((p) => p.module))) {
+            for (const module of touched) {
                 await deps.invalidate(module).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not drop caches after a mass update'));
             }
         }
-        if (!deps.notifyOwners) return;
-        const notices = ownerNotices(ended.id, params, modules, ended.requestedBy);
+        if (!leaver || !deps.notifyOwners) return;
+        const notices = ownerNotices(ended.id, leaver, modules, ended.requestedBy);
         if (notices.length > 0) await deps.notifyOwners(notices).catch((err: Error) => logger.warn({ err: err.message, runId: ended.id }, 'Could not notify the new owners'));
     }
 
@@ -337,25 +344,16 @@ export function createMassActionService(deps: MassServiceDeps) {
         },
 
         /**
-         * POST /:id/cancel: a queued run is cancelled at once, a running one stops after its current chunk, and a running
-         * one nobody processes (heartbeat older than STALE_AFTER_MS: its process died) ends at once.
+         * POST /:id/cancel: a queued run is cancelled at once, a running one stops after its current chunk (its runner
+         * ends it), and a running one nobody processes (heartbeat older than STALE_AFTER_MS: its process died) ends at
+         * once. A run ended here gets its summary entry and, when it changed records, its modules' caches dropped.
          */
         async cancel(params: unknown, user: AuthUser): Promise<MassActionDto> {
             const row = await loadRun(params);
             const message = `Cancelled by ${user.username}.`;
             const now = deps.now();
-            const audit = async (ended: MassAction) => {
-                for (const entry of massRunAuditEntries(ended, 'cancelled', ended, message, user.username)) {
-                    await deps.audit(entry).catch((err: Error) => logger.warn({ err: err.message, runId: row.id }, 'Could not audit a mass update'));
-                }
-            };
-            if (await deps.store.cancelQueued(row.id, message, now)) {
-                // Nothing ran. A leaver run still closes the "queued" entry on the leaver's User trail.
-                if (row.module === LEAVER_MODULE) await audit((await deps.store.get(row.id)) ?? row);
-            } else if (await deps.store.cancelStale(row.id, message, now, staleBefore(now))) {
-                const ended = (await deps.store.get(row.id)) ?? row;
-                await audit(ended);
-                await leaverRunEnded(ended);
+            if ((await deps.store.cancelQueued(row.id, message, now)) || (await deps.store.cancelStale(row.id, message, now, staleBefore(now)))) {
+                await runEndedWithoutRunner((await deps.store.get(row.id)) ?? row, message, user.username);
             } else if (!(await deps.store.requestCancel(row.id, message))) {
                 const current = await deps.store.get(row.id);
                 if (current && current.status !== 'queued' && current.status !== 'running') {
