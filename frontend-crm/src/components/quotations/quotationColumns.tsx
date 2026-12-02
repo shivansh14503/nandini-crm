@@ -63,40 +63,6 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                   ]
                 : []),
             {
-                id: 'quotationTitle',
-                // With record numbers shown, the number column opens the record, so Title can be hidden (CRM-199).
-                locked: !showNumber('quotation'),
-                label: 'TITLE',
-                sortable: true,
-                minWidth: 200,
-                render: (row) => (
-                    <RecordLink
-                        href={ROUTES.QUOTATION_DETAIL(row.id)}
-                        onOpen={() => openRecord(row)}
-                        sx={{ fontSize: '0.8rem', fontWeight: 700 }}
-                    >
-                        {row.quotationTitle || row.quotationSubject || '-'}
-                    </RecordLink>
-                ),
-            },
-            {
-                id: 'opportunity',
-                label: 'OPPORTUNITY',
-                sortable: true,
-                minWidth: 160,
-                render: (row) => {
-                    const label = row.opportunity || (showNumber('opportunity') ? row.opportunityCode : '') || '-';
-                    // A plain click keeps opening this quotation's drawer; Ctrl / middle / right click open the opportunity.
-                    return row.opportunityId && label !== '-' ? (
-                        <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(row.opportunityId)} sx={{ fontSize: '0.8rem', fontWeight: 600 }}>
-                            {label}
-                        </RecordLink>
-                    ) : (
-                        <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-text-blue-600)' }}>{label}</Typography>
-                    );
-                },
-            },
-            {
                 // Copied from the opportunity the quotation was made from (CRM-190); same column as on Opportunities.
                 id: 'productCategory',
                 label: 'PRODUCT CATEGORY',
@@ -164,6 +130,8 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
             },
             {
                 id: 'organizationName',
+                // Quotation Title is retired (CRM-105): with record numbers hidden, the organization tells quotes apart.
+                locked: !showNumber('quotation'),
                 label: 'ORGANIZATION',
                 sortable: true,
                 minWidth: 180,

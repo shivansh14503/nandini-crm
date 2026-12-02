@@ -45,9 +45,9 @@ const LOADERS: Partial<Record<AuditEntityType, Loader>> = {
             { code: r.opportunityCode, label: str(r.opportunityName) ?? r.organizationName },
         ]),
     Quotation: async (c, ids) =>
-        (await c.quotation.findMany({ ...inIds(ids), select: { id: true, quotationCode: true, quotationTitle: true } })).map((r) => [
+        (await c.quotation.findMany({ ...inIds(ids), select: { id: true, quotationCode: true, organizationName: true, contact: true } })).map((r) => [
             r.id,
-            { code: r.quotationCode, label: r.quotationTitle },
+            { code: r.quotationCode, label: str(r.organizationName) ?? r.contact },
         ]),
     Ticket: async (c, ids) =>
         (await c.ticket.findMany({ ...inIds(ids), select: { id: true, ticketNumber: true, ticketSubject: true, organizationName: true } })).map((r) => [

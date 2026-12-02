@@ -125,20 +125,6 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
 
             <FormGrid columns={3}>
                 {/* ── Identity ── */}
-                <RhfTextField<QuotationFormData>
-                    name="quotationTitle"
-                    label="Quotation Title"
-                    required
-                    placeholder="e.g. B-Softwares Enterprise Deal"
-                    hint="Primary quote identifier"
-                />
-                <RhfTextField<QuotationFormData>
-                    name="opportunity"
-                    label="Opportunity"
-                    required
-                    disabled
-                    hint="Parent Opportunity"
-                />
                 {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities),
                     so it shows as the table's category pills, never as an input. */}
                 <FormField

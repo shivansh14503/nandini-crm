@@ -174,7 +174,6 @@ const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
 const SAMPLE_QUOTATION: Record<string, unknown> = {
     id: '__sample',
     quotationCode: 'QT-00019',
-    quotationTitle: 'TallyPrime and cloud rollout for three plants',
     opportunity: 'Sunrise Dairy · Multi-branch billing',
     productCategory: ['TallyPrime', 'Tally On Cloud'],
     company: 'Nandini Infosystems',

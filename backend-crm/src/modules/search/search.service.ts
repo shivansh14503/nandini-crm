@@ -415,7 +415,6 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                 : nonEmpty<Prisma.QuotationWhereInput>([
                       ...(t.text
                           ? [
-                                { quotationTitle: { contains: t.q } },
                                 { organizationName: { contains: t.q } },
                                 { contact: { contains: t.q } },
                                 { preparedFor: { contains: t.q } },
@@ -436,7 +435,6 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     select: {
                         id: true,
                         quotationCode: true,
-                        quotationTitle: true,
                         organizationName: true,
                         contact: true,
                         preparedFor: true,
@@ -452,8 +450,8 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
             (w) => prisma.quotation.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
             (q) => {
                 const { title, subtitle } = shown
-                    ? { title: q.quotationCode, subtitle: joinParts(q.quotationTitle, q.organizationName) }
-                    : { title: q.quotationTitle, subtitle: q.organizationName ?? '' };
+                    ? { title: q.quotationCode, subtitle: joinParts(q.organizationName, q.contact) }
+                    : { title: q.organizationName || q.contact, subtitle: q.organizationName ? q.contact : '' };
                 return {
                     id: q.id,
                     category: 'quotations',

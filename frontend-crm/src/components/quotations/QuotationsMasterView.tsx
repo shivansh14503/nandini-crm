@@ -52,15 +52,13 @@ const exportAssignees = (value: string | null | undefined): string =>
 const exportCountry = (value: string | null | undefined): string => (value ? getCountryNameByCode(value) || value : '');
 
 /**
- * The quotations CSV: the table's columns first (same headers, same text: Title falls back to the subject,
- * Opportunity to its number, Quote Stage to the legacy status), then the other useful scalar fields of the quote.
+ * The quotations CSV: the table's columns first (same headers, same text: Quote Stage falls back to the legacy
+ * status), then the other useful scalar fields of the quote.
  * The number columns follow the document series' "show number" setting, as the table does.
  */
 function buildQuotationCsvColumns(showQuoteNumber: boolean, showOpportunityNumber: boolean): CsvColumn<Quotation>[] {
     return [
         ...(showQuoteNumber ? [{ header: 'Quotation Number', value: (q: Quotation) => q.quotationCode }] : []),
-        { header: 'Title', value: (q) => q.quotationTitle || q.quotationSubject || '' },
-        { header: 'Opportunity', value: (q) => q.opportunity || (showOpportunityNumber ? q.opportunityCode : '') || '' },
         ...(showOpportunityNumber ? [{ header: 'Opportunity Number', value: (q: Quotation) => q.opportunityCode }] : []),
         { header: 'Product Category', value: (q) => exportList(q.productCategory, ', ') },
         { header: 'Revised', value: (q) => exportYesNo(wasModified(q)) },

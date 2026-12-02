@@ -99,8 +99,8 @@ function QuotationPrintContent() {
     if (!user) return null;
 
     const quotation = quotationQuery.data;
-    const title = quotation ? (showNumber('quotation') ? `${quotation.quotationCode} · ${quotation.quotationTitle}` : quotation.quotationTitle) : 'Quotation PDF';
-    const subtitle = quotation ? [quotation.organizationName || quotation.contact, selected?.name].filter(Boolean).join(' · ') : selected?.name;
+    const title = quotation ? [showNumber('quotation') ? quotation.quotationCode : '', quotation.organizationName || quotation.contact].filter(Boolean).join(' · ') || 'Quotation PDF' : 'Quotation PDF';
+    const subtitle = selected?.name;
 
     return (
         <PdfViewerPage

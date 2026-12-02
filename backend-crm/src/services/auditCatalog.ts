@@ -392,7 +392,7 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'Opportunity':
             return pick('opportunityName', 'organizationName');
         case 'Quotation':
-            return pick('quotationTitle');
+            return pick('organizationName', 'contact');
         case 'Ticket':
             return pick('ticketSubject', 'organizationName');
         case 'Contract':

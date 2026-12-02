@@ -406,8 +406,9 @@ function quotationsLayout(): DrawerLayoutDocument {
     return {
         version: DRAWER_LAYOUT_VERSION,
         header: {
-            titleField: 'quotationTitle',
-            subtitleFields: ['quotationCode', 'organizationName'],
+            // Quotation Title is retired (CRM-105): the organization names the quote, as on the list.
+            titleField: 'organizationName',
+            subtitleFields: ['quotationCode', 'contact'],
             avatar: { kind: 'icon', icon: 'quote' },
             hotAvatar: false,
             badges: [
@@ -418,8 +419,7 @@ function quotationsLayout(): DrawerLayoutDocument {
         },
         tabs: {
             overview: [
-                sec('s-title', 'QUOTATION TITLE / SUBJECT', 'subtle', 2, [
-                    f('b-title', 'quotationTitle', 'large', { ...full, ...bare }),
+                sec('s-title', 'QUOTATION DETAILS', 'subtle', 2, [
                     f('b-code', 'quotationCode', 'standard', { label: 'Quote Code' }),
                     f('b-for', 'preparedFor', 'standard'),
                 ]),

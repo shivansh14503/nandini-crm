@@ -53,8 +53,8 @@ function pillSql(pill: string, user: AuthUser): Prisma.Sql | null {
 }
 
 /**
- * The search box: a quotation number prefix (`QT-0042`), else contains on the title, subject, organization,
- * contact, opportunity name and Product Category, plus the quotation / opportunity numbers when the document series
+ * The search box: a quotation number prefix (`QT-0042`), else contains on the subject, organization, contact and
+ * Product Category, plus the quotation / opportunity numbers when the document series
  * shows them.
  */
 export function quotationSearchSql(search: string, parts: Pick<QuotationParts, 'extra'>): Prisma.Sql | null {
@@ -62,7 +62,7 @@ export function quotationSearchSql(search: string, parts: Pick<QuotationParts, '
     const code = parts.extra.shownNumbers.has('quotation') ? codeSearchPrefix(search, 'QT') : null;
     if (code) return Prisma.sql`${col(Q, 'quotationCode')} LIKE ${`${escapeLike(code)}%`}`;
     const like = likeContains(search);
-    const columns = ['quotationTitle', 'quotationSubject', 'organizationName', 'contact', 'opportunity'];
+    const columns = ['quotationSubject', 'organizationName', 'contact'];
     if (parts.extra.shownNumbers.has('quotation')) columns.push('quotationCode');
     const contains = columns.map((c) => Prisma.sql`${col(Q, c)} LIKE ${like}`);
     // Product categories element by element (a LIKE on the JSON text would also match its quotes and commas).

@@ -82,11 +82,8 @@ export function buildQuotationDefaultsFromOpportunity(
     const mappedLineItems: QuotationLineItem[] = (opportunity.lineItems ?? []).map((item) => toLineItem({ ...item }));
 
 
-    const quoteTitle = opportunity.opportunityName || opportunity.organizationName || 'B-Softwares';
-
     return {
         // Tab 1: Overview
-        quotationTitle: quoteTitle,
         quoteStage: 'Draft',
         quotationDate: today,
         validUntil: validityDate,
@@ -95,7 +92,6 @@ export function buildQuotationDefaultsFromOpportunity(
         termsAndConditionDescription: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
         assignedTo: opportunity.assignedTo || '',
 
-        opportunity: quoteTitle,
         company: 'Nandini Infosystems',
         validationPeriod: '30 Days',
         otherRef: '',
@@ -144,7 +140,7 @@ export function buildQuotationDefaultsFromOpportunity(
         opportunityCode: opportunity.opportunityCode,
         status: 'Draft',
         quoteDate: today,
-        quotationSubject: quoteTitle,
+        quotationSubject: '',
         notes: opportunity.remarks || '',
         termsAndConditions: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
     };

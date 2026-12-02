@@ -79,7 +79,6 @@ export const QUOTATION_FORM_TABS: (FormTabDefinition & { id: QuotationTabKey })[
 ];
 
 const OVERVIEW_FIELD_KEYS = [
-    'quotationTitle',
     'quoteStage',
     'quotationDate',
     'validUntil',
@@ -87,7 +86,6 @@ const OVERVIEW_FIELD_KEYS = [
     'termsAndCondition',
     'termsAndConditionDescription',
     'assignedTo',
-    'opportunity',
     'company',
     'validationPeriod',
     'otherRef',
@@ -168,7 +166,6 @@ const QUOTATION_ADDRESS_PAIRS = [
 
 const EMPTY_DEFAULTS: QuotationFormData = {
     // Tab 1: Overview
-    quotationTitle: '',
     quoteStage: 'Draft',
     quotationDate: new Date().toISOString().split('T')[0],
     validUntil: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
@@ -177,7 +174,6 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     termsAndConditionDescription: '',
     assignedTo: '',
 
-    opportunity: '',
     company: 'Nandini Infosystems',
     validationPeriod: '30 Days',
     otherRef: '',
