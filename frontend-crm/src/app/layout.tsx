@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
 import { ThemeRegistry } from "@/theme/ThemeRegistry";
@@ -57,7 +58,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <DateInputGuard />
               <NumberInputWheelGuard />
               <TabSelectsDropdownOption />
-              <AdminRecentPagesTracker />
+              {/* Reads usePathname(): with cacheComponents a URL hook outside <Suspense> blocks prerendering of every
+                  route ("blocking-prerender-client-hook"). It renders nothing, so it streams in with no fallback. */}
+              <Suspense fallback={null}>
+                <AdminRecentPagesTracker />
+              </Suspense>
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}
               <SessionExpiredGate />
