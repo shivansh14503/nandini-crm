@@ -1035,6 +1035,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('leadGivenBy', 'Lead Given By', { type: 'lookup', soft: true }),
         sel('type', 'Type', 'opportunity_type', { soft: true }),
         sel('leadSource', 'Lead Source', 'shared_lead_source', { soft: true }),
+        // Shown in the detail view only (worked out from the line items, never typed in), just before Sales Stage.
+        t('actualBeforeTax', 'Actual (Before Tax)', { type: 'amount', lock: true }),
         sel('salesStage', 'Sales Stage', 'opportunity_sales_stage', { req: true }),
         sel('followupType', 'Followup Type', 'shared_followup_type'),
         // Own list (Response Rules), not the Leads one: see CUSTOMER_RESPONSE_CATEGORY_KEYS.

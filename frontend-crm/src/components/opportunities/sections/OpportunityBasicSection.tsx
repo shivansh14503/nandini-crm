@@ -11,6 +11,7 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 
 import {
     FIELD_MAX_LENGTH,
+    FormField,
     FormGrid,
     FormGridItem,
     SectionLabel,
@@ -56,6 +57,9 @@ import {
 } from '@/types/lead.types';
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { useFormMode } from '@/context/FormModeContext';
+import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
+import { fmtMoney } from '@/utils/formats';
+import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
 import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
@@ -82,6 +86,24 @@ const primaryEmail = (c: Contact) => (c.emailAddress.find((e) => e.isPrimary) ??
  * Lead forms are), so every field shows its own error and the lookups search the CRM's own records.
  * Must be rendered inside a `FormProvider<OpportunityFormData>`.
  */
+/**
+ * Actual (Before Tax) of the deal (Total Taxable Amount − Lump Sum Discount, as the list column and the line items'
+ * summary), shown in the detail view only: the line items work it out, so it is never typed in. `name` lets the
+ * Form Builder place, relabel or hide it like any built-in field.
+ */
+function ActualBeforeTaxField({ name }: { name: 'actualBeforeTax' }) {
+    const { mode } = useFormMode();
+    const { control } = useFormContext<F>();
+    const [actualBeforeTax, subtotal, lumpSumDiscount] = useWatch({ control, name: [name, 'subtotal', 'lumpSumDiscount'] });
+    if (mode !== 'view') return null;
+    const amount = LINE_ITEM_CARD_AMOUNTS.actualBeforeTax.of({ actualBeforeTax: actualBeforeTax || null, subtotal, lumpSumDiscount });
+    return (
+        <FormField name={name} label={LINE_ITEM_TOTAL_LABELS.actualBeforeTax} viewValue={fmtMoney(amount, { minDecimals: 0, maxDecimals: 2 })}>
+            {null}
+        </FormField>
+    );
+}
+
 export function OpportunityBasicSection({ notify, onDecisionPendingChange }: OpportunityBasicSectionProps) {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, getValues, setValue, formState } = useFormContext<F>();
@@ -338,6 +360,9 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     options={getOptions('shared_lead_source', LEAD_SOURCES)}
                     placeholder="Select Lead Source"
                 />
+
+                {/* View only: the deal's Actual (Before Tax) from its line items, just before Sales Stage (CRM-241). */}
+                <ActualBeforeTaxField name="actualBeforeTax" />
 
                 <RhfSelect<F>
                     name="salesStage"
