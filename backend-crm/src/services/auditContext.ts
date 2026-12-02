@@ -20,6 +20,12 @@ export interface AuditOrigin {
     actorRole?: string;
     /** Sign-in session (JWT id). */
     sessionId?: string;
+    /**
+     * "Sign in as" (SEC-11c): the admin who was signed in as the actor. The entry is the actor's (`changedBy`), and
+     * these record who really made it.
+     */
+    impersonatorId?: number;
+    impersonatedBy?: string;
     httpMethod?: string;
     /** Route pattern (`/api/leads/:id`), or `job:<name>` for background jobs. */
     route?: string;
@@ -97,11 +103,14 @@ export function currentAuditOrigin(): AuditOrigin | undefined {
     if (!store) return undefined;
     const { origin, req } = store;
     if (!req) return { ...origin };
+    // "Sign in as" (SEC-11c): the admin behind the session, kept on every entry the request (or a job it starts) writes.
+    const impersonator = req.auth?.impersonator;
     return {
         ...origin,
         actorId: origin.actorId ?? req.user?.id,
         actorRole: origin.actorRole ?? req.user?.role,
         sessionId: origin.sessionId ?? req.auth?.jti,
+        ...(impersonator && origin.impersonatorId === undefined ? { impersonatorId: impersonator.id, impersonatedBy: impersonator.username } : {}),
         route: routePattern(req) ?? origin.route,
         ipAddress: normalizeIp(req.ip),
     };

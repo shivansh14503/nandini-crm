@@ -23,6 +23,8 @@ export interface AdminSessionDto {
     endsAt: string | null;
     /** Idle timeout in minutes; 0 = none. */
     idleMinutes: number;
+    /** Username of the admin signed in as this person with "Sign in as" (SEC-11c); null for the person's own session. */
+    impersonatedBy: string | null;
 }
 
 export interface AdminSessionsResponse {

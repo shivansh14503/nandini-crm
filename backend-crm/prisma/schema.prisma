@@ -1674,6 +1674,10 @@ model AuditLog {
   requestId                 String?  @db.NVarChar(50)
   /// Sign-in session (JWT id) the request belonged to.
   sessionId                 String?  @db.NVarChar(50)
+  /// "Sign in as" (SEC-11c): `Users.Id` of the admin who was signed in as `changedBy` when the change was made.
+  impersonatorId            Int?
+  /// "Sign in as": username of that admin (`changedBy` is the user they acted as).
+  impersonatedBy            String?  @db.NVarChar(50)
   httpMethod                String?  @db.NVarChar(10)
   /// Route pattern, e.g. `/api/leads/:id`.
   route                     String?  @db.NVarChar(200)
@@ -1696,6 +1700,7 @@ model AuditLog {
   @@index([requestId])
   @@index([ipAddress, createdAt])
   @@index([revertsId])
+  @@index([impersonatedBy, createdAt])
 }
 
 /// An export of the audit log (Admin › Audit Log "Export"): the filter, its progress and the file it produced under

@@ -40,7 +40,7 @@ const signOutButtonSx = {
     },
 } as const;
 
-function SessionRow({ session, onSignOut, busy }: { session: SessionDto; onSignOut: (s: SessionDto) => void; busy: boolean }) {
+function SessionRow({ session, onSignOut, busy, readOnly }: { session: SessionDto; onSignOut: (s: SessionDto) => void; busy: boolean; readOnly: boolean }) {
     const details = [session.ip ? `IP ${session.ip}` : null].filter(Boolean).join(' · ');
     return (
         <Box
@@ -92,6 +92,11 @@ function SessionRow({ session, onSignOut, busy }: { session: SessionDto; onSignO
                     )}
                     {details && ` · ${details}`}
                 </Typography>
+                {session.impersonatedBy && (
+                    <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--crm-amber-700)', mt: 0.25, overflowWrap: 'anywhere' }}>
+                        Signed in by admin {session.impersonatedBy} (Sign in as)
+                    </Typography>
+                )}
                 {session.userAgent && (
                     <Tooltip title={session.userAgent} arrow>
                         <Typography noWrap sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-muted)', mt: 0.25, maxWidth: '100%' }}>
@@ -100,7 +105,7 @@ function SessionRow({ session, onSignOut, busy }: { session: SessionDto; onSignO
                     </Tooltip>
                 )}
             </Box>
-            {!session.current && (
+            {!session.current && !readOnly && (
                 <Button
                     variant="outlined"
                     startIcon={<LogoutRoundedIcon sx={{ fontSize: '16px !important' }} />}
@@ -116,8 +121,12 @@ function SessionRow({ session, onSignOut, busy }: { session: SessionDto; onSignO
     );
 }
 
-/** My Profile › Security › Where you're signed in: the user's live sessions, with sign out per session or all others. */
-export function SessionsCard({ notify }: { notify: Notify }) {
+/**
+ * My Profile › Security › Where you're signed in: the user's live sessions, with sign out per session or all others.
+ * `readOnly`: an admin signed in as the user ("Sign in as", SEC-11c) sees the list without the sign-out buttons (the API
+ * refuses them too).
+ */
+export function SessionsCard({ notify, readOnly = false }: { notify: Notify; readOnly?: boolean }) {
     const { data, isLoading, isError } = useMySessions();
     const revokeSession = useRevokeSession();
     const revokeOthers = useRevokeOtherSessions();
@@ -159,7 +168,7 @@ export function SessionsCard({ notify }: { notify: Notify }) {
             title="Where you're signed in"
             description="Browsers and devices signed in to your account. Sign out any you don't recognise, then change your password."
             actions={
-                available && others.length > 0 ? (
+                available && others.length > 0 && !readOnly ? (
                     <Button
                         variant="outlined"
                         startIcon={<LogoutRoundedIcon sx={{ fontSize: '16px !important' }} />}
@@ -191,7 +200,7 @@ export function SessionsCard({ notify }: { notify: Notify }) {
             ) : (
                 <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', mt: -1.5, mb: -1.5 }}>
                     {sessions.map((session) => (
-                        <SessionRow key={session.id} session={session} onSignOut={setConfirmOne} busy={busy} />
+                        <SessionRow key={session.id} session={session} onSignOut={setConfirmOne} busy={busy} readOnly={readOnly} />
                     ))}
                 </Box>
             )}

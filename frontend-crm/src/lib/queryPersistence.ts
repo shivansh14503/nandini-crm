@@ -186,6 +186,25 @@ export function claimQueryCache(queryClient: QueryClient, id: string | number): 
     subscribe(queryClient, userId);
 }
 
+/**
+ * The signed-in user changed in place ("Sign in as" and back, SEC-11c; also in a tab that heard of it from another):
+ * drops every cached query and module store, and the stored copy, whoever owned it, then keeps a copy for `id` from
+ * now on. Unlike `claimQueryCache` it never keeps anything when the stored owner already reads `id` (the tab that
+ * switched wrote it).
+ */
+export function switchQueryCacheOwner(queryClient: QueryClient, id: string | number): void {
+    queryClient.clear();
+    if (typeof window === 'undefined') return;
+    clearMasterData();
+    setFormConfigs(null);
+    unsubscribe?.();
+    unsubscribe = null;
+    void getPersister()?.removeClient();
+    const userId = String(id);
+    writeOwner(userId);
+    subscribe(queryClient, userId);
+}
+
 /** Sign-out or a session that ended (401): stop keeping a copy and remove the stored one. */
 export function clearQueryCache(): void {
     if (typeof window === 'undefined') return;

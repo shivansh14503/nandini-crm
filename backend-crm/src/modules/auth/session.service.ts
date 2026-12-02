@@ -36,6 +36,10 @@ export interface UserSessionRecord extends SessionRecord {
 export interface SessionMetadata {
     ip?: string;
     userAgent?: string;
+    /** "Sign in as" (SEC-11c): the admin who opens the session as the user, and the admin's own session. */
+    impersonatorId?: number;
+    impersonatorUsername?: string;
+    impersonatorJti?: string;
 }
 
 /** Every key matching `pattern`, one SCAN batch at a time (never KEYS, so Redis is never blocked). */
@@ -138,6 +142,21 @@ export const sessionService = {
             return true;
         } catch (err) {
             logger.warn({ err: (err as Error).message, userId }, 'Session lookup failed; trusting token');
+            return null;
+        }
+    },
+
+    /**
+     * One session's record (sign-in time, end, idle timeout, "Sign in as" admin), without counting as activity. null
+     * when the session has ended or Redis can't be asked (callers check `isRedisReady()` first when that matters).
+     */
+    async get(userId: number, jti: string): Promise<SessionRecord | null> {
+        if (!isRedisReady()) return null;
+        try {
+            const [record] = await readRecords([sessionKey(userId, jti)], new Date());
+            return record?.record ?? null;
+        } catch (err) {
+            logger.warn({ err: (err as Error).message, userId }, 'Session lookup failed');
             return null;
         }
     },

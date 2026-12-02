@@ -1,10 +1,13 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
+import { authenticate, forbidWhileImpersonating, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
+import { HttpError } from '../../utils/httpError.js';
+import { setAuthCookie } from '../auth/cookie.util.js';
+import { impersonationService } from '../auth/impersonation.service.js';
 import { leaverService } from '../mass-actions/leaver.service.js';
 import { securityGroupService } from '../security-groups/securityGroup.service.js';
 import { setUserSecurityGroupsSchema, type SetUserSecurityGroupsInput } from '../security-groups/securityGroup.validator.js';
@@ -101,6 +104,13 @@ import {
  *                                → { user: AdminUserDto, purpose: invite | reset, sentTo, expiresAt }
  *                                400 (own account: use My Profile) · 400 USER_INACTIVE · 400 NO_EMAIL · 404
  *                                502 INVITE_EMAIL_FAILED · 503 MAIL_DISABLED (message says why) · 429 after 20 / 10 min per admin
+ *   POST   /:id/impersonate     (no body) "Sign in as" (SEC-11c): a new session as the user, for at most an hour and never
+ *                                past the admin's own session; sets the cookie → AuthMeDto of the user with `impersonator:
+ *                                { id, username, name }` (the admin). The user's session limit, last sign-in and lockout
+ *                                count are untouched. Audited IMPERSONATE_START. 400 VALIDATION_ERROR (own account, deactivated,
+ *                                invite pending, own session about to end) · 403 IMPERSONATION_FORBIDDEN (already signed in as
+ *                                someone) · 403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD · 404 · 503 SERVICE_UNAVAILABLE (no
+ *                                Redis) · 429 after 10 / 10 min per admin. POST /api/auth/impersonation/return ends it.
  */
 const router = Router();
 router.use(authenticate, requireAdminArea('users'));
@@ -123,6 +133,15 @@ const userImportLimiter = createRateLimiter({
 });
 const limitUserImportCommits = (req: Request, res: Response, next: NextFunction) =>
     (req.body as UserImportBody).dryRun ? next() : userImportLimiter(req, res, next);
+
+/** "Sign in as": 10 per 10 minutes per admin. */
+const impersonateLimiter = createRateLimiter({
+    keyPrefix: 'ratelimit:admin-impersonate',
+    max: 10,
+    windowSeconds: 10 * 60,
+    keyGenerator: (req: Request) => `user:${req.user?.id ?? 'unknown'}`,
+    message: 'Too many sign-ins as other users. Please wait a few minutes.',
+});
 
 const idOf = (req: Request) => Number(req.params.id);
 
@@ -193,6 +212,14 @@ router.post('/:id/unlock', validateRequest({ params: userIdParamSchema }), async
 router.post('/:id/send-invite', sendInviteLimiter, validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
     const result = await userAdminService.sendInvite(requireUser(req), idOf(req));
     sendSuccess(res, result, result.purpose === 'invite' ? 'Invite sent' : 'Password reset link sent');
+});
+
+router.post('/:id/impersonate', forbidWhileImpersonating, impersonateLimiter, validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    if (!req.auth) throw HttpError.unauthorized();
+    const result = await impersonationService.start(requireUser(req), req.auth, idOf(req), { ip: req.ip, userAgent: req.get('user-agent') });
+    res.setHeader('Cache-Control', 'no-store');
+    setAuthCookie(res, result.token, result.maxAgeMs);
+    sendSuccess(res, result.user, `Signed in as ${result.user.fullName || result.user.username}`);
 });
 
 export default router;

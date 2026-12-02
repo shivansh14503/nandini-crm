@@ -17,6 +17,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import LogoutIcon from '@mui/icons-material/Logout';
+import SupervisorAccountRoundedIcon from '@mui/icons-material/SupervisorAccountRounded';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
@@ -104,7 +105,8 @@ export interface MobileNavDrawerProps {
     groups: readonly NavGroup[];
     /** Path of the page the menu was opened on; its item is highlighted and its group starts expanded. */
     currentPath: string;
-    user: Pick<User, 'username' | 'role' | 'fullName' | 'photoUrl' | 'access'> | null;
+    user: Pick<User, 'username' | 'role' | 'fullName' | 'photoUrl' | 'access' | 'impersonator'> | null;
+    /** Signs out, or while signed in as someone else ("Sign in as"), returns to the admin's account. */
     onLogout: () => void;
 }
 
@@ -115,6 +117,7 @@ export interface MobileNavDrawerProps {
  */
 export function MobileNavDrawer({ open, onClose, groups, currentPath, user, onLogout }: MobileNavDrawerProps) {
     const activeKey = activeHrefKey(groups, currentPath);
+    const impersonating = Boolean(user?.impersonator);
     const showBookingLinks = useShowBookingLinks();
     const activeGroup = activeKey?.split(':')[0] ?? 'Sales';
     const [expanded, setExpanded] = useState<Set<string>>(() => new Set([activeGroup]));
@@ -411,6 +414,7 @@ export function MobileNavDrawer({ open, onClose, groups, currentPath, user, onLo
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
                     gap: 1,
                     borderTop: '1px solid var(--mui-palette-border-light)',
                 }}
@@ -424,25 +428,32 @@ export function MobileNavDrawer({ open, onClose, groups, currentPath, user, onLo
                         onClose();
                         onLogout();
                     }}
-                    startIcon={<LogoutIcon sx={{ fontSize: '16px !important' }} />}
+                    startIcon={
+                        impersonating ? <SupervisorAccountRoundedIcon sx={{ fontSize: '16px !important' }} /> : <LogoutIcon sx={{ fontSize: '16px !important' }} />
+                    }
                     variant="outlined"
                     size="small"
                     sx={{
                         textTransform: 'none',
                         fontWeight: 600,
                         height: 34,
+                        minWidth: 0,
+                        whiteSpace: 'nowrap',
                         borderColor: 'var(--mui-palette-border-main)',
-                        color: 'var(--mui-palette-error-main)',
+                        color: impersonating ? 'var(--crm-slate-700)' : 'var(--mui-palette-error-main)',
                         backgroundColor: 'var(--mui-palette-background-paper)',
                         transition: 'all 0.15s ease',
-                        '&:hover': {
-                            color: 'var(--mui-palette-error-main)',
-                            backgroundColor: 'var(--mui-palette-error-soft)',
-                            borderColor: 'var(--mui-palette-error-softBorder)',
-                        },
+                        '&:hover': impersonating
+                            ? { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)', borderColor: 'var(--crm-blue-300)' }
+                            : {
+                                  color: 'var(--mui-palette-error-main)',
+                                  backgroundColor: 'var(--mui-palette-error-soft)',
+                                  borderColor: 'var(--mui-palette-error-softBorder)',
+                              },
                     }}
                 >
-                    Sign Out
+                    {/* "Sign in as" (SEC-11c): signing out returns to the admin's account. */}
+                    {impersonating ? 'Return to your account' : 'Sign Out'}
                 </Button>
             </Box>
         </Drawer>

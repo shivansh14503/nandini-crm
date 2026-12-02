@@ -19,6 +19,12 @@ export type LoginResponse = AuthResponse | PasswordExpiredResponse;
 export interface LogoutResponse {
     status: string;
     message: string;
+    /**
+     * Sign out while an admin is signed in as someone ("Sign in as", SEC-11c) returns to the admin's own session instead:
+     * true with the admin's /me `user` when it was still signed in.
+     */
+    returnedToAccount?: true;
+    user?: User;
 }
 
 export interface ApiFieldError {

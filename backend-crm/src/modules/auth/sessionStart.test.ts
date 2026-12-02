@@ -22,6 +22,11 @@ describe('assertSessionAllowed', () => {
         await assertSessionAllowed(5, rules({ maxSessions: 0, atLimit: 'refuse' }));
     });
 
+    it('leaves an admin’s "Sign in as" session out of the count (SEC-11c)', async () => {
+        mock.method(sessionService, 'list', async () => [record('a', '2026-12-01T08:00:00.000Z'), { ...record('imp', '2026-12-01T09:00:00.000Z'), impersonatorId: 2, impersonatorUsername: 'meera' }]);
+        await assertSessionAllowed(5, rules({ maxSessions: 2, atLimit: 'refuse' }));
+    });
+
     it('lets the sign-in through when sessions can’t be read (Redis down)', async () => {
         mock.method(sessionService, 'list', async () => null);
         await assertSessionAllowed(5, rules({ maxSessions: 1, atLimit: 'refuse' }));
@@ -59,6 +64,23 @@ describe('openSession', () => {
         const opened = await openSession(5, {}, rules({ maxSessions: 1 }));
         assert.deepEqual(revoked, [['a', 'b']]);
         assert.equal(opened.signedOut, 2);
+    });
+
+    it('never signs out an admin’s "Sign in as" session to make room (SEC-11c)', async () => {
+        let newJti = '';
+        mock.method(sessionService, 'create', async (_u: number, jti: string) => {
+            newJti = jti;
+            return true;
+        });
+        const impersonated = { ...record('imp', '2026-11-30T08:00:00.000Z'), impersonatorId: 2, impersonatorUsername: 'meera', impersonatorJti: 'admin-j' };
+        mock.method(sessionService, 'list', async () => [impersonated, record('a', '2026-12-01T08:00:00.000Z'), record(newJti, '2026-12-02T10:00:00.000Z')]);
+        const revoked: string[][] = [];
+        mock.method(sessionService, 'revokeMany', async (_u: number, jtis: readonly string[]) => {
+            revoked.push([...jtis]);
+            return jtis.length;
+        });
+        await openSession(5, {}, rules({ maxSessions: 1 }));
+        assert.deepEqual(revoked, [['a']]);
     });
 
     it('counts nothing for an untracked session (Redis down)', async () => {

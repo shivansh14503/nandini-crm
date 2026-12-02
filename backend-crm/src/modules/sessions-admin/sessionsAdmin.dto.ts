@@ -25,6 +25,8 @@ export interface AdminSessionDto {
     /** When the session ends however active (the longest session); null for sessions from before it was kept. */
     endsAt: string | null;
     idleMinutes: number;
+    /** Username of the admin signed in as this person (Sign in as, SEC-11c); null for the person's own session. */
+    impersonatedBy: string | null;
 }
 
 export interface AdminSessionsResponse {
@@ -65,6 +67,7 @@ export function toAdminSessionDtos(records: readonly UserSessionRecord[], owners
                 expiresAt: r.expiresAt,
                 endsAt: r.endsAt,
                 idleMinutes: r.idleMinutes,
+                impersonatedBy: r.impersonatorUsername ?? null,
             };
         })
         .sort((a, b) => activity(b).localeCompare(activity(a)) || (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id));

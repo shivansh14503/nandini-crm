@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { DEFAULT_DISPLAY_FORMATS, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { displayTime, isDiff } from './audit.format.js';
 import {
+    actionLabel,
     cellValue,
     detailRows,
     expandDiff,
@@ -221,6 +222,15 @@ describe('detailRows', () => {
 });
 
 describe('summarize', () => {
+    it('describes Sign in as (SEC-11c)', () => {
+        assert.equal(summarize('IMPERSONATE_START', 'users', { asUsername: 'asha', asUserId: 7, sessionId: 's', expiresAt: '2026-12-02T10:00:00.000Z' }, labeler), 'Signed in as asha');
+        assert.equal(summarize('IMPERSONATE_END', 'users', { asUsername: 'asha', durationSeconds: 125 }, labeler), 'Returned from asha after 2 minutes');
+        assert.equal(summarize('IMPERSONATE_END', 'users', { asUsername: 'asha', durationSeconds: 5 }, labeler), 'Returned from asha after 1 minute');
+        assert.equal(summarize('IMPERSONATE_END', 'users', { asUsername: 'asha', durationSeconds: null }, labeler), 'Returned from asha');
+        assert.equal(actionLabel('IMPERSONATE_START'), 'Signed in as user');
+        assert.equal(actionLabel('IMPERSONATE_END'), 'Returned from user');
+    });
+
     it('names what changed', () => {
         assert.equal(summarize('UPDATE', 'leads', { assignedTo: { from: 'a', to: 'b' }, customFields: { from: {}, to: { po_number: '1' } } }, labeler), 'Changed Assigned To, PO Number');
         const many = Object.fromEntries(['a1', 'b2', 'c3', 'd4', 'e5'].map((key) => [key, { from: 1, to: 2 }]));
@@ -278,6 +288,8 @@ describe('toListItem', () => {
         source: 'UI',
         requestId: 'req-1',
         sessionId: 'sess-1',
+        impersonatorId: null,
+        impersonatedBy: null,
         httpMethod: 'PUT',
         route: '/api/leads/:id',
         page: '/leads/lead-1',
@@ -297,6 +309,14 @@ describe('toListItem', () => {
         assert.equal(item.moduleLabel, 'Leads');
         assert.equal(item.recordStatus, 'live');
         assert.equal(item.revertsId, null);
+        assert.equal(item.impersonatedBy, null);
+    });
+
+    it('names the admin who was signed in as the user (Sign in as)', () => {
+        const item = toListItem({ ...row, impersonatorId: 3, impersonatedBy: 'meera' }, ctx(true));
+        assert.equal(item.changedBy, 'asha');
+        assert.equal(item.impersonatedBy, 'meera');
+        assert.equal(item.impersonatorId, 3);
     });
 
     it('hides record numbers until the module has a document series', () => {

@@ -10,6 +10,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { logger } from '../../config/logger.js';
 import { accessDtoOf, type AuthMeDto } from '../profile/profile.dto.js';
+import { impersonationService } from './impersonation.service.js';
 
 // Responses keep the existing `AuthResponse` / `LogoutResponse` shapes the frontend's AuthContext reads.
 
@@ -36,9 +37,25 @@ export async function getPasswordPolicy(_req: Request, res: Response): Promise<v
     res.status(StatusCodes.OK).json({ status: 'ok', policy: publicPasswordPolicy(await loadPasswordPolicy()) });
 }
 
-/** POST /api/auth/logout — always clears the cookie; revokes the session too when the token is still valid. */
+/**
+ * POST /api/auth/logout — always clears the cookie; revokes the session too when the token is still valid. While an
+ * admin is signed in as someone (SEC-11c) it is "Return to your account" instead: only that session ends, and the
+ * admin's own session is signed back in when it still is (`returnedToAccount: true` with the admin's `user`).
+ */
 export async function logout(req: Request, res: Response): Promise<void> {
     const verified = tryVerifyToken(readToken(req));
+    if (verified?.impersonator) {
+        const ended = await impersonationService.stop(verified, verified);
+        res.setHeader('Cache-Control', 'no-store');
+        if (ended.returned) {
+            setAuthCookie(res, ended.token, ended.maxAgeMs);
+            res.status(StatusCodes.OK).json({ status: 'ok', message: 'Returned to your account', returnedToAccount: true, user: ended.user });
+            return;
+        }
+        clearAuthCookie(res);
+        res.status(StatusCodes.OK).json({ status: 'ok', message: 'Logged out successfully' });
+        return;
+    }
     if (verified) await authService.logout(verified, verified);
 
     clearAuthCookie(res);
@@ -46,17 +63,35 @@ export async function logout(req: Request, res: Response): Promise<void> {
 }
 
 /**
+ * POST /api/auth/impersonation/return — requires `authenticate`. Ends a "Sign in as" session (SEC-11c) and signs the
+ * admin's own session back in (same session id, a new cookie) → { status, message, user } (the admin, as /me).
+ * 400 VALIDATION_ERROR when the session isn't one; 401 (cookie cleared) when the admin's own session has ended.
+ */
+export async function returnToAccount(req: Request, res: Response): Promise<void> {
+    if (!req.auth) throw HttpError.unauthorized();
+    const ended = await impersonationService.stop(requireUser(req), req.auth);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!ended.returned) {
+        clearAuthCookie(res);
+        throw HttpError.unauthorized('Your session has ended. Please sign in again.');
+    }
+    setAuthCookie(res, ended.token, ended.maxAgeMs);
+    res.status(StatusCodes.OK).json({ status: 'ok', message: 'Returned to your account', user: ended.user });
+}
+
+/**
  * GET /api/auth/me — requires `authenticate`. Read from the database (not the JWT) so a name or photo change shows at
  * once: `{ id, username, role, fullName, firstName, lastName, photoUrl, access: { adminPanel, adminAreas, fullAdmin,
- * superAdmin, permissions } }`. 401 when the account no longer exists.
+ * superAdmin, permissions }, impersonator: { id, username, name } | null }`. 401 when the account no longer exists.
  * When the database can't answer (an outage, SQL Server restarting), it falls back to the verified JWT's claims
- * with no name or photo, so a database blip never signs the user out.
+ * with no name or photo (and the "Sign in as" admin by username), so a database blip never signs the user out.
  */
 export async function getMe(req: Request, res: Response): Promise<void> {
     const authUser = requireUser(req);
+    const impersonator = req.auth?.impersonator;
     let user: AuthMeDto;
     try {
-        user = await authService.me(authUser.id);
+        user = await authService.me(authUser.id, impersonator);
     } catch (err) {
         if (err instanceof HttpError) throw err;
         logger.warn({ err: (err as Error).message, userId: authUser.id }, 'GET /api/auth/me: database unavailable; answering from the token');
@@ -69,6 +104,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
             lastName: null,
             photoUrl: null,
             access: accessDtoOf(authUser.role, authUser.username),
+            impersonator: impersonator ? { id: impersonator.id, username: impersonator.username, name: impersonator.username } : null,
         };
     }
     res.status(StatusCodes.OK).json({ status: 'ok', user });

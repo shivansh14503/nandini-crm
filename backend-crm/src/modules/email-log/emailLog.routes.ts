@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate } from '../../middlewares/authMiddleware.js';
+import { authenticate, forbidWhileImpersonating } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { emailLogService } from './emailLog.service.js';
@@ -18,6 +18,7 @@ import { emailLogService } from './emailLog.service.js';
  *   GET /me  → { companyEnabled, logging, reason (server_off|company_off|user_inactive|person_off|not_synced|null),
  *            provider, accountEmail, status (idle|ok|error|null), lastSuccessAt, storeSnippets, retentionMonths,
  *            visibility } — read-only: employees can't switch their own logging (admins decide).
+ * GET / answers 403 IMPERSONATION_FORBIDDEN while an admin is signed in as the user (SEC-11c): logged email is private.
  */
 const router = Router();
 router.use(authenticate);
@@ -27,7 +28,7 @@ router.get('/me', async (req: Request, res: Response) => {
     sendSuccess(res, await emailLogService.ownStatus(requireUser(req)));
 });
 
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', forbidWhileImpersonating, async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     sendSuccess(res, await emailLogService.listForRecord(req.query, requireUser(req)));
 });

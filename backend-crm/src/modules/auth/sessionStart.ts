@@ -3,12 +3,14 @@ import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../../utils/httpError.js';
 import { planSessionLimit, sessionLimitMessage, type SessionRules } from './core/sessionRules.js';
 import { sessionLengthSeconds } from './sessionPolicy.js';
+import { countsTowardSessionLimit } from './sessionRecord.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 
 /**
  * Opening a session under the session rules (admin plan SEC-02): sign-in and a password set from a link both come
  * here. The limit needs Redis: while it is down sessions are untracked and not counted (the token still ends at the
- * longest session).
+ * longest session). An admin's "Sign in as" session (SEC-11c) is opened elsewhere (impersonation.service.ts) and is
+ * left out of the count, so it never blocks the person's own sign-in and is never signed out to make room.
  */
 
 /** 409 SESSION_LIMIT: the person is at the limit and their role refuses new sign-ins there. */
@@ -22,7 +24,7 @@ export const sessionLimitReached = (maxSessions: number) =>
 export async function assertSessionAllowed(userId: number, rules: SessionRules): Promise<void> {
     if (rules.maxSessions <= 0 || rules.atLimit !== 'refuse') return;
     const live = await sessionService.list(userId);
-    if (live && planSessionLimit(live, '', rules).refuse) throw sessionLimitReached(rules.maxSessions);
+    if (live && planSessionLimit(live.filter(countsTowardSessionLimit), '', rules).refuse) throw sessionLimitReached(rules.maxSessions);
 }
 
 export interface OpenedSession {
@@ -43,7 +45,7 @@ export async function openSession(userId: number, context: SessionMetadata, rule
     if (tracked && rules.maxSessions > 0 && rules.atLimit === 'signOutOldest') {
         // Counted after the new one is recorded, so two sign-ins at the same moment still end at the limit.
         const live = await sessionService.list(userId);
-        signedOut = live ? await sessionService.revokeMany(userId, planSessionLimit(live, jti, rules).signOut) : null;
+        signedOut = live ? await sessionService.revokeMany(userId, planSessionLimit(live.filter(countsTowardSessionLimit), jti, rules).signOut) : null;
     }
     return { jti, tracked, ttlSeconds, signedOut };
 }

@@ -26,8 +26,11 @@ export interface AuditEntry {
     changedBy: string;
     /** A `{ field: { from, to } }` diff for updates, or a snapshot / summary for other actions. */
     changes?: unknown;
-    /** What the request context can't know yet, e.g. at sign-in the user isn't on the request. */
-    actor?: { id?: number; role?: string; sessionId?: string };
+    /**
+     * What the request context can't know yet, e.g. at sign-in the user isn't on the request. `impersonator: null`
+     * says the entry is the admin's own even inside a "Sign in as" request (Return to your account, SEC-11c).
+     */
+    actor?: { id?: number; role?: string; sessionId?: string; impersonator?: { id: number; username: string } | null };
     /** Overrides the action's default severity (auditCatalog.severityFor). */
     severity?: AuditSeverity;
     /** The entry this one undoes / restores (`AuditLog.id`). */
@@ -67,7 +70,7 @@ export function diffRecords(before: object, after: object): Record<string, { fro
 
 const clip = (value: string | undefined, max: number) => (value ? value.slice(0, max) : null);
 
-/** Rows per INSERT: 22 columns each stays under SQL Server's 2,100 parameters per statement. */
+/** Rows per INSERT: 24 columns each (1,920 parameters) stays under SQL Server's 2,100 parameters per statement. */
 const INSERT_BATCH = 80;
 
 /** Rows per record events INSERT (15 columns each, under the 2,100 parameters per statement). */
@@ -98,6 +101,12 @@ async function toRows(client: TransactionClient, entries: AuditEntry[], origin: 
         const changes = entry.changes === undefined ? undefined : redact(entry.changes);
         const category = categoryFor(entry.entityType, entry.action);
         const label = labels.get(labelKey(entry.entityType, entry.entityId));
+        const impersonator =
+            entry.actor?.impersonator !== undefined
+                ? entry.actor.impersonator
+                : origin?.impersonatorId !== undefined && origin.impersonatedBy
+                  ? { id: origin.impersonatorId, username: origin.impersonatedBy }
+                  : null;
         return {
             category,
             action: entry.action,
@@ -115,6 +124,8 @@ async function toRows(client: TransactionClient, entries: AuditEntry[], origin: 
             source: origin?.source ?? null,
             requestId: clip(origin?.requestId, 50),
             sessionId: clip(entry.actor?.sessionId ?? origin?.sessionId, 50),
+            impersonatorId: impersonator?.id ?? null,
+            impersonatedBy: clip(impersonator?.username, 50),
             httpMethod: clip(origin?.httpMethod, 10),
             route: clip(origin?.route, 200),
             page: clip(origin?.page, 300),

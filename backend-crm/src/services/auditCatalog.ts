@@ -167,6 +167,17 @@ export type AuditAction =
      * userStep }`, never a token. SECURITY: the CRM signed in as someone else.
      */
     | 'TEST_AS_USER'
+    /**
+     * An admin signed in as a user (Admin › Users › Sign in as, SEC-11c) on `User:<that user>`, `changedBy` = the
+     * admin: `{ asUsername, asUserId, sessionId, expiresAt }`. SECURITY, WARNING. What the admin then does is recorded
+     * as the user (`changedBy`) with the admin in `impersonatorId` / `impersonatedBy`.
+     */
+    | 'IMPERSONATE_START'
+    /**
+     * The admin went back to their own account ("Return to your account", or Sign out while signed in as):
+     * `{ asUsername, asUserId, sessionId, durationSeconds }`. SECURITY, NOTICE.
+     */
+    | 'IMPERSONATE_END'
     /** An admin deleted a person's logged emails (Calendar Phase 4 email logging): counts only. */
     | 'PURGE'
     /**
@@ -273,6 +284,8 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
     'CONNECT',
     'DISCONNECT',
     'TEST_AS_USER',
+    'IMPERSONATE_START',
+    'IMPERSONATE_END',
 ]);
 
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
@@ -303,11 +316,12 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
 /**
  * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, any admin setting,
  * password changes, set-password links sent and used, and sessions signed out from My Profile.
- * WARNING: failed sign-ins, accounts locked by wrong passwords, and refused access. Unlocks are NOTICE. CRITICAL is reserved for integrity alarms.
+ * WARNING: failed sign-ins, accounts locked by wrong passwords, refused access, and an admin signing in as someone else.
+ * Unlocks and returning from "Sign in as" are NOTICE. CRITICAL is reserved for integrity alarms.
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
-    if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED') return 'WARNING';
-    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'PURGE', 'MASS_ACTION'].includes(action) || category === 'CONFIG') {
+    if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START') return 'WARNING';
+    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
     }
     return 'INFO';

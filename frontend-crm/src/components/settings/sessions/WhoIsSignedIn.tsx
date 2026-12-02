@@ -54,7 +54,7 @@ export function groupByPerson(sessions: readonly AdminSessionDto[]): Person[] {
 const matches = (person: Person, query: string) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
-    return [person.name, person.username, person.role, ...person.sessions.flatMap((s) => [s.ip, s.device])].some((v) => v?.toLowerCase().includes(q));
+    return [person.name, person.username, person.role, ...person.sessions.flatMap((s) => [s.ip, s.device, s.impersonatedBy])].some((v) => v?.toLowerCase().includes(q));
 };
 
 function DeviceIcon({ device }: { device: string }) {
@@ -106,6 +106,11 @@ function SessionLine({ session, busy, locked, onSignOut }: { session: AdminSessi
                     <Typography sx={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{session.device}</Typography>
                     {session.current && <Badge tone="custom">Your session</Badge>}
                 </Box>
+                {session.impersonatedBy && (
+                    <Typography sx={{ ...metaSx, fontWeight: 600, color: 'var(--crm-amber-700)' }}>
+                        {session.impersonatedBy} as {session.name ?? session.username ?? 'this person'} (Sign in as)
+                    </Typography>
+                )}
                 <Typography component="div" sx={metaSx}>
                     {when(session.lastSeenAt, 'Active')}
                     {session.lastSeenAt && session.createdAt ? ' · ' : null}

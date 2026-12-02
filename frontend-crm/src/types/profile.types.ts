@@ -44,6 +44,8 @@ export interface SessionDto {
     expiresAt: string | null;
     /** Last request seen, to the minute; null for sessions opened before it was kept. */
     lastSeenAt: string | null;
+    /** Username of the admin who opened this session with "Sign in as" (SEC-11c); null for the user's own. */
+    impersonatedBy: string | null;
 }
 
 export interface SessionsResponse {

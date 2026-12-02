@@ -25,6 +25,7 @@ import { glassSurfaceSx, GLASS_SHADOW, GLASS_RADIUS, FLOAT_INSET, NAVBAR_HEIGHT 
 import { useRightPanelWidth } from './rightPanelStore';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import LogoutIcon from '@mui/icons-material/Logout';
+import SupervisorAccountRoundedIcon from '@mui/icons-material/SupervisorAccountRounded';
 import PersonIcon from '@mui/icons-material/Person';
 import AddIcon from '@mui/icons-material/Add';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
@@ -300,10 +301,12 @@ function UserMenu({
     onLogout,
     compact = false,
 }: {
-    user: Pick<User, 'username' | 'role' | 'fullName' | 'photoUrl' | 'access'>;
+    user: Pick<User, 'username' | 'role' | 'fullName' | 'photoUrl' | 'access' | 'impersonator'>;
+    /** Signs out, or while signed in as someone else ("Sign in as"), returns to the admin's account. */
     onLogout: () => void;
     compact?: boolean;
 }) {
+    const impersonating = Boolean(user.impersonator);
     const { open, close, menuId, setAnchorEl, anchorEl, hoverProps, triggerProps, handleClickAway } = useDropdown();
     const showBookingLinks = useShowBookingLinks();
 
@@ -385,6 +388,30 @@ function UserMenu({
                             <ClickAwayListener onClickAway={handleClickAway}>
                                 <Box>
                                     <MenuList dense sx={{ py: 0.5 }}>
+                                        {impersonating && [
+                                            <MenuItem
+                                                key="return"
+                                                id="return-to-account-btn"
+                                                onClick={() => {
+                                                    close();
+                                                    onLogout();
+                                                }}
+                                                sx={{
+                                                    fontSize: '0.82rem',
+                                                    fontWeight: 600,
+                                                    color: 'var(--crm-amber-800)',
+                                                    backgroundColor: 'var(--mui-palette-warning-soft)',
+                                                    px: 2,
+                                                    py: 0.9,
+                                                    gap: 1.5,
+                                                    '&:hover': { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
+                                                }}
+                                            >
+                                                <SupervisorAccountRoundedIcon fontSize="small" />
+                                                Return to your account
+                                            </MenuItem>,
+                                            <Divider key="return-divider" sx={{ my: 0.5 }} />,
+                                        ]}
                                         <MenuItem
                                             id="my-profile-btn"
                                             component={Link}
@@ -443,7 +470,9 @@ function UserMenu({
                                             Admin Panel
                                         </MenuItem>
                                         )}
-                                        <Divider sx={{ my: 0.5 }} />
+                                        {/* While signed in as someone else, Sign Out is "Return to your account" (at the top). */}
+                                        {!impersonating && <Divider sx={{ my: 0.5 }} />}
+                                        {!impersonating && (
                                         <MenuItem
                                             id="signout-btn"
                                             onClick={() => {
@@ -462,6 +491,7 @@ function UserMenu({
                                             <LogoutIcon fontSize="small" />
                                             Sign Out
                                         </MenuItem>
+                                        )}
                                     </MenuList>
                                 </Box>
                             </ClickAwayListener>
@@ -608,7 +638,7 @@ const SCROLL_BACKDROP_HEIGHT = FLOAT_INSET + NAVBAR_HEIGHT + 20;
 
 export function Navbar() {
     const router = useRouter();
-    const { user, loading, logout } = useAuth();
+    const { user, loading, logout, stopImpersonation } = useAuth();
     // Until the session check answers (the page frame renders right away, CRM-155), the nav pills, Create button and
     // user menu are placeholders: never items, or a Create list, the user may not be allowed to see.
     const pending = loading && !user;
@@ -636,6 +666,12 @@ export function Navbar() {
     };
 
     const handleLogout = async () => {
+        if (user?.impersonator) {
+            // "Sign in as": back to the admin's account (Admin › Users loads afresh). A failure (unsaved edits on the
+            // page, a network error) leaves the banner, whose button says why when used.
+            await stopImpersonation().catch(() => undefined);
+            return;
+        }
         try {
             await logout();
         } finally {

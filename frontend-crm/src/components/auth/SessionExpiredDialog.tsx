@@ -50,8 +50,8 @@ function ReauthForm({ username }: { username: string }) {
         <Box component="form" noValidate onSubmit={submit} sx={{ display: 'contents' }}>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-700)', lineHeight: 1.55 }}>
-                    You were signed out (the session expired or was ended). <strong>Your unsaved changes are still on this page.</strong>{' '}
-                    Sign in again to keep working, then save.
+                    You were signed out here (the session expired or was ended, or another tab signed in as someone else).{' '}
+                    <strong>Your unsaved changes are still on this page.</strong> Sign in again to keep working, then save.
                 </Typography>
                 <Box sx={{ minWidth: 0 }}>
                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slate-700)', mb: 0.5 }}>User name</Typography>
@@ -97,6 +97,33 @@ function ReauthForm({ username }: { username: string }) {
 }
 
 /**
+ * The dialog's body for an admin signed in as someone ("Sign in as", SEC-11c) whose tab was held because another tab
+ * returned to their account: never a password form (it would ask for the other person's password). Signing in as the
+ * same person again in another tab carries on here (AuthContext's focus check); Discard reloads as the admin.
+ */
+function SignedInAsEndedNotice({ name }: { name: string }) {
+    const { endExpiredSession } = useAuth();
+    return (
+        <>
+            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-700)', lineHeight: 1.55, overflowWrap: 'anywhere' }}>
+                    You aren’t signed in as {name} in this browser any more. <strong>Your unsaved changes are still on this page.</strong>
+                </Typography>
+                <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>
+                    To save them as {name}, sign in as them again from Admin › Users in another tab, then come back to this tab: it carries on
+                    by itself.
+                </Typography>
+            </DialogContent>
+            <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
+                <Button variant="outlined" onClick={endExpiredSession} sx={discardButtonSx}>
+                    Discard changes
+                </Button>
+            </DialogActions>
+        </>
+    );
+}
+
+/**
  * Shown when the session ends mid-session (any API 401) while unsaved edits are on screen (AuthContext's
  * `sessionExpired`). It blocks the page without unmounting it: the user signs in again here (or in another tab) and
  * saves, or discards the edits and goes to the login page. Mounted once in the root layout.
@@ -106,8 +133,10 @@ export function SessionExpiredDialog() {
     const open = sessionExpired && Boolean(user);
     // The account the form is for, kept until the exit animation ends (after a sign-in or a discard the dialog fades
     // out with its body instead of shrinking to the title). Cleared on exit, so the next expiry starts blank.
-    const [formFor, setFormFor] = useState<string | null>(null);
-    if (open && user && formFor !== user.username) setFormFor(user.username);
+    const [formFor, setFormFor] = useState<{ username: string; signedInAs: string | null } | null>(null);
+    if (open && user && formFor?.username !== user.username) {
+        setFormFor({ username: user.username, signedInAs: user.impersonator ? user.fullName?.trim() || user.username : null });
+    }
 
     return (
         <Dialog
@@ -122,7 +151,9 @@ export function SessionExpiredDialog() {
             <DialogTitle id="session-expired-title" sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>
                 Your session has ended
             </DialogTitle>
-            {formFor ? <ReauthForm username={formFor} /> : null}
+            {formFor ? (
+                formFor.signedInAs !== null ? <SignedInAsEndedNotice name={formFor.signedInAs} /> : <ReauthForm username={formFor.username} />
+            ) : null}
         </Dialog>
     );
 }

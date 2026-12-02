@@ -1,5 +1,6 @@
 /** Mirrors backend-crm/src/modules/user-admin/userAdmin.routes.ts (/api/admin/users, admin roles only). */
 import type { ApiResponse } from '../types/api.types';
+import type { User } from '../types/auth.types';
 import type {
     AdminUserDto,
     AdminUserListParams,
@@ -130,6 +131,17 @@ export const userAdminService = {
     async sendInvite(id: number): Promise<SendInviteResult> {
         const res = await apiClient.post<ApiResponse<SendInviteResult>>(`${BASE}/${enc(id)}/send-invite`);
         broadcast();
+        return res.data;
+    },
+    /**
+     * "Sign in as" (SEC-11c): POST /:id/impersonate → { success, data: the user as /me with `impersonator` set }, and
+     * this browser's session cookie becomes theirs (an hour at most). Use AuthContext's `startImpersonation`, which also
+     * resets the cached data and tells the other tabs. 400 VALIDATION_ERROR (own account, deactivated, Invited, own
+     * session about to end); 403 IMPERSONATION_FORBIDDEN while already signed in as someone; 403 when they can't be
+     * managed; 429 after 10 in 10 minutes; 503 SERVICE_UNAVAILABLE when the session store is down.
+     */
+    async impersonate(id: number): Promise<User> {
+        const res = await apiClient.post<ApiResponse<User>>(`${BASE}/${enc(id)}/impersonate`);
         return res.data;
     },
 };

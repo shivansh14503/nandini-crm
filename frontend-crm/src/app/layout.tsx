@@ -7,6 +7,7 @@ import { QueryProvider } from "@/context/QueryProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { CrmDataBootstrap } from "@/components/common/CrmDataBootstrap";
 import { SessionExpiredGate } from "@/components/auth/SessionExpiredGate";
+import { ImpersonationBanner } from "@/components/layout/ImpersonationBanner";
 import { EnterTogglesCheckboxes } from "@/components/common/EnterTogglesCheckboxes";
 import { DateInputGuard } from "@/components/common/DateInputGuard";
 import { NumberInputWheelGuard } from "@/components/common/NumberInputWheelGuard";
@@ -71,6 +72,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <main id="main-content" className="contents">
                 {children}
               </main>
+              {/* "Sign in as" (SEC-11c): who the admin is signed in as, with "Return to your account". Renders nothing
+                  otherwise; after <main>, so its spacer lets the end of the page scroll out from under it. */}
+              <ImpersonationBanner />
               {/* Imports left running after their wizard closed: live progress, then the list refreshes (cards load on demand). */}
               <BackgroundImports />
             </AuthProvider>

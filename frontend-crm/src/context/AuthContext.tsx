@@ -6,7 +6,9 @@ import { authService } from '../services/auth.service';
 import { ApiClientError, setSessionOnHold, subscribeApiErrors } from '../services/apiClient';
 import type { AcceptSetPasswordLinkPayload, User, LoginPayload } from '../types/auth.types';
 import { hasUnsavedWork, subscribeUnsavedWork } from '../utils/unsavedWork';
-import { claimQueryCache, clearQueryCache } from '../lib/queryPersistence';
+import { claimQueryCache, clearQueryCache, switchQueryCacheOwner } from '../lib/queryPersistence';
+import { notifyIdentitySwitch, subscribeIdentitySwitch } from '../services/crmSync';
+import { ROUTES } from '../config/constants';
 
 interface AuthContextType {
     user: User | null;
@@ -22,11 +24,16 @@ interface AuthContextType {
      * True when the session ended mid-session (any API 401) while unsaved edits were on screen (`hasUnsavedWork`). The
      * user stays set, so the page and its draft stay mounted, and SessionExpiredDialog asks them to sign in again
      * (`reauthenticate` clears it) or to discard the edits (`endExpiredSession`). Signing in as the same user from
-     * another tab clears it too, and so does the unsaved work going away (it then falls back to /login?next=). While it
-     * is set, apiClient refuses every request but the sign-in and the session check (`setSessionOnHold`).
+     * another tab clears it too, and so does the unsaved work going away (it then falls back to /login?next=). Also set
+     * when another tab switched this browser to someone else ("Sign in as" or back) while edits were on screen: the
+     * draft is never saved as the other identity. While it is set, apiClient refuses every request but the sign-in and
+     * the session check (`setSessionOnHold`).
      */
     sessionExpired: boolean;
-    /** Gives up on an expired session's unsaved edits: signs out here, so the page guard goes to /login?next=. */
+    /**
+     * Gives up on an expired session's unsaved edits: signs out here, so the page guard goes to /login?next=. When the
+     * hold came from another tab switching this browser to someone else, reloads the page as them instead.
+     */
     endExpiredSession: () => void;
     /**
      * Signs the expired session's user in again (SessionExpiredDialog); the page carries on (cached data is refetched).
@@ -40,7 +47,20 @@ interface AuthContextType {
     login: (credentials: LoginPayload) => Promise<User>;
     /** Sets the password from an emailed link (/set-password) and signs in, like `login`. */
     setPasswordFromLink: (payload: AcceptSetPasswordLinkPayload) => Promise<User>;
+    /** Signs out; while signed in as someone else ("Sign in as") it returns to the admin's account instead. */
     logout: () => Promise<void>;
+    /**
+     * "Sign in as" (SEC-11c, Admin › Users): this browser's session becomes the user's (an hour at most). Every cached
+     * query and store is dropped, the other tabs are told, and the app reloads on the dashboard as them. Rejects with
+     * the API's reason (own account, inactive, Invited, not allowed to manage them, session store down).
+     */
+    startImpersonation: (userId: number) => Promise<void>;
+    /**
+     * Ends "Sign in as": back to the admin's own session, with the same reset, on Admin › Users. When the admin's
+     * session has ended meanwhile (401), this browser is signed out instead. Both refuse (reject, nothing changes) while
+     * the page holds unsaved edits.
+     */
+    stopImpersonation: () => Promise<void>;
     /** Re-reads the user from GET /api/auth/me; only a 401 signs the user out (other errors keep the current user). */
     refreshUser: () => Promise<void>;
     /** Merges fields the app already has (a saved name or photo) into the signed-in user, without a request. */
@@ -96,12 +116,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Read by the app-wide 401 listener, which is subscribed once.
     const userRef = useRef<User | null>(null);
     const sessionExpiredRef = useRef(false);
+    // While this tab is held because another tab switched the browser to someone else ("Sign in as" or back): who the
+    // shared cookie signs in as now. Giving up the draft then reloads as them instead of signing out.
+    const switchedToRef = useRef<number | null>(null);
     useEffect(() => {
         userRef.current = user;
     }, [user]);
 
     const setExpired = useCallback((value: boolean) => {
         sessionExpiredRef.current = value;
+        if (!value) switchedToRef.current = null;
         // Synchronously, so no request slips out (or is still refused) around the state change.
         setSessionOnHold(value);
         setSessionExpired(value);
@@ -133,6 +157,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [setExpired]);
 
     /**
+     * Gives up a held session's draft (SessionExpiredDialog's Discard, or the unsaved work going away): signs out here,
+     * or, when another tab switched this browser to someone else meanwhile, reloads the page as them (nothing held in
+     * memory for the previous identity survives a reload).
+     */
+    const endHeldSession = useCallback(() => {
+        const switchedTo = switchedToRef.current;
+        if (switchedTo === null) {
+            clearSession();
+            return;
+        }
+        switchQueryCacheOwner(queryClient, switchedTo);
+        window.location.reload();
+    }, [clearSession, queryClient]);
+
+    /**
      * A request was answered 401 while signed in: the session ended on its own (expired, revoked by an admin or from
      * another device, signed out in another tab). With unsaved edits on screen the page stays mounted and
      * SessionExpiredDialog asks the user to sign in again, so a background poll or a Save never throws a draft away.
@@ -142,6 +181,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      */
     const handleSessionEnded = useCallback(() => {
         if (!userRef.current || sessionExpiredRef.current) return;
+        if (userRef.current.impersonator) {
+            // A "Sign in as" session that ended (the hour is up, or the admin's own session ended): never the sign-in
+            // dialog, which would ask for the user's password. Everything cached for them goes; plain /login.
+            clearQueryCache();
+            setSignedOutByUser(true);
+            clearSession();
+            return;
+        }
         if (hasUnsavedWork()) setExpired(true);
         else clearSession();
     }, [clearSession, setExpired]);
@@ -216,14 +263,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (!sessionExpiredRef.current || hasUnsavedWork()) return;
             clearTimeout(timer);
             timer = setTimeout(() => {
-                if (sessionExpiredRef.current && !hasUnsavedWork()) clearSession();
+                if (sessionExpiredRef.current && !hasUnsavedWork()) endHeldSession();
             }, 0);
         });
         return () => {
             unsubscribe();
             clearTimeout(timer);
         };
-    }, [clearSession]);
+    }, [endHeldSession]);
 
     useEffect(() => {
         let active = true;
@@ -255,6 +302,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
     }, [queryClient]);
 
+    // "Sign in as" or back (or a sign-in from the session dialog) in another tab: the shared cookie is someone else's
+    // now. With unsaved edits on screen (only this tab's count: utils/unsavedWork is per tab) the page is held as for an
+    // ended session, so a Save never goes out as the other identity; SessionExpiredDialog then resumes only for this
+    // tab's own user, and Discard reloads as the new one. Otherwise drop everything cached and reload, so nothing held in
+    // memory for the previous identity (open drawers, forms, module stores) survives. A tab already showing the dialog
+    // keeps it. A message for this tab's own user changes nothing.
+    useEffect(
+        () =>
+            subscribeIdentitySwitch((userId) => {
+                const current = userRef.current;
+                if (!current || userId === current.id) return;
+                if (sessionExpiredRef.current || hasUnsavedWork()) {
+                    switchedToRef.current = userId;
+                    if (!sessionExpiredRef.current) setExpired(true);
+                    return;
+                }
+                switchQueryCacheOwner(queryClient, userId);
+                window.location.reload();
+            }),
+        [queryClient, setExpired],
+    );
+
     // The login response's user has the /me shape (name and photo included), so the navbar is complete at once.
     const signedIn = (signedInUser: User) => {
         claimQueryCache(queryClient, signedInUser.id);
@@ -282,6 +351,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const reauthenticate = async (password: string): Promise<void> => {
         const expected = userRef.current;
         if (!expected || !sessionExpiredRef.current) throw new Error('There is no ended session to sign in to.');
+        // Never with the other person's password: an admin signed in as someone resumes by signing in as them again.
+        if (expected.impersonator) throw new Error('Sign in as them again from Admin › Users in another tab, or discard the changes.');
         const res = await authService.login({ username: expected.username, password });
         if ('passwordExpired' in res) {
             throw new Error('Your password has expired. Discard the changes and sign in again to choose a new one.');
@@ -292,12 +363,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             throw new Error('A different account answered, so the unsaved changes were discarded. Sign in again.');
         }
         resumeSession(res.user);
+        // The sign-in replaced the shared cookie, which another tab may hold as someone else ("Sign in as"): tell them.
+        notifyIdentitySwitch(res.user.id);
+    };
+
+    /**
+     * The session cookie now signs in as `next` ("Sign in as" or back): drop every cached query, module store and the
+     * stored copy, tell the other tabs, then load `to` afresh, so nothing held in memory for the previous user (open
+     * drawers, drafts, lists) is shown to, or saved as, the other one. The user is not set here: rendering the old
+     * page as the new user first would let its page guard redirect on top of the page load.
+     */
+    const switchIdentity = (next: User, to: string) => {
+        switchQueryCacheOwner(queryClient, next.id);
+        userRef.current = next;
+        markSignedIn();
+        notifyIdentitySwitch(next.id);
+        window.location.assign(to);
+    };
+
+    /**
+     * Unsaved edits on screen: refuse the switch before the cookie changes. Otherwise the page's leave prompt could keep
+     * the old page open after the cookie already belongs to the other identity, and its Save would land as them.
+     */
+    const assertNoUnsavedWork = () => {
+        if (hasUnsavedWork()) throw new Error('Save or discard the unsaved changes on this page first.');
+    };
+
+    const startImpersonation = async (userId: number) => {
+        assertNoUnsavedWork();
+        // Loaded on use: the users admin service is not needed by every page.
+        const { userAdminService } = await import('../services/userAdmin.service');
+        switchIdentity(await userAdminService.impersonate(userId), ROUTES.DASHBOARD);
+    };
+
+    const stopImpersonation = async () => {
+        assertNoUnsavedWork();
+        let admin: User;
+        try {
+            admin = await authService.returnToAccount();
+        } catch (err) {
+            // 400: this session is not a "Sign in as" one (any more): re-read who it is. A 401 (the admin's session
+            // ended too) has already signed this browser out (handleSessionEnded).
+            if (err instanceof ApiClientError && err.status === 400) {
+                await refreshUser();
+                return;
+            }
+            throw err;
+        }
+        switchIdentity(admin, ROUTES.ADMIN_USERS);
     };
 
     // An explicit sign-out never comes back to the page: `signedOutByUser` is set before the user is cleared (both land
     // in the same render), so page guards go to plain /login, the same place the caller navigates to; there is no
     // /login?next=/profile race between them.
     const logout = async () => {
+        // Sign out while signed in as someone else goes back to the admin's account (the server does the same).
+        if (userRef.current?.impersonator) return stopImpersonation();
         markSignedOut();
         clearQueryCache();
         setSignedOutByUser(true);
@@ -320,11 +441,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 isAuthenticated: !!user,
                 signedOutByUser,
                 sessionExpired,
-                endExpiredSession: clearSession,
+                endExpiredSession: endHeldSession,
                 reauthenticate,
                 login,
                 setPasswordFromLink,
                 logout,
+                startImpersonation,
+                stopImpersonation,
                 refreshUser,
                 updateUser,
                 clearError,

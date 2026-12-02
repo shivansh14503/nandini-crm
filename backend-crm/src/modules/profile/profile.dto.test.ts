@@ -68,8 +68,14 @@ describe('toAuthMeDto', () => {
     it('adds photoUrl and keeps the names', () => {
         const base = { id: 7, username: 'palak', role: 'Admin', fullName: 'Palak Sharma', firstName: 'Palak', lastName: 'Sharma' };
         const access = { adminPanel: true, adminAreas: [...ADMIN_AREA_KEYS], fullAdmin: true, superAdmin: false, permissions: FULL_PERMISSIONS, teammates: ['palak'] };
-        assert.deepEqual(toAuthMeDto({ ...base, photo: { id: 'p1' } }), { ...base, photoUrl: '/api/user-photos/p1', access });
-        assert.deepEqual(toAuthMeDto({ ...base, photo: null }), { ...base, photoUrl: null, access });
+        assert.deepEqual(toAuthMeDto({ ...base, photo: { id: 'p1' } }), { ...base, photoUrl: '/api/user-photos/p1', access, impersonator: null });
+        assert.deepEqual(toAuthMeDto({ ...base, photo: null }), { ...base, photoUrl: null, access, impersonator: null });
+    });
+
+    it('names the admin signed in as the user (Sign in as, SEC-11c)', () => {
+        const row = { id: 7, username: 'palak', role: 'Admin', fullName: 'Palak Sharma', firstName: 'Palak', lastName: 'Sharma', photo: null };
+        const impersonator = { id: 2, username: 'meera', name: 'Meera Iyer' };
+        assert.deepEqual(toAuthMeDto(row, impersonator).impersonator, impersonator);
     });
 
     it('carries what the role allows (Admin › Roles)', () => {
@@ -160,9 +166,15 @@ describe('toSessionDtos', () => {
                 createdAt: '2026-11-26T09:00:00.000Z',
                 expiresAt: '2026-11-26T18:00:00.000Z',
                 lastSeenAt: null,
+                impersonatedBy: null,
             },
         ]);
         assert.equal(toSessionDtos([record('s2', null)], 'x')[0].device, 'Unknown device');
+    });
+
+    it('labels a session an admin opened as the user (Sign in as, SEC-11c)', () => {
+        const [dto] = toSessionDtos([{ ...record('s3', '2026-11-26T09:00:00.000Z'), impersonatorId: 2, impersonatorUsername: 'meera' }], undefined);
+        assert.equal(dto.impersonatedBy, 'meera');
     });
 });
 

@@ -32,6 +32,8 @@ export const EXPORT_COLUMNS = [
     { header: 'Session ID', width: 38 },
     { header: 'Browser', width: 40 },
     { header: 'Undoes Entry', width: 12 },
+    // Added last so the earlier columns keep their places (sheets and scripts read them by position).
+    { header: 'Impersonated By', width: 20 },
 ] as const;
 
 export const CATEGORY_NAMES: Readonly<Record<string, string>> = { DATA: 'Data', CONFIG: 'Configuration', SECURITY: 'Security' };
@@ -87,6 +89,7 @@ export function exportCells(row: AuditRowLike, ctx: ExportContext): string[] {
         row.sessionId ?? '',
         row.userAgent ?? '',
         item.revertsId ?? '',
+        row.impersonatedBy ?? '',
     ];
 }
 

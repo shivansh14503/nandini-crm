@@ -5,7 +5,7 @@ import { Box, Button, CircularProgress, Table, TableBody, TableCell, TableContai
 import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import type { AuditListItem } from '@/services/auditAdmin.service';
 import { SOURCE_LABELS } from './auditLogFilter';
-import { ActionPill, ModuleDot, RecordCell, displayUser } from './auditLogUi';
+import { ActionPill, ImpersonatedByChip, ModuleDot, RecordCell, displayUser } from './auditLogUi';
 import { fmtCount } from '@/utils/formats';
 
 const headCellSx = {
@@ -83,10 +83,23 @@ export function AuditEntriesTable({
                             >
                                 <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap' }}>{row.time}</TableCell>
                                 {!hideUser && (
-                                    <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap', color: 'var(--crm-slate-900)', fontWeight: 600 }}>{displayUser(row.changedBy, userNames)}</TableCell>
+                                    <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap', color: 'var(--crm-slate-900)', fontWeight: 600 }}>
+                                        {displayUser(row.changedBy, userNames)}
+                                        {/* Made by an admin signed in as this user (SEC-11c). */}
+                                        {row.impersonatedBy && (
+                                            <Box component="span" sx={{ display: 'block', mt: 0.4 }}>
+                                                <ImpersonatedByChip username={row.impersonatedBy} names={userNames} />
+                                            </Box>
+                                        )}
+                                    </TableCell>
                                 )}
                                 <TableCell sx={cellSx}>
                                     <ActionPill action={row.action} label={row.actionLabel} />
+                                    {hideUser && row.impersonatedBy && (
+                                        <Box component="span" sx={{ display: 'block', mt: 0.4 }}>
+                                            <ImpersonatedByChip username={row.impersonatedBy} names={userNames} />
+                                        </Box>
+                                    )}
                                 </TableCell>
                                 <TableCell sx={cellSx}>
                                     <ModuleDot module={row.module} label={row.moduleLabel} />

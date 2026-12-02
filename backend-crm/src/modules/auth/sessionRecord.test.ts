@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseSessionRecord, sessionKey, sessionKeyPattern, userIdOfSessionKey } from './sessionRecord.js';
+import { countsTowardSessionLimit, parseSessionRecord, sessionKey, sessionKeyPattern, userIdOfSessionKey } from './sessionRecord.js';
 
 const now = new Date('2026-11-26T10:00:00.000Z');
 const jti = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
@@ -57,5 +57,19 @@ describe('parseSessionRecord', () => {
     it('cuts an oversized User-Agent', () => {
         const record = parseSessionRecord(key, JSON.stringify({ userAgent: 'x'.repeat(1000) }), 1000, now);
         assert.equal(record?.userAgent?.length, 400);
+    });
+
+    it('reads the admin behind a "Sign in as" session (SEC-11c), which never counts towards the session limit', () => {
+        const value = JSON.stringify({ createdAt: '2026-11-26T09:30:00.000Z', impersonatorId: 2, impersonatorUsername: 'meera', impersonatorJti: 'admin-j' });
+        const record = parseSessionRecord(key, value, 1000, now);
+        assert.equal(record?.impersonatorId, 2);
+        assert.equal(record?.impersonatorUsername, 'meera');
+        assert.equal(record?.impersonatorJti, 'admin-j');
+        assert.equal(countsTowardSessionLimit(record!), false);
+
+        const own = parseSessionRecord(key, JSON.stringify({ createdAt: '2026-11-26T09:30:00.000Z', impersonatorId: 'x' }), 1000, now);
+        assert.equal('impersonatorId' in own!, false);
+        assert.equal('impersonatorUsername' in own!, false);
+        assert.equal(countsTowardSessionLimit(own!), true);
     });
 });

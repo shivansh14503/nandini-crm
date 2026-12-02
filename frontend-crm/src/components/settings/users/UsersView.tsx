@@ -38,6 +38,7 @@ import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
+import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { UserAvatar } from '@/components/common/UserAvatar';
@@ -50,6 +51,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAdminUsers, useAdminUsersMeta, useDeactivateAdminUser, useUnlockAdminUser } from '@/hooks/queries/useUserAdmin';
 import type { AdminUserDto, AdminUserListParams, SendInviteResult, UserStatusFilter } from '@/types/userAdmin.types';
 import { SendInviteDialog } from './SendInviteDialog';
+import { SignInAsDialog } from './SignInAsDialog';
 import { TransferRecordsDialog } from './TransferRecordsDialog';
 import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
@@ -193,6 +195,8 @@ export function UsersView() {
     const [transferTarget, setTransferTarget] = useState<AdminUserDto | null>(null);
     /** "Resend invite" / "Send password reset link", or the invite email that failed right after Add user. */
     const [inviteTarget, setInviteTarget] = useState<{ user: AdminUserDto; error: string | null } | null>(null);
+    /** "Sign in as" (SEC-11c): the user the confirm dialog is for. */
+    const [signInAsTarget, setSignInAsTarget] = useState<AdminUserDto | null>(null);
     /** "Bulk add" from a sheet (SEC-11b). */
     const [bulkOpen, setBulkOpen] = useState(false);
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
@@ -294,6 +298,20 @@ export function UsersView() {
     // whose role holds admin areas the admin lacks only by someone holding them (403 ADMIN_AREA_NOT_HELD, SEC-10).
     const menuLockReason = menuUser ? lockReasonOf(menuUser) : null;
     const menuLocked = menuLockReason !== null;
+    // "Sign in as" (SEC-11c): why it can't be used for this row, or null. The API refuses the same cases.
+    const signInAsBlockedReason = !menuUser
+        ? null
+        : me?.impersonator
+          ? 'Return to your own account first'
+          : menuIsSelf
+            ? 'This is your account'
+            : menuLockReason
+              ? menuLockReason
+              : !menuUser.isActive
+                ? 'Activate them first'
+                : menuUser.invitePending
+                  ? 'They haven’t set a password yet'
+                  : null;
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -651,6 +669,20 @@ export function UsersView() {
                         }
                     />
                 </MenuItem>
+                <MenuItem
+                    disabled={signInAsBlockedReason !== null}
+                    onClick={() => {
+                        const u = menuUser;
+                        setMenu(null);
+                        if (u) setSignInAsTarget(u);
+                    }}
+                    sx={menuItemSx}
+                >
+                    <ListItemIcon>
+                        <LoginRoundedIcon fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText primary="Sign in as" secondary={signInAsBlockedReason ?? 'See the CRM as they do'} />
+                </MenuItem>
                 {menuUser?.isActive && menuUser.lockedUntil ? (
                     <MenuItem
                         disabled={unlockAccount.isPending || menuLocked}
@@ -809,6 +841,8 @@ export function UsersView() {
                     );
                 }}
             />
+
+            <SignInAsDialog key={`sign-in-as-${signInAsTarget?.id ?? 'none'}`} user={signInAsTarget} onClose={() => setSignInAsTarget(null)} />
 
             {/* Mounted only while open, so its code loads on first use. */}
             {bulkOpen && (

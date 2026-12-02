@@ -27,6 +27,9 @@ export interface AuditRowLike {
     source: string | null;
     requestId: string | null;
     sessionId: string | null;
+    /** "Sign in as" (SEC-11c): the admin who was signed in as `changedBy`. */
+    impersonatorId: number | null;
+    impersonatedBy: string | null;
     httpMethod: string | null;
     route: string | null;
     page: string | null;
@@ -92,6 +95,9 @@ export interface AuditListItem {
     changedBy: string;
     actorId: number | null;
     actorRole: string | null;
+    /** Username of the admin who was signed in as `changedBy` ("Sign in as", SEC-11c); null otherwise. */
+    impersonatedBy: string | null;
+    impersonatorId: number | null;
     source: string | null;
     ipAddress: string | null;
     requestId: string | null;
@@ -169,6 +175,8 @@ const ACTION_LABELS: Record<string, string> = {
     CONNECT: 'Connected',
     DISCONNECT: 'Disconnected',
     TEST_AS_USER: 'Calendar test as a person',
+    IMPERSONATE_START: 'Signed in as user',
+    IMPERSONATE_END: 'Returned from user',
 };
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanize(action.toLowerCase());
 
@@ -224,6 +232,7 @@ export const COMMON_LABELS: Record<string, string> = {
     webhookSecretChanged: 'Webhook Secret Changed',
     clientSecretExpiresOn: 'Secret Expires On',
     clientVersion: 'App Version',
+    durationSeconds: 'Duration (seconds)',
 };
 
 // ── Values ───────────────────────────────────────────────────────────────────
@@ -517,6 +526,16 @@ export function summarize(action: string, module: string, changes: unknown, labe
                 ? `Signed out of ${signedOut} other session${signedOut === 1 ? '' : 's'}`
                 : 'Signed out of all other sessions';
         }
+        case 'IMPERSONATE_START': {
+            const who = text(c.asUsername) || 'a person';
+            return `Signed in as ${who}`;
+        }
+        case 'IMPERSONATE_END': {
+            const who = text(c.asUsername) || 'a person';
+            const seconds = count(c.durationSeconds);
+            const minutes = seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60));
+            return `Returned from ${who}${minutes !== undefined ? ` after ${minutes} minute${minutes === 1 ? '' : 's'}` : ''}`;
+        }
         case 'LEDGER_VERIFY':
             if (c.result === 'verified') return `Integrity verified: ${text(c.message) ?? 'no changes found'}`;
             if (c.result === 'error') return `Integrity check could not run: ${text(c.message) ?? 'see details'}`;
@@ -554,6 +573,8 @@ export function toListItem(row: AuditRowLike, ctx: PresentContext, changes: unkn
         changedBy: row.changedBy,
         actorId: row.actorId,
         actorRole: row.actorRole,
+        impersonatedBy: row.impersonatedBy,
+        impersonatorId: row.impersonatorId,
         source: row.source,
         ipAddress: row.ipAddress,
         requestId: row.requestId,

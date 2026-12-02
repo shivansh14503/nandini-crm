@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
+import { authenticate, forbidWhileImpersonating, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
@@ -31,6 +31,7 @@ import { linkIdParamSchema } from './bookingLink.validator.js';
  * 400 VALIDATION_ERROR when the type doesn't offer video (or Zoom / another value), 409 VIDEO_PROVIDER_NOT_CONNECTED when
  * the owner's company calendar can't create that kind of link (GET /api/activities/video-options?owner= lists it);
  * checked on create and when an update changes it or the type.
+ * POST /, PUT /:id and POST /:id/new-address: 403 IMPERSONATION_FORBIDDEN while an admin is signed in as the user (SEC-11c).
  */
 const router = Router();
 router.use(authenticate);
@@ -55,15 +56,15 @@ router.get('/', async (req: Request, res: Response) => {
     sendSuccess(res, await bookingLinkService.list(req.query, requireUser(req)));
 });
 
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', forbidWhileImpersonating, async (req: Request, res: Response) => {
     sendCreated(res, await bookingLinkService.create(req.body, requireUser(req)), 'Booking link created');
 });
 
-router.put('/:id', validateRequest({ params: linkIdParamSchema }), async (req: Request, res: Response) => {
+router.put('/:id', forbidWhileImpersonating, validateRequest({ params: linkIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await bookingLinkService.update(String(req.params.id), req.body, requireUser(req)), 'Saved');
 });
 
-router.post('/:id/new-address', validateRequest({ params: linkIdParamSchema }), async (req: Request, res: Response) => {
+router.post('/:id/new-address', forbidWhileImpersonating, validateRequest({ params: linkIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await bookingLinkService.newAddress(String(req.params.id), requireUser(req)), 'New address made');
 });
 

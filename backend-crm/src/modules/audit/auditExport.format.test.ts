@@ -78,6 +78,8 @@ describe('exportCells', () => {
         source: 'UI',
         requestId: 'req-1',
         sessionId: 'sess-1',
+        impersonatorId: null,
+        impersonatedBy: null,
         httpMethod: 'PATCH',
         route: '/api/leads/:id',
         page: '/leads/lead-1',
@@ -103,6 +105,15 @@ describe('exportCells', () => {
         assert.equal(byHeader.Details, 'Reason: Reassigned');
         assert.equal(byHeader.Source, 'Web app');
         assert.equal(byHeader['Undoes Entry'], '');
+        assert.equal(byHeader['Impersonated By'], '');
+    });
+
+    it('adds the Sign in as admin as the last column, keeping the others in place', () => {
+        assert.equal(EXPORT_COLUMNS[EXPORT_COLUMNS.length - 1].header, 'Impersonated By');
+        assert.equal(EXPORT_COLUMNS[EXPORT_COLUMNS.length - 2].header, 'Undoes Entry');
+        const cells = exportCells({ ...row, impersonatorId: 3, impersonatedBy: 'ravi' }, ctx);
+        assert.equal(cells[cells.length - 1], 'ravi');
+        assert.equal(cells[3], 'Name of meera', 'User is still the person acted as');
     });
 
     it('writes snapshots as one value per field and hides record numbers without a series', () => {

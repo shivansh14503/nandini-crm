@@ -1,6 +1,7 @@
 /**
  * Reading a Redis session row (`session:{userId}:{jti}` → JSON `{ ip?, userAgent?, createdAt, lastSeenAt?, endsAt?,
- * idleMinutes? }`) back into a record. Rows written before the session rules (SEC-02) have only the first three.
+ * idleMinutes?, impersonatorId?, impersonatorUsername?, impersonatorJti? }`) back into a record. Rows written before the
+ * session rules (SEC-02) have only the first three; only "Sign in as" sessions (SEC-11c) have the impersonator fields.
  * Pure (no Redis here) so it can be unit tested; session.service.ts does the SCAN / GET / PTTL.
  */
 
@@ -31,6 +32,10 @@ export interface StoredSession {
     endsAt?: string;
     /** Idle timeout of the session's rules at sign-in; 0 = none. */
     idleMinutes?: number;
+    /** "Sign in as" (SEC-11c): the admin who opened this session as the user, and the admin's own session. */
+    impersonatorId?: number;
+    impersonatorUsername?: string;
+    impersonatorJti?: string;
 }
 
 /** One tracked session as stored, with its expiry. */
@@ -49,7 +54,17 @@ export interface SessionRecord {
     endsAt: string | null;
     /** Idle timeout in minutes (0 = none). */
     idleMinutes: number;
+    /**
+     * Set only on a "Sign in as" session (SEC-11c): the admin who opened it as the user (id, username) and the admin's
+     * own session. Such a session never counts towards the user's session limit.
+     */
+    impersonatorId?: number;
+    impersonatorUsername?: string;
+    impersonatorJti?: string;
 }
+
+/** Whether a session counts towards its user's session limit: an admin's "Sign in as" session never does (SEC-11c). */
+export const countsTowardSessionLimit = (record: Pick<SessionRecord, 'impersonatorId'>): boolean => record.impersonatorId === undefined;
 
 /** Longest User-Agent kept (matches AuditLog.userAgent); longer ones are cut. */
 const MAX_USER_AGENT = 400;
@@ -80,7 +95,7 @@ export function parseSessionRecord(key: string, value: string | null, ttlMs: num
         // Not JSON: keep the session, without details.
     }
 
-    return {
+    const record: SessionRecord = {
         jti,
         ip: textOrNull(stored.ip, 64),
         userAgent: textOrNull(stored.userAgent, MAX_USER_AGENT),
@@ -90,4 +105,12 @@ export function parseSessionRecord(key: string, value: string | null, ttlMs: num
         endsAt: isoOrNull(stored.endsAt),
         idleMinutes: typeof stored.idleMinutes === 'number' && Number.isInteger(stored.idleMinutes) && stored.idleMinutes > 0 ? stored.idleMinutes : 0,
     };
+    const impersonatorId = stored.impersonatorId;
+    if (typeof impersonatorId === 'number' && Number.isInteger(impersonatorId) && impersonatorId > 0) {
+        record.impersonatorId = impersonatorId;
+        record.impersonatorUsername = textOrNull(stored.impersonatorUsername, 50) ?? `#${impersonatorId}`;
+        const impersonatorJti = textOrNull(stored.impersonatorJti, 100);
+        if (impersonatorJti) record.impersonatorJti = impersonatorJti;
+    }
+    return record;
 }
