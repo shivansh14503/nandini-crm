@@ -1018,6 +1018,12 @@ changes for users until an admin turns them on.
       - [x] Security groups on the user (2026-12-02, CRM-222): shown and edited in the Admin › Users drawer
             (`PUT /api/admin/users/:id/security-groups`), audited on each group and on the user; adding or removing a
             member follows the manage rule on both screens (system-design §8.7b).
+      - [x] Bulk add users from a sheet (2026-12-02, CRM-222): Admin › Users › Bulk add uploads an .xlsx / .csv, maps
+            its columns, checks every row on the server with Add user's rules (blank usernames made from the name,
+            Reports to by username / email / name, managers in the same sheet above their people) and adds the ready
+            ones in small sequential requests, each with its invite; rows not added download with their errors
+            (`POST /api/admin/users/import`, system-design §8.7). A re-sent batch (answer lost to a timeout) never adds
+            a row twice (`UserImportRows`, migration `20270115090000_user_import_rows`).
 - [ ] SEC-12 Security alerts — M, Should, P1
 
 **Company and localization (ORG)**

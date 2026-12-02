@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
@@ -8,15 +8,18 @@ import { requireUser } from '../../utils/requestContext.js';
 import { leaverService } from '../mass-actions/leaver.service.js';
 import { securityGroupService } from '../security-groups/securityGroup.service.js';
 import { setUserSecurityGroupsSchema, type SetUserSecurityGroupsInput } from '../security-groups/securityGroup.validator.js';
+import { userImportService } from './userAdmin.import.js';
 import { userAdminService } from './userAdmin.service.js';
 import {
     createUserSchema,
     listUsersQuerySchema,
     updateUserSchema,
     userIdParamSchema,
+    userImportSchema,
     type CreateUserInput,
     type ListUsersQuery,
     type UpdateUserInput,
+    type UserImportBody,
 } from './userAdmin.validator.js';
 
 /**
@@ -36,6 +39,28 @@ import {
  *                                → 201 { user: AdminUserDto (invitePending: true), invite: { status: sent | failed |
  *                                  mail_disabled, purpose, sentTo, expiresAt? , error? } }   (added even when the email failed)
  *                                409 DUPLICATE_RECORD (username | email) · 400 VALIDATION_ERROR · 400 INVALID_MANAGER
+ *   POST   /import              (Bulk add from a sheet the browser parsed) { rows: [{ rowNumber, values: { firstName?, lastName?,
+ *                                 email?, username?, role?, department?, jobTitle?, reportsTo?, mobile?, officePhone?,
+ *                                 isGroupUser? } }] (1..200; cells text | number | null, ≤ 200 chars), defaultRole?,
+ *                                 allowOtherDomain? (false; every row), fileName?, importId? (uuid: groups one import's
+ *                                 requests in the audit; a row this import already added, same rowNumber, comes back
+ *                                 as created with its user instead of being added again), dryRun (false) }
+ *                                Each row follows Add user's rules; a blank username is made from the name (as the form
+ *                                suggests it, de-duplicated); reportsTo is a username, email or full name of an active
+ *                                non-group user or of an earlier row; isGroupUser Yes/No/True/False/1/0 (blank = No).
+ *                                dryRun → { dryRun: true, total, ready, errors, rows: UserImportRowResult[] } (no writes)
+ *                                else adds the ready rows in order, ≤ 10 per request (the dialog sends 5 at a time)
+ *                                → { dryRun: false, total, created, failed, rows } with per-row outcome and invite
+ *                                UserImportRowResult: { rowNumber, outcome: ready | error | created | failed, username,
+ *                                fullName, email, role, department, reportsTo: { id | null, name } | null, isGroupUser,
+ *                                errors: [{ field (column | row), message }], userId?, invite?: { status: sent | failed |
+ *                                mail_disabled, error } }. A failed row never stops the others; nothing after the rows
+ *                                are saved (caches, enrolment, an invite) fails the request, and invites stop after 15 s
+ *                                (the rest: failed, "Resend invite"), as a slow mail server can take ~20 s per send.
+ *                                Audited per user (CREATE, INVITE_SENT) and per request (Import IMPORT { entity: users,
+ *                                fileName, total, created, failed, alreadyAdded? }), source IMPORT. 400
+ *                                VALIDATION_ERROR (rows: > 200, > 10 when adding, or a rowNumber twice) ·
+ *                                429 after 60 adding requests / 10 min per admin (dry runs aren't counted)
  *   PATCH  /:id                 { firstName?, lastName?, email?, allowOtherDomain?, role?, department?, jobTitle?, reportsToId?,
  *                                 mobile?, officePhone?, isGroupUser?, onLeave? } → AdminUserDto (+ signedOutSessions when the
  *                                 role changed: the user is signed out so the new role applies)
@@ -88,6 +113,17 @@ const sendInviteLimiter = createRateLimiter({
     message: 'Too many emails sent. Please wait a few minutes.',
 });
 
+/** Bulk add's adding requests (≤ 10 users each, so ≤ 600 users and invite emails per 10 min); dry runs pass. */
+const userImportLimiter = createRateLimiter({
+    keyPrefix: 'ratelimit:admin-user-import',
+    max: 60,
+    windowSeconds: 10 * 60,
+    keyGenerator: (req: Request) => `user:${req.user?.id ?? 'unknown'}`,
+    message: 'Too many users added in a short time. Please wait a few minutes, then try the rest.',
+});
+const limitUserImportCommits = (req: Request, res: Response, next: NextFunction) =>
+    (req.body as UserImportBody).dryRun ? next() : userImportLimiter(req, res, next);
+
 const idOf = (req: Request) => Number(req.params.id);
 
 router.get('/', validateRequest({ query: listUsersQuerySchema }), async (req: Request, res: Response) => {
@@ -97,6 +133,13 @@ router.get('/', validateRequest({ query: listUsersQuerySchema }), async (req: Re
 
 router.get('/meta', async (_req: Request, res: Response) => {
     sendSuccess(res, await userAdminService.meta());
+});
+
+// Before the /:id routes, like /meta.
+router.post('/import', validateRequest({ body: userImportSchema }), limitUserImportCommits, async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await userImportService.import(requireUser(req), req.body as UserImportBody);
+    sendSuccess(res, result, result.dryRun ? 'Rows checked' : `${result.created} ${result.created === 1 ? 'user' : 'users'} added`);
 });
 
 router.get('/:id', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {

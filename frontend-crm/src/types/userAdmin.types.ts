@@ -265,3 +265,98 @@ export type DeactivateResult = AdminUserStatusResult & {
     transfer: MassActionDto | null;
     transferError: { code: string; message: string } | null;
 };
+
+// ─── Bulk add from a sheet (SEC-11b) ──────────────────────────────────────────
+
+/** Most rows one file may hold (`MAX_USER_IMPORT_ROWS`): the check and the whole add take at most this many. */
+export const MAX_USER_IMPORT_ROWS = 200;
+/** Rows sent per add request: each user costs a password hash and an emailed invite, so requests stay short. */
+export const USER_IMPORT_CHUNK_SIZE = 5;
+/**
+ * How long the dialog waits for one add request. Longer than the app's 30 s default: each new user is emailed an invite
+ * while the request runs, and a slow mail server can take ~20 s per step (the server stops sending invites after 15 s,
+ * but one already started runs to its end). A batch whose answer is lost anyway can be sent again with the same
+ * `importId`: rows it already added come back as added, never twice.
+ */
+export const USER_IMPORT_COMMIT_TIMEOUT_MS = 120_000;
+/** Longest cell the API accepts in an imported row. */
+export const USER_IMPORT_CELL_MAX_LENGTH = 200;
+
+/** The sheet's cells of one row, by column (blank cells left out). Reports To names a username, email or full name. */
+export interface UserImportRowValues {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    username?: string;
+    role?: string;
+    department?: string;
+    jobTitle?: string;
+    reportsTo?: string;
+    mobile?: string;
+    officePhone?: string;
+    /** Yes / No / True / False / 1 / 0; blank = No. */
+    isGroupUser?: string;
+}
+
+export interface UserImportRow {
+    /** The row's line in the file (the header is line 1). */
+    rowNumber: number;
+    values: UserImportRowValues;
+}
+
+/** POST /api/admin/users/import. `dryRun` checks the rows without saving; an add sends at most 10 rows per request. */
+export interface UserImportBody {
+    rows: UserImportRow[];
+    /** The role of rows whose Role cell is blank. */
+    defaultRole?: string;
+    /** Every row may use an email outside the company domains (the user form's checkbox). */
+    allowOtherDomain?: boolean;
+    fileName?: string;
+    /**
+     * Groups the requests of one import in the audit log, and makes an add safe to send again: a row this import
+     * already added (same `rowNumber`) comes back as `created` with its user instead of being added twice.
+     */
+    importId?: string;
+    dryRun: boolean;
+}
+
+/** ready / error in a check; created / failed in an add. */
+export type UserImportOutcome = 'ready' | 'created' | 'error' | 'failed';
+
+export interface UserImportRowResult {
+    rowNumber: number;
+    outcome: UserImportOutcome;
+    /** Given, or made from the name when the cell is blank. */
+    username: string | null;
+    fullName: string | null;
+    email: string | null;
+    /** The role as Admin › Roles spells it. */
+    role: string | null;
+    department: string | null;
+    /** `id` null = a person added by an earlier row of the same file. */
+    reportsTo: { id: number | null; name: string } | null;
+    isGroupUser: boolean;
+    errors: { field: string; message: string }[];
+    /** Added users only. */
+    userId?: number;
+    /** Added users only: the invite email (the user is added even when it failed). */
+    invite?: { status: 'sent' | 'failed' | 'mail_disabled'; error: string | null };
+}
+
+/** A check (`dryRun: true`): nothing saved. */
+export interface UserImportCheck {
+    dryRun: true;
+    total: number;
+    ready: number;
+    errors: number;
+    rows: UserImportRowResult[];
+}
+
+/** An add (`dryRun: false`) of one batch of rows. */
+export interface UserImportCommit {
+    dryRun: false;
+    total: number;
+    created: number;
+    failed: number;
+    rows: UserImportRowResult[];
+}

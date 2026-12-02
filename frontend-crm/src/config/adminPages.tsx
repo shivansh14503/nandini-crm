@@ -71,7 +71,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         icon: <ManageAccountsOutlinedIcon />,
         href: ROUTES.ADMIN_USERS,
         highlights: ['Add users', 'Roles', 'Reset password', 'Deactivate'],
-        keywords: ['user management', 'employees', 'staff', 'password', 'invite', 'manager', 'department', 'leaver', 'reports to'],
+        keywords: ['user management', 'employees', 'staff', 'password', 'invite', 'manager', 'department', 'leaver', 'reports to', 'bulk add', 'import users'],
     },
     {
         key: 'roles',

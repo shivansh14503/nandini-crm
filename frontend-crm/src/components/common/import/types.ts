@@ -37,8 +37,8 @@ export interface ImportFieldDef {
 }
 
 export interface ImportEntityConfig {
-    /** A module of the shared import (/api/import), or an admin list with its own import (Admin › Holidays). */
-    entity: ImportEntityType | 'holidays';
+    /** A module of the shared import (/api/import), or an admin list with its own import (Admin › Holidays, Users). */
+    entity: ImportEntityType | 'holidays' | 'users';
     singular: string;
     plural: string;
     fields: ImportFieldDef[];

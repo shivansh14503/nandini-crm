@@ -179,6 +179,113 @@ function assertFullNameFits(fullName: string, path: string): void {
 const audit = (tx: TransactionClient, actor: AuthUser, id: number, action: 'CREATE' | 'UPDATE' | 'STATUS_CHANGE', changes: unknown) =>
     auditService.record(tx, { entityType: 'User', entityId: String(id), action, changedBy: actor.username, changes });
 
+// ── Create ───────────────────────────────────────────────────────────────────
+
+/** What `createUserRecord` saved: enough for the after-commit steps (caches, calendar enrolment, the invite). */
+export interface CreatedUserRecord {
+    id: number;
+    username: string;
+    email: string;
+    firstName: string | null;
+    fullName: string;
+    isGroupUser: boolean;
+    /** Bulk add only: this sheet row of this import had already added the user (a batch sent again), nothing was saved. */
+    replayed?: boolean;
+}
+
+/** Bulk add (SEC-11b): the import and sheet row a new user comes from (`UserImportRows`). */
+export interface UserImportRowKey {
+    importId: string;
+    rowNumber: number;
+}
+
+const importRowLock = (key: UserImportRowKey) => `user-import-row:${key.importId}:${key.rowNumber}`;
+
+/**
+ * Saves a new user (active, Invited) with every create rule, lock and the CREATE audit entry, in its own transaction.
+ * No after-commit effects: the caller drops the user caches, reconciles calendar enrolment and sends the invite (Add
+ * user does it per user, bulk add once per request). `companyDomains`: Admin › API Integrations' company domains.
+ * 409 DUPLICATE_RECORD (username | email) · 400 VALIDATION_ERROR (email domain, names too long, role) · 400
+ * INVALID_MANAGER · 403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD (role).
+ * `importRow` (bulk add): the row is recorded with the user, and a row this import already added (a batch sent again
+ * after its answer was lost) returns that user with `replayed: true` instead of adding another; under a lock per row,
+ * so two overlapping requests can't both add it.
+ */
+export async function createUserRecord(
+    actor: AuthUser,
+    input: CreateUserInput,
+    ctx: { companyDomains: readonly string[]; importRow?: UserImportRowKey },
+): Promise<CreatedUserRecord> {
+    const email = input.email;
+    const isGroupUser = input.isGroupUser ?? false;
+    assertCompanyEmailAllowed(email, input.allowOtherDomain ?? false, ctx.companyDomains);
+    const lastName = input.lastName ?? null;
+    const fullName = joinFullName(input.firstName, lastName);
+    assertFullNameFits(fullName, lastName ? 'lastName' : 'firstName');
+    // Hashed before the transaction: bcrypt takes ~a quarter second and needs no lock.
+    const passwordHash = await unusablePasswordHash();
+
+    const { importRow } = ctx;
+    const saved = await runInTransaction(async (tx) => {
+        const checksEmail = holdsAddress({ isActive: true, isGroupUser });
+        await acquireLocks(tx, [
+            usernameLock(input.username),
+            checksEmail ? userEmailLockKey(email) : null,
+            input.reportsToId ? REPORTS_TO_LOCK : null,
+            importRow ? importRowLock(importRow) : null,
+        ]);
+        if (importRow) {
+            const seen = await tx.userImportRow.findUnique({
+                where: { importId_rowNumber: importRow },
+                select: { user: { select: { id: true, username: true, email: true, firstName: true, fullName: true, isGroupUser: true } } },
+            });
+            if (seen) return { replayed: true as const, user: seen.user };
+        }
+        // Case-insensitive (SQL Server collation): "Palak" already taken blocks "palak".
+        if (await tx.user.findFirst({ where: { username: input.username }, select: { id: true } })) {
+            throw fieldError(`The username "${input.username}" is already taken.`, StatusCodes.CONFLICT, 'DUPLICATE_RECORD', 'username');
+        }
+        if (checksEmail) await assertUserEmailFree(tx, email, null);
+        if (input.reportsToId) await assertManager(tx, null, input.reportsToId);
+        const role = await pickedRole(tx, input.role);
+        await assertMayManage(tx, actor, null, role, 'role');
+        const department = input.department ? canonicalDepartment(input.department, await knownDepartments(tx)) : null;
+
+        const created = await tx.user.create({
+            data: {
+                username: input.username,
+                passwordHash,
+                role,
+                email,
+                fullName,
+                firstName: input.firstName,
+                lastName,
+                phone: input.mobile ?? null,
+                officePhone: input.officePhone ?? null,
+                department,
+                jobTitle: input.jobTitle ?? null,
+                reportsToId: input.reportsToId ?? null,
+                isActive: true,
+                isGroupUser,
+                onLeave: false,
+                invitePending: true,
+                createdBy: actor.username,
+            },
+            select: ADMIN_USER_SELECT,
+        });
+        // A snapshot of the new user: no password or hash.
+        await audit(tx, actor, created.id, 'CREATE', adminUserAuditSnapshot(created));
+        if (importRow) await tx.userImportRow.create({ data: { ...importRow, userId: created.id } });
+        return { replayed: false as const, user: created };
+    });
+    if (saved.replayed) {
+        const u = saved.user;
+        return { id: u.id, username: u.username, email: u.email ?? email, firstName: u.firstName, fullName: u.fullName, isGroupUser: u.isGroupUser, replayed: true };
+    }
+    const row = saved.user;
+    return { id: row.id, username: row.username, email, firstName: row.firstName, fullName: row.fullName, isGroupUser };
+}
+
 // ── Service ──────────────────────────────────────────────────────────────────
 
 export interface AdminUserListResult {
@@ -298,58 +405,11 @@ export const userAdminService = {
      * INVALID_MANAGER. A failed email doesn't undo the add: `invite` carries the reason.
      */
     async create(actor: AuthUser, input: CreateUserInput): Promise<CreateUserResult> {
-        const email = input.email;
-        const isGroupUser = input.isGroupUser ?? false;
-        assertCompanyEmailAllowed(email, input.allowOtherDomain ?? false, (await loadCalendarSettings()).companyDomains);
-        const lastName = input.lastName ?? null;
-        const fullName = joinFullName(input.firstName, lastName);
-        assertFullNameFits(fullName, lastName ? 'lastName' : 'firstName');
-        // Hashed before the transaction: bcrypt takes ~a quarter second and needs no lock.
-        const passwordHash = await unusablePasswordHash();
-
-        const row = await runInTransaction(async (tx) => {
-            const checksEmail = holdsAddress({ isActive: true, isGroupUser });
-            await acquireLocks(tx, [usernameLock(input.username), checksEmail ? userEmailLockKey(email) : null, input.reportsToId ? REPORTS_TO_LOCK : null]);
-            // Case-insensitive (SQL Server collation): "Palak" already taken blocks "palak".
-            if (await tx.user.findFirst({ where: { username: input.username }, select: { id: true } })) {
-                throw fieldError(`The username "${input.username}" is already taken.`, StatusCodes.CONFLICT, 'DUPLICATE_RECORD', 'username');
-            }
-            if (checksEmail) await assertUserEmailFree(tx, email, null);
-            if (input.reportsToId) await assertManager(tx, null, input.reportsToId);
-            const role = await pickedRole(tx, input.role);
-            await assertMayManage(tx, actor, null, role, 'role');
-            const department = input.department ? canonicalDepartment(input.department, await knownDepartments(tx)) : null;
-
-            const created = await tx.user.create({
-                data: {
-                    username: input.username,
-                    passwordHash,
-                    role,
-                    email,
-                    fullName,
-                    firstName: input.firstName,
-                    lastName,
-                    phone: input.mobile ?? null,
-                    officePhone: input.officePhone ?? null,
-                    department,
-                    jobTitle: input.jobTitle ?? null,
-                    reportsToId: input.reportsToId ?? null,
-                    isActive: true,
-                    isGroupUser,
-                    onLeave: false,
-                    invitePending: true,
-                    createdBy: actor.username,
-                },
-                select: ADMIN_USER_SELECT,
-            });
-            // A snapshot of the new user: no password or hash.
-            await audit(tx, actor, created.id, 'CREATE', adminUserAuditSnapshot(created));
-            return created;
-        });
+        const row = await createUserRecord(actor, input, { companyDomains: (await loadCalendarSettings()).companyDomains });
         await invalidateUserCaches();
         // A new person with a company email on a served domain starts syncing their calendar (P2-2b).
         await reconcileUserQuietly(row.username, 'user_created', { actor: actor.username });
-        const invite = await inviteService.send(actor, { id: row.id, username: row.username, email, firstName: row.firstName, fullName: row.fullName }, 'invite');
+        const invite = await inviteService.send(actor, { id: row.id, username: row.username, email: row.email, firstName: row.firstName, fullName: row.fullName }, 'invite');
         return { user: await loadDto(row.id), invite };
     },
 

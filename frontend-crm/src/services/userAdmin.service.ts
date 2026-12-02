@@ -14,8 +14,12 @@ import type {
     LeaverTransferBody,
     SendInviteResult,
     UpdateAdminUserPayload,
+    UserImportBody,
+    UserImportCheck,
+    UserImportCommit,
     UserRecordsDto,
 } from '../types/userAdmin.types';
+import { USER_IMPORT_COMMIT_TIMEOUT_MS } from '../types/userAdmin.types';
 import type { MassActionDto } from '../types/massActions.types';
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
@@ -49,6 +53,21 @@ export const userAdminService = {
     async create(payload: CreateAdminUserPayload): Promise<CreateAdminUserResult> {
         const res = await apiClient.post<ApiResponse<CreateAdminUserResult>>(BASE, payload);
         broadcast();
+        return res.data;
+    },
+    /**
+     * Bulk add from a sheet (POST /import): `dryRun: true` checks the rows without saving; `dryRun: false` adds the
+     * ready rows of one batch (at most 10) and emails each new user an invite, so it gets a longer timeout
+     * (`USER_IMPORT_COMMIT_TIMEOUT_MS`) than the app's default.
+     */
+    async importUsers<D extends boolean>(body: UserImportBody & { dryRun: D }): Promise<D extends true ? UserImportCheck : UserImportCommit> {
+        const longWait = !body.dryRun && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function';
+        const res = await apiClient.post<ApiResponse<D extends true ? UserImportCheck : UserImportCommit>>(
+            `${BASE}/import`,
+            body,
+            longWait ? { signal: AbortSignal.timeout(USER_IMPORT_COMMIT_TIMEOUT_MS) } : undefined,
+        );
+        if (!body.dryRun) broadcast();
         return res.data;
     },
     /** A role change also signs the user out everywhere, so the new role applies at once. */

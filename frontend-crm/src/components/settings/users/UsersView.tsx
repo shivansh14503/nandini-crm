@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
     Alert,
     Box,
@@ -26,6 +27,7 @@ import {
 } from '@mui/material';
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
 import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded';
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
@@ -52,6 +54,10 @@ import { TransferRecordsDialog } from './TransferRecordsDialog';
 import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
 import { RoleAccessBadges, UserStatusChips, lastSignInText, userLabel } from './userAdminUi';
+import type { UserImportSummary } from './UserImportDialog';
+
+// Bulk add (file parsing, column mapping, the check) is fetched the first time "Bulk add" opens it, not with the page.
+const UserImportDialog = dynamic(() => import('./UserImportDialog').then((m) => m.UserImportDialog), { ssr: false });
 
 const ALL = '';
 
@@ -187,6 +193,8 @@ export function UsersView() {
     const [transferTarget, setTransferTarget] = useState<AdminUserDto | null>(null);
     /** "Resend invite" / "Send password reset link", or the invite email that failed right after Add user. */
     const [inviteTarget, setInviteTarget] = useState<{ user: AdminUserDto; error: string | null } | null>(null);
+    /** "Bulk add" from a sheet (SEC-11b). */
+    const [bulkOpen, setBulkOpen] = useState(false);
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
     const showToast = (message: string, severity: Toast['severity'] = 'success') => setToast({ open: true, message, severity });
 
@@ -326,7 +334,15 @@ export function UsersView() {
                         </Typography>
                     </Box>
                 </Box>
-                <Box sx={{ display: 'flex', gap: 1, width: { xs: '100%', md: 'auto' }, justifyContent: { xs: 'stretch', md: 'flex-end' } }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', md: 'auto' }, justifyContent: { xs: 'stretch', md: 'flex-end' } }}>
+                    <Button
+                        variant="outlined"
+                        startIcon={<FileUploadOutlinedIcon />}
+                        onClick={() => setBulkOpen(true)}
+                        sx={{ ...secondaryButtonSx, flex: { xs: 1, md: 'none' }, minHeight: 40, whiteSpace: 'nowrap' }}
+                    >
+                        Bulk add
+                    </Button>
                     <Button
                         variant="contained"
                         startIcon={<PersonAddAltRoundedIcon />}
@@ -793,6 +809,24 @@ export function UsersView() {
                     );
                 }}
             />
+
+            {/* Mounted only while open, so its code loads on first use. */}
+            {bulkOpen && (
+                <UserImportDialog
+                    open
+                    onClose={(summary: UserImportSummary | null) => {
+                        setBulkOpen(false);
+                        if (!summary) return;
+                        const added = `Added ${fmtCount(summary.created)} ${summary.created === 1 ? 'user' : 'users'}.`;
+                        if (summary.invitesNotSent > 0) {
+                            const n = summary.invitesNotSent;
+                            showToast(`${added} ${fmtCount(n)} ${n === 1 ? 'invite was' : 'invites were'} not sent: resend from the user’s menu.`, 'warning');
+                        } else {
+                            showToast(added);
+                        }
+                    }}
+                />
+            )}
 
             <AppToast
                 open={toast.open}

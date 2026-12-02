@@ -855,6 +855,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | --- | --- | --- | --- | --- |
 | `session:{userId}:{jti}` | string (JSON: ip, userAgent, createdAt, lastSeenAt, endsAt, idleMinutes) | the longest session (built in `SESSION_TTL_SECONDS`, 8 h), or the idle timeout when sooner, slid forward by requests (SEC-02) | login | Revocable sessions; logout deletes the key; a password change deletes every other key of the user, a set-password link deletes all of them; My Profile lists them (`SCAN` + `GET` + `PTTL`) and signs out one or all others; Admin › Sessions lists everyone's (`SCAN session:*`) and signs any out; a sign-in beyond the session limit deletes the oldest; Admin › Users deletes all of a user's keys on deactivation or a role change |
 | `ratelimit:admin-send-invite:user:{id}` | counter | 10 min | `POST /api/admin/users/:id/send-invite` | 20 invite / reset-link emails / 10 min / admin |
+| `ratelimit:admin-user-import:user:{id}` | counter | 10 min | `POST /api/admin/users/import` with `dryRun: false` (Bulk add, SEC-11b) | 60 adding requests (≤ 10 users each: ≤ 600 users and invite emails) / 10 min / admin; dry runs aren't counted |
 | `ratelimit:set-password-link:ip:{ip}` | counter | 15 min | `POST /api/auth/invite/verify`, `/invite/accept` | 30 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
 | `ratelimit:change-password:user:{id}` | counter | 15 min | `POST /api/auth/change-password` | 10 password changes (right or wrong) / 15 min / user |
 | `ratelimit:session-revoke:user:{id}` | counter | 10 min | `DELETE /api/me/sessions[/:id]` | 30 session sign-outs / 10 min / user |
@@ -2506,6 +2507,39 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   `POST /:id/transfer`, progress `GET /:id/transfer`, `POST /:id/transfer/cancel`). It is one background Mass Update
   run (`module = 'leaver'`); how records are picked, what "open" means and how follow-ups and repeating activities
   move: §5.7.
+- **Bulk add (SEC-11b, CRM-222):** "Bulk add" in the header opens `UserImportDialog` (loaded on first open with
+  `next/dynamic`), modelled on Admin › Holidays' import: upload an .xlsx / .csv (parsed in the browser with the shared
+  import kit), map its columns (First Name*, Last Name, Email*, Username, Role, Department, Job Title, Reports To,
+  Mobile, Office Phone, Group User), then a server check (`POST /api/admin/users/import` with `dryRun: true`, up to 200
+  rows) with a "Role for rows without one" picker and the "allow another domain" option for every row (shown, as in the
+  user form, whenever an email is outside the company domains, so every time when none are set). Every row
+  follows Add user's rules, read once per request (`userAdmin.import.ts`, a pure classifier plus lookups): a blank
+  username is made from the name as the drawer suggests it (`suggestUsername` + `firstFreeUsername`, ported to
+  `user-admin/username.ts` and contract-tested), emails and usernames must also be free among earlier rows of the
+  sheet, Reports to names a username, email or full name of an active non-group user or of an earlier row (a manager
+  further down the sheet or an ambiguous name is a row problem; a full name or address the row shares with someone
+  else is looked up as theirs, the row itself counting toward "Two people are called X"; an address held by an
+  earlier group row and an earlier person names the person), and the SEC-10 manage rule is a row problem on Role.
+  Only ready rows are sent, 5 per request one after another (≤ 10 accepted): every user costs a bcrypt hash, a locked
+  transaction and a synchronous invite email, and a slow mail server can take ~20 s per send, so the dialog gives an
+  adding request 2 minutes (`USER_IMPORT_COMMIT_TIMEOUT_MS`, not the app's 30 s) and the server stops sending invites
+  once the request has run 15 s (`USER_IMPORT_INVITE_BUDGET_MS`; the rest are reported not sent, for Resend invite).
+  The server checks the rows again and adds each through `createUserRecord`, the same create as Add user (own
+  transaction, locks, `User CREATE` audit), so one bad row never stops the others. **A batch sent again is safe:**
+  each added row is kept in `UserImportRows` (importId + rowNumber → user, and later its invite outcome) in the user's
+  own transaction, under a lock per row; a request with the same `importId` reports rows found there as added (their
+  user, the kept invite outcome or "not known") without checking, adding or inviting them again. So when an answer is
+  lost (timeout, dropped connection), "Try the rest" re-sends that batch, and a group login with a blank username
+  can't get a second account. A batch the admin leaves unknown (Finish without trying again) is listed "may already be
+  added: check the Users list" in the results and the download. After a request's rows: user caches dropped once,
+  calendar enrolment per new user (the enrolment context read once), then the invites one by one; none of these
+  after-save steps (nor the summary audit) fails the request: a throw is logged, and an invite that throws is that
+  row's "not sent". A user whose invite wasn't sent stays added and is listed in the results ("Resend it from the
+  user's menu"). Rows not added can be
+  downloaded as an .xlsx with an Errors column and uploaded again. Each request is audited with source `IMPORT` and the
+  dialog's `importId` as request id, plus one `Import IMPORT` summary (`entity: users`, `alreadyAdded` when a re-sent
+  batch held rows added before); adding requests are limited to
+  60 / 10 min per admin (`ratelimit:admin-user-import`, dry runs not counted).
 
 ### 8.7a Admin › Roles (`/admin/roles`)
 

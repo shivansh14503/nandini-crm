@@ -3,7 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ApiClientError } from '@/services/apiClient';
 import { userAdminService } from '@/services/userAdmin.service';
 import { isMassActionActive, type MassActionDto } from '@/types/massActions.types';
-import type { AdminUserListParams, CreateAdminUserPayload, LeaverTransferBody, UpdateAdminUserPayload } from '@/types/userAdmin.types';
+import type { AdminUserListParams, CreateAdminUserPayload, LeaverTransferBody, UpdateAdminUserPayload, UserImportBody } from '@/types/userAdmin.types';
 import { queryKeys } from './queryKeys';
 import { MASS_ACTIONS_KEY } from './useMassActions';
 import { MASTER_DATA_QUERY_KEY } from './useMasterData';
@@ -55,6 +55,10 @@ function useUserAdminMutation<TArgs, TResult>(
 }
 
 export const useCreateAdminUser = () => useUserAdminMutation((payload: CreateAdminUserPayload) => userAdminService.create(payload), () => null);
+
+/** One batch of a bulk add from a sheet (the check is a plain query: it saves nothing). */
+export const useImportAdminUsers = () =>
+    useUserAdminMutation((body: UserImportBody & { dryRun: false }) => userAdminService.importUsers(body), () => null);
 
 export const useUpdateAdminUser = () =>
     useUserAdminMutation(
