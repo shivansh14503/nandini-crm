@@ -33,7 +33,10 @@ interface AuthContextType {
      * Rejects on a wrong password, or after signing out here when the account that answered is not the expired one.
      */
     reauthenticate: (password: string) => Promise<void>;
-    /** Signs in and returns the signed-in user. */
+    /**
+     * Signs in and returns the signed-in user. Rejects with PasswordExpiredError (no session) when the password has
+     * expired: the sign-in page then opens /set-password with its token.
+     */
     login: (credentials: LoginPayload) => Promise<User>;
     /** Sets the password from an emailed link (/set-password) and signs in, like `login`. */
     setPasswordFromLink: (payload: AcceptSetPasswordLinkPayload) => Promise<User>;
@@ -51,6 +54,17 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // from a first visit and surfaced as "session expired" on the login page.
 const HAD_SESSION_KEY = 'crm.hadSession';
 export const SESSION_EXPIRED_KEY = 'crm.sessionExpired';
+
+/** The right password, but it has expired (SEC-01): no session; `setPasswordToken` opens /set-password (15 minutes). */
+export class PasswordExpiredError extends Error {
+    constructor(
+        readonly setPasswordToken: string,
+        message = 'Your password has expired. Choose a new one.',
+    ) {
+        super(message);
+        this.name = 'PasswordExpiredError';
+    }
+}
 /** API error code (401) of a wrong username or password at sign-in: not a session that ended. */
 const INVALID_CREDENTIALS = 'INVALID_CREDENTIALS';
 
@@ -252,7 +266,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return signedInUser;
     };
 
-    const login = async (credentials: LoginPayload) => signedIn((await authService.login(credentials)).user);
+    const login = async (credentials: LoginPayload) => {
+        const res = await authService.login(credentials);
+        if ('passwordExpired' in res) throw new PasswordExpiredError(res.setPasswordToken, res.message);
+        return signedIn(res.user);
+    };
 
     // A new session for whoever the link was for: whatever was cached for an earlier user in this tab goes.
     const setPasswordFromLink = async (payload: AcceptSetPasswordLinkPayload) => {
@@ -265,6 +283,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const expected = userRef.current;
         if (!expected || !sessionExpiredRef.current) throw new Error('There is no ended session to sign in to.');
         const res = await authService.login({ username: expected.username, password });
+        if ('passwordExpired' in res) {
+            throw new Error('Your password has expired. Discard the changes and sign in again to choose a new one.');
+        }
         if (res.user.id !== expected.id) {
             // Never carry one person's draft on under another person's account.
             clearSession();

@@ -15,13 +15,25 @@ import { accessDtoOf, type AuthMeDto } from '../profile/profile.dto.js';
 
 /** POST /api/auth/login — body already validated by `validateRequest({ body: loginSchema })`. */
 export async function login(req: Request, res: Response): Promise<void> {
-    const { user, token } = await authService.loginUser(req.body as LoginInput, {
+    const result = await authService.loginUser(req.body as LoginInput, {
         ip: req.ip,
         userAgent: req.get('user-agent'),
     });
+    if ('passwordExpired' in result) {
+        // No cookie: the user chooses a new password on /set-password with this short-lived token (SEC-01).
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(StatusCodes.OK).json({ status: 'ok', message: 'Your password has expired. Choose a new one.', passwordExpired: true, setPasswordToken: result.setPasswordToken });
+        return;
+    }
 
-    setAuthCookie(res, token);
-    res.status(StatusCodes.OK).json({ status: 'ok', message: 'Login successful', user });
+    setAuthCookie(res, result.token);
+    res.status(StatusCodes.OK).json({ status: 'ok', message: 'Login successful', user: result.user });
+}
+
+/** GET /api/auth/password-policy — public: the password rules the sign-in pages check live (no lockout numbers). */
+export async function getPasswordPolicy(_req: Request, res: Response): Promise<void> {
+    const { loadPasswordPolicy, publicPasswordPolicy } = await import('./passwordPolicy.js');
+    res.status(StatusCodes.OK).json({ status: 'ok', policy: publicPasswordPolicy(await loadPasswordPolicy()) });
 }
 
 /** POST /api/auth/logout — always clears the cookie; revokes the session too when the token is still valid. */

@@ -13,6 +13,7 @@ import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlin
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import { ROUTES } from '@/config/constants';
 
@@ -88,6 +89,21 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_SECURITY_GROUPS,
         highlights: ['Teams & branches', 'Sub-groups', 'Members', 'Group record access'],
         keywords: ['teams', 'branches', 'security suite', 'group access'],
+    },
+    {
+        key: 'password-policy',
+        area: 'users',
+        title: 'Password & Sign-in',
+        description: 'Set what a new password must contain, how many old passwords it can’t repeat, when passwords expire, and how many wrong passwords lock an account.',
+        icon: <PasswordOutlinedIcon />,
+        href: ROUTES.ADMIN_PASSWORD_POLICY,
+        highlights: ['Password rules', 'Remembered passwords', 'Expiry', 'Account lockout'],
+        keywords: ['password policy', 'password complexity', 'password history', 'password expiry', 'lockout', 'locked account', 'wrong password', 'sign in', 'login security'],
+        settings: [
+            { label: 'Password rules', href: `${ROUTES.ADMIN_PASSWORD_POLICY}#password-policy-rules`, keywords: ['minimum length', 'capital letter', 'symbol', 'special character'] },
+            { label: 'Password expiry', href: `${ROUTES.ADMIN_PASSWORD_POLICY}#password-policy-history`, keywords: ['expire', 'change every', 'remembered passwords', 'reuse'] },
+            { label: 'Account lockout', href: `${ROUTES.ADMIN_PASSWORD_POLICY}#password-policy-lockout`, keywords: ['locked', 'failed attempts', 'wrong passwords'] },
+        ],
     },
     // Company
     {

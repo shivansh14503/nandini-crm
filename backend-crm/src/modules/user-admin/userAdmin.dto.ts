@@ -39,8 +39,9 @@ export const ADMIN_USER_SELECT = {
     // Shown, never edited, here: the user sets it in My Profile › Notifications.
     preference: { select: OUT_OF_OFFICE_SELECT },
     reportsTo: { select: { ...USER_REF_SELECT, isActive: true } },
-    // The newest set-password link not used or revoked (it may have expired): the "Invited" / "Reset link sent" chip.
-    invites: { where: { usedAt: null, revokedAt: null }, orderBy: { id: 'desc' }, take: 1, select: { purpose: true, createdAt: true, expiresAt: true } },
+    // The newest set-password link not used or revoked (it may have expired): the "Invited" / "Reset link sent" chip. Not
+    // the short link sign-in hands out for an expired password: no admin sent it.
+    invites: { where: { usedAt: null, revokedAt: null, purpose: { not: 'expired' } }, orderBy: { id: 'desc' }, take: 1, select: { purpose: true, createdAt: true, expiresAt: true } },
     // Active direct reports (an inactive one no longer reports to anybody in practice).
     _count: { select: { directReports: { where: { isActive: true } } } },
 } as const;

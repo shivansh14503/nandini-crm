@@ -226,9 +226,9 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   retired can have one).
 - **Account lockout** (2026-11-28, `modules/auth/accountLockout.ts`): besides the per-address limit
   (`ratelimit:login:{ip}`), the account itself is locked after too many wrong passwords in a row, from any address.
-  Defaults in one place, `DEFAULT_LOCKOUT_POLICY`: **5** wrong passwords within **15 minutes** lock it for
-  **15 minutes**; callers read them through `getLockoutPolicy()` (async) so a later Admin › Password rules screen can
-  store them without touching sign-in. State lives on `Users` (`failedLoginCount`, `lastFailedLoginAt`, `lockedUntil`),
+  The numbers come from the company's password policy (Admin › Password & Sign-in, below) through
+  `getLockoutPolicy()`; until an admin saves one they are `DEFAULT_LOCKOUT_POLICY`: **5** wrong passwords within
+  **15 minutes** lock it for **15 minutes** (3–20 tries, 1–1440 minutes each). State lives on `Users` (`failedLoginCount`, `lastFailedLoginAt`, `lockedUntil`),
   not Redis, so it survives restarts and admins can see it. A wrong password is counted under the `user:id:<id>` lock
   (simultaneous guesses all count); the one that reaches the limit sets `lockedUntil`, starts the count again from 0
   and audits `ACCOUNT_LOCKED` once (WARNING). While locked, sign-in answers `423 ACCOUNT_LOCKED` ("… locked for N more
@@ -275,10 +275,37 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   explicit **Sign out** sets `signedOutByUser` in the same render as clearing the user, so guards go to plain `/login`
   (never `?next=`), matching the navbar's own navigation. `utils/safeNextPath.ts` has no imports (its login path
   mirrors `ROUTES.LOGIN`) because the backend contract test loads it with tsx, which can't resolve the `@/` alias.
+- **Password and sign-in policy** (2026-12-02, admin plan SEC-01, Admin › Password & Sign-in at
+  `/admin/password-policy`): one company setting of the settings registry, `security.passwordPolicy`
+  (`modules/auth/passwordPolicy.ts`; versioned saves, 409 on a stale screen, audited as Configuration). It holds the
+  rules a new password must pass (minimum length 6–64; a letter, a capital, a small letter, a number, a symbol, each
+  optional; not the username), `historyCount` (0–12 old passwords a new one can't repeat; the current one is always
+  refused), `expiryDays` (0 = never, up to 365) and the lockout numbers above. Before an admin saves it the built-in
+  rules apply, exactly the CRM's earlier ones (8+, a letter and a number, not the username, no history, no expiry,
+  5 / 15 / 15). `loadPasswordPolicy()` never throws (a failed read uses the built-in rules).
+  - **One rules core**: `modules/auth/core/passwordRules.ts` (pure: `passwordRulesFor(policy, audience)`,
+    `passwordPolicyIssue`, expiry helpers, the limits) is copied to `frontend-crm/src/lib/password-rules` by
+    `npm run sync:password-rules`; `contractSync.test.ts` fails while the copies differ. Character classes work in any
+    script (`\p{Lu}`, `\p{Ll}`, a symbol is anything not a letter, number or space).
+  - **Public rules**: `GET /api/auth/password-policy` (no sign-in) returns the policy without the lockout numbers, so
+    the set-password page and My Profile show the same checklist the API enforces (`usePasswordPolicy`, the built-in
+    rules until it loads).
+  - **History** (`PasswordHistory`, database design §4.1e): changing a password, or setting one from a reset or expired
+    link, stores the replaced bcrypt hash in the same transaction (newest 12 kept). A new password is compared with the
+    remembered hashes in parallel (bcrypt runs on the libuv pool); a match answers `400 WEAK_PASSWORD` "Choose a password
+    you haven’t used recently: it can’t be your current password or any of your last N." Invites skip it.
+  - **Expiry**: a password set more than `expiryDays` ago (`passwordChangedAt`, else `createdAt`) still signs in only
+    after a correct password and every other check; then, instead of a session, sign-in clears the lockout count, issues
+    a 15-minute `expired` set-password link (`UserInvites.purpose = 'expired'`, `createdBy` NULL; inserted under
+    `user:id:<id>` only while the hash is still the one just checked, else `401 INVALID_CREDENTIALS`, so a reset that
+    commits during the check can't be undone by a link issued after it), audits `LOGIN_FAILED`
+    (`reason: Password expired: asked to choose a new one`) and answers `{ passwordExpired: true, setPasswordToken }`
+    with no cookie. The sign-in page opens `/set-password?token=…` ("Your password has expired"), where choosing a new
+    password signs the user in as for any link.
 - **Change password** (`POST /api/auth/change-password`, My Profile › Security): the current password is checked like a
-  sign-in (bcrypt, or a legacy plain-text row; always required), the new one against `modules/auth/passwordPolicy.ts` (8–128
-  characters, a letter and a digit, not the username, not the current password; the frontend's live checklist uses a
-  contract-tested copy). The bcrypt hash and `passwordChangedAt` are written in one transaction with a
+  sign-in (bcrypt, or a legacy plain-text row; always required), the new one against the company's password policy (above: its rules, not the current password, not a
+  remembered one; 128 characters at most; the frontend's live checklist uses the same rules core). The replaced hash goes
+  into `PasswordHistory` and the user's outstanding set-password links are revoked in the same transaction. The bcrypt hash and `passwordChangedAt` are written in one transaction with a
   `PASSWORD_CHANGE` audit entry (no password in it; `currentPassword`, `newPassword` and `confirmPassword` are
   redacted from any audit entry anyway), under the per-user lock `user:id:<id>` with the stored hash re-checked inside
   it, so two concurrent changes can't both succeed. After the commit `sessionService.revokeAllExcept(userId, jti)` deletes every
@@ -2199,8 +2226,8 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 - **Connected accounts tab** (Profile Phase 4, as of 2026-11-26):
   `CalendarConnectionsCard` (§8.6), status only since P2-2b (the company calendar is connected by admins; nothing to
   connect or disconnect). Also in the navbar user menu and the mobile drawer.
-- **Security tab:** "Change password" (current / new / confirm, live checklist from `utils/passwordPolicy.ts`, the same
-  rules as the API) and "Where you're signed in" (`GET /api/me/sessions`: device, IP, signed-in time, "This device"
+- **Security tab:** "Change password" (current / new / confirm, live checklist from `utils/passwordPolicy.ts` and `usePasswordPolicy`,
+  the company's rules as the API checks them) and "Where you're signed in" (`GET /api/me/sessions`: device, IP, signed-in time, "This device"
   for the current one, Sign out per other row, "Sign out of all other sessions").
 - **Photo:** picked, cropped to a circle in the browser (zoom + drag / arrow keys to pan) and uploaded as a 256 × 256
   WebP (JPEG fallback) of at most 512 KB, base64 JSON like other uploads. Shown everywhere through `UserAvatar`

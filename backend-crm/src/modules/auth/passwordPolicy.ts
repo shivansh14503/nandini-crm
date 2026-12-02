@@ -1,70 +1,58 @@
+import { z } from 'zod';
+import { logger } from '../../config/logger.js';
+import { defineSetting } from '../settings/settings.registry.js';
+import { settingsService } from '../settings/settings.service.js';
+import { defaultPasswordPolicy, PASSWORD_POLICY_LIMITS as L, type PasswordPolicy } from './core/passwordRules.js';
+
+export * from './core/passwordRules.js';
+
 /**
- * Password rules for a new password (My Profile › Security › Change password). Pure and dependency-free.
- *
- * Mirrors frontend-crm/src/utils/passwordPolicy.ts (the form's live checklist); the two are checked against each other
- * by src/validators/contractSync.test.ts, so change both together.
+ * The company's password and sign-in policy (admin plan SEC-01; Admin › Password & Sign-in): a company setting of the
+ * settings registry, so saves are versioned (409 on a stale screen) and audited as Configuration. The rules
+ * themselves live in the shared core (core/passwordRules.ts).
  */
 
-export const PASSWORD_MIN_LENGTH = 8;
-export const PASSWORD_MAX_LENGTH = 128;
+const int = (label: string, range: { min: number; max: number }) =>
+    z
+        .number({ error: `${label} must be a number.` })
+        .int(`${label} must be a whole number.`)
+        .min(range.min, `${label} must be at least ${range.min}.`)
+        .max(range.max, `${label} can be at most ${range.max}.`);
 
-/** What a rule may compare the new password with. */
-export interface PasswordPolicyContext {
-    username: string;
-    /** The password being replaced; when blank, "different from your current password" isn't checked. */
-    currentPassword?: string;
-}
+export const passwordPolicySchema = z.object({
+    minLength: int('Minimum length', L.minLength),
+    requireLetter: z.boolean(),
+    requireDigit: z.boolean(),
+    requireUppercase: z.boolean(),
+    requireLowercase: z.boolean(),
+    requireSymbol: z.boolean(),
+    blockUsername: z.boolean(),
+    historyCount: int('Remembered passwords', L.historyCount),
+    expiryDays: int('Password expiry', L.expiryDays),
+    lockout: z.object({
+        maxAttempts: int('Wrong passwords before locking', L.maxAttempts),
+        windowMinutes: int('Counting window', L.windowMinutes),
+        lockMinutes: int('Lock length', L.lockMinutes),
+    }),
+}) satisfies z.ZodType<PasswordPolicy>;
 
-export interface PasswordRule {
-    key: string;
-    /** Checklist line ("At least 8 characters"). */
-    label: string;
-    /** Error shown when the rule fails. */
-    message: string;
-    test(password: string, ctx: PasswordPolicyContext): boolean;
-}
+export const PASSWORD_POLICY_SETTING = defineSetting<PasswordPolicy>({
+    key: 'security.passwordPolicy',
+    area: 'users',
+    label: 'Password and sign-in',
+    schema: passwordPolicySchema,
+    defaultValue: defaultPasswordPolicy,
+});
 
-const sameText = (a: string, b: string) => a.toLowerCase() === b.trim().toLowerCase();
-
-/** The rules a new password must pass, in the order they are shown and checked. */
-export const PASSWORD_RULES: readonly PasswordRule[] = [
-    {
-        key: 'minLength',
-        label: `At least ${PASSWORD_MIN_LENGTH} characters`,
-        message: `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
-        test: (password) => password.length >= PASSWORD_MIN_LENGTH,
-    },
-    {
-        key: 'letter',
-        label: 'At least one letter',
-        message: 'Password must contain at least one letter.',
-        test: (password) => /\p{L}/u.test(password),
-    },
-    {
-        key: 'digit',
-        label: 'At least one number',
-        message: 'Password must contain at least one number.',
-        test: (password) => /[0-9]/.test(password),
-    },
-    {
-        key: 'notUsername',
-        label: 'Not your username',
-        message: 'Password cannot be the same as your username.',
-        test: (password, ctx) => password.length > 0 && !(ctx.username.trim() !== '' && sameText(password, ctx.username)),
-    },
-    {
-        key: 'notCurrent',
-        label: 'Different from your current password',
-        message: 'New password must be different from your current password.',
-        test: (password, ctx) => password.length > 0 && !(ctx.currentPassword && password === ctx.currentPassword),
-    },
-];
-
-/** The first reason `newPassword` can't be used, or null when it passes every rule. */
-export function passwordPolicyIssue(newPassword: string, ctx: PasswordPolicyContext): string | null {
-    if (newPassword.length > PASSWORD_MAX_LENGTH) return `Password cannot exceed ${PASSWORD_MAX_LENGTH} characters.`;
-    for (const rule of PASSWORD_RULES) {
-        if (!rule.test(newPassword, ctx)) return rule.message;
+/**
+ * The policy in force. Never throws: when the setting can't be read (the database is down, so signing in fails
+ * anyway) the CRM's built-in rules apply rather than failing the request.
+ */
+export async function loadPasswordPolicy(): Promise<PasswordPolicy> {
+    try {
+        return await settingsService.read(PASSWORD_POLICY_SETTING);
+    } catch (err) {
+        logger.warn({ err: (err as Error).message }, 'Password policy could not be read; using the built-in rules');
+        return defaultPasswordPolicy();
     }
-    return null;
 }

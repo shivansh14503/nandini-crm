@@ -8,6 +8,7 @@ import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined
 import { PasswordRulesChecklist } from '@/components/common/PasswordRulesChecklist';
 import { fieldSx } from '@/components/forms/FormField';
 import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { usePasswordPolicy } from '@/hooks/queries/usePasswordPolicy';
 import { useChangePassword } from '@/hooks/queries/useProfile';
 import { ApiClientError } from '@/services/apiClient';
 import type { ProfileDto } from '@/types/profile.types';
@@ -110,8 +111,9 @@ export function ChangePasswordCard({ profile, notify }: { profile: ProfileDto; n
     const [formError, setFormError] = useState<string | null>(null);
     const checklistId = useId();
 
+    const policy = usePasswordPolicy();
     const ctx: PasswordPolicyContext = { username: profile.username, currentPassword: values.currentPassword };
-    const policyIssue = passwordPolicyIssue(values.newPassword, ctx);
+    const policyIssue = passwordPolicyIssue(values.newPassword, ctx, policy);
     const confirmMismatch = values.confirmPassword !== '' && values.confirmPassword !== values.newPassword;
     const canSubmit = values.currentPassword !== '' && values.newPassword !== '' && !policyIssue && values.confirmPassword === values.newPassword;
     const saving = changePassword.isPending;
@@ -213,7 +215,7 @@ export function ChangePasswordCard({ profile, notify }: { profile: ProfileDto; n
                 </Box>
 
                 {/* Live policy checklist + strength hint */}
-                <PasswordRulesChecklist id={checklistId} password={values.newPassword} context={ctx} audience="self" showStrength />
+                <PasswordRulesChecklist id={checklistId} password={values.newPassword} context={ctx} policy={policy} audience="self" showStrength />
 
                 {formError && (
                     <Alert severity="error" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>

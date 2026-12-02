@@ -11,8 +11,18 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 export const INVITE_TTL_HOURS = 72;
 export const INVITE_TTL_MS = INVITE_TTL_HOURS * 60 * 60 * 1000;
 
+/** Purposes of an emailed link. */
 export const INVITE_PURPOSES = ['invite', 'reset'] as const;
 export type InvitePurpose = (typeof INVITE_PURPOSES)[number];
+
+/**
+ * Every purpose a set-password link can have: an emailed one, or `expired`, issued at sign-in when the password has
+ * expired (password policy, SEC-01) and handed straight to the browser, never emailed.
+ */
+export type SetPasswordLinkPurpose = InvitePurpose | 'expired';
+
+/** How long an `expired` link works: long enough to choose a password, short since it skips the email. */
+export const EXPIRED_LINK_TTL_MINUTES = 15;
 
 const TOKEN_BYTES = 32;
 /** base64url of 32 bytes, unpadded. */

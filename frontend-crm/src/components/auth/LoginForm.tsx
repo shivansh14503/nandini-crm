@@ -21,7 +21,7 @@ import {
     VisibilityOff as VisibilityOffIcon,
     MarkEmailReadOutlined as MarkEmailReadOutlinedIcon,
 } from '@mui/icons-material';
-import { useAuth, SESSION_EXPIRED_KEY } from '../../context/AuthContext';
+import { useAuth, PasswordExpiredError, SESSION_EXPIRED_KEY } from '../../context/AuthContext';
 import { ROUTES } from '@/config/constants';
 import { ErrorAlert } from '../common/ErrorAlert';
 import { AppToast } from '../common/AppToast';
@@ -102,6 +102,11 @@ export function LoginForm() {
             await login({ username: trimmedUsername, password });
             router.push(ROUTES.DASHBOARD);
         } catch (err: unknown) {
+            // Expired password: choose a new one on the set-password page, which then signs in.
+            if (err instanceof PasswordExpiredError) {
+                router.replace(ROUTES.SET_PASSWORD(err.setPasswordToken));
+                return;
+            }
             const message = err instanceof Error ? err.message : 'Login failed. Please try again.';
             setError(message);
         } finally {

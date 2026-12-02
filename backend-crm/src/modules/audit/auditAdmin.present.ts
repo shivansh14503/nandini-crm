@@ -484,7 +484,9 @@ export function summarize(action: string, module: string, changes: unknown, labe
         case 'ACCOUNT_UNLOCKED':
             return c.wasLocked === false ? 'Cleared the count of wrong passwords' : 'Unlocked the account';
         case 'PASSWORD_SET':
-            return c.purpose === 'reset' ? 'Set a new password from a reset link' : 'Set their password from the invite link';
+            if (c.purpose === 'reset') return 'Set a new password from a reset link';
+            if (c.purpose === 'expired') return 'Chose a new password after it expired';
+            return 'Set their password from the invite link';
         case 'SESSION_REVOKE': {
             if (c.scope !== 'others') return 'Signed out one of their other sessions';
             const signedOut = count(c.signedOutSessions);

@@ -8,6 +8,7 @@ import { DRAWER_LAYOUT_DEST, expectedDrawerLayoutFiles } from '../../scripts/syn
 import { DISPLAY_FORMATS_DEST, expectedDisplayFormatsFiles } from '../../scripts/syncDisplayFormats.js';
 import { CONDITIONS_DEST, expectedConditionsFiles } from '../../scripts/syncConditions.js';
 import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncMergeFields.js';
+import { expectedPasswordRulesFiles, PASSWORD_RULES_DEST } from '../../scripts/syncPasswordRules.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
 import { TALLY_SERIAL_LENGTH, tallySerialIssue } from './tallySerial.js';
 import { leadSourceDetailIssues, PARTNER_LEAD_SOURCE, REFERRED_BY_LEAD_SOURCES } from '../modules/shared/leadSource.js';
@@ -59,7 +60,6 @@ import {
     BUSY_WORKING_HOURS,
 } from '../modules/calendar-sync/busy.constants.js';
 import { ACTIVITY_ONLY_TYPE_MESSAGE, activityOnlyTypeIssues, isActivityOnlyFollowupType } from '../modules/shared/followupTypes.js';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_RULES, passwordPolicyIssue } from '../modules/auth/passwordPolicy.js';
 import { INTEGRATION_PROVIDERS, SECRET_EXPIRY_WARNING_DAYS } from '../modules/integrations/integration.constants.js';
 import { PEOPLE_ISSUE_FILTERS, PERSON_CALENDAR_NOTE_MAX } from '../modules/integrations/integration.validator.js';
 import { SERVICE_ACCOUNT_KEY_MAX_BYTES } from '../modules/calendar-sync/providers/googleServiceAccount.js';
@@ -211,13 +211,6 @@ interface FrontendFollowupTypes {
     activityOnlyTypeIssues(value: string | null | undefined, previous?: string | null, path?: string): { path: string; message: string }[];
 }
 
-interface FrontendPasswordPolicy {
-    PASSWORD_MIN_LENGTH: number;
-    PASSWORD_MAX_LENGTH: number;
-    PASSWORD_RULES: readonly { key: string; label: string; message: string; test(password: string, ctx: { username: string; currentPassword?: string }): boolean }[];
-    passwordPolicyIssue(newPassword: string, ctx: { username: string; currentPassword?: string }): string | null;
-}
-
 interface FrontendIntegrationTypes {
     INTEGRATION_PROVIDERS: readonly string[];
     BACKFILL_DAY_CHOICES: readonly number[];
@@ -328,6 +321,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(readdirSync(MERGE_FIELDS_DEST).sort(), Object.keys(expected).sort());
         for (const [name, content] of Object.entries(expected)) {
             assert.equal(readFileSync(path.join(MERGE_FIELDS_DEST, name), 'utf8'), content, `${name} is out of date`);
+        }
+    });
+
+    it('frontend lib/password-rules is an exact copy of the password rules core (run npm run sync:password-rules)', () => {
+        const expected = expectedPasswordRulesFiles();
+        assert.deepEqual(readdirSync(PASSWORD_RULES_DEST).sort(), Object.keys(expected).sort());
+        for (const [name, content] of Object.entries(expected)) {
+            assert.equal(readFileSync(path.join(PASSWORD_RULES_DEST, name), 'utf8'), content, `${name} is out of date`);
         }
     });
 
@@ -555,34 +556,6 @@ describe('backend ↔ frontend contract', { skip }, () => {
             assert.equal(frontend.isActivityOnlyFollowupType(value), isActivityOnlyFollowupType(value), JSON.stringify(value));
             const expected = activityOnlyTypeIssues(value, previous).map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
             assert.deepEqual(frontend.activityOnlyTypeIssues(value, previous), expected, JSON.stringify([value, previous]));
-        }
-    });
-
-    it('frontend utils/passwordPolicy.ts applies the same password rules with the same messages', async () => {
-        const frontend = await loadFrontend<FrontendPasswordPolicy>('utils/passwordPolicy.ts');
-        assert.equal(frontend.PASSWORD_MIN_LENGTH, PASSWORD_MIN_LENGTH);
-        assert.equal(frontend.PASSWORD_MAX_LENGTH, PASSWORD_MAX_LENGTH);
-        const describeRules = (rules: readonly { key: string; label: string; message: string }[]) =>
-            rules.map(({ key, label, message }) => ({ key, label, message }));
-        assert.deepEqual(describeRules(frontend.PASSWORD_RULES), describeRules(PASSWORD_RULES));
-
-        const contexts = [
-            { username: 'palak' },
-            { username: 'Palak2026', currentPassword: 'OldPass123' },
-            { username: ' rahul ', currentPassword: '' },
-            { username: '' },
-        ];
-        const passwords = ['', 'abc', 'abcdefgh', '12345678', 'abcd1234', 'Palak2026', 'palak2026', 'PALAK2026', 'OldPass123', 'oldpass123', 'पासवर्ड1234', ' rahul ', 'rahul', 'a1'.repeat(64), 'a1'.repeat(65), '!!!!!!!!1'];
-        for (const ctx of contexts) {
-            for (const password of passwords) {
-                const label = JSON.stringify({ password, ctx });
-                assert.equal(frontend.passwordPolicyIssue(password, ctx), passwordPolicyIssue(password, ctx), label);
-                assert.deepEqual(
-                    frontend.PASSWORD_RULES.map((rule) => rule.test(password, ctx)),
-                    PASSWORD_RULES.map((rule) => rule.test(password, ctx)),
-                    label,
-                );
-            }
         }
     });
 

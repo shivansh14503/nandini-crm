@@ -84,6 +84,7 @@ model User {
   photo         UserPhoto?
   preference    UserPreference?
   invites       UserInvite[]
+  passwordHistory PasswordHistory[]
   securityGroups SecurityGroupMember[]
   reportsTo     User?           @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   directReports User[]          @relation("UserReportsTo")
@@ -165,7 +166,8 @@ model UserInvite {
   userId    Int
   /// Hex SHA-256 of the token (the token is 32 random bytes, base64url). Looked up by this, then compared in constant time.
   tokenHash String    @unique @db.Char(64)
-  /// invite (a new user's first password) | reset (an admin-sent password reset link)
+  /// invite (a new user's first password) | reset (an emailed password reset link) | expired (a 15-minute link issued
+  /// at sign-in when the password expired, SEC-01)
   purpose   String    @db.NVarChar(20)
   expiresAt DateTime
   /// Set when the link was used to set a password (single use).
@@ -180,6 +182,20 @@ model UserInvite {
 
   @@index([userId, createdAt])
   @@map("UserInvites")
+}
+
+/// A user's previous passwords (admin plan SEC-01): bcrypt hashes only, newest kept (PASSWORD_HISTORY_KEEP). A new password
+/// can't be any of the last N (Admin › Password & Sign-in "Remembered passwords"). Added when a password is replaced.
+model PasswordHistory {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  /// The replaced password's hash (bcrypt, or a legacy value verifyPassword still reads). Never a password.
+  passwordHash String   @db.NVarChar(255)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, id])
 }
 
 /// A user's profile photo (bytes in the DB like RecordFile / PdfAsset). A new row (new id) per upload, so the URL

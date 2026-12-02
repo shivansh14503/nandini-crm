@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { acceptInvite, changePassword, forgotPassword, getMe, login, logout, verifyInvite } from './auth.controller.js';
+import { acceptInvite, changePassword, forgotPassword, getMe, getPasswordPolicy, login, logout, verifyInvite } from './auth.controller.js';
 import { authenticate } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter, loginRateLimit } from '../../middlewares/rateLimiter.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
@@ -11,15 +11,21 @@ import { acceptInviteSchema, changePasswordSchema, forgotPasswordSchema, loginSc
  * /api/auth   (the older `{ status: 'ok', … }` envelope, except change-password and invite)
  *   POST   /login             { username, password }                    sets the httpOnly cookie → { status, message, user }
  *                             (user as /me) · 401 INVALID_CREDENTIALS · 403 ACCOUNT_INACTIVE
- *                             423 ACCOUNT_LOCKED (too many wrong passwords: 5 in a row lock the account for 15 min,
- *                             accountLockout.ts; refused without checking the password; the message says how long)
+ *                             423 ACCOUNT_LOCKED (too many wrong passwords: by default 5 in a row lock the account for
+ *                             15 min, Admin › Password & Sign-in; refused without checking the password; the message
+ *                             says how long)
  *                             403 INVITE_PENDING (right password, but the account is still Invited: set it from the link)
+ *                             Right password but expired (password policy, SEC-01): 200 { status, message,
+ *                             passwordExpired: true, setPasswordToken } and no cookie; the token is a 15-minute
+ *                             set-password link (purpose `expired`) for /set-password?token=…
+ *   GET    /password-policy   (public) → { status, policy: { minLength, requireLetter, requireDigit, requireUppercase,
+ *                             requireLowercase, requireSymbol, blockUsername, historyCount, expiryDays } }
  *   POST   /logout                                                      clears the cookie, ends the session
  *   GET    /me                → { status, user: { id, username, role, fullName, firstName, lastName, photoUrl } }
  *   POST   /change-password   { currentPassword, newPassword }          → { passwordChangedAt, signedOutSessions }
  *                             400 WRONG_PASSWORD (currentPassword) · 400 WEAK_PASSWORD (newPassword) · 429 after 10 / 15 min
  *   Emailed set-password links (no sign-in needed; 30 requests / 15 min per IP across both, counted always):
- *   POST   /invite/verify     { token }                                → { username, name, purpose: invite|reset, expiresAt }
+ *   POST   /invite/verify     { token }                                → { username, name, purpose: invite|reset|expired, expiresAt }
  *   POST   /invite/accept     { token, newPassword }                   sets the password, burns the link, signs in (cookie)
  *                                                                        → { status, message, user } (as /login)
  *                             400 INVALID_INVITE (unknown, expired, used, revoked or deactivated: one message for all)
@@ -122,6 +128,9 @@ router.post('/login', loginRateLimit.guard, validateRequest({ body: loginSchema 
 
 // POST /api/auth/logout
 router.post('/logout', logout);
+
+// GET /api/auth/password-policy — public: the rules the set-password and change-password forms check live.
+router.get('/password-policy', getPasswordPolicy);
 
 // GET /api/auth/me
 router.get('/me', authenticate, getMe);

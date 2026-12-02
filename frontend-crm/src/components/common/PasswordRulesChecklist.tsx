@@ -5,11 +5,13 @@ import { Box, Typography } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
 import {
+    historyHint,
     passwordRulesFor,
     passwordStrength,
     type PasswordAudience,
     type PasswordPolicyContext,
     type PasswordStrengthLevel,
+    type PublicPasswordPolicy,
 } from '@/utils/passwordPolicy';
 
 /** Hides text visually but keeps it for screen readers. Strings, not numbers: in `sx` a width of 1 means 100%. */
@@ -39,8 +41,8 @@ const HEADING: Record<PasswordAudience, string> = {
 };
 
 /** 4-segment strength meter with its label ("Weak" … "Strong"); advisory only. */
-function StrengthMeter({ password, context }: { password: string; context: PasswordPolicyContext }) {
-    const strength = passwordStrength(password, context);
+function StrengthMeter({ password, context, policy }: { password: string; context: PasswordPolicyContext; policy: PublicPasswordPolicy }) {
+    const strength = passwordStrength(password, context, policy);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }} aria-live="polite">
             <Box sx={{ display: 'flex', gap: 0.4 }} aria-hidden>
@@ -63,25 +65,30 @@ function StrengthMeter({ password, context }: { password: string; context: Passw
 }
 
 /**
- * Live checklist of the password rules (met / not yet), driven by `utils/passwordPolicy.ts`, the frontend mirror of
- * the API's policy. `audience="self"` (My Profile › Change password) lists every rule, including "Different from your
- * current password" when `context.currentPassword` is given; `audience="link"` (the set-password page an emailed
- * invite / reset link opens) leaves that rule out. Link the password input to it with `aria-describedby={id}`.
+ * Live checklist of the company's password rules (met / not yet) for `policy` (`usePasswordPolicy`, Admin › Password &
+ * Sign-in), from the same rules core the API enforces. `audience="self"` (My Profile › Change password) lists every
+ * rule, including "Different from your current password" when `context.currentPassword` is given; `audience="link"`
+ * (the set-password page) leaves that rule out. When old passwords are remembered a line under the list says so (only
+ * the API can check them). Link the password input to it with `aria-describedby={id}`.
  */
 export function PasswordRulesChecklist({
     password,
     context,
+    policy,
     audience = 'self',
     showStrength = false,
     id,
 }: {
     password: string;
     context: PasswordPolicyContext;
+    /** The company's rules (`usePasswordPolicy()`). */
+    policy: PublicPasswordPolicy;
     audience?: PasswordAudience;
     /** Show the advisory strength meter next to the heading. */
     showStrength?: boolean;
     id?: string;
 }) {
+    const hint = historyHint(policy.historyCount);
     return (
         <Box
             id={id}
@@ -95,13 +102,13 @@ export function PasswordRulesChecklist({
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
                 <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--crm-slate-700)', flex: 1, minWidth: 140 }}>{HEADING[audience]}</Typography>
-                {showStrength && <StrengthMeter password={password} context={context} />}
+                {showStrength && <StrengthMeter password={password} context={context} policy={policy} />}
             </Box>
             <Box
                 component="ul"
                 sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 0.75 }}
             >
-                {passwordRulesFor(audience).map((rule) => {
+                {passwordRulesFor(policy, audience).map((rule) => {
                     const met = password !== '' && rule.test(password, context);
                     return (
                         <Box
@@ -131,6 +138,9 @@ export function PasswordRulesChecklist({
                     );
                 })}
             </Box>
+            {hint && (
+                <Typography sx={{ mt: 1, fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>{hint}</Typography>
+            )}
         </Box>
     );
 }
