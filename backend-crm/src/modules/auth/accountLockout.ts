@@ -1,33 +1,25 @@
 import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../../utils/httpError.js';
+import { DEFAULT_PASSWORD_POLICY, type LockoutPolicy } from './core/passwordRules.js';
 
 /**
  * Account lockout (docs/system-design.md › Account lockout). Sign-in is also limited per network address
  * (middlewares/rateLimiter.ts › loginRateLimit); this locks the account itself after too many wrong passwords in a row,
  * whichever addresses they came from, so one account can't be guessed slowly from many places.
  *
- * Pure (no database or Express), unit tested. auth.service.ts applies it on sign-in; a successful sign-in, a password
+ * Pure apart from `getLockoutPolicy` (the company setting), unit tested. auth.service.ts applies it on sign-in; a successful sign-in, a password
  * set from an emailed link and an admin's "Unlock account" (Admin › Users) clear it (`LOCKOUT_CLEARED`).
  */
 
-export interface LockoutPolicy {
-    /** Wrong passwords in a row that lock the account. */
-    maxAttempts: number;
-    /** A run of wrong passwords older than this starts again from 1 (minutes since the last wrong one). */
-    windowMinutes: number;
-    /** How long a lock lasts (minutes). */
-    lockMinutes: number;
-}
+export type { LockoutPolicy } from './core/passwordRules.js';
 
-/**
- * The defaults: 5 wrong passwords within 15 minutes lock the account for 15 minutes. The one place these numbers live:
- * a later Admin › Password rules screen reads and saves them through `getLockoutPolicy`.
- */
-export const DEFAULT_LOCKOUT_POLICY: Readonly<LockoutPolicy> = Object.freeze({ maxAttempts: 5, windowMinutes: 15, lockMinutes: 15 });
+/** The built-in numbers: 5 wrong passwords within 15 minutes lock the account for 15 minutes (until an admin saves others). */
+export const DEFAULT_LOCKOUT_POLICY: Readonly<LockoutPolicy> = DEFAULT_PASSWORD_POLICY.lockout;
 
-/** The policy in force. Async so a saved admin setting can replace the defaults without changing any caller. */
+/** The policy in force: the lockout part of the company's password policy (Admin › Password & Sign-in, SEC-01). */
 export async function getLockoutPolicy(): Promise<LockoutPolicy> {
-    return { ...DEFAULT_LOCKOUT_POLICY };
+    const { loadPasswordPolicy } = await import('./passwordPolicy.js');
+    return { ...(await loadPasswordPolicy()).lockout };
 }
 
 /** The columns that hold the lockout state (Users). */

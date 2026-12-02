@@ -44,7 +44,8 @@ export interface ChangePasswordResult {
 }
 
 /** What an emailed set-password link is for: a new user's invite, or an admin-sent password reset. */
-export type SetPasswordLinkPurpose = 'invite' | 'reset';
+/** `expired`: the short link sign-in hands out when the password has expired (SEC-01). */
+export type SetPasswordLinkPurpose = 'invite' | 'reset' | 'expired';
 
 /** POST /api/auth/invite/verify: who the link is for. */
 export interface SetPasswordLinkInfo {

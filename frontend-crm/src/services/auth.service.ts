@@ -1,10 +1,18 @@
 import { apiClient } from './apiClient';
 import type { AcceptSetPasswordLinkPayload, ChangePasswordPayload, ChangePasswordResult, LoginPayload, SetPasswordLinkInfo } from '../types/auth.types';
-import type { ApiResponse, AuthResponse, LogoutResponse } from '../types/api.types';
+import type { ApiResponse, AuthResponse, LoginResponse, LogoutResponse } from '../types/api.types';
+import type { PublicPasswordPolicy } from '../lib/password-rules/passwordRules';
 
 export const authService = {
-    login: (payload: LoginPayload): Promise<AuthResponse> => {
-        return apiClient.post<AuthResponse>('/api/auth/login', payload);
+    /** Signs in; or, when the password has expired, no session and a short set-password link token instead. */
+    login: (payload: LoginPayload): Promise<LoginResponse> => {
+        return apiClient.post<LoginResponse>('/api/auth/login', payload);
+    },
+
+    /** Public: the company's password rules (no lockout numbers), for the checklist under a password field. */
+    getPasswordPolicy: async (): Promise<PublicPasswordPolicy> => {
+        const res = await apiClient.get<{ status: string; policy: PublicPasswordPolicy }>('/api/auth/password-policy');
+        return res.policy;
     },
 
     getMe: (): Promise<AuthResponse> => {

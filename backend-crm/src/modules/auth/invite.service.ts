@@ -9,7 +9,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { AUTH_ME_SELECT, toAuthMeDto } from '../profile/profile.dto.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { hashPassword, verifyPassword, type LoginResult } from './auth.service.js';
+import { hashPassword, historyHashOf, isReusedPassword, type LoginResult } from './auth.service.js';
 import { EMAIL_TEMPLATES, renderEmailTemplate, type EmailTemplateKey } from '../email/email.templates.js';
 import { loadTemplateOverride, personVars } from '../email/email.templateStore.js';
 import { formatExpiry } from './inviteEmail.render.js';
@@ -22,11 +22,14 @@ import {
     isWellFormedToken,
     setPasswordUrl,
     tokenMatchesHash,
+    EXPIRED_LINK_TTL_MINUTES,
     type InvitePurpose,
+    type SetPasswordLinkPurpose,
 } from './invite.token.js';
 import { LOCKOUT_CLEARED } from './accountLockout.js';
 import { currentMailConfig, parseFromHeader } from '../email/email.settings.js';
-import { passwordPolicyIssue } from './passwordPolicy.js';
+import { loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from './passwordPolicy.js';
+import { rememberReplacedPassword } from './passwordHistory.js';
 import { normalizeUserEmail } from '../users/userEmail.service.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
@@ -78,7 +81,7 @@ export interface InviteCheck {
     username: string;
     /** First name, else the username (the page greets them). */
     name: string;
-    purpose: InvitePurpose;
+    purpose: SetPasswordLinkPurpose;
     expiresAt: string;
 }
 
@@ -94,7 +97,7 @@ async function findUsable(token: unknown, now: Date) {
             expiresAt: true,
             usedAt: true,
             revokedAt: true,
-            user: { select: { id: true, username: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true } },
+            user: { select: { id: true, username: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true } },
         },
     });
     if (!row || !tokenMatchesHash(token, row.tokenHash) || !isInviteUsable(row, now) || !row.user.isActive) throw invalidInvite();
@@ -123,7 +126,7 @@ export interface SendOptions {
 export const SELF_SERVICE_LIMIT = 3;
 export const SELF_SERVICE_WINDOW_MINUTES = 60;
 
-const purposeOf = (value: string): InvitePurpose => (value === 'reset' ? 'reset' : 'invite');
+const purposeOf = (value: string): SetPasswordLinkPurpose => (value === 'reset' || value === 'expired' ? value : 'invite');
 
 export const inviteService = {
     /**
@@ -275,6 +278,26 @@ export const inviteService = {
         return email ? maskEmail(email) : decoy;
     },
 
+    /**
+     * A 15-minute set-password link for a user who just typed their correct, expired password (SEC-01). Returned to the
+     * browser (never emailed or logged); the user's emailed links stay as they are. Not counted against "Forgot
+     * password?" (no `createdBy`).
+     */
+    async issueExpiredPasswordLink(userId: number, now: Date = new Date()): Promise<string> {
+        const token = generateInviteToken();
+        await prisma.userInvite.create({
+            data: {
+                userId,
+                tokenHash: hashInviteToken(token),
+                purpose: 'expired',
+                expiresAt: new Date(now.getTime() + EXPIRED_LINK_TTL_MINUTES * 60_000),
+                createdAt: now,
+                createdBy: null,
+            },
+        });
+        return token;
+    },
+
     /** POST /api/auth/invite/verify: who the link is for, so the page can greet them. 400 INVALID_INVITE otherwise. */
     async verify(token: unknown, now: Date = new Date()): Promise<InviteCheck> {
         const row = await findUsable(token, now);
@@ -297,11 +320,14 @@ export const inviteService = {
         const purpose = purposeOf(row.purpose);
         const user = row.user;
 
+        // The same rules as everywhere else. A reset or expired password can't be the current one or a remembered one
+        // (an invite has no real current password: its hash is of a random secret).
+        const policy = await loadPasswordPolicy();
+        const firstPassword = purpose === 'invite' || user.invitePending;
         const issue =
-            passwordPolicyIssue(newPassword, { username: user.username }) ??
-            // A reset keeps the rule of My Profile: the new password differs from the current one.
-            (purpose === 'reset' && (await verifyPassword(newPassword, user.passwordHash)).valid
-                ? 'New password must be different from your current password.'
+            passwordPolicyIssue(newPassword, { username: user.username }, policy, 'link') ??
+            ((await isReusedPassword(user.id, newPassword, firstPassword ? null : user.passwordHash, firstPassword ? 0 : policy.historyCount))
+                ? reusedPasswordMessage(policy.historyCount)
                 : null);
         if (issue) {
             throw new HttpError(issue, StatusCodes.BAD_REQUEST, { code: 'WEAK_PASSWORD', errors: [{ message: issue, path: ['newPassword'] }] });
@@ -318,8 +344,9 @@ export const inviteService = {
                 data: { usedAt: passwordChangedAt },
             });
             if (burned.count !== 1) throw invalidInvite();
-            const current = await tx.user.findUnique({ where: { id: user.id }, select: { isActive: true } });
+            const current = await tx.user.findUnique({ where: { id: user.id }, select: { isActive: true, invitePending: true, passwordHash: true } });
             if (!current?.isActive) throw invalidInvite();
+            if (!current.invitePending) await rememberReplacedPassword(tx, user.id, await historyHashOf(current.passwordHash), passwordChangedAt);
             await revokeOutstandingInvites(tx, user.id, { exceptId: row.id, now: passwordChangedAt });
             // A new password also ends any lockout (the account may have been locked by the guesses that prompted it).
             await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt, invitePending: false, ...LOCKOUT_CLEARED } });

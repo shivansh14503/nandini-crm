@@ -883,7 +883,7 @@ Security Groups and Security Settings missing.
       email reserved; merge fields, preview, reset to default), Email Queue (every email, retry). One mail service with
       a background queue, retries with backoff and a daily limit (system-design §5.2a). Not yet: the morning email on
       templates, inbound email, campaigns, the account-locked email itself.
-- [ ] **Password Management** (now Phase 19 SEC-01) — admin-set password rules (length, character classes, expiry, reuse history), an
+- [x] **Password Management** (done as Phase 19 SEC-01, 2026-12-02) — admin-set password rules (length, character classes, expiry, reuse history), an
       admin screen for the lockout policy (attempts, window, lock length: today the defaults in `accountLockout.ts`),
       forced change on expiry.
 - [x] **Security Groups** (2026-11-28, CRM-129) — `SecurityGroups` / `SecurityGroupMembers` (migration
@@ -987,7 +987,11 @@ changes for users until an admin turns them on.
       Stock Movements, Reports all pointed at the dashboard) are hidden until their pages exist.
 
 **Users, access and security (SEC)**
-- [ ] SEC-01 Password and lockout policy — M, Must, P1 (replaces Phase 18 "Password Management")
+- [x] SEC-01 Password and lockout policy — M, Must, P1 (replaces Phase 18 "Password Management") (2026-12-02, CRM-217):
+      Admin › Password & Sign-in (`/admin/password-policy`, company setting `security.passwordPolicy`): minimum length,
+      letter / capital / small letter / number / symbol, not the username, remembered passwords (`PasswordHistory`),
+      expiry (a short set-password link at sign-in) and the lockout numbers; one rules core shared with the frontend
+      (`npm run sync:password-rules`).
 - [ ] SEC-02 Sessions and concurrent login, "Who's signed in" — M, Must, P1
 - [ ] SEC-03 Two-step verification — M, Later (not wanted for now), P14
 - [ ] SEC-04 Sign in with Google or Microsoft — M, Later (not wanted for now), P14

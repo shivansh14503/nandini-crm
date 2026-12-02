@@ -7,6 +7,7 @@ import type { MailInput, MailResult } from '../../services/mail.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { decoyResetHint, INVALID_INVITE_MESSAGE, inviteMail, inviteService, maskEmail } from './invite.service.js';
 import { hashInviteToken } from './invite.token.js';
+import { defaultPasswordPolicy, type PasswordPolicy } from './passwordPolicy.js';
 
 /** UserInvite / User doubles on the real Prisma client (restored after each test). */
 interface InviteRow {
@@ -57,6 +58,8 @@ let users: UserRow[];
 let mails: MailInput[];
 let audits: AuditEntry[];
 let nextId: number;
+let history: { id: number; userId: number; passwordHash: string; createdAt: Date }[];
+let storedPolicy: PasswordPolicy | null;
 const real = new Map<string, unknown>();
 
 function stub(name: string, fake: unknown) {
@@ -112,12 +115,33 @@ function install() {
             return pick(row as never, select);
         },
     };
+    const passwordHistory = {
+        create: async ({ data }: { data: { userId: number; passwordHash: string; createdAt: Date } }) => {
+            history.push({ ...data, id: nextId++ });
+            return {};
+        },
+        findMany: async ({ where, take, select }: { where: { userId: number }; take?: number; select?: Record<string, unknown> }) =>
+            history
+                .filter((h) => h.userId === where.userId)
+                .sort((a, b) => b.id - a.id)
+                .slice(0, take)
+                .map((h) => pick(h as never, select)),
+        deleteMany: async ({ where }: { where: { userId: number; id: { lt: number } } }) => {
+            const before = history.length;
+            history = history.filter((h) => !(h.userId === where.userId && h.id < where.id.lt));
+            return { count: before - history.length };
+        },
+    };
     stub('userInvite', userInvite);
     stub('user', user);
+    stub('passwordHistory', passwordHistory);
+    stub('moduleSetting', {
+        findUnique: async () => (storedPolicy ? { valueJson: JSON.stringify(storedPolicy), version: 1, updatedBy: 'admin', updatedAt: new Date() } : null),
+    });
     stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => {
         const snapshot = { invites: invites.map((i) => ({ ...i })), users: users.map((u) => ({ ...u })) };
         try {
-            return await fn({ userInvite, user, $queryRaw: async () => [{ result: 0 }] });
+            return await fn({ userInvite, user, passwordHistory, $queryRaw: async () => [{ result: 0 }] });
         } catch (err) {
             invites = snapshot.invites;
             users = snapshot.users;
@@ -149,6 +173,8 @@ async function rejectsInvalid(promise: Promise<unknown>) {
 beforeEach(() => {
     nextId = 1;
     invites = [];
+    history = [];
+    storedPolicy = null;
     mails = [];
     audits = [];
     users = [
@@ -277,6 +303,36 @@ describe('inviteService.verify / accept', () => {
         const token = await sendLink('reset');
         await assert.rejects(inviteService.accept(token, 'Current2026'), /different from your current password/);
         await inviteService.accept(token, 'Brandnew2026');
+    });
+
+    it('a reset link remembers the replaced password and refuses the last N under the policy (SEC-01)', async () => {
+        storedPolicy = { ...defaultPasswordPolicy(), historyCount: 2 };
+        users[1].invitePending = false;
+        users[1].passwordHash = await bcrypt.hash('First2026', 4);
+        await inviteService.accept(await sendLink('reset'), 'Second2026');
+        assert.equal(history.length, 1);
+        assert.ok(await bcrypt.compare('First2026', history[0].passwordHash), 'only the hash is kept');
+        await assert.rejects(inviteService.accept(await sendLink('reset'), 'First2026'), /any of your last 2\./);
+        await inviteService.accept(await sendLink('reset'), 'Third2026');
+        await inviteService.accept(await sendLink('reset'), 'Fourth2026');
+        // Remembered: Third (current is Fourth), Second, First; only the last 2 count.
+        await assert.rejects(inviteService.accept(await sendLink('reset'), 'Second2026'), /haven’t used recently/);
+        await inviteService.accept(await sendLink('reset'), 'First2026');
+    });
+
+    it('an invite link keeps no history (the stored hash is of a random secret)', async () => {
+        storedPolicy = { ...defaultPasswordPolicy(), historyCount: 5 };
+        await inviteService.accept(await sendLink(), 'Welcome2026');
+        assert.equal(history.length, 0);
+    });
+
+    it('a link applies the company rules', async () => {
+        storedPolicy = { ...defaultPasswordPolicy(), minLength: 12, requireSymbol: true };
+        users[1].invitePending = false;
+        const token = await sendLink('reset');
+        await assert.rejects(inviteService.accept(token, 'Brandnew2026'), /at least one symbol/);
+        await assert.rejects(inviteService.accept(token, 'Brand2026!'), /at least 12 characters/);
+        await inviteService.accept(token, 'Brandnew2026!');
     });
 
     it('a new password from a link ends a lockout', async () => {

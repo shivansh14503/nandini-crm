@@ -9,7 +9,8 @@ import { auditService } from '../../services/audit.service.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { AUTH_ME_SELECT, toAuthMeDto, type AuthMeDto } from '../profile/profile.dto.js';
 import { accountLocked, afterFailedLogin, getLockoutPolicy, isLocked, LOCKOUT_CLEARED } from './accountLockout.js';
-import { passwordPolicyIssue } from './passwordPolicy.js';
+import { isPasswordExpired, loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from './passwordPolicy.js';
+import { matchesAnyHash, recentPasswordHashes, rememberReplacedPassword } from './passwordHistory.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
 import type { ChangePasswordInput, LoginInput } from './auth.validator.js';
@@ -34,6 +35,22 @@ function plainTextMatches(candidate: string, stored: string): boolean {
     return timingSafeEqual(a, b);
 }
 
+export const isBcryptHash = (stored: string): boolean => BCRYPT_HASH_PATTERN.test(stored);
+
+/** What password history keeps for a replaced stored value: the hash itself, or a bcrypt hash of a legacy plain-text value. */
+export async function historyHashOf(stored: string): Promise<string> {
+    return isBcryptHash(stored) ? stored : hashPassword(stored);
+}
+
+/**
+ * Whether `password` is the current one (`currentHash`) or one of the user's last `historyCount` passwords (SEC-01).
+ * `currentHash` null skips it (an Invited user's hash is of a random secret).
+ */
+export async function isReusedPassword(userId: number, password: string, currentHash: string | null, historyCount: number): Promise<boolean> {
+    const hashes = [...(currentHash ? [currentHash] : []), ...(await recentPasswordHashes(userId, historyCount))];
+    return matchesAnyHash(password, hashes, verifyPassword);
+}
+
 /** Checks a password against the stored value; `needsRehash` flags legacy plain-text rows to migrate to bcrypt. */
 export async function verifyPassword(candidate: string, stored: string): Promise<{ valid: boolean; needsRehash: boolean }> {
     if (BCRYPT_HASH_PATTERN.test(stored)) {
@@ -47,6 +64,15 @@ export interface LoginResult {
     /** The same shape as GET /api/auth/me, so the navbar shows the name and photo right after sign-in. */
     user: AuthMeDto;
     token: string;
+}
+
+/**
+ * The password was right but has expired (password policy `expiryDays`, SEC-01): no session is opened. The token is a
+ * 15-minute set-password link (`/set-password?token=…`) where the user chooses a new password, which signs them in.
+ */
+export interface PasswordExpiredResult {
+    passwordExpired: true;
+    setPasswordToken: string;
 }
 
 export interface ChangePasswordResult {
@@ -123,7 +149,7 @@ async function recordWrongPassword(user: { id: number; username: string; role: s
 }
 
 export const authService = {
-    async loginUser(credentials: LoginInput, context: SessionMetadata = {}): Promise<LoginResult> {
+    async loginUser(credentials: LoginInput, context: SessionMetadata = {}): Promise<LoginResult | PasswordExpiredResult> {
         const user = await prisma.user.findUnique({ where: { username: credentials.username }, include: { photo: { select: { id: true } } } });
 
         if (!user) {
@@ -191,6 +217,25 @@ export const authService = {
             throw invitePending();
         }
 
+        // Expired (SEC-01): only said after a correct password, like the answers above. No session: a 15-minute
+        // set-password link instead, where choosing a new password signs the user in.
+        const policy = await loadPasswordPolicy();
+        if (isPasswordExpired(user.passwordChangedAt ?? user.createdAt, policy.expiryDays, now)) {
+            await prisma.user.update({ where: { id: user.id }, data: LOCKOUT_CLEARED });
+            await loginRateLimit.reset(context.ip);
+            const { inviteService } = await import('./invite.service.js');
+            const setPasswordToken = await inviteService.issueExpiredPasswordLink(user.id, now);
+            void auditService.enqueue({
+                entityType: 'User',
+                entityId: String(user.id),
+                action: 'LOGIN_FAILED',
+                changedBy: user.username,
+                actor: { id: user.id, role: user.role },
+                changes: { ip: context.ip, reason: 'Password expired: asked to choose a new one', expiryDays: policy.expiryDays },
+            });
+            return { passwordExpired: true, setPasswordToken };
+        }
+
         const rehashed = needsRehash ? await hashPassword(credentials.password) : null;
         await prisma.user.update({
             where: { id: user.id },
@@ -235,7 +280,8 @@ export const authService = {
 
     /**
      * POST /api/auth/change-password (My Profile › Security). Checks the current password (bcrypt or a legacy plain-text
-     * row) and the password rules, stores the new bcrypt hash with `passwordChangedAt`, audits PASSWORD_CHANGE (no
+     * row), the company's password rules and remembered passwords (SEC-01), remembers the replaced hash, stores the new
+     * bcrypt hash with `passwordChangedAt`, audits PASSWORD_CHANGE (no
      * password in the entry), then signs out every other session of the user, keeping this one.
      * 403 ACCOUNT_INACTIVE for a deactivated user (nothing is changed).
      */
@@ -250,7 +296,10 @@ export const authService = {
 
         const { valid } = await verifyPassword(input.currentPassword, row.passwordHash);
         if (!valid) throw wrongPassword();
-        const issue = passwordPolicyIssue(input.newPassword, { username: row.username, currentPassword: input.currentPassword });
+        const policy = await loadPasswordPolicy();
+        const issue =
+            passwordPolicyIssue(input.newPassword, { username: row.username, currentPassword: input.currentPassword }, policy) ??
+            ((await isReusedPassword(row.id, input.newPassword, null, policy.historyCount)) ? reusedPasswordMessage(policy.historyCount) : null);
         if (issue) {
             throw new HttpError(issue, StatusCodes.BAD_REQUEST, { code: 'WEAK_PASSWORD', errors: [{ message: issue, path: ['newPassword'] }] });
         }
@@ -268,6 +317,7 @@ export const authService = {
             if (current.passwordHash !== row.passwordHash && !(await verifyPassword(input.currentPassword, current.passwordHash)).valid) {
                 throw wrongPassword();
             }
+            await rememberReplacedPassword(tx, row.id, await historyHashOf(current.passwordHash), passwordChangedAt);
             await tx.user.update({ where: { id: row.id }, data: { passwordHash, passwordChangedAt } });
             await auditService.record(tx, {
                 entityType: 'User',

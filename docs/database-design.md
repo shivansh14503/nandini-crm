@@ -1,7 +1,7 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (98 migrations,
-> latest `20261220100000_roles` (Admin › Roles: new `Roles` table, §4.1c; `Users.Role` now names a row of it; start-up seeding fills it from the role names in use with the access they had), as of 2026-11-27; before it `20261220090000_product_catalog_dropdowns`, data only (Products, Jira CRM-15 / CRM-108: the "Zz Rename Check" custom field of the product form is deleted with its stored values and list cards; new `product_manufacturer` dropdown (Manufacturer) holding the Product Catalog sheet's manufacturers and every manufacturer products carry, and the built-in `manufacturer` field row becomes a `select` linked to it; the sheet's product lines join `shared_product_category` and `Software` joins `product_type`), as of 2026-11-27; before it `20261219100000_product_catalog_fields` (Products: `category` renamed `productCategory`, `taxType` dropped after Tax Type None became Tax Rate 0%, `manufacturer` indexed; the Form Builder's product rows, saved product drawer layouts and table filters follow; the Sale Information section becomes Product Information), as of 2026-11-27; before it `20261217100000_opportunity_organization_text`, data only: the Opportunities form's built-in `organizationName` field row in `FormFieldDefinition` goes from `lookup` to `text` (the form's Organization name is a plain input now; `Opportunity.organizationName` / `organizationId` unchanged, the API still links by name), as of 2026-11-27; before it `20261216110000_booking_video`, booking links' default video meeting (`BookingLink.videoMeeting`); before that `20261216100000_email_logging`, Calendar Phase 4 email logging, with its review fixes; before that `20261215110000_recurring_activities`, Calendar Phase 4 recurring activities; before that `20261215100000_activity_conference`, Calendar Phase 3 P3-1 video meetings; before that `20261215090000_calendar_watch_channels`, Calendar Phase 2 P2-7 webhooks; before that `20261128120000_booking_links`, Calendar Phase 4 booking links; before that `20261128100000_activity_calendar_sync`, Calendar Phase 2 P2-3b, whose columns P2-3c (first-sync backfill) and P2-5 (calendar → CRM pull) use without a migration of their own; P2-6 busy times needed no migration (it reads `Activity` through the existing `[isDeleted, startAt]` index and stores nothing); P2-8 customer meetings from the calendar and replies both ways needed none either (as of 2026-11-27: it writes imported activities into the existing `Activity` organizer / `syncKey` columns, `attendee` rows of `ActivityExternalLink` (`baseJson` `{ self, mine? }`: the reply last agreed with the calendar, and the CRM reply of the owner of a meeting organized outside the CRM) and reads `CalendarSyncUser.importMeetings`; a meeting organized outside the CRM keeps the organizer's `ready` join link in the P3-1 conference columns, read only, and never gets a `seriesId`). Update it in the same change as any schema migration.
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (122 migrations,
+> latest `20270109090000_password_history` (Admin › Password & Sign-in, SEC-01: new `PasswordHistory` table, §4.1e), as of 2026-12-02; earlier, `20261220100000_roles` (Admin › Roles: new `Roles` table, §4.1c; `Users.Role` now names a row of it; start-up seeding fills it from the role names in use with the access they had), as of 2026-11-27; before it `20261220090000_product_catalog_dropdowns`, data only (Products, Jira CRM-15 / CRM-108: the "Zz Rename Check" custom field of the product form is deleted with its stored values and list cards; new `product_manufacturer` dropdown (Manufacturer) holding the Product Catalog sheet's manufacturers and every manufacturer products carry, and the built-in `manufacturer` field row becomes a `select` linked to it; the sheet's product lines join `shared_product_category` and `Software` joins `product_type`), as of 2026-11-27; before it `20261219100000_product_catalog_fields` (Products: `category` renamed `productCategory`, `taxType` dropped after Tax Type None became Tax Rate 0%, `manufacturer` indexed; the Form Builder's product rows, saved product drawer layouts and table filters follow; the Sale Information section becomes Product Information), as of 2026-11-27; before it `20261217100000_opportunity_organization_text`, data only: the Opportunities form's built-in `organizationName` field row in `FormFieldDefinition` goes from `lookup` to `text` (the form's Organization name is a plain input now; `Opportunity.organizationName` / `organizationId` unchanged, the API still links by name), as of 2026-11-27; before it `20261216110000_booking_video`, booking links' default video meeting (`BookingLink.videoMeeting`); before that `20261216100000_email_logging`, Calendar Phase 4 email logging, with its review fixes; before that `20261215110000_recurring_activities`, Calendar Phase 4 recurring activities; before that `20261215100000_activity_conference`, Calendar Phase 3 P3-1 video meetings; before that `20261215090000_calendar_watch_channels`, Calendar Phase 2 P2-7 webhooks; before that `20261128120000_booking_links`, Calendar Phase 4 booking links; before that `20261128100000_activity_calendar_sync`, Calendar Phase 2 P2-3b, whose columns P2-3c (first-sync backfill) and P2-5 (calendar → CRM pull) use without a migration of their own; P2-6 busy times needed no migration (it reads `Activity` through the existing `[isDeleted, startAt]` index and stores nothing); P2-8 customer meetings from the calendar and replies both ways needed none either (as of 2026-11-27: it writes imported activities into the existing `Activity` organizer / `syncKey` columns, `attendee` rows of `ActivityExternalLink` (`baseJson` `{ self, mine? }`: the reply last agreed with the calendar, and the CRM reply of the owner of a meeting organized outside the CRM) and reads `CalendarSyncUser.importMeetings`; a meeting organized outside the CRM keeps the organizer's `ready` join link in the P3-1 conference columns, read only, and never gets a `seriesId`). Update it in the same change as any schema migration.
 > Related: [System design](system-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
 ---
@@ -12,7 +12,7 @@
 | --- | --- |
 | Engine | Microsoft SQL Server (schema `dbo`) |
 | Access | Prisma 7 ORM through `@prisma/adapter-mssql`; a few raw SQL statements (`MERGE` for counters, `sp_getapplock` for locks, `OPENJSON`) |
-| Tables | **55** application tables + Prisma's `_prisma_migrations` |
+| Tables | **56** application tables + Prisma's `_prisma_migrations` |
 | Owned child tables ("sub tables") | 8: `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem`, `PartnerCompanyContact`, `DropdownOption`, `ActivityAttendee`, `UserPhoto`, `UserPreference` |
 | Migrations | `backend-crm/prisma/migrations/` (`npm run db:migrate` in dev, `npm run db:deploy` in prod) |
 | Seed | `backend-crm/prisma/seed.ts` (`npm run seed`) |
@@ -21,7 +21,7 @@
 
 | Domain | Tables |
 | --- | --- |
-| Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `UserInvites` (set-password links) |
+| Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `UserInvites` (set-password links), `PasswordHistory` (replaced password hashes) |
 | CRM core | `Organization`, `Contact`, `Lead`, `Opportunity`, `Quotation`, `Ticket`, `Contract`, `Document`, `Product` |
 | Activities & calendar | `Activity`, `ActivityAttendee`, `ActivityExternalLink` (an activity's copy in a connected calendar + push outbox, P2-3b), `ActivitySeries` (a recurring activity's rule; its occurrences are `Activity` rows, Calendar Phase 4) |
 | Owned children | `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem` |
@@ -263,8 +263,8 @@ Migration `20261217090000_user_invites` (model `UserInvite`). Module `backend-cr
 | `id` | INT IDENTITY PK | Also orders a user's links (newest wins) |
 | `userId` | INT, FK → `Users.Id` **ON DELETE CASCADE** | |
 | `tokenHash` | CHAR(64) **UNIQUE** | Hex SHA-256 of the 256-bit token; the token itself is only in the email, never stored or logged |
-| `purpose` | NVARCHAR(20) | `invite` (user still Invited) or `reset` |
-| `expiresAt` | DATETIME2 | Sent + 72 h |
+| `purpose` | NVARCHAR(20) | `invite` (user still Invited), `reset`, or `expired` (SEC-01: handed out by sign-in when the password has expired; 15 minutes, `createdBy` NULL so it doesn't count against the forgot-password limit) |
+| `expiresAt` | DATETIME2 | Sent + 72 h (`expired` links: + 15 min) |
 | `usedAt` | DATETIME2 NULL | Set once, by a conditional update, when the link sets the password: single use |
 | `revokedAt` | DATETIME2 NULL | A newer link was sent, another link was used, the email changed or the user was deactivated |
 | `createdAt`, `createdBy` | DATETIME2, NVARCHAR(50) NULL | The admin who sent it |
@@ -272,6 +272,23 @@ Migration `20261217090000_user_invites` (model `UserInvite`). Module `backend-cr
 Index `UserInvites_userId_createdAt_idx`. A link works while `usedAt` and `revokedAt` are NULL and `expiresAt` is in
 the future. A row whose email couldn't be sent is deleted again. Rows are kept after use (no retention job yet; they
 hold no secret).
+
+### 4.1e `PasswordHistory` (replaced passwords)
+
+Migration `20270109090000_password_history` (model `PasswordHistory`, admin plan SEC-01). Module
+`backend-crm/src/modules/auth/passwordHistory.ts`. One row per replaced password, so Admin › Password & Sign-in's
+"Remembered passwords" (`historyCount`, 0–12) can refuse a new password that matches one of the last N.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INT IDENTITY PK | Orders a user's rows (newest first) |
+| `userId` | INT, FK → `Users.Id` **ON DELETE CASCADE** | |
+| `passwordHash` | NVARCHAR(255) | The bcrypt hash that was replaced (a legacy plain-text row is bcrypt-hashed first): never a password |
+| `createdAt` | DATETIME2 | When it was replaced |
+
+Index `PasswordHistory_userId_id_idx`. Written in the transaction that stores the new hash (change password, a reset or
+expired link; not an invite, whose hash is of a random secret), under `user:id:<id>`; the newest 12 rows per user are
+kept whatever the setting (`PASSWORD_HISTORY_KEEP`), so raising it later covers recent passwords too.
 
 ### 4.1a `UserPhoto` (profile photos)
 
@@ -1304,7 +1321,7 @@ Indexes: `(status, availableAt, id)` for the claim, `(entityType, entityId, id)`
 | User added / edited (Admin › Users) | App locks (username, email address, reports-to chain, admin roster as needed; the per-user lock on edits) → checks → INSERT / UPDATE `Users` → `AuditLog` CREATE / UPDATE; user lookup caches dropped after commit |
 | User deactivated (Admin › Users) | App lock on the user → `isActive = 0, deactivatedAt = now`, outstanding `UserInvites` revoked → `AuditLog` STATUS_CHANGE; after commit every Redis session of the user is deleted |
 | Set-password link sent (Admin › Users) | INSERT `UserInvites` → email sent → older links of the user revoked + `AuditLog` INVITE_SENT (a failed send deletes the new row instead) |
-| Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
+| Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
 | Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26) |
 | Calendar nightly (00:25, P2-3b, as of 2026-11-26) | Reconcile everyone's `CalendarConnection` enrolment, run due health checks, write the admins' `calendar_sync_issue` digest when someone's calendar went to `error` that day (moved from 00:20), the follow-up activity backfill (moved from 00:20), mark `error` links of activities that haven't ended dirty again (`pending`, attempts 0; `cancelled` / `removed_remote` links whose restore was refused are dirtied keeping their state), `integration_secret_expiring` notifications, clear expired `CalendarConnection` leases; since P2-7 webhook channels: create / renew / retry failed, Graph existence check, stop strays (all of them while webhooks are off), delete `stopped` / `failed` rows older than 30 days; since P2-8 (as of 2026-11-26) imported meetings (`origin = 'calendar'`) with no related record that ended before today (business timezone) and are still Planned are set Completed (`completedBy = 'calendar-sync'`, batches of 200, audited system writes, never pushed, nobody notified) |
 | Activity saved (P2-3b) | Inside its transaction: the owner's `ActivityExternalLink` inserted or `dirtyAt` set (only with a live connection). After commit: pushed; success writes the link's ids, etag, base and clears `dirtyAt` only if it didn't change meanwhile. A deletion in the calendar cancels the activity (system write) unless it is Completed or a follow-up activity (link `removed_remote`) |

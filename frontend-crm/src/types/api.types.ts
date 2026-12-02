@@ -6,6 +6,16 @@ export interface AuthResponse {
     user: User;
 }
 
+/** POST /api/auth/login when the password has expired (SEC-01): no session; choose a new one from this link token. */
+export interface PasswordExpiredResponse {
+    status: string;
+    message?: string;
+    passwordExpired: true;
+    setPasswordToken: string;
+}
+
+export type LoginResponse = AuthResponse | PasswordExpiredResponse;
+
 export interface LogoutResponse {
     status: string;
     message: string;

@@ -7,6 +7,7 @@ import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
 import { PasswordRulesChecklist } from '@/components/common/PasswordRulesChecklist';
 import { PasswordInput } from '@/components/profile/ChangePasswordCard';
 import { ROUTES } from '@/config/constants';
+import { usePasswordPolicy } from '@/hooks/queries/usePasswordPolicy';
 import { useAuth } from '@/context/AuthContext';
 import { ApiClientError } from '@/services/apiClient';
 import { authService } from '@/services/auth.service';
@@ -51,8 +52,8 @@ const outlinedSx = {
 } as const;
 
 /**
- * The page an emailed set-password link opens (`/set-password?token=…`): a new user's invite, or an admin-sent
- * password reset. Checks the link, asks for the new password twice (the app's password rules, live), then sets it,
+ * The page a set-password link opens (`/set-password?token=…`): a new user's invite, a password reset, or the short
+ * link sign-in hands out when the password has expired (SEC-01). Checks the link, asks for the new password twice (the app's password rules, live), then sets it,
  * which also signs the user in, and opens the dashboard. No current password and no prior sign-in. The token is read
  * once and dropped from the address bar, so it doesn't linger in the history or on a shared screen.
  */
@@ -72,6 +73,7 @@ export function SetPasswordForm() {
     const [formError, setFormError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const checklistId = useId();
+    const policy = usePasswordPolicy();
 
     useEffect(() => {
         if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -160,7 +162,8 @@ export function SetPasswordForm() {
 
     const { info } = link;
     const isInvite = info.purpose === 'invite';
-    const issue = linkPasswordIssue(newPassword, info.username);
+    const isExpired = info.purpose === 'expired';
+    const issue = linkPasswordIssue(newPassword, info.username, policy);
     const mismatch = confirmPassword !== '' && confirmPassword !== newPassword;
     const canSubmit = newPassword !== '' && !issue && confirmPassword === newPassword && !saving;
 
@@ -187,12 +190,14 @@ export function SetPasswordForm() {
         <Box component="form" noValidate onSubmit={submit} sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <Box>
                 <Typography component="h1" sx={{ fontSize: '22px', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                    {isInvite ? `Welcome, ${info.name}` : 'Choose a new password'}
+                    {isInvite ? `Welcome, ${info.name}` : isExpired ? 'Your password has expired' : 'Choose a new password'}
                 </Typography>
                 <Typography sx={{ fontSize: '14px', color: 'var(--mui-palette-text-secondary)', mt: 0.5, lineHeight: 1.6 }}>
                     {isInvite
                         ? 'Set a password to finish setting up your Nandini CRM account. You’ll be signed in straight away.'
-                        : 'Choose a new password for your Nandini CRM account. Your other sessions are signed out.'}
+                        : isExpired
+                          ? 'Your company asks for a new password every so often. Choose one now to carry on; you’ll be signed in straight away.'
+                          : 'Choose a new password for your Nandini CRM account. Your other sessions are signed out.'}
                 </Typography>
             </Box>
 
@@ -249,7 +254,7 @@ export function SetPasswordForm() {
                 }
             />
 
-            <PasswordRulesChecklist id={checklistId} password={newPassword} context={{ username: info.username }} audience="link" showStrength />
+            <PasswordRulesChecklist id={checklistId} password={newPassword} context={{ username: info.username }} policy={policy} audience="link" showStrength />
 
             {formError && (
                 <Alert severity="error" sx={{ borderRadius: '10px', fontSize: '13px' }}>

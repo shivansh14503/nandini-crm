@@ -9,6 +9,8 @@ export const ROUTES = {
     HOME: '/',
     LOGIN: '/login',
     FORGOT_PASSWORD: '/forgot-password',
+    /** Choose a password from a one-time link token (invite, reset, or an expired password at sign-in). */
+    SET_PASSWORD: (token: string) => `/set-password?token=${encodeURIComponent(token)}`,
     DASHBOARD: '/dashboard',
     ORGANIZATIONS: '/organizations',
     ORGANIZATION_NEW: '/organizations/new',
@@ -99,6 +101,8 @@ export const ROUTES = {
     PDF_TEMPLATES: '/admin/pdf-templates',
     PDF_TEMPLATE_NEW: '/admin/pdf-templates/new',
     PDF_TEMPLATE_EDIT: (id: string) => `/admin/pdf-templates/${id}`,
+    /** Admin › Password & Sign-in (SEC-01): the company's password rules, history, expiry and lockout. */
+    ADMIN_PASSWORD_POLICY: '/admin/password-policy',
     ADMIN_ROLES: '/admin/roles',
     ADMIN_SECURITY_GROUPS: '/admin/security-groups',
     ADMIN_USERS: '/admin/users',
