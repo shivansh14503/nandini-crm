@@ -131,7 +131,7 @@ export function bulkCreateOrganizations(user: AuthUser, lookups: PrefetchedLooku
                     const message = `PAN ${pan} is already registered to organization "${panHolder}".`;
                     throw HttpError.conflict(message, [{ message, path: ['panNumber'] }]);
                 }
-                const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames })) ?? user.username;
+                const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
                 const parentOrganizationId = input.memberOf ? (read.parentId ?? keptEarlier(read.parentEq)?.data.id ?? null) : null;
                 const columns = await resolveAddressPlaces(tx, 'organization', toOrganizationData(input, {
                     parentOrganizationId,

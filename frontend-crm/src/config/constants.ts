@@ -107,6 +107,8 @@ export const ROUTES = {
     /** Admin › Sessions (SEC-02): who's signed in, and the session rules (`?tab=rules`). */
     ADMIN_SESSIONS: '/admin/sessions',
     ADMIN_SECURITY_GROUPS: '/admin/security-groups',
+    /** Admin › Assignment rules (SEC-07): who people may assign records to, and who the user pickers list. */
+    ADMIN_ASSIGNMENT_RULES: '/admin/assignment-rules',
     ADMIN_USERS: '/admin/users',
 };
 

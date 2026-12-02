@@ -19,7 +19,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { ROUTES } from '@/config/constants';
-import { findCrmUser } from '@/services/masterData.store';
+import { findCrmUser, isListedUser } from '@/services/masterData.store';
 import { recordFileService } from '@/services/recordFile.service';
 import { fetchWithSession } from '@/services/apiClient';
 import { documentService, type DocumentListView } from '@/services/document.service';
@@ -51,7 +51,7 @@ function useDocumentFilterFields(): ModuleFilterFields {
     const { users } = useMasterData();
     return useMemo(() => {
         const people: FilterOption[] = users
-            .filter((u) => !u.isGroupUser)
+            .filter((u) => !u.isGroupUser && isListedUser(u))
             .map((u) => ({ value: u.username, label: u.status === 'Active' ? u.name || u.username : `${u.name || u.username} (inactive)` }))
             .sort((a, b) => a.label.localeCompare(b.label));
         const stages = findCategory(configs, 'opportunity_sales_stage');

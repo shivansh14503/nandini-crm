@@ -22,6 +22,12 @@ export interface CrmUser {
      * it applies today is decided on the client (`userAwayStatus`). Absent from older payloads.
      */
     outOfOffice?: { from: string; to: string; message: string | null } | null;
+    /**
+     * For the signed-in person (Admin › Assignment rules, SEC-07): whether they may pick this user as a record's
+     * Assigned To, and whether their user pickers list this user. Absent from older payloads (= true).
+     */
+    assignable?: boolean;
+    listed?: boolean;
 }
 
 export const CRM_USER_DEPARTMENTS: CrmUserDepartment[] = ['Sales', 'Support', 'Accounts', 'IT', 'Management'];

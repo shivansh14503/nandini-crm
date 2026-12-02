@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { findCrmUser } from '@/services/masterData.store';
+import { findCrmUser, isListedUser } from '@/services/masterData.store';
 import type { CrmModuleKey, FormFieldDefinitionDto } from '@/types/formConfig.types';
 import type { CrmUser } from '@/types/user.types';
 import { COUNTRY_OPTIONS } from '@/data/addressMaster';
@@ -58,7 +58,7 @@ const normalizeUser = (value: string) => findCrmUser(value)?.username ?? value.r
 
 function userOptions(users: CrmUser[]): FilterOption[] {
     return users
-        .filter((u) => !u.isGroupUser)
+        .filter((u) => !u.isGroupUser && isListedUser(u))
         .map((u) => ({ value: u.username, label: u.status === 'Active' ? u.name || u.username : `${u.name || u.username} (inactive)` }))
         .sort((a, b) => a.label.localeCompare(b.label));
 }

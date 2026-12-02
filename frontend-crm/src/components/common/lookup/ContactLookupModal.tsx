@@ -4,6 +4,7 @@ import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { useMasterData } from '@/hooks/queries/useMasterData';
+import { isListedUser } from '@/services/masterData.store';
 import { ROUTES } from '@/config/constants';
 import type { Contact } from '@/types/contact.types';
 import type { ContactListRow } from '@/services/contact.service';
@@ -21,7 +22,7 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue }: E
     // Assigned-to options come from the user directory, which loads after module import.
     const filterFields = React.useMemo(() => {
         const owners = users
-            .filter((u) => u.status === 'Active')
+            .filter((u) => u.status === 'Active' && isListedUser(u))
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
         return CONTACT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: owners } : f));

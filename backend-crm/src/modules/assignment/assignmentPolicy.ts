@@ -1,0 +1,70 @@
+import { z } from 'zod';
+import { logger } from '../../config/logger.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { currentRoleOf, ensureFresh, reportsOf, resolveRole, teammatesOf } from '../roles/roleRegistry.js';
+import { defineSetting } from '../settings/settings.registry.js';
+import { settingsService } from '../settings/settings.service.js';
+import {
+    ASSIGN_TO_OPTIONS,
+    assigneeNotAllowedMessage,
+    DEFAULT_ASSIGNMENT_POLICY,
+    mayAssign,
+    scopeFor,
+    type AssignmentPolicy,
+    type AssignScope,
+} from './assignmentRules.js';
+
+export * from './assignmentRules.js';
+
+/**
+ * The company's assignment rules (admin plan SEC-07; Admin › Assignment rules): a company setting of
+ * the settings registry. Enforced on every Assigned To a person chooses (shared/accessControl.ts `assertAssigneeValid`)
+ * and applied to the user list the pickers read (`GET /api/lookups/users` marks who is `assignable` / `listed`).
+ */
+
+export const assignmentPolicySchema = z.object({
+    assignTo: z.enum(ASSIGN_TO_OPTIONS, { error: 'Choose who people can assign records to.' }),
+    pickersMyGroupsOnly: z.boolean({ error: 'Choose whether pickers list only people in the same security groups.' }),
+}) satisfies z.ZodType<AssignmentPolicy>;
+
+export const ASSIGNMENT_POLICY_SETTING = defineSetting<AssignmentPolicy>({
+    key: 'security.assignmentRules',
+    area: 'users',
+    label: 'Assignment rules',
+    schema: assignmentPolicySchema,
+    defaultValue: () => ({ ...DEFAULT_ASSIGNMENT_POLICY }),
+});
+
+/** The rules in force. Never throws: when they can't be read nobody is limited (the CRM's behaviour before the rules). */
+export async function loadAssignmentPolicy(): Promise<AssignmentPolicy> {
+    try {
+        return await settingsService.read(ASSIGNMENT_POLICY_SETTING);
+    } catch (err) {
+        logger.warn({ err: (err as Error).message }, 'Assignment rules could not be read; nobody is limited');
+        return { ...DEFAULT_ASSIGNMENT_POLICY };
+    }
+}
+
+/**
+ * What `actor` may assign and which users their pickers list. Reads the roles / groups / Reports to snapshot first
+ * (`ensureFresh`), so a background job (an import) gets the same answer as a request, with the person's current role.
+ */
+export async function loadAssignScope(actor: Pick<AuthUser, 'username' | 'role'> & { id?: number }): Promise<AssignScope> {
+    const policy = await loadAssignmentPolicy();
+    if (policy.assignTo === 'anyone' && !policy.pickersMyGroupsOnly) return scopeFor({ username: actor.username, isAdmin: true, teammates: [], reports: [] }, policy);
+    await ensureFresh();
+    return scopeFor(
+        { username: actor.username, isAdmin: resolveRole(actor.id === undefined ? actor.role : currentRoleOf(actor.id, actor.role)).adminPanel, teammates: teammatesOf(actor.username), reports: reportsOf(actor.username) },
+        policy,
+    );
+}
+
+/** 400 ASSIGNEE_NOT_ALLOWED on `path` when the scope doesn't allow `username`. */
+export function assertMayAssign(scope: AssignScope, username: string, path: string): void {
+    if (mayAssign(scope, username)) return;
+    throw new HttpError(assigneeNotAllowedMessage(scope.assignTo), 400, {
+        code: 'ASSIGNEE_NOT_ALLOWED',
+        errors: [{ message: assigneeNotAllowedMessage(scope.assignTo), path: [path] }],
+    });
+}

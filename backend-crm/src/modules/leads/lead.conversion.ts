@@ -272,6 +272,8 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                       customFields: organizationCheck?.customFields,
                   }),
                   user,
+                  // The new records keep the lead's assignee, whatever the assignment rules say (SEC-07).
+                  { inheritedAssignee: lead.assignedTo },
               );
 
         const contact = existingContact
@@ -283,6 +285,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                       customFields: contactCheck?.customFields,
                   }),
                   user,
+                  { inheritedAssignee: lead.assignedTo },
               );
 
         const opportunity = opportunityCheck
@@ -293,7 +296,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                       customFields: opportunityCheck.customFields,
                   }),
                   user,
-                  {},
+                  { inheritedAssignee: lead.assignedTo },
                   { referredBy: lead.referredBy, referredById: lead.referredById },
                   // The lead's open follow-up activity moves to the opportunity (no calendar churn), then follows its slot.
                   { context: followUpContext, notify: true, rows: followUpRows, relinkFrom: { module: 'leads', id: leadId } },

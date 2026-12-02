@@ -114,7 +114,7 @@ export async function createContractRecord(
 ): Promise<ContractDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const contractNumber = await generateEntityCode(tx, 'CTR');
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, lookups, verified);
     const row = await tx.contract.create({
         data: { ...toContractData({ ...input, assignedTo }, links), contractNumber, createdBy: user.username },
@@ -218,7 +218,7 @@ export const contractService = {
             assertNotInPast(contractPastChecks(input, before));
 
             const links = await resolveLinks(tx, input, existing);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
             const row = await tx.contract.update({
                 where: { id },
                 data: { ...toContractData({ ...input, assignedTo }, links), updatedBy: user.username },

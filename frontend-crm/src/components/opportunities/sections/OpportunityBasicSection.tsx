@@ -315,6 +315,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     required
                     hint="Referrer or internal sponsor"
                     lookupType="user"
+                    userPool="people"
                     freeText
                     placeholder="Internal sponsor or external referrer..."
                     maxLength={FIELD_MAX_LENGTH.organizationName}

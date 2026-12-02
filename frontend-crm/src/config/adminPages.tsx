@@ -15,6 +15,7 @@ import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
+import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import { ROUTES } from '@/config/constants';
 
@@ -90,6 +91,20 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_SECURITY_GROUPS,
         highlights: ['Teams & branches', 'Sub-groups', 'Members', 'Group record access'],
         keywords: ['teams', 'branches', 'security suite', 'group access'],
+    },
+    {
+        key: 'assignment-rules',
+        area: 'users',
+        title: 'Assignment rules',
+        description: 'Choose who people can assign records to (anyone, people in their security groups, or the people who report to them), and whether user pickers list only their own groups.',
+        icon: <AssignmentIndOutlinedIcon />,
+        href: ROUTES.ADMIN_ASSIGNMENT_RULES,
+        highlights: ['Who can assign to whom', 'My groups', 'My reports', 'User pickers'],
+        keywords: ['security settings', 'assign records', 'assigned to', 'reassign', 'owner', 'reports to', 'manager', 'team', 'user picker', 'security suite'],
+        settings: [
+            { label: 'Who people can assign records to', href: `${ROUTES.ADMIN_ASSIGNMENT_RULES}#assignment-rules-assign-to`, keywords: ['assign to anyone', 'my groups', 'my reports'] },
+            { label: 'User pickers', href: `${ROUTES.ADMIN_ASSIGNMENT_RULES}#assignment-rules-pickers`, keywords: ['only my groups', 'user list', 'dropdown of users'] },
+        ],
     },
     {
         key: 'password-policy',

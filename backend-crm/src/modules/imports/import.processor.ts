@@ -40,6 +40,7 @@ import { partnerCompanyImportSchema } from '../partner-companies/partnerCompany.
 import { afterManufacturersAdded } from '../products/product.manufacturer.js';
 import { createProductRecord } from '../products/product.service.js';
 import { productInputSchema } from '../products/product.validator.js';
+import { loadAssignScope } from '../assignment/assignmentPolicy.js';
 import { prefetchActiveUsernames, prefetchOrganizationsByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { createTicketRecord, resolveImportNatureOfCall } from '../tickets/ticket.service.js';
@@ -221,7 +222,9 @@ async function loadImportContext(data: ImportJobData): Promise<ImportContext> {
     const quotationDefaults = data.entity === 'quotations' ? await loadQuotationDropdownDefaults() : undefined;
     const contractDefaults = data.entity === 'contracts' ? await loadContractDropdownDefaults() : undefined;
     const activityConfig = data.entity === 'activities' ? await loadActivityConfig() : undefined;
-    return { fieldConfig, lookups: { activeUsernames, organizationsByName }, ratingConfig, followUp, responseRules, quotationDefaults, contractDefaults, activityConfig };
+    // The importing person's assignment rules (SEC-07), once for every row.
+    const assignScope = await loadAssignScope(data.user);
+    return { fieldConfig, lookups: { activeUsernames, organizationsByName, assignScope }, ratingConfig, followUp, responseRules, quotationDefaults, contractDefaults, activityConfig };
 }
 
 /**
@@ -379,7 +382,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         };
         const input = partnerCompanyImportSchema.parse(raw);
         input.customFields = checkRow(ctx, raw, customFields);
-        return (tx) => createPartnerCompanyRecord(tx, input, user);
+        return (tx) => createPartnerCompanyRecord(tx, input, user, ctx.lookups);
     },
     // One row = one quotation for an opportunity, with one line item (or the opportunity's lines): builders/quotations.ts.
     quotations: (v, user, ctx) => {

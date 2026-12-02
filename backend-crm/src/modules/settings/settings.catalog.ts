@@ -2,5 +2,6 @@
  * Loads every module that declares a company setting (`defineSetting`), so the settings registry is complete before
  * the admin settings API answers. Add one import per settings file.
  */
+import '../assignment/assignmentPolicy.js';
 import '../auth/passwordPolicy.js';
 import '../auth/sessionPolicy.js';

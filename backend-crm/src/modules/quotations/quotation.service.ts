@@ -237,7 +237,12 @@ export async function createQuotationRecord(
     // GST: IGST or CGST + SGST by the quotation's address and the company's state (Summary Breakdown, CRM-111).
     const gstType = await quotationGstType(input);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+    // A quotation starts on its opportunity's assignee (Create Quote, imports): keeping it is allowed whatever the
+    // assignment rules say (SEC-07).
+    const inherited = input.opportunityId ? (await tx.opportunity.findUnique({ where: { id: input.opportunityId }, select: { assignedTo: true } }))?.assignedTo : null;
+    const assignedTo =
+        (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: inherited ?? lookups.inheritedAssignee })) ??
+        user.username;
     const links = await resolveLinks(tx, input, undefined, verified);
     // A quotation on an opportunity that already has one is a revision: it starts at Draft (CRM-102).
     const isRevision = links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
@@ -357,7 +362,7 @@ export const quotationService = {
             const computed = calculateLineItems(input.lineItems, options);
 
             const links = await resolveLinks(tx, input, existing);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo })) ?? existing.assignedTo;
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
             await tx.quotation.update({
                 where: { id },
                 data: {

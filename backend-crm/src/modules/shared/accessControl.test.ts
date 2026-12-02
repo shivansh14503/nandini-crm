@@ -188,6 +188,37 @@ describe('assertAssigneeValid', () => {
         assert.equal(calls.length, 0);
     });
 
+    describe('assignment rules (SEC-07)', () => {
+        const scope = { assignTo: 'myReports' as const, assign: new Set(['palak', 'mittal.sharma']), listed: null };
+        const team = [...users, { username: 'ravi', isActive: true }, { username: 'palak', isActive: true }];
+        const actor = user('Sales', 'palak');
+
+        it('refuses a new assignee outside the actor’s scope (400 ASSIGNEE_NOT_ALLOWED on the field)', async () => {
+            const { tx } = fakeTx(team);
+            await assert.rejects(assertAssigneeValid(tx, 'ravi', { actor, assignScope: scope }), (err: unknown) => {
+                assert.ok(err instanceof HttpError);
+                assert.equal(err.statusCode, 400);
+                assert.equal(err.code, 'ASSIGNEE_NOT_ALLOWED');
+                assert.deepEqual(err.errors?.[0]?.path, ['assignedTo']);
+                assert.match(err.message, /people who report to you/);
+                return true;
+            });
+        });
+
+        it('allows themselves, their scope, the unchanged assignee and an inherited one', async () => {
+            const { tx } = fakeTx(team);
+            assert.equal(await assertAssigneeValid(tx, 'Mittal.Sharma', { actor, assignScope: scope }), 'mittal.sharma');
+            assert.equal(await assertAssigneeValid(tx, 'palak', { actor, assignScope: { ...scope, assign: new Set<string>() } }), 'palak');
+            assert.equal(await assertAssigneeValid(tx, 'ravi', { actor, assignScope: scope, previous: 'ravi' }), 'ravi');
+            assert.equal(await assertAssigneeValid(tx, 'ravi', { actor, assignScope: scope, inherited: 'Ravi' }), 'ravi');
+        });
+
+        it('leaves system writes (no actor) alone', async () => {
+            const { tx } = fakeTx(team);
+            assert.equal(await assertAssigneeValid(tx, 'ravi', { assignScope: scope }), 'ravi');
+        });
+    });
+
     it('uses prefetched active usernames instead of querying', async () => {
         const { tx, calls } = fakeTx(users);
         const activeUsernames = new Map([['mittal.sharma', 'Mittal.Sharma']]);

@@ -894,7 +894,7 @@ Security Groups and Security Settings missing.
       / `canAccessRecord` path as Own (lists, records, exports, scorecards, calendar, product usage, morning summary);
       the app hides Edit / Delete outside the group (`access.teammates`). No role gets Group until an admin picks it.
       Not yet: a user's groups shown and edited in Admin › Users; per-record sharing with a group regardless of owner.
-- [ ] **Security Settings** (now Phase 19 SEC-07) — company switches: inherit the creator's / assignee's groups on new records, who may
+- [x] **Security Settings** (now Phase 19 SEC-07, done 2026-12-02: who may assign to whom, pickers by group) — company switches: inherit the creator's / assignee's groups on new records, who may
       assign to whom, session timeout, sign-in IP allow-list.
 - [x] Export and Import on every module (2026-11-28): every module has View / Create / Edit / Delete / Export / Import
       except Documents (View and Export); stored roles read a module's new Export / Import as No until an admin
@@ -1000,7 +1000,11 @@ changes for users until an admin turns them on.
 - [ ] SEC-04 Sign in with Google or Microsoft — M, Later (not wanted for now), P14
 - [ ] SEC-05 Office network only (IP allow-list) — S, Later, P14
 - [ ] SEC-06 Field-level security (replaces Phase 18 "field-level permissions") — XL, Should, P11
-- [ ] SEC-07 Security settings (replaces Phase 18 "Security Settings") — S, Must, P1
+- [x] SEC-07 Security settings (replaces Phase 18 "Security Settings") — S, Must, P1 (CRM-219): Admin › Assignment
+      rules (`/admin/assignment-rules`, company setting `security.assignmentRules`): who people can assign records to
+      (anyone, people in their security groups, the people who report to them; admins never limited), enforced on
+      every Assigned To including imports (`400 ASSIGNEE_NOT_ALLOWED`), and user pickers listing only people in the
+      same security groups. Not done here: inheriting groups on new records and a sign-in IP allow-list.
 - [ ] SEC-08 Record sharing and sharing rules — L, Later, P11
 - [ ] SEC-09 "My team" access level — M, Should, P11
 - [ ] SEC-10 Admin areas per role — M, Should, P1

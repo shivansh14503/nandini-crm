@@ -60,7 +60,7 @@ export function bulkCreateContacts(user: AuthUser, lookups: PrefetchedLookups): 
                 const earlierSame = earlierRows(read.sameMobile).map((j) => kept.get(j)).find((row) => row !== undefined);
                 const holder = read.holder ? (JSON.parse(read.holder) as { contactCode: string; name: string }) : earlierSame?.data;
                 if (holder) throw await duplicateMobileError(tx, input.mobile, holder);
-                const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames })) ?? user.username;
+                const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
                 const org = organizations[i];
                 const organization = org ? { id: org.id, name: org.organizationName } : { id: null, name: input.organizationName };
                 const createdAt = clock();

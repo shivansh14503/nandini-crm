@@ -11,11 +11,11 @@ import { LOOKUP_FIELD_SIZE, resolveFieldSize, type FieldSize } from '../fieldSiz
 import { RecordLookupModal, LOOKUP_DISPLAY_VALUE } from '@/components/common/lookup';
 import { isServerResolvedLookupKind, resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
-import { findCrmUser, formatCrmUserDisplay, getAssignableUserNames } from '@/services/masterData.store';
+import { findCrmUser, formatCrmUserDisplay, getAssignableUserNames, getPickerUserNames } from '@/services/masterData.store';
 import { useLookupSuggestions, type LookupSuggestionKind } from '@/hooks/queries/useRecordLookups';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { splitMulti, type LookupCopy, type LookupFilterValues, type LookupKind, type LookupRecordMap } from '@/types/lookup.types';
+import { splitMulti, type LookupCopy, type LookupFilterValues, type LookupKind, type LookupRecordMap, type UserPickerPool } from '@/types/lookup.types';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
 
 /** How long typing must pause before typed text is resolved to its record. */
@@ -38,6 +38,11 @@ export interface RhfLookupProps<T extends FieldValues, K extends LookupKind = Lo
     onLookupClick?: () => void;
     /** Which user property is written into the field for `lookupType="user"` (default `username`). */
     userValueField?: 'username' | 'name';
+    /**
+     * `lookupType="user"`: `assign` (default) offers the people the signed-in person may assign records to (Admin ›
+     * Assignment rules); `people` every colleague their pickers list (Lead Given By, Prepared For).
+     */
+    userPool?: UserPickerPool;
     /**
      * Fired with the full record when one is picked from the modal, or when the typed /
      * autocompleted value exactly matches a record — e.g. to auto-populate sibling fields.
@@ -95,6 +100,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     lookupType = 'custom',
     onLookupClick,
     userValueField = 'username',
+    userPool = 'assign',
     onSelectRecord,
     onClearRecord,
     fieldSize,
@@ -168,14 +174,14 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     const serverNames = suggestionKind && !options ? serverSuggestions.names : undefined;
     const suggestions = useMemo(() => {
         // User fields always suggest active users by full name; caller-supplied username lists are ignored.
-        if (kind === 'user') return getAssignableUserNames();
+        if (kind === 'user') return userPool === 'assign' ? getAssignableUserNames() : getPickerUserNames();
         if (options) return options;
         if (!serverNames) return undefined;
         const excluded = new Set(excludeKey ? excludeKey.split('\u0000') : []);
         return excluded.size ? serverNames.filter((n) => !excluded.has(n.trim().toLowerCase())).slice(0, 50) : serverNames;
         // `users` is the re-render trigger for user suggestions; getAssignableUsernames reads the same directory.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [options, kind, users, serverNames, excludeKey]);
+    }, [options, kind, users, serverNames, excludeKey, userPool]);
     const serverMatched = Boolean(serverNames);
 
     // Typed text → its record (to fill sibling fields): organizations, contacts, opportunities and referrals ask the
@@ -291,6 +297,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
                     initialFilterValues={lookupFilters}
                     lockedFilterValues={lockedLookupFilters}
                     copy={lookupCopy}
+                    userPool={userPool}
                 />
             )}
         </FormField>
