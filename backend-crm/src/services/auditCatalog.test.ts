@@ -28,6 +28,15 @@ describe('moduleFor', () => {
         assert.equal(moduleFor('Import', { entity: 'contacts', total: 4 }), 'contacts');
         assert.equal(moduleFor('Import', {}), 'imports');
     });
+    it('files a mass update (DAT-03) under the module it changed, as a DATA notice labelled by its summary', () => {
+        const changes = { entity: 'partner-companies', action: 'transfer', summary: 'Change Assigned To to Ravi on 3 partner companies', succeeded: 3 };
+        assert.equal(moduleFor('MassAction', changes), 'partner-companies');
+        assert.equal(moduleFor('MassAction', {}), 'mass-update');
+        assert.equal(categoryFor('MassAction', 'MASS_ACTION'), 'DATA');
+        assert.equal(severityFor('MASS_ACTION', 'DATA'), 'NOTICE');
+        assert.equal(changedFieldsOf('MASS_ACTION', changes), null);
+        assert.equal(labelFromChanges('MassAction', 'run-1', changes), 'Change Assigned To to Ravi on 3 partner companies');
+    });
 });
 
 describe('categoryFor / severityFor', () => {

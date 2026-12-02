@@ -7,6 +7,7 @@ import FormatListNumberedOutlinedIcon from '@mui/icons-material/FormatListNumber
 import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
+import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
@@ -264,6 +265,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.EMAIL_VALIDATION,
         highlights: ['Bulk check', 'Risky / invalid', 'Mark bounced', 'History'],
         keywords: ['email verification', 'bounced', 'invalid email', 'data quality'],
+    },
+    {
+        key: 'mass-update',
+        area: 'data',
+        title: 'Mass Update',
+        description: 'Change the owner of, set a field on, or delete many records at once, picked by filter.',
+        icon: <DynamicFeedOutlinedIcon />,
+        href: ROUTES.ADMIN_MASS_UPDATE,
+        highlights: ['Change owner', 'Set a field', 'Delete', 'History'],
+        keywords: ['transfer', 'reassign', 'leaver', 'bulk update', 'bulk delete', 'mass delete', 'mass update', 'mass transfer', 'owner', 'assigned to'],
     },
     // Monitoring
     {

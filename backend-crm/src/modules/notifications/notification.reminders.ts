@@ -13,6 +13,7 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { DEFAULT_DISPLAY_FORMATS, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { formatDay, formatTime, joinParts, onDay, relatedLabel, relativeDayWord, relativeTime } from './notification.format.js';
 import { insertMissingNotifications, invalidateAllUnreadCounts, invalidateUnreadCounts, notify, type NotificationInput } from './notification.producer.js';
+import { notificationsQuiet } from './notification.quiet.js';
 
 /**
  * Activity reminders, assignment / invitation notices and contract renewal reminders (docs/system-design.md §5).
@@ -519,10 +520,12 @@ export async function armPendingReminders(now = new Date(), db: ReminderDb = pri
 
 /**
  * After a committed create / update / restore / RSVP: tells the new owner (assigned by someone else) and newly invited
- * colleagues. Takes the service's internal rows (attendees included) and the root client; never audited, and the
+ * colleagues (not inside `runWithQuietNotifications`, notification.quiet.ts). Takes the service's internal rows (attendees included) and the root client; never audited, and the
  * caller catches its errors so it can't fail the save.
  */
 export async function notifyActivityParticipants(before: ParticipantRow | null, after: ParticipantRow, actor: AuthUser, db: ReminderDb = prisma, now = new Date()): Promise<number> {
+    // A mass update (DAT-03) writes many records at once: nobody gets one notification per record.
+    if (notificationsQuiet()) return 0;
     const plan = planParticipantNotifications(before, after, actor.username);
     if (!plan.assignee && plan.invitees.length === 0) return 0;
     const candidates = [...(plan.assignee ? [plan.assignee] : []), ...plan.invitees];

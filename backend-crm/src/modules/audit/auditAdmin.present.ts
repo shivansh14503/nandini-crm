@@ -147,6 +147,7 @@ const ACTION_LABELS: Record<string, string> = {
     SEND_INVITES: 'Invitations sent',
     PURGE: 'Purged',
     IMPORT: 'Imported',
+    MASS_ACTION: 'Mass update',
     LOGIN: 'Signed in',
     LOGIN_FAILED: 'Failed sign-in',
     LOGOUT: 'Signed out',
@@ -181,6 +182,7 @@ const MODULE_LABELS: Record<string, string> = {
     'admin-integrations': 'API Integrations',
     'admin-settings': 'Admin Settings',
     'security-groups': 'Security Groups',
+    'mass-update': 'Mass Update',
 };
 /** `partner-companies` → `Partner Companies`. */
 export const moduleLabel = (key: string) => MODULE_LABELS[key] ?? humanize(key.replace(/-/g, ' '));
@@ -202,6 +204,10 @@ export const COMMON_LABELS: Record<string, string> = {
     total: 'Rows',
     created: 'Created',
     failed: 'Failed',
+    succeeded: 'Changed',
+    skipped: 'Skipped',
+    outcome: 'Outcome',
+    summary: 'Summary',
     templateId: 'Template Id',
     templateName: 'Template',
     templateVersion: 'Template Version',
@@ -434,6 +440,18 @@ export function summarize(action: string, module: string, changes: unknown, labe
         }
         case 'REVERT':
             return fields.length > 0 ? `Undid change to ${listOf(fields)}` : 'Change undone';
+        case 'MASS_ACTION': {
+            const counts = [
+                [count(c.succeeded), 'changed'],
+                [count(c.skipped), 'skipped'],
+                [count(c.failed), 'failed'],
+            ]
+                .filter(([n]) => n !== undefined && n !== 0)
+                .map(([n, word]) => `${n} ${word}`);
+            const what = text(c.summary) ?? 'Mass update';
+            const outcome = c.outcome === 'cancelled' ? ' (cancelled)' : c.outcome === 'failed' ? ' (stopped)' : '';
+            return `${what}${outcome}${counts.length ? `: ${counts.join(', ')}` : ''}`;
+        }
         case 'IMPORT': {
             const created = count(c.created);
             const total = count(c.total);

@@ -77,6 +77,12 @@ export type AuditEntityType =
     | 'Setting'
     /** An export of the audit log itself (Admin › Audit Log). */
     | 'AuditExport'
+    /**
+     * A mass update run (Admin › Data › Mass Update, DAT-03), id = the run id: one MASS_ACTION entry when it ends,
+     * `{ entity, action, summary, outcome, total, succeeded, skipped, failed }`. Each record it changed has its own
+     * UPDATE / DELETE entry with the run id as request id.
+     */
+    | 'MassAction'
     /** The audit log's SQL Server ledger (integrity checks). */
     | 'AuditLedger';
 
@@ -155,7 +161,12 @@ export type AuditAction =
      */
     | 'TEST_AS_USER'
     /** An admin deleted a person's logged emails (Calendar Phase 4 email logging): counts only. */
-    | 'PURGE';
+    | 'PURGE'
+    /**
+     * A mass update run ended (DAT-03, entity `MassAction`): what it did and its counts. The record changes are their
+     * own UPDATE / DELETE entries (undoable / restorable one by one).
+     */
+    | 'MASS_ACTION';
 
 /** DATA = a CRM record changed; CONFIG = an admin setting changed; SECURITY = sign-ins and refused access. */
 export type AuditCategory = 'DATA' | 'CONFIG' | 'SECURITY';
@@ -206,6 +217,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     Setting: 'admin-settings',
     AuditExport: 'audit-log',
     AuditLedger: 'audit-log',
+    MassAction: 'mass-update',
 };
 
 const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
@@ -266,8 +278,8 @@ const asObject = (value: unknown): Record<string, unknown> | undefined =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
 export function moduleFor(entityType: AuditEntityType, changes?: unknown): string {
-    // An import belongs to the module it filled (`leads`, `contacts` …).
-    if (entityType === 'Import' || entityType === 'RecordFile') {
+    // An import belongs to the module it filled (`leads`, `contacts` …), a mass update to the module it changed.
+    if (entityType === 'Import' || entityType === 'RecordFile' || entityType === 'MassAction') {
         const entity = asObject(changes)?.entity;
         if (typeof entity === 'string' && entity) return entity;
     }
@@ -280,13 +292,13 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
 }
 
 /**
- * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, any admin setting,
+ * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, any admin setting,
  * password changes, set-password links sent and used, and sessions signed out from My Profile.
  * WARNING: failed sign-ins, accounts locked by wrong passwords, and refused access. Unlocks are NOTICE. CRITICAL is reserved for integrity alarms.
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
     if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED') return 'WARNING';
-    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'PURGE'].includes(action) || category === 'CONFIG') {
+    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'PURGE', 'MASS_ACTION'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
     }
     return 'INFO';
@@ -442,6 +454,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'PdfAsset':
         case 'AuditExport':
             return pick('fileName');
+        case 'MassAction':
+            return pick('summary');
         default:
             return pick('name', 'label');
     }

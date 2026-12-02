@@ -86,6 +86,8 @@ export const ROUTES = {
     COMPANY_FORMATS: '/admin/company-formats',
     COMPANY_DETAILS: '/admin/company-details',
     EMAIL_VALIDATION: '/admin/email-validation',
+    /** Admin › Mass Update (DAT-03): change the owner of, set a field on, or delete many records picked by filter. */
+    ADMIN_MASS_UPDATE: '/admin/mass-update',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',

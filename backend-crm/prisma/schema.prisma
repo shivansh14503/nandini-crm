@@ -2169,6 +2169,54 @@ model EmailValidationRun {
   @@index([createdAt])
 }
 
+// ── Mass update (Admin › Data › Mass Update, DAT-03) ──────────────────────────
+
+/// One mass change of an admin (DAT-03): change the owner of, set a field on, or delete every record a filter kept.
+/// The matching ids are frozen when the run is created; the run walks them from `processed`, writing each record
+/// through the module's own service as the admin who asked, so it can resume after a restart (`heartbeatAt`).
+model MassAction {
+  id              String    @id @default(uuid()) @db.NVarChar(50)
+  /// The module key (`leads`, `partner-companies` …).
+  module          String    @db.NVarChar(40)
+  /// transfer | update | delete
+  action          String    @db.NVarChar(20)
+  /// The Filter dialog criteria the records were picked by (JSON `{ conditions }`).
+  criteriaJson    String    @db.NVarChar(Max)
+  /// transfer `{ assignTo }`, update `{ fieldKey, value }`, delete `{}` (JSON).
+  paramsJson      String    @db.NVarChar(Max)
+  /// What the run does, for the history list ("Change Assigned To to Asha Rao on 128 leads").
+  summary         String    @db.NVarChar(300)
+  /// The matching record ids, frozen at creation, ordered by id (JSON string[]).
+  idsJson         String    @db.NVarChar(Max)
+  /// queued | running | completed | cancelled | failed
+  status          String    @db.NVarChar(20)
+  total           Int
+  /// How many of `idsJson` are done (the next one is at this index).
+  processed       Int       @default(0)
+  succeeded       Int       @default(0)
+  skipped         Int       @default(0)
+  failed          Int       @default(0)
+  /// At most 500 `{ id, label, reason, kind: failed | skipped }` (JSON); the counts cover all.
+  detailsJson     String    @default("[]") @db.NVarChar(Max)
+  /// Why the run failed or was cancelled, shown to the admin.
+  message         String?   @db.NVarChar(500)
+  /// Set by Cancel on a running run: it stops after the current chunk.
+  cancelRequested Boolean   @default(false)
+  /// The request's audit origin (route, session, IP …) the run's entries carry (JSON).
+  originJson      String?   @db.NVarChar(Max)
+  requestedById   Int
+  /// Username of the admin who started it (every record is written as them).
+  requestedBy     String    @db.NVarChar(50)
+  createdAt       DateTime  @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  /// Written after every chunk; a running run older than 2 minutes is stale and picked up again.
+  heartbeatAt     DateTime?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
 // ── Holidays (Admin › Holidays) ────────────────────────────────────────────────
 
 /// A company holiday an admin keeps in Admin › Holidays. Active holidays show on everyone's calendar as all-day

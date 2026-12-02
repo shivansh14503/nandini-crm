@@ -1,0 +1,78 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { massActionsService } from '@/services/massActions.service';
+import { isMassActionActive, type MassActionDto, type MassActionModule, type MassCriteria, type StartMassActionBody } from '@/types/massActions.types';
+
+/** Admin › Mass Update (DAT-03): React Query hooks over /api/admin/mass-actions. */
+
+export const MASS_ACTIONS_KEY = ['mass-actions'] as const;
+const historyKey = (limit: number) => [...MASS_ACTIONS_KEY, 'list', limit] as const;
+const runKey = (id: string | null) => [...MASS_ACTIONS_KEY, 'run', id] as const;
+
+/** A run's progress is polled this often while it is queued or running (like the audit export). */
+export const MASS_ACTION_POLL_MS = 1500;
+/** The history refreshes this often while one of its runs is still going. */
+const HISTORY_POLL_MS = 5000;
+
+/** The owner label and the mass-settable fields of a module. */
+export function useMassFields(module: MassActionModule | null) {
+    return useQuery({
+        queryKey: [...MASS_ACTIONS_KEY, 'fields', module],
+        queryFn: () => massActionsService.fields(module!),
+        enabled: Boolean(module),
+        staleTime: 60 * 1000,
+    });
+}
+
+/** The matching total and first 10 records for criteria (pass them debounced). Keeps the last answer while counting. */
+export function useMassPreview(module: MassActionModule | null, criteria: MassCriteria, enabled = true) {
+    return useQuery({
+        queryKey: [...MASS_ACTIONS_KEY, 'preview', module, criteria.conditions],
+        queryFn: ({ signal }) => massActionsService.preview(module!, criteria, signal),
+        enabled: enabled && Boolean(module),
+        placeholderData: (previous, query) => (query?.queryKey[2] === module ? previous : undefined),
+        staleTime: 15 * 1000,
+    });
+}
+
+/** Recent runs (all admins), newest first; refreshes while one is still going. */
+export function useMassActionHistory(limit = 20) {
+    return useQuery({
+        queryKey: historyKey(limit),
+        queryFn: () => massActionsService.list(limit),
+        placeholderData: keepPreviousData,
+        refetchInterval: (q) => (q.state.data?.some(isMassActionActive) ? HISTORY_POLL_MS : false),
+    });
+}
+
+/** One run with its details; polled every 1.5 s until it has finished one way or the other. */
+export function useMassAction(id: string | null) {
+    return useQuery({
+        queryKey: runKey(id),
+        queryFn: () => massActionsService.get(id!),
+        enabled: Boolean(id),
+        refetchInterval: (q) => (q.state.data && !isMassActionActive(q.state.data) ? false : MASS_ACTION_POLL_MS),
+    });
+}
+
+export function useStartMassAction() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (body: StartMassActionBody) => massActionsService.start(body),
+        onSuccess: (run) => {
+            queryClient.setQueryData(runKey(run.id), run);
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: [...MASS_ACTIONS_KEY, 'list'] }),
+    });
+}
+
+export function useCancelMassAction() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => massActionsService.cancel(id),
+        onSuccess: (run: MassActionDto) => {
+            // Keep the details the poll already has; the cancel answer may carry none.
+            queryClient.setQueryData<MassActionDto>(runKey(run.id), (old) => ({ ...run, details: run.details?.length ? run.details : (old?.details ?? []) }));
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: [...MASS_ACTIONS_KEY, 'list'] }),
+    });
+}

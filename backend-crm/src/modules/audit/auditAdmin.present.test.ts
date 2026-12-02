@@ -235,6 +235,9 @@ describe('summarize', () => {
         assert.equal(summarize('ACCESS_DENIED', 'users', { method: 'GET', path: '/api/admin/audit-logs' }, labeler), 'Access refused: GET /api/admin/audit-logs');
         assert.equal(summarize('IMPORT', 'leads', { fileName: 'leads.xlsx', total: 120, created: 118, failed: 2 }, labeler), 'Imported 118 of 120 rows from leads.xlsx');
         assert.equal(summarize('PDF_GENERATED', 'quotations', { templateName: 'Classic' }, labeler), 'PDF generated (Classic)');
+        const mass = { entity: 'leads', action: 'transfer', summary: 'Change Assigned To to Ravi on 128 leads', total: 128, succeeded: 120, skipped: 8, failed: 0 };
+        assert.equal(summarize('MASS_ACTION', 'leads', { ...mass, outcome: 'completed' }, labeler), 'Change Assigned To to Ravi on 128 leads: 120 changed, 8 skipped');
+        assert.equal(summarize('MASS_ACTION', 'leads', { ...mass, outcome: 'cancelled' }, labeler), 'Change Assigned To to Ravi on 128 leads (cancelled): 120 changed, 8 skipped');
         assert.equal(summarize('CREATE', 'leads', {}, labeler), 'Created');
         const check = { verificationStatus: { from: 'unchecked', to: 'invalid' }, email: 'a@x.in', reason: 'mailbox_not_found' };
         assert.equal(summarize('EMAIL_CHECK', 'leads', check, labeler), 'Email checked: a@x.in · Not checked → Invalid');

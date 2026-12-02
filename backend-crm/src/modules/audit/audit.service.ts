@@ -156,6 +156,7 @@ const ACTION_TITLES: Record<string, { title: string; tag: string }> = {
     SESSION_REVOKE: { title: 'Session signed out', tag: 'Security' },
     SEND_INVITES: { title: 'Calendar invitations sent', tag: 'Invitations' },
     PURGE: { title: 'Logged emails deleted', tag: 'Purged' },
+    MASS_ACTION: { title: 'Mass update run', tag: 'Mass update' },
 };
 
 const EMAIL_RESULT_LABELS: Record<string, string> = {

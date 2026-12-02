@@ -1,0 +1,362 @@
+import { logger } from '../../config/logger.js';
+import { prisma, type TransactionClient } from '../../config/prisma.js';
+import type { MassAction } from '../../generated/prisma/client.js';
+import { massActionQueue, tryEnqueue } from '../../jobs/queues.js';
+import { auditService } from '../../services/audit.service.js';
+import { currentAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
+import { cacheService } from '../../services/cache.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { businessToday } from '../../validators/notInPast.js';
+import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
+import { assertAssigneeValid, assertPermission } from '../shared/accessControl.js';
+import type { CriteriaProblem } from '../shared/listQuery/criteriaSql.js';
+import type { ListCriteria } from '../shared/listQuery/listEngine.js';
+import { massSettableFieldDefs, massSettableFields, massValueLabel, normalizeMassValue, ownerLabelOf, type MassFieldDto } from './massAction.fields.js';
+import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
+import { MASS_RUNTIME } from './massAction.registry.js';
+import {
+    recordLabel,
+    runMassAction as runMassActionWith,
+    staleBefore,
+    type MassActionStore,
+    type MassDetail,
+    type MassParams,
+    type MassRunnerDeps,
+} from './massAction.runner.js';
+import { prismaMassActionStore, runningConflict } from './massAction.store.js';
+import {
+    MAX_MASS_RECORDS,
+    massFieldsQuerySchema,
+    massHistoryQuerySchema,
+    massIdParamSchema,
+    massPreviewBodySchema,
+    massStartBodySchema,
+    PREVIEW_SAMPLE_SIZE,
+} from './massAction.validator.js';
+
+/**
+ * Admin › Data › Mass Update (DAT-03, Jira CRM-221): change the owner of, set a field on, or delete every record of a
+ * module that a Filter dialog selection keeps. Starting a run checks everything that can fail for all records at once
+ * (module permission, the new owner, the field and value, the selection), freezes the matching ids on a MassAction
+ * row and hands the run to the `crm-mass-action` queue (in the API process when Redis is down). The run itself is
+ * massAction.runner.ts.
+ */
+
+export interface MassActionDto {
+    id: string;
+    module: string;
+    action: string;
+    summary: string;
+    criteria: unknown;
+    status: string;
+    total: number;
+    processed: number;
+    succeeded: number;
+    skipped: number;
+    failed: number;
+    /** Failure / skip details (GET /:id only; [] in the list). */
+    details: MassDetail[];
+    message: string | null;
+    cancelRequested: boolean;
+    requestedBy: string;
+    requestedByName: string;
+    createdAt: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+}
+
+export interface MassPreview {
+    total: number;
+    max: number;
+    sample: { id: string; label: string; code: string | null; owner: string | null }[];
+}
+
+/** What the service reaches outside itself (Prisma, the list engines, the queue); faked in the tests. */
+export interface MassServiceDeps {
+    store: MassActionStore;
+    configs: () => Promise<FormConfigsPayload>;
+    /** Records the criteria keep (see `ListQueries.massSelection`) and their list rows. */
+    select: (module: MassModuleKey, criteria: ListCriteria, user: AuthUser, take: number) => Promise<{ problems: CriteriaProblem[]; total: number; ids: string[] }>;
+    rows: (module: MassModuleKey, ids: string[], user: AuthUser) => Promise<object[]>;
+    /** The new owner as stored (400 when not an active user or not allowed by the actor's assignment rules). */
+    assertAssignee: (username: string, actor: AuthUser) => Promise<string>;
+    /** Lowercased username → full name. */
+    userNames: (usernames: string[]) => Promise<Map<string, string>>;
+    /** Starts the run: queue, or in the API process. `resume`: a stale run picked up again. */
+    dispatch: (runId: string, resume?: boolean) => Promise<void>;
+    origin: () => AuditOrigin | undefined;
+    today: () => string;
+    now: () => Date;
+}
+
+const massError = (message: string, code: string, status = 400) => new HttpError(message, status, { code });
+
+const criteriaError = (problems: CriteriaProblem[]) => {
+    const message = problems.some((p) => p.reason === 'unknown')
+        ? 'The filter uses a field this module no longer has. Remove that condition and try again.'
+        : 'A filter condition is incomplete. Finish or remove it and try again.';
+    return new HttpError(message, 400, {
+        code: 'VALIDATION_ERROR',
+        errors: problems.map((p) => ({
+            message: p.reason === 'unknown' ? `"${p.key}" is not a filter of this module.` : `The "${p.key}" condition is incomplete.`,
+            path: ['criteria', 'conditions', p.key],
+        })),
+    });
+};
+
+const parseJson = (json: string | null): unknown => {
+    if (!json) return null;
+    try {
+        return JSON.parse(json);
+    } catch {
+        return null;
+    }
+};
+
+function toDto(row: MassAction, names: Map<string, string>, withDetails: boolean): MassActionDto {
+    const details = withDetails ? parseJson(row.detailsJson) : [];
+    return {
+        id: row.id,
+        module: row.module,
+        action: row.action,
+        summary: row.summary,
+        criteria: parseJson(row.criteriaJson) ?? { conditions: {} },
+        status: row.status,
+        total: row.total,
+        processed: row.processed,
+        succeeded: row.succeeded,
+        skipped: row.skipped,
+        failed: row.failed,
+        details: Array.isArray(details) ? (details as MassDetail[]) : [],
+        message: row.message,
+        cancelRequested: row.cancelRequested,
+        requestedBy: row.requestedBy,
+        requestedByName: names.get(row.requestedBy.toLowerCase()) || row.requestedBy,
+        createdAt: row.createdAt.toISOString(),
+        startedAt: row.startedAt?.toISOString() ?? null,
+        finishedAt: row.finishedAt?.toISOString() ?? null,
+    };
+}
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 3)}...` : text);
+
+export function createMassActionService(deps: MassServiceDeps) {
+    async function dtos(rows: MassAction[], withDetails: boolean): Promise<MassActionDto[]> {
+        const names = await deps.userNames([...new Set(rows.map((r) => r.requestedBy))]);
+        return rows.map((row) => toDto(row, names, withDetails));
+    }
+
+    async function loadRun(params: unknown): Promise<MassAction> {
+        const { id } = massIdParamSchema.parse(params ?? {});
+        const row = await deps.store.get(id);
+        if (!row) throw HttpError.notFound('Mass update not found');
+        return row;
+    }
+
+    /** Stale runs (interrupted by a restart or a crash) picked up again. Never throws. */
+    async function resumeStale(): Promise<void> {
+        try {
+            for (const id of await deps.store.findStale(staleBefore(deps.now()))) await deps.dispatch(id, true);
+        } catch (err) {
+            logger.warn({ err: (err as Error).message }, 'Could not resume mass updates');
+        }
+    }
+
+    return {
+        resumeStale,
+
+        /** GET /fields: the owner field's label and the fields "Set a field" offers. */
+        async fields(query: unknown): Promise<{ module: MassModuleKey; ownerLabel: string | null; fields: MassFieldDto[] }> {
+            const { module } = massFieldsQuerySchema.parse(query ?? {});
+            const configs = await deps.configs();
+            return { module, ownerLabel: ownerLabelOf(module, configs, MASS_MODULES[module].hasOwner), fields: massSettableFields(module, configs) };
+        },
+
+        /** POST /preview: how many records the criteria keep now, and the first few by id. */
+        async preview(body: unknown, user: AuthUser): Promise<MassPreview> {
+            const { module, criteria } = massPreviewBodySchema.parse(body ?? {});
+            const info = MASS_MODULES[module];
+            const selection = await deps.select(module, criteria, user, PREVIEW_SAMPLE_SIZE);
+            if (selection.problems.length > 0) throw criteriaError(selection.problems);
+            const rows = (await deps.rows(module, selection.ids, user)) as Record<string, unknown>[];
+            const owners = info.hasOwner ? rows.map((r) => r.assignedTo).filter((o): o is string => typeof o === 'string' && o.trim() !== '') : [];
+            const names = await deps.userNames([...new Set(owners)]);
+            return {
+                total: selection.total,
+                max: MAX_MASS_RECORDS,
+                sample: rows.map((row) => {
+                    const id = String(row.id);
+                    const code = info.codeKey && typeof row[info.codeKey] === 'string' ? (row[info.codeKey] as string) : null;
+                    const owner = info.hasOwner && typeof row.assignedTo === 'string' && row.assignedTo.trim() ? row.assignedTo.trim() : null;
+                    // The label without the record number (sent separately).
+                    const label = recordLabel({ ...info, codeKey: null }, id, row);
+                    return { id, label, code, owner: owner ? names.get(owner.toLowerCase()) || owner : null };
+                }),
+            };
+        },
+
+        /** POST /: checks, freezes the matching ids and starts the run (202). */
+        async start(body: unknown, user: AuthUser): Promise<MassActionDto> {
+            const input = massStartBodySchema.parse(body ?? {});
+            const { module, criteria, action } = input;
+            const info = MASS_MODULES[module];
+            assertPermission(user, info.permission, action === 'delete' ? 'delete' : 'edit');
+
+            let params: MassParams = {};
+            let what: (n: number) => string;
+            const configs = await deps.configs();
+            if (action === 'transfer') {
+                const ownerLabel = ownerLabelOf(module, configs, info.hasOwner);
+                if (!ownerLabel) throw massError(`${info.plural.charAt(0).toUpperCase()}${info.plural.slice(1)} have no owner to change.`, 'BAD_REQUEST');
+                if (!input.assignTo) {
+                    throw new HttpError('Pick the new owner.', 400, { code: 'VALIDATION_ERROR', errors: [{ message: 'Pick the new owner.', path: ['assignTo'] }] });
+                }
+                const assignTo = await deps.assertAssignee(input.assignTo, user);
+                const assignToName = (await deps.userNames([assignTo])).get(assignTo.toLowerCase()) || assignTo;
+                params = { assignTo, assignToName };
+                what = (n) => `Change ${ownerLabel} to ${assignToName} on ${countOf(info, n)}`;
+            } else if (action === 'update') {
+                const field = massSettableFieldDefs(module, configs).find((f) => f.fieldKey === input.fieldKey);
+                if (!field) {
+                    const message = input.fieldKey ? `"${input.fieldKey}" can't be set by a mass update.` : 'Pick the field to set.';
+                    throw new HttpError(message, 400, { code: 'VALIDATION_ERROR', errors: [{ message, path: ['fieldKey'] }] });
+                }
+                const value = normalizeMassValue(field, input.value ?? null, configs, deps.today());
+                params = { fieldKey: field.fieldKey, fieldType: field.fieldType, isCustom: !field.isSystem, value };
+                const cleared = value === null || (Array.isArray(value) && value.length === 0);
+                what = (n) =>
+                    cleared ? `Clear ${field.label} on ${countOf(info, n)}` : `Set ${field.label} to ${massValueLabel(field, value, configs)} on ${countOf(info, n)}`;
+            } else {
+                // A delete never runs on "everything": the selection must say what it keeps.
+                if (Object.keys(criteria.conditions).length === 0) {
+                    const message = 'Add at least one filter condition: a mass delete never runs on every record.';
+                    throw new HttpError(message, 400, { code: 'VALIDATION_ERROR', errors: [{ message, path: ['criteria'] }] });
+                }
+                what = (n) => `Delete ${countOf(info, n)}`;
+            }
+
+            if ((await deps.store.countActive()) > 0) {
+                await resumeStale();
+                throw runningConflict();
+            }
+
+            const selection = await deps.select(module, criteria, user, MAX_MASS_RECORDS);
+            if (selection.problems.length > 0) throw criteriaError(selection.problems);
+            if (selection.total === 0) throw massError('No records match the filter.', 'MASS_ACTION_NOTHING');
+            if (selection.total > MAX_MASS_RECORDS) {
+                throw massError(
+                    `${selection.total.toLocaleString('en-IN')} records match. A run can change at most ${MAX_MASS_RECORDS.toLocaleString('en-IN')}: narrow the filter.`,
+                    'MASS_ACTION_TOO_MANY',
+                );
+            }
+            if (action === 'delete' && input.confirmCount !== selection.total) {
+                throw new HttpError(
+                    `${countOf(info, selection.total)} match now. Type ${selection.total} to confirm the delete.`,
+                    400,
+                    { code: 'MASS_ACTION_CONFIRM', errors: [{ message: `Type ${selection.total} to confirm.`, path: ['confirmCount'] }] },
+                );
+            }
+
+            const origin = deps.origin();
+            const row = await deps.store.createExclusive({
+                module,
+                action,
+                criteriaJson: JSON.stringify(criteria),
+                paramsJson: JSON.stringify(params),
+                summary: clip(what(selection.total), 300),
+                idsJson: JSON.stringify(selection.ids),
+                total: selection.total,
+                originJson: origin ? JSON.stringify(origin) : null,
+                requestedById: user.id,
+                requestedBy: user.username,
+            });
+            await deps.dispatch(row.id);
+            return (await dtos([(await deps.store.get(row.id)) ?? row], true))[0];
+        },
+
+        /** GET /: the latest runs, newest first (every admin with the Data area sees all of them). */
+        async list(query: unknown): Promise<{ data: MassActionDto[] }> {
+            const { limit } = massHistoryQuerySchema.parse(query ?? {});
+            return { data: await dtos(await deps.store.list(limit), false) };
+        },
+
+        /** GET /:id: one run with its failure / skip details (polled while it runs). */
+        async get(params: unknown): Promise<MassActionDto> {
+            return (await dtos([await loadRun(params)], true))[0];
+        },
+
+        /** POST /:id/cancel: a queued run is cancelled at once, a running one stops after its current chunk. */
+        async cancel(params: unknown, user: AuthUser): Promise<MassActionDto> {
+            const row = await loadRun(params);
+            const message = `Cancelled by ${user.username}.`;
+            if (!(await deps.store.cancelQueued(row.id, message, deps.now())) && !(await deps.store.requestCancel(row.id, message))) {
+                const now = await deps.store.get(row.id);
+                if (now && now.status !== 'queued' && now.status !== 'running') {
+                    throw massError('This mass update has already finished.', 'MASS_ACTION_FINISHED', 409);
+                }
+            }
+            return (await dtos([(await deps.store.get(row.id)) ?? row], true))[0];
+        },
+    };
+}
+
+// ── Production wiring ────────────────────────────────────────────────────────
+
+async function userNames(usernames: string[]): Promise<Map<string, string>> {
+    const wanted = usernames.filter(Boolean);
+    if (wanted.length === 0) return new Map();
+    const rows = await prisma.user.findMany({ where: { username: { in: wanted } }, select: { username: true, fullName: true } });
+    return new Map(rows.map((r) => [r.username.toLowerCase(), r.fullName.trim() || r.username]));
+}
+
+export const massRunnerDeps: MassRunnerDeps = {
+    store: prismaMassActionStore,
+    services: (module) => MASS_RUNTIME[module].service,
+    loadActor: (id) => prisma.user.findUnique({ where: { id }, select: { id: true, username: true, role: true, isActive: true } }),
+    audit: (entry) => auditService.enqueue(entry),
+    invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
+    now: () => new Date(),
+};
+
+/** Claims and processes a run (the worker, the in-process fallback and start-up resume). */
+export const runMassAction = (runId: string): Promise<void> => runMassActionWith(runId, massRunnerDeps);
+
+/** Hands a run to the queue, or runs it in the API process when Redis is unavailable. */
+async function dispatch(runId: string, resume = false): Promise<void> {
+    // A resumed run gets a fresh job id (the first job's id may still be kept by BullMQ).
+    const jobId = resume ? `${runId}-resume-${Date.now()}` : runId;
+    const queued = await tryEnqueue(massActionQueue, 'run', { runId }, { jobId });
+    if (!queued) void runMassAction(runId).catch((err: Error) => logger.error({ err: err.message, runId }, 'Mass update failed'));
+}
+
+export const massActionService = createMassActionService({
+    store: prismaMassActionStore,
+    configs: () => formConfigService.getAllConfigs(true),
+    select: (module, criteria, user, take) => MASS_RUNTIME[module].queries.massSelection(criteria, user, take),
+    rows: async (module, ids, user) => (ids.length ? ((await MASS_RUNTIME[module].queries.rows({ ids }, user)) as object[]) : []),
+    assertAssignee: async (username, actor) => {
+        let stored: string | null;
+        try {
+            stored = await assertAssigneeValid(prisma as unknown as TransactionClient, username, { actor });
+        } catch (err) {
+            // The check flags the record form's Assigned To; here the field is the run's `assignTo`.
+            if (err instanceof HttpError && err.errors) err.errors = err.errors.map((e) => (e.path[0] === 'assignedTo' ? { ...e, path: ['assignTo'] } : e));
+            throw err;
+        }
+        if (!stored) throw new HttpError('Pick the new owner.', 400, { code: 'VALIDATION_ERROR', errors: [{ message: 'Pick the new owner.', path: ['assignTo'] }] });
+        return stored;
+    },
+    userNames,
+    dispatch,
+    origin: currentAuditOrigin,
+    today: businessToday,
+    now: () => new Date(),
+});
+
+/** At API start-up: runs a restart interrupted carry on (re-queued, or in the API process without Redis). */
+export function resumeMassActions(): void {
+    void massActionService.resumeStale();
+}
+

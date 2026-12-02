@@ -38,6 +38,8 @@ import companySettingsRouter from './modules/company-settings/companySettings.ro
 import holidayRouter from './modules/holidays/holiday.routes.js';
 import emailValidationRouter from './modules/email-verification/emailValidation.routes.js';
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
+import massActionRouter from './modules/mass-actions/massAction.routes.js';
+import { resumeMassActions } from './modules/mass-actions/massAction.service.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
@@ -170,6 +172,8 @@ app.use('/api/company-formats', companyFormatsRouter);
 app.use('/api/company-settings', companySettingsRouter);
 app.use('/api/holidays', holidayRouter);
 app.use('/api/email-validation', emailValidationRouter);
+// Admin › Data › Mass Update (DAT-03): change owner / set a field / delete many records picked by filter.
+app.use('/api/admin/mass-actions', massActionRouter);
 app.use('/api/table-filters', tableFilterRouter);
 app.use('/api/scorecards', scorecardRouter);
 app.use('/api/drawer-layouts', drawerLayoutRouter);
@@ -226,6 +230,8 @@ async function start(): Promise<Server> {
     await seedRolesSafely();
     // Bulk email checks a restart interrupted (Settings › Email Validation) carry on.
     resumeEmailValidationRuns();
+    // Mass updates a restart interrupted (Admin › Data › Mass Update) carry on from their last chunk.
+    resumeMassActions();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }

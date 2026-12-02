@@ -53,6 +53,11 @@ export interface UseTableFilterOptions<T> {
      * live "N matching records" line and the applied filter's "N match" chip.
      */
     serverCount?: (criteria: Pick<FilterCriteria, 'conditions'>, signal?: AbortSignal) => Promise<number>;
+    /**
+     * Keep the applied filter for the tab session and restore it on return (default true). A screen that borrows a
+     * module's Filter dialog (Admin › Mass Update) passes false: it starts empty and leaves the list page's filter alone.
+     */
+    persist?: boolean;
 }
 
 export interface TableFilterController<T = unknown> {
@@ -108,6 +113,7 @@ export interface UseFilterControllerOptions<T> {
     onSortChange?: (sort: FilterSort) => void;
     onChange?: () => void;
     serverCount?: UseTableFilterOptions<T>['serverCount'];
+    persist?: boolean;
 }
 
 const NO_ROWS: never[] = [];
@@ -116,10 +122,12 @@ const NO_ROWS: never[] = [];
  * The Filter dialog's state for any field set: useTableFilter for the module lists, or a screen whose filter runs on
  * the server (Admin › Audit Log), which passes no `rows` and sends `criteria` with its own requests.
  */
-export function useFilterController<T>({ module, title, fields, rows, onSortChange, onChange, serverCount }: UseFilterControllerOptions<T>): TableFilterController<T> {
+export function useFilterController<T>({ module, title, fields, rows, onSortChange, onChange, serverCount, persist = true }: UseFilterControllerOptions<T>): TableFilterController<T> {
     const serverSide = rows === undefined;
-    // In the global search results the list starts unfiltered and leaves the list page's applied filter alone.
-    const embedded = Boolean(useSearchScope());
+    // In the global search results (and on screens that opt out) the list starts unfiltered and leaves the list
+    // page's applied filter alone.
+    const searchScope = useSearchScope();
+    const embedded = Boolean(searchScope) || !persist;
     const queryClient = useQueryClient();
     const [criteria, setCriteriaState] = useState<FilterCriteria | null>(null);
     const [isOpen, setIsOpen] = useState(false);

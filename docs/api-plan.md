@@ -849,6 +849,32 @@ Removed in P2-2b: `POST /:provider/start`, `GET /oauth/:provider/callback` (and 
 | POST | `/runs/:id/cancel` | Stops before the next address; results so far stay |
 | POST | `/actions` | `{ action: accept | markBounced | remove, emails }` → `{ affectedRecords }`. `accept` = status `valid` (reason `admin_accepted`); `markBounced` ticks "Invalid Bounce"; `remove` deletes the address from every record (next address becomes primary). Each action writes an UPDATE to each affected record's audit log (`accept`: one per record whose result changed) |
 
+**Mass update** — `/admin/mass-actions` 🔐 Data area (Admin › Data › Mass Update, DAT-03, CRM-221; [system design §5.7](system-design.md))
+
+Change the owner of, set a field on, or soft-delete every record of a module that a Filter dialog selection keeps.
+`module` ∈ leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities,
+products, partner-companies (not documents). `criteria` is the list engine's `{ conditions }` (no search, no pills).
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/fields?module=` | `{ module, ownerLabel: string \| null, fields: MassFieldDto[] }`. `ownerLabel` is the form label of Assigned To ("Contract Manager" on contracts); null = no owner (products: "Change owner" not offered). `MassFieldDto = { key, label, fieldType, isCustom, isRequired, dropdownCategoryKey: string \| null }`: active, on-form fields of a settable type minus the denylist (`massAction.fields.ts`), sorted by label |
+| POST | `/preview` | `{ module, criteria }` → `{ total, max: 10000, sample: { id, label, code: string \| null, owner: string \| null }[] }`: the live records the admin can view that the criteria keep, the first 10 by id (`label` the record's name, `code` its record number, `owner` the Assigned To's full name). 400 `VALIDATION_ERROR` on `criteria.conditions.<key>` for an unknown field or an incomplete condition |
+| POST | `/` | `{ module, criteria, action: 'transfer' \| 'update' \| 'delete', assignTo?, fieldKey?, value?, confirmCount? }` → **202** `MassActionDto` (queued). Needs the module's Edit permission (transfer, update) or Delete (delete), else 403. transfer: `assignTo` an active user the admin may assign to (400 `VALIDATION_ERROR` / `ASSIGNEE_NOT_ALLOWED` on `assignTo`; products 400). update: `fieldKey` one of `/fields` (400 on `fieldKey`), `value` per type: select → option value; multiselect → option values `string[]`; checkbox → boolean; date → `YYYY-MM-DD` (custom dates not in the past); number / amount / percentage → number; text kinds → string; `null` clears (400 on `value` for a required field). delete: at least one condition (400 on `criteria`) and `confirmCount` = the matches now (400 `MASS_ACTION_CONFIRM`). The matching ids are frozen on the run: 0 → 400 `MASS_ACTION_NOTHING`, over 10,000 → 400 `MASS_ACTION_TOO_MANY`. Another run queued or running → 409 `MASS_ACTION_RUNNING` |
+| GET | `/?limit` | `{ data: MassActionDto[] }` (the response's `data` holds this object), newest first; `limit` ≤ 50, default 20; `details` is `[]` here. Every admin with the Data area sees every run |
+| GET | `/:id` | `MassActionDto` with `details` (poll every 1.5 s while `queued` / `running`); 404 unknown id |
+| POST | `/:id/cancel` | → `MassActionDto`. Queued → `cancelled` at once; running → `cancelRequested: true`, it stops after its current chunk (records already changed stay changed); ended → 409 `MASS_ACTION_FINISHED` |
+
+`MassActionDto = { id, module, action, summary, criteria, status: queued|running|completed|cancelled|failed, total,
+processed, succeeded, skipped, failed, details: { id, label, reason, kind: 'failed' | 'skipped' }[], message: string | null,
+cancelRequested, requestedBy, requestedByName, createdAt, startedAt, finishedAt }` (dates ISO strings, `startedAt` /
+`finishedAt` null until then). `summary` is the run in words ("Change Assigned To to Asha Rao on 128 leads", "Set Lead
+Type to Hot on 40 leads", "Clear Designation on 3 leads", "Delete 12 tickets"); `message` says why it failed or who
+cancelled it. `details` keeps the first 500 failures and skips; the counts cover all records. Each record is written
+through its module's service as the admin who started the run (so a record they may not change fails with the
+service's message); records already at the target, deleted meanwhile, or locked follow-up / external activities are
+skipped. Per-record entries in the audit log carry the run id as request id; one `MASS_ACTION` entry (entity
+`MassAction`) sums the run up.
+
 **Cities** — `/cities` 🔐
 
 | Method | Path | Description |
@@ -1126,6 +1152,11 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 409 | `SLOT_UNAVAILABLE` | Public booking: the time is taken, the token is invalid / expired / for an older version of the link, or the time breaks the link's rules now |
 | 409 | `BOOKING_DAY_FULL` | Public booking: that day reached the link's bookings-a-day limit |
 | 409 | `NOT_UNDOABLE`, `NOT_RESTORABLE`, `ALREADY_REVERSED` | Audit log: the entry can't be undone / restored, or was already |
+| 400 | `MASS_ACTION_NOTHING` | Mass update: no records match the filter |
+| 400 | `MASS_ACTION_TOO_MANY` | Mass update: more than 10,000 records match ("N records match. A run can change at most 10,000: narrow the filter.") |
+| 400 | `MASS_ACTION_CONFIRM` | Mass update delete: `confirmCount` isn't the number of records that match now (`errors[].path` `confirmCount`) |
+| 409 | `MASS_ACTION_RUNNING` | Mass update: another run is queued or running (one at a time across the app) |
+| 409 | `MASS_ACTION_FINISHED` | Mass update: cancelling a run that has already ended |
 | 410 | `EXPORT_EXPIRED` | Audit log export older than 24 h |
 | 413 | – | Body over its limit |
 | 429 | `RATE_LIMITED` | See §3 |
