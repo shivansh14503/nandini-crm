@@ -626,10 +626,10 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         label: 'Quote Stage',
         module: 'quotations',
         description:
-            "Changes automatically (CRM-102): a new quotation starts at 'Draft'; a new quotation on an opportunity that already has one moves the earlier ones to 'Revised Quote'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
+            "Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at 'Draft'; a new quotation on an opportunity that already has one moves the earlier ones to 'Revised'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves its quotations to Negotiation / On Hold / Confirmed / Closed Lost. Fixed options.",
         options: withSystem(
-            ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'],
-            ['Draft', 'Negotiation', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'],
+            ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
+            ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
         ),
     },
     { key: 'quote_company', label: 'Issuing Company', module: 'quotations', options: ['Nandini Infosystems', 'Nandini Infosys Pvt. Ltd.'] },

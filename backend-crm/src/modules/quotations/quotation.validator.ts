@@ -21,7 +21,7 @@ import {
 import { requiredLineItemListSchema, roundOffSchema } from '../shared/lineItems.js';
 
 /** QUOTE_STAGES / QUOTATION_STATUSES from frontend-crm/src/types/quotation.types.ts. */
-export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead', 'Revised Quote'] as const;
+export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'] as const;
 /** `status` accepts QuotationStatus or a QuoteStage (frontend type `QuotationStatus | QuoteStage`). */
 const STATUS_VALUES = ['Draft', 'Sent', 'Accepted', 'Rejected', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'] as const;
 
@@ -45,7 +45,7 @@ export const quotationInputSchema = z.preprocess(
     z
         .object({
             // Overview
-            // Admin-customizable (quote_stage); the system stages keep their meaning.
+            // Set by the server only (quotation.stageRules, CRM-246): a sent value is accepted and then ignored.
             quoteStage: textWithDefault('Quote Stage', 30, 'Draft'),
             quotationDate: requiredDate('Quotation Date'),
             validUntil: requiredDate('Valid Until Date'),

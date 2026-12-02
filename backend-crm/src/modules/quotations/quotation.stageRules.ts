@@ -4,18 +4,21 @@ import type { AuthUser } from '../../types/user.types.js';
 import { lockRecords } from '../shared/transactions.js';
 
 /**
- * Automatic Quote Stage changes (Jira CRM-102). Every path that saves a quotation or an opportunity (form, drawer,
- * import, API) runs through these, so the rules hold everywhere:
+ * Automatic Quote Stage changes (Jira CRM-102, CRM-246). Every path that saves a quotation or an opportunity (form,
+ * drawer, import, API) runs through these, so the rules hold everywhere:
  *  • a new quotation starts at Draft;
  *  • a new quotation on an opportunity that already has quotations revises them: the earlier ones move to
- *    "Revised Quote" and the new one is Draft;
+ *    "Revised" and the new one is Draft;
  *  • when the opportunity's Sales Stage changes to Negotiation / On Hold / Closed Won / Closed Lost, its quotations
  *    (except revised ones) move to Negotiation / On Hold / Confirmed / Closed Lost.
- * A user can still change a quotation's stage by hand afterwards (e.g. to Delivered); the next rule that fires wins.
+ * Quote Stage is set only by these rules (CRM-246): the form shows it locked and the API ignores a sent value.
  */
 
 export const DRAFT_QUOTE_STAGE = 'Draft';
-export const REVISED_QUOTE_STAGE = 'Revised Quote';
+export const REVISED_QUOTE_STAGE = 'Revised';
+
+/** Every Quote Stage, in list order (all system options of `quote_stage`; nothing else is ever set). */
+export const QUOTE_STAGE_VALUES = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', REVISED_QUOTE_STAGE] as const;
 
 /** Opportunity Sales Stage → the Quote Stage its quotations move to. Stored values, not labels. */
 export const QUOTE_STAGE_FOR_SALES_STAGE: Readonly<Record<string, string>> = {
@@ -68,7 +71,7 @@ async function moveQuotations(
 }
 
 /**
- * A new quotation on an opportunity revises the opportunity's earlier quotations: they move to "Revised Quote".
+ * A new quotation on an opportunity revises the opportunity's earlier quotations: they move to "Revised".
  * Call after the new quotation is inserted. Returns how many earlier quotations moved.
  */
 export function reviseEarlierQuotations(tx: TransactionClient, opportunityId: string, newQuotationId: string, quotationCode: string, user: AuthUser): Promise<number> {

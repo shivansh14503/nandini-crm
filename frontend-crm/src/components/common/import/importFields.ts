@@ -99,7 +99,6 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
     // Mirrors backend-crm/src/modules/imports/builders/quotations.ts: what the form pre-fills from the opportunity.
     quotations: {
         company: "the dropdown's default option (else the first one)",
-        quoteStage: "the dropdown's default option (else the first one)",
         quotationDate: 'today',
         validationPeriod: "the dropdown's default option",
         validUntil: 'Quotation Date + Validation Period (30 days)',

@@ -115,10 +115,9 @@ describe('quotationDropdownDefaults', () => {
         },
     };
 
-    it("takes the admin's default option, and the first active one for Company / Quote Stage", () => {
+    it("takes the admin's default option, and the first active one for Company", () => {
         const defaults = quotationDropdownDefaults(configs);
         assert.equal(defaults.company, 'A Co');
-        assert.equal(defaults.quoteStage, 'Negotiation');
         // Soft dropdowns without an admin default stay empty, as on the form.
         assert.equal(defaults.validationPeriod, '');
         assert.equal(defaults.termsAndCondition, 'Standard');
@@ -136,6 +135,5 @@ describe('quotationDropdownDefaults', () => {
     it('is empty without a quotation form configuration', () => {
         const defaults = quotationDropdownDefaults({ categories: [], fieldsByModule: {} });
         assert.equal(defaults.company, '');
-        assert.equal(defaults.quoteStage, '');
     });
 });

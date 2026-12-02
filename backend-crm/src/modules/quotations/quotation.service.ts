@@ -48,11 +48,11 @@ const include = quotationInclude;
 export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } }, ...organizationTradeName } as const;
 
 /**
- * Form fields the server fills in itself (Product Category, from the opportunity; GST Number and
- * Trade Name, from the organization):
- * the admin's form settings (e.g. a Required switch) don't apply to them, as no one types them.
+ * Form fields the server fills in itself (Product Category, from the opportunity; GST Number and Trade Name, from the
+ * organization; Quote Stage, from quotation.stageRules, CRM-246): the admin's form settings (e.g. a Required switch)
+ * don't apply to them, as no one types them.
  */
-export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', 'gstNumber', 'tradeName']);
+export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', 'gstNumber', 'tradeName', 'quoteStage']);
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -260,9 +260,10 @@ export async function createQuotationRecord(
         (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: inherited ?? lookups.inheritedAssignee })) ??
         user.username;
     const links = await resolveLinks(tx, input, undefined, verified);
-    // A quotation on an opportunity that already has one is a revision: it starts at Draft (CRM-102).
+    // Every new quotation starts at Draft, whatever was sent (Quote Stage is set only by the stage rules, CRM-246). One on
+    // an opportunity that already has one is a revision: the earlier ones move to Revised below (CRM-102).
+    input.quoteStage = DRAFT_QUOTE_STAGE;
     const isRevision = links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
-    if (isRevision) input.quoteStage = DRAFT_QUOTE_STAGE;
     const row = await tx.quotation.create({
         data: {
             ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
@@ -274,7 +275,7 @@ export async function createQuotationRecord(
     });
     await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
-    // …and the earlier quotations move to "Revised Quote" (after the opportunity lock, the order an opportunity edit takes).
+    // …and the earlier quotations move to "Revised" (after the opportunity lock, the order an opportunity edit takes).
     const revised = isRevision && links.opportunityId ? await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user) : 0;
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));
@@ -361,6 +362,8 @@ export const quotationService = {
             const before = toQuotationDto(existing);
             const merged: Record<string, unknown> = mergePatch(before, patch);
             const input = quotationInputSchema.parse(merged);
+            // Quote Stage is set only by the stage rules (CRM-246): an edit keeps the stored stage, whatever it sends.
+            input.quoteStage = existing.quoteStage;
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,

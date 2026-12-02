@@ -144,11 +144,10 @@ function quotationFieldTab(path: string): QuotationTabKey | undefined {
 
 /**
  * Fields the server fills in itself (Product Category, from the opportunity; GST Number and Trade Name, from the
- * organization): an
- * admin's Required switch doesn't apply, as no one types them. Mirrors QUOTATION_SERVER_SET_FIELDS of the backend
- * quotation service.
+ * organization; Quote Stage, from the stage rules, CRM-246): an admin's Required switch doesn't apply, as no one types
+ * them. Mirrors QUOTATION_SERVER_SET_FIELDS of the backend quotation service.
  */
-const SERVER_SET_FIELDS = ['productCategory', 'gstNumber', 'tradeName'] as const;
+const SERVER_SET_FIELDS = ['productCategory', 'gstNumber', 'tradeName', 'quoteStage'] as const;
 const quotationServerSetFields = () => SERVER_SET_FIELDS;
 
 /**
@@ -156,8 +155,8 @@ const quotationServerSetFields = () => SERVER_SET_FIELDS;
  * (Product Category comes from the opportunity, never from the Form Builder's default for that dropdown, CRM-205).
  */
 function quoteDefaultsKeep(initialData?: Partial<QuotationFormData>): Partial<QuotationFormData> {
-    // Only Product Category is a dropdown; GST Number has no admin default to keep out.
-    return { productCategory: [], ...initialData };
+    // GST Number has no admin default to keep out; a new quotation is always Draft (the server sets Quote Stage, CRM-246).
+    return { productCategory: [], quoteStage: 'Draft', ...initialData };
 }
 
 /** Country/state pairs normalised to the ISO address master when address data is loaded. */

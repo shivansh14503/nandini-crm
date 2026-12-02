@@ -795,7 +795,10 @@ function autoTone(module: DrawerLayoutModule, field: string, value: string, sale
             return BADGE_TONES.brand;
         }
         case 'quoteStage':
-            return value === 'Accepted' ? BADGE_TONES.success : value === 'Rejected' ? BADGE_TONES.danger : value === 'Sent' ? BADGE_TONES.brand : BADGE_TONES.neutral;
+            if (value === 'Confirmed' || value === 'Accepted') return BADGE_TONES.success;
+            if (value === 'Closed Lost' || value === 'Rejected') return BADGE_TONES.danger;
+            if (value === 'Negotiation' || value === 'On Hold') return BADGE_TONES.warning;
+            return value === 'Sent' ? BADGE_TONES.brand : BADGE_TONES.neutral;
         case 'accountStatus':
             return value === 'Inactive' ? BADGE_TONES.warning : BADGE_TONES.success;
         case 'leftJob':

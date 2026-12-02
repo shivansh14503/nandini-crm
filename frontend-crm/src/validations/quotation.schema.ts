@@ -9,7 +9,7 @@ export const quotationLineItemsSchema = lineItemListSchema({ required: true, rec
 
 export const quotationFormSchema = z.object({
     // ── Tab 1: Overview ───────────────────────────────────────────
-    // Admin-customizable (quote_stage).
+    // Set by the server only (CRM-246); the form shows it locked.
     quoteStage: configurableOption('Quote Stage', 'Draft'),
     quotationDate: requiredString('Quotation Date'),
     validUntil: requiredString('Valid Until Date'),
