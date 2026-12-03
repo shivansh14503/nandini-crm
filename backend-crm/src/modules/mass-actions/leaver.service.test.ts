@@ -245,7 +245,7 @@ describe('leaver record transfer: service', () => {
 
 describe('leaver record transfer: selection SQL', () => {
     const leaver = { id: 42, username: 'asha', fullName: 'Asha Rao' };
-    const ctx = { closingStatuses: ['Converted', 'Unqualified / Lost'], today: '2026-12-02', now: new Date('2026-12-02T10:00:00.000Z') };
+    const ctx = { closingStatuses: ['Converted', 'Unqualified / Lost'], closedQuoteStages: ['Confirmed', 'Closed Lost', 'Revised'], today: '2026-12-02', now: new Date('2026-12-02T10:00:00.000Z') };
     const flat = (sql: { sql: string }) => sql.sql.replace(/\s+/g, ' ');
 
     it('matches the owner exactly by username or full name, never with LIKE', () => {
@@ -297,6 +297,9 @@ describe('leaver record transfer: selection SQL', () => {
         assert.equal(flat(open('partner-companies')), '1 = 1');
         // No closing statuses configured: every lead is open.
         assert.equal(flat(openSql('leads', { ...ctx, closingStatuses: [] })), '1 = 1');
+        // Renamed Quote Stages (CRM-239) come from the context; none left: every quotation is open.
+        assert.deepEqual(openSql('quotations', { ...ctx, closedQuoteStages: ['Won', 'Lost'] }).values, ['Won', 'Lost']);
+        assert.equal(flat(openSql('quotations', { ...ctx, closedQuoteStages: [] })), '1 = 1');
     });
 
     it('selects ids ascending, open records only when asked, at most the cap', () => {

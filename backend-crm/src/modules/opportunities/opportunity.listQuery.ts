@@ -9,6 +9,7 @@ import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { clipLabel } from '../shared/opportunityLabel.js';
 import { FIELD_MAX_LENGTH } from '../../config/fieldLimits.js';
 import { CLOSED_STAGES } from './opportunity.followUp.js';
+import { quoteSentSql } from '../quotations/quotation.stageRules.js';
 import { toOpportunityDto, toOpportunityListDto, type OpportunityDto, type OpportunityListDto } from './opportunity.mapper.js';
 import { opportunityInclude, opportunityListInclude } from './opportunity.service.js';
 
@@ -106,7 +107,7 @@ export function searchSql(search: string, parts: Pick<OpportunityParts, 'configs
  * `EXISTS`, optionally narrowed to quotations that moved past Draft (Quote Sent).
  */
 function quoteExistsSql(user: AuthUser, sentOnly: boolean): Prisma.Sql {
-    const sent = sentOnly ? Prisma.sql` AND ISNULL([q].[quoteStage], '') NOT IN ('', 'Draft')` : Prisma.empty;
+    const sent = sentOnly ? Prisma.sql` AND ${quoteSentSql(Prisma.raw('[q].[quoteStage]'))}` : Prisma.empty;
     return Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[Quotation] AS [q] WHERE [q].[opportunityId] = ${col(O, 'id')} AND [q].[isDeleted] = 0 AND ${accessScopeSql(user, 'quotations', 'q')}${sent})`;
 }
 
@@ -128,7 +129,7 @@ export async function quoteFlagsByOpportunity(ids: string[], user: AuthUser): Pr
     const out = new Map<string, { created: boolean; sent: boolean }>();
     if (ids.length === 0) return out;
     const rows = await prisma.$queryRaw<{ opportunityId: string; sent: number }[]>(Prisma.sql`
-        SELECT [q].[opportunityId] AS [opportunityId], MAX(CASE WHEN ISNULL([q].[quoteStage], '') NOT IN ('', 'Draft') THEN 1 ELSE 0 END) AS [sent]
+        SELECT [q].[opportunityId] AS [opportunityId], MAX(CASE WHEN ${quoteSentSql(Prisma.raw('[q].[quoteStage]'))} THEN 1 ELSE 0 END) AS [sent]
         FROM [dbo].[Quotation] AS [q]
         WHERE [q].[isDeleted] = 0 AND ${inJsonList(Prisma.raw('[q].[opportunityId]'), ids)} AND ${accessScopeSql(user, 'quotations', 'q')}
         GROUP BY [q].[opportunityId]`);

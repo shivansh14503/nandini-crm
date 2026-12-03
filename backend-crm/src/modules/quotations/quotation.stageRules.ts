@@ -1,36 +1,111 @@
 import type { TransactionClient } from '../../config/prisma.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { lockRecords } from '../shared/transactions.js';
+import {
+    BUILT_IN_QUOTE_STAGES,
+    CLOSED_QUOTE_STAGE_RULES,
+    DRAFT_QUOTE_STAGE,
+    QUOTE_STAGE_CATEGORY_KEY,
+    QUOTE_STAGE_RULES,
+    QUOTE_STAGE_RULE_FOR_SALES_STAGE,
+    QUOTE_STAGE_RULE_META_KEY,
+    isQuoteStageRule,
+    type QuoteStageRule,
+} from './quotation.stageOptions.js';
+
+export * from './quotation.stageOptions.js';
 
 /**
  * Automatic Quote Stage changes (Jira CRM-102, CRM-246). Every path that saves a quotation or an opportunity (form,
  * drawer, import, API) runs through these, so the rules hold everywhere:
- *  • a new quotation starts at Draft;
- *  • a new quotation on an opportunity that already has quotations revises them: the earlier ones move to
- *    "Revised" and the new one is Draft;
+ *  • a new quotation starts at the "starts here" stage (Draft);
+ *  • a new quotation on an opportunity that already has quotations revises them: the earlier ones move to the
+ *    "revised" stage (Revised) and the new one starts at Draft;
  *  • when the opportunity's Sales Stage changes to Negotiation / On Hold / Closed Won / Closed Lost, its quotations
- *    (except revised ones) move to Negotiation / On Hold / Confirmed / Closed Lost.
+ *    (except revised ones) move to the Negotiation / On Hold / Confirmed / Closed Lost stage.
  * Quote Stage is set only by these rules (CRM-246): the form shows it locked and the API ignores a sent value.
+ *
+ * The Quote Stage options are not locked (CRM-239): an admin may rename, delete, reorder and add them in Admin ›
+ * Dropdown Manager. Each built-in option carries its rule in its meta (`quoteStageRule`), which stays with the option
+ * when it is renamed (the option's value, and every record holding it, follows the new name). The rules look the
+ * option up by that key, never by its name; a rule whose option was deleted does nothing.
  */
 
-export const DRAFT_QUOTE_STAGE = 'Draft';
-export const REVISED_QUOTE_STAGE = 'Revised';
+/** The Quote Stage options now: the option value of each rule, and the dropdown's default option. */
+export interface QuoteStageConfig {
+    byRule: ReadonlyMap<QuoteStageRule, string>;
+    defaultValue: string | null;
+}
 
-/** Every Quote Stage, in list order (all system options of `quote_stage`; nothing else is ever set). */
-export const QUOTE_STAGE_VALUES = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', REVISED_QUOTE_STAGE] as const;
-
-/** Opportunity Sales Stage → the Quote Stage its quotations move to. Stored values, not labels. */
-export const QUOTE_STAGE_FOR_SALES_STAGE: Readonly<Record<string, string>> = {
-    Negotiation: 'Negotiation',
-    'On Hold': 'On Hold',
-    'Closed Won': 'Confirmed',
-    'Closed Lost': 'Closed Lost',
+/** The built-in stages, for a database without the dropdown (before the first seed). */
+export const BUILT_IN_QUOTE_STAGE_CONFIG: QuoteStageConfig = {
+    byRule: new Map(QUOTE_STAGE_RULES.map((rule) => [rule, BUILT_IN_QUOTE_STAGES[rule]])),
+    defaultValue: DRAFT_QUOTE_STAGE,
 };
 
+function ruleOf(metaJson: string | null): QuoteStageRule | null {
+    if (!metaJson) return null;
+    try {
+        const meta: unknown = JSON.parse(metaJson);
+        const rule = meta && typeof meta === 'object' ? (meta as Record<string, unknown>)[QUOTE_STAGE_RULE_META_KEY] : undefined;
+        return isQuoteStageRule(rule) ? rule : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Builds the config from the dropdown's active options (in list order; the first option of a rule wins). */
+export function quoteStageConfigFrom(options: { value: string; metaJson: string | null; isDefault: boolean }[]): QuoteStageConfig {
+    const byRule = new Map<QuoteStageRule, string>();
+    for (const option of options) {
+        const rule = ruleOf(option.metaJson);
+        if (rule && !byRule.has(rule)) byRule.set(rule, option.value);
+    }
+    return { byRule, defaultValue: options.find((o) => o.isDefault)?.value ?? null };
+}
+
+type StageReader = Pick<TransactionClient, 'dropdownCategory'>;
+
+/** Reads the Quote Stage options (Admin › Dropdown Manager). */
+export async function loadQuoteStageConfig(db: StageReader): Promise<QuoteStageConfig> {
+    const category = await db.dropdownCategory.findUnique({
+        where: { key: QUOTE_STAGE_CATEGORY_KEY },
+        select: {
+            deletedAt: true,
+            options: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }], select: { value: true, metaJson: true, isDefault: true } },
+        },
+    });
+    if (!category || category.deletedAt) return BUILT_IN_QUOTE_STAGE_CONFIG;
+    return quoteStageConfigFrom(category.options);
+}
+
+/** The stage a new quotation starts at: the "starts here" option, else the dropdown's default, else Draft. */
+export const startingQuoteStage = (config: QuoteStageConfig): string => config.byRule.get('draft') ?? config.defaultValue ?? DRAFT_QUOTE_STAGE;
+
+/** The Quote Stages that end a quotation (for "open records" filters). */
+export const closedQuoteStages = (config: QuoteStageConfig): string[] =>
+    CLOSED_QUOTE_STAGE_RULES.map((rule) => config.byRule.get(rule)).filter((v): v is string => Boolean(v));
+
+/**
+ * SQL: whether the quotation stage `stage` (a column) has moved past the starting stage, i.e. the quotation was sent.
+ * Reads the option that starts quotations (`quoteStageRule` draft) in the query, so a renamed Draft still counts as
+ * not sent; without that option, the built-in 'Draft' does.
+ */
+export function quoteSentSql(stage: Prisma.Sql): Prisma.Sql {
+    const starting = Prisma.sql`SELECT [o].[value] FROM [dbo].[DropdownOption] AS [o]
+        INNER JOIN [dbo].[DropdownCategory] AS [c] ON [c].[id] = [o].[categoryId]
+        WHERE [c].[key] = ${QUOTE_STAGE_CATEGORY_KEY} AND [c].[deletedAt] IS NULL
+          AND (CASE WHEN ISJSON([o].[metaJson]) = 1 THEN JSON_VALUE([o].[metaJson], ${`$.${QUOTE_STAGE_RULE_META_KEY}`}) END) = ${'draft'}`;
+    return Prisma.sql`(ISNULL(${stage}, '') <> '' AND ${stage} <> ${DRAFT_QUOTE_STAGE} AND ${stage} NOT IN (${starting}))`;
+}
+
 /** The Quote Stage an opportunity's quotations take at this Sales Stage, or null when the stage sets none. */
-export const quoteStageForSalesStage = (salesStage: string | null | undefined): string | null =>
-    QUOTE_STAGE_FOR_SALES_STAGE[(salesStage ?? '').trim()] ?? null;
+export function quoteStageForSalesStage(salesStage: string | null | undefined, config: QuoteStageConfig = BUILT_IN_QUOTE_STAGE_CONFIG): string | null {
+    const rule = QUOTE_STAGE_RULE_FOR_SALES_STAGE[(salesStage ?? '').trim()];
+    return rule ? (config.byRule.get(rule) ?? null) : null;
+}
 
 /** Moves the given live quotations to `stage`, one audit entry each with the reason. Returns how many moved. */
 async function moveQuotations(
@@ -71,27 +146,26 @@ async function moveQuotations(
 }
 
 /**
- * A new quotation on an opportunity revises the opportunity's earlier quotations: they move to "Revised".
+ * A new quotation on an opportunity revises the opportunity's earlier quotations: they move to the "revised" stage
+ * (none when an admin deleted that option).
  * Call after the new quotation is inserted. Returns how many earlier quotations moved.
  */
-export function reviseEarlierQuotations(tx: TransactionClient, opportunityId: string, newQuotationId: string, quotationCode: string, user: AuthUser): Promise<number> {
-    return moveQuotations(
-        tx,
-        { opportunityId, excludeId: newQuotationId, skipStages: [REVISED_QUOTE_STAGE] },
-        REVISED_QUOTE_STAGE,
-        `Revised by ${quotationCode}`,
-        user,
-    );
+export async function reviseEarlierQuotations(tx: TransactionClient, opportunityId: string, newQuotationId: string, quotationCode: string, user: AuthUser): Promise<number> {
+    const revised = (await loadQuoteStageConfig(tx)).byRule.get('revised');
+    if (!revised) return 0;
+    return moveQuotations(tx, { opportunityId, excludeId: newQuotationId, skipStages: [revised] }, revised, `Revised by ${quotationCode}`, user);
 }
 
 /**
  * The opportunity's Sales Stage changed: its quotations (except revised ones) follow it when the new stage has a
- * Quote Stage (QUOTE_STAGE_FOR_SALES_STAGE). Returns how many quotations moved.
+ * Quote Stage (QUOTE_STAGE_RULE_FOR_SALES_STAGE). Returns how many quotations moved.
  */
 export async function syncQuotationsToSalesStage(tx: TransactionClient, opportunityId: string, salesStage: string, user: AuthUser): Promise<number> {
-    const stage = quoteStageForSalesStage(salesStage);
+    const config = await loadQuoteStageConfig(tx);
+    const stage = quoteStageForSalesStage(salesStage, config);
     if (!stage) return 0;
-    return moveQuotations(tx, { opportunityId, skipStages: [REVISED_QUOTE_STAGE, stage] }, stage, `Opportunity moved to ${salesStage.trim()}`, user);
+    const revised = config.byRule.get('revised');
+    return moveQuotations(tx, { opportunityId, skipStages: revised ? [revised, stage] : [stage] }, stage, `Opportunity moved to ${salesStage.trim()}`, user);
 }
 
 /** Whether a quotation on this opportunity already exists, i.e. a new one is a revision. */

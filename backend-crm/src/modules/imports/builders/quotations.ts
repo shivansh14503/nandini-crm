@@ -267,7 +267,7 @@ export function buildQuotationImportRow(
             ...payload,
             opportunityId: opportunity.id,
             company: firstOf(payload.company, defaults.company),
-            // Set by the server, never imported (quotation.stageRules, CRM-246).
+            // Set by the server (createQuotationRecord), never imported (quotation.stageRules, CRM-246): a placeholder.
             quoteStage: DRAFT_QUOTE_STAGE,
             quotationDate,
             validationPeriod: validationPeriod || undefined,

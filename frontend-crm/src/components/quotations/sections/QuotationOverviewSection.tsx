@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef } from 'react';
+import { useStartingQuoteStage } from '../quoteStageScorecard';
 import { Box, Typography } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -94,6 +95,8 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
     const quotationDate = useWatch({ control, name: 'quotationDate' });
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
     const quoteStage = useWatch({ control, name: 'quoteStage' });
+    // A new quotation shows the stage the server will give it (the Draft option, whatever an admin renamed it to).
+    const startingStage = useStartingQuoteStage();
 
     // ── Terms / Payment Terms descriptions follow their template dropdowns (CRM-99) ──
     useTemplateDescription('termsAndCondition', 'termsAndConditionDescription', 'quote_terms_template', TERMS_TEMPLATE_DESCRIPTIONS, isNew);
@@ -202,7 +205,7 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
                 <LockedField
                     name="quoteStage"
                     label="Quote Stage"
-                    value={quoteStage || 'Draft'}
+                    value={(isNew ? startingStage : quoteStage) || startingStage}
                     hint="Set automatically from the opportunity's Sales Stage"
                 />
                 {/* Plain autocomplete of every active CRM user by name, no picker modal (Jira CRM-96, CRM-200); the user's full name is stored. */}

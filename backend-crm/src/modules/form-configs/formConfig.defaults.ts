@@ -1,4 +1,5 @@
 import { ACTIVITY_REMINDERS, ACTIVITY_STATUSES } from '../activities/activity.schedule.js';
+import { BUILT_IN_QUOTE_STAGES, QUOTE_STAGE_DESCRIPTION, QUOTE_STAGE_RULES, QUOTE_STAGE_RULE_META_KEY } from '../quotations/quotation.stageOptions.js';
 
 /**
  * Default dropdown categories / options and built-in form field definitions, seeded by `formConfig.seed.ts`.
@@ -625,12 +626,10 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'quote_stage',
         label: 'Quote Stage',
         module: 'quotations',
-        description:
-            "Set automatically, not editable (CRM-102, CRM-246): a new quotation starts at 'Draft'; a newer quotation on the same opportunity moves the earlier ones to 'Revised'; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost sets Negotiation / On Hold / Confirmed / Closed Lost.",
-        options: withSystem(
-            ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
-            ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'],
-        ),
+        description: QUOTE_STAGE_DESCRIPTION,
+        // Not locked (CRM-239): an admin may rename, delete and add options. The stage rules find each built-in
+        // option by its `quoteStageRule`, which stays with it when renamed (quotation.stageRules.ts).
+        options: QUOTE_STAGE_RULES.map((rule) => ({ value: BUILT_IN_QUOTE_STAGES[rule], meta: { [QUOTE_STAGE_RULE_META_KEY]: rule } })),
     },
     { key: 'quote_company', label: 'Issuing Company', module: 'quotations', options: ['Nandini Infosystems', 'Nandini Infosys Pvt. Ltd.'] },
     {

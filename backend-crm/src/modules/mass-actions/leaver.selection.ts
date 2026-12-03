@@ -6,7 +6,7 @@ import { PLANNED_STATUS, seriesItemOccurrences } from '../activities/activity.sc
 import { EXPIRED_STATUS } from '../contracts/contract.listQuery.js';
 import { loadRatingConfig } from '../leads/lead.followUp.js';
 import { CLOSED_STAGES } from '../opportunities/opportunity.followUp.js';
-import { QUOTE_CLOSED_STAGES } from '../quotations/quotation.validator.js';
+import { closedQuoteStages, loadQuoteStageConfig } from '../quotations/quotation.stageRules.js';
 import { referralStatusSql } from '../referrals/referral.listQuery.js';
 import { col } from '../shared/listQuery/criteriaSql.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
@@ -54,6 +54,8 @@ export interface LeaverModuleCount {
 /** What the "open" rules read from outside the table: the lead statuses that close a lead, today and now. */
 export interface LeaverSqlContext {
     closingStatuses: readonly string[];
+    /** Quote Stages that end a quotation (the Confirmed / Closed Lost / Revised options, whatever their names). */
+    closedQuoteStages: readonly string[];
     /** Business day (YYYY-MM-DD). */
     today: string;
     now: Date;
@@ -125,7 +127,9 @@ export function openSql(module: LeaverModuleKey, ctx: LeaverSqlContext): Prisma.
         case 'opportunities':
             return Prisma.sql`ISNULL(LTRIM(RTRIM(${col(A, 'salesStage')})), '') NOT IN (${Prisma.join([...CLOSED_STAGES])})`;
         case 'quotations':
-            return Prisma.sql`ISNULL(LTRIM(RTRIM(${col(A, 'quoteStage')})), '') NOT IN (${Prisma.join([...QUOTE_CLOSED_STAGES])})`;
+            return ctx.closedQuoteStages.length
+                ? Prisma.sql`ISNULL(LTRIM(RTRIM(${col(A, 'quoteStage')})), '') NOT IN (${Prisma.join([...ctx.closedQuoteStages])})`
+                : Prisma.sql`1 = 1`;
         case 'contracts':
             // As the Expiring pill: Expired compared case-sensitively; an End Date before today is over too.
             return Prisma.sql`ISNULL(${col(A, 'status')}, '') COLLATE Latin1_General_CS_AS <> ${EXPIRED_STATUS} AND (${col(A, 'endDate')} IS NULL OR ${col(A, 'endDate')} >= CAST(${ctx.today} AS DATE))`;
@@ -162,10 +166,13 @@ export function leaverSeriesSql(leaver: Leaver, ctx: Pick<LeaverSqlContext, 'now
 
 const toNumber = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 
-/** The "open" rules' inputs now: the lead statuses that close a lead (Admin › Dropdown Manager), today, now. */
+/**
+ * The "open" rules' inputs now: the lead statuses that close a lead and the Quote Stages that end a quotation (Admin ›
+ * Dropdown Manager), today, now.
+ */
 export async function leaverSqlContext(now = new Date()): Promise<LeaverSqlContext> {
-    const { closingStatuses } = await loadRatingConfig(prisma);
-    return { closingStatuses: [...closingStatuses], today: businessToday(), now };
+    const [{ closingStatuses }, quoteStages] = await Promise.all([loadRatingConfig(prisma), loadQuoteStageConfig(prisma)]);
+    return { closingStatuses: [...closingStatuses], closedQuoteStages: closedQuoteStages(quoteStages), today: businessToday(), now };
 }
 
 /** Per module: how many records the leaver owns, and how many of them are open (activities: also their series). */

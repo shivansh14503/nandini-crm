@@ -6,13 +6,21 @@ import type { AuthUser } from '../../types/user.types.js';
 import { DEFAULT_CATEGORIES, type DefaultOption } from '../form-configs/formConfig.defaults.js';
 import { QUOTE_STAGES } from './quotation.validator.js';
 import {
-    QUOTE_STAGE_FOR_SALES_STAGE,
+    BUILT_IN_QUOTE_STAGES,
+    QUOTE_STAGE_RULES,
+    QUOTE_STAGE_RULE_FOR_SALES_STAGE,
+    QUOTE_STAGE_RULE_META_KEY,
     QUOTE_STAGE_VALUES,
     REVISED_QUOTE_STAGE,
+    closedQuoteStages,
+    loadQuoteStageConfig,
     opportunityHasQuotations,
+    quoteStageConfigFrom,
     quoteStageForSalesStage,
     reviseEarlierQuotations,
+    startingQuoteStage,
     syncQuotationsToSalesStage,
+    type QuoteStageRule,
 } from './quotation.stageRules.js';
 
 interface Row {
@@ -31,10 +39,30 @@ const matches = (row: Row, where: Where) =>
     (!where.id?.not || row.id !== where.id.not) &&
     (!where.id?.in || where.id.in.includes(row.id));
 
-/** In-memory quotations behind the calls stageRules makes (locks always granted). */
-function fakeTx(rows: Row[]) {
+interface StageOption {
+    value: string;
+    metaJson: string | null;
+    isDefault: boolean;
+}
+
+/** The Quote Stage dropdown's options, as the built-in ones unless renamed / removed. */
+const stageOptions = (renamed: Partial<Record<QuoteStageRule, string | null>> = {}): StageOption[] =>
+    QUOTE_STAGE_RULES.filter((rule) => renamed[rule] !== null).map((rule) => ({
+        value: renamed[rule] ?? BUILT_IN_QUOTE_STAGES[rule],
+        metaJson: JSON.stringify({ [QUOTE_STAGE_RULE_META_KEY]: rule }),
+        isDefault: rule === 'draft',
+    }));
+
+/**
+ * In-memory quotations behind the calls stageRules makes (locks always granted). `options`: the Quote Stage dropdown
+ * (undefined: no dropdown in the database).
+ */
+function fakeTx(rows: Row[], options: StageOption[] | undefined = stageOptions()) {
     const locked: string[] = [];
     const tx = {
+        dropdownCategory: {
+            findUnique: async () => (options ? { deletedAt: null, options } : null),
+        },
         $queryRaw: async (_strings: TemplateStringsArray, ...values: unknown[]) => {
             locked.push(...(JSON.parse(String(values[0])) as string[]));
             return [{ result: 0 }];
@@ -115,28 +143,70 @@ describe('Quote Stage rules (CRM-102)', () => {
         assert.deepEqual(audits[0]?.changes, { quoteStage: { from: 'Negotiation', to: REVISED_QUOTE_STAGE }, reason: 'Revised by QT-0009' });
     });
 
-    it('keeps every stage the rules use as a system option, so an admin cannot remove it', () => {
-        const systemValues = (key: string) =>
-            new Set(
-                (DEFAULT_CATEGORIES.find((c) => c.key === key)?.options ?? [])
-                    .filter((o): o is DefaultOption => typeof o !== 'string' && Boolean(o.isSystem))
-                    .map((o) => o.value),
-            );
-        const salesStages = systemValues('opportunity_sales_stage');
-        const quoteStages = systemValues('quote_stage');
-        for (const [sales, quote] of Object.entries(QUOTE_STAGE_FOR_SALES_STAGE)) {
-            assert.ok(salesStages.has(sales), `Sales Stage ${sales} is a system option`);
-            assert.ok(quoteStages.has(quote), `Quote Stage ${quote} is a system option`);
-        }
-        assert.ok(quoteStages.has('Draft') && quoteStages.has(REVISED_QUOTE_STAGE));
-        for (const stage of quoteStages) assert.ok((QUOTE_STAGES as readonly string[]).includes(stage), `${stage} is in QUOTE_STAGES`);
+    it('follows renamed Quote Stage options by their rule, not their name (CRM-239)', async () => {
+        const options = stageOptions({ draft: 'New', confirmed: 'Won', revised: 'Superseded' });
+        const config = quoteStageConfigFrom(options);
+        assert.equal(startingQuoteStage(config), 'New');
+        assert.equal(quoteStageForSalesStage('Closed Won', config), 'Won');
+        assert.deepEqual(closedQuoteStages(config), ['Won', 'Closed Lost', 'Superseded']);
+
+        const rows: Row[] = [
+            { id: 'q1', opportunityId: 'o1', quoteStage: 'New', isDeleted: false },
+            { id: 'q2', opportunityId: 'o1', quoteStage: 'Superseded', isDeleted: false },
+            { id: 'q9', opportunityId: 'o1', quoteStage: 'New', isDeleted: false },
+        ];
+        const { tx } = fakeTx(rows, options);
+        assert.equal(await reviseEarlierQuotations(tx, 'o1', 'q9', 'QT-0009', user), 1);
+        assert.deepEqual(rows.map((r) => r.quoteStage), ['Superseded', 'Superseded', 'New']);
+        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'Closed Won', user), 1);
+        assert.deepEqual(rows.map((r) => r.quoteStage), ['Superseded', 'Superseded', 'Won']);
     });
 
-    it('offers exactly the six automatic stages, every one a system option (CRM-246)', () => {
-        const options = (DEFAULT_CATEGORIES.find((c) => c.key === 'quote_stage')?.options ?? []).map((o) => (typeof o === 'string' ? { value: o } : o));
+    it('turns a rule off when its option was deleted, and starts at the default without Draft', async () => {
+        const options = stageOptions({ draft: null, revised: null, on_hold: null });
+        options[0]!.isDefault = true;
+        const config = quoteStageConfigFrom(options);
+        assert.equal(startingQuoteStage(config), 'Negotiation');
+        assert.equal(quoteStageForSalesStage('On Hold', config), null);
+        assert.deepEqual(closedQuoteStages(config), ['Confirmed', 'Closed Lost']);
+
+        const rows: Row[] = [{ id: 'q1', opportunityId: 'o1', quoteStage: 'Negotiation', isDeleted: false }];
+        const { tx } = fakeTx(rows, options);
+        assert.equal(await reviseEarlierQuotations(tx, 'o1', 'q9', 'QT-0009', user), 0);
+        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'On Hold', user), 0);
+        assert.equal(stageOf(rows, 'q1'), 'Negotiation');
+        assert.equal(audits.length, 0);
+        // Nothing to start at: Draft.
+        assert.equal(startingQuoteStage(quoteStageConfigFrom([])), 'Draft');
+    });
+
+    it('uses the built-in stages before the dropdown exists, and ignores options without a readable rule', async () => {
+        const { tx } = fakeTx([], undefined);
+        assert.deepEqual([...(await loadQuoteStageConfig(tx)).byRule.values()], [...QUOTE_STAGE_VALUES]);
+        const config = quoteStageConfigFrom([
+            { value: 'Custom', metaJson: null, isDefault: false },
+            { value: 'Broken', metaJson: '{', isDefault: false },
+            { value: 'Bad rule', metaJson: JSON.stringify({ [QUOTE_STAGE_RULE_META_KEY]: 'nope' }), isDefault: false },
+            ...stageOptions(),
+        ]);
+        assert.deepEqual([...config.byRule.values()], [...QUOTE_STAGE_VALUES]);
+    });
+
+    it('offers the six automatic stages, unlocked, each carrying its rule (CRM-239)', () => {
+        const options = (DEFAULT_CATEGORIES.find((c) => c.key === 'quote_stage')?.options ?? []).map((o) => (typeof o === 'string' ? { value: o } : o) as DefaultOption);
         assert.deepEqual(options.map((o) => o.value), [...QUOTE_STAGE_VALUES]);
-        assert.ok(options.every((o) => (o as DefaultOption).isSystem));
+        assert.ok(options.every((o) => !o.isSystem));
+        assert.deepEqual(options.map((o) => o.meta?.[QUOTE_STAGE_RULE_META_KEY]), [...QUOTE_STAGE_RULES]);
         assert.deepEqual([...QUOTE_STAGES], [...QUOTE_STAGE_VALUES]);
         assert.equal(REVISED_QUOTE_STAGE, 'Revised');
+    });
+
+    it('keys the Sales Stage mapping off system Sales Stage options', () => {
+        const salesStages = new Set(
+            (DEFAULT_CATEGORIES.find((c) => c.key === 'opportunity_sales_stage')?.options ?? [])
+                .filter((o): o is DefaultOption => typeof o !== 'string' && Boolean(o.isSystem))
+                .map((o) => o.value),
+        );
+        for (const sales of Object.keys(QUOTE_STAGE_RULE_FOR_SALES_STAGE)) assert.ok(salesStages.has(sales), `Sales Stage ${sales} is a system option`);
     });
 });

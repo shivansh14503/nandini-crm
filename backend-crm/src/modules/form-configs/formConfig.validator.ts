@@ -6,6 +6,7 @@ import { CLOSES_LEAD_META_KEY, RATING_RULE_META_KEY, ratingLimitsSchema, ratingR
 import { NO_FOLLOW_UP_META_KEY, OPPORTUNITY_STAGES_META_KEY, opportunityStagesSchema } from '../opportunities/opportunity.followUp.js';
 import { CALENDAR_SYNC_META_KEY, CALENDAR_SYNC_SETTING_KEY, calendarSyncSettingsSchema } from '../integrations/calendarSyncSettings.js';
 import { VIDEO_MEETING_META_KEY } from '../calendar-sync/conference.rules.js';
+import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '../quotations/quotation.stageOptions.js';
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
 
@@ -45,7 +46,8 @@ const label = (field: string, max: number) =>
  * Sales Stages (`opportunityStages`) and "No follow-up" switch (`noFollowUp`), a Status option's "Closes the
  * lead" switch (`closesLead`), and a Followup Type option's "Send to calendars" switch (`calendarSync`, Admin › API
  * Integrations) and "Video meeting" switch (`videoMeeting`, Calendar Phase 3), and a quotation Terms / Payment Terms
- * template's description (`description`, Jira CRM-99). docs/lead-rating-rules.md, docs/api-plan.md (Opportunities, Integrations).
+ * template's description (`description`, Jira CRM-99), and the automatic rule a Quote Stage option stands for
+ * (`quoteStageRule`, CRM-239). docs/lead-rating-rules.md, docs/api-plan.md (Opportunities, Integrations).
  */
 const OPTION_DESCRIPTION_META_KEY = 'description';
 
@@ -73,6 +75,9 @@ const metaSchema = z
         }
         if (VIDEO_MEETING_META_KEY in meta && typeof meta[VIDEO_MEETING_META_KEY] !== 'boolean') {
             ctx.addIssue({ code: 'custom', path: [VIDEO_MEETING_META_KEY], message: '"Video meeting" must be on or off.' });
+        }
+        if (QUOTE_STAGE_RULE_META_KEY in meta && !isQuoteStageRule(meta[QUOTE_STAGE_RULE_META_KEY])) {
+            ctx.addIssue({ code: 'custom', path: [QUOTE_STAGE_RULE_META_KEY], message: `The Quote Stage rule must be one of ${QUOTE_STAGE_RULES.join(', ')}.` });
         }
         // Long text: no length limit (.claude/rules/long-text-fields.md).
         if (OPTION_DESCRIPTION_META_KEY in meta && typeof meta[OPTION_DESCRIPTION_META_KEY] !== 'string') {
