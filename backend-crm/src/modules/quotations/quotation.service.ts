@@ -37,7 +37,7 @@ import {
     quotationListQuerySchema,
     type QuotationInput,
 } from './quotation.validator.js';
-import { DRAFT_QUOTE_STAGE, opportunityHasQuotations, reviseEarlierQuotations } from './quotation.stageRules.js';
+import { loadQuoteStageConfig, opportunityHasQuotations, reviseEarlierQuotations, startingQuoteStage } from './quotation.stageRules.js';
 
 /** What a full quotation row (detail, search hits, CSV export) carries: its lines and the linked opportunity's number. */
 /** The linked organization's Trade Name is shown on the quotation (read-only, never stored on it, CRM-242). */
@@ -260,9 +260,10 @@ export async function createQuotationRecord(
         (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: inherited ?? lookups.inheritedAssignee })) ??
         user.username;
     const links = await resolveLinks(tx, input, undefined, verified);
-    // Every new quotation starts at Draft, whatever was sent (Quote Stage is set only by the stage rules, CRM-246). One on
-    // an opportunity that already has one is a revision: the earlier ones move to Revised below (CRM-102).
-    input.quoteStage = DRAFT_QUOTE_STAGE;
+    // Every new quotation starts at Draft (the option an admin may have renamed, CRM-239), whatever was sent (Quote
+    // Stage is set only by the stage rules, CRM-246). One on an opportunity that already has one is a revision: the
+    // earlier ones move to Revised below (CRM-102).
+    input.quoteStage = startingQuoteStage(await loadQuoteStageConfig(tx));
     const isRevision = links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
     const row = await tx.quotation.create({
         data: {

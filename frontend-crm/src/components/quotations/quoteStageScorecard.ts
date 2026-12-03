@@ -1,4 +1,8 @@
+import { useMemo } from 'react';
+import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { QUOTE_STAGES, type Quotation } from '@/types/quotation.types';
+import { findCategory } from '@/utils/formConfig';
+import { BUILT_IN_QUOTE_STAGES, QUOTE_STAGE_RULES, quoteStagesByRule, startingQuoteStage, type QuoteStageRule } from '@/utils/quoteStageRules';
 import type { DefaultScorecard, ScorecardAmount } from '../common/scorecard/scorecardItems';
 import { LINE_ITEM_CARD_AMOUNTS, useDropdownScorecard } from '../common/scorecard/stageScorecard';
 
@@ -6,17 +10,32 @@ import { LINE_ITEM_CARD_AMOUNTS, useDropdownScorecard } from '../common/scorecar
 export const QUOTE_STAGE_CATEGORY = 'quote_stage';
 
 /**
- * Card color of each built-in quote stage (scorecard palette names), close to the old CRM's cards where it had the
- * stage. Keyed by the stored value, which stays the same when an admin renames the option.
+ * Card color of each automatic quote stage (scorecard palette names), close to the old CRM's cards where it had the
+ * stage. Keyed by the option's rule, which stays with it when an admin renames it (CRM-239).
  */
-const QUOTE_STAGE_COLORS: Readonly<Record<string, string>> = {
-    Draft: 'Sky',
-    Negotiation: 'Yellow',
-    Confirmed: 'Green',
-    'On Hold': 'Orange',
-    'Closed Lost': 'Red',
-    Revised: 'Brown',
+const QUOTE_STAGE_RULE_COLORS: Readonly<Record<QuoteStageRule, string>> = {
+    draft: 'Sky',
+    negotiation: 'Yellow',
+    confirmed: 'Green',
+    on_hold: 'Orange',
+    closed_lost: 'Red',
+    revised: 'Brown',
 };
+
+/** The Quote Stage dropdown's options (undefined until the form configuration loads). */
+function useQuoteStageOptions() {
+    const configs = useFormConfigs();
+    return findCategory(configs, QUOTE_STAGE_CATEGORY)?.options;
+}
+
+/**
+ * The stage a new quotation starts at (the server sets it, CRM-246): the option with the "new quote" rule, whatever
+ * an admin renamed it to, else the dropdown's default, else Draft.
+ */
+export function useStartingQuoteStage(): string {
+    const options = useQuoteStageOptions();
+    return useMemo(() => startingQuoteStage(options), [options]);
+}
 
 /**
  * Totals the quote stage cards can show, in the order of the scorecard's currency dropdown. The first (Grand
@@ -40,5 +59,13 @@ export const QUOTATION_CARD_AMOUNTS: readonly ScorecardAmount<Quotation>[] = [
  * Stages added by an admin get the next palette color no other stage uses.
  */
 export function useQuoteStageScorecard(): DefaultScorecard {
-    return useDropdownScorecard('quoteStage', QUOTE_STAGE_CATEGORY, QUOTE_STAGES, QUOTE_STAGE_COLORS);
+    const options = useQuoteStageOptions();
+    const colors = useMemo(() => {
+        // Before the configuration loads the cards show the built-in stages, which carry their rules' colors.
+        const byRule = options ? quoteStagesByRule(options) : new Map(QUOTE_STAGE_RULES.map((rule) => [rule, BUILT_IN_QUOTE_STAGES[rule]]));
+        const out: Record<string, string> = {};
+        for (const [rule, value] of byRule) out[value] = QUOTE_STAGE_RULE_COLORS[rule];
+        return out;
+    }, [options]);
+    return useDropdownScorecard('quoteStage', QUOTE_STAGE_CATEGORY, QUOTE_STAGES, colors);
 }

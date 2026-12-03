@@ -34,8 +34,8 @@ import {
  *   PATCH  /modules/:module/sections/:sectionKey      { sectionLabel }
  *   PUT    /modules/:module/settings/:settingKey      { value }  module setting, e.g. leads/ratingNewLead { hot, warm }
  *
- * Option `meta` is free-form except `ratingRule` (Customer Response options) and `closesLead` (Status options),
- * which are validated: docs/lead-rating-rules.md.
+ * Option `meta` is free-form except `ratingRule` (Customer Response options), `closesLead` (Status options) and
+ * `quoteStageRule` (Quote Stage options, CRM-239), which are validated: docs/lead-rating-rules.md.
  *
  * Deletes are permanent: a deleted built-in field stays a hidden tombstone and is never restored.
  */

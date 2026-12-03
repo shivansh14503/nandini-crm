@@ -4,13 +4,16 @@ import type { LineItem } from './lineItem.types';
 export type QuotationStatus = 'Draft' | 'Sent' | 'Accepted' | 'Rejected';
 
 /**
- * Quote Stage: fixed options, all set automatically by the server (CRM-102, CRM-246), never picked on the form. A new
- * quotation is Draft; the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves it to
- * Negotiation / On Hold / Confirmed / Closed Lost; a newer quotation on the same opportunity makes it Revised.
+ * Quote Stage: set automatically by the server (CRM-102, CRM-246), never picked on the form. A new quotation is Draft;
+ * the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves it to Negotiation / On Hold /
+ * Confirmed / Closed Lost; a newer quotation on the same opportunity makes it Revised. An admin may rename, delete and
+ * add the options (CRM-239): the server follows each option's rule (`utils/quoteStageRules.ts`), so a stored stage is
+ * any option value.
  */
-export type QuoteStage = 'Draft' | 'Negotiation' | 'Confirmed' | 'On Hold' | 'Closed Lost' | 'Revised';
+export type QuoteStage = string;
 
-export const QUOTE_STAGES: QuoteStage[] = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'];
+/** The built-in Quote Stages, in list order (the fallback until the admin's dropdown loads). */
+export const QUOTE_STAGES: readonly QuoteStage[] = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'];
 
 export const QUOTE_COMPANIES: string[] = [
     'Nandini Infosystems',

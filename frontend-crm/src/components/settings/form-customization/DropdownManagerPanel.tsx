@@ -37,6 +37,7 @@ import { useDragReorder, type RowDragProps } from './useDragReorder';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '@/utils/formConfig';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
 import { DESCRIPTION_TEMPLATE_DROPDOWNS, OPTION_DESCRIPTION_META_KEY } from '@/types/quotation.types';
+import { QUOTE_STAGE_RULE_TEXT, quoteStageRuleOf } from '@/utils/quoteStageRules';
 import {
     ControlTypePicker,
     ModuleTargetsPicker,
@@ -662,6 +663,8 @@ function OptionRow({
     };
     // A system option's name is what the CRM's logic matches records against, so it can't be renamed.
     const canRename = canEdit && !option.isSystem;
+    // A Quote Stage option's automatic rule (CRM-239): it stays with the option when renamed; deleting turns it off.
+    const stageRule = quoteStageRuleOf(option.meta);
     const cannotSetDefault = defaultBlocked && !option.isDefault;
 
     return (
@@ -703,7 +706,7 @@ function OptionRow({
                     <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)' }}>{option.label}</Typography>
                 )}
             </Box>
-            <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+            <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', minWidth: 0 }}>
                 {unsaved && (
                     <Badge tone="unsaved" title="Changed in this session: click Save Changes to apply it">
                         Unsaved
@@ -712,6 +715,11 @@ function OptionRow({
                 {option.isDefault && (
                     <Badge tone="custom" title="Pre-selected when a new record is created">
                         Default
+                    </Badge>
+                )}
+                {stageRule && (
+                    <Badge tone="shared" title={`${QUOTE_STAGE_RULE_TEXT[stageRule].title} Renaming keeps this rule; deleting the option turns it off.`}>
+                        {QUOTE_STAGE_RULE_TEXT[stageRule].badge}
                     </Badge>
                 )}
                 {option.isSystem && (
@@ -749,7 +757,16 @@ function OptionRow({
                 </Tooltip>
             )}
             {canEdit && (
-                <Tooltip title={option.isSystem ? 'Locked options cannot be deleted' : 'Delete permanently (existing records keep the value, shown as Removed)'} arrow>
+                <Tooltip
+                    title={
+                        option.isSystem
+                            ? 'Locked options cannot be deleted'
+                            : stageRule
+                              ? 'Delete permanently: quotations stop moving to it automatically (existing records keep the value, shown as Removed)'
+                              : 'Delete permanently (existing records keep the value, shown as Removed)'
+                    }
+                    arrow
+                >
                     <span>
                         <IconButton size="small" aria-label={`Delete ${option.label}`} disabled={option.isSystem || busy} onClick={() => void onDelete()}>
                             <DeleteOutlineOutlinedIcon sx={{ fontSize: 17, color: option.isSystem || busy ? undefined : dangerColor }} />
