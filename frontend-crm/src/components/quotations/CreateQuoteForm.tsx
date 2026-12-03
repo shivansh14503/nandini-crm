@@ -49,10 +49,19 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { toLineItem, toRoundOff, totalsOf } from '@/lib/line-items';
+import { useQuotationRevisionRules } from './quotationRevisions';
+import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
 export interface CreateQuoteFormProps {
-    mode?: 'create' | 'edit' | 'view';
+    /** `revise`: a new version of quotation `quotationId` (Jira CRM-235), saved as `<original>-R<n>`. */
+    mode?: 'create' | 'edit' | 'view' | 'revise';
     quotationId?: string;
+    /**
+     * Revise from the opportunity drawer (CRM-250): the new version takes the opportunity's current line items and
+     * Product Category instead of the quotation's.
+     */
+    reviseFromOpportunity?: boolean;
     opportunityId?: string;
     initialData?: Partial<QuotationFormData>;
     breadcrumbItems?: BreadcrumbItem[];
@@ -250,6 +259,12 @@ function withAdminQuoteDefaults(values: QuotationFormData, keep?: Partial<Quotat
     return next;
 }
 
+/** What a new version starts with (CRM-235): today's date (Valid Until follows it), Draft, nothing of the old status. */
+function revisionStart(): Partial<QuotationFormData> {
+    const today = new Date().toISOString().split('T')[0];
+    return { quotationDate: today, quoteDate: today, quoteStage: 'Draft', status: 'Draft' };
+}
+
 /** Dotted path of the first error in a (possibly nested) error tree, e.g. `lineItems.0.rate`. */
 function firstErrorPath(errors: unknown, prefix = ''): string | null {
     if (!errors || typeof errors !== 'object') return null;
@@ -284,10 +299,14 @@ export function CreateQuoteForm({
     opportunityId,
     initialData,
     breadcrumbItems,
+    reviseFromOpportunity = false,
 }: CreateQuoteFormProps) {
     const router = useRouter();
     const username = useAuth().user?.username;
+    // Revise loads the quotation like an edit, then saves a new version (CRM-235).
+    const isRevise = mode === 'revise';
     const isEdit = mode !== 'create';
+    const revisions = useQuotationRevisionRules();
     const [quotation, setQuotation] = useState<Quotation | null>(null);
     const showNumber = useShowRecordNumber();
     const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
@@ -317,7 +336,7 @@ export function CreateQuoteForm({
     const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
     const load = useRecordFormSync(editedId, quotationQuery, (found, { keepEdits }) => {
         setQuotation(found);
-        const values = normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...initialData }, QUOTATION_ADDRESS_PAIRS);
+        const values = normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...(isRevise ? revisionStart() : {}), ...initialData }, QUOTATION_ADDRESS_PAIRS);
         // A refresh keeps the user's line items whole (with their totals), never mixed line by line with the record's.
         if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
         else reset(values);
@@ -337,6 +356,38 @@ export function CreateQuoteForm({
     }, [quotationMissing, quotationLoadError, router, showToast]);
 
     const queryClient = useQueryClient();
+
+    // Revise from the opportunity drawer (CRM-250): once the quotation has loaded, its lines and Product Category
+    // follow the opportunity as it is now (an edit of the opportunity is why the drawer offered Revise Quote).
+    const revisedOpportunityId = isRevise && reviseFromOpportunity && load.complete ? quotation?.opportunityId : undefined;
+    const [opportunityApplied, setOpportunityApplied] = useState(false);
+    useEffect(() => {
+        if (!revisedOpportunityId || opportunityApplied) return;
+        let active = true;
+        queryClient
+            .fetchQuery(opportunityDetailQuery(revisedOpportunityId))
+            .then((found) => {
+                if (!active || !found) return;
+                const lineItems = (found.lineItems ?? []).map((item) => toLineItem({ ...item }));
+                const options = { lumpSumDiscount: found.lumpSumDiscount || 0, roundOff: toRoundOff(found.roundOff), gstType: methods.getValues('gstType') };
+                const dirty = { shouldDirty: true } as const;
+                methods.setValue('productCategory', found.productCategory ?? [], dirty);
+                methods.setValue('lineItems', lineItems, dirty);
+                methods.setValue('lumpSumDiscount', options.lumpSumDiscount, dirty);
+                methods.setValue('roundOff', options.roundOff, dirty);
+                for (const [key, value] of Object.entries(totalsOf(lineItems, options))) {
+                    methods.setValue(key as Path<QuotationFormData>, value as never, dirty);
+                }
+                setOpportunityApplied(true);
+            })
+            .catch((err) => {
+                if (active) showToast(err instanceof Error ? err.message : 'Failed to load the opportunity.', 'error');
+            });
+        return () => {
+            active = false;
+        };
+    }, [revisedOpportunityId, opportunityApplied, queryClient, methods, showToast]);
+
     useEffect(() => {
         if (isEdit) return;
         let active = true;
@@ -414,7 +465,13 @@ export function CreateQuoteForm({
         };
     }, [isEdit, opportunityId, initialData, reset, showToast, username, queryClient]);
 
-    const defaultBreadcrumbs: BreadcrumbItem[] = isEdit
+    const defaultBreadcrumbs: BreadcrumbItem[] = isRevise
+        ? [
+              { label: 'Sales' },
+              { label: 'Quotations', href: ROUTES.QUOTATIONS },
+              { label: showNumber('quotation') && quotation?.quotationCode ? `Revise: ${quotation.quotationCode}` : 'Revise Quotation' },
+          ]
+        : isEdit
         ? [
               { label: 'Sales' },
               { label: 'Quotations', href: ROUTES.QUOTATIONS },
@@ -455,7 +512,17 @@ export function CreateQuoteForm({
         // Only the record itself is saved over, never values built from its lean list row (no line items).
         if (!load.complete) return;
         try {
-            if (isEdit && quotationId) {
+            if (isRevise && quotationId) {
+                const revised = await quotationService.revise(quotationId, values);
+                reset(values);
+                setSaveFlash({
+                    listPath: ROUTES.QUOTATIONS,
+                    message: showNumber('quotation') ? `Quotation revised as "${revised.quotationCode}"!` : 'Quotation revised successfully!',
+                    severity: 'success',
+                    recordId: revised.id,
+                });
+                router.push(ROUTES.QUOTATIONS);
+            } else if (isEdit && quotationId) {
                 const updated = await quotationService.update(quotationId, values);
                 reset(values);
                 setSaveFlash({
@@ -497,6 +564,8 @@ export function CreateQuoteForm({
             showToast(
                 err instanceof Error
                     ? err.message
+                    : isRevise
+                    ? 'Failed to revise quotation.'
                     : isEdit
                     ? 'Failed to update quotation.'
                     : 'Failed to create quotation.',
@@ -508,7 +577,7 @@ export function CreateQuoteForm({
     const handleSave = handleSubmit(onValidSubmit, onInvalidSubmit);
 
     const handleDiscard = () => {
-        router.push(mode === 'view' || isEdit ? ROUTES.QUOTATIONS : ROUTES.OPPORTUNITIES);
+        router.push(isRevise && reviseFromOpportunity ? ROUTES.OPPORTUNITIES : mode === 'view' || isEdit ? ROUTES.QUOTATIONS : ROUTES.OPPORTUNITIES);
     };
 
     if (loading) {
@@ -525,7 +594,7 @@ export function CreateQuoteForm({
             <FormConfigProvider module="quotations">
                 <CommonFormLayout
                     isDirty={isDirty}
-                    {...recordSaveGate(mode, load)}
+                    {...recordSaveGate(isRevise ? 'edit' : mode, load)}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={QUOTATION_FORM_TABS}
                     activeTab={activeTab}
@@ -533,17 +602,29 @@ export function CreateQuoteForm({
                     onCancel={handleDiscard}
                     onSave={mode === 'view' ? () => router.push(ROUTES.QUOTATION_EDIT(quotationId!)) : handleSave}
                     submitting={isSubmitting}
-                    saveLabel={mode === 'view' ? 'Edit Quotation' : isEdit ? 'Update Quotation' : 'Save Quotation'}
+                    saveLabel={mode === 'view' ? 'Edit Quotation' : isRevise ? 'Save Revision' : isEdit ? 'Update Quotation' : 'Save Quotation'}
                     stepwise={{ ...stepwise, fieldTab: quotationFieldTab }}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
-                    mode={mode}
-                    headerExtra={mode === 'view' && quotationId ? <PdfActionsButton module="QUOTATION" recordId={quotationId} /> : undefined}
+                    // A revision is a new quotation: saving it needs no change from the version it copies.
+                    mode={isRevise ? 'create' : mode}
+                    banner={isRevise && quotation ? <RevisionBanner quotation={quotation} fromOpportunity={reviseFromOpportunity} /> : undefined}
+                    headerExtra={
+                        mode === 'view' && quotationId ? (
+                            <>
+                                {revisions.canRevise(quotation) && (
+                                    <ReviseQuotationButton onClick={() => router.push(ROUTES.QUOTATION_REVISE(quotationId))} />
+                                )}
+                                <PdfActionsButton module="QUOTATION" recordId={quotationId} />
+                            </>
+                        ) : undefined
+                    }
                     recordView={{
                         title: quotation?.organizationName || quotation?.quotationSubject || 'Quotation',
                         code: showNumber('quotation') ? quotation?.quotationCode : undefined,
                         subtitle: quotation?.quotationSubject && quotation.organizationName ? quotation.quotationSubject : undefined,
                         avatarIcon: <ReceiptLongOutlinedIcon sx={{ fontSize: 28 }} />,
-                        editHref: quotationId ? ROUTES.QUOTATION_EDIT(quotationId) : undefined,
+                        // An older version stays as it was sent (CRM-237): no Edit.
+                        editHref: quotationId && !revisions.isSuperseded(quotation) ? ROUTES.QUOTATION_EDIT(quotationId) : undefined,
                         editLabel: 'Edit Quotation',
                         backHref: ROUTES.QUOTATIONS,
                         audit: quotation
@@ -560,6 +641,13 @@ export function CreateQuoteForm({
                         />
                     }
                 >
+                    {mode === 'view' && quotation && revisions.isSuperseded(quotation) && (
+                        <Box sx={{ p: 2.5, pb: 0 }}>
+                            <Alert severity="info">
+                                This version has been revised. It stays as it was sent and can&apos;t be edited; open its latest version to make changes.
+                            </Alert>
+                        </Box>
+                    )}
                     {!addressPrepopulated && (
                         <Box sx={{ p: 2.5, pb: 0 }}>
                             <Alert severity="info">
@@ -572,7 +660,7 @@ export function CreateQuoteForm({
 
                     {/* ── Keep all 3 panels mounted to preserve React Hook Form state across tabs ── */}
                     <div hidden={activeTab !== 'overview'}>
-                        <QuotationOverviewSection isNew={!isEdit} />
+                        <QuotationOverviewSection isNew={!isEdit || isRevise} revising={isRevise} />
                         <DynamicModuleCustomFields module="quotations" tabKey="overview" />
                     </div>
 

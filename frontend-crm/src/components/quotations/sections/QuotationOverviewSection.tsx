@@ -16,7 +16,10 @@ import {
     RhfLookup,
     FormField,
     LockedField,
+    RhfMultiAutocomplete,
 } from '@/components/forms';
+import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
+import { PRODUCT_CATEGORIES } from '@/types/lead.types';
 import { ProductCategoryChips } from '@/components/common/ProductCategoryChips';
 import {
     QUOTE_COMPANIES,
@@ -86,10 +89,13 @@ function useTemplateDescription(
 export interface QuotationOverviewSectionProps {
     /** A quotation being created (an empty terms / payment description takes its option's template). */
     isNew?: boolean;
+    /** A new version being made by "Revise Quotation": Product Category is editable (Jira CRM-206). */
+    revising?: boolean;
 }
 
-export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSectionProps = {}) {
+export function QuotationOverviewSection({ isNew = false, revising = false }: QuotationOverviewSectionProps = {}) {
     const { control, setValue, getValues } = useFormContext<QuotationFormData>();
+    const getOptions = useDropdownOptionsGetter('quotations');
     const productCategories = useWatch({ control, name: 'productCategory' }) ?? [];
 
     const quotationDate = useWatch({ control, name: 'quotationDate' });
@@ -130,7 +136,17 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
             <FormGrid columns={3}>
                 {/* ── Identity ── */}
                 {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities),
-                    so it shows as the table's category pills, never as an input. */}
+                    so it shows as the table's category pills, never as an input. A revision may change it (CRM-206):
+                    same input and options as the opportunity's field; the opportunity itself is never changed. */}
+                {revising ? (
+                    <RhfMultiAutocomplete<QuotationFormData>
+                        name="productCategory"
+                        label="Product Category"
+                        hint="Editable while revising"
+                        options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
+                        placeholder="Search and select products..."
+                    />
+                ) : (
                 <FormField
                     name="productCategory"
                     label="Product Category"
@@ -166,6 +182,7 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
                         <LockOutlinedIcon sx={{ fontSize: 16, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
                     </Box>
                 </FormField>
+                )}
                 <RhfSelect<QuotationFormData>
                     name="company"
                     label="Company"

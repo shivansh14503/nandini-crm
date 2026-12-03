@@ -1,10 +1,12 @@
 import type { Opportunity } from '../types/opportunity.types';
 import type { ExtendedOrganization } from '../types/organization.types';
 import type { Contact } from '../types/contact.types';
-import type { Quotation, QuotationFormData, QuotationLineItem } from '../types/quotation.types';
+import type { Quotation, QuotationFormData, QuotationLineItem, QuotationVersion } from '../types/quotation.types';
 import { DEFAULT_CURRENCY, toGstType, toLineItem, toRoundOff, totalsOf } from '../lib/line-items';
 import { TERMS_TEMPLATE_DESCRIPTIONS, PAYMENT_TERMS_DESCRIPTIONS } from '../types/quotation.types';
 import { createCrudService } from './base.service';
+import { apiClient } from './apiClient';
+import type { ApiResponse } from '../types/api.types';
 import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery, type ListView } from './listQuery.service';
 import { DEFAULT_COUNTRY_CODE, normalizeLegacyStateName } from '../data/addressMaster';
 import { normalizeCountryValue } from '../utils/address';
@@ -157,6 +159,24 @@ export async function createQuotationFromOpportunity(opportunityId: string, valu
     return quotation;
 }
 
+/**
+ * "Revise Quotation" (Jira CRM-235): saves `values` as the next version of quotation `id` (`<original>-R<n>`). The
+ * API moves `id` to Revised and may advance the opportunity, so both caches refresh.
+ */
+export async function reviseQuotation(id: string, values: QuotationFormData): Promise<Quotation> {
+    const res = await apiClient.post<ApiResponse<Quotation>>(`/api/quotations/${encodeURIComponent(id)}/revise`, values);
+    notifyCrmUpdate('/api/quotations', undefined, res.data);
+    notifyCrmUpdate('/api/quotations', id);
+    if (res.data.opportunityId) notifyCrmUpdate('/api/opportunities', res.data.opportunityId);
+    return res.data;
+}
+
+/** Every version of quotation `id`'s revision chain the user may view, oldest first. */
+export async function getQuotationVersions(id: string): Promise<QuotationVersion[]> {
+    const res = await apiClient.get<ApiResponse<QuotationVersion[]>>(`/api/quotations/${encodeURIComponent(id)}/versions`);
+    return res.data;
+}
+
 export const quotationService = {
     ...baseQuotationService,
     /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
@@ -164,4 +184,6 @@ export const quotationService = {
     buildQuotationDefaultsFromOpportunity,
     createQuotationFromOpportunity,
     resolveQuoteAddress,
+    revise: reviseQuotation,
+    versions: getQuotationVersions,
 };

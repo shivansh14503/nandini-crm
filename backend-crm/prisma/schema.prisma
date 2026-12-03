@@ -981,6 +981,17 @@ model Quotation {
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)
 
+  // Revisions (Jira CRM-235 / CRM-236 / CRM-237): "Revise Quotation" makes a new quotation from the latest version.
+  /// The quotation this one revises (its previous version); NULL for an original quotation. No FK (soft deletes).
+  revisionOfId        String?   @db.NVarChar(50)
+  /// The original quotation of the revision chain (`<code>`, R1, R2… share it); NULL on the original itself.
+  revisionRootId      String?   @db.NVarChar(50)
+  /// 0 for the original, 1 for R1, 2 for R2… (the number ends `-R<n>`).
+  revisionNumber      Int       @default(0)
+  /// The linked opportunity's `updatedAt` right after this quotation was saved from it (Jira CRM-250): an
+  /// opportunity edited later shows "Revise Quote". NULL for quotations saved before (then `createdAt` counts).
+  opportunitySyncedAt DateTime?
+
   createdBy String    @db.NVarChar(50)
   updatedBy String?   @db.NVarChar(50)
   createdAt DateTime  @default(now())
@@ -1008,6 +1019,10 @@ model Quotation {
   @@index([isDeleted, createdBy, createdAt])
   /// Contact renames write the name through to linked quotations.
   @@index([contactId])
+  /// A quotation's next version (revisions, CRM-237).
+  @@index([revisionOfId])
+  /// Every version of a revision chain.
+  @@index([revisionRootId])
 }
 
 model QuotationLineItem {

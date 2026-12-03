@@ -1062,8 +1062,12 @@ changes for users until an admin turns them on.
 
 **Sales configuration (SAL)**
 - [ ] SAL-01 Quotation settings — M, Must, P4
-- [ ] SAL-02 Quotation revisions (any version can be revised; older versions deletable with Delete permission) — L,
-      Must, P4
+- [x] SAL-02 Quotation revisions — L, Must, P4. Done 2026-12-03 (Jira CRM-235 / 236 / 237 / 206 / 250): "Revise
+      Quotation" beside Edit (drawer and page, for anyone with Create on Quotations) makes `<original>-R1`, `-R2`…;
+      only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product
+      Category editable on the revise form; the opportunity drawer's "Quote Created" becomes "Revise Quote" once the
+      opportunity is edited after its latest quotation (that revision takes the opportunity's line items). Older
+      versions stay deletable with Delete permission.
 - [ ] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9
 - [ ] SAL-04 Targets and forecast — L, Should, P9
 - [ ] SAL-05 Web-to-lead forms — L, Should, P3

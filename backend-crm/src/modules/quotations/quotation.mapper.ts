@@ -83,6 +83,14 @@ export interface QuotationDto {
     updatedBy: string;
     /** Admin-defined custom field values keyed by FormFieldDefinition.fieldKey. */
     customFields: Record<string, unknown>;
+    /** Revisions (CRM-235): the version this one revises, empty on an original. */
+    revisionOfId: string;
+    /** The chain's original quotation, empty on the original itself. */
+    revisionRootId: string;
+    /** 0 = original, 1 = R1… */
+    revisionNumber: number;
+    /** The opportunity's `updatedAt` when this quotation was saved from it (CRM-250); empty on older quotations. */
+    opportunitySyncedAt: string;
 }
 
 /**
@@ -160,6 +168,10 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         createdBy: row.createdBy,
         updatedBy: row.updatedBy ?? '',
         customFields: parseCustomFields(row.customDataJson),
+        revisionOfId: row.revisionOfId ?? '',
+        revisionRootId: row.revisionRootId ?? '',
+        revisionNumber: row.revisionNumber ?? 0,
+        opportunitySyncedAt: row.opportunitySyncedAt ? toIso(row.opportunitySyncedAt) : '',
     };
 }
 

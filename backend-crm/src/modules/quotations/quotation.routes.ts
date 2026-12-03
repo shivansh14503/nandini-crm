@@ -5,6 +5,12 @@ import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { quotationController } from './quotation.controller.js';
 import { quotationListQueries } from './quotation.listQuery.js';
+import { quotationRevisionService } from './quotation.revisions.js';
+import { requirePermission } from '../../middlewares/authMiddleware.js';
+import { validateRequest } from '../../middlewares/validateRequest.js';
+import { idParamSchema } from '../../validators/common.js';
+import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
+import { requireUser } from '../../utils/requestContext.js';
 
 /**
  * /api/quotations
@@ -21,6 +27,10 @@ import { quotationListQueries } from './quotation.listQuery.js';
  *                         30 renders/min/user; Content-Disposition carries `<code>_<customer>.pdf`)
  *   POST   /             (totals verified against line items; advances the linked opportunity's stage)
  *   PUT    /:id          (partial; PATCH is an alias; line items replaced only when sent)
+ *   POST   /:id/revise   quotation body → the new version `<original>-R<n>` (Create permission + View access to
+ *                         :id; 409 QUOTATION_NOT_REVISABLE unless :id is the latest version and not Confirmed /
+ *                         Closed Lost / Revised; quotation.revisions.ts)
+ *   GET    /:id/versions every live version of :id's revision chain the user may view, oldest first
  *   DELETE /:id          (soft delete)
  *   POST   /bulk-delete  { ids }
  */
@@ -30,6 +40,13 @@ router.use(authenticate);
 registerListQueryRoutes(router, 'quotations', quotationListQueries);
 // Before registerCrudRoutes so `/:id` doesn't swallow `/:id/pdf`.
 registerRecordPdfRoute(router, 'QUOTATION');
+// Revisions (CRM-235): Create, not Edit, so people who can't edit a quotation can still revise it.
+router.post('/:id/revise', requirePermission('quotations', 'create'), validateRequest({ params: idParamSchema }), async (req, res) => {
+    sendCreated(res, await quotationRevisionService.revise(String(req.params.id), req.body, requireUser(req)), 'Quotation revised successfully');
+});
+router.get('/:id/versions', requirePermission('quotations', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
+    sendSuccess(res, await quotationRevisionService.versions(String(req.params.id), requireUser(req)));
+});
 registerCrudRoutes(router, quotationController, 'quotations');
 
 export default router;

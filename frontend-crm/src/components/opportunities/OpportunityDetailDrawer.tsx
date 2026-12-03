@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
@@ -18,6 +19,8 @@ import { AppToast } from '@/components/common/AppToast';
 import { useOpportunity, useOrganization, usePaginatedQuotations } from '@/hooks/queries';
 import { useResolvedLookupRecord } from '@/hooks/queries/useRecordLookups';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
+import { useQuotationRevisionRules } from '@/components/quotations/quotationRevisions';
+import { opportunityChangedSinceQuote } from './opportunityQuoteRevision';
 
 export interface OpportunityDetailDrawerProps {
     opportunity: Opportunity | null;
@@ -50,11 +53,13 @@ export function OpportunityDetailDrawer({
     const { data: orgByName } = useResolvedLookupRecord('organization', opp?.organizationName, {
         enabled: Boolean(open && opp && !opp.organizationId),
     });
-    // Only whether a quotation exists: one row of the opportunity's quotations (total = how many).
+    // Whether a quotation exists, and its latest one: one row of the opportunity's quotations, newest first (total =
+    // how many).
     const { data: linkedQuotes, isPlaceholderData: quotesLoading } = usePaginatedQuotations(
-        opp?.id ? { opportunityId: opp.id, page: 1, limit: 1 } : undefined,
+        opp?.id ? { opportunityId: opp.id, page: 1, limit: 1, sortBy: 'createdAt', sortOrder: 'desc' } : undefined,
         { enabled: Boolean(open && opp?.id) }
     );
+    const revisionRules = useQuotationRevisionRules();
 
     const [toast, setToast] = useState<{
         open: boolean;
@@ -94,8 +99,17 @@ export function OpportunityDetailDrawer({
 
     // While another opportunity's answer is still on screen, don't claim a quote exists.
     const isQuoteCreated = !quotesLoading && (linkedQuotes?.total ?? linkedQuotes?.data?.length ?? 0) > 0;
+    // Jira CRM-250: once the opportunity is edited after its latest quotation, "Quote Created" turns into "Revise
+    // Quote", which makes the next version of that quotation with the opportunity's line items and Product Category.
+    const latestQuote = isQuoteCreated ? linkedQuotes?.data?.[0] : undefined;
+    const canReviseQuote = Boolean(latestQuote && revisionRules.canRevise(latestQuote) && opportunityChangedSinceQuote(opp, latestQuote));
+    const quoteButton = !isQuoteCreated ? 'create' : canReviseQuote ? 'revise' : 'created';
 
     const handleCreateQuote = () => {
+        if (quoteButton === 'revise' && latestQuote) {
+            router.push(ROUTES.QUOTATION_REVISE(latestQuote.id, true));
+            return;
+        }
         if (!hasAddress) {
             triggerToast(
                 'Address is required before creating a quotation. Please update the address details first.',
@@ -142,7 +156,14 @@ export function OpportunityDetailDrawer({
                 onClick: handleEdit,
                 icon: <EditOutlinedIcon sx={{ fontSize: 16 }} />,
             }}
-            secondaryAction={{
+            secondaryAction={quoteButton === 'revise' ? {
+                label: 'Revise Quote',
+                icon: <ContentCopyOutlinedIcon sx={{ fontSize: 16 }} />,
+                onClick: handleCreateQuote,
+                variant: 'outlined',
+                tooltip: `The opportunity changed after ${latestQuote?.quotationCode ?? 'its latest quotation'}: make its next version with the current line items`,
+                sx: { fontSize: '0.78rem', fontWeight: 700, height: 36, px: 1.8, borderRadius: '6px' },
+            } : {
                 label: isQuoteCreated ? 'Quote Created' : 'Create Quote',
                 icon: isQuoteCreated ? (
                     <CheckCircleOutlinedIcon sx={{ fontSize: 16, color: 'var(--crm-emerald-600)' }} />

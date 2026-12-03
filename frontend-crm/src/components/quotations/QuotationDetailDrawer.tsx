@@ -4,6 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
@@ -15,6 +16,7 @@ import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { QUOTATION_FORM_TABS } from './CreateQuoteForm';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
+import { QuotationVersionsLine, useQuotationRevisionRules } from './quotationRevisions';
 
 export interface QuotationDetailDrawerProps {
     quotation: Quotation | null;
@@ -29,12 +31,17 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
 
     const { data: freshQuotation, isError, refetch } = useQuotation(open && initialQuotation?.id ? initialQuotation.id : undefined);
     const quotation = freshQuotation ?? initialQuotation;
+    const revisions = useQuotationRevisionRules();
 
     // Header, badges and tabs come from the Quotations drawer layout (Admin › Form Customization › Drawer Layout).
     // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.
     const view = useLayoutDrawerProps('quotations', quotation, QUOTATION_FORM_TABS, { failed: freshQuotation === null || (isError && !freshQuotation), retry: () => void refetch() });
 
     if (!quotation) return null;
+
+    // An older version stays as it was sent (CRM-237): no Edit. Revise is for anyone who may create quotations (CRM-235).
+    const superseded = revisions.isSuperseded(quotation);
+    const canRevise = revisions.canRevise(quotation);
 
     const handleEdit = () => {
         if (onEdit) {
@@ -54,17 +61,33 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
             avatarIcon={view.avatarIcon}
             avatarBg={view.avatarBg}
             badges={view.badges}
+            headerNote={<QuotationVersionsLine quotation={quotation} />}
             headerActions={{
-                onEdit: handleEdit,
+                onEdit: superseded ? undefined : handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.QUOTATION_DETAIL(quotation.id))),
                 custom: <PdfActionsButton module="QUOTATION" recordId={quotation.id} variant="icon" />,
             }}
             footerActions={<ViewOpportunityButton opportunityId={quotation.opportunityId} />}
-            primaryAction={{
-                label: 'Edit Quotation',
-                onClick: handleEdit,
-                icon: <EditOutlinedIcon sx={{ fontSize: 16 }} />,
-            }}
+            secondaryAction={
+                canRevise
+                    ? {
+                          label: 'Revise Quotation',
+                          onClick: () => router.push(ROUTES.QUOTATION_REVISE(quotation.id)),
+                          icon: <ContentCopyOutlinedIcon sx={{ fontSize: 16 }} />,
+                          variant: 'outlined',
+                          tooltip: 'Make the next version of this quotation (the current one stays as it is)',
+                      }
+                    : undefined
+            }
+            primaryAction={
+                superseded
+                    ? undefined
+                    : {
+                          label: 'Edit Quotation',
+                          onClick: handleEdit,
+                          icon: <EditOutlinedIcon sx={{ fontSize: 16 }} />,
+                      }
+            }
             formTabs={view.formTabs}
             tabContents={view.tabContents}
             auditEntity={{ type: 'quotations', id: quotation.id }}
