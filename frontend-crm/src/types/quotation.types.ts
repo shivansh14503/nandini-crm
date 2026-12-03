@@ -190,5 +190,25 @@ export interface Quotation extends QuotationFormData {
     updatedAt: string;
     createdBy: string;
     updatedBy?: string;
+    /** Revisions (Jira CRM-235): the version this one revises; empty on an original quotation. */
+    revisionOfId?: string;
+    /** The original quotation of the revision chain; empty on the original itself. */
+    revisionRootId?: string;
+    /** 0 = original, 1 = R1, 2 = R2… */
+    revisionNumber?: number;
+    /** The opportunity's `updatedAt` when this quotation was saved from it (CRM-250); empty on older quotations. */
+    opportunitySyncedAt?: string;
+}
+
+/** One version of a quotation's revision chain (GET /api/quotations/:id/versions). */
+export interface QuotationVersion {
+    id: string;
+    quotationCode: string;
+    revisionNumber: number;
+    quoteStage: string;
+    grandTotal: number;
+    currency: string;
+    createdAt: string;
+    createdBy: string;
 }
 

@@ -110,7 +110,7 @@ export function quoteStageForSalesStage(salesStage: string | null | undefined, c
 /** Moves the given live quotations to `stage`, one audit entry each with the reason. Returns how many moved. */
 async function moveQuotations(
     tx: TransactionClient,
-    where: { opportunityId: string; excludeId?: string; skipStages: string[] },
+    where: { opportunityId?: string; id?: string; excludeId?: string; skipStages: string[] },
     stage: string,
     reason: string,
     user: AuthUser,
@@ -118,7 +118,8 @@ async function moveQuotations(
     const find = () =>
         tx.quotation.findMany({
             where: {
-                opportunityId: where.opportunityId,
+                ...(where.opportunityId ? { opportunityId: where.opportunityId } : {}),
+                ...(where.id ? { id: where.id } : {}),
                 isDeleted: false,
                 quoteStage: { notIn: where.skipStages },
                 ...(where.excludeId ? { id: { not: where.excludeId } } : {}),
@@ -157,6 +158,16 @@ export async function reviseEarlierQuotations(tx: TransactionClient, opportunity
 }
 
 /**
+ * "Revise Quotation" (CRM-235): the revised quotation moves to the "revised" stage (with its opportunity's other
+ * quotations, `reviseEarlierQuotations`). Use for a quotation without an opportunity. Returns 1 when it moved.
+ */
+export async function markQuotationRevised(tx: TransactionClient, quotationId: string, revisionCode: string, user: AuthUser): Promise<number> {
+    const revised = (await loadQuoteStageConfig(tx)).byRule.get('revised');
+    if (!revised) return 0;
+    return moveQuotations(tx, { id: quotationId, skipStages: [revised] }, revised, `Revised by ${revisionCode}`, user);
+}
+
+/**
  * The opportunity's Sales Stage changed: its quotations (except revised ones) follow it when the new stage has a
  * Quote Stage (QUOTE_STAGE_RULE_FOR_SALES_STAGE). Returns how many quotations moved.
  */
@@ -172,3 +183,17 @@ export async function syncQuotationsToSalesStage(tx: TransactionClient, opportun
 export async function opportunityHasQuotations(tx: TransactionClient, opportunityId: string): Promise<boolean> {
     return (await tx.quotation.count({ where: { opportunityId, isDeleted: false } })) > 0;
 }
+
+/**
+ * Whether a quotation is an older version (Jira CRM-237): a live quotation revises it, or it is at the "revised"
+ * stage (a newer quotation was made for its opportunity). Older versions stay as they were sent: they can't be
+ * revised again or edited (only their owner may change, e.g. when a leaver's records move).
+ */
+export async function quotationSuperseded(tx: Pick<TransactionClient, 'quotation' | 'dropdownCategory'>, quotation: { id: string; quoteStage: string }, config?: QuoteStageConfig): Promise<boolean> {
+    const revised = (config ?? (await loadQuoteStageConfig(tx))).byRule.get('revised');
+    if (revised && quotation.quoteStage === revised) return true;
+    return (await tx.quotation.count({ where: { revisionOfId: quotation.id, isDeleted: false } })) > 0;
+}
+
+/** Rules whose stage a quotation can't be revised from (CRM-237 and the decisions of 2026-12-03): won, lost or revised. */
+export const NOT_REVISABLE_QUOTE_STAGE_RULES: readonly QuoteStageRule[] = ['confirmed', 'closed_lost', 'revised'];

@@ -15,6 +15,7 @@ import { CommonMasterView } from '../common/CommonMasterView';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, outlinedHeaderButtonSx, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { useMasterPermissions } from '../common/masterPermissions';
+import { useQuotationRevisionRules } from './quotationRevisions';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { DataImportModal } from '../common/import';
@@ -120,6 +121,7 @@ function QuotationImportButton({ onClick }: { onClick: () => void }) {
 }
 
 export function QuotationsMasterView() {
+    const revisionRules = useQuotationRevisionRules();
     const router = useRouter();
     const { user } = useAuth();
     const currentUsername = user?.username || '';
@@ -456,7 +458,8 @@ export function QuotationsMasterView() {
             sortOrder={sortOrder}
             onSort={handleSort}
             onView={(quote) => setDrawerQuotationId(quote.id)}
-            getEditHref={(quote) => ROUTES.QUOTATION_EDIT(quote.id)}
+            // An older version stays as it was sent (CRM-237): no Edit.
+            getEditHref={(quote) => (revisionRules.isSuperseded(quote) ? undefined : ROUTES.QUOTATION_EDIT(quote.id))}
             onDelete={(quote) => handleDelete(quote.id)}
             getRowHref={(quote) => ROUTES.QUOTATION_DETAIL(quote.id)}
             onRowClick={(quote) => setDrawerQuotationId(quote.id)}

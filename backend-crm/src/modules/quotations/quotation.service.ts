@@ -6,7 +6,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
-import { daysAgo } from '../../utils/mappers.js';
+import { daysAgo, stringifyStringArray } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
 import {
@@ -37,7 +37,20 @@ import {
     quotationListQuerySchema,
     type QuotationInput,
 } from './quotation.validator.js';
-import { loadQuoteStageConfig, opportunityHasQuotations, reviseEarlierQuotations, startingQuoteStage } from './quotation.stageRules.js';
+import { loadQuoteStageConfig, markQuotationRevised, opportunityHasQuotations, quotationSuperseded, reviseEarlierQuotations, startingQuoteStage } from './quotation.stageRules.js';
+
+/**
+ * A new version made by "Revise Quotation" (quotation.revisions.ts, Jira CRM-235 / 236 / 237): its number
+ * (`<original>-R<n>`), the version it revises and the chain's original, and the Product Category picked on the
+ * revise form (editable there, CRM-206; never written back to the opportunity).
+ */
+export interface QuotationRevisionPlan {
+    code: string;
+    revisionOfId: string;
+    revisionRootId: string;
+    revisionNumber: number;
+    productCategory: string[];
+}
 
 /** What a full quotation row (detail, search hits, CSV export) carries: its lines and the linked opportunity's number. */
 /** The linked organization's Trade Name is shown on the quotation (read-only, never stored on it, CRM-242). */
@@ -204,6 +217,30 @@ async function advanceOpportunityStage(tx: TransactionClient, opportunityId: str
     return true;
 }
 
+/** Stores the opportunity's `updatedAt` (after any stage change above) on the new quotation (CRM-250). */
+async function stampOpportunitySynced(tx: TransactionClient, quotationId: string, opportunityId: string): Promise<void> {
+    const opportunity = await tx.opportunity.findUnique({ where: { id: opportunityId }, select: { updatedAt: true } });
+    if (!opportunity) return;
+    // updateMany: no read-back, and `updatedAt` moves by milliseconds within this transaction.
+    await tx.quotation.updateMany({ where: { id: quotationId }, data: { opportunitySyncedAt: opportunity.updatedAt } });
+}
+
+/** Fields an older version may still change: its owner (Assigned To, e.g. moving a leaver's records). */
+const SUPERSEDED_EDITABLE_FIELDS: ReadonlySet<string> = new Set(['assignedTo']);
+
+/** Refuses a change to an older version (CRM-237) other than its owner. Fields sent with their stored value pass. */
+export function assertOnlyOwnerChanged(before: QuotationDto, patch: Record<string, unknown>): void {
+    const stored = before as unknown as Record<string, unknown>;
+    const changed = Object.keys(patch).filter(
+        (key) => !SUPERSEDED_EDITABLE_FIELDS.has(key) && key in stored && JSON.stringify(patch[key] ?? null) !== JSON.stringify(stored[key] ?? null),
+    );
+    if (changed.length > 0) {
+        throw new HttpError('This quotation has been revised. Older versions stay as they were sent and can\'t be changed; revise the latest version instead.', 409, {
+            code: 'QUOTATION_REVISED',
+        });
+    }
+}
+
 /** Merges a partial update; alias pairs follow whichever side the patch changed. */
 function mergePatch(before: QuotationDto, patch: Record<string, unknown>): Record<string, unknown> {
     const merged: Record<string, unknown> = { ...before, ...patch };
@@ -246,9 +283,11 @@ export async function createQuotationRecord(
     user: AuthUser,
     lookups: PrefetchedLookups = {},
     verified: VerifiedQuotationRecords = {},
+    revision?: QuotationRevisionPlan,
 ): Promise<{ quotation: QuotationDto; opportunityAdvanced: boolean; revised: number }> {
-    // Code first: its counter row lock queues concurrent creates before they take any other lock.
-    const quotationCode = await generateEntityCode(tx, 'QT');
+    // Code first: its counter row lock queues concurrent creates before they take any other lock. A revision's number
+    // comes from the version it revises (locked by the caller), not from the series.
+    const quotationCode = revision?.code ?? (await generateEntityCode(tx, 'QT'));
     const lines = await prepareQuotationLines(tx, null, input, verified);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
@@ -264,12 +303,14 @@ export async function createQuotationRecord(
     // Stage is set only by the stage rules, CRM-246). One on an opportunity that already has one is a revision: the
     // earlier ones move to Revised below (CRM-102).
     input.quoteStage = startingQuoteStage(await loadQuoteStageConfig(tx));
-    const isRevision = links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
+    const isRevision = revision ? true : links.opportunityId ? await opportunityHasQuotations(tx, links.opportunityId) : false;
     const row = await tx.quotation.create({
         data: {
             ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
-            ...(await opportunityCategories(tx, links, undefined, verified)),
+            // A revision keeps the Product Category picked on the revise form (CRM-206); otherwise the opportunity's.
+            ...(revision ? { productCategoryJson: stringifyStringArray(revision.productCategory) } : await opportunityCategories(tx, links, undefined, verified)),
             ...(await organizationGst(tx, links, undefined)),
+            ...(revision ? { revisionOfId: revision.revisionOfId, revisionRootId: revision.revisionRootId, revisionNumber: revision.revisionNumber } : {}),
             quotationCode,
             createdBy: user.username,
         },
@@ -277,7 +318,11 @@ export async function createQuotationRecord(
     await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
     // …and the earlier quotations move to "Revised" (after the opportunity lock, the order an opportunity edit takes).
-    const revised = isRevision && links.opportunityId ? await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user) : 0;
+    let revised = isRevision && links.opportunityId ? await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user) : 0;
+    // A revised quotation without an opportunity moves on its own.
+    if (revision && !links.opportunityId) revised += await markQuotationRevised(tx, revision.revisionOfId, quotationCode, user);
+    // The opportunity as this quotation saw it (CRM-250): an opportunity edited after this offers "Revise Quote".
+    if (links.opportunityId) await stampOpportunitySynced(tx, row.id, links.opportunityId);
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Quotation', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: quotation });
@@ -361,6 +406,8 @@ export const quotationService = {
             assertRecordAccess(user, existing, 'quotations', 'edit');
 
             const before = toQuotationDto(existing);
+            // An older version stays as it was sent (CRM-237): only its owner may change.
+            if (await quotationSuperseded(tx, existing)) assertOnlyOwnerChanged(before, patch);
             const merged: Record<string, unknown> = mergePatch(before, patch);
             const input = quotationInputSchema.parse(merged);
             // Quote Stage is set only by the stage rules (CRM-246): an edit keeps the stored stage, whatever it sends.
