@@ -665,7 +665,7 @@ export function CreateQuoteForm({
                     </div>
 
                     <div hidden={activeTab !== 'line_items'}>
-                        {load.complete ? <QuotationLineItemsSection /> : <LineItemsPending load={load} />}
+                        {load.complete ? <QuotationLineItemsSection revising={isRevise} /> : <LineItemsPending load={load} />}
                         <DynamicModuleCustomFields module="quotations" tabKey="line_items" />
                     </div>
 

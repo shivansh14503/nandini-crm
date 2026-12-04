@@ -2784,8 +2784,14 @@ and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New
 
 On a record with both a Product Category (`productCategory`, the shared `shared_product_category` dropdown the
 Product Catalog uses) and line items, which today is opportunities only, the lines follow the selected categories.
-Quotations have no Product Category of their own and keep the whole catalog; Convert Lead creates opportunities
-without lines and imports write no opportunity lines, so neither is affected.
+Convert Lead creates opportunities without lines and imports write no opportunity lines, so neither is affected.
+
+**Quotations** (CRM-252) carry the opportunity's Product Category (editable only on a revision, CRM-206). Every
+quotation form (create from an opportunity, edit, revise from either side) passes it to the line items editor
+(`QuotationLineItemsSection` → `restrictToProductCategory`), so the Product Catalog popup and typed suggestions offer
+only its categories' products, exactly as on an opportunity. Unlike an opportunity, a line change never removes a
+category, the server doesn't check the lines against it, and a quotation with no Product Category (or with the field
+hidden) keeps the whole catalog.
 
 - **Picking.** The Product Catalog popup (`ProductLookupModal productCategories`) lists Active products of the selected
   categories only, and its Product Category filter lists only them ("All" = all of them). Typed suggestions ask
