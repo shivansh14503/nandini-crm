@@ -47,6 +47,14 @@ export interface OrganizationUniqueCheck {
     matchedField?: OrgNameMatchField;
     tradeName?: string | null;
     message?: string;
+    /**
+     * Duplicate rules (DAT-01): the verdict's action (`exists` is true only for a block) and whether the caller may
+     * open the organization. A hidden verdict leaves out `id`, `accountCode`, `organizationName` and `tradeName`.
+     */
+    action?: 'block' | 'warn';
+    visible?: boolean;
+    /** A warn match (`exists: false`): shown as a note under the field, never blocks the form. */
+    warning?: { field: 'organizationName' | 'gstNumber'; message: string; matchKind?: string };
     /** Existing organizations with matching / similar names, for the autocomplete dropdown. */
     suggestions?: SimilarOrganizationMatch[];
 }

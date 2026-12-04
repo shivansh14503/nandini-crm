@@ -31,6 +31,7 @@ import {
     useRhfForm,
 } from '@/components/forms';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
+import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 
@@ -140,6 +141,8 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
     const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
     const referralName = useWatch({ control, name: 'name' });
+    // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const [audit, setAudit] = useState<RecordAuditStamp>();
 
     const verb = mode === 'view' ? 'View' : 'Edit';
@@ -161,8 +164,13 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
         // Only the record itself is saved over, never values built from its list row.
         if (!load.complete) return;
         try {
-            const updated = referralId ? await referralService.update(referralId, values) : null;
-            const saved = updated ?? (await referralService.create(values));
+            const outcome = await saveWithDuplicateConfirm(async (duplicateAck) => {
+                const updated = referralId ? await referralService.update(referralId, values, { duplicateAck }) : null;
+                return { updated: Boolean(updated), saved: updated ?? (await referralService.create(values, { duplicateAck })) };
+            });
+            // Went back from the duplicate warning: nothing saved, the form stays as it is.
+            if (!outcome) return;
+            const { updated, saved } = outcome;
             reset(values);
             setSaveFlash({
                 listPath: ROUTES.REFERRALS,
@@ -204,6 +212,7 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
                 >
                     <ReferralFormFields />
                 </CommonFormLayout>
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

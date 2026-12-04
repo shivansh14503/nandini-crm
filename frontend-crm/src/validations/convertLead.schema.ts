@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { optionalString } from './common';
-import { isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '../config/constants';
 import { leadSourceDetailIssues } from '../utils/leadSource';
 import { activityOnlyTypeIssues } from '../utils/followupTypes';
 import { contactFormSchema } from './contact.schema';
@@ -87,10 +86,8 @@ export const convertLeadFormSchema = z.object({
     }),
 }).superRefine(
     (values, ctx) => {
-        // A new partner organization gives its Nature of Partner; an existing one is linked as it is.
-        if (!values.existingOrganizationId && isPartnerCustomerType(values.customerType) && !values.natureOfPartner?.trim()) {
-            ctx.addIssue({ code: 'custom', message: NATURE_OF_PARTNER_REQUIRED_MESSAGE, path: ['natureOfPartner'] });
-        }
+        // A new partner organization's Nature of Partner is checked with the required fields (convertRequiredIssues),
+        // which also know when the server links an organization the user can't open.
         if (!values.createOpportunity) return;
         const parsed = opportunityRules.safeParse(values);
         for (const issue of parsed.error?.issues ?? []) ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path });

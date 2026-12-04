@@ -21,6 +21,7 @@ import { assertAssigneeValid } from '../shared/accessControl.js';
 import { insertEmailsOfNewRecords, normalizeEmails, type NormalizedEmail } from '../shared/entityEmails.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { acquireLocks } from '../shared/transactions.js';
+import { dupLockKey } from '../duplicates/match/normalise.js';
 import { nameSearchTerms } from './organization.service.js';
 import {
     duplicateAmongCandidates,
@@ -70,9 +71,9 @@ interface KeptOrganization {
     emails: NormalizedEmail[];
 }
 
-/** The PAN as `assertTaxIdsUnique` checks it. */
+/** The PAN as the `organizations.pan` duplicate rule compares it, and its lock (the rules' key, so forms queue behind it). */
 const panOf = (input: OrganizationWriteInput) => input.panNumber?.trim().toUpperCase() || null;
-const panLockKey = (pan: string) => `organization:panNumber:${pan}`;
+export const organizationPanLockKey = (pan: string) => dupLockKey('pan', pan);
 
 const parseCandidate = (json: string): NameCandidate => toCandidate(JSON.parse(json) as Partial<NameCandidate>);
 const toCandidate = (row: Partial<NameCandidate>): NameCandidate => {
@@ -101,7 +102,7 @@ export function bulkCreateOrganizations(user: AuthUser, lookups: PrefetchedLooku
         await acquireLocks(tx, inputs.flatMap((input) => {
             const gst = gstFor(input);
             const pan = panOf(input);
-            return [organizationNameLockKey(input.organizationName), gst && organizationGstLockKey(gst), pan && panLockKey(pan)];
+            return [organizationNameLockKey(input.organizationName), gst && organizationGstLockKey(gst), pan && organizationPanLockKey(pan)];
         }));
         const reads = await readOrganizations(tx, inputs);
 

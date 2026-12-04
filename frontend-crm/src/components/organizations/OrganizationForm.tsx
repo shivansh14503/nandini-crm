@@ -41,6 +41,7 @@ import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { FormStepwise } from '@/components/forms/formStepwise';
 import { useDropdownDefaults, withDropdownDefaults } from '@/components/forms/rhf/useDropdownDefaults';
 import { useTaxIdDuplicateCheck } from '@/components/forms/rhf/useTaxIdDuplicateCheck';
+import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { withDefaultAssignee } from '@/components/forms/rhf/useRhfForm';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
@@ -278,8 +279,10 @@ export default function OrganizationForm({
         mode: 'onTouched',
     });
     const formConfigs = useFormConfigs();
-    // GSTIN / PAN another organization already uses are flagged as soon as they're fully typed.
-    useTaxIdDuplicateCheck(methods, { owner: 'organization', excludeId: organizationId, enabled: mode !== 'view' });
+    // GSTIN / PAN another organization already uses are shown as soon as they're fully typed (blocked when a rule blocks).
+    const { notices: taxIdNotices } = useTaxIdDuplicateCheck(methods, { owner: 'organization', excludeId: organizationId, enabled: mode !== 'view' });
+    // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     // Configuration loaded (or changed) after the form opened: untouched dropdowns follow, in the mirror too.
     useDropdownDefaults(methods, 'organizations', {
         enabled: mode === 'create',
@@ -503,7 +506,11 @@ export default function OrganizationForm({
         setSubmitting(true);
         try {
             if (mode === 'create') {
-                const created = await organizationService.create(currentData as OrganizationFormData);
+                const created = await saveWithDuplicateConfirm((duplicateAck) =>
+                    organizationService.create(currentData as OrganizationFormData, { duplicateAck })
+                );
+                // Went back from the duplicate warning: nothing saved, the form stays as it is.
+                if (created === undefined) return;
                 setIsDirty(false);
                 if (redirectAfter) {
                     setSaveFlash({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization created successfully!', severity: 'success', recordId: created?.id });
@@ -520,7 +527,10 @@ export default function OrganizationForm({
                     setIsDirty(false);
                 }
             } else if (mode === 'edit' && organizationId) {
-                await organizationService.update(organizationId, currentData as OrganizationFormData);
+                const updated = await saveWithDuplicateConfirm((duplicateAck) =>
+                    organizationService.update(organizationId, currentData as OrganizationFormData, { duplicateAck })
+                );
+                if (updated === undefined) return;
                 // Saved: nothing is an edit any more. The page stays mounted (hidden) and the saved record refreshes it;
                 // fields left marked as edits would keep these values over later changes when it is shown again.
                 methods.reset(currentData as OrganizationFormData);
@@ -637,6 +647,7 @@ export default function OrganizationForm({
                         <TaxBankTab
                             form={form}
                             set={set}
+                            taxIdNotices={taxIdNotices}
                         />
                     )}
 
@@ -644,6 +655,7 @@ export default function OrganizationForm({
                     <DynamicModuleCustomFields key={activeTab} module="organizations" tabKey={activeTab} />
 
                 </CommonFormLayout>
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

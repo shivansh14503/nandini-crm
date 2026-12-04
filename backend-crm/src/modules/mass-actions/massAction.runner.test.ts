@@ -6,6 +6,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { buildModuleFieldConfig, checkModulePayload } from '../form-configs/customFieldValidator.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { currentDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { notificationsQuiet } from '../notifications/notification.quiet.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { applyRecord, runMassAction, STALE_AFTER_MS, type MassDetail, type MassRecordService, type MassRunnerDeps } from './massAction.runner.js';
@@ -386,5 +387,30 @@ describe('applyRecord', () => {
         };
         const outcome = await applyRecord('leads', 'update', { fieldKey: 'leadType', fieldType: 'select', value: 'Hot' }, service, { id: 1, username: 'a', role: 'x' }, 'z');
         assert.deepEqual(outcome, { kind: 'failed', label: 'z', reason: 'No access.' });
+    });
+
+    it('updates under the changed-values-only duplicate policy (DAT-01 D15)', async () => {
+        const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '' } });
+        let seen: ReturnType<typeof currentDuplicatePolicy> | undefined;
+        const update = service.update;
+        service.update = async (id, patch, user) => {
+            seen = currentDuplicatePolicy();
+            return update(id, patch, user);
+        };
+        const outcome = await applyRecord('contacts', 'update', { fieldKey: 'officePhone', fieldType: 'phone', value: '+919811234567' }, service, ADMIN, 'c1');
+        assert.equal(outcome.kind, 'succeeded');
+        assert.equal(seen?.updateMode, 'changedOnly');
+        // A run has no request, so no confirmation token and warnings are refused.
+        assert.equal(seen?.onWarn, 'refuse');
+        assert.deepEqual(seen?.tokens, []);
+    });
+
+    it('fails an item that hits a duplicate warning, with its message (a run cannot confirm it)', async () => {
+        const message = 'Office phone +919811234567 is already on contact CON-12 (Ravi Kumar).';
+        const warning = new HttpError(message, 409, { code: 'DUPLICATE_WARNING', errors: [{ message, path: ['officePhone'] }] });
+        const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '' } }, { c1: warning });
+        const outcome = await applyRecord('contacts', 'update', { fieldKey: 'officePhone', fieldType: 'phone', value: '+919811234567' }, service, ADMIN, 'c1');
+        assert.equal(outcome.kind, 'failed');
+        assert.equal(outcome.kind === 'failed' && outcome.reason, message);
     });
 });

@@ -4,7 +4,15 @@ import { isUserIdle, USER_IDLE_HEADER } from '../lib/user-activity/userActivity'
 
 export interface RequestOptions extends RequestInit {
     params?: PaginationParams;
+    /**
+     * Duplicate rules (DAT-01): the acknowledgement tokens from 409 DUPLICATE_WARNING answers the user confirmed
+     * ("Save anyway"); sent as `X-Duplicate-Ack`, comma-separated. Nothing is sent for an empty list.
+     */
+    duplicateAck?: string[];
 }
+
+/** The request header that carries duplicate acknowledgement tokens (backend modules/duplicates/duplicatePolicy.ts). */
+export const DUPLICATE_ACK_HEADER = 'X-Duplicate-Ack';
 
 export type RequestInterceptor = (
     url: string,
@@ -197,9 +205,14 @@ async function fetchWithTimeout(url: string, options: RequestInit): Promise<Resp
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    const { params, ...fetchInit } = options;
+    const { params, duplicateAck, ...fetchInit } = options;
     let currentUrl = buildUrl(endpoint, params);
     let currentOptions: RequestInit = fetchInit;
+    if (duplicateAck && duplicateAck.length > 0) {
+        const headers = new Headers(fetchInit.headers);
+        headers.set(DUPLICATE_ACK_HEADER, duplicateAck.join(','));
+        currentOptions = { ...fetchInit, headers };
+    }
 
     try {
         const held = sessionHoldError(fetchInit.method ?? 'GET', endpoint);

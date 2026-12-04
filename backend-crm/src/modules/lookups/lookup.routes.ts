@@ -30,7 +30,8 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *   GET /address-master      ?country=IN              → { countries, subdivisions }
  *   GET /cities              ?country=IN&state=IN-DL&search&limit → CityLookupDto[] (searches not cached)
  *   GET /form-configs        ?includeInactive         → { categories, fieldsByModule, moduleTabs }
- *   GET /tax-id-holders      ?owner&gstNumber&panNumber&excludeId → TaxIdHolder[] (live, never cached)
+ *   GET /tax-id-holders      ?owner&gstNumber&panNumber&excludeId → TaxIdHolder[] with action (block | warn) and visible
+ *                             (live, never cached; deprecated: answered by the duplicate rules `<owner>.gstin` / `.pan`)
  *   GET /email-check         ?email                   → EmailCheckResult (stored result of an address already saved on any record, else free checks + mailbox check; rate limited)
  */
 const router = Router();
@@ -56,9 +57,9 @@ router.get('/form-configs', handler((q) => formConfigService.getConfigs(q)));
 // Not cached: a form asks "is this GSTIN / PAN taken?" right after typing it and needs the live answer.
 router.get(
     '/tax-id-holders',
-    handler((q) => {
+    handler((q, user) => {
         const { owner, gstNumber, panNumber, excludeId } = taxIdHoldersQuerySchema.parse(q ?? {});
-        return findTaxIdHolders(prisma, owner, { gstNumber, panNumber }, excludeId);
+        return findTaxIdHolders(prisma, owner, { gstNumber, panNumber }, excludeId, user);
     })
 );
 // Run when a form's email field loses focus: an address already saved on any record returns its stored result;

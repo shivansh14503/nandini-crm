@@ -9,6 +9,7 @@ import { DISPLAY_FORMATS_DEST, expectedDisplayFormatsFiles } from '../../scripts
 import { CONDITIONS_DEST, expectedConditionsFiles } from '../../scripts/syncConditions.js';
 import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncMergeFields.js';
 import { AUTH_RULES_DEST, expectedAuthRulesFiles } from '../../scripts/syncAuthRules.js';
+import { DUPLICATES_DEST, expectedDuplicatesFiles } from '../../scripts/syncDuplicates.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
 import { TALLY_SERIAL_LENGTH, tallySerialIssue } from './tallySerial.js';
 import { leadSourceDetailIssues, PARTNER_LEAD_SOURCE, REFERRED_BY_LEAD_SOURCES } from '../modules/shared/leadSource.js';
@@ -339,6 +340,20 @@ describe('backend ↔ frontend contract', { skip }, () => {
         for (const [name, content] of Object.entries(expected)) {
             assert.equal(readFileSync(path.join(CONDITIONS_DEST, name), 'utf8'), content, `${name} is out of date`);
         }
+    });
+
+    it('frontend lib/duplicates is an exact copy of the duplicate rules core (run npm run sync:duplicates)', () => {
+        const expected = expectedDuplicatesFiles();
+        assert.deepEqual(readdirSync(DUPLICATES_DEST).sort(), Object.keys(expected).sort());
+        for (const [name, content] of Object.entries(expected)) {
+            assert.equal(readFileSync(path.join(DUPLICATES_DEST, name), 'utf8'), content, `${name} is out of date`);
+        }
+    });
+
+    it('utils/organizationName.ts is byte-identical in backend and frontend', () => {
+        const backend = readFileSync(path.resolve(import.meta.dirname, '../utils/organizationName.ts'), 'utf8');
+        const frontend = readFileSync(path.join(FRONTEND_SRC, 'utils/organizationName.ts'), 'utf8');
+        assert.equal(frontend, backend, 'frontend-crm/src/utils/organizationName.ts differs from backend-crm/src/utils/organizationName.ts: copy the change across');
     });
 
     it('frontend lib/merge-fields is an exact copy of the merge field core (run npm run sync:merge-fields)', () => {

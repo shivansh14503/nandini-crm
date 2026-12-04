@@ -14,7 +14,9 @@ import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityE
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
 import { invalidateSyncedCaches, propagateReferralName, type NameSyncCounts } from '../shared/nameSync.js';
 import { phoneSearch, phoneWhere } from '../shared/searchTerms.js';
-import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { toReferralData, toReferralDto, type ReferralDto } from './referral.mapper.js';
 import { REFERRAL_SORT_FIELDS, referralInputSchema, referralListQuerySchema, type ReferralInput } from './referral.validator.js';
 
@@ -26,32 +28,18 @@ const notFound = () => HttpError.notFound('Referral not found');
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
-// ── Integrity rules (run inside the write transaction) ───────────────────────
-
-/** A mobile number identifies one live referral, as it does one live contact. */
-async function assertUniqueMobile(tx: TransactionClient, mobile: string, excludeId?: string): Promise<void> {
-    await acquireLocks(tx, [`referral:mobile:${mobile}`]);
-    const duplicate = await tx.referral.findFirst({
-        where: { mobile, isDeleted: false, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
-        select: { name: true },
-    });
-    if (duplicate) {
-        const message = `A referral with mobile ${mobile} already exists (${duplicate.name}).`;
-        throw HttpError.conflict(message, [{ message, path: ['mobile'] }]);
-    }
-}
-
 /** Referral lists feed the Referred By picker; leads and opportunities show the referral's name. */
 async function invalidateReferralCaches(synced?: NameSyncCounts): Promise<void> {
     await Promise.all([cacheService.invalidateEntityCaches('referrals'), invalidateSyncedCaches(synced)]);
 }
 
 /**
- * Inserts a referral (mobile uniqueness, Assigned to check, emails, CREATE audit entry) inside the caller's
+ * Inserts a referral (duplicate rules, Assigned to check, emails, CREATE audit entry) inside the caller's
  * transaction. Used by `create` and by bulk import; cache invalidation and email verification are the caller's job.
  */
 export async function createReferralRecord(tx: TransactionClient, input: ReferralInput, user: AuthUser, lookups: PrefetchedLookups = {}): Promise<ReferralDto> {
-    await assertUniqueMobile(tx, input.mobile);
+    // Referrals have no number counter, so the duplicate rules' locks come first (DAT-01: `referrals.mobile`, `.email`).
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'referrals', trigger: 'create', values: input }, user);
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const data = { ...toReferralData({ ...input, assignedTo }), createdBy: user.username };
     const emails = normalizeEmails(input.emailAddress);
@@ -67,7 +55,7 @@ export async function createReferralRecord(tx: TransactionClient, input: Referra
     }
 
     const dto = toReferralDto(saved);
-    await auditService.record(tx, { entityType: 'Referral', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Referral', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     return dto;
 }
 
@@ -145,7 +133,7 @@ export const referralService = {
                 previousCustomFields: before.customFields,
             });
 
-            if (input.mobile !== existing.mobile) await assertUniqueMobile(tx, input.mobile, id);
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'referrals', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
 
             await tx.referral.update({ where: { id }, data: { ...toReferralData({ ...input, assignedTo }), updatedBy: user.username } });
@@ -158,6 +146,7 @@ export const referralService = {
             const after = toReferralDto(await tx.referral.findUniqueOrThrow({ where: { id }, include }));
             const changes: Record<string, unknown> = diffRecords(before, after);
             if (synced && Object.keys(synced).length > 0) changes.nameSyncedTo = synced;
+            Object.assign(changes, ackChanges(acknowledged));
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Referral', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
@@ -183,16 +172,16 @@ export const referralService = {
     },
 
     /**
-     * Restore from Admin › Audit Log: brings back a deleted referral (its mobile must still be free).
-     * Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
+     * Restore from Admin › Audit Log: brings back a deleted referral, re-checked against every block and warn duplicate
+     * rule (a warn passes once the user confirms it). Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
      */
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'referral', [id]);
-            const row = assertDeletedRow(await tx.referral.findUnique({ where: { id }, select: { isDeleted: true, mobile: true } }), 'Referral');
-            if (row.mobile) await assertUniqueMobile(tx, row.mobile, id);
+            assertDeletedRow(await tx.referral.findUnique({ where: { id }, select: { isDeleted: true } }), 'Referral');
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'referrals', trigger: 'restore', recordId: id }, user);
             await tx.referral.update({ where: { id }, data: restoreData(user) });
-            await auditService.record(tx, { entityType: 'Referral', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+            await auditService.record(tx, { entityType: 'Referral', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
         });
         await invalidateReferralCaches();
     },

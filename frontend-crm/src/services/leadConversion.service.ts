@@ -8,46 +8,70 @@ import { leadService } from './lead.service';
 import { notifyCrmUpdate } from './crmSync';
 import { apiClient } from './apiClient';
 import { getFormConfigs } from './masterData.store';
-import { canonicalizeOrgName } from '../utils/organizationName';
 import { builtInDropdownDefaults, isEmptyValue } from '../utils/formConfig';
 
+/**
+ * A record the conversion linked that the user can't open (linked by name / mobile while a duplicate rule refuses a
+ * second one, DAT-01): only its id comes back, never its name or details.
+ */
+export interface HiddenLinkedRecord {
+    visible: false;
+    id: string;
+}
+
 export interface LeadConversionResult {
-    organization: ExtendedOrganization;
-    contact: Contact;
+    organization: (ExtendedOrganization & { visible?: true }) | HiddenLinkedRecord;
+    contact: (Contact & { visible?: true }) | HiddenLinkedRecord;
     /** Null when the conversion skipped creating one (`createOpportunity: false`). */
     opportunity: Opportunity | null;
     organizationCreated: boolean;
     contactCreated: boolean;
 }
 
-const normalize = (value?: string) => (value ?? '').trim().toLowerCase();
-const digits = (value?: string) => (value ?? '').replace(/\D/g, '');
-
-/**
- * The organization conversion will reuse (as the API matches): by explicit id, else case-insensitive name, else
- * the same legal name written differently ("ABC Private Limited" → existing "ABC Pvt Ltd").
- */
-export function matchExistingOrganization(candidates: ExtendedOrganization[], name: string, id?: string): ExtendedOrganization | undefined {
-    if (id) {
-        const byId = candidates.find((o) => o.id === id);
-        if (byId) return byId;
-    }
-    const target = normalize(name);
-    if (!target) return undefined;
-    const exact = candidates.find((o) => normalize(o.organizationName) === target);
-    if (exact) return exact;
-    const canonical = canonicalizeOrgName(name);
-    return canonical ? candidates.find((o) => canonicalizeOrgName(o.organizationName) === canonical) : undefined;
+/** POST /api/leads/:id/convert/preview body: the Convert Lead values that decide which records are linked. */
+export interface ConversionPreviewRequest {
+    organizationName?: string;
+    existingOrganizationId?: string;
+    contactMobile?: string;
+    existingContactId?: string;
 }
 
-/** The contact conversion will reuse: by explicit id, else mobile number (as the API matches). */
-export function matchExistingContact(candidates: Contact[], mobile: string, id?: string): Contact | undefined {
-    if (id) {
-        const byId = candidates.find((c) => c.id === id);
-        if (byId) return byId;
-    }
-    const target = digits(mobile);
-    return target ? candidates.find((c) => digits(c.mobile) === target) : undefined;
+/** How the linked organization was found: picked on the screen, its exact name, or the same name written differently. */
+export type ConversionOrganizationMatchKind = 'selected' | 'exact' | 'canonical';
+
+/**
+ * What Convert will link (DAT-01): the server decides it with the same function the save uses, so the screen shows
+ * exactly what the save does. An organization (or contact) the user can't open is linked but comes back `visible: false`.
+ */
+export interface ConversionPreview {
+    organization:
+        | {
+              visible: true;
+              id: string;
+              code: string;
+              name: string;
+              matchKind: ConversionOrganizationMatchKind;
+              matchedField: 'organizationName' | 'tradeName' | null;
+          }
+        | { visible: false; matchKind: ConversionOrganizationMatchKind }
+        | null;
+    /**
+     * The contact linked instead of creating one: exactly one visible contact has the exact mobile, or (while a duplicate
+     * rule blocks a second contact with it) the oldest one, which comes back `visible: false` when the user can't open it.
+     */
+    contact: { visible: true; id: string; code: string; name: string } | { visible: false } | null;
+    /** Visible live contacts with exactly this mobile (at most 5), for "Use this contact". */
+    contactCandidates: { id: string; code: string; name: string; organizationName: string }[];
+}
+
+/** POST /api/leads/:id/convert/preview: read-only, which organization and contact the conversion would link. */
+export async function previewConversion(leadId: string, body: ConversionPreviewRequest, signal?: AbortSignal): Promise<ConversionPreview> {
+    const res = await apiClient.post<ApiResponse<ConversionPreview>>(
+        `${leadService.endpoint}/${encodeURIComponent(leadId)}/convert/preview`,
+        body,
+        { signal }
+    );
+    return res.data;
 }
 
 /** Form fields that start from the lead's own value: it keeps them, the admin's dropdown defaults only fill gaps. */
@@ -172,9 +196,16 @@ export function buildConvertLeadDefaults(lead: Lead): ConvertLeadFormValues {
 /**
  * POST /api/leads/:id/convert: reuses or creates the Organization and Contact, creates the Opportunity linked to
  * both (unless `createOpportunity` is off) and marks the lead Converted, all in one database transaction (nothing is left half-converted).
+ * `options.duplicateAck`: tokens of duplicate warnings the user confirmed (DAT-01).
  */
-export async function convertLead(leadId: string, values: ConvertLeadFormValues): Promise<LeadConversionResult> {
-    const res = await apiClient.post<ApiResponse<LeadConversionResult>>(`${leadService.endpoint}/${encodeURIComponent(leadId)}/convert`, values);
+export async function convertLead(
+    leadId: string,
+    values: ConvertLeadFormValues,
+    options?: { duplicateAck?: string[] }
+): Promise<LeadConversionResult> {
+    const res = await apiClient.post<ApiResponse<LeadConversionResult>>(`${leadService.endpoint}/${encodeURIComponent(leadId)}/convert`, values, {
+        duplicateAck: options?.duplicateAck,
+    });
     // Up to four entities changed: QueryProvider maps 'leadConversion' to each of them (crmSyncInvalidation.ts).
     notifyCrmUpdate('leadConversion', leadId);
     return res.data;

@@ -27,7 +27,7 @@ import { contactFormSchema } from '../../validations';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 
 // Reusable Production-grade Form Primitives
-import { ExistingRecordMatches, SectionLabel, useExistingRecordCheck, useRhfForm } from '@/components/forms';
+import { ExistingRecordMatches, SectionLabel, useDuplicateConfirm, useExistingRecordCheck, useRhfForm } from '@/components/forms';
 
 // Modular Contact Form Sections
 import {
@@ -117,6 +117,7 @@ export default function ContactForm({
         owner: 'contact',
         enabled: mode !== 'view',
     });
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const mobileNotice = mobileMatches.length > 0 ? <ExistingRecordMatches matches={mobileMatches} title="Mobile already in CRM" /> : undefined;
     const emailNotices = useMemo(
         () =>
@@ -149,9 +150,15 @@ export default function ContactForm({
         if (!load.complete) return;
         try {
             // With an id this is an edit: update (API mode reports a missing record as an error instead of
-            // silently creating a duplicate). Only the mock store returns null for an unknown id.
-            const updated = contactId ? await contactService.update(contactId, values) : null;
-            const saved = updated ?? (await contactService.create(values));
+            // silently creating a duplicate). Only the mock store returns null for an unknown id. A save that matches a
+            // duplicate rule's warning asks "Save anyway?" first (DAT-01).
+            const outcome = await saveWithDuplicateConfirm(async (duplicateAck) => {
+                const updated = contactId ? await contactService.update(contactId, values, { duplicateAck }) : null;
+                return { updated: Boolean(updated), saved: updated ?? (await contactService.create(values, { duplicateAck })) };
+            });
+            // Went back from the duplicate warning: nothing saved, the form stays as it is.
+            if (!outcome) return;
+            const { updated, saved } = outcome;
             reset(values);
             setSaveFlash({
                 listPath: ROUTES.CONTACTS,
@@ -224,6 +231,7 @@ export default function ContactForm({
                     <ContactPreferencesSection />
                     <DynamicModuleCustomFields module="contacts" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
                 </CommonFormLayout>
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

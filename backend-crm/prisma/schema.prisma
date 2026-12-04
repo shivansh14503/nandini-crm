@@ -458,6 +458,9 @@ model Organization {
   @@index([accountStatus])
   @@index([assignedTo])
   @@index([gstNumber])
+  // Duplicate rules (DAT-01): match columns.
+  @@index([panNumber])
+  @@index([tradeName])
   @@index([isDeleted, createdAt])
   /// List filter (status, owner) under row-level access scoping.
   @@index([isDeleted, accountStatus, assignedTo])
@@ -549,6 +552,8 @@ model Contact {
 
   @@index([organizationId])
   @@index([mobile])
+  // Duplicate rules (DAT-01): match columns.
+  @@index([officePhone])
   @@index([name])
   @@index([assignedTo])
   @@index([isDeleted, createdAt])
@@ -707,6 +712,10 @@ model Lead {
   @@index([ratingAgeingFrom])
   @@index([assignedTo])
   @@index([mobile])
+  // Duplicate rules (DAT-01): match columns.
+  @@index([gstNumber])
+  @@index([otherPhone])
+  @@index([name])
   @@index([nextFollowupDate])
   @@index([isDeleted, createdAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
@@ -1526,6 +1535,9 @@ model PartnerCompany {
 
   @@index([billingCityId])
   @@index([shippingCityId])
+  // Duplicate rules (DAT-01): match columns.
+  @@index([gstNumber])
+  @@index([panNumber])
   @@index([isDeleted, createdAt])
 }
 

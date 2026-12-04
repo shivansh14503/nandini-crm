@@ -38,6 +38,7 @@ import {
     RhfSelect,
     RhfLookup,
     RhfToggleGroupCard,
+    FieldNotice,
 } from '@/components/forms';
 import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
@@ -408,9 +409,10 @@ function OverviewTabInner({
                         onBlur={nameCheck.checkNow}
                         organizationId={organizationId}
                         error={Boolean(nameError)}
-                        helperText={nameError?.message}
+                        // A warn match (duplicate rules, DAT-01) is a note, never an error: the save asks to confirm it.
+                        helperText={nameError?.message ?? (nameCheck.warning ? <FieldNotice>{nameCheck.warning.message}</FieldNotice> : undefined)}
                         checking={nameCheck.checking}
-                        verified={Boolean(trimmedName) && !nameError && !nameCheck.duplicate}
+                        verified={Boolean(trimmedName) && !nameError && !nameCheck.duplicate && !nameCheck.warning}
                         suggestions={nameCheck.suggestions}
                     />
                 </FormField>

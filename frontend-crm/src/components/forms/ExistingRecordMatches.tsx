@@ -3,37 +3,175 @@
 import React from 'react';
 import { Box, Tooltip } from '@mui/material';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
-import ApartmentIcon from '@mui/icons-material/Apartment';
-import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
-import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { ROUTES } from '@/config/constants';
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
+import type { DupAction } from '@/lib/duplicates/rules';
 import type { ExistingRecordMatch } from '@/services/lead.service';
-import type { SeriesModule } from '@/types/documentSeries.types';
+import type { DuplicateMatch } from '@/types/duplicates.types';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-
-const MATCH_MODULE: Record<ExistingRecordMatch['entityType'], SeriesModule> = { Lead: 'lead', Contact: 'contact', Organization: 'organization' };
-
-const ENTITY: Record<ExistingRecordMatch['entityType'], { href: (id: string) => string; Icon: typeof ApartmentIcon }> = {
-    Lead: { href: ROUTES.LEAD_DETAIL, Icon: AssignmentIndOutlinedIcon },
-    Contact: { href: ROUTES.CONTACT_DETAIL, Icon: PersonOutlinedIcon },
-    Organization: { href: ROUTES.ORGANIZATION_DETAIL, Icon: ApartmentIcon },
-};
+import { getModuleColor } from '@/theme/moduleColors';
+import {
+    DUPLICATE_MODULE_ICON,
+    DUPLICATE_MODULE_ROUTE,
+    DUPLICATE_MODULE_SERIES,
+    duplicateModuleChipLabel,
+    duplicateModuleWithArticle,
+    strongestAction,
+    toRecordMatchView,
+    type RecordMatchView,
+} from './duplicateMatchDisplay';
 
 export interface ExistingRecordMatchesProps {
-    matches: readonly ExistingRecordMatch[];
-    /** Header line, e.g. "Mobile already in CRM". */
+    /** Duplicate-rules matches (DAT-01), or the legacy lookup's shape. */
+    matches: readonly (DuplicateMatch | ExistingRecordMatch)[];
+    /** Header line, e.g. "Mobile already in CRM". Matches that are only hints (Allow) read "Similar:". */
     title?: React.ReactNode;
+    /** Show "Matched on …" under each record (the admin test panel). */
+    showMatchedOn?: boolean;
+}
+
+/** Colours of the note by its strongest action: Block red, Warn amber, Allow muted. Theme tokens only. */
+const TONE: Record<DupAction, { border: string; strip: string; background: string; text: string; hover: string; Icon: typeof WarningAmberRoundedIcon }> = {
+    block: {
+        border: 'var(--mui-palette-error-softBorder)',
+        strip: 'var(--mui-palette-error-main)',
+        background: 'var(--mui-palette-error-soft)',
+        text: 'var(--mui-palette-error-main)',
+        hover: 'color-mix(in srgb, var(--mui-palette-error-main) 10%, transparent)',
+        Icon: ErrorOutlineRoundedIcon,
+    },
+    warn: {
+        border: 'var(--crm-amber-100)',
+        strip: 'var(--crm-amber-500)',
+        background: 'var(--mui-palette-warning-soft)',
+        text: 'var(--crm-amber-700)',
+        hover: 'var(--crm-amber-100)',
+        Icon: WarningAmberRoundedIcon,
+    },
+    allow: {
+        border: 'var(--mui-palette-border-main)',
+        strip: 'var(--mui-palette-border-strong)',
+        background: 'var(--mui-palette-background-subtle)',
+        text: 'var(--mui-palette-text-muted)',
+        hover: 'var(--mui-palette-background-hover)',
+        Icon: InfoOutlinedIcon,
+    },
+};
+
+function MatchRow({ view, hover, showCode, showMatchedOn }: { view: RecordMatchView; hover: string; showCode: boolean; showMatchedOn: boolean }) {
+    const Icon = DUPLICATE_MODULE_ICON[view.module];
+    const colors = getModuleColor(view.module);
+    const details = view.visible
+        ? [showCode ? view.code : undefined, view.module !== 'organizations' ? view.organizationName : undefined, view.ownerName ? `Owner: ${view.ownerName}` : undefined, view.deleted ? 'Deleted' : undefined]
+              .filter(Boolean)
+              .join(' • ')
+        : '';
+    const chip = (
+        <Box
+            component="span"
+            sx={{
+                fontSize: '0.62rem',
+                fontWeight: 700,
+                color: colors.text,
+                backgroundColor: colors.soft,
+                border: `1px solid ${colors.border}`,
+                borderRadius: '999px',
+                px: 0.75,
+                lineHeight: 1.5,
+                whiteSpace: 'nowrap',
+            }}
+        >
+            {duplicateModuleChipLabel(view.module)}
+        </Box>
+    );
+    const body = (
+        <>
+            <Icon sx={{ fontSize: 16, mt: '1px', flexShrink: 0, color: colors.main }} />
+            <Box component="span" sx={{ display: 'block', minWidth: 0, flex: 1 }}>
+                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                    <Box
+                        component="span"
+                        className="existing-record-name"
+                        sx={{
+                            fontSize: '0.78rem',
+                            fontWeight: view.visible ? 700 : 500,
+                            fontStyle: view.visible ? 'normal' : 'italic',
+                            color: view.visible ? 'var(--crm-slate-900)' : 'var(--mui-palette-text-secondary)',
+                            wordBreak: 'break-word',
+                            lineHeight: 1.35,
+                        }}
+                    >
+                        {view.visible ? view.name : `${duplicateModuleWithArticle(view.module).replace(/^./, (c) => c.toUpperCase())} you can't open`}
+                    </Box>
+                    {chip}
+                </Box>
+                {details && (
+                    <Box component="span" sx={{ display: 'block', fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', wordBreak: 'break-word', lineHeight: 1.35 }}>
+                        {details}
+                    </Box>
+                )}
+                {showMatchedOn && view.matchedOn && (
+                    <Box component="span" sx={{ display: 'block', fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', wordBreak: 'break-word', lineHeight: 1.35 }}>
+                        Matched on {view.matchedOn}
+                    </Box>
+                )}
+            </Box>
+        </>
+    );
+
+    if (!view.visible || !view.id) {
+        return (
+            <Box component="span" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, px: 1, py: 0.5 }}>
+                {body}
+                <VisibilityOffOutlinedIcon sx={{ fontSize: 14, mt: '2px', flexShrink: 0, color: 'var(--mui-palette-text-muted)' }} />
+            </Box>
+        );
+    }
+    const noun = duplicateModuleChipLabel(view.module).toLowerCase();
+    return (
+        <Tooltip title={`View ${noun} (new tab)`} placement="bottom-start">
+            <Box
+                component="a"
+                href={DUPLICATE_MODULE_ROUTE[view.module](view.id)}
+                target="_blank"
+                rel="noopener"
+                aria-label={`View ${noun} ${view.name ?? ''} in a new tab`}
+                sx={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 0.75,
+                    px: 1,
+                    py: 0.5,
+                    textDecoration: 'none',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    '&:hover, &:focus-visible': { backgroundColor: hover, outline: 'none' },
+                    '&:hover .existing-record-name': { color: 'var(--crm-text-blue-700)', textDecoration: 'underline' },
+                    '&:hover .existing-record-open': { color: 'var(--mui-palette-primary-main)' },
+                }}
+            >
+                {body}
+                <OpenInNewIcon className="existing-record-open" sx={{ fontSize: 14, mt: '2px', flexShrink: 0, color: 'var(--mui-palette-text-secondary)' }} />
+            </Box>
+        </Tooltip>
+    );
 }
 
 /**
- * Amber "already in CRM" note listing the leads / contacts / organizations that already use a mobile number or
- * email. Each one links to its view page (new tab, so the form being filled isn't lost), like the organization
- * name's "Already in CRM" list. Built from spans only, so it can sit inside a field's helper text.
+ * "Already in CRM" note listing the records that already use a value (mobile, email, GSTIN…). Its colour follows the
+ * strongest action: red when a rule blocks the save, amber when it warns, muted for Allow hints ("Similar:"). Each
+ * record links to its view page (new tab, so the form being filled isn't lost); a record the user can't open reads
+ * "A contact you can't open", without a link. Built from spans only, so it can sit inside a field's helper text.
  */
-export function ExistingRecordMatches({ matches, title = 'Already in CRM' }: ExistingRecordMatchesProps) {
+export function ExistingRecordMatches({ matches, title = 'Already in CRM', showMatchedOn = false }: ExistingRecordMatchesProps) {
     const showNumber = useShowRecordNumber();
-    if (matches.length === 0) return null;
+    const views = React.useMemo(() => matches.map(toRecordMatchView), [matches]);
+    if (views.length === 0) return null;
+    const action = strongestAction(views.map((v) => v.action));
+    const tone = TONE[action];
+    const ToneIcon = tone.Icon;
     return (
         <Box
             component="span"
@@ -41,10 +179,10 @@ export function ExistingRecordMatches({ matches, title = 'Already in CRM' }: Exi
             sx={{
                 display: 'block',
                 mt: 0.5,
-                border: '1px solid var(--crm-amber-100)',
-                borderLeft: '3px solid var(--crm-amber-500)',
+                border: `1px solid ${tone.border}`,
+                borderLeft: `3px solid ${tone.strip}`,
                 borderRadius: '6px',
-                backgroundColor: 'var(--mui-palette-warning-soft)',
+                backgroundColor: tone.background,
                 overflow: 'hidden',
             }}
         >
@@ -60,82 +198,16 @@ export function ExistingRecordMatches({ matches, title = 'Already in CRM' }: Exi
                     fontWeight: 700,
                     letterSpacing: '0.05em',
                     textTransform: 'uppercase',
-                    color: 'var(--crm-amber-700)',
+                    color: tone.text,
                 }}
             >
-                <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
-                {title}
+                <ToneIcon sx={{ fontSize: 14 }} />
+                {action === 'allow' ? 'Similar:' : title}
             </Box>
             <Box component="span" sx={{ display: 'block', py: 0.25 }}>
-                {matches.map((match) => {
-                    const { href, Icon } = ENTITY[match.entityType];
-                    const showCode = showNumber(MATCH_MODULE[match.entityType]);
-                    const details = [showCode ? match.code : undefined, match.entityType !== 'Organization' ? match.organizationName : undefined]
-                        .filter(Boolean)
-                        .join(' • ');
-                    return (
-                        <Tooltip key={`${match.entityType}:${match.id}`} title={`View ${match.entityType.toLowerCase()} (new tab)`} placement="bottom-start">
-                            <Box
-                                component="a"
-                                href={href(match.id)}
-                                target="_blank"
-                                rel="noopener"
-                                aria-label={`View ${match.entityType.toLowerCase()} ${match.name} in a new tab`}
-                                sx={{
-                                    display: 'flex',
-                                    alignItems: 'flex-start',
-                                    gap: 0.75,
-                                    px: 1,
-                                    py: 0.5,
-                                    textDecoration: 'none',
-                                    color: 'inherit',
-                                    cursor: 'pointer',
-                                    '&:hover, &:focus-visible': { backgroundColor: 'var(--crm-amber-100)', outline: 'none' },
-                                    '&:hover .existing-record-name': { color: 'var(--crm-text-blue-700)', textDecoration: 'underline' },
-                                    '&:hover .existing-record-open': { color: 'var(--mui-palette-primary-main)' },
-                                }}
-                            >
-                                <Icon sx={{ fontSize: 16, mt: '1px', flexShrink: 0, color: 'var(--mui-palette-warning-main)' }} />
-                                <Box component="span" sx={{ display: 'block', minWidth: 0, flex: 1 }}>
-                                    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                                        <Box
-                                            component="span"
-                                            className="existing-record-name"
-                                            sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-900)', wordBreak: 'break-word', lineHeight: 1.35 }}
-                                        >
-                                            {match.name}
-                                        </Box>
-                                        <Box
-                                            component="span"
-                                            sx={{
-                                                fontSize: '0.62rem',
-                                                fontWeight: 700,
-                                                color: 'var(--crm-amber-700)',
-                                                backgroundColor: 'var(--crm-amber-100)',
-                                                borderRadius: '999px',
-                                                px: 0.75,
-                                                lineHeight: 1.6,
-                                            }}
-                                        >
-                                            {match.entityType}
-                                        </Box>
-                                    </Box>
-                                    {details && (
-                                        <Box
-                                            component="span"
-                                            sx={{ display: 'block', fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', wordBreak: 'break-word', lineHeight: 1.35 }}
-                                        >
-                                            {details}
-                                        </Box>
-                                    )}
-                                </Box>
-                                <OpenInNewIcon
-                                    className="existing-record-open"
-                                    sx={{ fontSize: 14, mt: '2px', flexShrink: 0, color: 'var(--mui-palette-text-secondary)' }}
-                                />
-                            </Box>
-                        </Tooltip>
-                    );
+                {views.map((view) => {
+                    const series = DUPLICATE_MODULE_SERIES[view.module];
+                    return <MatchRow key={view.key} view={view} hover={tone.hover} showCode={Boolean(series && showNumber(series))} showMatchedOn={showMatchedOn} />;
                 })}
             </Box>
         </Box>

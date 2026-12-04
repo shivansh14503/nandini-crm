@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+    compileRulesDoc,
+    DEFAULT_RULES,
+    defaultRulesDoc,
+    defaultRulesFor,
+    describeRule,
+    DUP_MODULES,
+    ensureFloors,
+    rulesEqualDefaults,
+    validateModuleRules,
+    validateRulesDoc,
+    type DuplicateRule,
+} from './rules.js';
+
+const adminRule = (over: Partial<DuplicateRule> = {}): DuplicateRule => ({
+    id: 'r_abcdefghij',
+    label: 'Same office phone',
+    enabled: true,
+    field: 'officePhone',
+    method: 'phone',
+    targets: [{ module: 'contacts', fields: ['mobile', 'officePhone'], scope: 'live' }],
+    action: 'warn',
+    onUpdate: 'whenChanged',
+    builtIn: false,
+    ...over,
+});
+
+const withRule = (module: (typeof DUP_MODULES)[number], change: (rules: DuplicateRule[]) => DuplicateRule[]) => change(defaultRulesFor(module));
+const messages = (issues: { message: string }[]) => issues.map((i) => i.message).join(' | ');
+
+describe('default duplicate rules', () => {
+    it('pass their own validation', () => {
+        assert.deepEqual(validateRulesDoc(defaultRulesDoc()), []);
+        for (const module of DUP_MODULES) assert.deepEqual(validateModuleRules(module, defaultRulesFor(module)), [], module);
+    });
+
+    it("map today's checks (ids, actions, when they run on an edit)", () => {
+        const table = Object.fromEntries(
+            DUP_MODULES.flatMap((m) => DEFAULT_RULES[m].map((r) => [r.id, `${r.method}/${r.action}/${r.onUpdate}${r.locked ? '/locked' : ''}`])),
+        );
+        assert.deepEqual(table, {
+            'leads.mobile': 'phone/warn/whenChanged',
+            'leads.email': 'email/warn/whenChanged',
+            'leads.gstin': 'gstin/warn/whenChanged',
+            'contacts.mobile': 'phone/warn/whenChanged',
+            'contacts.email': 'email/warn/whenChanged',
+            'organizations.legalName': 'exact/block/whenChanged/locked',
+            'organizations.name': 'companyName/block/whenChanged',
+            'organizations.gstin': 'gstin/warn/whenChanged',
+            'organizations.pan': 'pan/warn/whenChanged',
+            'organizations.email': 'email/warn/whenChanged',
+            'partnerCompanies.name': 'exact/block/whenChanged/locked',
+            'partnerCompanies.gstin': 'gstin/warn/whenChanged',
+            'partnerCompanies.pan': 'pan/warn/whenChanged',
+            'referrals.mobile': 'phone/warn/whenChanged',
+            'referrals.email': 'email/warn/whenChanged',
+            'products.name': 'exact/block/never',
+        });
+        // Lead targets are open leads; the partner name floor covers deleted partner companies.
+        assert.equal(DEFAULT_RULES.contacts[0].targets.find((t) => t.module === 'leads')?.scope, 'open');
+        assert.equal(DEFAULT_RULES.partnerCompanies[0].targets[0].scope, 'all');
+        // No fuzzy rule is on by default.
+        assert.ok(DUP_MODULES.every((m) => DEFAULT_RULES[m].every((r) => r.method !== 'fuzzyName')));
+    });
+});
+
+describe('validateModuleRules', () => {
+    it("doesn't let a similar-name rule block", () => {
+        const fuzzy = adminRule({ field: 'name', method: 'fuzzyName', targets: [{ module: 'contacts', fields: ['name'], scope: 'live' }], action: 'block' });
+        assert.match(messages(validateModuleRules('contacts', [...defaultRulesFor('contacts'), fuzzy])), /only warn or allow/);
+        assert.deepEqual(validateModuleRules('contacts', [...defaultRulesFor('contacts'), { ...fuzzy, action: 'warn' }]), []);
+    });
+
+    it("doesn't let a floor be disabled, lowered or re-targeted, but lets it be renamed", () => {
+        const floor = (change: Partial<DuplicateRule>) => withRule('organizations', (rules) => rules.map((r) => (r.id === 'organizations.legalName' ? { ...r, ...change } : r)));
+        assert.notDeepEqual(validateModuleRules('organizations', floor({ enabled: false })), []);
+        assert.notDeepEqual(validateModuleRules('organizations', floor({ action: 'warn' })), []);
+        assert.notDeepEqual(validateModuleRules('organizations', floor({ targets: [{ module: 'organizations', fields: ['tradeName'], scope: 'live' }] })), []);
+        assert.notDeepEqual(validateModuleRules('organizations', floor({ onUpdate: 'always' })), []);
+        assert.deepEqual(validateModuleRules('organizations', floor({ label: 'Legal name taken' })), []);
+        // The company-name rule may be lowered to warn.
+        const lowered = withRule('organizations', (rules) => rules.map((r) => (r.id === 'organizations.name' ? { ...r, action: 'warn' as const } : r)));
+        assert.deepEqual(validateModuleRules('organizations', lowered), []);
+    });
+
+    it("doesn't let a built-in be deleted or change its field or comparison", () => {
+        assert.match(messages(validateModuleRules('contacts', defaultRulesFor('contacts').slice(1))), /can't be deleted/);
+        const changed = withRule('contacts', (rules) => rules.map((r) => (r.id === 'contacts.mobile' ? { ...r, field: 'officePhone' } : r)));
+        assert.match(messages(validateModuleRules('contacts', changed)), /field can't change/);
+        const retargeted = withRule('contacts', (rules) => rules.map((r) => (r.id === 'contacts.mobile' ? { ...r, targets: [r.targets[0]], action: 'block' as const, onUpdate: 'always' as const } : r)));
+        assert.deepEqual(validateModuleRules('contacts', retargeted), []);
+    });
+
+    it('limits targets to allowed modules and fields, and scopes to their rules', () => {
+        const check = (over: Partial<DuplicateRule>, module: (typeof DUP_MODULES)[number] = 'contacts') =>
+            messages(validateModuleRules(module, [...defaultRulesFor(module), adminRule(over)]));
+        assert.match(check({ targets: [{ module: 'referrals', fields: ['mobile'], scope: 'live' }] }), /can't be compared with that module/);
+        assert.match(check({ targets: [{ module: 'contacts', fields: ['emailAddress'], scope: 'live' }] }), /can only be compared on Mobile, Office phone/);
+        assert.match(check({ targets: [{ module: 'contacts', fields: [], scope: 'live' }] }), /at least one field/);
+        assert.match(check({ targets: [] }), /at least one module/);
+        assert.match(check({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'open' }] }), /Only leads can be limited to open/);
+        assert.match(check({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'all' }] }), /partner name rule/);
+        assert.match(
+            check({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'live' }, { module: 'contacts', fields: ['officePhone'], scope: 'live' }] }),
+            /listed twice/,
+        );
+        assert.match(check({ field: 'gstNumber' }), /can't be used in a Contacts rule/);
+        assert.match(check({ method: 'email' }), /can't be compared that way/);
+        assert.equal(check({ targets: [{ module: 'leads', fields: ['mobile', 'otherPhone'], scope: 'open' }] }), '');
+        // Products compare only with products.
+        assert.match(check({ id: 'r_0123456789', field: 'productName', method: 'exact', targets: [{ module: 'contacts', fields: ['name'], scope: 'live' }] }, 'products'), /can't be compared/);
+    });
+
+    it('checks admin ids, labels and the 20-rule limit', () => {
+        const check = (rules: DuplicateRule[]) => messages(validateModuleRules('contacts', [...defaultRulesFor('contacts'), ...rules]));
+        assert.match(check([adminRule({ id: 'r_ABCDEFGHIJ' })]), /r_ followed by 10/);
+        assert.match(check([adminRule({ id: 'contacts.custom' })]), /r_ followed by 10/);
+        assert.match(check([adminRule({ builtIn: true })]), /Only the rules that come with the CRM/);
+        assert.match(check([adminRule({ label: '   ' })]), /Give the rule a name/);
+        assert.match(check([adminRule({ label: 'x'.repeat(81) })]), /at most 80/);
+        assert.match(check([adminRule(), adminRule()]), /same id/);
+        const many = Array.from({ length: 19 }, (_, i) => adminRule({ id: `r_${String(i).padStart(10, '0')}` }));
+        assert.match(check(many), /at most 20 rules/);
+        assert.equal(check(many.slice(0, 18)), '');
+    });
+
+    it('keeps ids unique across the document', () => {
+        const doc = defaultRulesDoc();
+        doc.modules.contacts = [...defaultRulesFor('contacts'), adminRule()];
+        doc.modules.referrals = [...defaultRulesFor('referrals'), adminRule({ field: 'mobile', targets: [{ module: 'referrals', fields: ['mobile'], scope: 'live' }] })];
+        assert.match(messages(validateRulesDoc(doc)), /same id/);
+        assert.deepEqual(validateRulesDoc({ version: 1, modules: { tickets: [] } })[0].path, ['tickets']);
+    });
+});
+
+describe('compileRulesDoc', () => {
+    it('falls back to the defaults per module and fills in missing modules', () => {
+        const doc = { version: 1 as const, modules: { contacts: [{ id: 'broken' }] as unknown as DuplicateRule[], referrals: [...defaultRulesFor('referrals'), adminRule({ field: 'mobile', targets: [{ module: 'referrals', fields: ['mobile'], scope: 'live' }] })] } };
+        const compiled = compileRulesDoc(doc);
+        assert.deepEqual(compiled.fallbacks, ['contacts']);
+        assert.deepEqual(compiled.modules.contacts, defaultRulesFor('contacts'));
+        assert.equal(compiled.modules.referrals.length, 3);
+        assert.deepEqual(compiled.modules.products, defaultRulesFor('products'));
+        assert.deepEqual(compileRulesDoc(null).fallbacks, []);
+    });
+
+    it('ensureFloors puts a missing floor back and resets an altered one, keeping its name', () => {
+        const without = defaultRulesFor('partnerCompanies').slice(1);
+        assert.deepEqual(ensureFloors('partnerCompanies', without).map((r) => r.id), ['partnerCompanies.name', 'partnerCompanies.gstin', 'partnerCompanies.pan']);
+        const altered = defaultRulesFor('partnerCompanies').map((r) => (r.locked ? { ...r, action: 'warn' as const, label: 'Taken' } : r));
+        const fixed = ensureFloors('partnerCompanies', altered)[0];
+        assert.equal(fixed.action, 'block');
+        assert.equal(fixed.label, 'Taken');
+    });
+});
+
+describe('rulesEqualDefaults', () => {
+    it('ignores labels and order, and catches action, target and extra-rule edits', () => {
+        assert.equal(rulesEqualDefaults(defaultRulesFor('contacts'), 'contacts'), true);
+        assert.equal(rulesEqualDefaults(defaultRulesFor('contacts').map((r) => ({ ...r, label: 'Renamed' })).reverse(), 'contacts'), true);
+        assert.equal(rulesEqualDefaults(defaultRulesFor('contacts').map((r) => (r.id === 'contacts.mobile' ? { ...r, action: 'block' as const } : r)), 'contacts'), false);
+        assert.equal(rulesEqualDefaults(defaultRulesFor('contacts').map((r) => (r.id === 'contacts.mobile' ? { ...r, targets: [r.targets[0]] } : r)), 'contacts'), false);
+        assert.equal(rulesEqualDefaults([...defaultRulesFor('contacts'), adminRule()], 'contacts'), false);
+    });
+});
+
+describe('describeRule', () => {
+    it('says what a rule compares, in plain language', () => {
+        assert.equal(
+            describeRule(DEFAULT_RULES.leads[0], 'leads'),
+            'Compares Mobile with Leads (Mobile, Other phone, open leads) and Contacts (Mobile, Office phone): same number in E.164 format',
+        );
+        assert.equal(describeRule(DEFAULT_RULES.partnerCompanies[0]), 'Compares Partner name with Partner companies (Partner name, deleted ones too): same text, ignoring case');
+        assert.match(describeRule(DEFAULT_RULES.leads[1], 'leads'), /^Compares Email with Leads \(Email, open leads\), Contacts \(Email\) and Organizations \(Corporate emails\): /);
+    });
+});

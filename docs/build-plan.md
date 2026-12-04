@@ -1085,7 +1085,7 @@ changes for users until an admin turns them on.
       versions stay deletable with Delete permission.
 - [ ] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9
 - [ ] SAL-04 Targets and forecast — L, Should, P9
-- [ ] SAL-05 Web-to-lead forms — L, Should, P3
+- [ ] SAL-05 Web-to-lead forms — L, Should, P3. Creates leads through DAT-01's `intakeRecord`.
 - [ ] SAL-06 Proforma and invoices — M, Later, P14
 - [ ] SAL-07 Product catalogue settings — M, Later, P14
 
@@ -1103,23 +1103,34 @@ changes for users until an admin turns them on.
 - [ ] COM-06 BCC logging address — S, Later, P14
 
 **Integrations and developer (INT)**
-- [ ] INT-01 IndiaMART — M, Must, P3
+- [ ] INT-01 IndiaMART — M, Must, P3. Creates leads through DAT-01's `intakeRecord` (`modules/duplicates/duplicate.intake.ts`: link / create / skip on a match).
 - [ ] INT-02 More lead sources — M each, Later, P14
-- [ ] INT-03 API keys and public API — L, Later, P14
+- [ ] INT-03 API keys and public API — L, Later, P14. Record creates go through DAT-01's `intakeRecord`.
 - [ ] INT-04 Outgoing webhooks — M, Later, P14
 - [ ] INT-05 Tally — L, Later, P14
 - [ ] INT-06 GSTIN lookup — M, Later, P14
 - [ ] INT-07 Integrations hub — M, Should, P3
 
 **Data management (DAT)**
-- [ ] DAT-01 Duplicate rules — L, Must, P2
-- [ ] DAT-02 Duplicate finder and merge — L, Must, P2
+- [ ] DAT-01 Duplicate rules — L, Must, P2 (in progress, Jira CRM-258; PR A done when merged): Admin › Data ›
+      Duplicate Rules (`/admin/duplicate-rules`) sets, per module (leads, contacts, organizations, partner companies,
+      referrals, products), what counts as a duplicate (field, method: exact / phone (E.164) / email / GSTIN / PAN /
+      company name / similar name, compared with which modules and columns) and whether a match blocks, warns (save
+      anyway, audited) or only shows while typing; one server-side engine enforces it in every create, update,
+      restore, lead conversion (plus a preview of what Convert links), undo, mass update and import; 409
+      `DUPLICATE_RECORD` / `DUPLICATE_WARNING` with the matches and an acknowledgement token (`X-Duplicate-Ack`);
+      contact / referral mobiles and GSTIN / PAN now warn instead of refusing (system-design §3.11 / §8.17, api-plan
+      §2.9, database-design §5; setting `data.duplicateRules`; migration `20270122090000_duplicate_rule_indexes`).
+      **PR B** (to do): import outcomes (skip / create anyway, skipped rows in the result), bulk writers on the rules
+      (`findDuplicatesBatch`, parity test), phone backfill script (`npm run phones:normalize`).
+- [ ] DAT-02 Duplicate finder and merge — L, Must, P2. Builds on DAT-01's `scanDuplicateGroups` (groups by a rule's
+      key in SQL) and `matchKeysFor` (a record's keys for one rule).
 - [x] DAT-03 Mass transfer, update and delete — M, Must, P1 (2026-12-02, CRM-221): Admin › Data › Mass Update picks
       a module's records with its Filter dialog, previews them, then changes their owner, sets one field or
       soft-deletes them in a background run (`crm-mass-action`) that writes each record through its module's service
       as the admin, with live progress, cancel, resume after a restart, per-record failures and a run history; no
       notification per record (system-design §5.7, api-plan *Mass update*, database-design §4.35 `MassAction`).
-- [ ] DAT-04 Import upgrades — M, Should, P2
+- [ ] DAT-04 Import upgrades — M, Should, P2. Duplicate handling builds on DAT-01 PR B's batched matching (`findDuplicatesBatch`).
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2
 - [x] DAT-07 Storage watch (SQL Server Express cap) — S, Must, P2 (2026-12-04, CRM-255): Admin › Storage &

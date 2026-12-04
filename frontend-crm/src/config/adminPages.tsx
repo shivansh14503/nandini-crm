@@ -19,6 +19,7 @@ import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -276,6 +277,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_MASS_UPDATE,
         highlights: ['Change owner', 'Set a field', 'Delete', 'History'],
         keywords: ['transfer', 'reassign', 'leaver', 'bulk update', 'bulk delete', 'mass delete', 'mass update', 'mass transfer', 'owner', 'assigned to'],
+    },
+    {
+        key: 'duplicate-rules',
+        area: 'data',
+        title: 'Duplicate Rules',
+        description:
+            'Decide what counts as a duplicate in each module and whether a match blocks the save, warns with a link to the existing record, or is only shown while typing.',
+        icon: <ContentCopyOutlinedIcon />,
+        href: ROUTES.ADMIN_DUPLICATE_RULES,
+        highlights: ['Block / Warn / Allow', 'Mobile, email, GSTIN', 'Test a value'],
+        keywords: ['duplicates', 'dedupe', 'matching', 'gstin', 'mobile', 'email', 'data quality'],
     },
     // Monitoring
     {

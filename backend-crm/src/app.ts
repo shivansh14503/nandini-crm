@@ -39,6 +39,8 @@ import holidayRouter from './modules/holidays/holiday.routes.js';
 import emailValidationRouter from './modules/email-verification/emailValidation.routes.js';
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
 import massActionRouter from './modules/mass-actions/massAction.routes.js';
+import duplicateRouter from './modules/duplicates/duplicate.routes.js';
+import duplicateRulesAdminRouter from './modules/duplicates/duplicateRules.admin.routes.js';
 import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
@@ -177,6 +179,9 @@ app.use('/api/holidays', holidayRouter);
 app.use('/api/email-validation', emailValidationRouter);
 // Admin › Data › Mass Update (DAT-03): change owner / set a field / delete many records picked by filter.
 app.use('/api/admin/mass-actions', massActionRouter);
+// Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
+app.use('/api/duplicates', duplicateRouter);
+app.use('/api/admin/duplicate-rules', duplicateRulesAdminRouter);
 // Admin › Storage & Backups (DAT-07 / DAT-08): database size against the Express cap, backup status, restore drills.
 app.use('/api/admin/system-health', systemHealthRouter);
 app.use('/api/table-filters', tableFilterRouter);

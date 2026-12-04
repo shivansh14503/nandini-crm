@@ -90,6 +90,8 @@ export const ROUTES = {
     EMAIL_VALIDATION: '/admin/email-validation',
     /** Admin › Mass Update (DAT-03): change the owner of, set a field on, or delete many records picked by filter. */
     ADMIN_MASS_UPDATE: '/admin/mass-update',
+    /** Admin › Duplicate Rules (DAT-01): what counts as a duplicate per module, and whether it blocks, warns or only hints. */
+    ADMIN_DUPLICATE_RULES: '/admin/duplicate-rules',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',

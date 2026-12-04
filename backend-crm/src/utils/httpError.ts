@@ -1,4 +1,5 @@
 import { StatusCodes } from 'http-status-codes';
+import type { DuplicatePayload } from '../modules/duplicates/duplicate.types.js';
 
 /** One invalid field, matching the frontend's `ApiFieldError`. */
 export interface ApiFieldError {
@@ -11,16 +12,19 @@ export class HttpError extends Error {
     statusCode: number;
     code?: string;
     errors?: ApiFieldError[];
+    /** 409 DUPLICATE_RECORD / DUPLICATE_WARNING from the duplicate rules: the matches and the acknowledgement token. */
+    duplicates?: DuplicatePayload;
 
     constructor(
         message: string,
         statusCode: number = StatusCodes.INTERNAL_SERVER_ERROR,
-        options: { code?: string; errors?: ApiFieldError[] } = {},
+        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload } = {},
     ) {
         super(message);
         this.statusCode = statusCode;
         this.code = options.code;
         this.errors = options.errors;
+        this.duplicates = options.duplicates;
         Object.setPrototypeOf(this, new.target.prototype);
     }
 

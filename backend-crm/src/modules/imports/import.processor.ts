@@ -27,6 +27,8 @@ import { BulkFallback, isRowDataError, LOCK_ERROR_CODES, type BulkWriter } from 
 import { bulkCreateOrganizations } from '../organizations/organization.import.js';
 import { bulkCreateContacts } from '../contacts/contact.import.js';
 import { bulkCreateProducts } from '../products/product.import.js';
+import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
+import { bulkMatchesRules } from '../duplicates/duplicateRules.setting.js';
 import { buildQuotationImportRow, loadQuotationDropdownDefaults } from './builders/quotations.js';
 import { QUOTATION_SERVER_SET_FIELDS } from '../quotations/quotation.service.js';
 import type { QuotationDropdownDefaults } from './builders/quotations.values.js';
@@ -453,7 +455,10 @@ function describeError(err: unknown): string[] {
 export function processImport(data: ImportJobData, hooks: ImportHooks = {}): Promise<ImportResult> {
     return runWithAuditOrigin(
         { ...data.origin, source: 'IMPORT', requestId: data.importId, actorId: data.user.id, actorRole: data.user.role },
-        () => runInImportScope(() => importRows(data, hooks)),
+        // PR A keeps today's per-row outcomes (DAT-01 §10, `legacyImport`): the duplicate warnings today's checks refused
+        // (contact / referral mobile, GSTINs and PANs, exact matches of the same kind) fail the row, every other warning
+        // passes unaudited, and block rules block. The import carries no request, so no confirmation token applies.
+        () => runInImportScope(() => runWithDuplicatePolicy({ onWarn: 'legacyImport' }, () => importRows(data, hooks))),
     );
 }
 
@@ -587,7 +592,9 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         return shouldCancel();
     };
     const ctx = await loadImportContext(data);
-    const bulk = bulkSave ? bulkWriters[data.entity]?.(data.user, ctx) : undefined;
+    // A bulk writer checks duplicates as the default rules do (DAT-01 §10): an entity whose rules an admin changed is
+    // written row by row, through its create path, which runs the rules.
+    const bulk = bulkSave && (await bulkMatchesRules(data.entity)) ? bulkWriters[data.entity]?.(data.user, ctx) : undefined;
     const followUpRows: ActivityCommitRow[] = [];
     const succeeded = (written: unknown) => {
         if (hasFollowUpRows(written)) followUpRows.push(...written.followUpRows);

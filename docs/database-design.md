@@ -1,7 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (134 migrations,
-> latest `20270121090000_system_health` (Admin › Storage & Backups, DAT-07 / DAT-08 / Jira CRM-255 / CRM-256: new
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (135 migrations,
+> latest `20270122090000_duplicate_rule_indexes` (duplicate rules, DAT-01 / Jira CRM-258: eight plain indexes on the
+> columns the rules match on, §5; the rules themselves are the company setting `data.duplicateRules`, §4.14
+> `ModuleSetting`; no table, no data change), as of 2026-12-04; before it `20270121090000_system_health` (Admin › Storage & Backups, DAT-07 / DAT-08 / Jira CRM-255 / CRM-256: new
 > `DbSizeSnapshot`, `SystemHealthWarning` and `RestoreDrill` tables, §4.37), as of 2026-12-04; before it
 > `20270120090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
 > 2026-12-04; before it `20270119090000_quotation_product_category_required` (Jira CRM-253) and `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
@@ -626,7 +628,11 @@ already storing one keeps it), and neither can be the dropdown's default. Activi
 `version` (INT, default 1, bumped by every save; migration `20270107090000_module_setting_version`), `updatedBy`,
 timestamps. Module `company` holds the **settings registry** (admin plan F-01, `modules/settings`): one row per
 registered company setting, key = the setting key (`security.passwordPolicy`), no row = the setting's default, and a
-save from a screen showing an older `version` is refused (409). Today `leads` / `ratingNewLead` = `{ hot, warm }` (no row = default Hot 0–5 days, then Warm),
+save from a screen showing an older `version` is refused (409). Duplicate rules (DAT-01) are the row `(company,
+data.duplicateRules)`: `{ version: 1, modules: { leads | contacts | organizations | partnerCompanies | referrals |
+products: [{ id, label, enabled, field, method, targets: [{ module, fields, scope }], action, onUpdate, builtIn,
+locked? }] } }` (system-design §3.11; rule ids are strings inside the JSON, so they stay stable; a module list that no
+longer validates reads as that module's defaults). Today `leads` / `ratingNewLead` = `{ hot, warm }` (no row = default Hot 0–5 days, then Warm),
 and `contacts` / `organizations` / `opportunities` › `convertSections` = Convert Lead's own sections of that record:
 `[{ key, label, custom?, deleted? }]`, listing form sections Convert Lead renamed (by section key) or deleted, and
 sections made on Convert Lead (`custom`, keys prefixed `convert_`). No row = Convert Lead uses the form's sections. A
@@ -1487,6 +1493,14 @@ keys: usernames as in the audit log.
   index 64-character sha256 keys because the providers' ids (up to 1,024 characters) would exceed SQL Server's
   1,700-byte index key limit.
 
+- **Duplicate rules** (DAT-01, migration `20270122090000_duplicate_rule_indexes`): a rule's check runs inside the save
+  under its app locks, so every column a default rule matches on is indexed: new `Lead(gstNumber)`, `Lead(otherPhone)`,
+  `Lead(name)` (similar-name rules: `name LIKE 'first word%'`), `Contact(officePhone)`, `Organization(panNumber)`,
+  `Organization(tradeName)`, `PartnerCompany(gstNumber)`, `PartnerCompany(panNumber)`; already indexed: `Lead.mobile`,
+  `Contact.mobile` / `name`, `Referral.mobile` / `name`, `Organization.gstNumber` / `organizationName`,
+  `Product.productName`, `EntityEmail.email` and the partner name unique. Custom fields can't be used in rules
+  (`customDataJson` has no index).
+
 - **Email logging** (Calendar Phase 4, as of 2026-11-26): `LoggedEmailLink (module, recordId, sentAt)` serves the
   record's Emails tab with a seek and an ordered range; `UX_LoggedEmail_messageIdHash` indexes the 64-character sha256 of
   the Message-ID (ids can be long) and is filtered so mail without one doesn't collide; `LoggedEmail (sentAt)` bounds the
@@ -1548,6 +1562,8 @@ keys: usernames as in the audit log.
   also lower-cases `Users.email` and stops (THROW 50001, rolled back) when two active non-group users share an
   address: run `npm run calendar:check-emails` before deploying; after a stop, fix the users, run
   `npx prisma migrate resolve --rolled-back 20261127090000_calendar_connections` and deploy again.
+- `20270122090000_duplicate_rule_indexes` (DAT-01) adds the eight duplicate-rule indexes of §5, guarded with
+  `IF NOT EXISTS` so it can run again.
 - `20270104090000_lead_status_in_process` adds the `In Process` system option to `lead_status`, right after `New`
   (an existing "In Process" option of any case is made the system one instead).
 - `npm run seed` is idempotent: admin user, Nature of Call and partner masters, address master, city master, address→city

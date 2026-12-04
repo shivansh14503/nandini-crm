@@ -7,6 +7,8 @@ import {
     csvQuery,
     customFieldsSchema,
     GST_REGEX,
+    isValidE164,
+    normalizePhone,
     optionalDate,
     optionalDescription,
     optionalGst,
@@ -198,6 +200,25 @@ export const convertLeadSchema = z.object({
 });
 
 export type ConvertLeadInput = z.infer<typeof convertLeadSchema>;
+
+/**
+ * POST /api/leads/:id/convert/preview: the Convert Lead values that decide which organization and contact the save
+ * links (DAT-01 §8). Everything optional, so the screen can ask while the user is still typing: a mobile that isn't a
+ * valid number yet is treated as none (no contact can match it) instead of failing the request.
+ */
+export const convertPreviewSchema = convertLeadSchema.pick({ existingOrganizationId: true, existingContactId: true }).extend({
+    organizationName: optionalUpperText('Organization Name', L.organizationName),
+    contactMobile: z
+        .string()
+        .max(30)
+        .optional()
+        .transform((value) => {
+            const e164 = normalizePhone(value ?? '');
+            return typeof e164 === 'string' && isValidE164(e164) ? e164 : undefined;
+        }),
+});
+
+export type ConvertPreviewInput = z.infer<typeof convertPreviewSchema>;
 
 export const leadListQuerySchema = z.object({
     status: csvQuery,

@@ -133,5 +133,11 @@ export function runAsRevertOf<T>(target: RevertTarget, fn: () => T): T {
     return storage.run({ origin: store?.origin ?? { requestId: randomUUID(), source: 'API' }, req: store?.req, revertOf: target }, fn);
 }
 
+/**
+ * The live request the current code runs for, if any. Kept through `runAsRevertOf` (an undo); an import or job
+ * (`runWithAuditOrigin`) has none. The duplicate rules read their `X-Duplicate-Ack` header through it.
+ */
+export const currentRequest = (): Request | undefined => storage.getStore()?.req;
+
 /** The audit entry the current code is undoing, if any. */
 export const currentRevertTarget = (): RevertTarget | undefined => storage.getStore()?.revertOf;

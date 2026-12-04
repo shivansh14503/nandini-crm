@@ -21,6 +21,8 @@ import { leadController } from './lead.controller.js';
  *   PUT    /:id          (partial; PATCH is an alias; status can't be set to/from Converted here)
  *   DELETE /:id          (soft delete)
  *   POST   /bulk-delete  { ids }
+ *   POST   /:id/convert/preview  { organizationName?, existingOrganizationId?, contactMobile?, existingContactId? }
+ *                         → { organization, contact, contactCandidates }: what Convert would link (read-only, DAT-01)
  *   POST   /:id/convert  ConvertLeadFormValues → LeadConversionResult (atomic)
  * Save side effect (Calendar Phase 2 P2-4, switch `followUpActivities`): every write keeps the lead's follow-up
  * activity in line in the same transaction (create / re-align / complete with the recorded response / cancel when
@@ -33,6 +35,8 @@ router.use(authenticate);
 router.get('/check-duplicates', leadController.checkDuplicates);
 // Server-side list (performance point 1, CRM-152): POST because the Filter dialog criteria are a JSON object.
 registerListQueryRoutes(router, 'leads', leadListQueries);
+// What Convert would link, for the Convert Lead screen (read-only; Leads › Edit, like the lead check of Convert itself).
+router.post('/:id/convert/preview', requirePermission('leads', 'edit'), validateRequest({ params: idParamSchema }), leadController.convertPreview);
 // Convert edits the lead and creates an opportunity (Admin › Roles: Leads › Edit and Opportunities › Create).
 router.post(
     '/:id/convert',

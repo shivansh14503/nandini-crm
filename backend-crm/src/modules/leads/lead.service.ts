@@ -15,9 +15,10 @@ import { assertEmailsDeliverable, queueEmailVerification } from '../email-verifi
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { assertFutureSlot, loadRatingConfig, newLeadRatingColumns, planLeadEdit, type RatingColumns } from './lead.followUp.js';
-import { codeSearchPrefix, phoneSearch, phoneVariants, phoneWhere } from '../shared/searchTerms.js';
+import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { assertTaxIdsUnique } from '../shared/taxIdentifiers.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { resolveReferredBy } from '../shared/referredBy.js';
@@ -39,7 +40,6 @@ import {
     type RecordFollowUpWrite,
 } from '../activities/activity.followUp.js';
 import {
-    checkLeadDuplicatesQuerySchema,
     CONVERTED_STATUS,
     IN_PROCESS_STATUS,
     LEAD_SORT_FIELDS,
@@ -58,7 +58,10 @@ export const leadNotFound = () => HttpError.notFound('Lead not found');
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
-/** A live lead / contact / organization that already has the mobile number or email, so the form can link to it. */
+/**
+ * A live lead / contact / organization that already has the mobile number or email, so the form can link to it: the
+ * deprecated GET /api/leads/check-duplicates shape, answered by the duplicate rules (`legacyCheckDuplicates`, DAT-01).
+ */
 export interface ExistingRecordMatch {
     entityType: 'Lead' | 'Contact' | 'Organization';
     id: string;
@@ -69,16 +72,11 @@ export interface ExistingRecordMatch {
 }
 
 export interface LeadDuplicateCheck {
-    /** Newest first; leads before contacts. */
+    /** In the rule's target order (leads before contacts for a lead), at most 5. */
     mobileMatches: ExistingRecordMatch[];
     /** Keyed by lowercased email. */
     emailMatches: Record<string, ExistingRecordMatch[]>;
 }
-
-const MIN_MOBILE_DIGITS = 7;
-/** Matches reported per mobile number / email (the form lists each one). */
-const MAX_MATCHES = 5;
-const ENTITY_ORDER: Record<ExistingRecordMatch['entityType'], number> = { Lead: 0, Contact: 1, Organization: 2 };
 
 /** `Converted` is only ever set by POST /api/leads/:id/convert, and a converted lead stays converted. */
 export function assertStatusTransition(fromStatus: string | null, toStatus: string): void {
@@ -123,8 +121,10 @@ export async function createLeadRecord(
     lookups: PrefetchedLookups = {},
     followUp?: RecordFollowUpWrite & { closingStatuses: ReadonlySet<string> },
 ): Promise<LeadDto> {
-    await assertTaxIdsUnique(tx, 'lead', { gstNumber: input.gstNumber });
+    // Code first: its counter row lock queues concurrent creates before they take the duplicate rules' locks (DAT-01:
+    // mobile, email and GSTIN, `leads.*`), the order every create keeps so two creates can't wait on each other.
     const leadCode = await generateEntityCode(tx, 'LD');
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'create', values: input }, user);
     // Referred By must be an active referral (imports name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input));
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
@@ -142,7 +142,7 @@ export async function createLeadRecord(
     }
 
     const dto = toLeadDto(saved);
-    await auditService.record(tx, { entityType: 'Lead', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Lead', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     if (followUp) {
         // The follow-up activity links this lead: the row just written is what its link loader would read.
         const known = { related: TARGET_MAPPERS.leads(saved) };
@@ -288,7 +288,8 @@ export const leadService = {
                 config: ratingConfig,
                 now: businessNow(),
             });
-            await assertTaxIdsUnique(tx, 'lead', { gstNumber: input.gstNumber }, { excludeId: id, previous: { gstNumber: existing.gstNumber } });
+            // Only the values this edit changes are checked (`whenChanged`), so legacy twins stay editable.
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);
             // A Referred By the lead already has (a legacy typed name, or a referral since made Inactive) stays.
             Object.assign(input, await resolveReferredBy(tx, input, existing));
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
@@ -303,7 +304,7 @@ export const leadService = {
 
             const saved = await loadLead(tx, id);
             const after = toLeadDto(saved);
-            const changes = diffRecords(before, after);
+            const changes: Record<string, unknown> = { ...diffRecords(before, after), ...ackChanges(acknowledged) };
             if (plan.followUp) {
                 // Written even when nothing else changed: every recorded follow-up is part of the history.
                 await auditService.record(tx, { entityType: 'Lead', entityId: id, action: 'FOLLOW_UP', changedBy: user.username, changes: { ...changes, followUp: plan.followUp } });
@@ -348,18 +349,18 @@ export const leadService = {
     },
 
     /**
-     * Restore from Admin › Audit Log: brings back a deleted lead (its GSTIN must still be free).
-     * Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
+     * Restore from Admin › Audit Log: brings back a deleted lead, re-checked against every block and warn duplicate rule
+     * (a warn passes once the user confirms it). Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
      */
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         const context = await loadFollowUpContext();
         const { rows } = await retryOnceOnUniqueViolation(() =>
             runInTransaction(async (tx) => {
                 await lockRecords(tx, 'lead', [id]);
-                const row = assertDeletedRow(await tx.lead.findUnique({ where: { id }, select: { isDeleted: true, gstNumber: true } }), 'Lead');
-                await assertTaxIdsUnique(tx, 'lead', { gstNumber: row.gstNumber }, { excludeId: id });
+                assertDeletedRow(await tx.lead.findUnique({ where: { id }, select: { isDeleted: true } }), 'Lead');
+                const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'restore', recordId: id }, user);
                 const restored = await tx.lead.update({ where: { id }, data: restoreData(user), select: LEAD_FOLLOW_UP_SELECT });
-                await auditService.record(tx, { entityType: 'Lead', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+                await auditService.record(tx, { entityType: 'Lead', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
                 // Re-creates the follow-up activity when the lead is open with a slot (the cancelled one stays as history).
                 const { closingStatuses } = await loadRatingConfig(tx);
                 return reconcileRecordFollowUp(tx, leadFollowUpTarget(restored, closingStatuses), NO_OUTCOME, user.username, new Date(), { context, notify: true });
@@ -389,96 +390,6 @@ export const leadService = {
 
         if (result.deleted > 0) await cacheService.invalidateEntityCaches('leads');
         await afterFollowUpCommit(rows, user);
-        return result;
-    },
-
-    /**
-     * Read-only, informational lookup for the lead / contact forms: is this mobile number / are these emails already
-     * on a live lead, contact or organization? Returns each record's id so the form can link to it. Never blocks a save.
-     */
-    async checkDuplicates(query: unknown): Promise<LeadDuplicateCheck> {
-        const { mobile, emails, excludeId, excludeType = 'lead' } = checkLeadDuplicatesQuerySchema.parse(query ?? {});
-        const result: LeadDuplicateCheck = { mobileMatches: [], emailMatches: {} };
-        const notSelf = (type: typeof excludeType) => (excludeId && excludeType === type ? { id: { not: excludeId } } : {});
-
-        if (mobile && mobile.replace(/\D/g, '').length >= MIN_MOBILE_DIGITS) {
-            const variants = phoneVariants(mobile);
-            const [leads, contacts] = await Promise.all([
-                prisma.lead.findMany({
-                    where: { isDeleted: false, ...notSelf('lead'), OR: [{ mobile: { in: variants } }, { otherPhone: { in: variants } }] },
-                    select: { id: true, leadCode: true, name: true, organizationName: true },
-                    orderBy: { createdAt: 'desc' },
-                    take: MAX_MATCHES,
-                }),
-                prisma.contact.findMany({
-                    where: { isDeleted: false, ...notSelf('contact'), OR: [{ mobile: { in: variants } }, { officePhone: { in: variants } }] },
-                    select: { id: true, contactCode: true, name: true, organizationName: true },
-                    orderBy: { createdAt: 'desc' },
-                    take: MAX_MATCHES,
-                }),
-            ]);
-            result.mobileMatches = [
-                ...leads.map((l): ExistingRecordMatch => ({
-                    entityType: 'Lead',
-                    id: l.id,
-                    code: l.leadCode,
-                    name: l.name,
-                    organizationName: l.organizationName || undefined,
-                })),
-                ...contacts.map((c): ExistingRecordMatch => ({
-                    entityType: 'Contact',
-                    id: c.id,
-                    code: c.contactCode,
-                    name: c.name,
-                    organizationName: c.organizationName || undefined,
-                })),
-            ].slice(0, MAX_MATCHES);
-        }
-
-        const normalizedEmails = [...new Set((emails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean))];
-        if (normalizedEmails.length > 0) {
-            const rows = await prisma.entityEmail.findMany({
-                where: {
-                    email: { in: normalizedEmails },
-                    OR: [
-                        { lead: { isDeleted: false, ...notSelf('lead') } },
-                        { contact: { isDeleted: false, ...notSelf('contact') } },
-                        { organization: { isDeleted: false, ...notSelf('organization') } },
-                    ],
-                },
-                select: {
-                    email: true,
-                    lead: { select: { id: true, leadCode: true, name: true, organizationName: true } },
-                    contact: { select: { id: true, contactCode: true, name: true, organizationName: true } },
-                    organization: { select: { id: true, accountCode: true, organizationName: true } },
-                },
-            });
-            for (const row of rows) {
-                const key = row.email.trim().toLowerCase();
-                const list = (result.emailMatches[key] ??= []);
-                let match: ExistingRecordMatch | undefined;
-                if (row.lead) {
-                    match = { entityType: 'Lead', id: row.lead.id, code: row.lead.leadCode, name: row.lead.name, organizationName: row.lead.organizationName || undefined };
-                } else if (row.contact) {
-                    match = {
-                        entityType: 'Contact',
-                        id: row.contact.id,
-                        code: row.contact.contactCode,
-                        name: row.contact.name,
-                        organizationName: row.contact.organizationName || undefined,
-                    };
-                } else if (row.organization) {
-                    match = { entityType: 'Organization', id: row.organization.id, code: row.organization.accountCode, name: row.organization.organizationName };
-                }
-                // The same record can hold an address twice (different rows); list it once.
-                if (match && !list.some((m) => m.entityType === match.entityType && m.id === match.id)) list.push(match);
-            }
-            // Leads first, then contacts, then organizations.
-            for (const [key, list] of Object.entries(result.emailMatches)) {
-                result.emailMatches[key] = list.sort((a, b) => ENTITY_ORDER[a.entityType] - ENTITY_ORDER[b.entityType]).slice(0, MAX_MATCHES);
-            }
-        }
-
         return result;
     },
 };

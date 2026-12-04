@@ -24,6 +24,7 @@ import { ENV } from '../src/config/env.js';
 import { prisma } from '../src/config/prisma.js';
 import { connectRedis, isRedisReady, redis } from '../src/config/redis.js';
 import { createContactRecord } from '../src/modules/contacts/contact.service.js';
+import { runWithDuplicatePolicy } from '../src/modules/duplicates/duplicatePolicy.js';
 import { contactInputSchema } from '../src/modules/contacts/contact.validator.js';
 import { createLeadRecord } from '../src/modules/leads/lead.service.js';
 import { loadRatingConfig, newLeadRatingColumns, type RatingColumns } from '../src/modules/leads/lead.followUp.js';
@@ -453,7 +454,8 @@ async function seedDemoData(admin: AuthUser): Promise<void> {
         log('demo records skipped: the CRM already has records');
         return;
     }
-    await seedDemoRecords(admin);
+    // Demo data may share emails / numbers: duplicate warnings are accepted (and audited); block rules still apply (DAT-01).
+    await runWithDuplicatePolicy({ onWarn: 'accept' }, () => seedDemoRecords(admin));
 }
 
 /** Best effort: drop cached lookups / search so the API sees the new data immediately. */

@@ -10,6 +10,7 @@ import { ApiClientError } from '@/services/apiClient';
 import { auditAdminService, type AuditEntryResponse, type UndoField, type UndoFieldStatus, type UndoResult } from '@/services/auditAdmin.service';
 import { notifyCrmUpdate } from '@/services/crmSync';
 import { AUDIT_LOG_KEY, recordText } from './auditLogUi';
+import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 
 const headCellSx = {
     fontSize: '0.7rem',
@@ -78,9 +79,17 @@ function UndoDialog({ entry, onClose, onDone }: { entry: AuditEntryResponse['ent
     // Every field that can be put back starts ticked.
     const [unticked, setUnticked] = useState<Set<string>>(new Set());
     const chosen = ready.filter((f) => !unticked.has(f.key));
+    // The undo goes through the record's update, so its duplicate rules apply: a warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const undo = useMutation({
-        mutationFn: () => auditAdminService.undo(entry.id, chosen.length === ready.length ? undefined : chosen.map((f) => f.key)),
-        onSuccess: onDone,
+        mutationFn: () =>
+            saveWithDuplicateConfirm((duplicateAck) =>
+                auditAdminService.undo(entry.id, chosen.length === ready.length ? undefined : chosen.map((f) => f.key), { duplicateAck })
+            ),
+        // Undefined: the admin went back from the duplicate warning, nothing was undone.
+        onSuccess: (result) => {
+            if (result) onDone(result);
+        },
     });
 
     const toggle = (key: string) =>
@@ -180,19 +189,28 @@ function UndoDialog({ entry, onClose, onDone }: { entry: AuditEntryResponse['ent
                     Undo {chosen.length} field{chosen.length === 1 ? '' : 's'}
                 </Button>
             </DialogActions>
+            {duplicateDialog}
         </Dialog>
     );
 }
 
 function RestoreDialog({ entry, onClose, onDone }: { entry: AuditEntryResponse['entry']; onClose: () => void; onDone: () => void }) {
-    const restore = useMutation({ mutationFn: () => auditAdminService.restore(entry.id), onSuccess: onDone });
+    // Restore re-checks the duplicate rules: a warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
+    const restore = useMutation({
+        mutationFn: () => saveWithDuplicateConfirm((duplicateAck) => auditAdminService.restore(entry.id, { duplicateAck })),
+        // Undefined: the admin went back from the duplicate warning, nothing was restored.
+        onSuccess: (result) => {
+            if (result) onDone();
+        },
+    });
     return (
         <Dialog open onClose={restore.isPending ? undefined : onClose} maxWidth="xs" fullWidth slotProps={dialogPaper}>
             <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>Restore {recordText(entry)}?</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.55 }}>
-                    The record comes back with the values it had when it was deleted, and shows in its module again. If another record now uses its name or tax numbers,
-                    the restore is refused.
+                    The record comes back with the values it had when it was deleted, and shows in its module again. If another record now has the same details, the
+                    duplicate rules decide: a blocking rule refuses the restore, a warning asks you to confirm it.
                 </Typography>
                 {restore.isError && <ActionError error={restore.error} fallback="Could not restore the record." />}
             </DialogContent>
@@ -210,6 +228,7 @@ function RestoreDialog({ entry, onClose, onDone }: { entry: AuditEntryResponse['
                     Restore record
                 </Button>
             </DialogActions>
+            {duplicateDialog}
         </Dialog>
     );
 }

@@ -18,10 +18,11 @@ import { referralImportRaw } from './referrals.values.js';
  * - Blank cells take what the form pre-fills: Status = Active, Assigned to = the importing user
  *   (REFERRAL_IMPORT_DEFAULTS in referrals.values.ts).
  * - The row is checked with the create API's rules: `referralInputSchema`, the admin's form rules (required fields,
- *   formats, options) and, inside the write, a Mobile already used by a live referral (an earlier row of the same file
- *   included) and an Assigned to that is not an active user.
+ *   formats, options) and, inside the write, the duplicate rules (a Mobile already used by a live referral, an earlier
+ *   row of the same file included, fails the row as before: DAT-01 `legacyImport`) and an Assigned to that is not an
+ *   active user.
  *
- * The record is saved with createReferralRecord, as the create API does (mobile lock and uniqueness, Assigned to
+ * The record is saved with createReferralRecord, as the create API does (duplicate rules, Assigned to
  * check, emails, CREATE audit entry). Referrals send no notifications; the processor invalidates the referral caches
  * (lists and the Referred By picker) once after the rows. Like the other imports with email rows (contacts, leads,
  * organizations), the per-address deliverability check and the background email verification of the form's save are

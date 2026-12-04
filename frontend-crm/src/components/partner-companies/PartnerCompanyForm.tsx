@@ -29,6 +29,7 @@ import {
     SectionLabel,
     useRhfForm,
     useTaxIdDuplicateCheck,
+    useDuplicateConfirm,
 } from '@/components/forms';
 import { ROUTES } from '@/config/constants';
 import { ApiClientError, partnerCompanyService } from '@/services';
@@ -148,8 +149,10 @@ export default function PartnerCompanyForm({
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
         assigneeField: 'assignedTo',
     });
-    // GSTIN / PAN another partner company already uses are flagged as soon as they're fully typed.
-    useTaxIdDuplicateCheck(methods, { owner: 'partnerCompany', excludeId: partnerCompanyId, enabled: mode !== 'view' });
+    // GSTIN / PAN another partner company already uses are shown as soon as they're fully typed.
+    const { notices: taxIdNotices } = useTaxIdDuplicateCheck(methods, { owner: 'partnerCompany', excludeId: partnerCompanyId, enabled: mode !== 'view' });
+    // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const { reset, control, formState, handleSubmit, setError } = methods;
     const { isDirty, isSubmitting } = formState;
     const watchedValues = useWatch({ control }) as PartnerCompanyFormData;
@@ -210,9 +213,11 @@ export default function PartnerCompanyForm({
         if (!load.complete) return;
         try {
             const editing = mode === 'edit' && Boolean(partnerCompanyId);
-            const saved = editing
-                ? await partnerCompanyService.update(partnerCompanyId!, values)
-                : await partnerCompanyService.create(values);
+            const saved = await saveWithDuplicateConfirm((duplicateAck) =>
+                editing ? partnerCompanyService.update(partnerCompanyId!, values, { duplicateAck }) : partnerCompanyService.create(values, { duplicateAck })
+            );
+            // Went back from the duplicate warning: nothing saved, the form stays as it is.
+            if (saved === undefined) return;
             reset(values);
             setSaveFlash({
                 listPath: ROUTES.PARTNER_COMPANIES,
@@ -364,8 +369,20 @@ export default function PartnerCompanyForm({
                             sx={{ mb: 2 }}
                         />
                         <FormGrid columns={3}>
-                            <RhfUppercaseField<PartnerCompanyFormData> name="gstNumber" label="GST Number" placeholder="e.g. 06AFZFS3757G1Z9" maxLength={FIELD_MAX_LENGTH.gstin} />
-                            <RhfUppercaseField<PartnerCompanyFormData> name="panNumber" label="PAN Number" placeholder="e.g. ABCDE1234F" maxLength={FIELD_MAX_LENGTH.pan} />
+                            <RhfUppercaseField<PartnerCompanyFormData>
+                                name="gstNumber"
+                                label="GST Number"
+                                placeholder="e.g. 06AFZFS3757G1Z9"
+                                maxLength={FIELD_MAX_LENGTH.gstin}
+                                notice={taxIdNotices.gstNumber}
+                            />
+                            <RhfUppercaseField<PartnerCompanyFormData>
+                                name="panNumber"
+                                label="PAN Number"
+                                placeholder="e.g. ABCDE1234F"
+                                maxLength={FIELD_MAX_LENGTH.pan}
+                                notice={taxIdNotices.panNumber}
+                            />
                             <RhfUppercaseField<PartnerCompanyFormData> name="cinNo" label="CIN No" placeholder="e.g. U74999DL2020PTC123456" maxLength={FIELD_MAX_LENGTH.cin} />
                             <RhfUppercaseField<PartnerCompanyFormData>
                                 name="msmeRegnNumber"
@@ -378,6 +395,7 @@ export default function PartnerCompanyForm({
                         <DynamicModuleCustomFields module="partner-companies" tabKey="statutory" sx={{ px: 0, pb: 0, mt: 3.5 }} />
                     </Box>
                 </CommonFormLayout>
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

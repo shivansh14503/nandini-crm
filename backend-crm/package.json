@@ -26,6 +26,7 @@
     "sync:drawer-layout": "tsx scripts/syncDrawerLayout.ts",
     "sync:display-formats": "tsx scripts/syncDisplayFormats.ts",
     "sync:conditions": "tsx scripts/syncConditions.ts",
+    "sync:duplicates": "tsx scripts/syncDuplicates.ts",
     "sync:merge-fields": "tsx scripts/syncMergeFields.ts",
     "sync:auth-rules": "tsx scripts/syncAuthRules.ts",
     "build:city-master": "tsx scripts/buildCityMaster.ts",

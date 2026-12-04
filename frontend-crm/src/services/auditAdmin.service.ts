@@ -340,12 +340,21 @@ export const auditAdminService = {
     async undoPreview(id: string): Promise<UndoPreview> {
         return (await apiClient.get<ApiResponse<UndoPreview>>(`${BASE}/${encodeURIComponent(id)}/undo`)).data;
     },
-    /** `fields`: only these keys (default: every field that can be put back). */
-    async undo(id: string, fields?: string[]): Promise<UndoResult> {
-        return (await apiClient.post<ApiResponse<UndoResult>>(`${BASE}/${encodeURIComponent(id)}/undo`, fields ? { fields } : {})).data;
+    /**
+     * `fields`: only these keys (default: every field that can be put back). `options.duplicateAck`: tokens of
+     * duplicate warnings the admin confirmed (DAT-01, `X-Duplicate-Ack`).
+     */
+    async undo(id: string, fields?: string[], options?: { duplicateAck?: string[] }): Promise<UndoResult> {
+        return (
+            await apiClient.post<ApiResponse<UndoResult>>(`${BASE}/${encodeURIComponent(id)}/undo`, fields ? { fields } : {}, {
+                duplicateAck: options?.duplicateAck,
+            })
+        ).data;
     },
-    async restore(id: string): Promise<RestoreResult> {
-        return (await apiClient.post<ApiResponse<RestoreResult>>(`${BASE}/${encodeURIComponent(id)}/restore`, {})).data;
+    async restore(id: string, options?: { duplicateAck?: string[] }): Promise<RestoreResult> {
+        return (
+            await apiClient.post<ApiResponse<RestoreResult>>(`${BASE}/${encodeURIComponent(id)}/restore`, {}, { duplicateAck: options?.duplicateAck })
+        ).data;
     },
 
     /** Starts an export of what `query` matches; small ones come back completed. */

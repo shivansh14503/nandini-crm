@@ -1,90 +1,52 @@
 'use client';
 
 import React from 'react';
-import { leadService, type DuplicateCheckOwner, type ExistingRecordMatch } from '@/services/lead.service';
+import type { DupModule } from '@/lib/duplicates/rules';
 import type { CorporateEmail } from '@/types/organization.types';
+import type { DuplicateMatch } from '@/types/duplicates.types';
+import { useDuplicateCheck } from './useDuplicateCheck';
 
 export interface UseExistingRecordCheckOptions {
     mobile?: string;
     emailAddress?: CorporateEmail[];
-    /** The record being edited, so its own mobile / emails aren't reported. */
+    /** The record being edited: the server compares with its stored values, and never reports it. */
     excludeId?: string;
-    /** Which kind of record `excludeId` is. */
-    owner: DuplicateCheckOwner;
+    /** Which kind of record the form is. */
+    owner: 'lead' | 'contact';
     /** Off in view mode: no API calls. */
     enabled?: boolean;
 }
 
 export interface ExistingRecordCheck {
-    mobileMatches: ExistingRecordMatch[];
+    /** Each match carries its rule's `action` (Block / Warn / Allow), `visible` and the matched record's `module`. */
+    mobileMatches: DuplicateMatch[];
     /** Keyed by lowercased email. */
-    emailMatches: Record<string, ExistingRecordMatch[]>;
+    emailMatches: Record<string, DuplicateMatch[]>;
 }
 
-const CHECK_DEBOUNCE_MS = 350;
-const MIN_MOBILE_DIGITS = 7;
-const NO_MOBILE_MATCHES: ExistingRecordMatch[] = [];
-const NO_EMAIL_MATCHES: Record<string, ExistingRecordMatch[]> = {};
-const EMPTY: ExistingRecordCheck = { mobileMatches: NO_MOBILE_MATCHES, emailMatches: NO_EMAIL_MATCHES };
+const OWNER_MODULE: Record<UseExistingRecordCheckOptions['owner'], DupModule> = { lead: 'leads', contact: 'contacts' };
+const NO_MOBILE_MATCHES: DuplicateMatch[] = [];
+const NO_EMAIL_MATCHES: Record<string, DuplicateMatch[]> = {};
 
 /**
- * Debounced lookup of the leads / contacts / organizations that already use the form's mobile number or emails,
- * so the form can list them as links (see `ExistingRecordMatches`). It never sets form errors or blocks a save.
+ * The records that already use the form's mobile number or emails, as the duplicate rules (DAT-01) see them, so the
+ * form can list them as links (see `ExistingRecordMatches`). Debounced, over POST /api/duplicates/check
+ * (`useDuplicateCheck`). It never sets form errors or blocks a save: the save's 409 does that.
  */
-export function useExistingRecordCheck({
-    mobile,
-    emailAddress,
-    excludeId,
-    owner,
-    enabled = true,
-}: UseExistingRecordCheckOptions): ExistingRecordCheck {
-    const trimmedMobile = (mobile ?? '').trim();
-    const checkMobile = trimmedMobile.replace(/\D/g, '').length >= MIN_MOBILE_DIGITS ? trimmedMobile : '';
-    const emailsKey = React.useMemo(
-        () =>
-            [...new Set((emailAddress ?? []).map((e) => (e?.email ?? '').trim().toLowerCase()).filter((e) => e.includes('@')))]
-                .sort()
-                .join(','),
-        [emailAddress]
-    );
-    const active = enabled && Boolean(checkMobile || emailsKey);
-    const key = `${owner}\u0000${excludeId ?? ''}\u0000${checkMobile}\u0000${emailsKey}`;
-
-    const [result, setResult] = React.useState<{ key: string } & ExistingRecordCheck>({ key: '', ...EMPTY });
-
-    React.useEffect(() => {
-        if (!active) return;
-        const controller = new AbortController();
-        const timer = setTimeout(async () => {
-            try {
-                const res = await leadService.checkDuplicates(
-                    {
-                        mobile: checkMobile || undefined,
-                        emails: emailsKey ? emailsKey.split(',') : undefined,
-                        excludeId,
-                        excludeType: owner,
-                    },
-                    controller.signal
-                );
-                if (!controller.signal.aborted) {
-                    setResult({
-                        key,
-                        mobileMatches: res.mobileMatches ?? NO_MOBILE_MATCHES,
-                        emailMatches: res.emailMatches ?? NO_EMAIL_MATCHES,
-                    });
-                }
-            } catch {
-                // Offline / timeout: it's only a heads-up, so just show nothing.
-                if (!controller.signal.aborted) setResult({ key, ...EMPTY });
-            }
-        }, CHECK_DEBOUNCE_MS);
-        return () => {
-            controller.abort();
-            clearTimeout(timer);
-        };
-    }, [active, key, checkMobile, emailsKey, excludeId, owner]);
-
-    // Only report results for the current values (stale answers vanish as soon as the user edits).
-    if (!active || result.key !== key) return EMPTY;
-    return { mobileMatches: result.mobileMatches, emailMatches: result.emailMatches };
+export function useExistingRecordCheck({ mobile, emailAddress, excludeId, owner, enabled = true }: UseExistingRecordCheckOptions): ExistingRecordCheck {
+    const { byField } = useDuplicateCheck({
+        module: OWNER_MODULE[owner],
+        recordId: excludeId,
+        values: { mobile, emailAddress },
+        enabled,
+    });
+    const mobileMatches = byField.mobile ?? NO_MOBILE_MATCHES;
+    const emailList = byField.emailAddress;
+    const emailMatches = React.useMemo(() => {
+        if (!emailList?.length) return NO_EMAIL_MATCHES;
+        const out: Record<string, DuplicateMatch[]> = {};
+        for (const match of emailList) (out[match.value.toLowerCase()] ??= []).push(match);
+        return out;
+    }, [emailList]);
+    return { mobileMatches, emailMatches };
 }

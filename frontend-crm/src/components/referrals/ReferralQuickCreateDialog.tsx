@@ -8,7 +8,8 @@ import { FormProvider } from 'react-hook-form';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { AppToast } from '@/components/common/AppToast';
 import { RaisedLayer } from '@/components/common/RaisedLayer';
-import { useCreateReferral } from '@/hooks/queries/useReferrals';
+import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
+import { referralService } from '@/services/referral.service';
 import { getModuleColor } from '@/theme/moduleColors';
 import type { Referral } from '@/types/referral.types';
 import { ReferralFormFields, applyReferralSaveError, useReferralRhfForm } from './ReferralForm';
@@ -57,13 +58,16 @@ const outlinedButtonSx = {
 
 function QuickCreateContent({ onClose, onSaved }: Omit<ReferralQuickCreateDialogProps, 'open'>) {
     const { methods, toast, showToast, closeToast, createSubmitHandler } = useReferralRhfForm('create');
-    const createReferral = useCreateReferral();
     const color = getModuleColor('referrals');
+    // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
 
     const submit = createSubmitHandler(async (values) => {
         try {
-            // The mutation refreshes the referral lists, so the picker behind the dialog shows the new one too.
-            const saved = await createReferral.mutateAsync(values);
+            // The service broadcasts the new referral, so the lists (and the picker behind the dialog) refresh.
+            const saved = await saveWithDuplicateConfirm((duplicateAck) => referralService.create(values, { duplicateAck }));
+            // Went back from the duplicate warning: nothing saved, the dialog stays open.
+            if (saved === undefined) return;
             onSaved?.(saved);
             onClose();
         } catch (err: unknown) {
@@ -144,6 +148,7 @@ function QuickCreateContent({ onClose, onSaved }: Omit<ReferralQuickCreateDialog
                     </Button>
                 </DialogActions>
                 <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

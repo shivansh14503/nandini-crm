@@ -9,7 +9,6 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, nullable, serializeCustomFields, stringifyStringArray } from '../../utils/mappers.js';
 import {
-    canonicalizeOrgName,
     duplicateOrganizationMessage,
     extractCoreOrgName,
     findSimilarOrganizations,
@@ -19,11 +18,14 @@ import {
     type SimilarOrganizationResult,
 } from '../../utils/organizationName.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { assertTaxIdsUnique } from '../shared/taxIdentifiers.js';
 import { isGstRegistrationType } from '../shared/registrationType.js';
 import { assertNatureOfPartner, isPartnerCustomerType } from '../shared/customerType.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import type { DuplicateRule } from '../duplicates/core/rules.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { companyNameKey, dupLockKey } from '../duplicates/match/normalise.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
 import { invalidateSyncedCaches, propagateOrganizationName, type NameSyncCounts } from '../shared/nameSync.js';
@@ -32,7 +34,7 @@ import type { ActivityCommitRow } from '../activities/activity.service.js';
 import { loadFollowUpContext } from '../activities/activity.system.js';
 import { codeSearchPrefix, gstSearchPrefix } from '../shared/searchTerms.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
-import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { toOrganizationDto, type OrganizationDto, type OrganizationRow } from './organization.mapper.js';
 import { assertOrganizationEditable } from './organization.lock.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
@@ -68,21 +70,6 @@ export interface SimilarOrganizationMatch {
     matchKind: OrgNameMatchKind;
     /** Whether the legal name or the trade name matched. */
     matchedField: OrgNameMatchField;
-}
-
-export interface UniqueCheckResult {
-    exists: boolean;
-    matchKind?: 'exact' | 'canonical' | 'gstNumber';
-    field?: 'organizationName' | 'gstNumber';
-    id?: string;
-    accountCode?: string;
-    organizationName?: string;
-    /** For a name duplicate: whether it matched the existing organization's legal name or its trade name. */
-    matchedField?: OrgNameMatchField;
-    tradeName?: string | null;
-    message?: string;
-    /** Existing organizations whose names match or resemble the one checked, best first. */
-    suggestions?: SimilarOrganizationMatch[];
 }
 
 // ── Name matching ────────────────────────────────────────────────────────────
@@ -122,14 +109,23 @@ export function nameSearchTerms(name: string): string[] {
     return [...new Set(picked)];
 }
 
-/** Live organizations that could match `name` (SQL Server `contains` is case-insensitive), capped. */
-async function findNameCandidates(client: TransactionClient, name: string, excludeId?: string): Promise<NameCandidate[]> {
+/** Organizations a name lookup leaves out: none, one id (the record being edited) or several (the duplicate rules' exclusions). */
+export type NameLookupExclude = string | readonly string[] | undefined;
+
+/** The `where` part that leaves out `exclude`. */
+function notExcluded(exclude: NameLookupExclude): { id?: { notIn: string[] } } {
+    const ids = exclude === undefined ? [] : typeof exclude === 'string' ? [exclude] : [...exclude];
+    return ids.length > 0 ? { id: { notIn: ids } } : {};
+}
+
+/** Live organizations that could match `name` (SQL Server `contains` is case-insensitive), capped. Also the duplicate rules' candidates. */
+export async function findNameCandidates(client: TransactionClient, name: string, exclude?: NameLookupExclude): Promise<NameCandidate[]> {
     const terms = nameSearchTerms(name);
     if (terms.length === 0) return [];
     return client.organization.findMany({
         where: {
             isDeleted: false,
-            ...(excludeId ? { NOT: { id: excludeId } } : {}),
+            ...notExcluded(exclude),
             // Trade names are searched too: a new name may duplicate another organization's trade name.
             OR: terms.flatMap((term) => [{ organizationName: { contains: term } }, { tradeName: { contains: term } }]),
         },
@@ -157,15 +153,15 @@ async function rankNameMatches(
     return [...lead, ...ranked].slice(0, SUGGESTION_LIMIT);
 }
 
-interface ExactNameMatch {
+export interface ExactNameMatch {
     record: NameCandidate;
     matchKind: 'exact';
     matchedField: OrgNameMatchField;
 }
 
 /** The live organization whose legal name is exactly `name`; failing that, one whose trade name is. */
-async function findExactNameMatch(client: TransactionClient, name: string, excludeId?: string): Promise<ExactNameMatch | null> {
-    const notSelf = excludeId ? { NOT: { id: excludeId } } : {};
+export async function findExactNameMatch(client: TransactionClient, name: string, exclude?: NameLookupExclude): Promise<ExactNameMatch | null> {
+    const notSelf = notExcluded(exclude);
     // Sequential on purpose: a transaction client runs one query at a time.
     const exactName = await client.organization.findFirst({
         where: { organizationName: name, isDeleted: false, ...notSelf },
@@ -176,17 +172,20 @@ async function findExactNameMatch(client: TransactionClient, name: string, exclu
     return exactTrade ? { record: exactTrade, matchKind: 'exact', matchedField: 'tradeName' } : null;
 }
 
-/** The live organization with the same legal name as `name` (exact or canonical), if any. */
-async function findSameNamedOrganization(
+/**
+ * The live organization with the same legal name as `name` (exact or canonical), if any. Also the duplicate rules'
+ * `companyName` match against organizations (modules/duplicates).
+ */
+export async function findSameNamedOrganization(
     client: TransactionClient,
     name: string,
-    excludeId?: string,
+    exclude?: NameLookupExclude,
 ): Promise<SameNamedMatch | null> {
     // An exact match always ranks first, so the candidate query can't change the answer (CRM-170: one read less
     // per duplicate row, e.g. a file imported twice).
-    const exact = await findExactNameMatch(client, name, excludeId);
+    const exact = await findExactNameMatch(client, name, exclude);
     if (exact) return exact;
-    return duplicateAmongCandidates(await findNameCandidates(client, name, excludeId), name);
+    return duplicateAmongCandidates(await findNameCandidates(client, name, exclude), name);
 }
 
 /**
@@ -234,41 +233,16 @@ export async function viewerFlags(user: AuthUser) {
 
 // ── Integrity checks (run inside the write transaction) ──────────────────────
 
-/** The name lock, keyed on the canonical name so "ABC Pvt Ltd" and "ABC Private Limited" queue behind each other. */
-export const organizationNameLockKey = (name: string) => `organization:name:${canonicalizeOrgName(name.trim()) || name.trim().toLowerCase()}`;
-export const organizationGstLockKey = (gstNumber: string) => `organization:gst:${gstNumber}`;
+// Name, GSTIN, PAN and email duplicates are the duplicate rules' job (modules/duplicates, DAT-01: `organizations.legalName`
+// floor, `.name`, `.gstin`, `.pan`, `.email`). The import's bulk save still checks name, GSTIN and PAN itself, on the
+// rules' lock keys, so it queues behind form saves (and behind the floor even when `.name` is lowered or off).
 
-/**
- * Name / GSTIN locks make "check, then write" race-free. The name lock is keyed on the canonical name, so
- * concurrent "ABC Pvt Ltd" and "ABC Private Limited" creates queue behind each other and the second is rejected.
- */
-async function assertUnique(
-    tx: TransactionClient,
-    input: OrganizationWriteInput,
-    gstNumber: string | null,
-    { excludeId, checkName = true, previousPan }: { excludeId?: string; checkName?: boolean; previousPan?: string | null } = {},
-): Promise<void> {
-    const normalizedName = input.organizationName.trim();
-    await acquireLocks(tx, [checkName ? organizationNameLockKey(normalizedName) : null, gstNumber && organizationGstLockKey(gstNumber)]);
-    const notSelf = excludeId ? { NOT: { id: excludeId } } : {};
-    const sameName = checkName ? await findSameNamedOrganization(tx, normalizedName, excludeId) : null;
-    if (sameName) {
-        const message = sameNameMessage(sameName);
-        throw HttpError.conflict(message, [{ message, path: ['organizationName'] }]);
-    }
-    if (gstNumber) {
-        const sameGst = await tx.organization.findFirst({
-            where: { gstNumber, isDeleted: false, ...notSelf },
-            select: { accountCode: true, organizationName: true },
-        });
-        if (sameGst) {
-            const message = `GSTIN ${gstNumber} is already registered to ${sameGst.organizationName}.`;
-            throw HttpError.conflict(message, [{ message, path: ['gstNumber'] }]);
-        }
-    }
-    // PAN: unique among organizations too (an unchanged PAN on update isn't re-checked).
-    await assertTaxIdsUnique(tx, 'organization', { panNumber: input.panNumber }, { excludeId, previous: excludeId ? { panNumber: previousPan } : undefined });
-}
+/** The name lock, keyed on the canonical name so "ABC Pvt Ltd" and "ABC Private Limited" queue behind each other. */
+export const organizationNameLockKey = (name: string) => dupLockKey('org', companyNameKey(name));
+export const organizationGstLockKey = (gstNumber: string) => dupLockKey('gstin', gstNumber);
+
+/** The rule fields of an organization write: the GSTIN as stored (none unless GST-registered). */
+const ruleValues = (input: OrganizationWriteInput): Record<string, unknown> => ({ ...input, gstNumber: gstFor(input) });
 
 /**
  * Links `memberOf` (free text in the form) to the live organization with that exact name, if any.
@@ -404,7 +378,7 @@ export const tradeNameOf = (input: Pick<OrganizationWriteInput, 'tradeName' | 'o
 export const gstFor = (input: OrganizationWriteInput): string | null => (isGstRegistrationType(input.registrationType) ? (input.gstNumber ?? null) : null);
 
 /**
- * Inserts an organization (code, uniqueness, parent link, emails, audit) inside the caller's transaction.
+ * Inserts an organization (code, duplicate rules, parent link, emails, audit) inside the caller's transaction.
  * Used by `create` and by lead conversion; cache invalidation is the caller's job.
  */
 export async function createOrganizationRecord(
@@ -415,7 +389,7 @@ export async function createOrganizationRecord(
 ): Promise<OrganizationDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const accountCode = await generateEntityCode(tx, 'ORG');
-    await assertUnique(tx, input, gstFor(input));
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'organizations', trigger: 'create', values: ruleValues(input) }, user);
     const assignedTo =
         (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const data = {
@@ -439,23 +413,62 @@ export async function createOrganizationRecord(
         saved = await tx.organization.findUniqueOrThrow({ where: { id: row.id }, include });
     }
     const dto = toOrganizationDto(saved, { isMyAccount: saved.assignedTo === user.username, isRecentlyViewed: false });
-    await auditService.record(tx, { entityType: 'Organization', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Organization', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     return dto;
 }
 
+/** How the organization a lead conversion links by name matched the typed name. */
+export interface ConversionOrganizationMatch {
+    row: OrganizationRow;
+    matchKind: 'exact' | 'canonical';
+    matchedField: OrgNameMatchField;
+}
+
+/** The organization rules a conversion's name link reads. */
+export type ConversionOrganizationRule = Pick<DuplicateRule, 'id' | 'enabled' | 'action' | 'targets'>;
+
+/** The `organizations.name` rule (the "Pvt Ltd" / trade name rule) when it is on and blocks (the default); else undefined. */
+const blockingNameRule = (rules: readonly ConversionOrganizationRule[]) =>
+    rules.find((rule) => rule.id === 'organizations.name' && rule.enabled && rule.action === 'block');
+
+/** Whether the `organizations.name` rule is on and blocks: the default. */
+export const organizationNameRuleBlocks = (rules: readonly ConversionOrganizationRule[]) => blockingNameRule(rules) !== undefined;
+
 /**
- * Live organization by id, or else by name for "find or create" flows: exact (case-insensitive) first, then the
- * same legal name written differently, so "ABC Private Limited" links to an existing "ABC Pvt Ltd".
+ * Lead conversion (DAT-01 §7.1.2): the live organization a conversion links to by the typed name, following the
+ * duplicate rules so the Convert Lead screen (which asks the server, POST /api/leads/:id/convert/preview) and the save
+ * agree. An exact legal name always links (the `organizations.legalName` floor would refuse a second one anyway). An
+ * exact trade name or the same legal name written differently ("Pvt Ltd" / "Private Limited") links only while
+ * `organizations.name` blocks and its targets include the column that matched (the same answer as the rule's own
+ * `companyName` lookup); once an admin lowers it to warn, turns it off or drops that column, the conversion creates
+ * the organization and the rules decide. It links even an organization the user can't view: a second one would be refused,
+ * or warn about a record they can't open. `rules` are the compiled organization rules.
  */
-export async function findLiveOrganization(tx: TransactionClient, name: string, id?: string): Promise<OrganizationRow | null> {
-    if (id) {
-        const byId = await tx.organization.findFirst({ where: { id, isDeleted: false }, include });
-        if (byId) return byId;
-    }
+export async function findConversionOrganization(
+    tx: TransactionClient,
+    name: string,
+    rules: readonly ConversionOrganizationRule[],
+): Promise<ConversionOrganizationMatch | null> {
     const trimmed = name?.trim();
     if (!trimmed) return null;
-    const sameName = await findSameNamedOrganization(tx, trimmed);
-    return sameName ? tx.organization.findFirst({ where: { id: sameName.record.id, isDeleted: false }, include }) : null;
+    const exact = await findExactNameMatch(tx, trimmed);
+    let match: SameNamedMatch | null = exact?.matchedField === 'organizationName' ? exact : null;
+    const rule = match ? undefined : blockingNameRule(rules);
+    if (rule) {
+        const fields: readonly string[] = rule.targets.find((t) => t.module === 'organizations')?.fields ?? [];
+        // The same answer as the rule's `companyName` lookup (findCompanyNames): findSameNamedOrganization, kept only
+        // when the column that matched is one of the rule's target fields.
+        const same = exact ?? duplicateAmongCandidates(await findNameCandidates(tx, trimmed), trimmed);
+        match = same && fields.includes(same.matchedField) ? same : null;
+    }
+    if (!match) return null;
+    const row = await tx.organization.findFirst({ where: { id: match.record.id, isDeleted: false }, include });
+    return row ? { row, matchKind: match.matchKind, matchedField: match.matchedField } : null;
+}
+
+/** Live organization by id (with its emails), e.g. the one a lead conversion was told to link. */
+export async function findLiveOrganizationById(tx: TransactionClient, id: string): Promise<OrganizationRow | null> {
+    return tx.organization.findFirst({ where: { id, isDeleted: false }, include });
 }
 
 /**
@@ -540,50 +553,16 @@ export const organizationService = {
         return toOrganizationDto(row, flagsFor(row));
     },
 
-    /** GET /api/organizations/check-unique — read-only pre-check for the form; the write path still enforces uniqueness. */
-    async checkUnique(query: unknown): Promise<UniqueCheckResult> {
-        const { organizationName, gstNumber, excludeId } = checkOrganizationUniqueQuerySchema.parse(query);
-        const notSelf = excludeId ? { NOT: { id: excludeId } } : {};
-
-        let suggestions: SimilarOrganizationMatch[] | undefined;
-        if (organizationName) {
-            const ranked = await rankNameMatches(prisma, organizationName, excludeId);
-            suggestions = ranked.map(toSimilarMatch);
-            const top = ranked[0];
-            if (top && isDuplicateMatchKind(top.matchKind)) {
-                return {
-                    exists: true,
-                    matchKind: top.matchKind,
-                    field: 'organizationName',
-                    id: top.record.id,
-                    accountCode: top.record.accountCode,
-                    organizationName: top.record.organizationName,
-                    matchedField: top.matchedField,
-                    tradeName: top.record.tradeName,
-                    message: sameNameMessage({ record: top.record, matchKind: top.matchKind, matchedField: top.matchedField }),
-                    suggestions,
-                };
-            }
-        }
-        if (gstNumber) {
-            const sameGst = await prisma.organization.findFirst({
-                where: { gstNumber, isDeleted: false, ...notSelf },
-                select: { id: true, accountCode: true, organizationName: true },
-            });
-            if (sameGst) {
-                return {
-                    exists: true,
-                    matchKind: 'gstNumber',
-                    field: 'gstNumber',
-                    id: sameGst.id,
-                    accountCode: sameGst.accountCode,
-                    organizationName: sameGst.organizationName,
-                    message: `GSTIN ${gstNumber} is already registered to ${sameGst.organizationName}.`,
-                    suggestions,
-                };
-            }
-        }
-        return { exists: false, suggestions };
+    /**
+     * GET /api/organizations/check-unique (deprecated): the suggestions part, organizations whose names match or
+     * resemble the one typed, best first. The verdict (`exists`, `warning`, `action`, `visible`) comes from the
+     * duplicate rules (`organizationUniqueVerdict`, DAT-01); the save enforces them.
+     */
+    async nameSuggestions(query: unknown): Promise<{ suggestions?: SimilarOrganizationMatch[] }> {
+        const { organizationName, excludeId } = checkOrganizationUniqueQuerySchema.parse(query);
+        if (!organizationName) return {};
+        const ranked = await rankNameMatches(prisma, organizationName, excludeId);
+        return { suggestions: ranked.map(toSimilarMatch) };
     },
 
     async create(body: unknown, user: AuthUser): Promise<OrganizationDto> {
@@ -627,14 +606,14 @@ export const organizationService = {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
             });
-            const gstNumber = gstFor(input);
-            // Strict comparison on purpose: a case-only rename counts as a change and is re-checked (excluding this record).
             const nameChanged = input.organizationName !== existing.organizationName;
-            if (nameChanged || gstNumber !== existing.gstNumber || (input.panNumber ?? null) !== (existing.panNumber ?? null)) {
-                // Only re-check the name when it changed: legacy rows may already have canonical twins, and a
-                // GSTIN-only edit shouldn't be blocked by them.
-                await assertUnique(tx, input, gstNumber, { excludeId: id, checkName: nameChanged, previousPan: existing.panNumber });
-            }
+            // The duplicate rules check only the values this edit changes (`whenChanged`): legacy rows may already
+            // have twins, and an edit of something else shouldn't be blocked by them.
+            const { acknowledged } = await enforceDuplicateRules(
+                tx,
+                { module: 'organizations', trigger: 'update', recordId: id, values: ruleValues(input), previous: { ...before } },
+                user,
+            );
 
             await tx.organization.update({
                 where: { id },
@@ -664,6 +643,7 @@ export const organizationService = {
             const after = toOrganizationDto(saved, flagsFor(saved));
             const changes: Record<string, unknown> = diffRecords(before, after);
             if (synced && Object.keys(synced).length > 0) changes.nameSyncedTo = synced;
+            Object.assign(changes, ackChanges(acknowledged));
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Organization', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
@@ -689,17 +669,17 @@ export const organizationService = {
     },
 
     /**
-     * Restore from Admin › Audit Log: brings back a deleted organization (its name, GSTIN and PAN must still be free).
-     * Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
+     * Restore from Admin › Audit Log: brings back a deleted organization, re-checked against every block and warn
+     * duplicate rule (name, GSTIN, PAN, emails; a warn passes once the user confirms it). Writes a RESTORE entry pointing
+     * at the DELETE it reverses (`revertsId`).
      */
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'organization', [id]);
-            const row = assertDeletedRow(await tx.organization.findUnique({ where: { id }, select: { isDeleted: true, organizationName: true, gstNumber: true, panNumber: true } }), 'Organization');
-            // assertUnique reads only the name and PAN of its input.
-            await assertUnique(tx, { organizationName: row.organizationName, panNumber: row.panNumber } as OrganizationWriteInput, row.gstNumber, { excludeId: id });
+            assertDeletedRow(await tx.organization.findUnique({ where: { id }, select: { isDeleted: true } }), 'Organization');
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'organizations', trigger: 'restore', recordId: id }, user);
             await tx.organization.update({ where: { id }, data: restoreData(user) });
-            await auditService.record(tx, { entityType: 'Organization', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+            await auditService.record(tx, { entityType: 'Organization', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
         });
         await cacheService.invalidateEntityCaches('organizations');
     },

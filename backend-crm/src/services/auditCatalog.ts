@@ -331,8 +331,11 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
 const DIFF_ACTIONS: ReadonlySet<AuditAction> = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP', 'CONVERT', 'REVERT', 'EMAIL_CHECK', 'RSVP']);
 
-/** Keys inside a diff that describe the entry rather than a changed field. */
-const NON_FIELD_KEYS = new Set(['_meta', 'followUp']);
+/**
+ * Keys inside a diff that describe the entry rather than a changed field (`_duplicatesAcknowledged`: the possible
+ * duplicates a save went ahead with, DAT-01).
+ */
+const NON_FIELD_KEYS = new Set(['_meta', 'followUp', '_duplicatesAcknowledged']);
 
 const asObject = (value: unknown): Record<string, unknown> | undefined =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
