@@ -90,6 +90,7 @@ import {
     RESTORE_DRILL_RESULTS,
     RESTORE_DRILL_STEPS,
     STORAGE_CRITICAL_PERCENT,
+    STORAGE_LIMIT_SOURCES,
     STORAGE_WARNING_PERCENT,
 } from '../modules/system-health/systemHealth.rules.js';
 import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
@@ -884,6 +885,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const frontend = await loadFrontend<{
             STORAGE_WARNING_PERCENT: number;
             STORAGE_CRITICAL_PERCENT: number;
+            STORAGE_LIMIT_SOURCES: readonly string[];
             RESTORE_DRILL_STEPS: readonly { key: string; label: string }[];
             RESTORE_DRILL_RESULT_LABELS: Record<string, string>;
             DRILL_OVERDUE_DAYS: number;
@@ -895,6 +897,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
         }>('types/systemHealth.types.ts');
         assert.equal(frontend.STORAGE_WARNING_PERCENT, STORAGE_WARNING_PERCENT);
         assert.equal(frontend.STORAGE_CRITICAL_PERCENT, STORAGE_CRITICAL_PERCENT);
+        assert.deepEqual([...frontend.STORAGE_LIMIT_SOURCES], [...STORAGE_LIMIT_SOURCES]);
         assert.deepEqual(
             frontend.RESTORE_DRILL_STEPS.map((s) => ({ key: s.key, label: s.label })),
             RESTORE_DRILL_STEPS.map((s) => ({ key: s.key, label: s.label })),

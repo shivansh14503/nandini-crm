@@ -15,7 +15,8 @@ import { systemHealthWarnings, type RaiseWarningInput } from './systemHealth.war
  * `syshealth:check`, 55 min; without Redis every process checks and the unique dedupe key absorbs the doubles):
  *   1. reads the database size and upserts today's DbSizeSnapshot (UTC day; the last reading of the day wins), deleting
  *      snapshots older than SNAPSHOT_KEEP_DAYS;
- *   2. with storage warnings on, raises a storage warning at 70% (warning) / 85% (critical) of the Express cap;
+ *   2. with storage warnings on, raises a storage warning at 70% (warning) / 85% (critical) of the size limit in force
+ *      (`summarizeStorage` with the setting's `limitGb`: the same limit the Storage tab shows);
  *   3. with backup warnings on, reads msdb and raises a backup warning when the last full backup is older than the
  *      setting's max age (or there is none). History that can't be read (no permission) raises nothing: the page says
  *      why instead.
@@ -51,7 +52,7 @@ const utcDay = (date: Date) => date.toISOString().slice(0, 10);
 async function checkStorage(deps: CheckDeps, settings: HealthWarningSettings, now: Date, result: CheckResult): Promise<void> {
     const server = await deps.readers.server();
     const files = await deps.readers.files();
-    const summary = summarizeStorage(server, files);
+    const summary = summarizeStorage(server, files, settings.storage.limitGb);
     let auditRows = 0;
     try {
         auditRows = (await deps.readers.auditLogSize()).rows;
@@ -80,8 +81,10 @@ async function checkStorage(deps: CheckDeps, settings: HealthWarningSettings, no
             usedBytes: summary.data.usedBytes,
             allocatedBytes: summary.data.allocatedBytes,
             limitBytes: summary.limitBytes,
+            limitSource: summary.limitSource,
             database: server.databaseName,
         },
+        storageLimit: { limitBytes: summary.limitBytes, source: summary.limitSource },
     });
     result.storageWarning = true;
 }

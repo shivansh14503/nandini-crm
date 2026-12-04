@@ -1794,7 +1794,7 @@ model SecurityAlert {
 model DbSizeSnapshot {
   id                 Int      @id @default(autoincrement())
   day                DateTime @unique @db.Date
-  /// Size of the data (ROWS) files, bytes: what SQL Server Express caps at 10 GB is the data in use, below.
+  /// Size of the data (ROWS) files, bytes: what the size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025) counts is the data in use, below.
   dataAllocatedBytes BigInt
   /// Pages in use in the data files (FILEPROPERTY SpaceUsed), bytes.
   dataUsedBytes      BigInt
@@ -1816,7 +1816,7 @@ model SystemHealthWarning {
   /// `storage:<level>:<7-day bucket>` / `backup:stale:<day bucket>`: absorbs two processes raising at the same moment
   /// (the quiet period itself is the sliding check on `[kind, createdAt]`).
   dedupeKey   String   @unique @db.NVarChar(100)
-  /// e.g. "Database is 72% full (7.2 GB of 10 GB)".
+  /// e.g. "Database is 72% full (36 GB of 50 GB)".
   title       String   @db.NVarChar(300)
   /// JSON: the reading behind it (percent, bytes, limit / last full backup, age, max age).
   detailsJson String   @db.NVarChar(Max)

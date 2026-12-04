@@ -33,9 +33,10 @@ export function useRecordRestoreDrill() {
 }
 
 /**
- * The `system.healthWarnings` company setting (versioned: a save after another admin's answers 409). GET /backups
- * answers with the max age and the level it gives, and both tabs say whether admins are warned, so call
- * `refreshStatus()` after a save: otherwise the tabs keep the old figures until their 60 s staleTime runs out.
+ * The `system.healthWarnings` company setting (versioned: a save after another admin's answers 409). GET /storage
+ * answers with the size limit it sets (`limitSource: override`), GET /backups with the max age and the level it gives,
+ * and both tabs say whether admins are warned, so call `refreshStatus()` after a save: otherwise the tabs keep the old
+ * figures until their 60 s staleTime runs out.
  */
 export function useHealthWarningsSetting() {
     const queryClient = useQueryClient();

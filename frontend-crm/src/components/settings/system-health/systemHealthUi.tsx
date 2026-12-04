@@ -5,7 +5,7 @@ import { Alert, Box, Skeleton, Typography } from '@mui/material';
 import { surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { TONES, type Tone } from '@/components/settings/audit-log/auditLogUi';
 import { CopyField } from '@/components/settings/integrations/integrationUi';
-import type { SectionUnavailableReason, SystemHealthWarningDto } from '@/types/systemHealth.types';
+import type { SectionUnavailableReason, StorageLimitSource, StorageStatus, SystemHealthWarningDto } from '@/types/systemHealth.types';
 import { fmtCount, fmtInstant, fmtNumber } from '@/utils/formats';
 
 const KB = 1024;
@@ -22,6 +22,30 @@ export function formatBytes(bytes: number | null | undefined): string {
     }
     const text = fmtNumber(value, { minDecimals: 0, maxDecimals: unit === 0 || value >= 100 ? 0 : 1 });
     return `${bytes < 0 ? '-' : ''}${text} ${UNITS[unit]}`;
+}
+
+const GIB = KB ** 3;
+
+/** A size limit in GB as an admin types it (`40 GB`, `1,00,000 GB`); the edition caps as `formatBytes` shows them. */
+const limitSize = (bytes: number, source: StorageLimitSource) => (source === 'override' ? `${fmtCount(Math.round(bytes / GIB))} GB` : formatBytes(bytes));
+
+/**
+ * The size limit and where it comes from (CRM-259): `SQL Server 2025 Express limit (50 GB)`, `SQL Server Express limit
+ * (10 GB)`, `Set by an admin (40 GB)`, `No size cap on Standard Edition (64-bit)`.
+ */
+export function storageLimitLabel(limitBytes: number | null, source: StorageLimitSource, edition?: string): string {
+    if (source === 'none' || limitBytes === null) return `No size cap on ${edition?.trim() || 'this SQL Server edition'}`;
+    const size = limitSize(limitBytes, source);
+    if (source === 'override') return `Set by an admin (${size})`;
+    return `${source === 'express_2025' ? 'SQL Server 2025 Express' : 'SQL Server Express'} limit (${size})`;
+}
+
+/** The limit in force, in a sentence: `the 50 GB SQL Server 2025 Express limit`, `the 40 GB limit set by an admin`. */
+export function storageLimitPhrase(s: Pick<StorageStatus, 'limitBytes' | 'limitSource'>): string {
+    if (s.limitBytes === null || s.limitSource === 'none') return 'no size limit';
+    const size = limitSize(s.limitBytes, s.limitSource);
+    if (s.limitSource === 'override') return `the ${size} limit set by an admin`;
+    return `the ${size} ${s.limitSource === 'express_2025' ? 'SQL Server 2025 Express' : 'SQL Server Express'} limit`;
 }
 
 /** Whole hours as `5 hours` / `1 hour`, and as days from two days on (`3 days`). */

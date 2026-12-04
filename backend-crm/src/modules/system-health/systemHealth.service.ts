@@ -10,7 +10,7 @@ import {
     backupAgeHours,
     backupLevel,
     drillOverdue,
-    EXPRESS_DATA_LIMIT_BYTES,
+    effectiveStorageLimit,
     EXPRESS_ENGINE_EDITION,
     logBackupsExpected,
     normalizeSteps,
@@ -20,6 +20,8 @@ import {
     type BackupLevel,
     type RestoreDrillStepKey,
     type StorageLevel,
+    type AutomaticStorageLimit,
+    type StorageLimitSource,
     type SystemHealthWarningKind,
 } from './systemHealth.rules.js';
 import { loadHealthWarningSettings, type HealthWarningSettings } from './systemHealth.setting.js';
@@ -27,7 +29,8 @@ import { restoreDrillBodySchema } from './systemHealth.validator.js';
 
 /**
  * Admin › Storage & Backups (admin plan DAT-07 / DAT-08, Jira CRM-255 / CRM-256; docs/system-design.md §3.6a):
- *   - `storage()`: how full the database is against the SQL Server Express 10 GB cap, files, biggest tables, the audit
+ *   - `storage()`: how full the database is against its size limit (`effectiveStorageLimit`: an admin's own limit, else
+ *     the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, else none), files, biggest tables, the audit
  *     log's size and growth, the daily size history (DbSizeSnapshot) with a projection, recent storage warnings;
  *   - `backups()`: the last full / differential / log backup from msdb with the age of the full one against the
  *     `system.healthWarnings` max age, the 30 most recent backups and the 10 newest full ones, restore drills, recent backup warnings;
@@ -86,7 +89,12 @@ interface UnavailableSection {
 export interface StorageStatusDto {
     checkedAt: string;
     database: { name: string; edition: string; productVersion: string; isExpress: boolean };
+    /** The limit in force (null: none); the percentage, level, projection and warnings all use it. */
     limitBytes: number | null;
+    /** Where `limitBytes` comes from (CRM-259). */
+    limitSource: StorageLimitSource;
+    /** The edition's own limit ("Automatic": Express 10 GB, 50 GB from SQL Server 2025, else none), also while an admin's limit is in force. */
+    automaticLimit: AutomaticStorageLimit;
     percentUsed: number | null;
     level: StorageLevel;
     data: { allocatedBytes: number; usedBytes: number };
@@ -116,14 +124,26 @@ export interface BackupStatusDto extends UnavailableSection {
     warnings: SystemHealthWarningDto[];
 }
 
-/** The figures of one storage reading that the page, the snapshot and the warnings share. Pure. */
-export function summarizeStorage(server: Pick<ServerInfo, 'engineEdition'>, files: readonly DbFile[]) {
+/**
+ * The figures of one storage reading that the page, the snapshot and the warnings share, against the limit in force
+ * (`limitGb`: the admin's own limit of the `system.healthWarnings` setting, null = automatic). Pure.
+ */
+export function summarizeStorage(server: Pick<ServerInfo, 'engineEdition' | 'productVersion'>, files: readonly DbFile[], limitGb: number | null = null) {
     const isExpress = server.engineEdition === EXPRESS_ENGINE_EDITION;
-    const limitBytes = isExpress ? EXPRESS_DATA_LIMIT_BYTES : null;
+    const { limitBytes, source: limitSource, automatic: automaticLimit } = effectiveStorageLimit(server, limitGb);
     const sum = (type: DbFile['type'], pick: (f: DbFile) => number) => files.filter((f) => f.type === type).reduce((total, f) => total + pick(f), 0);
     const data = { allocatedBytes: sum('data', (f) => f.allocatedBytes), usedBytes: sum('data', (f) => f.usedBytes ?? f.allocatedBytes) };
     const log = { allocatedBytes: sum('log', (f) => f.allocatedBytes), usedBytes: sum('log', (f) => f.usedBytes ?? 0) };
-    return { isExpress, limitBytes, data, log, percentUsed: storagePercent(data.usedBytes, limitBytes), level: storageLevel(data.usedBytes, limitBytes) };
+    return {
+        isExpress,
+        limitBytes,
+        limitSource,
+        automaticLimit,
+        data,
+        log,
+        percentUsed: storagePercent(data.usedBytes, limitBytes),
+        level: storageLevel(data.usedBytes, limitBytes),
+    };
 }
 
 export function toBackupDto(record: BackupRecord | null): BackupDto | null {
@@ -261,8 +281,8 @@ export function createSystemHealthService(deps: SystemHealthServiceDeps) {
     return {
         /** `GET /storage`. */
         async storage(): Promise<StorageStatusDto> {
-            const reading = await storageCache(readStorage);
-            const summary = summarizeStorage(reading.server, reading.files);
+            const [reading, settings] = await Promise.all([storageCache(readStorage), deps.loadSettings()]);
+            const summary = summarizeStorage(reading.server, reading.files, settings.storage.limitGb);
             const since = new Date(reading.checkedAt.getTime() - HISTORY_DAYS * DAY_MS);
             const [snapshots, warnings] = await Promise.all([
                 deps.db.dbSizeSnapshot.findMany({ where: { day: { gte: fromDateOnly(since.toISOString().slice(0, 10)) } }, orderBy: { day: 'asc' } }),
@@ -280,6 +300,8 @@ export function createSystemHealthService(deps: SystemHealthServiceDeps) {
                     isExpress: summary.isExpress,
                 },
                 limitBytes: summary.limitBytes,
+                limitSource: summary.limitSource,
+                automaticLimit: summary.automaticLimit,
                 percentUsed: summary.percentUsed,
                 level: summary.level,
                 data: summary.data,

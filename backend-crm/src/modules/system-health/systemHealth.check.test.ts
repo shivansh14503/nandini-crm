@@ -50,7 +50,7 @@ function warningTable() {
     };
 }
 
-function setup(opts: { used?: number; engineEdition?: number; backups?: SectionRead<BackupHistory>; settings?: HealthWarningSettings; claim?: boolean; failFiles?: boolean } = {}) {
+function setup(opts: { used?: number; engineEdition?: number; productVersion?: string; backups?: SectionRead<BackupHistory>; settings?: HealthWarningSettings; claim?: boolean; failFiles?: boolean } = {}) {
     let now = NOW;
     const settings = opts.settings ?? defaultHealthWarningSettings();
     const warnings = warningTable();
@@ -81,7 +81,7 @@ function setup(opts: { used?: number; engineEdition?: number; backups?: SectionR
     let backupReads = 0;
     const deps: CheckDeps = {
         readers: {
-            server: async () => ({ ...SERVER, engineEdition: opts.engineEdition ?? 4 }),
+            server: async () => ({ ...SERVER, engineEdition: opts.engineEdition ?? 4, productVersion: opts.productVersion ?? SERVER.productVersion }),
             files: async () => {
                 if (opts.failFiles) throw new Error('db down');
                 return files;
@@ -171,6 +171,29 @@ describe('system health check', () => {
             ['warning', 'critical'],
         );
         assert.equal(s.audits.find((a) => (a.changes as { level?: string }).level === 'critical')?.severity, 'CRITICAL');
+    });
+
+    it('measures against the same limit as the page: 50 GB on SQL Server 2025 Express, or an admin’s own limit on any edition', async () => {
+        const fresh = { available: true as const, value: { lastFull: fullBackup(2), lastDifferential: null, lastLog: null, recent: [], recentFull: [] } };
+        const roomy = setup({ productVersion: '17.0.1000.7', backups: fresh });
+        assert.equal((await checkOnce(roomy.deps)).storageWarning, false, '7.2 GB of 50 GB is 14%');
+
+        const filling = setup({ productVersion: '17.0.1000.7', used: 36 * GB, backups: fresh });
+        await checkOnce(filling.deps);
+        const [express] = filling.warnings.rows;
+        assert.equal(express.title, 'Database is 72% full (36 GB of 50 GB)');
+        assert.deepEqual(JSON.parse(express.detailsJson), { percentUsed: 72, usedBytes: 36 * GB, allocatedBytes: 9 * GB, limitBytes: 50 * GB, limitSource: 'express_2025', database: 'CRM_DB' });
+        assert.match(filling.notified[0][0].body ?? '', /SQL Server Express limit of 50 GB of data/);
+        assert.match(String(filling.mails[0].vars.meaning), /50 GB/);
+
+        const settings = defaultHealthWarningSettings();
+        settings.storage.limitGb = 40;
+        const budget = setup({ engineEdition: 3, used: 30 * GB, settings, backups: fresh });
+        await checkOnce(budget.deps);
+        const [own] = budget.warnings.rows;
+        assert.equal(own.title, 'Database is 75% full (30 GB of 40 GB)');
+        assert.equal(JSON.parse(own.detailsJson).limitSource, 'override');
+        assert.match(budget.notified[0][0].body ?? '', /the 40 GB size limit an admin set/);
     });
 
     it('raises a backup warning when the last full backup is too old (once a day), or there is none', async () => {

@@ -1402,7 +1402,7 @@ hold only what SQL Server doesn't keep.
 
 - `id` INT IDENTITY (clustered); `day` DATE **UNIQUE**.
 - `dataAllocatedBytes`, `dataUsedBytes` BIGINT: the data (ROWS) files' size and the pages in use
-  (`FILEPROPERTY(name, 'SpaceUsed')`), bytes. The SQL Server Express 10 GB cap is on the data in use.
+  (`FILEPROPERTY(name, 'SpaceUsed')`), bytes. The size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025; or an admin's own) is on the data in use.
 - `logAllocatedBytes` BIGINT: the log file's size (doesn't count towards the cap).
 - `auditRows` BIGINT: `AuditLog` rows at the time (partition stats, or `COUNT_BIG(*)` without VIEW DATABASE STATE).
 - `createdAt`, `updatedAt`.
@@ -1420,10 +1420,10 @@ full; at least 7 days of span).
   The quiet period itself is a sliding check before the insert on the `(kind, createdAt)` index (no warning of the
   kind at the same or a higher level in the last 7 days / 24 hours; a rise from warning to critical goes out at once);
   the bucket key only absorbs two processes raising at the same moment (P2002, ignored).
-- `title` NVARCHAR(300): "Database is 72% full (7.2 GB of 10 GB)", "No full backup for 31 hours", "No full backup on
+- `title` NVARCHAR(300): "Database is 72% full (36 GB of 50 GB)", "No full backup for 31 hours", "No full backup on
   record".
-- `detailsJson` NVARCHAR(MAX): the reading (`percentUsed`, `usedBytes`, `allocatedBytes`, `limitBytes` / `lastFullFinishedAt`,
-  `ageHours`, `maxAgeHours`; `database`).
+- `detailsJson` NVARCHAR(MAX): the reading (`percentUsed`, `usedBytes`, `allocatedBytes`, `limitBytes`, `limitSource`
+  (CRM-259; older rows have none) / `lastFullFinishedAt`, `ageHours`, `maxAgeHours`; `database`).
 - `recipients` INT: how many Monitoring admins the bell went to. `createdAt`.
 
 Index `(kind, createdAt)`: the quiet-period check and the page's last 10 warnings of a kind. Kept as history (a few rows

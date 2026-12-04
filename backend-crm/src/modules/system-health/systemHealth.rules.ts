@@ -10,12 +10,65 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
- * SQL Server Express caps each database at 10 GB of data (Q27). The cap counts the data (ROWS) files only: the log file
- * doesn't count. SQL Server's "10 GB" is 10 × 1024 MB.
+ * SQL Server Express caps each database's data (Q27; Jira CRM-259): 10 GB from SQL Server 2008 R2 to 2022, 50 GB from
+ * SQL Server 2025 (major version 17, Microsoft "Editions and components of SQL Server 2025"). The cap counts the data
+ * (ROWS) files only: the log file doesn't count. SQL Server's "GB" is 1024 MB.
  */
-export const EXPRESS_DATA_LIMIT_BYTES = 10 * GIB;
-/** `SERVERPROPERTY('EngineEdition')` of Express (the only edition with the cap). */
+export const EXPRESS_LEGACY_DATA_LIMIT_BYTES = 10 * GIB;
+export const EXPRESS_2025_DATA_LIMIT_BYTES = 50 * GIB;
+/** `SERVERPROPERTY('ProductVersion')` major version of SQL Server 2025, the first with the 50 GB Express cap. */
+export const SQL_SERVER_2025_MAJOR_VERSION = 17;
+/** `SERVERPROPERTY('EngineEdition')` of Express (the only edition with a cap). */
 export const EXPRESS_ENGINE_EDITION = 4;
+
+/**
+ * Where the size limit of the Storage tab comes from: the SQL Server 2025 Express cap (50 GB), an older Express cap
+ * (10 GB), an admin's own limit in the `system.healthWarnings` setting (any edition), or none (not Express, no admin limit).
+ */
+export const STORAGE_LIMIT_SOURCES = ['express_2025', 'express', 'override', 'none'] as const;
+export type StorageLimitSource = (typeof STORAGE_LIMIT_SOURCES)[number];
+
+/** Major version of `SERVERPROPERTY('ProductVersion')` (`17.0.1000.7` → 17), or null when it isn't a version. */
+export function sqlServerMajorVersion(productVersion: string | null | undefined): number | null {
+    const match = /^\s*(\d+)(?:\.|\s*$)/.exec(productVersion ?? '');
+    return match ? Number(match[1]) : null;
+}
+
+/**
+ * The Express cap on data for a server version: 50 GB from SQL Server 2025 (major 17) on, else 10 GB. A version that
+ * can't be read gets 10 GB, the lower and so the safer value (warnings come early rather than too late).
+ */
+export function expressDataLimitBytes(productVersion: string | null | undefined): number {
+    const major = sqlServerMajorVersion(productVersion);
+    return major !== null && major >= SQL_SERVER_2025_MAJOR_VERSION ? EXPRESS_2025_DATA_LIMIT_BYTES : EXPRESS_LEGACY_DATA_LIMIT_BYTES;
+}
+
+/** The limit the SQL Server edition sets on its own (what "Automatic" means in the warning settings). */
+export interface AutomaticStorageLimit {
+    limitBytes: number | null;
+    source: Exclude<StorageLimitSource, 'override'>;
+}
+
+/** The edition's own limit: the Express cap for the server's version, or none on every other edition. */
+export function automaticStorageLimit(server: { engineEdition: number | null; productVersion: string | null | undefined }): AutomaticStorageLimit {
+    if (server.engineEdition !== EXPRESS_ENGINE_EDITION) return { limitBytes: null, source: 'none' };
+    const limitBytes = expressDataLimitBytes(server.productVersion);
+    return { limitBytes, source: limitBytes === EXPRESS_2025_DATA_LIMIT_BYTES ? 'express_2025' : 'express' };
+}
+
+/**
+ * The limit in force (one rule for the Storage tab and the hourly check): an admin's own limit (`limitGb`, whole GB)
+ * when set, on any edition; else the edition's own (`automatic`, also returned while an admin's limit is in force).
+ */
+export function effectiveStorageLimit(
+    server: { engineEdition: number | null; productVersion: string | null | undefined },
+    limitGb: number | null | undefined,
+): { limitBytes: number | null; source: StorageLimitSource; automatic: AutomaticStorageLimit } {
+    const automatic = automaticStorageLimit(server);
+    if (typeof limitGb === 'number' && Number.isFinite(limitGb) && limitGb > 0) return { limitBytes: limitGb * GIB, source: 'override', automatic };
+    return { limitBytes: automatic.limitBytes, source: automatic.source, automatic };
+}
+
 export const STORAGE_WARNING_PERCENT = 70;
 export const STORAGE_CRITICAL_PERCENT = 85;
 
@@ -38,7 +91,7 @@ export function storagePercent(usedBytes: number, limitBytes: number | null): nu
 
 /**
  * How full the data files are against the cap: data USED (pages in use, not the allocated file size) over the limit.
- * `no_limit` when there is no cap (not Express).
+ * `no_limit` when there is no limit (not Express and no admin limit).
  */
 export function storageLevel(usedBytes: number, limitBytes: number | null): StorageLevel {
     if (!limitBytes || limitBytes <= 0) return 'no_limit';
@@ -137,7 +190,7 @@ export function quietBlocks(
     return recent.some((w) => w.createdAt.getTime() > since && (LEVEL_RANK[w.level as SystemHealthWarningLevel] ?? 0) >= rank);
 }
 
-/** `7.2 GB`, `640 MB`, `12 KB`, `0 B` (binary units, as SQL Server counts its 10 GB). */
+/** `7.2 GB`, `640 MB`, `12 KB`, `0 B` (binary units, as SQL Server counts its Express cap). */
 export function formatBytes(bytes: number): string {
     const value = Math.max(0, bytes);
     const units: [number, string][] = [
@@ -155,7 +208,7 @@ export function formatBytes(bytes: number): string {
     return `${Math.round(value)} B`;
 }
 
-/** "Database is 72% full (7.2 GB of 10 GB)" (the percentage rounded down, so it never shows a threshold not reached). */
+/** "Database is 72% full (36 GB of 50 GB)" (the percentage rounded down, so it never shows a threshold not reached). */
 export function storageTitle(usedBytes: number, limitBytes: number): string {
     const percent = Math.floor((usedBytes / limitBytes) * 100);
     return `Database is ${percent}% full (${formatBytes(usedBytes)} of ${formatBytes(limitBytes)})`;
@@ -169,20 +222,46 @@ export function backupTitle(ageHours: number | null): string {
     return `No full backup for ${hours} hour${hours === 1 ? '' : 's'}`;
 }
 
-/** What a warning means and what to do, for the bell and the email. */
-export function warningAdvice(kind: SystemHealthWarningKind, level: SystemHealthWarningLevel, neverBackedUp = false): { meaning: string; action: string } {
+/** The storage limit a warning was measured against (its wording follows where the limit comes from). */
+export interface StorageLimitContext {
+    limitBytes: number;
+    source: StorageLimitSource;
+}
+
+/** "the SQL Server Express limit of 50 GB of data" / "the 40 GB size limit an admin set". */
+function limitPhrase(limit: StorageLimitContext | undefined): string {
+    if (!limit) return 'its size limit';
+    const size = formatBytes(limit.limitBytes);
+    if (limit.source === 'override') return `the ${size} size limit an admin set in the warning settings`;
+    return `the SQL Server Express limit of ${size} of data`;
+}
+
+/**
+ * What a warning means and what to do, for the bell and the email. Storage: `storageLimit` is the limit the reading was
+ * measured against (no limit given: worded without a size).
+ */
+export function warningAdvice(
+    kind: SystemHealthWarningKind,
+    level: SystemHealthWarningLevel,
+    context: { neverBackedUp?: boolean; storageLimit?: StorageLimitContext } = {},
+): { meaning: string; action: string } {
     if (kind === 'storage') {
+        const limit = context.storageLimit;
+        const phrase = limitPhrase(limit);
+        const consequence =
+            limit?.source === 'override'
+                ? 'Past it, the disk may run out of room.'
+                : 'When it is full, saving records, attachments and audit entries fails.';
         return {
-            meaning:
-                level === 'critical'
-                    ? 'The database is close to the SQL Server Express limit of 10 GB of data. When it is full, saving records, attachments and audit entries fails.'
-                    : 'The database is filling up towards the SQL Server Express limit of 10 GB of data. When it is full, saving records, attachments and audit entries fails.',
+            meaning: level === 'critical' ? `The database is close to ${phrase}. ${consequence}` : `The database is filling up towards ${phrase}. ${consequence}`,
             action:
-                'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no 10 GB limit).',
+                limit?.source === 'override'
+                    ? 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or add disk space and raise the limit in the warning settings.'
+                    : 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no such cap).',
         };
     }
     return {
-        meaning: neverBackedUp
+        meaning: context.neverBackedUp
             ? 'SQL Server has no full backup of the CRM database on record. A disk failure or a mistake could lose all CRM data.'
             : 'The last full backup of the CRM database is older than it should be. A disk failure or a mistake could lose the changes made since.',
         action: 'Check the backup job on the database server (SQL Server Agent or the scheduled task that runs it): did it run, and did it fail? Then take a full backup.',

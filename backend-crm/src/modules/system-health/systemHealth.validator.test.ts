@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { findSetting } from '../settings/settings.registry.js';
+import { parseStored, type StoredSetting } from '../settings/settings.service.js';
 import { defaultHealthWarningSettings, HEALTH_WARNINGS_SETTING, healthWarningSettingsSchema } from './systemHealth.setting.js';
 import { restoreDrillBodySchema } from './systemHealth.validator.js';
 
@@ -55,10 +56,10 @@ describe('restore drill body', () => {
 });
 
 describe('system.healthWarnings setting', () => {
-    it('is a Monitoring setting with both warnings, a 26-hour backup age and email on by default', () => {
+    it('is a Monitoring setting with both warnings, an automatic size limit, a 26-hour backup age and email on by default', () => {
         assert.equal(findSetting('system.healthWarnings'), HEALTH_WARNINGS_SETTING);
         assert.equal(HEALTH_WARNINGS_SETTING.area, 'monitoring');
-        assert.deepEqual(defaultHealthWarningSettings(), { storage: { enabled: true }, backups: { enabled: true, maxAgeHours: 26 }, emailAdmins: true });
+        assert.deepEqual(defaultHealthWarningSettings(), { storage: { enabled: true, limitGb: null }, backups: { enabled: true, maxAgeHours: 26 }, emailAdmins: true });
     });
 
     it('takes a max backup age of 6 to 168 whole hours', () => {
@@ -70,5 +71,29 @@ describe('system.healthWarnings setting', () => {
         assert.equal(withAge(12.5).success, false);
         const message = withAge(200);
         assert.equal(message.success ? '' : message.error.issues[0].message, 'Maximum backup age can be at most 168.');
+    });
+
+    it('takes an own size limit of 1 to 1,00,000 whole GB, or null for automatic', () => {
+        const withLimit = (limitGb: unknown) => healthWarningSettingsSchema.safeParse({ ...defaultHealthWarningSettings(), storage: { enabled: true, limitGb } });
+        const messageOf = (limitGb: unknown) => {
+            const result = withLimit(limitGb);
+            return result.success ? '' : result.error.issues[0].message;
+        };
+        assert.equal(withLimit(null).success, true);
+        assert.equal(withLimit(1).success, true);
+        assert.equal(withLimit(100_000).success, true);
+        assert.equal(messageOf(0), 'Size limit must be at least 1 GB.');
+        assert.equal(messageOf(100_001), 'Size limit can be at most 1,00,000 GB.');
+        assert.equal(messageOf(12.5), 'Size limit must be a whole number of GB.');
+        assert.equal(messageOf('40'), 'Size limit must be a number of GB.');
+    });
+
+    it('reads a value stored before CRM-259 (no size limit) as automatic, keeping its other fields', () => {
+        const old = { storage: { enabled: false }, backups: { enabled: true, maxAgeHours: 48 }, emailAdmins: false };
+        const stored = (value: unknown): StoredSetting => ({ valueJson: JSON.stringify(value), version: 3, updatedBy: 'mona', updatedAt: '2026-11-01T10:00:00.000Z' });
+        const row = stored(old);
+        assert.deepEqual(parseStored(HEALTH_WARNINGS_SETTING, row), { storage: { enabled: false, limitGb: null }, backups: { enabled: true, maxAgeHours: 48 }, emailAdmins: false });
+        const saved = stored({ ...old, storage: { enabled: true, limitGb: 40 } });
+        assert.equal(parseStored(HEALTH_WARNINGS_SETTING, saved)?.storage.limitGb, 40);
     });
 });

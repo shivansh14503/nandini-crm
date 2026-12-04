@@ -10,7 +10,16 @@ import { personVars, sendTemplatedMail, type TemplatedMailInput } from '../email
 import { crmUrl } from '../notifications/morningSummary.links.js';
 import { notify, type NotificationInput } from '../notifications/notification.producer.js';
 import { monitoringAdmins, type AlertRecipient } from '../security-alerts/securityAlert.service.js';
-import { quietBlocks, quietMs, WARNING_TITLE_MAX, warningAdvice, warningDedupeKey, type SystemHealthWarningKind, type SystemHealthWarningLevel } from './systemHealth.rules.js';
+import {
+    quietBlocks,
+    quietMs,
+    WARNING_TITLE_MAX,
+    warningAdvice,
+    warningDedupeKey,
+    type StorageLimitContext,
+    type SystemHealthWarningKind,
+    type SystemHealthWarningLevel,
+} from './systemHealth.rules.js';
 import { loadHealthWarningSettings, type HealthWarningSettings } from './systemHealth.setting.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, systemHealthPath } from './systemHealthLinks.js';
 
@@ -31,7 +40,12 @@ export interface RaiseWarningInput {
     details: Record<string, unknown>;
     /** Backup warnings: there is no full backup at all (changes the wording). */
     neverBackedUp?: boolean;
+    /** Storage warnings: the limit the reading was measured against (the wording names its size and source). */
+    storageLimit?: StorageLimitContext;
 }
+
+/** What changes a warning's wording. */
+type AdviceContext = Pick<RaiseWarningInput, 'neverBackedUp' | 'storageLimit'>;
 
 type WarningDb = Pick<TransactionClient, 'systemHealthWarning'>;
 
@@ -50,9 +64,13 @@ export interface WarningDeps {
 export const warningTab = (kind: SystemHealthWarningKind) => (kind === 'backup' ? 'backups' : 'storage');
 
 /** Bell rows of a new warning: one per recipient. Pure. */
-export function warningNotifications(warning: Pick<SystemHealthWarning, 'id' | 'kind' | 'level' | 'title'>, recipients: readonly AlertRecipient[], neverBackedUp = false): NotificationInput[] {
+export function warningNotifications(
+    warning: Pick<SystemHealthWarning, 'id' | 'kind' | 'level' | 'title'>,
+    recipients: readonly AlertRecipient[],
+    context: AdviceContext = {},
+): NotificationInput[] {
     const kind = warning.kind as SystemHealthWarningKind;
-    const { meaning } = warningAdvice(kind, warning.level as SystemHealthWarningLevel, neverBackedUp);
+    const { meaning } = warningAdvice(kind, warning.level as SystemHealthWarningLevel, context);
     return recipients.map((r) => ({
         username: r.username,
         kind: 'system_health',
@@ -76,12 +94,12 @@ export function createWarningRaiser(deps: WarningDeps) {
             severity: row.level === 'critical' ? 'CRITICAL' : 'WARNING',
         });
         try {
-            await deps.notify(warningNotifications(row, recipients, input.neverBackedUp));
+            await deps.notify(warningNotifications(row, recipients, input));
         } catch (err) {
             logger.error({ warningId: row.id, err: (err as Error).message }, 'System health notifications could not be written');
         }
         if (!settings.emailAdmins) return;
-        const { meaning, action } = warningAdvice(input.kind, input.level, input.neverBackedUp);
+        const { meaning, action } = warningAdvice(input.kind, input.level, input);
         const time = formatExpiry(row.createdAt, ENV.BUSINESS_TIMEZONE);
         const pageUrl = crmUrl(deps.appUrl(), systemHealthPath(warningTab(input.kind)));
         for (const r of recipients) {

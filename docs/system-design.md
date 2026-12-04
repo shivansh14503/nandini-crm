@@ -880,10 +880,18 @@ As of 2026-12-04; `backend-crm/src/modules/system-health`, tables `DbSizeSnapsho
 SQL Server / server level (the backup and restore runbook is roadmap Phase 6, not written yet): the CRM only reads what
 SQL Server records and warns.
 
-- **Storage (DAT-07).** SQL Server Express caps a database at **10 GB of data** (Q27; `EXPRESS_DATA_LIMIT_BYTES` =
-  10 × 1024³). The cap applies when `SERVERPROPERTY('EngineEdition') = 4` (Express); other editions show "no limit"
-  (`level: no_limit`). The percentage is the data **in use** (`FILEPROPERTY(name, 'SpaceUsed')` of the ROWS files,
-  8 KB pages, BIGINT) over the cap; the allocated file size and the log file don't count (the page says so). Levels:
+- **Storage (DAT-07).** SQL Server Express caps a database's **data**: **10 GB** from SQL Server 2008 R2 to 2022 and
+  **50 GB** from SQL Server 2025 (Q27; CRM-259, Microsoft "Editions and components of SQL Server 2025").
+  `expressDataLimitBytes(productVersion)` reads the major version of `SERVERPROPERTY('ProductVersion')`: 17 or later
+  (2025: `17.0.1000.7`) → 50 × 1024³, anything else → 10 × 1024³, and a version that can't be read also gets 10 GB (the
+  lower value, so warnings come early rather than late). The cap applies when `SERVERPROPERTY('EngineEdition') = 4`
+  (Express). An admin may set an own limit (`storage.limitGb` of the setting below, whole GB): it beats the edition's on
+  **any** edition (e.g. a disk budget for a Standard edition database). `effectiveStorageLimit()` is the one rule the page
+  and the hourly check share; `limitSource` says where the limit comes from (`express_2025` | `express` | `override` |
+  `none`) and `automaticLimit` is the edition's own (shown in the Warning settings dialog as what "Automatic" means, and
+  on the page when an admin's limit is above the Express cap, which still stops the database). No limit at all →
+  `level: no_limit` ("No size cap on Standard Edition"). The percentage is the data **in use** (`FILEPROPERTY(name, 'SpaceUsed')` of the ROWS files,
+  8 KB pages, BIGINT) over the limit; the allocated file size and the log file don't count (the page says so). Levels:
   `warning` at 70%, `critical` at 85% (`systemHealth.rules.ts`). The page also lists the files
   (`sys.database_files`: size, used, max size, growth), the 15 biggest tables (`sys.dm_db_partition_stats` joined to
   `sys.tables`, reserved pages including LOB data, so attachments in `RecordFile.data` show), the audit log's size,
@@ -932,13 +940,19 @@ SQL Server records and warns.
   WARNING or CRITICAL at 85%), ring the bell of every active, non-group Monitoring admin (`monitoringAdmins()`, shared
   with §3.6; kind `system_health`, §5.1) and, when `emailAdmins` is on, queue the `system_health` email (§5.2a,
   essential, dedupe `system_health:<warningId>:<username>`) with what it means and what to do (storage: remove
-  attachments no longer needed, plan an archive of old audit log entries, or move to a paid edition; backup: check the
-  backup job on the server, then take a full backup). Titles: "Database is 72% full (7.2 GB of 10 GB)" (percent
+  attachments no longer needed, plan an archive of old audit log entries, or move to a paid edition, or with an admin's
+  limit add disk space and raise it; the text names the limit and its source, e.g. "the SQL Server Express limit of 50 GB
+  of data" / "the 40 GB size limit an admin set"; backup: check the backup job on the server, then take a full backup).
+  Storage warnings are measured against the same limit as the page (`summarizeStorage` with the setting's `limitGb`;
+  `detailsJson` keeps `limitBytes` and `limitSource`). Titles: "Database is 72% full (36 GB of 50 GB)" (percent
   rounded down), "No full backup for 31 hours" (days from 72 hours), "No full backup on record".
-- **Setting** `system.healthWarnings` (§3.8, area Monitoring): `{ storage: { enabled }, backups: { enabled,
-  maxAgeHours (6–168) }, emailAdmins }`, built-in on / 26 h / on; edited from the page's Warning settings dialog with the
-  registry's version check. A save refreshes both tabs (`systemHealthKeys.all`), since `GET /backups` answers with the
-  max age and the level it gives. The tabs' "admins are warned …" lines read the setting too: with a warning turned
+- **Setting** `system.healthWarnings` (§3.8, area Monitoring): `{ storage: { enabled, limitGb (1–100000 whole GB, or
+  null = automatic) }, backups: { enabled, maxAgeHours (6–168) }, emailAdmins }`, built-in on / automatic / 26 h / on;
+  edited from the page's Warning settings dialog with the registry's version check (Size limit: "Automatic (from the SQL
+  Server edition)" saves null, "Set it myself" takes the GB). `limitGb` defaults to null in the schema, so a value
+  stored before CRM-259 still reads (as automatic) instead of falling back to the whole default. A save refreshes both
+  tabs (`systemHealthKeys.all`), since `GET /storage` answers with the limit and `GET /backups` with the max age and the
+  level they give (the setting is read on every call, outside the 60 s SQL Server read cache). The tabs' "admins are warned …" lines read the setting too: with a warning turned
   off they say so instead (nobody is told if backups stop / as the database fills).
 - **Restore drills.** A fixed seven-step checklist (`RESTORE_DRILL_STEPS`: pick the latest full backup and the log
   backups after it; RESTORE VERIFYONLY; restore to a separate test database, never over the live one; check record
@@ -989,8 +1003,9 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
 - **What stays where it is.** Existing settings keep their own tables and routes (Company Formats, Document Series,
   Email). Form Builder module settings keep `formConfigService.updateModuleSetting`, which now also bumps `version`.
 - **Storage and backup warnings** (`system.healthWarnings`, area Monitoring, DAT-07 / DAT-08, §3.6a): `{ storage: {
-  enabled }, backups: { enabled, maxAgeHours (6–168) }, emailAdmins }`; edited from Admin › Storage & Backups › Warning
-  settings; read by the hourly check (falls back to the built-in values when it can't be read).
+  enabled, limitGb (1–100000 or null = automatic, CRM-259) }, backups: { enabled, maxAgeHours (6–168) }, emailAdmins }`;
+  edited from Admin › Storage & Backups › Warning settings; read by the hourly check and the Storage tab (falls back to
+  the built-in values when it can't be read).
 - **Security alert rules** (`security.alertRules`, area Monitoring, SEC-12, §3.6): `{ failedSignIns: { enabled,
   threshold, windowMinutes }, deletes: { enabled, threshold, windowMinutes }, largeExport: { enabled, rows },
   adminGranted: { enabled }, cooldownMinutes, emailAdmins }`; edited from the Alerts tab of Admin › Audit Log. Its
