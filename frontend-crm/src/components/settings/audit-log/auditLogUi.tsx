@@ -44,13 +44,13 @@ export function recordHref(module: string, entityId: string): string | null {
     }
 }
 
-interface Tone {
+export interface Tone {
     color: string;
     bg: string;
     border: string;
 }
 
-const TONES: Record<'success' | 'error' | 'warning' | 'info' | 'neutral', Tone> = {
+export const TONES: Record<'success' | 'error' | 'warning' | 'info' | 'neutral', Tone> = {
     success: { color: 'var(--mui-palette-success-main)', bg: 'var(--mui-palette-success-soft)', border: 'var(--mui-palette-success-softBorder)' },
     error: { color: 'var(--mui-palette-error-main)', bg: 'var(--mui-palette-error-soft)', border: 'var(--mui-palette-error-softBorder)' },
     warning: { color: 'var(--crm-amber-700)', bg: 'var(--mui-palette-warning-soft)', border: 'var(--mui-palette-warning-softBorder)' },
@@ -73,9 +73,14 @@ function actionTone(action: string): Tone {
         case 'IMPERSONATE_START':
         case 'IMPERSONATE_END':
             return TONES.warning;
+        case 'SECURITY_ALERT':
+            return TONES.error;
+        case 'SECURITY_ALERT_RESOLVE':
+            return TONES.success;
         case 'REVERT':
         case 'CONVERT':
         case 'IMPORT':
+        case 'SECURITY_ALERT_ACK':
             return TONES.info;
         default:
             return TONES.neutral;

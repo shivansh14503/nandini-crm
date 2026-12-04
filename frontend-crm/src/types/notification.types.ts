@@ -14,15 +14,17 @@ export const NOTIFICATION_KINDS = [
     'integration_secret_expiring',
     'booking_created',
     'records_transferred',
+    'security_alert',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Module of the record a notification is about. */
 /**
  * `admin-integrations`: calendar_sync_issue / integration_secret_expiring (admins only), opens Admin › API
- * Integrations. calendar_sync_error / calendar_invites_held are about an activity (`activities`).
+ * Integrations. calendar_sync_error / calendar_invites_held are about an activity (`activities`). `audit-log`:
+ * security_alert (Monitoring admins only), the entity id is the alert's id; opens Admin › Audit Log on the alert.
  */
-export type NotificationEntityModule = 'activities' | 'contracts' | 'admin-integrations' | '';
+export type NotificationEntityModule = 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */
 export interface CrmNotification {
@@ -42,8 +44,8 @@ export interface CrmNotification {
     readAt: string;
     /** ISO instant. */
     createdAt: string;
-    /** App route to open: `/calendar?activity=<id>`, `/contracts/<id>`, `/admin/integrations` (`?tab=people&issue=calendar_problem`), or ''
-     * when nowhere. */
+    /** App route to open: `/calendar?activity=<id>`, `/contracts/<id>`, `/admin/integrations` (`?tab=people&issue=calendar_problem`),
+     * `/admin/audit-log?tab=alerts&alert=<id>`, or '' when nowhere. */
     href: string;
 }
 

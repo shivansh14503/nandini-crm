@@ -7,6 +7,7 @@ import { text, toIso } from '../../utils/mappers.js';
 import { invalidateUnreadCounts } from './notification.producer.js';
 import { formatNotificationCursor, notificationListQuerySchema } from './notification.validator.js';
 import { ADMIN_INTEGRATIONS_ENTITY_MODULE, ADMIN_INTEGRATIONS_PAGE, PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID } from '../calendar-sync/connection.constants.js';
+import { alertPath, AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../security-alerts/alertLinks.js';
 
 /**
  * The signed-in user's notifications (navbar bell). Personal rows: every query is limited to `username =` the caller,
@@ -28,13 +29,13 @@ export interface NotificationDto {
     id: string;
     /**
      * activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue |
-     * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created
-     * (notification.producer.ts)
+     * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created | records_transferred |
+     * security_alert (notification.producer.ts)
      */
     kind: string;
     title: string;
     body: string;
-    /** activities | contracts, '' when none. */
+    /** activities | contracts | admin-integrations | audit-log, '' when none. */
     entityModule: string;
     entityId: string;
     /** ISO instant the notification is about (activity start, renewal reminder), '' when none. */
@@ -58,12 +59,13 @@ export interface NotificationPage {
 /**
  * App route of the record a notification is about: activities open in the calendar's drawer. Page-level targets come
  * first: `admin-integrations` → Admin › API Integrations (calendar_sync_issue; the People tab filtered to calendar
- * problems for the daily digest).
+ * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert).
  */
 export function notificationHref(entityModule: string | null, entityId: string | null): string {
     if (entityModule === ADMIN_INTEGRATIONS_ENTITY_MODULE) {
         return entityId === PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID ? `${ADMIN_INTEGRATIONS_PAGE}?tab=people&issue=calendar_problem` : ADMIN_INTEGRATIONS_PAGE;
     }
+    if (entityModule === AUDIT_LOG_ENTITY_MODULE) return entityId ? alertPath(entityId) : `${AUDIT_LOG_PAGE}?tab=alerts`;
     if (!entityId) return '';
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;

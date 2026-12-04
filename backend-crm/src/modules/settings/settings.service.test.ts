@@ -189,6 +189,22 @@ describe('settingsService', () => {
         await assert.rejects(settingsService.save({ key: KEY }, { value: { minLength: 8, expiryDays: 0 } }, admin), ZodError);
     });
 
+    it('a saveSchema checks saves only: a stored value past its tighter bound still reads (clamped by the read schema)', async () => {
+        forgetSettingForTests(KEY);
+        const readSchema = z.object({ minLength: z.number().int().min(6).max(64).transform((n) => Math.min(n, 12)), expiryDays: z.number().int().min(0) });
+        const saveSchema = z.object({ minLength: z.number().int().min(6).max(12), expiryDays: z.number().int().min(0) });
+        const def = defineSetting({ key: KEY, area: 'users', label: 'Password policy', schema: readSchema, saveSchema, defaultValue: () => ({ minLength: 8, expiryDays: 0 }) });
+        setup([stored({ minLength: 20, expiryDays: 90 }, 2)]);
+        assert.deepEqual(await settingsService.read(def), { minLength: 12, expiryDays: 90 }, 'clamped, the other field kept');
+        assert.equal((await settingsService.get({ key: KEY }, admin)).isDefault, false);
+        await assert.rejects(
+            settingsService.save({ key: KEY }, { value: { minLength: 20, expiryDays: 90 }, clientVersion: 2 }, admin),
+            (err: unknown) => err instanceof ZodError && err.issues[0].path.join('.') === 'value.minLength',
+        );
+        const saved = await settingsService.save({ key: KEY }, { value: { minLength: 12, expiryDays: 90 }, clientVersion: 2 }, admin);
+        assert.equal(saved.version, 3);
+    });
+
     it('an unknown key is a 404', async () => {
         setup();
         await assert.rejects(settingsService.get({ key: 'test.nobody' }, admin), (err: unknown) => err instanceof HttpError && err.statusCode === 404);

@@ -9,6 +9,7 @@ import { prisma } from '../../config/prisma.js';
 import type { AuditExport } from '../../generated/prisma/client.js';
 import { auditExportQueue, tryEnqueue } from '../../jobs/queues.js';
 import { auditService } from '../../services/audit.service.js';
+import { noteAuditLogExport } from '../security-alerts/securityAlert.signals.js';
 import { currentAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -169,6 +170,8 @@ export async function runExport(id: string, origin?: AuditOrigin): Promise<void>
             where: { id },
             data: { status: 'completed', rowCount: progress.rows, truncated: progress.truncated, fileName, fileSize: size, finishedAt: new Date() },
         });
+        // A large export of the audit log raises a security alert (SEC-12; best effort, never fails or delays the export).
+        void noteAuditLogExport({ username: row.requestedBy, exportId: id, rows: progress.rows, truncated: progress.truncated });
     } catch (err) {
         logger.error({ exportId: id, err: (err as Error).message }, 'Audit log export failed');
         await rm(file, { force: true }).catch(() => undefined);

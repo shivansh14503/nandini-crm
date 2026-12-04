@@ -39,6 +39,24 @@ describe('moduleFor', () => {
     });
 });
 
+describe('security alerts and list exports (SEC-12)', () => {
+    it('a list export is a SECURITY notice filed under the module it exported', () => {
+        const changes = { module: 'partner-companies', rows: 12, total: 12, truncated: false, selection: 'view' };
+        assert.equal(moduleFor('ListExport', changes), 'partner-companies');
+        assert.equal(categoryFor('ListExport', 'EXPORT'), 'SECURITY');
+        assert.equal(severityFor('EXPORT', 'SECURITY'), 'NOTICE');
+        assert.equal(labelFromChanges('ListExport', 'partner-companies', changes), 'Partner Companies list export');
+    });
+    it('an alert raised is a SECURITY warning on the Audit Log; acknowledging and resolving it are notices', () => {
+        assert.equal(moduleFor('SecurityAlert'), 'audit-log');
+        for (const action of ['SECURITY_ALERT', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE'] as const) assert.equal(categoryFor('SecurityAlert', action), 'SECURITY');
+        assert.equal(severityFor('SECURITY_ALERT', 'SECURITY'), 'WARNING');
+        assert.equal(severityFor('SECURITY_ALERT_ACK', 'SECURITY'), 'NOTICE');
+        assert.equal(severityFor('SECURITY_ALERT_RESOLVE', 'SECURITY'), 'NOTICE');
+        assert.equal(labelFromChanges('SecurityAlert', '4', { rule: 'mass_deletes', title: '72 records deleted by asha in 10 minutes' }), '72 records deleted by asha in 10 minutes');
+    });
+});
+
 describe('categoryFor / severityFor', () => {
     it('sign-ins and refused access are SECURITY whatever the entity', () => {
         assert.equal(categoryFor('User', 'LOGIN'), 'SECURITY');

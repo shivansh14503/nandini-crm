@@ -49,7 +49,8 @@ import {
 } from './userAdmin.rules.js';
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from './userAdmin.validator.js';
 import { canonicalRoleName, roleOptionsFrom, type RoleOption } from './roles.js';
-import { adminAreaNotHeldMessage, type AdminAreaGrant } from '../roles/adminAreas.js';
+import { adminAreaNotHeldMessage, NO_ADMIN_AREAS, type AdminAreaGrant } from '../roles/adminAreas.js';
+import { noteAdminGrants } from '../security-alerts/securityAlert.signals.js';
 import { normalizePermissions } from '../roles/permissions.js';
 import { ADMIN_ROSTER_LOCK, grantIn, roleGrantsIn } from '../roles/role.service.js';
 import { assertMayManageUser, userLockKey, type RoleGrants } from './manageGuard.js';
@@ -176,6 +177,15 @@ function assertFullNameFits(fullName: string, path: string): void {
     if (issue) throw fieldError(issue, StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', path);
 }
 
+/** A user's admin areas before and after a change, for the admin access granted alert (SEC-12). */
+const adminGrantChange = (user: { username: string; fullName: string; role: string }, before: AdminAreaGrant, after: AdminAreaGrant) => ({
+    username: user.username,
+    name: user.fullName,
+    role: user.role,
+    before,
+    after,
+});
+
 const audit = (tx: TransactionClient, actor: AuthUser, id: number, action: 'CREATE' | 'UPDATE' | 'STATUS_CHANGE', changes: unknown) =>
     auditService.record(tx, { entityType: 'User', entityId: String(id), action, changedBy: actor.username, changes });
 
@@ -189,6 +199,10 @@ export interface CreatedUserRecord {
     firstName: string | null;
     fullName: string;
     isGroupUser: boolean;
+    /** Their role (Users.Role). */
+    role: string;
+    /** The admin areas the role gave them, read in the save's transaction (security alerts, SEC-12); none on a replay. */
+    adminGrant: AdminAreaGrant;
     /** Bulk add only: this sheet row of this import had already added the user (a batch sent again), nothing was saved. */
     replayed?: boolean;
 }
@@ -260,7 +274,7 @@ export async function createUserRecord(
         if (checksEmail) await assertUserEmailFree(tx, email, null);
         if (input.reportsToId) await assertManager(tx, null, input.reportsToId);
         const role = await pickedRole(tx, input.role);
-        await assertMayManage(tx, actor, null, role, 'role');
+        const grants = await assertMayManage(tx, actor, null, role, 'role');
         const department = input.department ? canonicalDepartment(input.department, await knownDepartments(tx)) : null;
 
         const created = await tx.user.create({
@@ -288,14 +302,14 @@ export async function createUserRecord(
         // A snapshot of the new user: no password or hash.
         await audit(tx, actor, created.id, 'CREATE', adminUserAuditSnapshot(created));
         if (importRow) await tx.userImportRow.create({ data: { ...importRow, userId: created.id } });
-        return { replayed: false as const, user: created };
+        return { replayed: false as const, user: created, adminGrant: grantIn(grants, role) };
     });
     if (saved.replayed) {
         const u = saved.user;
-        return { id: u.id, username: u.username, email: u.email ?? email, firstName: u.firstName, fullName: u.fullName, isGroupUser: u.isGroupUser, replayed: true };
+        return { id: u.id, username: u.username, email: u.email ?? email, firstName: u.firstName, fullName: u.fullName, isGroupUser: u.isGroupUser, role: input.role, adminGrant: NO_ADMIN_AREAS, replayed: true };
     }
     const row = saved.user;
-    return { id: row.id, username: row.username, email, firstName: row.firstName, fullName: row.fullName, isGroupUser };
+    return { id: row.id, username: row.username, email, firstName: row.firstName, fullName: row.fullName, isGroupUser, role: row.role, adminGrant: saved.adminGrant };
 }
 
 // ── Service ──────────────────────────────────────────────────────────────────
@@ -418,6 +432,8 @@ export const userAdminService = {
      */
     async create(actor: AuthUser, input: CreateUserInput): Promise<CreateUserResult> {
         const row = await createUserRecord(actor, input, { companyDomains: (await loadCalendarSettings()).companyDomains });
+        // A new user whose role holds admin areas raises a security alert (SEC-12).
+        void noteAdminGrants(actor.username, [adminGrantChange(row, NO_ADMIN_AREAS, row.adminGrant)], { via: 'user_created' });
         await invalidateUserCaches();
         // A new person with a company email on a served domain starts syncing their calendar (P2-2b).
         await reconcileUserQuietly(row.username, 'user_created', { actor: actor.username });
@@ -467,9 +483,12 @@ export const userAdminService = {
             if (email && startsHolding) await assertUserEmailFree(tx, email, id);
 
             const role = input.role !== undefined && input.role !== before.role ? await pickedRole(tx, input.role) : before.role;
+            // The admin areas before and after a role change of an active user (security alerts, SEC-12).
+            let grantChange: { before: AdminAreaGrant; after: AdminAreaGrant } | null = null;
             if (role !== before.role) {
                 const grants = await assertMayManage(tx, actor, before.role, role, 'role');
                 await assertAdminsKept(tx, actor, grants, before, { role, isActive: before.isActive }, 'role');
+                if (before.isActive) grantChange = { before: grantIn(grants, before.role), after: grantIn(grants, role) };
             }
 
             let department = before.department;
@@ -492,7 +511,7 @@ export const userAdminService = {
                 onLeave: input.onLeave ?? before.onLeave,
             };
             const changes = diffRecords(adminUserAuditSnapshot(before), adminUserAuditSnapshot({ ...before, ...next }));
-            if (Object.keys(changes).length === 0) return { row: before, changed: false, roleChanged: false };
+            if (Object.keys(changes).length === 0) return { row: before, changed: false, roleChanged: false, grantChange: null };
 
             // Only the columns that change: one this edit leaves alone is never written back from `before`, so a concurrent
             // write to it (the People screen's email, which doesn't take this user's lock) isn't reverted.
@@ -501,9 +520,13 @@ export const userAdminService = {
             if ('email' in data) await revokeOutstandingInvites(tx, id);
             const after = await tx.user.update({ where: { id }, data, select: ADMIN_USER_SELECT });
             await audit(tx, actor, id, 'UPDATE', changes);
-            return { row: after, changed: true, roleChanged: 'role' in changes };
+            return { row: after, changed: true, roleChanged: 'role' in changes, grantChange };
         });
 
+        if (outcome.grantChange) {
+            const { before, after } = outcome.grantChange;
+            void noteAdminGrants(actor.username, [adminGrantChange(outcome.row, before, after)], { via: 'user_role' });
+        }
         if (outcome.changed) {
             await invalidateUserCaches();
             // Email or group-login changes move / start / stop the person's calendar sync (P2-2b).
@@ -555,8 +578,8 @@ export const userAdminService = {
             await acquireLocks(tx, [userLock(id)]);
             const before = await tx.user.findUnique({ where: { id }, select: { isActive: true, isGroupUser: true, email: true, role: true } });
             if (!before) throw userNotFound();
-            await assertMayManage(tx, actor, before.role, null);
-            if (before.isActive) return false;
+            const grants = await assertMayManage(tx, actor, before.role, null);
+            if (before.isActive) return null;
             const email = normalizeUserEmail(before.email);
             if (email && !before.isGroupUser) {
                 await acquireLocks(tx, [userEmailLockKey(email)]);
@@ -564,11 +587,15 @@ export const userAdminService = {
             }
             await tx.user.update({ where: { id }, data: { isActive: true, deactivatedAt: null } });
             await audit(tx, actor, id, 'STATUS_CHANGE', { isActive: { from: false, to: true } });
-            return true;
+            // An inactive user holds no admin access: activating one whose role holds areas grants them (SEC-12).
+            return { adminGrant: grantIn(grants, before.role) };
         });
         if (changed) await invalidateUserCaches();
         const dto = await loadDto(id);
-        if (changed) await reconcileUserQuietly(dto.username, 'user_activated', { actor: actor.username });
+        if (changed) {
+            void noteAdminGrants(actor.username, [{ username: dto.username, name: dto.fullName, role: dto.role, before: NO_ADMIN_AREAS, after: changed.adminGrant }], { via: 'user_activated' });
+            await reconcileUserQuietly(dto.username, 'user_activated', { actor: actor.username });
+        }
         return { ...dto, signedOutSessions: null };
     },
 

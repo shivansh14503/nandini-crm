@@ -1747,6 +1747,47 @@ model AuditExport {
   @@index([createdAt])
 }
 
+/// A security alert (Admin › Audit Log › Alerts, SEC-12): a rule of the `security.alertRules` setting fired (failed
+/// sign-ins from one IP, many deletes by one person, a large export, admin access granted). Raised at most once per rule
+/// and subject per cooldown (sliding; the unique `dedupeKey` absorbs concurrent raises), then sent to the bell (`security_alert`) and, when the setting says
+/// so, emailed to every Monitoring admin. Lifecycle: open → acknowledged → resolved (open → resolved too). Not a ledger
+/// table: the status changes; who raised, acknowledged and resolved it is also in AuditLog (SECURITY_ALERT*).
+model SecurityAlert {
+  id             Int       @id @default(autoincrement())
+  /// failed_sign_ins | mass_deletes | large_export | admin_granted (security-alerts/rules.ts)
+  rule           String    @db.NVarChar(40)
+  /// What the rule counted by: an IP, a username, `<username>:<module>`, or the grant's event id.
+  subjectKey     String    @db.NVarChar(200)
+  /// `<rule>:<subjectKey>:<cooldown bucket>` (admin_granted: `<rule>:<event id>`): absorbs two raises at the same moment
+  /// (the cooldown itself is the sliding check on `[rule, subjectKey, createdAt]`).
+  dedupeKey      String    @unique @db.NVarChar(300)
+  /// WARNING | CRITICAL
+  severity       String    @db.NVarChar(10)
+  /// e.g. "6 failed sign-ins from 203.0.113.5 in 10 minutes".
+  title          String    @db.NVarChar(300)
+  /// JSON: counts, window, ip / user / module, up to 20 sample audit entry ids (frontend SecurityAlertDetails).
+  detailsJson    String    @db.NVarChar(Max)
+  eventCount     Int
+  windowStart    DateTime
+  windowEnd      DateTime
+  /// open | acknowledged | resolved
+  status         String    @default("open") @db.NVarChar(15)
+  acknowledgedBy String?   @db.NVarChar(50)
+  acknowledgedAt DateTime?
+  resolvedBy     String?   @db.NVarChar(50)
+  resolvedAt     DateTime?
+  /// Resolution note: long text, no limit.
+  note           String?   @db.NVarChar(Max)
+  createdAt      DateTime  @default(now())
+
+  /// The Alerts tab's status pills (newest first) and the open count.
+  @@index([status, createdAt])
+  /// The Alerts tab's "All" pill.
+  @@index([createdAt])
+  /// The sliding cooldown of a raise: the latest alert of a rule and subject (securityAlertService.raise).
+  @@index([rule, subjectKey, createdAt])
+}
+
 /// A SQL Server ledger digest (`sys.sp_generate_database_ledger_digest`): the hash of the latest ledger block, which
 /// "Verify integrity" checks the AuditLog ledger against. The trusted copy is the JSON file under AUDIT_DIGEST_DIR
 /// (outside the database); this row only lists digests on the Admin › Audit Log screen.
@@ -1993,11 +2034,12 @@ model Notification {
   id           String    @id @default(uuid()) @db.NVarChar(50)
   /// Recipient (username, like TableFilter).
   username     String    @db.NVarChar(50)
-  /// activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue | booking_created | records_transferred
+  /// activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue | booking_created | records_transferred | security_alert
   kind         String    @db.NVarChar(40)
   title        String    @db.NVarChar(200)
   body         String?   @db.NVarChar(500)
-  /// CrmModuleKey of the record it is about (activities | contracts) and its id.
+  /// CrmModuleKey of the record it is about (activities | contracts), `admin-integrations`, or `audit-log` (a security
+  /// alert, entityId = SecurityAlert.id), and its id.
   entityModule String?   @db.NVarChar(30)
   entityId     String?   @db.NVarChar(50)
   /// The moment the notification is about (activity start, renewal reminder), UTC.

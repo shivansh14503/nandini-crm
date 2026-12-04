@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge as MuiBadge, Box, Button, ButtonBase, InputAdornment, MenuItem, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
@@ -13,6 +13,10 @@ import TodayOutlinedIcon from '@mui/icons-material/TodayOutlined';
 import LockPersonOutlinedIcon from '@mui/icons-material/LockPersonOutlined';
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
+import { AppToast } from '@/components/common/AppToast';
+import { ROUTES } from '@/config/constants';
+import { useSecurityAlertSummary } from '@/hooks/queries/useSecurityAlerts';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { ActiveFilterChips, TableFilterModal, useFilterController, type FilterCondition, type FilterCriteria } from '@/components/common/TableFilter';
 import { TableSkeleton } from '@/components/common/skeletons';
@@ -25,6 +29,8 @@ import { useAuditExport } from './AuditExportButton';
 import { AuditIntegrityPanel } from './AuditIntegrityPanel';
 import { AuditUserHeader } from './AuditUserHeader';
 import { useAuditUsersList } from './AuditUsersList';
+import { SecurityAlertDrawer } from './SecurityAlertDrawer';
+import { useSecurityAlertsPanel } from './SecurityAlertsPanel';
 import { AUDIT_FILTER_SCOPE, AUDIT_TABS, aggregateRange, criteriaToQuery, useAuditFilterFields, type AuditTab, type CategoryTab } from './auditLogFilter';
 import { AUDIT_LOG_KEY } from './auditLogUi';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
@@ -54,7 +60,24 @@ function periodLabel(fromIso: string, toIso: string): string {
     return from === to ? shortDate(from, multiYear) : `${shortDate(from, multiYear)} – ${shortDate(to, multiYear)}`;
 }
 
-function StatTile({ label, value, hint, icon, alert, onClick }: { label: string; value: number | undefined; hint: string; icon: React.ReactNode; alert?: boolean; onClick?: () => void }) {
+function StatTile({
+    label,
+    value,
+    hint,
+    icon,
+    alert,
+    onClick,
+    tooltip = 'Show these entries',
+}: {
+    label: string;
+    /** undefined: loading; null: couldn't be loaded. */
+    value: number | null | undefined;
+    hint: string;
+    icon: React.ReactNode;
+    alert?: boolean;
+    onClick?: () => void;
+    tooltip?: string;
+}) {
     const tile = (
         <ButtonBase
             onClick={onClick}
@@ -95,16 +118,19 @@ function StatTile({ label, value, hint, icon, alert, onClick }: { label: string;
                 {value === undefined ? (
                     <Skeleton width={48} height={30} />
                 ) : (
-                    <Typography sx={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--crm-slate-900)', lineHeight: 1.3 }}>{count(value)}</Typography>
+                    <Typography sx={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--crm-slate-900)', lineHeight: 1.3 }}>{value === null ? '—' : count(value)}</Typography>
                 )}
                 <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-muted)' }}>{hint}</Typography>
             </Box>
         </ButtonBase>
     );
-    return onClick ? <Tooltip title="Show these entries">{tile}</Tooltip> : tile;
+    return onClick ? <Tooltip title={tooltip}>{tile}</Tooltip> : tile;
 }
 
-/** Admin › Audit Log: every change in the CRM, sign-ins and refused access, with who / when / where and before / after. */
+/**
+ * Admin › Audit Log: every change in the CRM, sign-ins and refused access, with who / when / where and before / after;
+ * the Alerts tab lists security alerts (SEC-12).
+ */
 export function AuditLogView() {
     // Re-renders the page's counts (and its panels' counts) when the company number grouping changes.
     useDisplayFormats();
@@ -119,6 +145,31 @@ export function AuditLogView() {
     const [searchInput, setSearchInput] = useState('');
     const [q, setQ] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    /** Alerts tab: the security alert whose drawer is open. */
+    const [alertId, setAlertId] = useState<number | null>(null);
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
+    const notify = useCallback((message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity }), []);
+
+    // `?tab=alerts&alert=<id>` (the bell's security alert notifications): opens the Alerts tab and that alert, then the
+    // link is taken off the address so the same notification opens it again later.
+    const params = useSearchParams();
+    const linkTab = params.get('tab');
+    const linkAlert = params.get('alert');
+    const link = linkTab === 'alerts' || linkAlert ? params.toString() : null;
+    const [usedLink, setUsedLink] = useState<string | null>(null);
+    if (link !== usedLink) {
+        setUsedLink(link);
+        if (link) {
+            setTab('alerts');
+            setActiveUser(null);
+            setSelectedId(null);
+            const id = Number(linkAlert);
+            setAlertId(Number.isInteger(id) && id > 0 ? id : null);
+        }
+    }
+    useEffect(() => {
+        if (link) router.replace(ROUTES.AUDIT_LOG, { scroll: false });
+    }, [link, router]);
 
     // Search applies after a short pause in typing.
     useEffect(() => {
@@ -137,6 +188,7 @@ export function AuditLogView() {
         staleTime: 5 * 60 * 1000,
     });
     const usersTab = tab === 'users';
+    const alertsTab = tab === 'alerts';
     /** One user's activity log (Users tab): their entries, with the user already chosen. */
     const userLog = usersTab && activeUser !== null;
     /** The list of users (Users tab): no entries list. */
@@ -146,7 +198,7 @@ export function AuditLogView() {
     const controller = useFilterController({ module: AUDIT_FILTER_SCOPE, title: 'Audit Log', fields });
     const { criteria } = controller;
 
-    const category: CategoryTab = tab === 'users' ? userCategory : tab;
+    const category: CategoryTab = tab === 'users' ? userCategory : tab === 'alerts' ? 'all' : tab;
     const query = useMemo(() => {
         const base = criteriaToQuery(criteria, fields.byKey, category, q);
         return userLog && activeUser ? { ...base, user: [activeUser] } : base;
@@ -159,8 +211,9 @@ export function AuditLogView() {
         queryFn: ({ pageParam }) => auditAdminService.list(query, pageParam, PAGE_SIZE),
         initialPageParam: undefined as string | undefined,
         getNextPageParam: (last) => last.nextCursor ?? undefined,
-        enabled: !usersList,
+        enabled: !usersList && !alertsTab,
     });
+    const alertSummary = useSecurityAlertSummary();
     // Users tab: everyone with their activity in the period (the same period as the summary).
     const usersActivity = useQuery({ queryKey: [...AUDIT_LOG_KEY, 'users', range], queryFn: () => auditAdminService.users(range), enabled: usersTab });
     const rows = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
@@ -179,6 +232,7 @@ export function AuditLogView() {
         setSearchInput('');
         setQ('');
         setSelectedId(null);
+        setAlertId(null);
         controller.apply({ conditions });
     };
     const setTime = (time: FilterCondition | null) => {
@@ -233,6 +287,7 @@ export function AuditLogView() {
         periodLabel: usersPeriod,
         onOpen: openUser,
     });
+    const alertsPanel = useSecurityAlertsPanel({ enabled: alertsTab, selectedId: alertId, onOpen: setAlertId, notify });
 
     const dateControl = (
         <>
@@ -307,7 +362,7 @@ export function AuditLogView() {
                         <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
                             Every change made in the CRM, with the values before and after, who made it, when, from which screen and IP address. Sign-ins, failed sign-ins
                             and refused access are recorded too. Entries can&apos;t be edited or deleted; they are kept forever. Open an entry to undo a change or restore a
-                            deleted record.
+                            deleted record. Suspicious activity (many failed sign-ins, mass deletes, large exports, new admins) raises an alert on the Alerts tab.
                         </Typography>
                     </Box>
                 </Box>
@@ -315,7 +370,7 @@ export function AuditLogView() {
             </Box>
 
             {/* Summary strip */}
-            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(5, minmax(0, 1fr))' } }}>
+            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(6, minmax(0, 1fr))' } }}>
                 <StatTile label="Events" value={stats.data?.total} hint={summaryLabel} icon={<EventNoteOutlinedIcon />} />
                 <StatTile label="Today" value={stats.data?.today} hint="Since midnight" icon={<TodayOutlinedIcon />} onClick={() => showOnly({ time: { op: 'today' } })} />
                 <StatTile
@@ -340,6 +395,21 @@ export function AuditLogView() {
                     hint="Last 7 days"
                     icon={<DeleteOutlineRoundedIcon />}
                     onClick={() => showOnly({ action: { op: 'in', values: ['DELETE'] }, time: { op: 'last_7_days' } })}
+                />
+                <StatTile
+                    label="Open alerts"
+                    value={alertSummary.data ? alertSummary.data.open : alertSummary.isError ? null : undefined}
+                    hint={
+                        alertSummary.data?.acknowledged
+                            ? `${count(alertSummary.data.acknowledged)} acknowledged`
+                            : !alertSummary.data && alertSummary.isError
+                              ? 'Could not load'
+                              : 'Security alerts'
+                    }
+                    alert={(alertSummary.data?.open ?? 0) > 0}
+                    icon={<GppMaybeOutlinedIcon />}
+                    tooltip="Show the alerts"
+                    onClick={() => changeTab('alerts')}
                 />
             </Box>
 
@@ -426,7 +496,9 @@ export function AuditLogView() {
                         />
                     )}
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                        {usersList ? (
+                        {alertsTab ? (
+                            alertsPanel.toolbar
+                        ) : usersList ? (
                             usersPanel.toolbar
                         ) : (
                             <TextField
@@ -447,8 +519,8 @@ export function AuditLogView() {
                                 }}
                             />
                         )}
-                        {dateControl}
-                        {!usersList && (
+                        {!alertsTab && dateControl}
+                        {!usersList && !alertsTab && (
                             <MuiBadge
                                 badgeContent={controller.activeCount}
                                 invisible={controller.activeCount === 0}
@@ -459,19 +531,21 @@ export function AuditLogView() {
                                 </Button>
                             </MuiBadge>
                         )}
-                        <Box sx={{ flex: 1 }} />
-                        <Tooltip title={usersList ? 'Load the latest activity' : 'Load the newest entries'}>
+                        {!alertsTab && <Box sx={{ flex: 1 }} />}
+                        <Tooltip title={alertsTab ? 'Load the latest alerts' : usersList ? 'Load the latest activity' : 'Load the newest entries'}>
                             <Button variant="outlined" size="small" startIcon={<RefreshRoundedIcon />} sx={{ ...secondaryButtonSx, height: 36 }} onClick={() => void refresh()}>
                                 Refresh
                             </Button>
                         </Tooltip>
-                        {!usersList && exporter.button}
+                        {!usersList && !alertsTab && exporter.button}
                     </Box>
                 </Box>
-                {!usersList && <ActiveFilterChips controller={controller} />}
+                {!usersList && !alertsTab && <ActiveFilterChips controller={controller} />}
                 {exporter.status}
 
-                {usersList ? (
+                {alertsTab ? (
+                    alertsPanel.body
+                ) : usersList ? (
                     usersPanel.body
                 ) : list.isLoading ? (
                     <Box sx={{ p: 2 }}>
@@ -512,6 +586,18 @@ export function AuditLogView() {
                 onRecordHistory={(entry) => showOnly({ module: { op: 'in', values: [entry.module] }, entityId: { op: 'contains', value: entry.entityId } })}
                 onUserDay={(entry) => showOnly({ user: { op: 'in', values: [entry.changedBy] }, time: { op: 'equals', value: localYmd(new Date(entry.createdAt)) } })}
             />
+            <SecurityAlertDrawer
+                id={alertId}
+                userNames={userNames}
+                onClose={() => setAlertId(null)}
+                onOpenEntry={setSelectedId}
+                onShowMatching={(conditions) => {
+                    setAlertId(null);
+                    showOnly(conditions);
+                }}
+                notify={notify}
+            />
+            <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>
     );
 }

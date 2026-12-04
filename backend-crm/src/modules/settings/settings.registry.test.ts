@@ -33,6 +33,8 @@ describe('settings registry', () => {
         }
         assert.throws(() => defineSetting({ ...base, key: 'test.badArea', area: 'nowhere' as never }), /unknown admin area/);
         assert.throws(() => defineSetting({ ...base, key: 'test.badDefault', defaultValue: () => ({ minLength: 2 }) }), /does not pass its own schema/);
+        const strict = z.object({ minLength: z.number().int().min(10) });
+        assert.throws(() => defineSetting({ ...base, key: 'test.badSaveDefault', saveSchema: strict }), /does not pass its own save schema/);
     });
 
     it('has the same admin areas, in the same order, as the admin home (frontend config/adminPages.tsx)', () => {

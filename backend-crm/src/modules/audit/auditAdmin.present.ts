@@ -177,6 +177,9 @@ const ACTION_LABELS: Record<string, string> = {
     TEST_AS_USER: 'Calendar test as a person',
     IMPERSONATE_START: 'Signed in as user',
     IMPERSONATE_END: 'Returned from user',
+    SECURITY_ALERT: 'Security alert',
+    SECURITY_ALERT_ACK: 'Alert acknowledged',
+    SECURITY_ALERT_RESOLVE: 'Alert resolved',
 };
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanize(action.toLowerCase());
 
@@ -483,6 +486,15 @@ export function summarize(action: string, module: string, changes: unknown, labe
         case 'RESTORE':
             return 'Restored';
         case 'EXPORT': {
+            // A list screen's export (SEC-12): `{ module, rows, total, truncated }`.
+            const listRows = count(c.rows);
+            if (listRows !== undefined) {
+                const formats = labeler.formats ?? DEFAULT_DISPLAY_FORMATS;
+                const total = count(c.total);
+                const of = c.truncated === true && total !== undefined ? ` (first ${formatCount(listRows, formats)} of ${formatCount(total, formats)})` : '';
+                const what = text(c.module) ? ` from ${moduleLabel(text(c.module)!)}` : '';
+                return `Exported ${formatCount(listRows, formats)} record${listRows === 1 ? '' : 's'}${what}${of}`;
+            }
             const rows = count(c.rowCount);
             const format = text(c.format)?.toUpperCase();
             // A row count (a whole number): 12,345 in the company grouping (Indian, as before, until formats are saved).
@@ -526,6 +538,12 @@ export function summarize(action: string, module: string, changes: unknown, labe
                 ? `Signed out of ${signedOut} other session${signedOut === 1 ? '' : 's'}`
                 : 'Signed out of all other sessions';
         }
+        case 'SECURITY_ALERT':
+            return text(c.title) ? `Security alert: ${text(c.title)}` : 'Security alert raised';
+        case 'SECURITY_ALERT_ACK':
+            return text(c.title) ? `Acknowledged alert: ${text(c.title)}` : 'Acknowledged a security alert';
+        case 'SECURITY_ALERT_RESOLVE':
+            return text(c.title) ? `Resolved alert: ${text(c.title)}` : 'Resolved a security alert';
         case 'IMPERSONATE_START': {
             const who = text(c.asUsername) || 'a person';
             return `Signed in as ${who}`;

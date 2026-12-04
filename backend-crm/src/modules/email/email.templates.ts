@@ -11,7 +11,7 @@ import { escapeHtml, type RenderedEmail } from '../notifications/morningSummary.
  * text under it for mail apps that block buttons, and a fixed "never forward" line. Pure, unit tested.
  */
 
-export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary'] as const;
+export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary', 'security_alert'] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
 export const isEmailTemplateKey = (value: unknown): value is EmailTemplateKey =>
@@ -145,6 +145,31 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: null,
+        },
+    },
+    security_alert: {
+        key: 'security_alert',
+        name: 'Security alert',
+        description:
+            'Sent to every admin of the Monitoring area when a security alert rule fires (failed sign-ins, many deletes, a large export, admin access granted), if Email admins is on in the alert rules.',
+        status: 'active',
+        // The link to the alert is plain text in the body: it is no credential (only Monitoring admins can open it).
+        hasLink: false,
+        mergeFields: [
+            ...COMMON,
+            { key: 'title', label: 'Alert', sample: '6 failed sign-ins from 203.0.113.5 in 10 minutes' },
+            { key: 'ruleLabel', label: 'Rule', sample: 'Failed sign-ins' },
+            { key: 'details', label: 'Details', sample: 'IP address: 203.0.113.5\nFailed sign-ins: 6 in 10 minutes\nAccounts tried: asha.k' },
+            { key: 'time', label: 'Raised at', sample: 'Fri, 4 Dec 2026, 11:46 am IST' },
+            { key: 'alertUrl', label: 'Alert link', sample: 'https://crm.nandiniinfosys.com/admin/audit-log?tab=alerts&alert=12' },
+        ],
+        defaults: {
+            subject: 'Security alert: {{title}}',
+            heading: 'Security alert: {{ruleLabel}}',
+            body: 'Hi {{firstName}},\n\n{{title}}\n\n{{details}}\n\nRaised at {{time}}.\n\nOpen the alert to acknowledge or resolve it: {{alertUrl}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The alert rules are on Admin › Audit Log › Alerts.',
         },
     },
 };

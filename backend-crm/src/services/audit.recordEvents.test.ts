@@ -79,4 +79,17 @@ describe('auditService writes record events in the same transaction', () => {
         ]);
         assert.deepEqual(events.map((e) => e.type), ['deleted', 'restored']);
     });
+
+    it('a queued entry is written at the time it was queued, not when the worker gets to it (SEC-12)', async () => {
+        const { tx, rows } = fakeTx();
+        const queuedAt = '2026-12-04T08:15:00.000Z';
+        await auditService.write({ entityType: 'User', entityId: '7', action: 'LOGIN_FAILED', changedBy: 'asha', changes: { reason: 'Wrong password' }, at: queuedAt }, tx);
+        assert.deepEqual(rows[0].createdAt, new Date(queuedAt));
+        assert.equal('at' in rows[0], false, 'no column of its own');
+        // Jobs queued before the time was stamped (or with a broken one) keep the insert time (the column default).
+        await auditService.write({ entityType: 'User', entityId: '7', action: 'LOGIN_FAILED', changedBy: 'asha' }, tx);
+        await auditService.write({ entityType: 'User', entityId: '7', action: 'LOGIN_FAILED', changedBy: 'asha', at: 'not a date' }, tx);
+        assert.equal(rows[1].createdAt, undefined);
+        assert.equal(rows[2].createdAt, undefined);
+    });
 });

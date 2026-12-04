@@ -9,6 +9,7 @@ import { requireUser } from '../../../utils/requestContext.js';
 import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
 import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js';
+import { noteListExport } from '../../security-alerts/securityAlert.signals.js';
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
 import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
 import {
@@ -32,7 +33,8 @@ import {
  *
  *   POST /api/<module>/query    ListBody     → { data, total, page, limit }
  *   POST /api/<module>/summary  SummaryBody  → ListSummary (pill counts + card counts)
- *   POST /api/<module>/export   ExportBody   → { data, total, truncated }   (Export permission)
+ *   POST /api/<module>/export   ExportBody   → { data, total, truncated }   (Export permission; audited as EXPORT on
+ *                                                                           ListExport, SEC-12)
  *   POST /api/<module>/ids      ListBody     → { ids, total, truncated }    ("Select all matching")
  *   POST /api/<module>/count    { criteria } → { total }                    (the Filter dialog's live count)
  *   POST /api/<module>/rows     { ids }      → Dto[]                        (list rows by id, CRM-153)
@@ -514,7 +516,13 @@ export function registerListQueryRoutes(
         sendSuccess(res, await queries.summary(req.body, requireUser(req)));
     });
     router.post('/export', requirePermission(module, 'export'), async (req: Request, res: Response) => {
-        sendSuccess(res, await queries.exportRows(req.body, requireUser(req)));
+        const user = requireUser(req);
+        const result = await queries.exportRows(req.body, user);
+        // Every list export is in the Audit Log (EXPORT on ListExport) and checked against the large export alert (SEC-12);
+        // best effort, so the answer doesn't wait for the alert's bell and emails.
+        const selection = Array.isArray((req.body as { ids?: unknown } | undefined)?.ids) ? 'ids' : 'view';
+        void noteListExport({ username: user.username, module, rows: result.data.length, total: result.total, truncated: result.truncated, selection });
+        sendSuccess(res, result);
     });
     router.post('/ids', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.ids(req.body, requireUser(req)));

@@ -374,6 +374,7 @@ function setup(
     const calls: string[] = [];
     const audits: AuditEntry[] = [];
     const origins: (string | undefined)[] = [];
+    const granted: string[][] = [];
     const store = opts.store ?? new Map<string, StoredRow>();
     const keyOf = (k: UserImportRowKey) => `${k.importId}:${k.rowNumber}`;
     let clock = 0;
@@ -421,7 +422,7 @@ function setup(
             if (failure) throw failure;
             created.push(input);
             calls.push(`create:${input.username}`);
-            const record = { id: 101 + store.size, username: input.username, email: input.email, firstName: input.firstName, fullName: input.firstName, isGroupUser: input.isGroupUser ?? false };
+            const record = { id: 101 + store.size, username: input.username, email: input.email, firstName: input.firstName, fullName: input.firstName, isGroupUser: input.isGroupUser ?? false, role: input.role, adminGrant: NO_ADMIN_AREAS };
             store.set(keyOf(ctx.importRow), { record, input, invite: null, createdBy: actor.username });
             return record;
         },
@@ -451,10 +452,13 @@ function setup(
             audits.push(entry);
             if (opts.throwIn?.audit) throw new Error('audit down');
         },
+        noteAdminGrants: async (_actor, users) => {
+            granted.push(users.map((u) => u.username));
+        },
         origin: () => ({ requestId: 'req-1', source: 'UI' }),
         now: () => clock,
     });
-    return { service, created, calls, audits, origins, store };
+    return { service, created, calls, audits, origins, store, granted };
 }
 
 const body = (rows: UserImportRow[], extra: Partial<UserImportBody> = {}): UserImportBody => ({ rows, allowOtherDomain: false, dryRun: false, ...extra });
@@ -495,6 +499,16 @@ describe('userImportService.import', () => {
         ]);
         assert.equal('created' in result && result.created, 2);
         assert.equal(result.rows[0].userId, 101);
+    });
+
+    it('tells the security alerts once per request about the users it added (SEC-12), never about replayed rows', async () => {
+        const store = new Map<string, StoredRow>();
+        const first = setup({ store });
+        await first.service.import(HR, body([person('Asha', 'Rao', {}, 2), person('Uma', 'Rao', {}, 3)], { importId: IMPORT_ID }));
+        assert.deepEqual(first.granted, [['asha.rao', 'uma.rao']]);
+        const again = setup({ store });
+        await again.service.import(HR, body([person('Asha', 'Rao', {}, 2), person('Uma', 'Rao', {}, 3)], { importId: IMPORT_ID }));
+        assert.deepEqual(again.granted, []);
     });
 
     it('records each invite outcome; the user stays added', async () => {

@@ -429,7 +429,7 @@ export const auditAdminService = {
 
     /**
      * Summary strip: entries today (business day), failed sign-ins in the last 24 h, refused access in the last 24 h,
-     * deletes in the last 7 days; and for the range (default: the last 30 days) the most active users (background
+     * deletes in the last 7 days, open security alerts (SEC-12); and for the range (default: the last 30 days) the most active users (background
      * jobs left out) and entries per day by category.
      */
     async stats(query: unknown) {
@@ -440,11 +440,13 @@ export const auditAdminService = {
         const todayStart = zonedDayStart(zonedDate(now, tz), tz);
         const dayAgo = new Date(now.getTime() - DAY_MS);
 
-        const [today, failedSignIns24h, accessDenied24h, deletes7d, bounds] = await Promise.all([
+        const [today, failedSignIns24h, accessDenied24h, deletes7d, openAlerts, bounds] = await Promise.all([
             prisma.auditLog.count({ where: { createdAt: { gte: todayStart } } }),
             prisma.auditLog.count({ where: { action: 'LOGIN_FAILED', createdAt: { gte: dayAgo } } }),
             prisma.auditLog.count({ where: { action: 'ACCESS_DENIED', createdAt: { gte: dayAgo } } }),
             prisma.auditLog.count({ where: { action: 'DELETE', createdAt: { gte: new Date(now.getTime() - 7 * DAY_MS) } } }),
+            // Security alerts not resolved or acknowledged yet (SEC-12): the Open alerts tile.
+            prisma.securityAlert.count({ where: { status: 'open' } }),
             idBounds(range),
         ]);
 
@@ -468,6 +470,7 @@ export const auditAdminService = {
             failedSignIns24h,
             accessDenied24h,
             deletes7d,
+            openAlerts,
             total: perDay.reduce((sum, day) => sum + day.total, 0),
             mostActiveUsers: top.map((row) => ({ username: row.changedBy, label: names.get(row.changedBy) ?? row.changedBy, count: row._count._all })),
             eventsPerDay: perDay,

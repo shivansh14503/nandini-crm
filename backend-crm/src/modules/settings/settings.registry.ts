@@ -39,6 +39,12 @@ export interface SettingDefinition<T> {
     label: string;
     /** Validates a save and every stored value on read (a stored value that no longer parses reads as the default). */
     schema: z.ZodType<T>;
+    /**
+     * Stricter checks for a save only (optional; default `schema`), for a bound that can tighten after a value was saved
+     * (e.g. one that follows an env var): the read `schema` then clamps such a value instead of failing it, so the
+     * setting's other fields aren't reset to the default.
+     */
+    saveSchema?: z.ZodType<T>;
     /** A fresh default each call, so callers can't mutate a shared object. */
     defaultValue: () => T;
 }
@@ -54,6 +60,7 @@ export function defineSetting<T>(definition: SettingDefinition<T>): SettingDefin
     if (registry.has(key)) throw new Error(`Setting "${key}" is defined twice.`);
     if (!(ADMIN_AREA_KEYS as readonly string[]).includes(area)) throw new Error(`Setting "${key}" has an unknown admin area "${area}".`);
     if (!schema.safeParse(defaultValue()).success) throw new Error(`The default of setting "${key}" does not pass its own schema.`);
+    if (definition.saveSchema && !definition.saveSchema.safeParse(defaultValue()).success) throw new Error(`The default of setting "${key}" does not pass its own save schema.`);
     registry.set(key, definition as SettingDefinition<unknown>);
     return definition;
 }

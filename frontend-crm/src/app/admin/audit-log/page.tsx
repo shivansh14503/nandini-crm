@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import { ROUTES } from '@/config/constants';
 import { AdminPageShell } from '@/components/pdf/admin/AdminPageShell';
 import { AuditLogView } from '@/components/settings/audit-log/AuditLogView';
@@ -12,7 +13,10 @@ export default function AuditLogPage() {
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Audit Log' }]}
             deniedMessage="Only administrators can see the audit log. Ask an Admin or Super Admin for access."
         >
-            <AuditLogView />
+            {/* The view reads `?tab=alerts&alert=<id>` (useSearchParams). */}
+            <Suspense fallback={null}>
+                <AuditLogView />
+            </Suspense>
         </AdminPageShell>
     );
 }

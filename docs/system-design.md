@@ -803,9 +803,72 @@ contract-tested.
   sign-in, failed sign-in (wrong password or deactivated account) and refused request (403, at most one per user +
   route per minute) is recorded with who / where / how. Record history (`GET /api/audit-logs/...`) follows the
   record's own access rule; sign-in history, PDF template and Form Customization trails are admin-only. The
-  CRM-wide log (`GET /api/admin/audit-logs`, list / entry / facets / stats / users) is admin-only.
+  CRM-wide log (`GET /api/admin/audit-logs`, list / entry / facets / stats / users) is admin-only. Since SEC-12
+  (2026-12-04) every list screen's **Export** is in it too: `POST /api/<module>/export` writes one EXPORT entry on
+  entity `ListExport` (id and module = the list's Audit Log module key, the kebab-case of its permission key:
+  `partnerCompanies` → `partner-companies`, `securityAlert.signals.ts` `auditModuleKey`) with `{ module, rows, total,
+  truncated, selection: 'ids' | 'view' }` (queued, best effort: it never fails the export).
 - PDF rendering: Chromium runs with JavaScript disabled and every network request except `data:` / `about:blank`
   aborted; images are embedded as data URIs.
+
+**Security alerts** (admin plan SEC-12, Jira CRM-223, as of 2026-12-04; `modules/security-alerts`, table
+`SecurityAlert` ([database design](database-design.md)), Admin › Audit Log › Alerts)
+
+Rules watch the audit trail and the sign-in path and tell the Monitoring admins when something looks wrong. The rules
+are the company setting `security.alertRules` (§3.8, area Monitoring; `alertRules.setting.ts`, read with
+`loadAlertRules()`, which never throws and falls back to the built-in rules):
+
+| Rule (`rule`) | Fires when (built-in) | Subject (`subjectKey`) | Where it is detected |
+| --- | --- | --- | --- |
+| `failed_sign_ins` | **5** failed sign-ins from one IP in **10** minutes (threshold 2 … `LOGIN_RATE_LIMIT_MAX`, past which the sign-in limiter answers 429 and nothing counts, checked on save; a stored threshold above a since-lowered `LOGIN_RATE_LIMIT_MAX` reads clamped to it, so the rest of the setting is kept; window 1–1440 min) | the IP (`normalizeIp`) | at once, from the Redis counter `secalert:login-failed:{ip}` that every failure the sign-in limiter counts adds to (unknown usernames too, which the audit log leaves out); and by the sweep from LOGIN_FAILED entries whose `reason` is `Wrong password` or `Account locked` (deactivated, invited, expired and session-limit refusals are no attacks) |
+| `mass_deletes` | **50** or more CRM records deleted by one person in **10** minutes (5–10,000) | the username | the sweep, from DELETE entries of category DATA (bulk deletes and Mass Update write one per record). The occurrences a recurring series' delete or edit removes are left out (they share the request id of the series' own `ActivitySeries` DELETE / UPDATE entry, which counts one): "Delete all" on a daily series removes ~91 occurrences in one click |
+| `large_export` | one export of **1,000** rows or more (100–1,000,000) | `<username>:<module>` (`audit-log` for the Audit Log's own export) | after a list export (`listEngine.ts` `/export`) and after an Audit Log export finished (`auditExport.service.ts` `runExport`) |
+| `admin_granted` | someone gains admin areas (or full admin) they didn't hold | the person (or `<via>:<event id>` for several) | after the commit of Admin › Users (role change of an active user, Add user, Bulk add: one alert per request listing the new users, re-activation) and Admin › Roles (a role edit that gives its active people more areas, a deleted role whose people move to a role with more) |
+
+- **One alert per rule, subject and cooldown** (`cooldownMinutes`, built-in 60, 5–1440): a raise is skipped while
+  the rule and subject have an alert younger than the cooldown, or than the rule's window when that is longer
+  (`rules.ts` `alertQuietMinutes`; a sliding check on `SecurityAlert (rule, subjectKey, createdAt)`), so the events one
+  alert counted, still inside the sweep's sliding window or the sign-in counter, never alert twice (a window of 60 with
+  a cooldown of 5 alerts once an hour, not every 5 minutes). The unique `dedupeKey` `<rule>:<subject
+  lower-cased>:<floor(now / cooldown)>` (`alertDedupeKey`) only absorbs two raises at the same moment (the sweep and
+  the sign-in counter, or several processes sweeping without Redis): the second hits the unique index (P2002) and does
+  nothing. `admin_granted` has no cooldown and uses its own event id (`admin_granted:<uuid>`): every grant alerts.
+  Severity: `admin_granted` CRITICAL, the others WARNING.
+- **Raise** (`securityAlertService.raise`, best effort, never throws): skips a rule that is off, inserts the row, then,
+  **outside any transaction** (`runInTransaction` retries a deadlocked transaction, and a bell must never go out for a
+  rolled-back change): audits SECURITY_ALERT (entity `SecurityAlert`, category Security, `changedBy` the person whose
+  action raised it or `system`, `{ rule, title, subjectKey, eventCount }`); rings the bell (`security_alert`, §5.1) of
+  every active, non-group user whose role holds the Monitoring area (`adminRoleNames('monitoring')` after
+  `ensureFresh()`); and when `emailAdmins` is on (built-in) queues the `security_alert` email (§5.2a) to each of them
+  with an address (essential: past the daily limit; dedupe `security_alert:<alertId>:<username>`). Call sites never
+  wait for it (`void`), so a sign-in, an export or a save answers as before.
+- **Sweep** (`securityAlert.sweep.ts`, §5.8): every 60 s in the API and the worker process recounts a sliding
+  `createdAt` window per rule (no id watermark: import entries are back-dated) with parameterised `GROUP BY … HAVING
+  COUNT(*) >= threshold` queries on the `[action, createdAt]` index, then reads up to 20 sample entry ids (and, for
+  deletes, the count per module) of each subject over the threshold, with the same filters as the count (the attack
+  reasons for sign-ins, the series exclusion for deletes). Queued audit entries carry the time they were queued as
+  their `createdAt` (§5 "Audit write paths"), so a backlog flushed after an audit worker outage lands at the real times
+  instead of looking like one burst; an entry that lands after its window has passed is no longer counted, which is
+  fine because a queue backlog can only build while Redis is up, when the sign-in counter already counted those
+  failures as they happened. The sweep is the fallback for when Redis is down.
+- **Details** (`detailsJson`, frontend `SecurityAlertDetails`): failed sign-ins `{ ip, windowMinutes, threshold,
+  usernames }` (only accounts that exist: what an attacker typed as a username is never stored), deletes `{ username,
+  windowMinutes, threshold, modules: [{ module, label, count }] }`, exports `{ username, module, moduleLabel, rows,
+  total, truncated, threshold, source: list | audit-log }`, grants `{ actor, role, users: [{ username, name, role,
+  areas }] (at most 20), userCount, via }`; plus `sampleAuditIds` for the counted rules. The drawer's "Show matching
+  entries" applies the Audit Log filters for that IP / user / action and the window.
+- **Handling** (`/api/admin/audit-logs/alerts…`, Monitoring area only): open → acknowledged → resolved (open →
+  resolved too), each a conditional update (`WHERE status = …`) with its audit entry in one transaction
+  (SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE, NOTICE); acknowledging twice changes nothing; acting on a resolved
+  alert is 409 `ALERT_STATE_CHANGED`. The resolution note is long text (no limit).
+- **Screen** (`frontend-crm/src/components/settings/audit-log/`): the Audit Log's last tab, Alerts
+  (`SecurityAlertsPanel.tsx`), has status pills Open (default) / Acknowledged / Resolved / All and 25 alerts a page
+  (one line each on desktop, cards on phones). A sixth summary tile, Open alerts (`GET /alerts/summary`, refetched
+  every minute, amber above 0), opens the tab. `SecurityAlertDrawer.tsx` shows the rule's facts, the window, the
+  sample entries (each opens the entry drawer) and "Show matching entries", then Acknowledge and Resolve with an
+  optional note (`LongTextInput`). The Alert rules button opens `AlertRulesDialog.tsx`, which edits the
+  `security.alertRules` setting with the registry's version check (409 → Reload, §3.8). `?tab=alerts&alert=<id>` opens
+  the tab and that alert, then is taken off the address.
 
 ### 3.7 Error contract
 
@@ -828,7 +891,10 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
 
 - **Storage.** Each setting is one `ModuleSetting` row with `module = 'company'` and `key` = the setting key, holding
   JSON and a `version`. With no row, the setting reads as its default. A stored value that no longer passes the schema
-  also reads as the default (logged), so a schema change never breaks a reader.
+  also reads as the default (logged), so a schema change never breaks a reader. A bound that can tighten after a save
+  (one that follows an env var) goes in the definition's optional `saveSchema`, checked on save only, while the read
+  `schema` clamps the stored value instead of failing it (`security.alertRules`' failed sign-ins threshold), so the
+  setting's other fields are not reset.
 - **Reads.** `settingsService.read(definition)` goes through `cache:lookups:settings:{key}` (guarded, 1 h), so the
   BullMQ workers see a change on their next job. With Redis down, it reads the database directly.
 - **Saves.** `PUT /api/admin/settings/:key` sends `{ value, clientVersion }`. The value is validated by the setting's
@@ -840,6 +906,11 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
   with the loaded version.
 - **What stays where it is.** Existing settings keep their own tables and routes (Company Formats, Document Series,
   Email). Form Builder module settings keep `formConfigService.updateModuleSetting`, which now also bumps `version`.
+- **Security alert rules** (`security.alertRules`, area Monitoring, SEC-12, §3.6): `{ failedSignIns: { enabled,
+  threshold, windowMinutes }, deletes: { enabled, threshold, windowMinutes }, largeExport: { enabled, rows },
+  adminGranted: { enabled }, cooldownMinutes, emailAdmins }`; edited from the Alerts tab of Admin › Audit Log. Its
+  `saveSchema` caps the failed sign-ins threshold at `LOGIN_RATE_LIMIT_MAX`; the read schema clamps a stored one above
+  it.
 
 ### 3.9 Condition engine (admin plan F-02, CRM-212)
 
@@ -921,6 +992,9 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:session-revoke:user:{id}` | counter | 10 min | `DELETE /api/me/sessions[/:id]` | 30 session sign-outs / 10 min / user |
 | `ratelimit:forgot-password:ip:{ip}` | counter | 15 min | `POST /api/auth/forgot-password` | 5 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
 | `ratelimit:login:{ip}` | counter | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (15 min) | failed logins only | Brute-force protection (default 10 failures / window); reset on success |
+| `secalert:login-failed:{ip}` | counter (fixed window) | the failed sign-ins rule's window (built-in 10 min) | failed logins (unknown username, locked account, wrong password; SEC-12) | Security alert `failed_sign_ins` raised at once when it reaches the rule's threshold; never reset by a success (§3.6) |
+| `secalert:login-names:{ip}` | set (usernames) | the same window, refreshed on each add | failed logins of accounts that exist (SEC-12) | The accounts tried from that IP, for the alert's details (never what was typed for an unknown username) |
+| `secalert:sweep` | string (random token) | 55 s | the security alert sweep, `SET NX` each minute (SEC-12) | Only one API / worker process sweeps per minute (§5.8) |
 | `ratelimit:pdf:{module}:user:{id}` | counter | 60 s | `GET /:id/pdf` | 30 PDF renders / min / user |
 | `ratelimit:pdf-preview:user:{id}` | counter | 60 s | `POST /api/pdf-templates/preview` | 20 previews / min / user |
 | `ratelimit:activity-busy:user:{id}` | counter | 60 s | `GET /api/activities/busy` | 60 busy-time checks / min / user (in-memory per process whenever Redis can't count; never fails open) |
@@ -1034,6 +1108,7 @@ opens) always counts in SQL and re-caches that the same way.
 | Email logging (Calendar Phase 4) | `email-log` jobs can't be queued: the calendar worker's fallback tick (inside `CALENDAR_SYNC_HOURS`) runs **one** due mailbox in-process per minute, and an admin's "Log now" runs inline (bounded: ≤ 200 messages, ≤ 20 provider pages). Cursors live in SQL, so nothing is lost; the "Log now" limit falls back to an in-memory counter |
 | Calendar push (P2-3b) and pull (P2-5) | Push and pull jobs can't be queued. A Sync now / page pull runs the pull in the API process, awaited (still under the lease and the `job:calendar-sync` origin); the fallback tick also pulls up to 5 people not pulled (or tried in-process) for a poll interval, longest-waiting first, so a few people whose pulls keep failing can't take every slot. A committed activity save pushes its dirty links in-process after the response; the calendar worker's one-minute fallback tick, **only inside `CALENDAR_SYNC_HOURS`** (default 07:00–22:00), runs due connection checks, one lost first-sync backfill (P2-3c) and pushes up to 20 due dirty links in-process. Links stay dirty in SQL (the outbox), so nothing is lost: on Redis `ready` the worker upserts its schedulers and runs one outbox sweep. The `enrolled` job is not queued; the fallback tick and the next sweep push those links instead |
 | Calendar webhooks (P2-7) | A verified ping runs its pull in the API process (one at a time per person; a ping during it runs it once more, at most 3 rounds); `watch` jobs (lifecycle renew / re-create) run in process; the rate limit counts in process (never open). The poll still slows down only for people with a healthy channel |
+| Security alerts (SEC-12) | The failed sign-ins counter can't count, so that rule is detected by the sweep (audited wrong-password and locked-account failures only, within a minute) instead of at once; every process sweeps each minute (no `secalert:sweep` lock): the cooldown check skips a subject already alerted and the alerts' unique dedupe key absorbs two processes raising at the same moment; the alert's audit entry is written directly |
 | Notification bell | Unread count read from SQL on every poll (no cache); assignment / invitation notifications are still written after activity saves. Counts cached before the outage are dropped when Redis comes back |
 | `/api/health` | Reports `redis: "unavailable"` |
 
@@ -1131,7 +1206,9 @@ file drops a trailing `Errors` column so the fixed rows import again.
 1. `record` / `recordMany` — inside the caller's transaction. Used for every data change, so a record and its audit
    entry can never disagree.
 2. `enqueue` — fire-and-forget through `crm-audit` for events that have no transaction of their own; falls back to a
-   direct write when Redis is down. Never throws.
+   direct write when Redis is down. Never throws. The job carries the time it was queued (`at`), written as the
+   entry's `createdAt`, so a backlog the worker writes late keeps the real event times (SEC-12: the security alert
+   sweep counts by `createdAt`); jobs without `at` keep the insert time.
 
 **Audit context** (`services/auditContext.ts`): the first middleware gives each request an id (`X-Request-Id`
 response header, pino `req.id`) and opens an AsyncLocalStorage context. When an entry is written, `auditService`
@@ -1162,6 +1239,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `integration_secret_expiring` (P2-3b) | `calendar-nightly` finds a provider's client secret ending within 30 days | active admin-role users | `integration_secret_expiring:<provider>:<expiresOn>:<ISO week>:<admin>` |
 | `booking_created` (Calendar Phase 4) | a visitor books a time on a public booking page | the booking link's owner | `booking_created:<bookingId>` |
 | `records_transferred` (SEC-11) | a leaver record transfer run ends (or an interrupted one is cancelled; §5.7) | each new owner who received at least one record | `records_transferred:<runId>:<username lower-cased>` |
+| `security_alert` (SEC-12) | a security alert rule fires (§3.6); entityModule `audit-log`, entityId the alert id: opens `/admin/audit-log?tab=alerts&alert=<id>` | every active, non-group user whose role holds the Monitoring admin area | `security_alert:<alertId>:<username lower-cased>` |
 
 - **After an activity save** (create, update, delete, bulk delete, restore, RSVP, and system writes, P2-3a),
   `runActivityPostCommit(rows, actor, { notify })` (`activity.service.ts`) runs once the transaction has committed: per
@@ -1180,8 +1258,9 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
   switches (500 usernames per query, compared lower-cased) drops the rows of kinds a recipient turned off in My Profile
   › Notifications. Only `activity_reminder`, `activity_assigned`, `activity_invited` and `contract_renewal` are
   configurable (`preferences.constants.ts`); any other kind (`calendar_sync_issue`, `calendar_sync_error`,
-  `calendar_invites_held`, `integration_secret_expiring`, `booking_created`, `records_transferred`) always delivers and
-  costs no query.
+  `calendar_invites_held`, `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`)
+  always delivers and costs no query. Quiet mode (`runWithQuietNotifications`, a mass update) never mutes
+  `security_alert`: its producer doesn't check it, and the sweep runs outside the run anyway.
   Inside the reminder claim the read uses the transaction, and a reminder whose recipients all muted it is still
   claimed (`delivered`, nothing inserted), so it is not retried. Out of office never stops bell rows.
 - **Delayed job per reminder** (`scheduleActivityReminder`): when `remindAt` is set and `reminderSentAt` is null,
@@ -1329,8 +1408,10 @@ template first). Admin › Email has three tabs, modelled on SuiteCRM's Email ad
   The Google key is never typed into or returned by the page; the SMTP password is typed in but never returned. Every process keeps a 30 s snapshot of the settings
   (`email.settings.ts`), so `isMailConfigured()` stays synchronous.
 - **Templates** (`EmailTemplate`, a row only when an admin changed the wording): `user_invite`, `password_reset`
-  (sent by an admin), `password_reset_self` (Forgot password), and reserved for later `account_locked` and
-  `morning_summary` (the morning email keeps its built-in layout for now). A template is plain text in parts
+  (sent by an admin), `password_reset_self` (Forgot password), `security_alert` (SEC-12: to the Monitoring admins when
+  a security alert rule fires; merge fields `{{title}}`, `{{ruleLabel}}`, `{{details}}`, `{{time}}`, `{{alertUrl}}`;
+  no button: the alert's link is plain text in the body, as it is no credential), and reserved for later
+  `account_locked` and `morning_summary` (the morning email keeps its built-in layout for now). A template is plain text in parts
   (subject, heading, message, button label, text below the button, footer) with merge fields such as
   `{{firstName}}`, `{{username}}`, `{{link}}`, `{{expiresAt}}`, `{{sentBy}}` (or `{{firstName | there}}` with a
   fallback for an empty value, the shared merge field grammar of §3.10); unknown merge fields are refused on save.
@@ -1998,6 +2079,23 @@ API: [api-plan › Users](api-plan.md).
   the same bells (same dedupe key); one cancelled while still queued writes its end entries with zero counts, so the
   leaver's User trail never keeps a transfer "started" without an end.
 
+### 5.8 Security alert sweep (in process, SEC-12, CRM-223)
+
+Not a BullMQ queue: `startSecurityAlertSweep()` (`security-alerts/securityAlert.sweep.ts`) runs in the API (`app.ts`)
+and in the standalone worker (`jobs/worker.ts`), next to `startMassActionResume()`: one sweep at start-up, then every
+60 s (`setInterval(…).unref()`, stopped at shutdown before the workers). Each tick first takes `SET secalert:sweep
+<token> NX EX 55`, so with Redis up one process sweeps per minute; without Redis every process sweeps and the alert's
+unique dedupe key keeps one alert. For each counted rule that is on (§3.6) it runs one grouped query over the rule's
+window on `AuditLog` (`[action, createdAt]` index): LOGIN_FAILED with `JSON_VALUE(changesJson, '$.reason')` in
+(`Wrong password`, `Account locked`) per `ipAddress`, and DELETE of category DATA per `changedBy` (without the Activity
+occurrences removed in the same request as an `ActivitySeries` DELETE / UPDATE: an `EXISTS` on the `[requestId]`
+index), each `HAVING COUNT(*) >= threshold`; for every subject found it reads up to 20 sample ids (deletes: also the
+count per module), with the same filters as the count, and raises the alert. The raise skips a subject alerted within
+the cooldown (or the rule's window, when longer), so recounting the same window each minute never alerts twice for
+the same events. **Database cost:** two indexed range queries a minute (at most the rules' window, built-in 10 minutes, of
+audit entries), plus a few small reads only when a subject is over a threshold; a tick never overlaps the previous
+one. Errors are logged and the next tick tries again.
+
 ## 6. PDF generation
 
 ```mermaid
@@ -2464,6 +2562,9 @@ longer in it; the address master and libphonenumber remain there through the lea
   (`POST …/morning-summary/test`); the API's message shows in a toast.
 - **Notification settings:** the popover footer's settings icon button (tooltip "Notification settings") closes the popover and opens My Profile ›
   Notifications (`/profile?tab=notifications`), where each bell kind can be turned off (Profile Phase 3).
+- **Security alerts** (SEC-12): `security_alert` rows (Monitoring admins only, a system kind that can't be turned off)
+  open Admin › Audit Log on the Alerts tab with that alert's drawer (`/admin/audit-log?tab=alerts&alert=<id>`,
+  `notificationHref('audit-log', id)`; entity module `audit-log`).
 
 ### 8.5 Admin › API Integrations (P2-1)
 
@@ -2901,7 +3002,9 @@ rename one. The home, its search and "Recently opened" show only pages of the ar
 (`adminPagesForAreas`); someone with no area sees a notice instead. Each page's `AdminPageShell` takes its `area`
 (Form Customization: customization or automation, where an automation-only admin edits only the Rating and Response
 rules), and the menu's Admin Panel link shows for any area. A new admin page is added to `ADMIN_PAGES` in the same change. Form Customization opens a form and view
-from `?module=<key>&view=dropdowns|fields|rules|preview|drawer` (`ROUTES.FORM_CUSTOMIZATION_FOR`).
+from `?module=<key>&view=dropdowns|fields|rules|preview|drawer` (`ROUTES.FORM_CUSTOMIZATION_FOR`). The Audit Log card
+(Monitoring) is also found by "security alerts" and "alert rules", and search opens its Alerts tab
+(`/admin/audit-log?tab=alerts`, SEC-12).
 
 ## 9. Deployment topology
 

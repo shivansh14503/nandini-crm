@@ -1,5 +1,6 @@
 import { ENV } from '../config/env';
 import type { ApiResponse } from '../types/api.types';
+import type { SecurityAlertDetail, SecurityAlertPage, SecurityAlertStatusFilter, SecurityAlertSummary } from '../types/securityAlert.types';
 import { apiClient } from './apiClient';
 
 /** Mirrors backend-crm/src/modules/audit/auditAdmin.routes.ts (/api/admin/audit-logs, admin only). */
@@ -230,6 +231,8 @@ export interface AuditStats {
     failedSignIns24h: number;
     accessDenied24h: number;
     deletes7d: number;
+    /** Security alerts still open (SEC-12; the Open alerts tile reads `GET /alerts/summary`, which also counts acknowledged). */
+    openAlerts: number;
     total: number;
     mostActiveUsers: { username: string; label: string; count: number }[];
     eventsPerDay: AuditDayCount[];
@@ -365,5 +368,26 @@ export const auditAdminService = {
     },
     async verifyIntegrity(): Promise<AuditIntegrityStatus> {
         return (await apiClient.post<ApiResponse<AuditIntegrityStatus>>(`${BASE}/integrity/verify`, {})).data;
+    },
+
+    // Security alerts (SEC-12)
+    /** Newest first; `all` lists every status. */
+    async alerts(status: SecurityAlertStatusFilter, page: number, pageSize: number): Promise<SecurityAlertPage> {
+        const params = { page, pageSize, ...(status === 'all' ? {} : { status }) };
+        return (await apiClient.get<ApiResponse<SecurityAlertPage>>(`${BASE}/alerts`, { params })).data;
+    },
+    async alertSummary(): Promise<SecurityAlertSummary> {
+        return (await apiClient.get<ApiResponse<SecurityAlertSummary>>(`${BASE}/alerts/summary`)).data;
+    },
+    async alert(id: number): Promise<SecurityAlertDetail> {
+        return (await apiClient.get<ApiResponse<SecurityAlertDetail>>(`${BASE}/alerts/${encodeURIComponent(String(id))}`)).data;
+    },
+    /** 409 `ALERT_STATE_CHANGED` when it was resolved meanwhile. */
+    async acknowledgeAlert(id: number): Promise<SecurityAlertDetail> {
+        return (await apiClient.post<ApiResponse<SecurityAlertDetail>>(`${BASE}/alerts/${encodeURIComponent(String(id))}/acknowledge`, {})).data;
+    },
+    /** `note`: optional resolution note (long text). 409 `ALERT_STATE_CHANGED` when it was resolved meanwhile. */
+    async resolveAlert(id: number, note?: string): Promise<SecurityAlertDetail> {
+        return (await apiClient.post<ApiResponse<SecurityAlertDetail>>(`${BASE}/alerts/${encodeURIComponent(String(id))}/resolve`, note?.trim() ? { note } : {})).data;
     },
 };
