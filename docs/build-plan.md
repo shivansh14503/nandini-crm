@@ -273,7 +273,7 @@ access decided later); log **all changes** plus sign-ins and refused access; **k
       one person in 10 minutes, an export of 1,000 rows or more (list screens and the Audit Log), admin access granted;
       thresholds, windows, cooldown and email in the company setting `security.alertRules`. Each alert rings the bell of
       every Monitoring admin and emails them (template `security_alert`), and is listed on the Audit Log's Alerts tab
-      to acknowledge and resolve (`SecurityAlert` table, migration `20270119090000_security_alerts`;
+      to acknowledge and resolve (`SecurityAlert` table, migration `20270120090000_security_alerts`;
       system-design §3.6, §5.8). List screens' exports are audited now (`ListExport`).
 - [ ] Wider (manager) access if decided; optional record-view logging.
 
@@ -1043,7 +1043,7 @@ changes for users until an admin turns them on.
       people moved); a minute sweep of the audit log plus an instant per-IP sign-in counter; one alert per rule, subject
       and cooldown; bell (`security_alert`) and email (`security_alert` template) to every Monitoring admin; Admin ›
       Audit Log › Alerts lists them (open / acknowledged / resolved, Open alerts tile) with the Alert rules editor
-      (company setting `security.alertRules`). `SecurityAlert` table (migration `20270119090000_security_alerts`);
+      (company setting `security.alertRules`). `SecurityAlert` table (migration `20270120090000_security_alerts`);
       `GET/POST /api/admin/audit-logs/alerts…` (API plan §2.7); system-design §3.6, §5.8.
 
 **Company and localization (ORG)**

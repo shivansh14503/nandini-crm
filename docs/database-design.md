@@ -1,8 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (133 migrations,
-> latest `20270119090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
-> 2026-12-04; before it `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
+> latest `20270120090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
+> 2026-12-04; before it `20270119090000_quotation_product_category_required` (Jira CRM-253) and `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
 > `revisionRootId`, `revisionNumber`, `opportunitySyncedAt` and two indexes, §4 `Quotation`), as of 2026-12-03; before it
 > `20270117090000_quote_stage_unlocked` (data only, CRM-239), as of 2026-12-02; earlier, `20270116090000_audit_impersonator` (Admin › Users › Sign in as, SEC-11c: `AuditLog.impersonatorId` /
 > `impersonatedBy` and the `(impersonatedBy, createdAt)` index, §4.16), as of 2026-12-02; earlier,
@@ -1354,7 +1354,7 @@ user's latest transfer. Kept as history
 ### 4.36 `SecurityAlert` (Admin › Audit Log › Alerts, SEC-12)
 
 One security alert a rule of the company setting `security.alertRules` raised (migration
-`20270119090000_security_alerts`, as of 2026-12-04; module `backend-crm/src/modules/security-alerts`; system-design
+`20270120090000_security_alerts`, as of 2026-12-04; module `backend-crm/src/modules/security-alerts`; system-design
 §3.6). Columns:
 
 - `id` INT IDENTITY (clustered).
