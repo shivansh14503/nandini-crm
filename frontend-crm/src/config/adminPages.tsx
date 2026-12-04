@@ -295,11 +295,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'system-health',
         area: 'monitoring',
         title: 'Storage & Backups',
-        description: 'How full the database is against the SQL Server Express 10 GB limit, the biggest tables, and when the last backups ran, with a restore drill checklist.',
+        description: 'How full the database is against its size limit (the SQL Server Express cap, or one you set), the biggest tables, and when the last backups ran, with a restore drill checklist.',
         icon: <StorageOutlinedIcon />,
         href: ROUTES.ADMIN_SYSTEM_HEALTH,
         highlights: ['Database size', 'Biggest tables', 'Last backup', 'Restore drills'],
-        keywords: ['storage', 'disk', 'database size', '10 GB', 'backup', 'restore', 'msdb', 'audit log size'],
+        keywords: ['storage', 'disk', 'database size', 'size limit', 'express', 'backup', 'restore', 'msdb', 'audit log size'],
         settings: [
             { label: 'Backup status', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=backups`, keywords: ['backup', 'restore drill', 'last backup', 'msdb'] },
             { label: 'Database size', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=storage`, keywords: ['storage', 'disk', 'database size', 'biggest tables', 'audit log size'] },

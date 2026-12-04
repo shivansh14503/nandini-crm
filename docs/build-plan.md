@@ -34,7 +34,7 @@
 | Admin: forms, dropdowns, document series, cities, PDF templates, holidays, company formats | ✅ |
 | Responsive layout | ✅ phones (from 320 px), tablets and desktops: menu drawer below 1200 px, icon-only navbar controls up to 1420 px, related records as a button on phones, no sideways page scroll |
 | Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; security alerts (failed sign-ins, many deletes, large exports, admin access granted) to the bell and email of Monitoring admins, on an Alerts tab (2026-12-04, SEC-12); list exports audited |
-| Storage & backups | ✅ Admin › Storage & Backups (2026-12-04, DAT-07 / DAT-08): database size against the SQL Server Express 10 GB cap, biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
+| Storage & backups | ✅ Admin › Storage & Backups (2026-12-04, DAT-07 / DAT-08): database size against its size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025; or an admin's own, CRM-259), biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
 | Roles & permissions | ✅ Admin › Roles (`/admin/roles`, 2026-11-27): roles with View / Create / Edit / Delete / Export / Import per module at All, Group, Own or None and an admin panel switch, enforced on every module route, list and record; the app hides what a role can't do. ✅ Admin › Security Groups (2026-11-28): teams / branches with sub-groups and a Group level (records of anyone in the user's groups). Password policy settings and security settings are next (Phase 18) |
@@ -1122,13 +1122,21 @@ changes for users until an admin turns them on.
 - [ ] DAT-04 Import upgrades — M, Should, P2
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2
-- [x] DAT-07 Storage watch (SQL Server Express 10 GB cap) — S, Must, P2 (2026-12-04, CRM-255): Admin › Storage &
-      Backups (`/admin/system-health`, Monitoring area), Storage tab: data in use against the Express 10 GB cap (the log
+- [x] DAT-07 Storage watch (SQL Server Express cap) — S, Must, P2 (2026-12-04, CRM-255): Admin › Storage &
+      Backups (`/admin/system-health`, Monitoring area), Storage tab: data in use against the Express cap (the log
       doesn't count), files, the 15 biggest tables, the audit log's size and growth per month, a 90-day size history
       (`DbSizeSnapshot`, one reading a day) with "months until full"; an hourly check warns the Monitoring admins at 70%
       and 85% (bell `system_health`, email template `system_health`, at most once a week per level, at once when it
       rises) (`SystemHealthWarning`; setting `system.healthWarnings`; migration `20270121090000_system_health`;
       `GET /api/admin/system-health/storage`; system-design §3.6a). Needs VIEW DATABASE STATE for the tables section.
+      2026-12-04 (CRM-259): the cap follows the SQL Server version: 50 GB on SQL Server 2025 Express (ProductVersion
+      17.x, as on the live server, `17.0.1000.7`), 10 GB on 2008 R2 to 2022 or when the version can't be read; before
+      this every Express server was measured against 10 GB, so the percentage and the 70% / 85% warnings were 5× too
+      high there. Admins can set an own size limit in Warning settings (`storage.limitGb`, whole GB, any edition; null =
+      automatic; old stored values read as automatic). `GET /storage` says where the limit comes from (`limitSource`:
+      `express_2025` | `express` | `override` | `none`, plus the edition's `automaticLimit`), and the page, banners,
+      warning titles and texts name it ("SQL Server 2025 Express limit (50 GB)", "Set by an admin (40 GB)", "No size cap
+      on Standard Edition") instead of a fixed 10 GB; the hourly check uses the same `effectiveStorageLimit()`.
 - [x] DAT-08 Backup status — S, Must, P2 (2026-12-04, CRM-256): the Backups tab reads the last full, differential and
       log backup, the 30 most recent and the 10 newest full ones from msdb's backup history (server-local times turned
       into UTC; rows a RESTORE wrote there are left out) and warns when the last full backup is older than 26 hours

@@ -9,47 +9,80 @@ import { errorMessage, secondaryButtonSx } from '@/components/settings/form-cust
 import { useHealthWarningsSetting, useStorageStatus } from '@/hooks/queries/useSystemHealth';
 import { STORAGE_CRITICAL_PERCENT, STORAGE_WARNING_PERCENT, type StorageStatus } from '@/types/systemHealth.types';
 import { fmtCount, fmtInstant, fmtNumber, fmtShortDay } from '@/utils/formats';
-import { cellSx, formatBytes, headCellSx, hintSx, monoSx, monthLabel, PanelSkeleton, SectionCard, SectionUnavailable, ShareBar, Tile, WarningsList } from './systemHealthUi';
+import {
+    cellSx,
+    formatBytes,
+    headCellSx,
+    hintSx,
+    monoSx,
+    monthLabel,
+    PanelSkeleton,
+    SectionCard,
+    SectionUnavailable,
+    ShareBar,
+    storageLimitLabel,
+    storageLimitPhrase,
+    Tile,
+    WarningsList,
+} from './systemHealthUi';
 
 const pct = (value: number) => `${fmtNumber(value, { minDecimals: 0, maxDecimals: value < 10 ? 1 : 0 })}%`;
+
+/** The edition caps the database itself (Express): reaching it makes saves fail. A limit set by an admin is a budget. */
+const isEditionCap = (s: StorageStatus) => s.limitSource === 'express' || s.limitSource === 'express_2025';
 
 /** What the level means, on top of the tab. `warningsOn`: the hourly check raises storage warnings. */
 function LevelBanner({ s, warningsOn }: { s: StorageStatus; warningsOn: boolean }) {
     const used = formatBytes(s.data.usedBytes);
-    const limit = formatBytes(s.limitBytes);
+    const limit = storageLimitPhrase(s);
+    const capped = isEditionCap(s);
     switch (s.level) {
         case 'critical':
             return (
                 <Alert severity="error" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
-                    <strong>The database is {pct(s.percentUsed ?? 0)} full</strong> ({used} of the {limit} SQL Server Express limit). When it reaches the limit, saving
-                    anything in the CRM fails. Free space now: remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move
-                    to a paid SQL Server edition.
+                    <strong>The database is {pct(s.percentUsed ?? 0)} full</strong> ({used} of {limit}).{' '}
+                    {capped
+                        ? 'When it reaches the limit, saving anything in the CRM fails. Free space now: remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move to a paid SQL Server edition.'
+                        : 'Free space now: remove attachments and files that are no longer needed, plan an archive of old audit log entries, or add disk space and raise the limit in Warning settings.'}
                 </Alert>
             );
         case 'warning':
             return (
                 <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
-                    <strong>The database is {pct(s.percentUsed ?? 0)} full</strong> ({used} of the {limit} SQL Server Express limit). Plan for it: remove attachments that
-                    are no longer needed, plan an archive of old audit log entries, or budget for a paid SQL Server edition before it reaches{' '}
+                    <strong>The database is {pct(s.percentUsed ?? 0)} full</strong> ({used} of {limit}). Plan for it: remove attachments that are no longer needed,
+                    plan an archive of old audit log entries, or {capped ? 'budget for a paid SQL Server edition' : 'plan more disk space'} before it reaches{' '}
                     {STORAGE_CRITICAL_PERCENT}%.
                 </Alert>
             );
         case 'no_limit':
             return (
                 <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
-                    No size cap on {s.database.edition || 'this SQL Server edition'}. The database can grow as long as the disk has room.
+                    {storageLimitLabel(null, 'none', s.database.edition)}. The database can grow as long as the disk has room. To be warned against a disk budget, set
+                    a size limit in Warning settings.
                 </Alert>
             );
         default:
             return (
                 <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
-                    {pct(s.percentUsed ?? 0)} of the {limit} SQL Server Express limit is used.{' '}
+                    {pct(s.percentUsed ?? 0)} of {limit} is used.{' '}
                     {warningsOn
                         ? `Admins get a warning at ${STORAGE_WARNING_PERCENT}% and again at ${STORAGE_CRITICAL_PERCENT}%.`
                         : 'Storage warnings are turned off in Warning settings, so nobody is told as it fills up.'}
                 </Alert>
             );
     }
+}
+
+/** A limit set by an admin above the Express cap: the cap still stops the database first. */
+function AboveCapNote({ s }: { s: StorageStatus }) {
+    const cap = s.automaticLimit.limitBytes;
+    if (s.limitSource !== 'override' || s.limitBytes === null || cap === null || s.limitBytes <= cap) return null;
+    return (
+        <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
+            The size limit set in Warning settings ({formatBytes(s.limitBytes)}) is above the {storageLimitLabel(cap, s.automaticLimit.source)}, which still applies:
+            saving fails once the data reaches {formatBytes(cap)}.
+        </Alert>
+    );
 }
 
 function UsageCard({ s }: { s: StorageStatus }) {
@@ -89,7 +122,13 @@ function UsageCard({ s }: { s: StorageStatus }) {
                     </Box>
                 </Box>
             )}
-            <Typography sx={{ ...hintSx, mt: 1 }}>
+            <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)', mt: 1.25 }}>
+                <Box component="span" sx={{ fontWeight: 600 }}>
+                    Size limit:
+                </Box>{' '}
+                {storageLimitLabel(s.limitBytes, s.limitSource, s.database.edition)}
+            </Typography>
+            <Typography sx={{ ...hintSx, mt: 0.75 }}>
                 Only data files count towards the limit; the log file doesn&apos;t. &quot;Allocated but free&quot; is room the data files already hold on disk and
                 fill before they grow.
             </Typography>
@@ -114,7 +153,7 @@ function ProjectionTile({ s }: { s: StorageStatus }) {
         hint = 'Needs at least a week of daily readings.';
     } else if (s.limitBytes === null) {
         value = bytesPerDay > 0 ? `${formatBytes(bytesPerDay)} a day` : 'Not growing';
-        hint = 'At the last 30 days’ rate. No size cap on this edition.';
+        hint = 'At the last 30 days’ rate. No size limit to fill up.';
     } else if (daysUntilFull === null) {
         value = 'Not growing';
         hint = 'The data didn’t grow over the last 30 days.';
@@ -239,7 +278,7 @@ const FILE_TYPE_LABELS: Record<string, string> = { data: 'Data', log: 'Log', oth
 
 function FilesCard({ s }: { s: StorageStatus }) {
     return (
-        <SectionCard title="Database files" subtitle="Sizes on disk. Only data files count towards the Express limit." padded={false}>
+        <SectionCard title="Database files" subtitle="Sizes on disk. Only data files count towards the size limit." padded={false}>
             <TableContainer sx={{ overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 760 }}>
                     <TableHead>
@@ -316,7 +355,10 @@ function AuditMonthsCard({ s }: { s: StorageStatus }) {
     );
 }
 
-/** Admin › Storage & Backups › Storage (DAT-07): database size against the SQL Server Express 10 GB limit. */
+/**
+ * Admin › Storage & Backups › Storage (DAT-07): database size against the size limit in force (CRM-259: a limit set by
+ * an admin, else the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, else none).
+ */
 export function StoragePanel() {
     const query = useStorageStatus();
     // Still loading (undefined) counts as on, so the banner doesn't flicker.
@@ -346,6 +388,7 @@ export function StoragePanel() {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <LevelBanner s={s} warningsOn={storageWarningsOn} />
+            <AboveCapNote s={s} />
             {query.isError && (
                 <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
                     {errorMessage(query.error, 'Could not refresh.')} Showing the reading from {fmtInstant(s.checkedAt)}.

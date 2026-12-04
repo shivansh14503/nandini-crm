@@ -4,12 +4,19 @@
  * Admins of the Monitoring area only. Byte counts are plain numbers; instants are ISO UTC.
  */
 
-/** Database size against the SQL Server Express cap on data files (`no_limit`: not Express). */
+/** Database size against the size limit on data files (`no_limit`: not Express and no limit set by an admin). */
 export type StorageLevel = 'ok' | 'warning' | 'critical' | 'no_limit';
 /** Age of the last full backup (`unknown`: the backup history couldn't be read). */
 export type BackupLevel = 'ok' | 'stale' | 'unknown';
 
-/** Percent of the Express cap that raises a warning, and a critical warning (the API uses the same). */
+/**
+ * Where the size limit comes from (backend systemHealth.rules.ts STORAGE_LIMIT_SOURCES, CRM-259): the SQL Server 2025
+ * Express cap (50 GB), an older Express cap (10 GB), a limit an admin set in Warning settings (any edition), or none.
+ */
+export const STORAGE_LIMIT_SOURCES = ['express_2025', 'express', 'override', 'none'] as const;
+export type StorageLimitSource = (typeof STORAGE_LIMIT_SOURCES)[number];
+
+/** Percent of the size limit that raises a warning, and a critical warning (the API uses the same). */
 export const STORAGE_WARNING_PERCENT = 70;
 export const STORAGE_CRITICAL_PERCENT = 85;
 
@@ -22,7 +29,7 @@ export interface SystemHealthWarningDto {
     kind: 'storage' | 'backup';
     /** storage: `warning` | `critical`; backup: `stale`. */
     level: 'warning' | 'critical' | 'stale' | (string & {});
-    /** e.g. `Database is 72% full (7.2 GB of 10 GB)`, `No full backup for 31 hours`. */
+    /** e.g. `Database is 72% full (36 GB of 50 GB)`, `No full backup for 31 hours`. */
     title: string;
     /** What the check measured (percent, bytes, hours…). */
     details?: Record<string, unknown>;
@@ -56,8 +63,15 @@ export interface BiggestTableDto {
 export interface StorageStatus {
     checkedAt: string;
     database: { name: string; edition: string; productVersion: string; isExpress: boolean };
-    /** The Express cap on data files (10 GB); null when the edition has none. */
+    /**
+     * The size limit in force on data files (null: none): a limit an admin set, else the SQL Server Express cap (10 GB,
+     * 50 GB from SQL Server 2025). The percentage, level, projection and warnings all use it.
+     */
     limitBytes: number | null;
+    /** Where `limitBytes` comes from. */
+    limitSource: StorageLimitSource;
+    /** The SQL Server edition's own limit ("Automatic" in Warning settings), also while a limit set by an admin is in force. */
+    automaticLimit: { limitBytes: number | null; source: Exclude<StorageLimitSource, 'override'> };
     percentUsed: number | null;
     level: StorageLevel;
     data: { allocatedBytes: number; usedBytes: number };
@@ -176,14 +190,15 @@ export interface RestoreDrillInput {
 export const HEALTH_WARNINGS_SETTING_KEY = 'system.healthWarnings';
 
 export interface HealthWarnings {
-    storage: { enabled: boolean };
+    /** `limitGb`: a size limit an admin set, whole GB, used on any edition; null = automatic (from the SQL Server edition). */
+    storage: { enabled: boolean; limitGb: number | null };
     backups: { enabled: boolean; maxAgeHours: number };
     /** Email the warning to every Monitoring admin too (the bell always gets it). */
     emailAdmins: boolean;
 }
 
-/** Allowed range of `backups.maxAgeHours` (the API checks the same). */
-export const HEALTH_WARNING_LIMITS = { maxAgeHours: { min: 6, max: 168 } } as const;
+/** Allowed ranges of `backups.maxAgeHours` and `storage.limitGb` (the API checks the same). */
+export const HEALTH_WARNING_LIMITS = { maxAgeHours: { min: 6, max: 168 }, limitGb: { min: 1, max: 100_000 } } as const;
 
 export type SystemHealthTab = 'storage' | 'backups';
 export const SYSTEM_HEALTH_TABS: readonly SystemHealthTab[] = ['storage', 'backups'];

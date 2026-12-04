@@ -26,8 +26,8 @@ const TABS: { key: SystemHealthTab; label: string; icon: React.ReactNode }[] = [
 const buttonSx = { ...secondaryButtonSx, minHeight: 40, flex: { xs: 1, sm: 'none' } } as const;
 
 /**
- * Admin › Storage & Backups (DAT-07 storage watch, DAT-08 backup status): how full the database is against the SQL
- * Server Express 10 GB limit, and when the last backups ran, with a restore drill checklist. The tab follows `?tab=`
+ * Admin › Storage & Backups (DAT-07 storage watch, DAT-08 backup status): how full the database is against its size
+ * limit (the SQL Server Express cap, or one an admin set; CRM-259), and when the last backups ran, with a restore drill checklist. The tab follows `?tab=`
  * (`storage` | `backups`), so the bell's `system_health` notifications open the right one.
  */
 export function SystemHealthView() {
@@ -79,7 +79,7 @@ export function SystemHealthView() {
                         Storage &amp; Backups
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
-                        How full the database is against the SQL Server Express 10 GB limit, what takes the space, and when the last backups ran. Backups themselves
+                        How full the database is against its size limit (the SQL Server Express cap, or one you set), what takes the space, and when the last backups ran. Backups themselves
                         run on the SQL Server; this page reads their history and warns the Monitoring admins when something needs attention.
                     </Typography>
                 </Box>

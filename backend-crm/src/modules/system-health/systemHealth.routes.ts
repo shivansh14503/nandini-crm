@@ -8,8 +8,9 @@ import { systemHealthService } from './systemHealth.service.js';
  * /api/admin/system-health (Monitoring admin area only) — Admin › Storage & Backups (admin plan DAT-07 / DAT-08, Jira
  * CRM-255 / CRM-256). Warning settings are the `system.healthWarnings` setting (`/api/admin/settings/system.healthWarnings`).
  *
- *   GET  /storage → StorageStatusDto: database size against the SQL Server Express 10 GB cap (data in use / limit; the
- *                   log file doesn't count), files, biggest tables (`tables.available: false` + `hint` without VIEW
+ *   GET  /storage → StorageStatusDto: database size against the size limit in force (`limitSource`: an admin's own
+ *                   limit, the SQL Server Express cap of 10 GB or 50 GB from SQL Server 2025, or none; data in use / limit;
+ *                   the log file doesn't count), files, biggest tables (`tables.available: false` + `hint` without VIEW
  *                   DATABASE STATE), audit log size and growth, 90-day size history, projection, last 10 storage warnings
  *   GET  /backups → BackupStatusDto: last full / differential / log backup from msdb (`available: false`, `reason:
  *                   permission | error`, `hint` when msdb can't be read; `level: unknown` then), age of the full backup

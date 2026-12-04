@@ -36,9 +36,10 @@ export const RECENT_FULL_BACKUPS = 10;
 export const AUDIT_MONTHS = 12;
 
 export interface ServerInfo {
-    /** SERVERPROPERTY('EngineEdition'): 4 = Express (the 10 GB cap applies). */
+    /** SERVERPROPERTY('EngineEdition'): 4 = Express (the Express data cap applies: 10 GB, 50 GB from SQL Server 2025). */
     engineEdition: number | null;
     edition: string;
+    /** SERVERPROPERTY('ProductVersion'), e.g. `17.0.1000.7` (major 17 = SQL Server 2025). */
     productVersion: string;
     databaseName: string;
     /** SIMPLE | FULL | BULK_LOGGED */

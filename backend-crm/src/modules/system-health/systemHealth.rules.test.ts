@@ -6,31 +6,90 @@ import {
     backupsPermissionHint,
     backupTitle,
     drillOverdue,
-    EXPRESS_DATA_LIMIT_BYTES,
+    automaticStorageLimit,
+    effectiveStorageLimit,
+    EXPRESS_2025_DATA_LIMIT_BYTES,
+    EXPRESS_LEGACY_DATA_LIMIT_BYTES,
+    expressDataLimitBytes,
     formatBytes,
     logBackupsExpected,
     normalizeSteps,
     projection,
     quietBlocks,
     RESTORE_DRILL_STEPS,
+    sqlServerMajorVersion,
     storageLevel,
     storagePercent,
     storageTitle,
     tablesPermissionHint,
+    warningAdvice,
     warningDedupeKey,
 } from './systemHealth.rules.js';
 
 const GB = 1024 ** 3;
-const LIMIT = EXPRESS_DATA_LIMIT_BYTES;
+const LIMIT = EXPRESS_LEGACY_DATA_LIMIT_BYTES;
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const NOW = new Date('2026-12-04T10:00:00.000Z');
 
-describe('storage level against the Express cap', () => {
-    it('is 10 GB (10 × 1024 MB) of data', () => {
-        assert.equal(LIMIT, 10 * 1024 * 1024 * 1024);
+describe('the size limit in force (CRM-259)', () => {
+    it('reads the major version of SERVERPROPERTY(ProductVersion)', () => {
+        assert.equal(sqlServerMajorVersion('15.0.2000.5'), 15);
+        assert.equal(sqlServerMajorVersion('16.0.1000.6'), 16);
+        assert.equal(sqlServerMajorVersion('17.0.1000.7'), 17);
+        assert.equal(sqlServerMajorVersion(' 18.0.100.1 '), 18);
+        assert.equal(sqlServerMajorVersion('17'), 17);
+        for (const garbage of ['', 'garbage', 'v17.0', '17a.0', 'SQL Server 2025', null, undefined]) assert.equal(sqlServerMajorVersion(garbage), null, String(garbage));
     });
 
+    it('caps Express at 10 GB up to SQL Server 2022 and 50 GB from SQL Server 2025 (17.x)', () => {
+        assert.equal(EXPRESS_LEGACY_DATA_LIMIT_BYTES, 10 * 1024 * 1024 * 1024, '10 × 1024 MB');
+        assert.equal(EXPRESS_2025_DATA_LIMIT_BYTES, 50 * 1024 * 1024 * 1024);
+        assert.equal(expressDataLimitBytes('15.0.2000.5'), 10 * GB, 'SQL Server 2019');
+        assert.equal(expressDataLimitBytes('16.0.1000.6'), 10 * GB, 'SQL Server 2022');
+        assert.equal(expressDataLimitBytes('17.0.1000.7'), 50 * GB, 'SQL Server 2025');
+        assert.equal(expressDataLimitBytes('18.0.100.1'), 50 * GB, 'a later version keeps at least the 2025 cap');
+    });
+
+    it('falls back to the lower 10 GB when the version can’t be read', () => {
+        assert.equal(expressDataLimitBytes('garbage'), 10 * GB);
+        assert.equal(expressDataLimitBytes(''), 10 * GB);
+        assert.equal(expressDataLimitBytes(null), 10 * GB);
+    });
+
+    it('has no automatic limit off Express', () => {
+        assert.deepEqual(automaticStorageLimit({ engineEdition: 3, productVersion: '17.0.1000.7' }), { limitBytes: null, source: 'none' });
+        assert.deepEqual(automaticStorageLimit({ engineEdition: null, productVersion: '16.0' }), { limitBytes: null, source: 'none' });
+        assert.deepEqual(automaticStorageLimit({ engineEdition: 4, productVersion: '17.0.1000.7' }), { limitBytes: 50 * GB, source: 'express_2025' });
+        assert.deepEqual(automaticStorageLimit({ engineEdition: 4, productVersion: 'garbage' }), { limitBytes: 10 * GB, source: 'express' });
+    });
+
+    it('uses an admin’s own limit on any edition, else the edition’s cap, else none', () => {
+        const express2025 = { engineEdition: 4, productVersion: '17.0.1000.7' };
+        const express2022 = { engineEdition: 4, productVersion: '16.0.1000.6' };
+        const standard = { engineEdition: 3, productVersion: '17.0.1000.7' };
+        assert.deepEqual(effectiveStorageLimit(express2025, null), { limitBytes: 50 * GB, source: 'express_2025', automatic: { limitBytes: 50 * GB, source: 'express_2025' } });
+        assert.deepEqual(effectiveStorageLimit(express2022, null), { limitBytes: 10 * GB, source: 'express', automatic: { limitBytes: 10 * GB, source: 'express' } });
+        assert.deepEqual(effectiveStorageLimit(standard, null), { limitBytes: null, source: 'none', automatic: { limitBytes: null, source: 'none' } });
+        assert.deepEqual(effectiveStorageLimit(express2025, 40), { limitBytes: 40 * GB, source: 'override', automatic: { limitBytes: 50 * GB, source: 'express_2025' } });
+        assert.deepEqual(effectiveStorageLimit(standard, 200), { limitBytes: 200 * GB, source: 'override', automatic: { limitBytes: null, source: 'none' } });
+        assert.equal(effectiveStorageLimit(express2022, undefined).source, 'express', 'missing = automatic');
+        assert.equal(effectiveStorageLimit(express2022, 0).source, 'express', 'not a limit');
+    });
+
+    it('words a storage warning after the limit it was measured against', () => {
+        const express = warningAdvice('storage', 'warning', { storageLimit: { limitBytes: 50 * GB, source: 'express_2025' } });
+        assert.match(express.meaning, /towards the SQL Server Express limit of 50 GB of data\. When it is full, saving records/);
+        assert.match(express.action, /paid SQL Server edition/);
+        const own = warningAdvice('storage', 'critical', { storageLimit: { limitBytes: 40 * GB, source: 'override' } });
+        assert.match(own.meaning, /^The database is close to the 40 GB size limit an admin set/);
+        assert.match(own.action, /raise the limit in the warning settings/);
+        assert.doesNotMatch(warningAdvice('storage', 'warning').meaning, /\d+ GB/, 'no size without a limit');
+        assert.match(warningAdvice('backup', 'stale', { neverBackedUp: true }).meaning, /no full backup/);
+    });
+});
+
+describe('storage level against the cap', () => {
     it('warns at 70% and is critical at 85% of the data in use', () => {
         assert.equal(storageLevel(LIMIT * 0.699, LIMIT), 'ok');
         assert.equal(storageLevel(LIMIT * 0.7, LIMIT), 'warning');

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Prisma, RestoreDrill } from '../../generated/prisma/client.js';
 import type { AuditEntry } from '../../services/audit.service.js';
-import { defaultHealthWarningSettings } from './systemHealth.setting.js';
+import { defaultHealthWarningSettings, type HealthWarningSettings } from './systemHealth.setting.js';
 import {
     createSystemHealthReaders,
     isPermissionError,
@@ -193,7 +193,15 @@ describe('SQL readers', () => {
 const dataFile = (used: number, allocated = 8 * GB): DbFile => ({ name: 'CRM_DB', type: 'data', physicalName: 'a.mdf', allocatedBytes: allocated, usedBytes: used, maxSizeBytes: null, growth: '64 MB' });
 const logFile: DbFile = { name: 'CRM_DB_log', type: 'log', physicalName: 'a.ldf', allocatedBytes: 2 * GB, usedBytes: GB / 2, maxSizeBytes: null, growth: '10%' };
 
-function setup(opts: { server?: Partial<ServerInfo>; used?: number; tables?: SectionRead<{ name: string; rows: number; reservedBytes: number; usedBytes: number }[]>; backups?: SectionRead<BackupHistory> } = {}) {
+function setup(
+    opts: {
+        server?: Partial<ServerInfo>;
+        used?: number;
+        tables?: SectionRead<{ name: string; rows: number; reservedBytes: number; usedBytes: number }[]>;
+        backups?: SectionRead<BackupHistory>;
+        limitGb?: number | null;
+    } = {},
+) {
     let now = NOW;
     const calls = { server: 0, backups: 0 };
     const readers: SystemHealthReaders = {
@@ -232,7 +240,10 @@ function setup(opts: { server?: Partial<ServerInfo>; used?: number; tables?: Sec
     const deps = {
         readers,
         db: db as unknown as SystemHealthServiceDeps['db'],
-        loadSettings: async () => defaultHealthWarningSettings(),
+        loadSettings: async (): Promise<HealthWarningSettings> => {
+            const settings = defaultHealthWarningSettings();
+            return { ...settings, storage: { ...settings.storage, limitGb: opts.limitGb ?? null } };
+        },
         transaction: async <T>(fn: (tx: never) => Promise<T>) => fn(db as never),
         recordAudit: async (_tx: unknown, entry: AuditEntry) => {
             recorded.push(entry);
@@ -247,7 +258,9 @@ describe('system health service', () => {
     it('reports the data in use against the Express cap, the files, tables, audit log and history', async () => {
         const { service } = setup();
         const storage = await service.storage();
-        assert.equal(storage.limitBytes, 10 * GB);
+        assert.equal(storage.limitBytes, 10 * GB, 'SQL Server 2022 (16.x) Express: 10 GB');
+        assert.equal(storage.limitSource, 'express');
+        assert.deepEqual(storage.automaticLimit, { limitBytes: 10 * GB, source: 'express' });
         assert.equal(storage.percentUsed, 72);
         assert.equal(storage.level, 'warning');
         assert.deepEqual(storage.data, { allocatedBytes: 8 * GB, usedBytes: 7.2 * GB });
@@ -267,9 +280,40 @@ describe('system health service', () => {
         const storage = await service.storage();
         assert.equal(storage.level, 'no_limit');
         assert.equal(storage.limitBytes, null);
+        assert.equal(storage.limitSource, 'none');
+        assert.deepEqual(storage.automaticLimit, { limitBytes: null, source: 'none' });
         assert.equal(storage.percentUsed, null);
         assert.equal(storage.projection.daysUntilFull, null);
         assert.deepEqual(storage.tables, { available: false, reason: 'permission', hint: 'GRANT VIEW DATABASE STATE TO [crm_app];', rows: [] });
+    });
+
+    it('caps SQL Server 2025 Express (17.x) at 50 GB, so the same data is far from full', async () => {
+        const storage = await setup({ server: { productVersion: '17.0.1000.7' } }).service.storage();
+        assert.equal(storage.limitBytes, 50 * GB);
+        assert.equal(storage.limitSource, 'express_2025');
+        assert.equal(storage.percentUsed, 14.4);
+        assert.equal(storage.level, 'ok');
+        assert.ok(storage.projection.daysUntilFull !== null && storage.projection.daysUntilFull > 0, 'projection runs against 50 GB');
+    });
+
+    it('lets an admin’s own limit beat the edition’s cap, and says so', async () => {
+        const lower = await setup({ server: { productVersion: '17.0.1000.7' }, limitGb: 8 }).service.storage();
+        assert.equal(lower.limitBytes, 8 * GB);
+        assert.equal(lower.limitSource, 'override');
+        assert.deepEqual(lower.automaticLimit, { limitBytes: 50 * GB, source: 'express_2025' }, 'the edition’s own limit is still reported');
+        assert.equal(lower.percentUsed, 90);
+        assert.equal(lower.level, 'critical');
+
+        const standard = await setup({ server: { engineEdition: 3, edition: 'Standard Edition' }, limitGb: 9 }).service.storage();
+        assert.equal(standard.limitBytes, 9 * GB, 'an admin’s limit works off Express too');
+        assert.equal(standard.limitSource, 'override');
+        assert.deepEqual(standard.automaticLimit, { limitBytes: null, source: 'none' });
+        assert.equal(standard.percentUsed, 80);
+        assert.equal(standard.level, 'warning');
+        assert.equal(standard.database.isExpress, false);
+
+        const automatic = await setup({ limitGb: null }).service.storage();
+        assert.equal(automatic.limitSource, 'express');
     });
 
     it('caches the SQL Server reads for 60 seconds', async () => {
@@ -339,7 +383,7 @@ describe('system health service', () => {
     });
 
     it('sums data and log files separately; a data file whose usage is unknown counts as full', () => {
-        const summary = summarizeStorage({ engineEdition: 4 }, [dataFile(GB, 2 * GB), { ...dataFile(GB, 3 * GB), usedBytes: null }, logFile]);
+        const summary = summarizeStorage({ engineEdition: 4, productVersion: '16.0.1000.6' }, [dataFile(GB, 2 * GB), { ...dataFile(GB, 3 * GB), usedBytes: null }, logFile]);
         assert.deepEqual(summary.data, { allocatedBytes: 5 * GB, usedBytes: 4 * GB });
         assert.equal(summary.log.allocatedBytes, 2 * GB);
     });

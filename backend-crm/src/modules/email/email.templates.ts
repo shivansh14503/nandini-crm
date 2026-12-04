@@ -176,22 +176,22 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
         key: 'system_health',
         name: 'Storage or backup warning',
         description:
-            'Sent to every admin of the Monitoring area when the database is 70% or 85% full against the SQL Server Express 10 GB limit, or the last full backup is too old, if Email admins is on in the warning settings of Admin › Storage & Backups.',
+            'Sent to every admin of the Monitoring area when the database is 70% or 85% full against its size limit (the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, or a limit an admin set), or the last full backup is too old, if Email admins is on in the warning settings of Admin › Storage & Backups.',
         status: 'active',
         // The page link is plain text in the body: it is no credential (only Monitoring admins can open it).
         hasLink: false,
         mergeFields: [
             ...COMMON,
-            { key: 'title', label: 'Warning', sample: 'Database is 72% full (7.2 GB of 10 GB)' },
+            { key: 'title', label: 'Warning', sample: 'Database is 72% full (36 GB of 50 GB)' },
             {
                 key: 'meaning',
                 label: 'What it means',
-                sample: 'The database is filling up towards the SQL Server Express limit of 10 GB of data. When it is full, saving records, attachments and audit entries fails.',
+                sample: 'The database is filling up towards the SQL Server Express limit of 50 GB of data. When it is full, saving records, attachments and audit entries fails.',
             },
             {
                 key: 'action',
                 label: 'What to do',
-                sample: 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no 10 GB limit).',
+                sample: 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no such cap).',
             },
             { key: 'time', label: 'Checked at', sample: 'Fri, 4 Dec 2026, 11:46 am IST' },
             { key: 'pageUrl', label: 'Page link', sample: 'https://crm.nandiniinfosys.com/admin/system-health?tab=storage' },
