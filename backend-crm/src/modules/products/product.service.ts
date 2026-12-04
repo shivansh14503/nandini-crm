@@ -9,11 +9,9 @@ import { HttpError } from '../../utils/httpError.js';
 import { daysAgo } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
-import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
-import { dupLockKey } from '../duplicates/match/normalise.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { loadProductUsage, usageOf, usedProductWhere } from './product.usage.js';
 import { afterManufacturersAdded, ensureManufacturerOption } from './product.manufacturer.js';
@@ -34,15 +32,6 @@ export interface ManufacturerSuggestionDto {
  * duplicates, DAT-01), whose lock makes "check, then write" race-free. Its `onUpdate` is `never`, so renaming a product
  * to a name already in use is allowed (Jira CRM-108).
  */
-
-/** The rule's name lock (the import's bulk save takes it too, so it queues behind form saves). */
-export const productNameLockKey = (productName: string) => dupLockKey('exact', productName.trim().toLowerCase());
-
-/** 409 for a name a live product already has (its number shown when products have a Document Series). */
-export async function duplicateProductError(tx: TransactionClient, productName: string, existingCode: string): Promise<HttpError> {
-    const number = (await shownNumberModules(tx)).has('product') ? ` (${existingCode})` : '';
-    return HttpError.conflict(`A product named "${productName}" already exists${number}.`);
-}
 
 /**
  * Inserts a product inside the caller's transaction (used by `create`, import and the seed). A Manufacturer that

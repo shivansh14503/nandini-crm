@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-04: duplicate rules, DAT-01 PR A (§3.11, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-04: duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -1126,12 +1126,13 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
 - **Visibility.** A match the user may not view (`canAccessRecord`; a plain View permission for partner companies and
   products) carries no id, code, name, organization or owner, in the 409, the check endpoint and the old endpoints.
 - **Policy** (`duplicatePolicy.ts`, its own AsyncLocalStorage, so an undo's `runAsRevertOf`, which rebuilds the audit
-  store, doesn't drop it): `onWarn` `refuse` (default: a warn passes only with a valid token), `accept` (seed),
-  `legacyImport` (PR A imports); `exclude` (records never reported, concatenated when nested); `updateMode:
-  'changedOnly'` (mass update: `always` behaves as `whenChanged`). Scopes: lead conversion excludes the lead (it is
-  still open while its contact is created) and, for the contact, the organization it links or creates; mass update
-  runs `changedOnly`; import `legacyImport`; seed `accept`; jobs, the Product Catalog loader and anything without a
-  request `refuse`.
+  store, doesn't drop it): `onWarn` `refuse` (default: a warn passes only with a valid token), `accept` (seed, an
+  import set to "Create it anyway"); `exclude` (records never reported, concatenated when nested); `updateMode:
+  'changedOnly'` (mass update: `always` behaves as `whenChanged`); `onAcknowledged` (a listener told about each save's
+  acknowledged matches through `reportAcknowledged`: the import counts its rows created with a warning). Scopes: lead
+  conversion excludes the lead (it is still open while its contact is created) and, for the contact, the organization
+  it links or creates; mass update runs `changedOnly`; import `refuse` ("Skip the row", the default) or `accept`;
+  seed `accept`; jobs, the Product Catalog loader and anything without a request `refuse`.
 - **Acknowledgement.** The tokens come from the request header `X-Duplicate-Ack`, read lazily through
   `currentRequest()` (`services/auditContext.ts`; kept on undo, absent in imports and jobs). Key:
   `hkdfSync('sha256', JWT_SECRET, 'nandini-crm/duplicates/v1', 'duplicate-ack', 32)`, no new env var. Each match has an
@@ -1148,22 +1149,58 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   (`{ visible: false, id }`). Everything stays inside `runSerializable` + `retryOnceOnUniqueViolation` (the engine's
   app locks are safe there; a `DuplicateError` isn't retried).
 - **Mass update** (§5.7): rules run only for match fields the patch changed; a warn hit fails the item.
-- **Import (PR A).** `importRows` runs under `legacyImport`: the warn matches the old checks refused
-  (`LEGACY_IMPORT_REFUSALS`: an exact contact / referral mobile on the `mobile` column, an open lead's GSTIN, an
-  organization's or partner company's GSTIN / PAN) still fail the row as `DUPLICATE_RECORD`; every other warn match
-  passes unaudited; block rules block. Each such rule also runs that old exact lookup on its own (`exactOnly`, one
-  row) outside the 6-per-rule cap, so older matches that can't refuse (a shared number in `officePhone`, legacy
-  mobile formats) never push the refusing match out. The bulk save (§5) runs only while that entity's rules equal the defaults
-  (`bulkMatchesRules`, labels ignored); otherwise the chunk goes row by row. The bulk writers keep their own checks,
-  on the rules' lock keys (the old key helpers now return `dup:` keys), so they queue behind form saves. PR B replaces
-  this with skip / create-anyway outcomes.
+- **Import (PR B, as of 2026-12-04).** `POST /api/import/:entity` takes `duplicates: { onWarn: 'skip' | 'create' }`
+  (default `skip`, carried in `ImportJobData`; a job queued before has none and skips). `importRows` runs under
+  `refuse` (skip) or `accept` (create). A row only Warn rules refused (`DuplicateError` without a block hit:
+  `failedRowOutcome`) is **skipped**, listed in `result.skipped: [{ rowNumber, matches }]` (the 409's match list,
+  redacted the same way) and counted live in the job's `skippedCount`; with `create` the warn matches are accepted and
+  kept as `_duplicatesAcknowledged` on the row's CREATE entry (source IMPORT), and `result.warnedCreated` counts those
+  rows. A Block rule always fails the row; its errors end with "Duplicate of CON-12 (Mobile)" per refusing match ("a
+  record you can't open" for a hidden one, the name in quotes when numbers aren't shown). Row outcomes:
+  `created`, `created_with_warning`, `skipped_duplicate`, `failed`. The IMPORT summary entry adds `skipped`,
+  `warnedCreated` and `duplicates` (the choice).
+- **Bulk save on the rules** (`duplicate.batch.ts`). The organization, contact and product bulk writers call
+  `findDuplicatesBatch(tx, module, rows, user, { alsoLock })` after their counter: it plans every row as a create,
+  takes all the planned lock keys (`lockKeysFor`, the same as a form save's) plus the writer's own in one
+  `acquireLocks`, then reads the matches among stored records with one `CandidateSource.findAll` per (method, target):
+  every matching record, column and value of the chunk's values (phone, email, GSTIN, PAN, exact), split per row as
+  that row's own read would return it (`rowsFor`). A read cut at its limit (6 × the rows asking), and the company-name
+  rule, are read row by row. `enforce(i, earlier)` then runs the engine's own steps (`enforceWith`, without locking
+  again) on a source that answers stored matches first, then the chunk's earlier kept rows compared in memory with the
+  source's own comparisons (`chunkMatches`). The company-name rule on organizations, once the chunk has earlier rows,
+  rebuilds the row path's own lookup over stored records and those rows together (`sameNamedWithChunk`): an exact
+  legal name, then an exact trade name (stored first, the older record), else one candidate list (the stored ≤ 300
+  with the chunk's candidates placed by legal name, cut at 300 again, `mergeNameCandidates`) and its one best match;
+  only that winner is then held against the rule's target columns (an admin may narrow them), as
+  `findSameNamedOrganization` + `findCompanyNames` do. So a bulk row gets the same 409, skip, acknowledged matches and
+  audit entry as the row path; `src/modules/imports/duplicateParity.test.ts` checks it (bulk save on vs off, default
+  and admin rule sets, skip and create, the real Prisma candidate source on an in-memory database, the writers' own
+  `chunkRecord` and organizations' `ruleValues`, 300+ name candidates, a narrowed company-name rule, and a guard that
+  every column a rule can target is in each writer's `ChunkRecord`; the writers' inserts, audit plumbing and
+  `processImport` itself are not run there). The writers' hard-coded checks
+  (`readMobiles`, the organization name / GSTIN / PAN read, the product namesake read) and the old lock-key helpers
+  are gone; `bulkMatchesRules` is replaced by `bulkSaveAllowed`: only an enabled similar-name (`fuzzyName`) rule,
+  which isn't batched, sends that entity row by row. `findDuplicatesBatch` checks it again per chunk (the rules can be
+  reloaded mid-import after a failed chunk): it throws `BulkFallback` before any lock or read, so that chunk is written
+  row by row.
 - **Seed** runs its demo records with warnings accepted (block rules still apply).
 - **Future channels.** `intakeRecord({ module, source, user, onWarn: link|create|skip, onBlock: link|skip|fail, create })`
   (`duplicate.intake.ts`) is the entry point for IndiaMART (INT-01), web-to-lead (SAL-05) and the public API (INT-03);
   no caller yet. It needs a channel service user (visibility and owner defaults depend on it).
 - **DAT-02 seam.** `scanDuplicateGroups(db, module, ruleId, { cursor, limit ≤ 200 })` groups existing records by a
-  rule's key in SQL (GSTIN, PAN, email, exact; phone on the stored value, right only after PR B's phone backfill);
+  rule's key in SQL (GSTIN, PAN, email, exact; phone on the stored value, right once the phone backfill has run);
   company and fuzzy names are `NOT_SUPPORTED` yet. `matchKeysFor(rule, record)` gives a record's keys. No caller yet.
+- **Phone backfill** (`npm run phones:normalize`, `scripts/normalizePhones.ts` over `duplicates/phoneBackfill.ts`; an
+  operator CLI, never a start-up job). Rewrites `Lead.mobile` / `otherPhone`, `Contact.mobile` / `officePhone` /
+  `phone3`-`phone5` and `Referral.mobile` values that `normalizePhone` reads as a valid E.164 number in another form
+  (`9811234567` → `+919811234567`); unparseable values are listed and never touched. `--dry-run` (the default) counts
+  and lists; `--apply` writes, 500 rows per read (by id), each row only while it still holds the phone values and the
+  `updatedAt` read (any save in between wins; the row is counted as changed meanwhile and the next run picks it up),
+  keeping its `updatedAt`. A row whose update fails (lock or request timeout, deadlock) is counted as failed and the
+  run goes on. Each `--apply` run writes one audit entry per table (`MassAction` / `MASS_ACTION`, source JOB, route
+  `job:phones-normalize`, by `system`: rows checked / rewritten / changed meanwhile / failed, `values` actually written
+  and `valuesPlanned`, up to 50 changed ids), also when a run stops partway (outcome `failed` with the error and what
+  was rewritten until then; the CLI prints the run id); no per-record entries. Running it again changes nothing.
 - **Deprecated endpoints** (one release, shapes kept, answered by the engine): `GET /api/leads/check-duplicates`
   (now permission-checked), `GET /api/lookups/tax-id-holders` (+ `action`, `visible`), `GET
   /api/organizations/check-unique` (verdict from the rules, `warning` for a warn match; its `suggestions` list is
@@ -1366,10 +1403,9 @@ costs the network latency to SQL Server, so the API / worker should run close to
 **Bulk save (CRM-179, as of 2026-11-30):** organizations, contacts and products write a whole chunk at once
 (`imports/bulkSave.ts`, `<module>/<module>.import.ts`) instead of one create per row. Behind one `SAVE TRANSACTION
 import_bulk`, the chunk takes its counter row first (as every create does), then every row's app locks in one call,
-then one set-based read (`OPENJSON` of the rows, values compared by SQL Server with `COLLATE DATABASE_DEFAULT`) that
-gives each row what its create path would look up (live namesakes, trade names, the organization name candidates in
-`findNameCandidates`' order and cap, GSTIN / PAN holders, the Member Of parent, a contact's mobile holder, a product's
-namesake and Manufacturer option) plus the earlier rows of the chunk with equal values. Rows are then checked in memory
+then the duplicate rules' reads (below) and one set-based read (`OPENJSON` of the rows, values compared by SQL Server
+with `COLLATE DATABASE_DEFAULT`) that gives each row what its create path would look up (the Member Of parent, a
+product's Manufacturer option) plus the earlier rows of the chunk with equal values. Rows are then checked in memory
 in file order with the create path's own checks and messages, against that read and the rows kept before them; a
 refused row gives its number back (`markChunkCounters` / `restoreChunkCounters`), so numbers stay gap-free. Kept rows
 are inserted with `createMany` (ids made in the app; each row its own increasing `createdAt`, so lists keep file
@@ -1378,8 +1414,11 @@ back once so the audit snapshot is the stored record; audit entries keep one tim
 the bulk save can't do (a database error, a code longer than allowed) rolls back to its savepoint, clears the import
 memo and writes the chunk row by row as above; a lock timeout or deadlock sends the chunk's first row to be written
 alone with retries. Import only: the UI and lead conversion keep their create paths. **Duplicate rules (DAT-01,
-§3.11):** the bulk save runs only while that entity's duplicate rules equal the defaults; when an admin changed them it
-is off for that entity and the chunk is written row by row, so the rules apply. Round trips per chunk of up to 25
+§3.11, as of 2026-12-04 PR B):** the writers no longer check duplicates themselves: `findDuplicatesBatch` applies the
+rules in force (the same locks, 409s, skips and acknowledged matches as each row's create path, against stored
+records and the chunk's earlier rows), with one read per rule target per chunk; the company-name rule reads each
+organization row's name on its own (2 to 3 small reads per row). Only an enabled similar-name rule turns the bulk save
+off for that entity (`bulkSaveAllowed`, and per chunk in `findDuplicatesBatch`). Round trips per chunk of up to 25
 rows: about 12 for organizations and contacts, 10 for products (10 rows through a proxy adding 70 ms per round trip:
 organizations 145 → 33 trips, contacts 146 → 32, products 111 → 39). A comparison import of tricky files (duplicates
 in the file and in the database, trade names, names written differently, GSTIN / PAN, parents in the same file,
@@ -3267,6 +3306,16 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   method, compare-with modules and columns, scope, action, when editing; the shared validator's problems inline), a
   test panel (`POST /api/admin/duplicate-rules/test` on the draft), and a sticky footer with Save, Discard and "Reset
   this module" (a `SETTING_VERSION_CONFLICT` offers Reload); a leave guard keeps unsaved edits.
+- **Import (PR B).** The import wizard's mapping step (`components/common/import/`) has an MUI `Select`
+  (`ImportDuplicateModeSelect`, above `ColumnMappingStep`) "If a row looks like an existing record": "Skip the row"
+  (default) / "Create it anyway (audited)", sent as `duplicates.onWarn`. It shows only for the entities with duplicate
+  rules (`IMPORT_DUPLICATE_MODULE`: leads, contacts, organizations, partner companies, referrals, products).
+  `ImportProgressPanel` shows "N skipped as possible duplicates" (live from the job's `skippedCount`, then
+  `result.skipped`) with a "Download skipped rows" button and each row's matches, and "N created despite possible
+  duplicates" from `result.warnedCreated`. `importErrorsFile.ts` adds a "Skipped" sheet (the file's own columns plus
+  an amber "Possible duplicates" column) next to "Not imported"; "Download skipped rows" puts it first
+  (`…-possible-duplicates.xlsx`), and `parseFile` drops that trailing column on upload, so the rows can be imported
+  again with "Create it anyway". Dry run and "update existing" are DAT-04.
 - **Not moved yet.** `OrganizationNameAutocomplete` is still a custom popup (not MUI), so it misses the app-wide Tab
   handler (§8.15).
 
@@ -3309,6 +3358,10 @@ flowchart TB
   DATABASE STATE TO [<CRM database user>];` for the biggest tables and the audit log's size, and a user in msdb with
   `SELECT` on `dbo.backupset`, `dbo.backupmediafamily` and `dbo.restorehistory` for the backup status (the page shows the exact statements
   with the login filled in). Without them those sections say why; nothing else breaks.
+- Duplicate rules' phone groups (DAT-01 PR B, as of 2026-12-04, §3.11): once after deploying, run
+  `npm run phones:normalize` (a dry run: counts, lists the unparseable values), fix or accept what it lists, then
+  `npm run phones:normalize -- --apply` (one audit entry per table, also when it stops partway). Safe to run again;
+  never runs at start-up.
 
 ### 9.1 Workers: reminders, the morning email and calendar sync need one
 

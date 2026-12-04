@@ -15,18 +15,19 @@ import {
     StepLabel,
     Stepper,
 } from '@mui/material';
-import { importService } from '@/services';
+import { DEFAULT_IMPORT_DUPLICATE_MODE, importService, type ImportDuplicateMode } from '@/services/import.service';
 import { importTracker, isImportFinished, useTrackedImport, type ImportSourceFile } from '@/services/importTracker';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { FileUploadDropzone } from './FileUploadDropzone';
 import { ColumnMappingStep } from './ColumnMappingStep';
+import { ImportDuplicateModeSelect } from './ImportDuplicateModeSelect';
 import { ImportPreviewStep } from './ImportPreviewStep';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { autoMapColumns, downloadSampleTemplate, mapAndValidateRows } from './importConfigs';
 import { buildImportConfig } from './importFields';
 import { parseFile } from './parseFile';
 import { CloseFullscreenRounded } from '@mui/icons-material';
-import { IMPORT_STEPS, type ColumnMapping, type ParsedFile } from './types';
+import { IMPORT_DUPLICATE_MODULE, IMPORT_STEPS, type ColumnMapping, type ParsedFile } from './types';
 import { minimizeBtnSx } from './ImportProgressPanel';
 import type { DataImportModalProps } from './DataImportModal';
 
@@ -62,6 +63,9 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
     const [step, setStep] = useState(0);
     const [parsed, setParsed] = useState<ParsedFile | null>(null);
     const [mapping, setMapping] = useState<ColumnMapping>({});
+    /** Modules with duplicate rules only: what happens to a row that matches a Warn rule (DAT-01). */
+    const hasDuplicateRules = Boolean(IMPORT_DUPLICATE_MODULE[entity]);
+    const [duplicateMode, setDuplicateMode] = useState<ImportDuplicateMode>(DEFAULT_IMPORT_DUPLICATE_MODE);
     const [parsing, setParsing] = useState(false);
     const [starting, setStarting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -115,7 +119,10 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
         setError(null);
         try {
             const rows = validRows.map(({ rowNumber, values }) => ({ rowNumber, values }));
-            const started = await importService.start(entity, rows, parsed?.fileName);
+            const started = await importService.start(entity, rows, {
+                fileName: parsed?.fileName,
+                ...(hasDuplicateRules ? { duplicates: { onWarn: duplicateMode } } : {}),
+            });
             const skipped = mappedRows.filter((r) => r.errors.length > 0).map(({ rowNumber, errors }) => ({ rowNumber, errors }));
             const source: ImportSourceFile | undefined = parsed
                 ? { fileName: parsed.fileName, headers: parsed.headers, rowsByNumber: new Map(parsed.rows.map((row, idx) => [idx + 2, row])) }
@@ -171,7 +178,10 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                 )}
 
                 {step === 1 && parsed && (
-                    <ColumnMappingStep config={config} parsed={parsed} mapping={mapping} onChange={setMapping} />
+                    <>
+                        {hasDuplicateRules && <ImportDuplicateModeSelect value={duplicateMode} onChange={setDuplicateMode} />}
+                        <ColumnMappingStep config={config} parsed={parsed} mapping={mapping} onChange={setMapping} />
+                    </>
                 )}
 
                 {step === 2 && parsed && (

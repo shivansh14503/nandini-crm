@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
 import type { CellValue } from 'exceljs';
 import type { ParsedFile, RawRow } from './types';
-import { IMPORT_ERRORS_HEADER } from './importErrorsFile';
+import { IMPORT_REASON_HEADERS } from './importErrorsFile';
 
 export const ACCEPTED_EXTENSIONS = ['.csv', '.xlsx'];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -26,8 +26,9 @@ function buildParsed(fileName: string, matrix: unknown[][]): ParsedFile {
     if (nonEmpty.length === 0) throw new Error('The file is empty.');
 
     let rawHeaders = nonEmpty[0].map(cellToString);
-    // A downloaded error file (`downloadImportErrors`) re-uploaded after fixing: its last "Errors" column is dropped.
-    if (rawHeaders.length > 1 && rawHeaders[rawHeaders.length - 1] === IMPORT_ERRORS_HEADER) rawHeaders = rawHeaders.slice(0, -1);
+    // A downloaded error file (`downloadImportErrors`) re-uploaded after fixing: its last "Errors" (or, on the Skipped
+    // sheet, "Possible duplicates") column is dropped.
+    if (rawHeaders.length > 1 && IMPORT_REASON_HEADERS.includes(rawHeaders[rawHeaders.length - 1])) rawHeaders = rawHeaders.slice(0, -1);
     const seen = new Map<string, number>();
     const headers = rawHeaders.map((h, i) => {
         const base = h || `Column ${i + 1}`;

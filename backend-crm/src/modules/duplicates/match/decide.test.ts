@@ -35,28 +35,6 @@ describe('decide', () => {
         assert.equal(d.unackedWarns.length, 0);
     });
 
-    it("refuses only today's checks under legacyImport, and lets the rest through unaudited", () => {
-        const refused = [
-            hit('contacts.mobile', 'warn', 'contacts'),
-            hit('referrals.mobile', 'warn', 'referrals'),
-            hit('leads.gstin', 'warn', 'leads', 'exact', 'gstNumber'),
-            hit('organizations.pan', 'warn', 'organizations', 'exact', 'panNumber'),
-            hit('partnerCompanies.gstin', 'warn', 'partnerCompanies', 'exact', 'gstNumber'),
-        ];
-        const passed = [
-            hit('contacts.mobile', 'warn', 'leads'),
-            hit('contacts.mobile', 'warn', 'contacts', 'variant'),
-            hit('contacts.mobile', 'warn', 'contacts', 'exact', 'officePhone'),
-            hit('contacts.email', 'warn', 'contacts', 'exact', 'emailAddress'),
-            hit('leads.mobile', 'warn', 'leads'),
-        ];
-        const d = decide([...refused, ...passed], { onWarn: 'legacyImport' }, () => false);
-        assert.deepEqual(names(d.blocks), names(refused));
-        assert.deepEqual(d.unackedWarns, []);
-        assert.deepEqual(d.acknowledged, []);
-        assert.equal(decide([hit('products.name', 'block', 'products')], { onWarn: 'legacyImport' }, () => true).blocks.length, 1);
-    });
-
     it('never refuses an allow match', () => {
         const d = decide([hit('r_0000000000', 'allow', 'contacts')], { onWarn: 'refuse' }, () => false);
         assert.deepEqual([d.blocks, d.unackedWarns, d.acknowledged], [[], [], []]);

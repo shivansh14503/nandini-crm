@@ -108,7 +108,7 @@ const PERSON_NAME_FIELDS = new Set(['name']);
 /**
  * The lock keys of a rule's value. None for `fuzzyName` (a similar name can't be locked exactly). Organization names
  * always lock on the company-name key (`exact` rules on `organizationName` / `tradeName` too), so the legal-name floor,
- * the company-name rule and the import's bulk save (`organizationNameLockKey`) queue behind one another.
+ * the company-name rule and the import's bulk save queue behind one another.
  */
 export function lockKeysFor(rule: Pick<DuplicateRule, 'method' | 'field'>, raw: unknown): string[] {
     switch (rule.method) {
