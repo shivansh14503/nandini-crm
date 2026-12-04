@@ -8,9 +8,9 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { assertHasLineItems, assertLineItemsInCategories, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, unusedProductCategories, type PreparedLineItems } from '../shared/lineItems.js';
+import { assertHasLineItems, assertLineItemsInCategories, followsProductCategory, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, unusedProductCategories, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
-import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
+import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
@@ -129,14 +129,8 @@ async function savedLineProductIds(tx: TransactionClient, opportunityId: string 
     return linkedProductIds(saved);
 }
 
-/**
- * The lines follow the Product Category (CRM-173) while it is on the form: an admin may hide it in the Form Builder
- * (it is a soft field), and then nothing on the form could change it.
- */
-export function followsProductCategory(config: Pick<ModuleFieldConfig, 'fields'>): boolean {
-    const field = config.fields.find((f) => f.fieldKey === 'productCategory');
-    return !field || (!field.isDeleted && field.isActive && field.isVisibleInForm);
-}
+/** The lines follow the Product Category while it is on the form (shared with quotations, shared/lineItems.ts). */
+export { followsProductCategory };
 
 /**
  * The opportunity's lines checked against the Product Catalog (Inactive products, catalog Rate / GST for newly added

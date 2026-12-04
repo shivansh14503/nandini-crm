@@ -3,17 +3,15 @@ import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { decimalToNumber, toIso } from '../../utils/mappers.js';
-import { stringList } from '../../validators/common.js';
-import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { asPayload, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { asPayload, checkModulePayload, loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
-import { assertTotalsMatch, calculateLineItems } from '../shared/lineItems.js';
+import { assertTotalsMatch, calculateLineItems, followsProductCategory } from '../shared/lineItems.js';
 import { quotationGstType } from '../shared/lineItemGst.js';
 import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import { assertNotInPast } from '../../validators/notInPast.js';
 import { MAX_CODE_LENGTH } from '../document-series/documentSeries.format.js';
 import type { QuotationDto } from './quotation.mapper.js';
-import { createQuotationRecord, QUOTATION_SERVER_SET_FIELDS, type QuotationRevisionPlan } from './quotation.service.js';
+import { createQuotationRecord, QUOTATION_FORM_SERVER_SET_FIELDS, type QuotationRevisionPlan } from './quotation.service.js';
 import { loadQuoteStageConfig, NOT_REVISABLE_QUOTE_STAGE_RULES, quotationSuperseded, type QuoteStageConfig } from './quotation.stageRules.js';
 import { quotationInputSchema } from './quotation.validator.js';
 
@@ -26,8 +24,8 @@ import { quotationInputSchema } from './quotation.validator.js';
  *    opportunity's other quotations, as any new quotation does, CRM-102).
  *  • Only the latest version can be revised: not one that a live quotation already revises, nor one at the Revised,
  *    Confirmed or Closed Lost stage. Older versions stay as they were sent (the update refuses changes to them).
- *  • The revision stays on the same opportunity. Its Product Category is the one picked on the revise form (editable
- *    there, CRM-206); the opportunity is never changed by it (data flows opportunity → quotation only).
+ *  • The revision stays on the same opportunity. Its Product Category is the one picked on the revise form (CRM-206),
+ *    which its lines follow (CRM-253); the opportunity is never changed by it (data flows opportunity → quotation only).
  *  • Anyone whose role may create quotations and who can view the quotation may revise it (no Edit needed).
  */
 
@@ -47,13 +45,6 @@ export async function revisionBlocker(
     return null;
 }
 
-/** Product Category sent on the revise form (same rules as the opportunity's field). */
-const productCategorySchema = stringList('Product Category', 30, L.option).default([]);
-
-function bodyProductCategory(body: unknown): string[] {
-    const value = body && typeof body === 'object' ? (body as Record<string, unknown>).productCategory : undefined;
-    return productCategorySchema.parse(value ?? []);
-}
 
 export interface QuotationVersionDto {
     id: string;
@@ -70,8 +61,11 @@ export const quotationRevisionService = {
     /** POST /quotations/:id/revise: the new version (body: the revise form, as for a new quotation). */
     async revise(id: string, body: unknown, user: AuthUser): Promise<QuotationDto> {
         const input = quotationInputSchema.parse(body);
-        input.customFields = await validateModulePayload('quotations', asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_SERVER_SET_FIELDS });
-        const productCategory = bodyProductCategory(body);
+        const fieldConfig = await loadModuleFieldConfig('quotations');
+        input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
+        // The revise form's Product Category (CRM-206), which the lines follow like on any quotation form (CRM-253).
+        input.productCategory ??= [];
+        const followProductCategory = followsProductCategory(fieldConfig);
 
         const { quotation, opportunityAdvanced } = await runInTransaction(async (tx) => {
             // The version being revised is locked first, so two revisions of it can't both pass the "latest" check.
@@ -109,9 +103,9 @@ export const quotationRevisionService = {
                 calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType }).totals,
             );
 
-            const plan: QuotationRevisionPlan = { code, revisionOfId: source.id, revisionRootId: rootId, revisionNumber, productCategory };
+            const plan: QuotationRevisionPlan = { code, revisionOfId: source.id, revisionRootId: rootId, revisionNumber };
             // The revision may keep the revised version's assignee, as a quotation made from an opportunity keeps its (SEC-07).
-            return createQuotationRecord(tx, input, user, { inheritedAssignee: source.assignedTo }, {}, plan);
+            return createQuotationRecord(tx, input, user, { inheritedAssignee: source.assignedTo, followProductCategory }, {}, plan);
         });
 
         await Promise.all([

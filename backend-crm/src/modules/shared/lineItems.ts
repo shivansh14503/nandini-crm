@@ -399,3 +399,12 @@ export const lineItemProductsInclude = { select: { productId: true, productName:
 export function toLineItemProducts(rows: readonly { productId: string | null; productName: string }[] | undefined): LineItemProductDto[] {
     return (rows ?? []).map((row) => ({ productId: row.productId ?? '', productName: row.productName }));
 }
+
+/**
+ * The lines follow the Product Category (CRM-173, quotations CRM-253) while it is on the form: an admin may hide it in
+ * the Form Builder (it is a soft field), and then nothing on the form could change it.
+ */
+export function followsProductCategory(config: { fields: readonly { fieldKey: string; isDeleted?: boolean; isActive: boolean; isVisibleInForm: boolean }[] }): boolean {
+    const field = config.fields.find((f) => f.fieldKey === 'productCategory');
+    return !field || (!field.isDeleted && field.isActive && field.isVisibleInForm);
+}

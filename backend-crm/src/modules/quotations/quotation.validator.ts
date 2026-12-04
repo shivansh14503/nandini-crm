@@ -16,6 +16,7 @@ import {
     requiredDate,
     requiredPersonName,
     requiredText,
+    stringList,
     textWithDefault,
 } from '../../validators/common.js';
 import { requiredLineItemListSchema, roundOffSchema } from '../shared/lineItems.js';
@@ -63,6 +64,9 @@ export const quotationInputSchema = z.preprocess(
             paymentTerms: optionalText('Payment Terms', L.option),
             paymentTermsDescription: optionalLongText(),
             preparedFor: requiredText('Prepared For', L.organizationName),
+            // Same field as the opportunity's (CRM-253): editable on every quotation form, and the lines follow it.
+            // Not sent (imports, older API clients): a new quotation copies its opportunity's.
+            productCategory: stringList('Product Category', 30, L.option).optional(),
 
             // Line items
             // The quotation's currency (Jira CRM-111: set per quotation, not on the opportunity).
