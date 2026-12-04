@@ -194,6 +194,7 @@ const MODULE_LABELS: Record<string, string> = {
     'admin-settings': 'Admin Settings',
     'security-groups': 'Security Groups',
     'mass-update': 'Mass Update',
+    'system-health': 'Storage & Backups',
 };
 /** `partner-companies` → `Partner Companies`. */
 export const moduleLabel = (key: string) => MODULE_LABELS[key] ?? humanize(key.replace(/-/g, ' '));

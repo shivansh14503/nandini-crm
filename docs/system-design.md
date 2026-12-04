@@ -169,6 +169,8 @@ for 2 h with `Access-Control-Max-Age: 7200`) → `pino-http` → `compression` (
    the next start-up.
 6. Seed built-in PDF templates (Classic, Modern, Compact).
 7. Resume bulk email checks a restart interrupted (`resumeEmailValidationRuns`).
+   Then the in-process timers: mass update resume (§5.7), the security alert sweep (§5.8) and the hourly storage /
+   backup check (§3.6a, first run 2 minutes after start-up); the standalone worker starts the same three.
 8. Start BullMQ workers if `RUN_WORKERS=true`.
 9. `listen(PORT)`.
 
@@ -870,6 +872,86 @@ are the company setting `security.alertRules` (§3.8, area Monitoring; `alertRul
   `security.alertRules` setting with the registry's version check (409 → Reload, §3.8). `?tab=alerts&alert=<id>` opens
   the tab and that alert, then is taken off the address.
 
+### 3.6a Storage watch and backup status (admin plan DAT-07 / DAT-08, Jira CRM-255 / CRM-256)
+
+As of 2026-12-04; `backend-crm/src/modules/system-health`, tables `DbSizeSnapshot`, `SystemHealthWarning`,
+`RestoreDrill` ([database design §4.37](database-design.md)), API `/api/admin/system-health`
+([API plan](api-plan.md)), Admin › Storage & Backups (`/admin/system-health`, Monitoring area). Backups themselves stay at
+SQL Server / server level (the backup and restore runbook is roadmap Phase 6, not written yet): the CRM only reads what
+SQL Server records and warns.
+
+- **Storage (DAT-07).** SQL Server Express caps a database at **10 GB of data** (Q27; `EXPRESS_DATA_LIMIT_BYTES` =
+  10 × 1024³). The cap applies when `SERVERPROPERTY('EngineEdition') = 4` (Express); other editions show "no limit"
+  (`level: no_limit`). The percentage is the data **in use** (`FILEPROPERTY(name, 'SpaceUsed')` of the ROWS files,
+  8 KB pages, BIGINT) over the cap; the allocated file size and the log file don't count (the page says so). Levels:
+  `warning` at 70%, `critical` at 85% (`systemHealth.rules.ts`). The page also lists the files
+  (`sys.database_files`: size, used, max size, growth), the 15 biggest tables (`sys.dm_db_partition_stats` joined to
+  `sys.tables`, reserved pages including LOB data, so attachments in `RecordFile.data` show), the audit log's size,
+  rows and growth (entries per UTC month for 12 months and in the last 30 days through the `AuditLog (createdAt)`
+  index; bytes per month = reserved / rows × last 30 days' entries) and a 90-day history from `DbSizeSnapshot` with a
+  projection: growth per day between the first and last snapshot of the last 30 days (at least 7 days apart, else
+  "not enough history"), days until full at that rate (none when not growing).
+- **Backups (DAT-08).** `msdb.dbo.backupset` (+ the first `backupmediafamily` file of each media set) for
+  `database_name = DB_NAME()`: the newest full (`D`, copy-only included), differential (`I`) and log (`L`) backup, the
+  30 most recent of any of those types, and the 10 newest full backups on their own (`recentFull`, the restore drill's
+  backup picker: with log backups every 15 minutes the 30 most recent are all log backups). Only backups this server
+  took count: a RESTORE also writes the restored backup into `backupset` (source database name, source server's local
+  finish time; `restorehistory.backup_set_id` points at it), so rows named by `msdb.dbo.restorehistory` are left out
+  (`NOT EXISTS`). Otherwise a staging server restored from production's nightly backup would report production's
+  backup as its own, and the restore drill's test copy on the same server would list the same full backup twice. A restored row this server took (`server_name = @@SERVERNAME`) still counts when it is the first row of its `backup_set_uuid`, so a restore drill can never hide the live database's last full backup. msdb keeps **server-local** `datetime`s; the driver reads them as if UTC, so each is shifted by the
+  server's current offset (`DATEPART(TZOFFSET, SYSDATETIMEOFFSET())`, read once with the server facts) to real UTC
+  instants (`serverLocalToUtc`). That uses today's offset for old rows too, so on a server whose zone has daylight
+  saving, backups from across a clock change show an hour off (India has none). `level` is `stale` when the last full
+  backup finished more than `maxAgeHours` ago (setting, built-in 26 h: a nightly job plus slack) or there is none, `ok`
+  otherwise, and `unknown` when msdb can't be read. Log backups are expected only in the FULL / BULK_LOGGED recovery
+  models (`sys.databases.recovery_model_desc`).
+- **Permissions an operator may need.** Sizes and files need nothing beyond `public`. The biggest tables and the audit
+  log's size need `GRANT VIEW DATABASE STATE TO [<CRM database user>];` (without it that section shows the reason and
+  the GRANT, the audit log falls back to `COUNT_BIG(*)`, and the rest of the page works). The backup history needs a user
+  in msdb: `USE msdb; CREATE USER [<login>] FOR LOGIN [<login>]; GRANT SELECT ON dbo.backupset TO [<login>]; GRANT SELECT
+  ON dbo.backupmediafamily TO [<login>]; GRANT SELECT ON dbo.restorehistory TO [<login>];`. A permission error (SQL Server 229 / 230 / 262 / 297 / 300 / 916, or a
+  message about permission / security context) gives `available: false, reason: 'permission', hint` with the login or
+  user filled in; any other error gives `reason: 'error'` (logged). Neither is ever a 500 for the page.
+- **Reads.** `GET /storage` and `GET /backups` read SQL Server live (not the snapshot); the SQL Server part of each is
+  cached 60 s in the API process (one shared load for concurrent callers), so refreshing can't hammer the server. The
+  history, warnings and restore drills come from this database on every call (a drill just logged shows at once).
+- **Hourly check** (`systemHealth.check.ts`, in process like §5.8): started in the API and the standalone worker,
+  first run 2 minutes after start-up (a restart loop doesn't hammer msdb), then every 60 minutes. `SET
+  syshealth:check <token> NX EX 3300` (55 min) lets one process check per hour; without Redis every process checks
+  and the unique dedupe key keeps one warning. Each run: read the sizes → upsert today's `DbSizeSnapshot` (UTC day,
+  the last reading of the day wins) and delete snapshots older than 400 days → with storage warnings on and the level
+  `warning` / `critical`, raise a storage warning → with backup warnings on, read msdb and, when it is readable and
+  `stale`, raise a backup warning (an unreadable history raises nothing). Storage and backups run on their own (one
+  failing doesn't stop the other); a run never throws.
+- **Raise** (`systemHealth.warnings.ts`, never throws): skipped while a warning of the same kind at the same or a
+  higher level is younger than the quiet period (storage 7 days, backup 24 hours; sliding check on
+  `SystemHealthWarning (kind, createdAt)`), so a level that **rises** (warning → critical) goes out at once inside the
+  warning's week, and one that drops back says nothing new. Then INSERT with the unique `dedupeKey`
+  (`storage:<level>:<floor(now / 7 days)>` / `backup:stale:<floor(now / 1 day)>`; P2002 = another process raised it,
+  stop), outside any transaction: audit `SystemHealthWarning` CREATE (queued, `changedBy` `system`, Configuration,
+  WARNING or CRITICAL at 85%), ring the bell of every active, non-group Monitoring admin (`monitoringAdmins()`, shared
+  with §3.6; kind `system_health`, §5.1) and, when `emailAdmins` is on, queue the `system_health` email (§5.2a,
+  essential, dedupe `system_health:<warningId>:<username>`) with what it means and what to do (storage: remove
+  attachments no longer needed, plan an archive of old audit log entries, or move to a paid edition; backup: check the
+  backup job on the server, then take a full backup). Titles: "Database is 72% full (7.2 GB of 10 GB)" (percent
+  rounded down), "No full backup for 31 hours" (days from 72 hours), "No full backup on record".
+- **Setting** `system.healthWarnings` (§3.8, area Monitoring): `{ storage: { enabled }, backups: { enabled,
+  maxAgeHours (6–168) }, emailAdmins }`, built-in on / 26 h / on; edited from the page's Warning settings dialog with the
+  registry's version check. A save refreshes both tabs (`systemHealthKeys.all`), since `GET /backups` answers with the
+  max age and the level it gives. The tabs' "admins are warned …" lines read the setting too: with a warning turned
+  off they say so instead (nobody is told if backups stop / as the database fills).
+- **Restore drills.** A fixed seven-step checklist (`RESTORE_DRILL_STEPS`: pick the latest full backup and the log
+  backups after it; RESTORE VERIFYONLY; restore to a separate test database, never over the live one; check record
+  counts; point a test copy of the CRM at it and sign in; time it; delete the test database). `POST /restore-drills`
+  logs one (date, passed / failed, which backup, minutes, steps done, note: long text) with its audit entry
+  (`RestoreDrill` CREATE) in one transaction. A drill is overdue when there is none or the last is more than 90 days
+  old.
+- **Screen** (`frontend-crm/src/components/settings/system-health/`): `SystemHealthView.tsx` with Storage / Backups tabs
+  synced to `?tab=`, Refresh and Warning settings (`HealthWarningSettingsDialog.tsx`); `StoragePanel.tsx` (level
+  banner, usage bar, tiles, 90-day history line, biggest tables, files, audit log by month, recent warnings; an
+  unavailable section shows its reason and the GRANT to copy); `BackupsPanel.tsx` (status, last full / differential /
+  log, recent backups, restore drill checklist, past drills, "Log a restore drill" → `RestoreDrillDialog.tsx`).
+
 ### 3.7 Error contract
 
 All errors use one envelope, produced by `middlewares/errorHandler.ts`:
@@ -906,6 +988,9 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
   with the loaded version.
 - **What stays where it is.** Existing settings keep their own tables and routes (Company Formats, Document Series,
   Email). Form Builder module settings keep `formConfigService.updateModuleSetting`, which now also bumps `version`.
+- **Storage and backup warnings** (`system.healthWarnings`, area Monitoring, DAT-07 / DAT-08, §3.6a): `{ storage: {
+  enabled }, backups: { enabled, maxAgeHours (6–168) }, emailAdmins }`; edited from Admin › Storage & Backups › Warning
+  settings; read by the hourly check (falls back to the built-in values when it can't be read).
 - **Security alert rules** (`security.alertRules`, area Monitoring, SEC-12, §3.6): `{ failedSignIns: { enabled,
   threshold, windowMinutes }, deletes: { enabled, threshold, windowMinutes }, largeExport: { enabled, rows },
   adminGranted: { enabled }, cooldownMinutes, emailAdmins }`; edited from the Alerts tab of Admin › Audit Log. Its
@@ -995,6 +1080,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `secalert:login-failed:{ip}` | counter (fixed window) | the failed sign-ins rule's window (built-in 10 min) | failed logins (unknown username, locked account, wrong password; SEC-12) | Security alert `failed_sign_ins` raised at once when it reaches the rule's threshold; never reset by a success (§3.6) |
 | `secalert:login-names:{ip}` | set (usernames) | the same window, refreshed on each add | failed logins of accounts that exist (SEC-12) | The accounts tried from that IP, for the alert's details (never what was typed for an unknown username) |
 | `secalert:sweep` | string (random token) | 55 s | the security alert sweep, `SET NX` each minute (SEC-12) | Only one API / worker process sweeps per minute (§5.8) |
+| `syshealth:check` | string (random token) | 55 min | the hourly storage / backup check, `SET NX` each hour (DAT-07 / DAT-08) | Only one API / worker process checks per hour (§3.6a) |
 | `ratelimit:pdf:{module}:user:{id}` | counter | 60 s | `GET /:id/pdf` | 30 PDF renders / min / user |
 | `ratelimit:pdf-preview:user:{id}` | counter | 60 s | `POST /api/pdf-templates/preview` | 20 previews / min / user |
 | `ratelimit:activity-busy:user:{id}` | counter | 60 s | `GET /api/activities/busy` | 60 busy-time checks / min / user (in-memory per process whenever Redis can't count; never fails open) |
@@ -1108,6 +1194,7 @@ opens) always counts in SQL and re-caches that the same way.
 | Email logging (Calendar Phase 4) | `email-log` jobs can't be queued: the calendar worker's fallback tick (inside `CALENDAR_SYNC_HOURS`) runs **one** due mailbox in-process per minute, and an admin's "Log now" runs inline (bounded: ≤ 200 messages, ≤ 20 provider pages). Cursors live in SQL, so nothing is lost; the "Log now" limit falls back to an in-memory counter |
 | Calendar push (P2-3b) and pull (P2-5) | Push and pull jobs can't be queued. A Sync now / page pull runs the pull in the API process, awaited (still under the lease and the `job:calendar-sync` origin); the fallback tick also pulls up to 5 people not pulled (or tried in-process) for a poll interval, longest-waiting first, so a few people whose pulls keep failing can't take every slot. A committed activity save pushes its dirty links in-process after the response; the calendar worker's one-minute fallback tick, **only inside `CALENDAR_SYNC_HOURS`** (default 07:00–22:00), runs due connection checks, one lost first-sync backfill (P2-3c) and pushes up to 20 due dirty links in-process. Links stay dirty in SQL (the outbox), so nothing is lost: on Redis `ready` the worker upserts its schedulers and runs one outbox sweep. The `enrolled` job is not queued; the fallback tick and the next sweep push those links instead |
 | Calendar webhooks (P2-7) | A verified ping runs its pull in the API process (one at a time per person; a ping during it runs it once more, at most 3 rounds); `watch` jobs (lifecycle renew / re-create) run in process; the rate limit counts in process (never open). The poll still slows down only for people with a healthy channel |
+| Storage / backup check (DAT-07 / DAT-08) | No `syshealth:check` lock: every API and worker process runs the hourly check; the snapshot upsert is idempotent and the warnings' quiet-period check and unique dedupe key keep one warning; its audit entry is written directly |
 | Security alerts (SEC-12) | The failed sign-ins counter can't count, so that rule is detected by the sweep (audited wrong-password and locked-account failures only, within a minute) instead of at once; every process sweeps each minute (no `secalert:sweep` lock): the cooldown check skips a subject already alerted and the alerts' unique dedupe key absorbs two processes raising at the same moment; the alert's audit entry is written directly |
 | Notification bell | Unread count read from SQL on every poll (no cache); assignment / invitation notifications are still written after activity saves. Counts cached before the outage are dropped when Redis comes back |
 | `/api/health` | Reports `redis: "unavailable"` |
@@ -1240,6 +1327,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `booking_created` (Calendar Phase 4) | a visitor books a time on a public booking page | the booking link's owner | `booking_created:<bookingId>` |
 | `records_transferred` (SEC-11) | a leaver record transfer run ends (or an interrupted one is cancelled; §5.7) | each new owner who received at least one record | `records_transferred:<runId>:<username lower-cased>` |
 | `security_alert` (SEC-12) | a security alert rule fires (§3.6); entityModule `audit-log`, entityId the alert id: opens `/admin/audit-log?tab=alerts&alert=<id>` | every active, non-group user whose role holds the Monitoring admin area | `security_alert:<alertId>:<username lower-cased>` |
+| `system_health` (DAT-07 / DAT-08) | the hourly check raises a storage (70% / 85% of the Express cap) or backup (last full backup too old) warning (§3.6a); entityModule `system-health`, entityId `storage` \| `backups`: opens `/admin/system-health?tab=<tab>` | every active, non-group user whose role holds the Monitoring admin area | `system_health:<warningId>:<username lower-cased>` |
 
 - **After an activity save** (create, update, delete, bulk delete, restore, RSVP, and system writes, P2-3a),
   `runActivityPostCommit(rows, actor, { notify })` (`activity.service.ts`) runs once the transaction has committed: per
@@ -1258,8 +1346,8 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
   switches (500 usernames per query, compared lower-cased) drops the rows of kinds a recipient turned off in My Profile
   › Notifications. Only `activity_reminder`, `activity_assigned`, `activity_invited` and `contract_renewal` are
   configurable (`preferences.constants.ts`); any other kind (`calendar_sync_issue`, `calendar_sync_error`,
-  `calendar_invites_held`, `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`)
-  always delivers and costs no query. Quiet mode (`runWithQuietNotifications`, a mass update) never mutes
+  `calendar_invites_held`, `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`,
+  `system_health`) always delivers and costs no query. Quiet mode (`runWithQuietNotifications`, a mass update) never mutes
   `security_alert`: its producer doesn't check it, and the sweep runs outside the run anyway.
   Inside the reminder claim the read uses the transaction, and a reminder whose recipients all muted it is still
   claimed (`delivered`, nothing inserted), so it is not retried. Out of office never stops bell rows.
@@ -1410,7 +1498,9 @@ template first). Admin › Email has three tabs, modelled on SuiteCRM's Email ad
 - **Templates** (`EmailTemplate`, a row only when an admin changed the wording): `user_invite`, `password_reset`
   (sent by an admin), `password_reset_self` (Forgot password), `security_alert` (SEC-12: to the Monitoring admins when
   a security alert rule fires; merge fields `{{title}}`, `{{ruleLabel}}`, `{{details}}`, `{{time}}`, `{{alertUrl}}`;
-  no button: the alert's link is plain text in the body, as it is no credential), and reserved for later
+  no button: the alert's link is plain text in the body, as it is no credential), `system_health` (DAT-07 / DAT-08: to
+  the Monitoring admins when a storage or backup warning is raised and `emailAdmins` is on; merge fields `{{title}}`,
+  `{{meaning}}`, `{{action}}`, `{{time}}`, `{{pageUrl}}`; no button), and reserved for later
   `account_locked` and `morning_summary` (the morning email keeps its built-in layout for now). A template is plain text in parts
   (subject, heading, message, button label, text below the button, footer) with merge fields such as
   `{{firstName}}`, `{{username}}`, `{{link}}`, `{{expiresAt}}`, `{{sentBy}}` (or `{{firstName | there}}` with a
@@ -1453,6 +1543,7 @@ The same list is next to `DB_KEEPALIVE_INTERVAL_MS` in `.env.example`.
 | 00:25 | Calendar nightly: connection reconcile / checks / digest, follow-up backfill, error-link retries, secrets expiring, leases, Outlook delta re-baseline (P2-5: rows whose window is over 30 days old get a full pull), stale video links failed (P3-1: still `requested` an hour after the last save), auto-complete of past imported meetings (P2-8, as of 2026-11-27: one indexed read, then ≤ 200 system writes per batch, only when there are any), logged-email retention (Calendar Phase 4, §5.5) (`crm-calendar-sync`; only reads when nothing is enrolled) |
 | 09:00 Mon–Sat | Morning summary email (only while mail is on; `crm-mail`) |
 | Every 15 min, 07:00–21:45 | Reminder sweep (contract renewals, missed reminders) |
+| Every hour, all day (from 2 min after start-up; DAT-07 / DAT-08, §3.6a) | Storage / backup check: `sys.database_files`, an AuditLog row count (partition stats), one `DbSizeSnapshot` upsert + prune, and two small msdb reads (backups); a warning insert only when one is due. In process, one API / worker process per hour (`syshealth:check`) |
 | Every `CALENDAR_POLL_MINUTES` (default 5) inside `CALENDAR_SYNC_HOURS` (default 07:00–22:00) | Calendar poll: outbox sweep + due connection checks + backfill recovery (three small indexed reads, P2-3c) + one `pull` job per synced person (P2-5, as of 2026-11-26). A pull with nothing new costs, per person, one lease claim / release, the `lastPulledAt` write and one provider list call; SQL is read per changed event only. The database is awake then anyway for the reminder sweep and users. Outside the hours nothing polls, so SQL Server stays quiet overnight; changes made in a calendar at night come back with the first poll of the morning |
 | Calendar webhooks (P2-7, only with an https `PUBLIC_API_URL`) | **Inside `CALENDAR_SYNC_HOURS`**: per verified notification one indexed channel lookup and one `pull` job (debounced: pings within a 10 s bucket share one pending pull). People with a healthy channel are polled only every `CALENDAR_POLL_MINUTES_WITH_WEBHOOKS` (default 30) instead of every 5 minutes, so webhooks lower the daytime pull count. **Outside the hours** change notifications are answered without any database read (a forged one is refused before it too) and nothing is queued; the first poll of the morning pulls everyone. Only Microsoft lifecycle notifications (a subscription removed / needing reauthorization / missed notifications: rare) are handled at once at night, and only after their `clientState` HMAC verified without a read, so a forged lifecycle post can't wake the database either. Channel creation / renewal rides the poll ticks (≤ 20 people per tick) and the 00:25 nightly run (as of 2026-11-26) |
 | Every `EMAIL_LOG_POLL_MINUTES` (default 15) per enrolled mailbox, inside `CALENDAR_SYNC_HOURS`, only while email logging is on | Email logging (Calendar Phase 4, §5.5): rides the existing calendar poll tick (no new scheduler). Per tick one read of the company switch (form-config cache) and, while it is on, one indexed read of the due mailboxes; ≤ 25 `email-log` jobs. A run with no new mail costs a lease claim / release and one provider call; SQL per message only for messages to or from a CRM address. Off = no read at all beyond the cached switch. Retention rides the 00:25 nightly run (≤ 20 batches of 500 deletes) |
@@ -2565,6 +2656,9 @@ longer in it; the address master and libphonenumber remain there through the lea
 - **Security alerts** (SEC-12): `security_alert` rows (Monitoring admins only, a system kind that can't be turned off)
   open Admin › Audit Log on the Alerts tab with that alert's drawer (`/admin/audit-log?tab=alerts&alert=<id>`,
   `notificationHref('audit-log', id)`; entity module `audit-log`).
+- **Storage and backup warnings** (DAT-07 / DAT-08): `system_health` rows (Monitoring admins only, a system kind that
+  can't be turned off) open Admin › Storage & Backups on the warning's tab (`/admin/system-health?tab=storage|backups`,
+  `notificationHref('system-health', tab)`; entity module `system-health`).
 
 ### 8.5 Admin › API Integrations (P2-1)
 
@@ -3047,6 +3141,10 @@ flowchart TB
   share or blob container), or the digests prove little; `AUDIT_EXPORT_DIR` (default the OS temp folder) needs room
   for a day of exports (a CSV of a million entries is ~0.5 GB, an Excel file of 500 k entries ~45 MB). A database login that isn't db_owner needs
   `GRANT VIEW LEDGER CONTENT TO <user>` for "Verify integrity".
+- Admin › Storage & Backups (DAT-07 / DAT-08, §3.6a): a login that isn't db_owner / sysadmin needs `GRANT VIEW
+  DATABASE STATE TO [<CRM database user>];` for the biggest tables and the audit log's size, and a user in msdb with
+  `SELECT` on `dbo.backupset`, `dbo.backupmediafamily` and `dbo.restorehistory` for the backup status (the page shows the exact statements
+  with the login filled in). Without them those sections say why; nothing else breaks.
 
 ### 9.1 Workers: reminders, the morning email and calendar sync need one
 

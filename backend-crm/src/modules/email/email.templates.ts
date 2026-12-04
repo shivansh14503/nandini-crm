@@ -11,7 +11,7 @@ import { escapeHtml, type RenderedEmail } from '../notifications/morningSummary.
  * text under it for mail apps that block buttons, and a fixed "never forward" line. Pure, unit tested.
  */
 
-export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary', 'security_alert'] as const;
+export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary', 'security_alert', 'system_health'] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
 export const isEmailTemplateKey = (value: unknown): value is EmailTemplateKey =>
@@ -170,6 +170,39 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The alert rules are on Admin › Audit Log › Alerts.',
+        },
+    },
+    system_health: {
+        key: 'system_health',
+        name: 'Storage or backup warning',
+        description:
+            'Sent to every admin of the Monitoring area when the database is 70% or 85% full against the SQL Server Express 10 GB limit, or the last full backup is too old, if Email admins is on in the warning settings of Admin › Storage & Backups.',
+        status: 'active',
+        // The page link is plain text in the body: it is no credential (only Monitoring admins can open it).
+        hasLink: false,
+        mergeFields: [
+            ...COMMON,
+            { key: 'title', label: 'Warning', sample: 'Database is 72% full (7.2 GB of 10 GB)' },
+            {
+                key: 'meaning',
+                label: 'What it means',
+                sample: 'The database is filling up towards the SQL Server Express limit of 10 GB of data. When it is full, saving records, attachments and audit entries fails.',
+            },
+            {
+                key: 'action',
+                label: 'What to do',
+                sample: 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no 10 GB limit).',
+            },
+            { key: 'time', label: 'Checked at', sample: 'Fri, 4 Dec 2026, 11:46 am IST' },
+            { key: 'pageUrl', label: 'Page link', sample: 'https://crm.nandiniinfosys.com/admin/system-health?tab=storage' },
+        ],
+        defaults: {
+            subject: 'CRM warning: {{title}}',
+            heading: '{{title}}',
+            body: 'Hi {{firstName}},\n\n{{meaning}}\n\nWhat to do: {{action}}\n\nChecked at {{time}}.\n\nOpen Storage & Backups: {{pageUrl}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The warning settings are on Admin › Storage & Backups.',
         },
     },
 };

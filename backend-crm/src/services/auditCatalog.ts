@@ -101,7 +101,17 @@ export type AuditEntityType =
      * A security alert (Admin › Audit Log › Alerts, SEC-12), id = the alert id: SECURITY_ALERT when a rule raised it
      * (`{ rule, title, subjectKey, eventCount }`), SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE when an admin handled it.
      */
-    | 'SecurityAlert';
+    | 'SecurityAlert'
+    /**
+     * A storage or backup warning the hourly check raised (Admin › Storage & Backups, DAT-07 / DAT-08), id = the
+     * warning id: one CREATE by `system`, `{ kind, level, title, recipients, …the reading }`, WARNING (CRITICAL at 85%).
+     */
+    | 'SystemHealthWarning'
+    /**
+     * A restore drill an admin logged (Admin › Storage & Backups, DAT-08), id = the drill id: CREATE `{ performedOn,
+     * result, backupFinishedAt, restoreMinutes, stepsDone, note }`.
+     */
+    | 'RestoreDrill';
 
 export type AuditAction =
     | 'CREATE'
@@ -258,6 +268,8 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     // A list export is filed under the module it exported (`changes.module`, moduleFor); this is the fallback.
     ListExport: 'exports',
     SecurityAlert: 'audit-log',
+    SystemHealthWarning: 'system-health',
+    RestoreDrill: 'system-health',
 };
 
 const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
@@ -285,6 +297,9 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'CalendarSyncUser',
     'LoggedEmailMailbox',
     'Setting',
+    // Admin › Storage & Backups (DAT-07 / DAT-08): operations work, not CRM data.
+    'SystemHealthWarning',
+    'RestoreDrill',
 ]);
 
 const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
@@ -514,7 +529,13 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'ListExport':
             return `${moduleTitle(text(c.module) ?? entityId) ?? entityId} list export`;
         case 'SecurityAlert':
+        case 'SystemHealthWarning':
             return pick('title');
+        case 'RestoreDrill': {
+            const day = text(c.performedOn);
+            const result = text(c.result);
+            return day ? `Restore drill ${day}${result ? ` (${result})` : ''}` : 'Restore drill';
+        }
         default:
             return pick('name', 'label');
     }

@@ -1788,6 +1788,67 @@ model SecurityAlert {
   @@index([rule, subjectKey, createdAt])
 }
 
+/// One reading per day (UTC date) of the database size (Admin › Storage & Backups, DAT-07): the hourly check
+/// (system-health/systemHealth.check.ts) upserts today's row, so the last reading of the day wins. Rows older than
+/// 400 days are deleted by the check. Feeds the 90-day history and the "months until full" projection.
+model DbSizeSnapshot {
+  id                 Int      @id @default(autoincrement())
+  day                DateTime @unique @db.Date
+  /// Size of the data (ROWS) files, bytes: what SQL Server Express caps at 10 GB is the data in use, below.
+  dataAllocatedBytes BigInt
+  /// Pages in use in the data files (FILEPROPERTY SpaceUsed), bytes.
+  dataUsedBytes      BigInt
+  logAllocatedBytes  BigInt
+  /// AuditLog row count at the time (its growth).
+  auditRows          BigInt
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @default(now()) @updatedAt
+}
+
+/// A storage or backup warning the hourly check raised (DAT-07 / DAT-08): rang the bell of the Monitoring admins (and
+/// emailed them when the `system.healthWarnings` setting says so). Kept as history for the admin page.
+model SystemHealthWarning {
+  id          Int      @id @default(autoincrement())
+  /// storage | backup
+  kind        String   @db.NVarChar(20)
+  /// storage: warning | critical; backup: stale
+  level       String   @db.NVarChar(20)
+  /// `storage:<level>:<7-day bucket>` / `backup:stale:<day bucket>`: absorbs two processes raising at the same moment
+  /// (the quiet period itself is the sliding check on `[kind, createdAt]`).
+  dedupeKey   String   @unique @db.NVarChar(100)
+  /// e.g. "Database is 72% full (7.2 GB of 10 GB)".
+  title       String   @db.NVarChar(300)
+  /// JSON: the reading behind it (percent, bytes, limit / last full backup, age, max age).
+  detailsJson String   @db.NVarChar(Max)
+  /// How many admins the bell went to.
+  recipients  Int
+  createdAt   DateTime @default(now())
+
+  /// The latest warning of a kind (quiet period) and the page's recent warnings.
+  @@index([kind, createdAt])
+}
+
+/// A restore drill an admin logged on Admin › Storage & Backups (DAT-08): a backup restored to a test database to
+/// prove backups work. Overdue when the last one is older than 90 days.
+model RestoreDrill {
+  id               Int       @id @default(autoincrement())
+  performedOn      DateTime  @db.Date
+  /// passed | failed
+  result           String    @db.NVarChar(10)
+  /// Finish time of the backup that was restored (from the backup history), when picked.
+  backupFinishedAt DateTime?
+  restoreMinutes   Int?
+  /// JSON array of the checklist step keys done (systemHealth.rules.ts RESTORE_DRILL_STEPS).
+  stepsJson        String    @db.NVarChar(Max)
+  /// Long text, no limit.
+  note             String?   @db.NVarChar(Max)
+  /// Username of the admin who logged it.
+  recordedBy       String    @db.NVarChar(50)
+  createdAt        DateTime  @default(now())
+
+  @@index([performedOn])
+}
+
 /// A SQL Server ledger digest (`sys.sp_generate_database_ledger_digest`): the hash of the latest ledger block, which
 /// "Verify integrity" checks the AuditLog ledger against. The trusted copy is the JSON file under AUDIT_DIGEST_DIR
 /// (outside the database); this row only lists digests on the Admin › Audit Log screen.

@@ -19,6 +19,7 @@ import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlin
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
+import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -76,6 +77,7 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     booking_created: EventAvailableOutlinedIcon,
     records_transferred: MoveUpRoundedIcon,
     security_alert: GppMaybeOutlinedIcon,
+    system_health: StorageOutlinedIcon,
 };
 
 /** The icon tile takes the tint of the record's module (activities olive, contracts rose); others stay neutral. */

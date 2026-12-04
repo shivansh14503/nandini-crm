@@ -18,6 +18,7 @@ import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
+import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -288,6 +289,20 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         keywords: ['audit', 'history', 'change log', 'failed sign in', 'login history', 'security events', 'security alerts', 'alert rules'],
         settings: [
             { label: 'Security alerts', href: `${ROUTES.AUDIT_LOG}?tab=alerts`, keywords: ['alerts', 'suspicious', 'mass delete', 'large export', 'admin granted'] },
+        ],
+    },
+    {
+        key: 'system-health',
+        area: 'monitoring',
+        title: 'Storage & Backups',
+        description: 'How full the database is against the SQL Server Express 10 GB limit, the biggest tables, and when the last backups ran, with a restore drill checklist.',
+        icon: <StorageOutlinedIcon />,
+        href: ROUTES.ADMIN_SYSTEM_HEALTH,
+        highlights: ['Database size', 'Biggest tables', 'Last backup', 'Restore drills'],
+        keywords: ['storage', 'disk', 'database size', '10 GB', 'backup', 'restore', 'msdb', 'audit log size'],
+        settings: [
+            { label: 'Backup status', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=backups`, keywords: ['backup', 'restore drill', 'last backup', 'msdb'] },
+            { label: 'Database size', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=storage`, keywords: ['storage', 'disk', 'database size', 'biggest tables', 'audit log size'] },
         ],
     },
 ];

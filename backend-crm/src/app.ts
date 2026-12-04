@@ -41,6 +41,8 @@ import { resumeEmailValidationRuns } from './modules/email-verification/emailVal
 import massActionRouter from './modules/mass-actions/massAction.routes.js';
 import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
+import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
+import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-health/systemHealth.check.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
@@ -175,6 +177,8 @@ app.use('/api/holidays', holidayRouter);
 app.use('/api/email-validation', emailValidationRouter);
 // Admin › Data › Mass Update (DAT-03): change owner / set a field / delete many records picked by filter.
 app.use('/api/admin/mass-actions', massActionRouter);
+// Admin › Storage & Backups (DAT-07 / DAT-08): database size against the Express cap, backup status, restore drills.
+app.use('/api/admin/system-health', systemHealthRouter);
 app.use('/api/table-filters', tableFilterRouter);
 app.use('/api/scorecards', scorecardRouter);
 app.use('/api/drawer-layouts', drawerLayoutRouter);
@@ -236,6 +240,9 @@ async function start(): Promise<Server> {
     startMassActionResume();
     // Security alerts (SEC-12): failed sign-ins and deletes recounted every minute (one process at a time with Redis).
     startSecurityAlertSweep();
+    // Storage and backup warnings (DAT-07 / DAT-08): checked every hour from 2 minutes after start-up (one process at
+    // a time with Redis).
+    startSystemHealthCheck();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
@@ -268,6 +275,7 @@ function registerShutdown(server: Server): void {
             stopDatabaseKeepAlive();
             stopMassActionResume();
             stopSecurityAlertSweep();
+            stopSystemHealthCheck();
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();

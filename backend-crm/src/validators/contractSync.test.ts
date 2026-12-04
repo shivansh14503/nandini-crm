@@ -84,6 +84,16 @@ import { NOTIFICATION_KINDS } from '../modules/notifications/notification.produc
 import { AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../modules/security-alerts/alertLinks.js';
 import { ALERT_RULE_LIMITS, ALERT_RULES_SETTING } from '../modules/security-alerts/alertRules.setting.js';
 import { SECURITY_ALERT_RULE_LABELS, SECURITY_ALERT_RULES, SECURITY_ALERT_STATUSES } from '../modules/security-alerts/rules.js';
+import {
+    DRILL_OVERDUE_DAYS,
+    RESTORE_DRILL_LIMITS,
+    RESTORE_DRILL_RESULTS,
+    RESTORE_DRILL_STEPS,
+    STORAGE_CRITICAL_PERCENT,
+    STORAGE_WARNING_PERCENT,
+} from '../modules/system-health/systemHealth.rules.js';
+import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
+import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
 import { EMAIL_LOGGING_SETTING_KEY } from '../modules/email-log/emailLog.settings.js';
@@ -868,5 +878,41 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.ok(emailTypes.includes("'security_alert'"), 'EmailTemplateKey has security_alert');
         const notificationTypes = readFileSync(path.join(FRONTEND_SRC, 'types/notification.types.ts'), 'utf8');
         assert.ok(notificationTypes.includes(`'${AUDIT_LOG_ENTITY_MODULE}'`), 'NotificationEntityModule has audit-log');
+    });
+
+    it('frontend types/systemHealth.types.ts matches the storage thresholds, restore drill checklist and warning setting (DAT-07 / DAT-08)', async () => {
+        const frontend = await loadFrontend<{
+            STORAGE_WARNING_PERCENT: number;
+            STORAGE_CRITICAL_PERCENT: number;
+            RESTORE_DRILL_STEPS: readonly { key: string; label: string }[];
+            RESTORE_DRILL_RESULT_LABELS: Record<string, string>;
+            DRILL_OVERDUE_DAYS: number;
+            RESTORE_MINUTES_MAX: number;
+            RESTORE_DRILL_MIN_DAY: string;
+            HEALTH_WARNINGS_SETTING_KEY: string;
+            HEALTH_WARNING_LIMITS: Record<string, { min: number; max: number }>;
+            SYSTEM_HEALTH_TABS: readonly string[];
+        }>('types/systemHealth.types.ts');
+        assert.equal(frontend.STORAGE_WARNING_PERCENT, STORAGE_WARNING_PERCENT);
+        assert.equal(frontend.STORAGE_CRITICAL_PERCENT, STORAGE_CRITICAL_PERCENT);
+        assert.deepEqual(
+            frontend.RESTORE_DRILL_STEPS.map((s) => ({ key: s.key, label: s.label })),
+            RESTORE_DRILL_STEPS.map((s) => ({ key: s.key, label: s.label })),
+        );
+        assert.deepEqual(Object.keys(frontend.RESTORE_DRILL_RESULT_LABELS), [...RESTORE_DRILL_RESULTS]);
+        assert.equal(frontend.DRILL_OVERDUE_DAYS, DRILL_OVERDUE_DAYS);
+        assert.equal(frontend.RESTORE_MINUTES_MAX, RESTORE_DRILL_LIMITS.restoreMinutes.max);
+        assert.equal(frontend.RESTORE_DRILL_MIN_DAY, RESTORE_DRILL_LIMITS.earliestDate);
+        assert.equal(frontend.HEALTH_WARNINGS_SETTING_KEY, HEALTH_WARNINGS_SETTING.key);
+        assert.deepEqual(frontend.HEALTH_WARNING_LIMITS, HEALTH_WARNING_LIMITS);
+        assert.deepEqual([...frontend.SYSTEM_HEALTH_TABS], [...SYSTEM_HEALTH_TABS]);
+        // The bell opens the page (notificationHref), and the email template key is in the frontend union.
+        assert.ok(existsSync(path.join(FRONTEND_SRC, `app${SYSTEM_HEALTH_PAGE}/page.tsx`)), 'the Storage & Backups page exists');
+        const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');
+        assert.ok(constants.includes(`ADMIN_SYSTEM_HEALTH: '${SYSTEM_HEALTH_PAGE}'`), 'ROUTES.ADMIN_SYSTEM_HEALTH');
+        const emailTypes = readFileSync(path.join(FRONTEND_SRC, 'types/emailAdmin.types.ts'), 'utf8');
+        assert.ok(emailTypes.includes("'system_health'"), 'EmailTemplateKey has system_health');
+        const notificationTypes = readFileSync(path.join(FRONTEND_SRC, 'types/notification.types.ts'), 'utf8');
+        assert.ok(notificationTypes.includes(`'${SYSTEM_HEALTH_ENTITY_MODULE}'`), 'NotificationEntityModule has system-health');
     });
 });
