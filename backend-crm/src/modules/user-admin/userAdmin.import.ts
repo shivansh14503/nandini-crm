@@ -11,9 +11,10 @@ import { inviteService, type InviteRecipient, type InviteSendOutcome } from '../
 import { loadEnrolmentContext, reconcileUserQuietly, type EnrolmentContext, type ReconcileOptions } from '../calendar-sync/enrolment.js';
 import { loadCalendarSettings } from '../integrations/integration.settings.js';
 import { joinFullName } from '../profile/profile.dto.js';
-import { adminAreaNotHeldMessage, type AdminAreaGrant } from '../roles/adminAreas.js';
+import { adminAreaNotHeldMessage, NO_ADMIN_AREAS, type AdminAreaGrant } from '../roles/adminAreas.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
 import { grantIn, grantOfRow } from '../roles/roleGrants.js';
+import { noteAdminGrants } from '../security-alerts/securityAlert.signals.js';
 import { assertCompanyEmailAllowed, holdsAddress, invalidateUserCaches, normalizeUserEmail } from '../users/userEmail.service.js';
 import { canonicalDepartment } from './userAdmin.dto.js';
 import { adminAreasNotHeldIssue, fullNameLengthIssue, MANAGER_MESSAGES, SUPER_ADMIN_ONLY_MESSAGE, superAdminOnly } from './userAdmin.rules.js';
@@ -449,6 +450,11 @@ export interface UserImportDeps {
     reconcile(username: string, reason: string, options: ReconcileOptions): Promise<void>;
     sendInvite(actor: AuthUser, user: InviteRecipient): Promise<InviteSendOutcome>;
     audit(entry: AuditEntry): Promise<void>;
+    /**
+     * Security alerts (SEC-12): the new users whose role holds admin areas, once per request (one alert listing them).
+     * Never throws. Left out (tests): no alert.
+     */
+    noteAdminGrants?(actor: string, users: readonly CreatedUserRecord[]): Promise<void>;
     origin(): AuditOrigin | undefined;
     /** Milliseconds (the invite time budget). */
     now(): number;
@@ -645,6 +651,7 @@ export function createUserImportService(deps: UserImportDeps) {
                 }
 
                 if (added.length) {
+                    if (deps.noteAdminGrants) void deps.noteAdminGrants(actor.username, added.map((a) => a.record));
                     await quietly('refreshing the user caches', () => deps.invalidateCaches());
                     // Read once for every new user; when it can't be read, each reconcile reads it itself (and logs).
                     const context = await deps.loadEnrolmentContext().catch((err: Error) => {
@@ -701,6 +708,12 @@ export const userImportService = createUserImportService({
     reconcile: reconcileUserQuietly,
     sendInvite: (actor, user) => inviteService.send(actor, user, 'invite'),
     audit: (entry) => auditService.enqueue(entry),
+    noteAdminGrants: (actor, users) =>
+        noteAdminGrants(
+            actor,
+            users.map((u) => ({ username: u.username, name: u.fullName, role: u.role, before: NO_ADMIN_AREAS, after: u.adminGrant })),
+            { via: 'user_import' },
+        ),
     origin: currentAuditOrigin,
     now: Date.now,
 });

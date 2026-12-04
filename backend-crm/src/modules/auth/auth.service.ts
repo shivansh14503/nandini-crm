@@ -15,6 +15,7 @@ import { loadSessionRules } from './sessionPolicy.js';
 import { assertSessionAllowed, openSession } from './sessionStart.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
+import { noteFailedSignIn } from '../security-alerts/securityAlert.signals.js';
 import type { ChangePasswordInput, LoginInput } from './auth.validator.js';
 import type { AuthSession, AuthUser, Impersonator } from '../../types/user.types.js';
 
@@ -159,6 +160,8 @@ export const authService = {
         if (!user) {
             await bcrypt.compare(credentials.password, await dummyHash());
             await loginRateLimit.recordFailure(context.ip);
+            // Security alerts (SEC-12) count it per IP, though the audit log leaves unknown usernames out.
+            void noteFailedSignIn(context.ip, null);
             throw new HttpError(INVALID_CREDENTIALS, StatusCodes.UNAUTHORIZED, { code: 'INVALID_CREDENTIALS' });
         }
 
@@ -168,6 +171,7 @@ export const authService = {
         if (isLocked(user.lockedUntil, now)) {
             await bcrypt.compare(credentials.password, await dummyHash());
             await loginRateLimit.recordFailure(context.ip);
+            void noteFailedSignIn(context.ip, user.username);
             void auditService.enqueue({
                 entityType: 'User',
                 entityId: String(user.id),
@@ -182,6 +186,7 @@ export const authService = {
         const { valid, needsRehash } = await verifyPassword(credentials.password, user.passwordHash);
         if (!valid) {
             await loginRateLimit.recordFailure(context.ip);
+            void noteFailedSignIn(context.ip, user.username);
             // Failures for unknown usernames aren't audited: anyone could flood the log with made-up names.
             void auditService.enqueue({
                 entityType: 'User',

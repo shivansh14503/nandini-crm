@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (132 migrations,
-> latest `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (133 migrations,
+> latest `20270120090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
+> 2026-12-04; before it `20270119090000_quotation_product_category_required` (Jira CRM-253) and `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
 > `revisionRootId`, `revisionNumber`, `opportunitySyncedAt` and two indexes, §4 `Quotation`), as of 2026-12-03; before it
 > `20270117090000_quote_stage_unlocked` (data only, CRM-239), as of 2026-12-02; earlier, `20270116090000_audit_impersonator` (Admin › Users › Sign in as, SEC-11c: `AuditLog.impersonatorId` /
 > `impersonatedBy` and the `(impersonatedBy, createdAt)` index, §4.16), as of 2026-12-02; earlier,
@@ -38,7 +39,7 @@
 | Admin lists | `Holiday` (Admin › Holidays, shown on the Calendar) |
 | Company settings | `CompanyFormatSettings` (Admin › Company formats: date, time and number display) |
 | PDF & files | `PdfTemplate`, `PdfAsset`, `PdfSavedItem`, `RecordFile` |
-| Audit & UI state | `AuditLog`, `AuditExport`, `AuditDigest`, `TableFilter`, `ModuleScorecard` |
+| Audit & UI state | `AuditLog`, `AuditExport`, `AuditDigest`, `SecurityAlert` (Admin › Audit Log › Alerts, §4.36), `TableFilter`, `ModuleScorecard` |
 | Notifications & outgoing mail | `Notification` (navbar bell), `EmailLog` (every email the CRM sends) |
 | Email checks | `EmailValidationRun` |
 | Data tools | `MassAction` (Admin › Data › Mass Update runs, §4.35) |
@@ -662,7 +663,7 @@ with `@ignore` so schema diffs stay empty.
 
 | Group | Columns |
 | --- | --- |
-| What | `category` (`DATA` / `CONFIG` / `SECURITY`), `action` (`CREATE`, `UPDATE`, `DELETE`, `RESTORE`, `REVERT`, `STATUS_CHANGE`, `CONVERT`, `FOLLOW_UP`, `EMAIL_CHECK` (an email check changed an address's result on a record: `{ verificationStatus: { from, to }, email, reason, runId? }`), `IMPORT`, `MASS_ACTION` (a mass update run ended, entity `MassAction`: `{ entity, action, summary, outcome, total, processed, succeeded, skipped, failed, message? }`, DAT-03; a leaver record transfer (SEC-11) has `entity: 'leaver'` plus `{ leaver, leaverName, leaverUserId, scope, owners, modules }` and is also written on the leaver's `User` trail, once with `outcome: 'queued'` when it starts and once when it ends, also when it is cancelled while still queued or while nobody processed it), `LOGIN`, `LOGIN_FAILED`, `LOGOUT`, `ACCESS_DENIED`, `SET_DEFAULT`, `DUPLICATE`, `PDF_GENERATED`, `EXPORT` (an audit log export: `{ format, rowCount, truncated, fileName, filters }`), `LEDGER_VERIFY` (a "Verify integrity" run: `{ result, message, digests, unreadableFiles, upToBlock, durationMs }`), `PASSWORD_CHANGE` (a user changed their own password: `{ passwordChangedAt: { from, to } }` plus `passwordChangeRequired: { from: true, to: false }` when it replaced a temporary one, never a password), `PASSWORD_RESET` (an admin reset a user's password in Admin › Users: `{ passwordChangeRequired: true, generated }`, never a password; keys ending in `Password` are redacted, hence `passwordChangeRequired`), `SESSION_REVOKE` (My Profile sign-out of other sessions: `{ scope: 'one', sessionId }` or `{ scope: 'others', signedOutSessions }`), `ENROL` / `STOP` (calendar sync of one person started / stopped, P2-2b), `TEST_AS_USER` (an admin's "Test connection" acted as one person on their company calendar: entity `IntegrationProvider`, `{ asUsername, ok, code, userStep }`, never a token; SECURITY, NOTICE; as of 2026-11-26, P2-2b review fixes), `IMPERSONATE_START` / `IMPERSONATE_END` (an admin signed in as a user / returned to their own account, Admin › Users › Sign in as, SEC-11c: entity `User` = the user, `changedBy` = the admin, `{ asUsername, asUserId, sessionId, expiresAt }` / `{ asUsername, asUserId, sessionId, durationSeconds }`; SECURITY, WARNING / NOTICE)), `severity` (`INFO` / `NOTICE` / `WARNING` / `CRITICAL`), `module` (CRM module key or admin area: `form-customization`, `pdf-templates`, `document-series`, `cities`, `users`) |
+| What | `category` (`DATA` / `CONFIG` / `SECURITY`), `action` (`CREATE`, `UPDATE`, `DELETE`, `RESTORE`, `REVERT`, `STATUS_CHANGE`, `CONVERT`, `FOLLOW_UP`, `EMAIL_CHECK` (an email check changed an address's result on a record: `{ verificationStatus: { from, to }, email, reason, runId? }`), `IMPORT`, `MASS_ACTION` (a mass update run ended, entity `MassAction`: `{ entity, action, summary, outcome, total, processed, succeeded, skipped, failed, message? }`, DAT-03; a leaver record transfer (SEC-11) has `entity: 'leaver'` plus `{ leaver, leaverName, leaverUserId, scope, owners, modules }` and is also written on the leaver's `User` trail, once with `outcome: 'queued'` when it starts and once when it ends, also when it is cancelled while still queued or while nobody processed it), `LOGIN`, `LOGIN_FAILED`, `LOGOUT`, `ACCESS_DENIED`, `SET_DEFAULT`, `DUPLICATE`, `PDF_GENERATED`, `EXPORT` (an audit log export: `{ format, rowCount, truncated, fileName, filters }`; since SEC-12 also a list screen's Export, entity `ListExport` with id and `module` = the list's module: `{ module, rows, total, truncated, selection: ids \| view }`), `SECURITY_ALERT` (a security alert rule fired, entity `SecurityAlert` = the alert id: `{ rule, title, subjectKey, eventCount }`; SECURITY, WARNING, CRITICAL for admin access granted; `changedBy` the person whose action raised it or `system`, SEC-12), `SECURITY_ALERT_ACK` / `SECURITY_ALERT_RESOLVE` (an admin acknowledged / resolved it: `{ rule, title, status: { from, to }, note? }`; SECURITY, NOTICE), `LEDGER_VERIFY` (a "Verify integrity" run: `{ result, message, digests, unreadableFiles, upToBlock, durationMs }`), `PASSWORD_CHANGE` (a user changed their own password: `{ passwordChangedAt: { from, to } }` plus `passwordChangeRequired: { from: true, to: false }` when it replaced a temporary one, never a password), `PASSWORD_RESET` (an admin reset a user's password in Admin › Users: `{ passwordChangeRequired: true, generated }`, never a password; keys ending in `Password` are redacted, hence `passwordChangeRequired`), `SESSION_REVOKE` (My Profile sign-out of other sessions: `{ scope: 'one', sessionId }` or `{ scope: 'others', signedOutSessions }`), `ENROL` / `STOP` (calendar sync of one person started / stopped, P2-2b), `TEST_AS_USER` (an admin's "Test connection" acted as one person on their company calendar: entity `IntegrationProvider`, `{ asUsername, ok, code, userStep }`, never a token; SECURITY, NOTICE; as of 2026-11-26, P2-2b review fixes), `IMPERSONATE_START` / `IMPERSONATE_END` (an admin signed in as a user / returned to their own account, Admin › Users › Sign in as, SEC-11c: entity `User` = the user, `changedBy` = the admin, `{ asUsername, asUserId, sessionId, expiresAt }` / `{ asUsername, asUserId, sessionId, durationSeconds }`; SECURITY, WARNING / NOTICE)), `severity` (`INFO` / `NOTICE` / `WARNING` / `CRITICAL`), `module` (CRM module key or admin area: `form-customization`, `pdf-templates`, `document-series`, `cities`, `users`) |
 | Which record | `entityType`, `entityId`, `entityCode` (record number at the time; shown only once the module has a document series), `entityLabel` (record name at the time, so renamed / deleted records stay readable) |
 | Change | `changedFields` (`\|status\|assignedTo\|` for diffs), `changesJson` (`{ field: { from, to } }` for updates, a snapshot or summary otherwise; sensitive keys stored as `[redacted]`) |
 | Who | `changedBy` (username, `system` for jobs), `actorId` (`Users.Id`), `actorRole` (role at the time), `impersonatorId` (`Users.Id`) and `impersonatedBy` (`NVARCHAR(50)` username) of the admin who was signed in as `changedBy` (Sign in as, SEC-11c, migration `20270116090000_audit_impersonator`; null otherwise and on every older row) |
@@ -952,8 +953,10 @@ like `TableFilter`: **not audited**, hard-deleted by the nightly retention job (
 `kind` (`activity_reminder` | `activity_assigned` | `activity_invited` | `contract_renewal` | `calendar_sync_issue` |
 `booking_created` (Phase 4, to a booking link's owner, dedupe `booking_created:<bookingId>`, always delivered) |
 `records_transferred` (SEC-11 leaver record transfer: "<n> records from <leaver> were moved to you" to each new owner when
-the run ends, no record link, dedupe `records_transferred:<runId>:<username>`, always delivered), NVARCHAR(40)), `title`
-(≤ 200), `body` (≤ 500, nullable), `entityModule` (`activities` | `contracts`) + `entityId` (the record it is about),
+the run ends, no record link, dedupe `records_transferred:<runId>:<username>`, always delivered) | `security_alert`
+(SEC-12: a security alert rule fired, to every active non-group Monitoring admin, entityModule `audit-log` + the alert
+id, dedupe `security_alert:<alertId>:<username>`, always delivered), NVARCHAR(40)), `title`
+(≤ 200), `body` (≤ 500, nullable), `entityModule` (`activities` | `contracts` | `admin-integrations` | `audit-log`) + `entityId` (the record it is about),
 `dueAt` (UTC instant it is about: the activity's start, the renewal reminder), `actor` (username who caused it, or
 `system`), `dedupeKey` (**UNIQUE**, ≤ 200: one row per event and recipient, e.g.
 `activity_reminder:<activityId>:<remindAtMs>:<username>`; a retried job or a second worker can't notify twice),
@@ -998,7 +1001,8 @@ uses the Google service account key sealed in `IntegrationProvider` (`google`). 
 the environment.
 
 `EmailTemplate`: an admin's wording of a system email; no row = the built-in wording (`email.templates.ts`). `key`
-(PK, ≤ 40: `user_invite` | `password_reset` | `password_reset_self` | `account_locked` | `morning_summary`),
+(PK, ≤ 40: `user_invite` | `password_reset` | `password_reset_self` | `account_locked` | `morning_summary` |
+`security_alert` (SEC-12)),
 `subject` (≤ 200), `heading` (≤ 200), `body`, `afterButton`, `footer` (NVARCHAR(MAX), long text: no limit),
 `buttonLabel` (≤ 80), `updatedBy`, `createdAt`, `updatedAt`. Plain text with `{{mergeField}}` tags, escaped when
 rendered.
@@ -1347,6 +1351,43 @@ Indexes: `(status)` for the one-active-run check and the resume, `(createdAt)` f
 user's latest transfer. Kept as history
 (never deleted). No foreign keys: the records and the user are referenced by id / username, as in the audit log.
 
+### 4.36 `SecurityAlert` (Admin › Audit Log › Alerts, SEC-12)
+
+One security alert a rule of the company setting `security.alertRules` raised (migration
+`20270120090000_security_alerts`, as of 2026-12-04; module `backend-crm/src/modules/security-alerts`; system-design
+§3.6). Columns:
+
+- `id` INT IDENTITY (clustered).
+- `rule` NVARCHAR(40): `failed_sign_ins` | `mass_deletes` | `large_export` | `admin_granted`.
+- `subjectKey` NVARCHAR(200): what the rule counted by: the IP, the username, `<username>:<module>` (exports; `audit-log`
+  for the Audit Log's own export), the person (one admin grant) or `<via>:<event id>` (a grant to several people).
+- `dedupeKey` NVARCHAR(300) **UNIQUE**: `<rule>:<subject lower-cased>:<floor(now / cooldown)>`, or
+  `admin_granted:<event uuid>`. The cooldown itself is a sliding check before the insert (no alert of the rule and
+  subject younger than the cooldown, or the rule's window when longer, on the `(rule, subjectKey, createdAt)` index):
+  the clock-aligned bucket key only absorbs two processes (the sweep in every API / worker process, the sign-in
+  counter) raising at the same moment; the second insert fails with P2002 and is ignored.
+- `severity` NVARCHAR(10): `WARNING`, or `CRITICAL` for `admin_granted`.
+- `title` NVARCHAR(300): "6 failed sign-ins from 203.0.113.5 in 10 minutes", "72 records deleted by asha in 10
+  minutes", "Leads export of 4,812 rows by ravi", "Admin access granted: Ravi Kumar is now Sales Admin (Data)".
+- `detailsJson` NVARCHAR(MAX): what was counted, per rule (ip / usernames, username / modules, the export's module and
+  rows, the granted users at most 20 and their count), the rule's threshold and window, and up to 20 sample `AuditLog`
+  ids (strings).
+- `eventCount` INT, `windowStart` / `windowEnd` DATETIME2: how many events in which window (an export or a grant: the
+  moment it happened, both ends equal).
+- `status` NVARCHAR(15), default `open`: `open` | `acknowledged` | `resolved`; `acknowledgedBy` NVARCHAR(50) /
+  `acknowledgedAt`, `resolvedBy` NVARCHAR(50) / `resolvedAt` (null until then).
+- `note` NVARCHAR(MAX) NULL: the resolution note (long text: no limit).
+- `createdAt`.
+
+Indexes: `(status, createdAt)` (the Alerts tab's status pills, newest first, and the open count), `(createdAt)` (the
+All pill), `(rule, subjectKey, createdAt)` (the raise's cooldown check: the latest alert of a rule and subject).
+**Lifecycle:** inserted by `securityAlertService.raise` outside any transaction, then audited and announced
+(bell, email); acknowledged and resolved by conditional UPDATEs (`WHERE id = … AND status = <the status read>`, re-read
+and retried when another admin moved it meanwhile, so the audit entry's `from` is the real one) in one transaction
+with their audit entry; kept as history (never deleted, no retention job; a handful of rows a day at most, because of
+the cooldown). Not a ledger table (its status changes): who raised, acknowledged and resolved each alert is also in
+`AuditLog`. No foreign keys: usernames as in the audit log.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -1366,6 +1407,12 @@ user's latest transfer. Kept as history
   that end after `from`, so `(isDeleted, startAt)` / `(isDeleted, assignedTo, startAt)` seek instead of scanning.
 - **Reminder sweep** `(reminderSentAt, remindAt)`: the equality column (`reminderSentAt IS NULL`) comes first, then the
   range on `remindAt`.
+- **Security alerts** (SEC-12): the sweep's two queries a minute read `AuditLog` by `(action, createdAt)` (an equality
+  then the window's range; the failed sign-ins query also filters `JSON_VALUE(changesJson, '$.reason')` on those rows),
+  then `GROUP BY ipAddress` / `changedBy`; the deletes query leaves out series occurrences through an `EXISTS` on the
+  existing `[requestId]` index; no new AuditLog index. `SecurityAlert (status, createdAt)` serves the Alerts tab and
+  the open count; `(rule, subjectKey, createdAt)` the raise's cooldown check; the unique `dedupeKey` absorbs concurrent
+  raises.
 - **Notifications** `(username, readAt)` answers the bell's unread count (cached in Redis on top, dropped on every
   change), and
   `(username, createdAt)` its newest-first list; unique `dedupeKey`s on `Notification` and `EmailLog` make deliveries
@@ -1412,6 +1459,9 @@ user's latest transfer. Kept as history
 | Set-password link sent (Admin › Users) | INSERT `UserInvites` → email sent → older links of the user revoked + `AuditLog` INVITE_SENT (a failed send deletes the new row instead) |
 | Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
 | Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26) |
+| Security alert raised (SEC-12) | No transaction: INSERT `SecurityAlert` (unique `dedupeKey`; a P2002 = already raised, nothing more) → `AuditLog` SECURITY_ALERT (queued) → `Notification` rows for the Monitoring admins → `EmailLog` rows (queued emails) when the rules say so |
+| Security alert acknowledged / resolved (SEC-12) | One transaction: UPDATE `SecurityAlert` … `WHERE id = … AND status IN (…)` (0 rows = changed meanwhile: 409) → `AuditLog` SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE |
+| List export (SEC-12) | No change to records: `AuditLog` EXPORT on `ListExport` (queued) after the rows are read |
 | Calendar nightly (00:25, P2-3b, as of 2026-11-26) | Reconcile everyone's `CalendarConnection` enrolment, run due health checks, write the admins' `calendar_sync_issue` digest when someone's calendar went to `error` that day (moved from 00:20), the follow-up activity backfill (moved from 00:20), mark `error` links of activities that haven't ended dirty again (`pending`, attempts 0; `cancelled` / `removed_remote` links whose restore was refused are dirtied keeping their state), `integration_secret_expiring` notifications, clear expired `CalendarConnection` leases; since P2-7 webhook channels: create / renew / retry failed, Graph existence check, stop strays (all of them while webhooks are off), delete `stopped` / `failed` rows older than 30 days; since P2-8 (as of 2026-11-26) imported meetings (`origin = 'calendar'`) with no related record that ended before today (business timezone) and are still Planned are set Completed (`completedBy = 'calendar-sync'`, batches of 200, audited system writes, never pushed, nobody notified) |
 | Activity saved (P2-3b) | Inside its transaction: the owner's `ActivityExternalLink` inserted or `dirtyAt` set (only with a live connection). After commit: pushed; success writes the link's ids, etag, base and clears `dirtyAt` only if it didn't change meanwhile. A deletion in the calendar cancels the activity (system write) unless it is Completed or a follow-up activity (link `removed_remote`) |
 | Calendar enrolment reconcile (P2-2b) | App lock `calendar-connection:user:<username>` → read user, choice, providers → INSERT `pending` / UPDATE to `stopped` → `AuditLog` ENROL / STOP; a new row's first health check runs after commit |

@@ -281,11 +281,14 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'audit-log',
         area: 'monitoring',
         title: 'System Audit & Security',
-        description: 'Search every change made in the CRM, by whom, when, from which screen and IP, with before / after values. Review failed sign-ins and refused access.',
+        description: 'Search every change made in the CRM, by whom, when, from which screen and IP, with before / after values. Review failed sign-ins, refused access and security alerts.',
         icon: <SecurityOutlinedIcon />,
         href: ROUTES.AUDIT_LOG,
-        highlights: ['Audit log', 'Before / after', 'Security events', 'Who / where'],
-        keywords: ['audit', 'history', 'change log', 'failed sign in', 'login history', 'security events'],
+        highlights: ['Audit log', 'Before / after', 'Security events', 'Security alerts'],
+        keywords: ['audit', 'history', 'change log', 'failed sign in', 'login history', 'security events', 'security alerts', 'alert rules'],
+        settings: [
+            { label: 'Security alerts', href: `${ROUTES.AUDIT_LOG}?tab=alerts`, keywords: ['alerts', 'suspicious', 'mass delete', 'large export', 'admin granted'] },
+        ],
     },
 ];
 

@@ -40,6 +40,7 @@ import emailValidationRouter from './modules/email-verification/emailValidation.
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
 import massActionRouter from './modules/mass-actions/massAction.routes.js';
 import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
+import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
@@ -233,6 +234,8 @@ async function start(): Promise<Server> {
     // Mass updates a restart or a crash interrupted (Admin › Data › Mass Update) carry on from their last chunk
     // (checked now and every 30 s).
     startMassActionResume();
+    // Security alerts (SEC-12): failed sign-ins and deletes recounted every minute (one process at a time with Redis).
+    startSecurityAlertSweep();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
@@ -264,6 +267,7 @@ function registerShutdown(server: Server): void {
         server.close(async () => {
             stopDatabaseKeepAlive();
             stopMassActionResume();
+            stopSecurityAlertSweep();
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();

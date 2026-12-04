@@ -18,6 +18,7 @@ import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
+import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -74,6 +75,7 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     integration_secret_expiring: KeyOutlinedIcon,
     booking_created: EventAvailableOutlinedIcon,
     records_transferred: MoveUpRoundedIcon,
+    security_alert: GppMaybeOutlinedIcon,
 };
 
 /** The icon tile takes the tint of the record's module (activities olive, contracts rose); others stay neutral. */

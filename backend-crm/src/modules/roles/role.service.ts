@@ -28,6 +28,8 @@ import {
     type AdminAreaKey,
 } from './adminAreas.js';
 import { isSuperAdminRole, normalizeRole } from './roleDefaults.js';
+import { noteAdminGrants, type AdminGrantChange } from '../security-alerts/securityAlert.signals.js';
+import { gainedAdminAreas, gainsAny } from '../security-alerts/rules.js';
 import { grantIn, grantOfRow, roleGrantsIn } from './roleGrants.js';
 
 export { grantIn, grantOfRow, roleGrantsIn };
@@ -212,6 +214,17 @@ async function afterWrite(): Promise<void> {
     await invalidateUserCaches();
 }
 
+/**
+ * The active people of `roleName` when going from `before` to `after` gives them admin areas they didn't hold (for the
+ * admin access granted alert, SEC-12); empty otherwise (no query). `role`: their role after the change.
+ */
+async function grantChangesOf(tx: TransactionClient, roleName: string, role: string, before: AdminAreaGrant, after: AdminAreaGrant): Promise<AdminGrantChange[]> {
+    if (!gainsAny(gainedAdminAreas(before, after))) return [];
+    const key = normalizeRole(roleName);
+    const users = await tx.user.findMany({ where: { isActive: true }, select: { username: true, fullName: true, role: true } });
+    return users.filter((u) => normalizeRole(u.role) === key).map((u) => ({ username: u.username, name: u.fullName, role, before, after }));
+}
+
 export const roleService = {
     async list(): Promise<RoleDto[]> {
         const [rows, counts] = await Promise.all([prisma.role.findMany(), countsByRole(prisma)]);
@@ -301,8 +314,10 @@ export const roleService = {
                 snapshot({ ...before, grant: beforeGrant, permissions: beforePermissions }),
                 snapshot({ name, description, grant: afterGrant, permissions }),
             );
-            if (Object.keys(changes).length === 0) return before;
+            if (Object.keys(changes).length === 0) return { row: before, granted: [] as AdminGrantChange[] };
 
+            // Read before the rename moves the holders to the new name.
+            const granted = await grantChangesOf(tx, before.name, name, beforeGrant, afterGrant);
             const updated = await tx.role.update({
                 where: { id },
                 data: { name, description, ...stored, permissionsJson: JSON.stringify(permissions), updatedBy: actor.username },
@@ -312,10 +327,12 @@ export const roleService = {
                 if (holders.length) await tx.user.updateMany({ where: { id: { in: holders.map((h) => h.id) } }, data: { role: name } });
             }
             await audit(tx, actor, id, 'UPDATE', changes);
-            return updated;
+            return { row: updated, granted };
         });
         await afterWrite();
-        return this.get(row.id);
+        // Its people gained admin areas: one security alert listing them (SEC-12).
+        if (row.granted.length) void noteAdminGrants(actor.username, row.granted, { via: 'role_updated', roleEdited: row.row.name });
+        return this.get(row.row.id);
     },
 
     /**
@@ -338,6 +355,7 @@ export const roleService = {
             const holders = await holdersOf(tx, role.name);
 
             let target: { id: number; name: string } | null = null;
+            let granted: AdminGrantChange[] = [];
             if (holders.length) {
                 if (!input.reassignTo) {
                     const n = holders.length;
@@ -365,6 +383,7 @@ export const roleService = {
                         (u) => (normalizeRole(u.role) === fromKey ? toGrant : grantIn(grants, u.role)),
                     );
                 }
+                granted = await grantChangesOf(tx, role.name, target.name, fromGrant, toGrant);
                 await tx.user.updateMany({ where: { id: { in: holders.map((h) => h.id) } }, data: { role: target.name } });
             }
             await tx.role.delete({ where: { id } });
@@ -372,9 +391,11 @@ export const roleService = {
                 ...snapshot({ ...role, grant: fromGrant, permissions: permissionsOf(role) }),
                 ...(target ? { reassignedTo: target.name, movedUsers: holders.length } : {}),
             });
-            return holders.length;
+            return { moved: holders.length, granted };
         });
         await afterWrite();
-        return { id, movedUsers: moved };
+        // Its people moved to a role holding more admin areas: one security alert listing them (SEC-12).
+        if (moved.granted.length) void noteAdminGrants(actor.username, moved.granted, { via: 'role_removed' });
+        return { id, movedUsers: moved.moved };
     },
 };

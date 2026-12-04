@@ -41,6 +41,12 @@ import { withoutMutedRecipients } from './notification.preferences.js';
  * when the transfer run ends (mass-actions/massAction.runner.ts; dedupe key per run and owner). No record link
  * (entityModule / entityId null). A system kind: no preference switch, always delivered.
  */
+/**
+ * `security_alert` (SEC-12 security alerts, security-alerts/securityAlert.service.ts): a security alert rule fired. Sent to
+ * every active, non-group admin of the Monitoring area (entityModule `audit-log`, entityId the alert id: opens Admin ›
+ * Audit Log › Alerts with the alert's drawer); dedupe key per alert and admin. A system kind: no preference switch,
+ * always delivered, and never muted by quiet mode (a mass update's deletes still alert).
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -52,6 +58,7 @@ export const NOTIFICATION_KINDS = [
     'integration_secret_expiring',
     'booking_created',
     'records_transferred',
+    'security_alert',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -61,7 +68,7 @@ export interface NotificationInput {
     kind: NotificationKind;
     title: string;
     body?: string | null;
-    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations`, and its id. */
+    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations` / `audit-log`, and its id. */
     entityModule?: string | null;
     entityId?: string | null;
     /** The moment it is about (activity start, renewal reminder). */

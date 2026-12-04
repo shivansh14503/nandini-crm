@@ -91,7 +91,17 @@ export type AuditEntityType =
      */
     | 'MassAction'
     /** The audit log's SQL Server ledger (integrity checks). */
-    | 'AuditLedger';
+    | 'AuditLedger'
+    /**
+     * A list screen's Export (CSV) of a CRM module (SEC-12), id = the module key: one EXPORT entry per export, `{ module,
+     * rows, total, truncated, selection: 'ids' | 'view' }`. Filed under that module.
+     */
+    | 'ListExport'
+    /**
+     * A security alert (Admin › Audit Log › Alerts, SEC-12), id = the alert id: SECURITY_ALERT when a rule raised it
+     * (`{ rule, title, subjectKey, eventCount }`), SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE when an admin handled it.
+     */
+    | 'SecurityAlert';
 
 export type AuditAction =
     | 'CREATE'
@@ -184,7 +194,16 @@ export type AuditAction =
      * A mass update run ended (DAT-03, entity `MassAction`): what it did and its counts. The record changes are their
      * own UPDATE / DELETE entries (undoable / restorable one by one).
      */
-    | 'MASS_ACTION';
+    | 'MASS_ACTION'
+    /**
+     * A security alert rule fired (SEC-12, entity `SecurityAlert`): `{ rule, title, subjectKey, eventCount }`. SECURITY,
+     * WARNING (CRITICAL for admin access granted); `changedBy` is the person whose action raised it, else `system`.
+     */
+    | 'SECURITY_ALERT'
+    /** An admin acknowledged a security alert (`{ rule, title, status: { from, to } }`). SECURITY, NOTICE. */
+    | 'SECURITY_ALERT_ACK'
+    /** An admin resolved a security alert (`{ rule, title, status: { from, to }, note }`). SECURITY, NOTICE. */
+    | 'SECURITY_ALERT_RESOLVE';
 
 /** DATA = a CRM record changed; CONFIG = an admin setting changed; SECURITY = sign-ins and refused access. */
 export type AuditCategory = 'DATA' | 'CONFIG' | 'SECURITY';
@@ -236,6 +255,9 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     AuditExport: 'audit-log',
     AuditLedger: 'audit-log',
     MassAction: 'mass-update',
+    // A list export is filed under the module it exported (`changes.module`, moduleFor); this is the fallback.
+    ListExport: 'exports',
+    SecurityAlert: 'audit-log',
 };
 
 const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
@@ -286,6 +308,9 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
     'TEST_AS_USER',
     'IMPERSONATE_START',
     'IMPERSONATE_END',
+    'SECURITY_ALERT',
+    'SECURITY_ALERT_ACK',
+    'SECURITY_ALERT_RESOLVE',
 ]);
 
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
@@ -298,7 +323,12 @@ const asObject = (value: unknown): Record<string, unknown> | undefined =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
 export function moduleFor(entityType: AuditEntityType, changes?: unknown): string {
-    // An import belongs to the module it filled (`leads`, `contacts` …), a mass update to the module it changed.
+    // An import belongs to the module it filled (`leads`, `contacts` …), a mass update to the module it changed, a list
+    // export to the module it exported.
+    if (entityType === 'ListExport') {
+        const module = asObject(changes)?.module;
+        if (typeof module === 'string' && module) return module;
+    }
     if (entityType === 'Import' || entityType === 'RecordFile' || entityType === 'MassAction') {
         const entity = asObject(changes)?.entity;
         // A leaver record transfer (several modules) is Admin › Users work.
@@ -316,12 +346,14 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
 /**
  * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, any admin setting,
  * password changes, set-password links sent and used, and sessions signed out from My Profile.
- * WARNING: failed sign-ins, accounts locked by wrong passwords, refused access, and an admin signing in as someone else.
- * Unlocks and returning from "Sign in as" are NOTICE. CRITICAL is reserved for integrity alarms.
+ * WARNING: failed sign-ins, accounts locked by wrong passwords, refused access, an admin signing in as someone else, and a
+ * security alert raised (SEC-12; the alert for admin access granted is written CRITICAL by its caller).
+ * Unlocks, returning from "Sign in as" and handling a security alert are NOTICE. CRITICAL is reserved for integrity alarms
+ * and admin access granted.
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
-    if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START') return 'WARNING';
-    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION'].includes(action) || category === 'CONFIG') {
+    if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START' || action === 'SECURITY_ALERT') return 'WARNING';
+    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
     }
     return 'INFO';
@@ -479,6 +511,10 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('fileName');
         case 'MassAction':
             return pick('summary');
+        case 'ListExport':
+            return `${moduleTitle(text(c.module) ?? entityId) ?? entityId} list export`;
+        case 'SecurityAlert':
+            return pick('title');
         default:
             return pick('name', 'label');
     }

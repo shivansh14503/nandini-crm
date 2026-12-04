@@ -37,9 +37,22 @@ export interface AuditEntry {
     revertsId?: string;
 }
 
-/** A queued entry carries the origin captured when it was queued: the worker runs outside the request. */
-interface QueuedAuditEntry extends AuditEntry {
+/**
+ * A queued entry carries the origin captured when it was queued (the worker runs outside the request) and the time it
+ * was queued (ISO), written as its `createdAt`: a backlog flushed after an audit worker outage keeps the real times
+ * instead of all landing at the flush (which the security alert sweep would count as one burst). Jobs queued before
+ * `at` existed have none and keep the insert time.
+ */
+export interface QueuedAuditEntry extends AuditEntry {
     origin?: AuditOrigin;
+    at?: string;
+}
+
+/** The queued time as a valid Date, or undefined (missing or unparseable: the insert time applies). */
+function queuedAt(at: string | undefined): Date | undefined {
+    if (!at) return undefined;
+    const date = new Date(at);
+    return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
 /** Actions an undo (`runAsRevertOf`) writes through a module's normal update path. */
@@ -159,16 +172,20 @@ export const auditService = {
         await insertRows(tx, await toRows(tx, entries.map(asRevert), currentAuditOrigin()));
     },
 
-    /** Direct write outside a transaction (the audit worker and the no-Redis fallback). */
-    async write(entry: QueuedAuditEntry): Promise<void> {
-        const { origin, ...rest } = entry;
-        const client = prisma as unknown as TransactionClient;
-        await insertRows(client, await toRows(client, [rest], origin ?? currentAuditOrigin()));
+    /**
+     * Direct write outside a transaction (the audit worker and the no-Redis fallback), at the entry's queued time when
+     * it has one. `client`: tests only.
+     */
+    async write(entry: QueuedAuditEntry, client: TransactionClient = prisma as unknown as TransactionClient): Promise<void> {
+        const { origin, at, ...rest } = entry;
+        const rows = await toRows(client, [rest], origin ?? currentAuditOrigin());
+        const createdAt = queuedAt(at);
+        await insertRows(client, createdAt ? rows.map((row) => ({ ...row, createdAt })) : rows);
     },
 
     /** Fire-and-forget: never throws, so auditing can't break the action being audited. */
     async enqueue(entry: AuditEntry): Promise<void> {
-        const queued: QueuedAuditEntry = { ...entry, origin: currentAuditOrigin() };
+        const queued: QueuedAuditEntry = { ...entry, origin: currentAuditOrigin(), at: new Date().toISOString() };
         try {
             const jobId = await tryEnqueue(auditQueue, entry.action, queued);
             if (!jobId) await auditService.write(queued);

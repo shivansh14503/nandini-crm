@@ -38,6 +38,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     Role: ['description'],
     SecurityGroup: ['description'],
     PdfTemplate: ['description'],
+    SecurityAlert: ['note'],
 };
 
 describe('long text has no character limit', () => {

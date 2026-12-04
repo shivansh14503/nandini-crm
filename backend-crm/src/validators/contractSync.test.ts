@@ -81,6 +81,9 @@ import { PERSON_WEBHOOK_STATUSES } from '../modules/calendar-sync/connection.que
 import { PROVIDER_WEBHOOK_STATUSES } from '../modules/integrations/integration.service.js';
 import { WEBHOOKS_OFF_REASONS } from '../config/env.js';
 import { NOTIFICATION_KINDS } from '../modules/notifications/notification.producer.js';
+import { AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../modules/security-alerts/alertLinks.js';
+import { ALERT_RULE_LIMITS, ALERT_RULES_SETTING } from '../modules/security-alerts/alertRules.setting.js';
+import { SECURITY_ALERT_RULE_LABELS, SECURITY_ALERT_RULES, SECURITY_ALERT_STATUSES } from '../modules/security-alerts/rules.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
 import { EMAIL_LOGGING_SETTING_KEY } from '../modules/email-log/emailLog.settings.js';
@@ -839,5 +842,31 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');
         assert.ok(constants.includes("BOOK: (slug: string) => `/book/${encodeURIComponent(slug)}`"), 'ROUTES.BOOK is the DTO path /book/<slug>');
         assert.ok(existsSync(path.join(FRONTEND_SRC, 'app/book/[slug]/page.tsx')), 'the public booking page exists');
+    });
+
+    it('frontend types/securityAlert.types.ts matches the security alert rules, statuses and setting (SEC-12)', async () => {
+        const frontend = await loadFrontend<{
+            SECURITY_ALERT_RULES: readonly string[];
+            SECURITY_ALERT_RULE_LABELS: Record<string, string>;
+            SECURITY_ALERT_STATUSES: readonly string[];
+            ALERT_RULES_SETTING_KEY: string;
+            ALERT_RULE_LIMITS: Record<string, { min: number; max: number | null }>;
+        }>('types/securityAlert.types.ts');
+        assert.deepEqual([...frontend.SECURITY_ALERT_RULES], [...SECURITY_ALERT_RULES]);
+        assert.deepEqual(frontend.SECURITY_ALERT_RULE_LABELS, SECURITY_ALERT_RULE_LABELS);
+        assert.deepEqual([...frontend.SECURITY_ALERT_STATUSES], [...SECURITY_ALERT_STATUSES]);
+        assert.equal(frontend.ALERT_RULES_SETTING_KEY, ALERT_RULES_SETTING.key);
+        // The failed sign-ins maximum is the server's sign-in limiter (LOGIN_RATE_LIMIT_MAX): the frontend leaves it to the API.
+        const { failedSignInsThreshold, ...limits } = frontend.ALERT_RULE_LIMITS;
+        const { failedSignInsThreshold: serverFailed, ...serverLimits } = ALERT_RULE_LIMITS;
+        assert.deepEqual(limits, serverLimits);
+        assert.equal(failedSignInsThreshold.min, serverFailed.min);
+        assert.ok(failedSignInsThreshold.max === null || failedSignInsThreshold.max === serverFailed.max, 'failed sign-ins maximum');
+        // The bell opens the Alerts tab (notificationHref), and the email template key is in the frontend union.
+        assert.ok(existsSync(path.join(FRONTEND_SRC, `app${AUDIT_LOG_PAGE}/page.tsx`)), 'the Audit Log page exists');
+        const emailTypes = readFileSync(path.join(FRONTEND_SRC, 'types/emailAdmin.types.ts'), 'utf8');
+        assert.ok(emailTypes.includes("'security_alert'"), 'EmailTemplateKey has security_alert');
+        const notificationTypes = readFileSync(path.join(FRONTEND_SRC, 'types/notification.types.ts'), 'utf8');
+        assert.ok(notificationTypes.includes(`'${AUDIT_LOG_ENTITY_MODULE}'`), 'NotificationEntityModule has audit-log');
     });
 });

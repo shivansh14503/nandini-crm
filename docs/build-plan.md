@@ -33,7 +33,7 @@
 | Quotation PDF | ✅ templates, builder, preview, cached render |
 | Admin: forms, dropdowns, document series, cities, PDF templates, holidays, company formats | ✅ |
 | Responsive layout | ✅ phones (from 320 px), tablets and desktops: menu drawer below 1200 px, icon-only navbar controls up to 1420 px, related records as a button on phones, no sideways page scroll |
-| Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; alert rules later (Phase 11 E) |
+| Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; security alerts (failed sign-ins, many deletes, large exports, admin access granted) to the bell and email of Monitoring admins, on an Alerts tab (2026-12-04, SEC-12); list exports audited |
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
 | Roles & permissions | ✅ Admin › Roles (`/admin/roles`, 2026-11-27): roles with View / Create / Edit / Delete / Export / Import per module at All, Group, Own or None and an admin panel switch, enforced on every module route, list and record; the app hides what a role can't do. ✅ Admin › Security Groups (2026-11-28): teams / branches with sub-groups and a Group level (records of anyone in the user's groups). Password policy settings and security settings are next (Phase 18) |
@@ -268,9 +268,14 @@ access decided later); log **all changes** plus sign-ins and refused access; **k
       tabs wrap.
 - [x] Unit tests: `auditUsers.test.ts`, per-user file names in `auditExport.format.test.ts`.
 
-**F. Later**
-- [ ] Alert rules (e.g. > 50 deletes in 10 min, 5 failed sign-ins from one IP) shown in-app; wider (manager) access if
-      decided; optional record-view logging.
+**F. Alerts and later**
+- [x] Alert rules (2026-12-04, SEC-12, CRM-223): 5 failed sign-ins from one IP in 10 minutes, 50 or more deletes by
+      one person in 10 minutes, an export of 1,000 rows or more (list screens and the Audit Log), admin access granted;
+      thresholds, windows, cooldown and email in the company setting `security.alertRules`. Each alert rings the bell of
+      every Monitoring admin and emails them (template `security_alert`), and is listed on the Audit Log's Alerts tab
+      to acknowledge and resolve (`SecurityAlert` table, migration `20270120090000_security_alerts`;
+      system-design §3.6, §5.8). List screens' exports are audited now (`ListExport`).
+- [ ] Wider (manager) access if decided; optional record-view logging.
 
 Exit: an admin can answer "who changed this lead's Assigned To last week, from which screen and IP?" in under a
 minute, undo it, and prove the log hasn't been altered.
@@ -1032,7 +1037,14 @@ changes for users until an admin turns them on.
             booking links and logged email stay off limits (`403 IMPERSONATION_FORBIDDEN`). The session ends at once
             when the admin's own session does (`POST /api/admin/users/:id/impersonate`,
             `POST /api/auth/impersonation/return`, system-design §3.6 *Sign in as*).
-- [ ] SEC-12 Security alerts — M, Should, P1
+- [x] SEC-12 Security alerts — M, Should, P1 (2026-12-04, CRM-223): rules for failed sign-ins from one IP, mass
+      deletes by one person, large exports (any list screen's Export, now audited as `ListExport`, and the Audit Log's)
+      and admin access granted (a role change, a new, bulk-added or re-activated user, a role edit, a deleted role's
+      people moved); a minute sweep of the audit log plus an instant per-IP sign-in counter; one alert per rule, subject
+      and cooldown; bell (`security_alert`) and email (`security_alert` template) to every Monitoring admin; Admin ›
+      Audit Log › Alerts lists them (open / acknowledged / resolved, Open alerts tile) with the Alert rules editor
+      (company setting `security.alertRules`). `SecurityAlert` table (migration `20270120090000_security_alerts`);
+      `GET/POST /api/admin/audit-logs/alerts…` (API plan §2.7); system-design §3.6, §5.8.
 
 **Company and localization (ORG)**
 - [ ] ORG-01 Company profile extras — S, Must, P4

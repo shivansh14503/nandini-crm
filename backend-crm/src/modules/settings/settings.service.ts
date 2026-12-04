@@ -168,7 +168,7 @@ export const settingsService = {
         const definition = definitionFor(settingKeyParamSchema.parse(params).key, user);
         const { clientVersion, value: raw } = saveSettingSchema.parse(body);
         // Errors point at `value.<field>` so a form can mark the field.
-        const { value } = z.object({ value: definition.schema }).parse({ value: raw });
+        const { value } = z.object({ value: definition.saveSchema ?? definition.schema }).parse({ value: raw });
         const valueJson = JSON.stringify(value);
         const { row, written } = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [`setting:${definition.key}`]);

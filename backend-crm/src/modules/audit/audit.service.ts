@@ -157,6 +157,9 @@ const ACTION_TITLES: Record<string, { title: string; tag: string }> = {
     SEND_INVITES: { title: 'Calendar invitations sent', tag: 'Invitations' },
     PURGE: { title: 'Logged emails deleted', tag: 'Purged' },
     MASS_ACTION: { title: 'Mass update run', tag: 'Mass update' },
+    SECURITY_ALERT: { title: 'Security alert raised', tag: 'Security' },
+    SECURITY_ALERT_ACK: { title: 'Security alert acknowledged', tag: 'Security' },
+    SECURITY_ALERT_RESOLVE: { title: 'Security alert resolved', tag: 'Security' },
 };
 
 const EMAIL_RESULT_LABELS: Record<string, string> = {

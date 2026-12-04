@@ -20,8 +20,11 @@ export const CATEGORY_TABS = [
 ] as const;
 export type CategoryTab = (typeof CATEGORY_TABS)[number]['key'];
 
-/** Tabs of the entries panel: the categories, then Users (everyone, and one user's activity log). */
-export const AUDIT_TABS = [...CATEGORY_TABS, { key: 'users', label: 'Users' }] as const;
+/**
+ * Tabs of the entries panel: the categories, then Users (everyone, and one user's activity log), then Alerts (security
+ * alerts, SEC-12; `?tab=alerts&alert=<id>` opens one).
+ */
+export const AUDIT_TABS = [...CATEGORY_TABS, { key: 'users', label: 'Users' }, { key: 'alerts', label: 'Alerts' }] as const;
 export type AuditTab = (typeof AUDIT_TABS)[number]['key'];
 
 export const SOURCE_LABELS: Record<string, string> = { UI: 'Web app', API: 'API', IMPORT: 'Import', JOB: 'Background job' };

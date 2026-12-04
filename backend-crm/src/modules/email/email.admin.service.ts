@@ -280,6 +280,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
     morning_summary_test: 'Morning email (test)',
     outbound_test: 'Test email',
     account_locked: 'Account locked',
+    security_alert: 'Security alert',
 };
 
 export interface EmailLogDto {
