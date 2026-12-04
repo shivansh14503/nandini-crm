@@ -25,8 +25,8 @@ export const quotationFormSchema = z.object({
     paymentTerms: optionalString,
     paymentTermsDescription: optionalLongText,
     preparedFor: requiredString('Prepared For'),
-    // Read-only: copied from the opportunity by the server (CRM-190).
-    productCategory: z.array(z.string()).optional(),
+    // Starts as the opportunity's; editable, and the line items follow it (CRM-253). Required by the form configuration.
+    productCategory: z.array(z.string()).default([]),
 
     // ── Tab 2: Line Items ─────────────────────────────────────────
     currency: optionalString.default('Indian Rupee: ₹'),

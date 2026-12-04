@@ -29,8 +29,10 @@ export interface QuotationDto {
     paymentTerms: string;
     paymentTermsDescription: string;
     preparedFor: string;
-    /** The linked opportunity's Product Category, copied onto the quotation (read-only, set by the server). */
+    /** Product Category (CRM-253): starts as the opportunity's, editable on the quotation; the lines follow it. */
     productCategory: string[];
+    /** Selected categories the save dropped because no line item holds them (CRM-191 / CRM-253); save responses only. */
+    removedProductCategories?: string[];
     currency: string;
     lineItems: LineItemDto[];
     lumpSumDiscount: number;

@@ -91,7 +91,7 @@ import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCatego
  *   default) and the Grand Total. The server recomputes all of it with the same math (lib/line-items/lineItemMath).
  * - On a record with a Product Category (opportunities, `productCategories`), the catalog and the suggestions offer
  *   only products of the selected categories, and a change that leaves a category without a line removes the
- *   category too (CRM-173 / CRM-177, see ./lineItemCategories).
+ *   category too (CRM-173 / CRM-177, see ./lineItemCategories). Quotations follow theirs the same way (CRM-253).
  */
 
 export type CrmLineItem = LineItem;
@@ -118,11 +118,13 @@ export interface CrmLineItemsEditorProps {
     gstType?: GstType | null;
     /**
      * The record's Product Category (CRM-173): only products of these categories can be picked. Undefined: any
-     * product (records without a Product Category, e.g. quotations).
+     * product (records without a Product Category).
      */
     productCategories?: readonly string[];
     /** Categories a line change left without a line (removed line, cleared or replaced product): take them out. */
     onReleaseProductCategories?: (categories: string[]) => void;
+    /** How to add a product of another category, after the list of categories (default: the opportunity's Basic tab). */
+    productCategoryHint?: string;
 }
 
 export interface CrmLineItemsSectionProps {
@@ -133,8 +135,10 @@ export interface CrmLineItemsSectionProps {
     error?: string;
     withCurrency?: boolean;
     gstType?: GstType | null;
-    /** In a form: the lines follow the form's Product Category field (CRM-173). Opportunities. */
+    /** In a form: the lines follow the form's Product Category field (CRM-173). Opportunities and quotations. */
     followProductCategory?: boolean;
+    /** See CrmLineItemsEditorProps.productCategoryHint. */
+    productCategoryHint?: string;
 }
 
 /** Whose address decides the GST split in a form: quotations their own, opportunities their organization's. */
@@ -442,6 +446,7 @@ export function CrmLineItemsEditor({
     gstType: liveGstType,
     productCategories,
     onReleaseProductCategories,
+    productCategoryHint,
 }: CrmLineItemsEditorProps) {
     const queryClient = useQueryClient();
     const isView = useFormMode().mode === 'view';
@@ -641,6 +646,7 @@ export function CrmLineItemsEditor({
             <ProductLookupModal
                 open={catalogLine !== null}
                 productCategories={productCategories}
+                productCategoryHint={productCategoryHint}
                 onClose={() => setCatalogLine(null)}
                 selectedValue={catalogLine !== null ? lines.find((item) => item.id === catalogLine)?.productName : undefined}
                 onSelect={(product) => {
@@ -656,7 +662,7 @@ export function CrmLineItemsEditor({
             {productCategories && (
                 <Alert severity={productCategories.length ? 'info' : 'warning'} sx={{ mb: 3 }}>
                     {productCategories.length
-                        ? `Products come from the selected Product Category: ${productCategories.join(', ')}. To add a product of another category, add it to Product Category on the Basic tab first.`
+                        ? `Products come from the selected Product Category: ${productCategories.join(', ')}. ${productCategoryHint ?? 'To add a product of another category, add it to Product Category on the Basic tab first.'}`
                         : 'Select a Product Category on the Basic tab to add its products.'}
                 </Alert>
             )}
@@ -1153,7 +1159,11 @@ interface ProductCategoryValues {
     productCategory?: string[];
 }
 
-function RhfLineItemsConnected({ withCurrency = false, followProductCategory = false }: { withCurrency?: boolean; followProductCategory?: boolean }) {
+function RhfLineItemsConnected({
+    withCurrency = false,
+    followProductCategory = false,
+    productCategoryHint,
+}: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'productCategoryHint'>) {
     const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
     const { errors, isSubmitted } = useFormState({ control, name: 'lineItems' });
 
@@ -1223,6 +1233,7 @@ function RhfLineItemsConnected({ withCurrency = false, followProductCategory = f
             gstType={gstType}
             productCategories={productCategories}
             onReleaseProductCategories={following ? releaseCategories : undefined}
+            productCategoryHint={productCategoryHint}
         />
     );
 }
@@ -1259,7 +1270,13 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
 
     // 3. If within a FormProvider, delegate to the RHF connected wrapper
     if (rhfContext) {
-        return <RhfLineItemsConnected withCurrency={withCurrency} followProductCategory={props.followProductCategory} />;
+        return (
+            <RhfLineItemsConnected
+                withCurrency={withCurrency}
+                followProductCategory={props.followProductCategory}
+                productCategoryHint={props.productCategoryHint}
+            />
+        );
     }
 
     // 4. Fallback safe editor if neither context nor props are supplied

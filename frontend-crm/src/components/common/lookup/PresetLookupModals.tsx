@@ -183,15 +183,17 @@ export interface ProductLookupModalProps extends EntityLookupModalProps<Product>
     /**
      * The record's Product Category (CRM-173): only Active products of these categories are offered, and the
      * Product Category filter lists only them. An empty list offers nothing (pick a category first). Undefined:
-     * the whole catalog (records without a Product Category, e.g. quotations).
+     * the whole catalog (records without a Product Category).
      */
     productCategories?: readonly string[];
+    /** How to add a product of another category, after the list (default: add it to Product Category first). */
+    productCategoryHint?: string;
 }
 
 const sameCategory = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The product catalog (active products) for picking a line item's product. */
-export function ProductLookupModal({ open, onClose, onSelect, selectedValue, productCategories }: ProductLookupModalProps) {
+export function ProductLookupModal({ open, onClose, onSelect, selectedValue, productCategories, productCategoryHint }: ProductLookupModalProps) {
     const restricted = productCategories !== undefined;
     const allowed = React.useMemo(() => [...new Set((productCategories ?? []).map((c) => c.trim()).filter(Boolean))], [productCategories]);
     // Category options: the distinct categories of Active products (POST /api/products/summary), not the rows; on a
@@ -239,7 +241,7 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
     const subtitle = !restricted
         ? PRODUCT_LOOKUP_PRESET.subtitle
         : allowed.length
-          ? `Products of ${allowed.join(', ')}. To add a product of another category, add that category to Product Category first.`
+          ? `Products of ${allowed.join(', ')}. ${productCategoryHint ?? 'To add a product of another category, add that category to Product Category first.'}`
           : 'Select a Product Category first: the catalog shows the products of the selected categories.';
     return (
         <GenericLookupModal<Product>

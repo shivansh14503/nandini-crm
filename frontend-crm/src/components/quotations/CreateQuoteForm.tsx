@@ -50,6 +50,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { toLineItem, toRoundOff, totalsOf } from '@/lib/line-items';
+import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { useQuotationRevisionRules } from './quotationRevisions';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
@@ -152,16 +153,16 @@ function quotationFieldTab(path: string): QuotationTabKey | undefined {
 }
 
 /**
- * Fields the server fills in itself (Product Category, from the opportunity; GST Number and Trade Name, from the
- * organization; Quote Stage, from the stage rules, CRM-246): an admin's Required switch doesn't apply, as no one types
- * them. Mirrors QUOTATION_SERVER_SET_FIELDS of the backend quotation service.
+ * Fields the server fills in itself (GST Number and Trade Name, from the organization; Quote Stage, from the stage
+ * rules, CRM-246): an admin's Required switch doesn't apply, as no one types them. Mirrors
+ * QUOTATION_FORM_SERVER_SET_FIELDS of the backend quotation service. Product Category is typed here (CRM-253).
  */
-const SERVER_SET_FIELDS = ['productCategory', 'gstNumber', 'tradeName', 'quoteStage'] as const;
+const SERVER_SET_FIELDS = ['gstNumber', 'tradeName', 'quoteStage'] as const;
 const quotationServerSetFields = () => SERVER_SET_FIELDS;
 
 /**
- * Values the admin's dropdown defaults must leave alone: the caller's `initialData`, plus the server-set fields
- * (Product Category comes from the opportunity, never from the Form Builder's default for that dropdown, CRM-205).
+ * Values the admin's dropdown defaults must leave alone: the caller's `initialData`, plus Product Category (it starts
+ * as the opportunity's, never as the Form Builder's default for that dropdown, CRM-205) and Quote Stage.
  */
 function quoteDefaultsKeep(initialData?: Partial<QuotationFormData>): Partial<QuotationFormData> {
     // GST Number has no admin default to keep out; a new quotation is always Draft (the server sets Quote Stage, CRM-246).
@@ -512,54 +513,35 @@ export function CreateQuoteForm({
         // Only the record itself is saved over, never values built from its lean list row (no line items).
         if (!load.complete) return;
         try {
+            let saved: Quotation | undefined;
+            let message: string;
             if (isRevise && quotationId) {
-                const revised = await quotationService.revise(quotationId, values);
-                reset(values);
-                setSaveFlash({
-                    listPath: ROUTES.QUOTATIONS,
-                    message: showNumber('quotation') ? `Quotation revised as "${revised.quotationCode}"!` : 'Quotation revised successfully!',
-                    severity: 'success',
-                    recordId: revised.id,
-                });
-                router.push(ROUTES.QUOTATIONS);
+                saved = await quotationService.revise(quotationId, values);
+                message = showNumber('quotation') ? `Quotation revised as "${saved.quotationCode}"!` : 'Quotation revised successfully!';
             } else if (isEdit && quotationId) {
-                const updated = await quotationService.update(quotationId, values);
-                reset(values);
-                setSaveFlash({
-                    listPath: ROUTES.QUOTATIONS,
-                    message: showNumber('quotation')
-                        ? `Quotation "${updated?.quotationCode || quotation?.quotationCode || quotationId}" updated successfully!`
-                        : 'Quotation updated successfully!',
-                    severity: 'success',
-                    recordId: updated?.id ?? quotationId,
-                });
-                router.push(ROUTES.QUOTATIONS);
+                saved = await quotationService.update(quotationId, values);
+                message = showNumber('quotation')
+                    ? `Quotation "${saved?.quotationCode || quotation?.quotationCode || quotationId}" updated successfully!`
+                    : 'Quotation updated successfully!';
             } else if (opportunityId) {
-                const result = await quotationService.createQuotationFromOpportunity(
-                    opportunityId,
-                    values
-                );
-                reset(values);
-                setSaveFlash({
-                    listPath: ROUTES.QUOTATIONS,
-                    message: showNumber('quotation')
-                        ? `Quotation "${result.quotationCode}" created successfully for ${result.organizationName}!`
-                        : `Quotation created successfully for ${result.organizationName}!`,
-                    severity: 'success',
-                    recordId: result.id,
-                });
-                router.push(ROUTES.QUOTATIONS);
+                saved = await quotationService.createQuotationFromOpportunity(opportunityId, values);
+                message = showNumber('quotation')
+                    ? `Quotation "${saved.quotationCode}" created successfully for ${saved.organizationName}!`
+                    : `Quotation created successfully for ${saved.organizationName}!`;
             } else {
-                const created = await quotationService.create(values);
-                reset(values);
-                setSaveFlash({
-                    listPath: ROUTES.QUOTATIONS,
-                    message: showNumber('quotation') ? `Quotation "${created.quotationCode}" created successfully!` : 'Quotation created successfully!',
-                    severity: 'success',
-                    recordId: created?.id,
-                });
-                router.push(ROUTES.QUOTATIONS);
+                saved = await quotationService.create(values);
+                message = showNumber('quotation') ? `Quotation "${saved.quotationCode}" created successfully!` : 'Quotation created successfully!';
             }
+            // A selected Product Category without a line was dropped by the save (CRM-191 / CRM-253), as on opportunities.
+            const removed = saved?.removedProductCategories ?? [];
+            reset(removed.length && saved?.productCategory ? { ...values, productCategory: saved.productCategory } : values);
+            setSaveFlash({
+                listPath: ROUTES.QUOTATIONS,
+                message: removed.length ? `${message} ${removedCategoriesMessage(removed)}` : message,
+                severity: removed.length ? 'warning' : 'success',
+                recordId: saved?.id ?? (isEdit ? quotationId : undefined),
+            });
+            router.push(ROUTES.QUOTATIONS);
         } catch (err: unknown) {
             showToast(
                 err instanceof Error
@@ -660,7 +642,7 @@ export function CreateQuoteForm({
 
                     {/* ── Keep all 3 panels mounted to preserve React Hook Form state across tabs ── */}
                     <div hidden={activeTab !== 'overview'}>
-                        <QuotationOverviewSection isNew={!isEdit || isRevise} revising={isRevise} />
+                        <QuotationOverviewSection isNew={!isEdit || isRevise} />
                         <DynamicModuleCustomFields module="quotations" tabKey="overview" />
                     </div>
 

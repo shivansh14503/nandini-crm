@@ -434,9 +434,11 @@ linked opportunity's `updatedAt` right after the quotation was saved from it; an
 payment terms, `assignedTo`, `opportunityId` → `Opportunity`, `company`, `otherRef`,
 `preparedFor` (a CRM user's full name, picked from an autocomplete of users; older rows may hold free text such as
 `Customer`; migration `20270106090000_quotation_prepared_for_user_lookup` made its Form Builder row a lookup, Jira
-CRM-96), `productCategoryJson` (string[] as JSON: the linked opportunity's Product Category, copied by the server when
-the quotation is created or linked to another opportunity, never typed on the quotation; migration
-`20270105090000_quotation_product_category` added it and filled existing quotations from their opportunity, Jira CRM-190),
+CRM-96), `productCategoryJson` (string[] as JSON: starts as the linked opportunity's Product Category and is edited on the
+quotation forms, the line items following it, Jira CRM-253; imports, and saves that don't send it, copy the
+opportunity's on create or relink; migration `20270105090000_quotation_product_category` added it and filled existing
+quotations from their opportunity, Jira CRM-190; `20270119090000_quotation_product_category_required` made its Form
+Builder field required by default, like the opportunity's),
 `currency` (the quotation's currency label, e.g. `US Dollar: $`; default `Indian Rupee: ₹`), totals
 (same set as Opportunity), customer snapshot (`organizationName`/`Id`, `contact`/`Id`,
 `contactNumber`, `contactEmail`, `mailingName`, `gstNumber`), billing address (required) and shipping address (with city

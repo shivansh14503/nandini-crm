@@ -119,8 +119,8 @@ export interface QuotationFormData {
     paymentTermsDescription?: string;
     preparedFor: string;
     /**
-     * Product Category of the opportunity the quotation is made from (same field and key as on opportunities).
-     * Read-only: the server copies it from the opportunity (CRM-190).
+     * Product Category (same field and key as on opportunities): starts as the opportunity's (CRM-190) and may be
+     * changed on every quotation form; the line items follow it (CRM-253).
      */
     productCategory?: string[];
 
@@ -186,6 +186,8 @@ export interface QuotationFormData {
 export interface Quotation extends QuotationFormData {
     id: string;
     quotationCode: string;
+    /** Save responses only: selected Product Categories the save dropped because no line item holds them (CRM-253). */
+    removedProductCategories?: string[];
     createdAt: string;
     updatedAt: string;
     createdBy: string;

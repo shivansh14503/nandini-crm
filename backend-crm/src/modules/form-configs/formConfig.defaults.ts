@@ -1075,9 +1075,9 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
 
     // ── Quotations ──
     ...section('quotations', 'overview', 'OVERVIEW', [
-        // Same field (label, key, dropdown) as on Leads / Opportunities: read-only here, copied from the opportunity
-        // the quotation is made from (CRM-190).
-        { key: 'productCategory', label: 'Product Category', type: 'multiselect', cat: 'shared_product_category' },
+        // Same field (label, key, dropdown, required by default) as on Opportunities: starts as the opportunity's
+        // (CRM-190), editable on every quotation form, and the line items follow it (CRM-253).
+        { key: 'productCategory', label: 'Product Category', type: 'multiselect', cat: 'shared_product_category', soft: true },
         sel('company', 'Company', 'quote_company', { req: true }),
         t('quotationDate', 'Quotation Date', { type: 'date', req: true }),
         sel('validationPeriod', 'Validation Period', 'quote_validation_period', { soft: true }),
