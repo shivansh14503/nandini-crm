@@ -2783,15 +2783,15 @@ and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New
 ### 8.12 Line items follow the Product Category (CRM-173)
 
 On a record with both a Product Category (`productCategory`, the shared `shared_product_category` dropdown the
-Product Catalog uses) and line items, which today is opportunities only, the lines follow the selected categories.
+Product Catalog uses) and line items, which are opportunities and quotations, the lines follow the selected categories.
 Convert Lead creates opportunities without lines and imports write no opportunity lines, so neither is affected.
 
-**Quotations** (CRM-252) carry the opportunity's Product Category (editable only on a revision, CRM-206). Every
-quotation form (create from an opportunity, edit, revise from either side) passes it to the line items editor
-(`QuotationLineItemsSection` → `restrictToProductCategory`), so the Product Catalog popup and typed suggestions offer
-only its categories' products, exactly as on an opportunity. Unlike an opportunity, a line change never removes a
-category, the server doesn't check the lines against it, and a quotation with no Product Category (or with the field
-hidden) keeps the whole catalog.
+**Quotations** (CRM-252 / CRM-253) follow it exactly like opportunities. Their Product Category starts as the
+opportunity's and is an editable, required-by-default field on every quotation form (create from an opportunity,
+edit, revise from either side; `QuotationLineItemsSection followProductCategory`, the same guard dialog on the
+Overview tab). Every rule below applies, on the server too (`createQuotationRecord`, quotation `update`). Quotation
+imports don't send Product Category: the quotation copies its opportunity's and its lines aren't checked. A revision's
+lines from the version it revises count as already on the record. The opportunity is never changed by a quotation.
 
 - **Picking.** The Product Catalog popup (`ProductLookupModal productCategories`) lists Active products of the selected
   categories only, and its Product Category filter lists only them ("All" = all of them). Typed suggestions ask

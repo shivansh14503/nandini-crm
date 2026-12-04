@@ -91,8 +91,7 @@ import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCatego
  *   default) and the Grand Total. The server recomputes all of it with the same math (lib/line-items/lineItemMath).
  * - On a record with a Product Category (opportunities, `productCategories`), the catalog and the suggestions offer
  *   only products of the selected categories, and a change that leaves a category without a line removes the
- *   category too (CRM-173 / CRM-177, see ./lineItemCategories). Quotations offer only their Product Category's
- *   products too (CRM-252) but never change the category from the lines.
+ *   category too (CRM-173 / CRM-177, see ./lineItemCategories). Quotations follow theirs the same way (CRM-253).
  */
 
 export type CrmLineItem = LineItem;
@@ -136,14 +135,8 @@ export interface CrmLineItemsSectionProps {
     error?: string;
     withCurrency?: boolean;
     gstType?: GstType | null;
-    /** In a form: the lines follow the form's Product Category field (CRM-173). Opportunities. */
+    /** In a form: the lines follow the form's Product Category field (CRM-173). Opportunities and quotations. */
     followProductCategory?: boolean;
-    /**
-     * In a form: only products of the form's Product Category can be picked, but the lines never change the category
-     * (CRM-252). Quotations, whose Product Category comes from the opportunity. An empty Product Category offers any
-     * product.
-     */
-    restrictToProductCategory?: boolean;
     /** See CrmLineItemsEditorProps.productCategoryHint. */
     productCategoryHint?: string;
 }
@@ -1169,9 +1162,8 @@ interface ProductCategoryValues {
 function RhfLineItemsConnected({
     withCurrency = false,
     followProductCategory = false,
-    restrictToProductCategory = false,
     productCategoryHint,
-}: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'restrictToProductCategory' | 'productCategoryHint'>) {
+}: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'productCategoryHint'>) {
     const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
     const { errors, isSubmitted } = useFormState({ control, name: 'lineItems' });
 
@@ -1203,15 +1195,11 @@ function RhfLineItemsConnected({
     // An admin may hide Product Category (Form Builder): then nothing on the form can change it, so the lines don't follow it.
     const categoryField = useFormConfigContext()?.systemFields.get(LINE_ITEM_CATEGORY_FIELD);
     // Same test as the server's `followsProductCategory` (a tombstoned field counts as absent there, so it follows).
-    const categoryShown = !(categoryField && !categoryField.isDeleted && isHiddenField(categoryField));
-    const following = followProductCategory && categoryShown;
-    // Quotations (CRM-252): the catalog keeps to the quotation's categories while it has any; the lines never change them.
-    const restricting = !following && restrictToProductCategory && categoryShown;
-    const productCategories = useMemo(() => {
-        const selected = Array.isArray(watchedCategories) ? watchedCategories : [];
-        if (following) return selected;
-        return restricting && selected.length > 0 ? selected : undefined;
-    }, [following, restricting, watchedCategories]);
+    const following = followProductCategory && !(categoryField && !categoryField.isDeleted && isHiddenField(categoryField));
+    const productCategories = useMemo(
+        () => (following ? (Array.isArray(watchedCategories) ? watchedCategories : []) : undefined),
+        [following, watchedCategories]
+    );
     // Read at the time of the change (a release may wait for a product lookup): only the lost categories go.
     const releaseCategories = useCallback(
         (lost: string[]) => {
@@ -1286,7 +1274,6 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
             <RhfLineItemsConnected
                 withCurrency={withCurrency}
                 followProductCategory={props.followProductCategory}
-                restrictToProductCategory={props.restrictToProductCategory}
                 productCategoryHint={props.productCategoryHint}
             />
         );

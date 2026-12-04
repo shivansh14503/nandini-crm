@@ -155,8 +155,8 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         'subtotal',
         'totalTax',
         'grandTotal',
-        // Copied from the linked opportunity (opportunityId): its name, and its Product Category, which the service
-        // ignores when sent (QUOTATION_SERVER_SET_FIELDS).
+        // Copied from the linked opportunity (opportunityId): its name; and the Product Category, which the line items
+        // follow (CRM-253), so it changes on the quotation form only.
         'opportunity',
         'productCategory',
         // Shown from the linked organization, not stored on the quotation (CRM-242).

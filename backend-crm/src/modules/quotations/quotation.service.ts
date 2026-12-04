@@ -10,13 +10,16 @@ import { daysAgo, stringifyStringArray } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
 import {
+    assertLineItemsInCategories,
     assertLumpSumWithinTotal,
     assertTotalsMatch,
     calculateLineItems,
+    followsProductCategory,
     lineItemsInclude,
     linkedProductIds,
     prepareLineItems,
     toLineItemData,
+    unusedProductCategories,
     type LineProductRow,
     type PreparedLineItems,
 } from '../shared/lineItems.js';
@@ -41,15 +44,14 @@ import { loadQuoteStageConfig, markQuotationRevised, opportunityHasQuotations, q
 
 /**
  * A new version made by "Revise Quotation" (quotation.revisions.ts, Jira CRM-235 / 236 / 237): its number
- * (`<original>-R<n>`), the version it revises and the chain's original, and the Product Category picked on the
- * revise form (editable there, CRM-206; never written back to the opportunity).
+ * (`<original>-R<n>`), the version it revises and the chain's original. Its Product Category comes from the revise
+ * form like any quotation's (CRM-206 / CRM-253; never written back to the opportunity).
  */
 export interface QuotationRevisionPlan {
     code: string;
     revisionOfId: string;
     revisionRootId: string;
     revisionNumber: number;
-    productCategory: string[];
 }
 
 /** What a full quotation row (detail, search hits, CSV export) carries: its lines and the linked opportunity's number. */
@@ -61,11 +63,13 @@ const include = quotationInclude;
 export const quotationListInclude = { opportunityRecord: { select: { opportunityCode: true } }, ...organizationTradeName } as const;
 
 /**
- * Form fields the server fills in itself (Product Category, from the opportunity; GST Number and Trade Name, from the
- * organization; Quote Stage, from quotation.stageRules, CRM-246): the admin's form settings (e.g. a Required switch)
- * don't apply to them, as no one types them.
+ * Form fields the server fills in itself (GST Number and Trade Name, from the organization; Quote Stage, from
+ * quotation.stageRules, CRM-246): the admin's form settings (e.g. a Required switch) don't apply to them, as no one
+ * types them. Product Category is typed on the forms (CRM-253), so its Required switch applies there.
  */
-export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', 'gstNumber', 'tradeName', 'quoteStage']);
+export const QUOTATION_FORM_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['gstNumber', 'tradeName', 'quoteStage']);
+/** Imports (and mass actions) never take Product Category: a new quotation copies its opportunity's. */
+export const QUOTATION_SERVER_SET_FIELDS: ReadonlySet<string> = new Set(['productCategory', ...QUOTATION_FORM_SERVER_SET_FIELDS]);
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -97,9 +101,9 @@ export interface VerifiedQuotationRecords {
 const verifiedRow = (verified: { id: string } | undefined, id: string) => (verified?.id === id ? { id, isDeleted: false } : undefined);
 
 /**
- * The quotation's Product Category (CRM-190): a copy of its opportunity's, taken when the quotation is made from
- * the opportunity or linked to another one (none without an opportunity). Read-only on the quotation, so whatever
- * a client sends is ignored. Returns undefined when the stored value stays as it is.
+ * The quotation's Product Category when the save doesn't send one (imports, older API clients; CRM-190): a copy of its
+ * opportunity's, taken when the quotation is made from the opportunity or linked to another one (none without an
+ * opportunity). Returns undefined when the stored value stays as it is. The forms send it (CRM-253).
  */
 async function opportunityCategories(
     tx: TransactionClient,
@@ -165,21 +169,38 @@ async function resolveLinks(tx: TransactionClient, input: QuotationInput, previo
 
 /**
  * The quotation's lines checked against the Product Catalog. A line may keep an Inactive product (and the Rate / GST
- * it was saved with) when the quotation already had it, or when the opportunity it is made from carries it; newly
- * added products take their Rate (MRP) and GST (Tax Rate) from the catalog.
+ * it was saved with) when the quotation already had it (a revision: the version it revises), or when the opportunity
+ * it is made from carries it; newly added products take their Rate (MRP) and GST (Tax Rate) from the catalog.
+ *
+ * `categories` given: the lines follow the Product Category (CRM-173 rule, quotations CRM-253), `before` being the
+ * saved categories (`[]` for a new quotation). Lines it already had keep saving when they were outside them.
  */
 async function prepareQuotationLines(
     tx: TransactionClient,
     quotationId: string | null,
     input: QuotationInput,
     verified: VerifiedQuotationRecords = {},
+    categories?: { before: readonly string[] },
 ): Promise<PreparedLineItems> {
     const saved = quotationId ? await tx.quotationLineItem.findMany({ where: { quotationId }, select: { productId: true } }) : [];
     const verifiedOpportunity = input.opportunityId && verified.opportunity?.id === input.opportunityId ? verified.opportunity : undefined;
     const fromOpportunity = !input.opportunityId
         ? []
         : (verifiedOpportunity?.lineItems ?? (await tx.opportunityLineItem.findMany({ where: { opportunityId: input.opportunityId }, select: { productId: true } })));
-    return prepareLineItems(tx, input.lineItems, linkedProductIds([...saved, ...fromOpportunity]), verified.products);
+    const linked = linkedProductIds([...saved, ...fromOpportunity]);
+    if (categories) await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory ?? [], before: categories.before }, linked);
+    return prepareLineItems(tx, input.lineItems, linked, verified.products);
+}
+
+/**
+ * Drops the selected Product Categories no line item holds (CRM-191, quotations CRM-253) from `input` and returns
+ * them, while the lines follow the Product Category (`follow`).
+ */
+async function dropUnusedProductCategories(tx: TransactionClient, input: QuotationInput, follow: boolean): Promise<string[]> {
+    if (!follow || !input.productCategory) return [];
+    const removed = await unusedProductCategories(tx, input.productCategory, input.lineItems);
+    if (removed.length > 0) input.productCategory = input.productCategory.filter((category) => !removed.includes(category));
+    return removed;
 }
 
 async function replaceLineItems(
@@ -281,14 +302,20 @@ export async function createQuotationRecord(
     tx: TransactionClient,
     input: QuotationInput,
     user: AuthUser,
-    lookups: PrefetchedLookups = {},
+    /** `followProductCategory: false`: the Product Category field is hidden, so the lines don't follow it (CRM-253). */
+    lookups: PrefetchedLookups & { followProductCategory?: boolean } = {},
     verified: VerifiedQuotationRecords = {},
     revision?: QuotationRevisionPlan,
 ): Promise<{ quotation: QuotationDto; opportunityAdvanced: boolean; revised: number }> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock. A revision's number
     // comes from the version it revises (locked by the caller), not from the series.
     const quotationCode = revision?.code ?? (await generateEntityCode(tx, 'QT'));
-    const lines = await prepareQuotationLines(tx, null, input, verified);
+    // The forms send Product Category (CRM-253) and the lines follow it, as on an opportunity; without it (imports)
+    // the quotation copies its opportunity's and nothing is checked.
+    const follow = input.productCategory !== undefined && lookups.followProductCategory !== false;
+    const removedProductCategories = await dropUnusedProductCategories(tx, input, follow);
+    // A revision starts from the version it revises: its lines count as already on the quotation.
+    const lines = await prepareQuotationLines(tx, revision?.revisionOfId ?? null, input, verified, follow ? { before: [] } : undefined);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
     // GST: IGST or CGST + SGST by the quotation's address and the company's state (Summary Breakdown, CRM-111).
@@ -307,8 +334,10 @@ export async function createQuotationRecord(
     const row = await tx.quotation.create({
         data: {
             ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
-            // A revision keeps the Product Category picked on the revise form (CRM-206); otherwise the opportunity's.
-            ...(revision ? { productCategoryJson: stringifyStringArray(revision.productCategory) } : await opportunityCategories(tx, links, undefined, verified)),
+            // The Product Category picked on the form (CRM-206 / CRM-253); otherwise the opportunity's.
+            ...(input.productCategory !== undefined
+                ? { productCategoryJson: stringifyStringArray(input.productCategory) }
+                : await opportunityCategories(tx, links, undefined, verified)),
             ...(await organizationGst(tx, links, undefined)),
             ...(revision ? { revisionOfId: revision.revisionOfId, revisionRootId: revision.revisionRootId, revisionNumber: revision.revisionNumber } : {}),
             quotationCode,
@@ -326,7 +355,7 @@ export async function createQuotationRecord(
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Quotation', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: quotation });
-    return { quotation, opportunityAdvanced, revised };
+    return { quotation: removedProductCategories.length > 0 ? { ...quotation, removedProductCategories } : quotation, opportunityAdvanced, revised };
 }
 
 export const quotationService = {
@@ -384,11 +413,13 @@ export const quotationService = {
 
     async create(body: unknown, user: AuthUser): Promise<QuotationDto> {
         const input = quotationInputSchema.parse(body);
-        input.customFields = await validateModulePayload('quotations', asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_SERVER_SET_FIELDS });
+        const fieldConfig = await loadModuleFieldConfig('quotations');
+        input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
         assertNotInPast(quotationPastChecks(input));
         assertTotalsMatch(asRecord(body), calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType: await quotationGstType(input) }).totals);
+        const followProductCategory = followsProductCategory(fieldConfig);
 
-        const { quotation, opportunityAdvanced } = await runInTransaction((tx) => createQuotationRecord(tx, input, user));
+        const { quotation, opportunityAdvanced } = await runInTransaction((tx) => createQuotationRecord(tx, input, user, { followProductCategory }));
         await Promise.all([
             cacheService.invalidateEntityCaches('quotations'),
             ...(opportunityAdvanced ? [cacheService.invalidateEntityCaches('opportunities')] : []),
@@ -415,14 +446,24 @@ export const quotationService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
-                notApplicableKeys: QUOTATION_SERVER_SET_FIELDS,
+                notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS,
             });
             assertNotInPast(quotationPastChecks(input, before));
             const gstType = await quotationGstType(input);
             const options = { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType };
             assertTotalsMatch(patch, calculateLineItems(input.lineItems, options).totals);
-            const lines = 'lineItems' in patch ? await prepareQuotationLines(tx, id, input) : null;
+            // The lines follow the Product Category (CRM-253), as on an opportunity: a selected category without a line
+            // goes when the edit sends the lines (CRM-191), and the lines must fit the categories (CRM-173).
+            const followCategory = followsProductCategory(fieldConfig);
+            const removedProductCategories = 'lineItems' in patch ? await dropUnusedProductCategories(tx, input, followCategory) : [];
+            const categoryRule = followCategory ? { before: before.productCategory } : undefined;
+            const lines = 'lineItems' in patch ? await prepareQuotationLines(tx, id, input, {}, categoryRule) : null;
             if (lines) input.lineItems = lines.items;
+            // Product Category changed without the lines: the saved lines must still fit it.
+            else if (categoryRule && 'productCategory' in patch) {
+                const saved = await tx.quotationLineItem.findMany({ where: { quotationId: id }, select: { productId: true } });
+                await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory ?? [], before: categoryRule.before }, linkedProductIds(saved));
+            }
             if (lines || 'lumpSumDiscount' in patch) assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
             const computed = calculateLineItems(input.lineItems, options);
 
@@ -432,7 +473,10 @@ export const quotationService = {
                 where: { id },
                 data: {
                     ...(await resolveAddressPlaces(tx, 'quotation', toQuotationData({ ...input, assignedTo }, links, computed.totals, gstType))),
-                    ...(await opportunityCategories(tx, links, existing)),
+                    // The form's Product Category (CRM-253); an edit that doesn't send it re-copies on a new opportunity.
+                    ...('productCategory' in patch || removedProductCategories.length > 0
+                        ? { productCategoryJson: stringifyStringArray(input.productCategory ?? []) }
+                        : await opportunityCategories(tx, links, existing)),
                     ...(await organizationGst(tx, links, existing)),
                     updatedBy: user.username,
                 },
@@ -444,7 +488,7 @@ export const quotationService = {
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Quotation', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
-            return after;
+            return removedProductCategories.length > 0 ? { ...after, removedProductCategories } : after;
         });
 
         await cacheService.invalidateEntityCaches('quotations');

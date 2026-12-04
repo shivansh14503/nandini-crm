@@ -2,8 +2,7 @@
 
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useStartingQuoteStage } from '../quoteStageScorecard';
-import { Box, Typography } from '@mui/material';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import { Box } from '@mui/material';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
@@ -14,13 +13,12 @@ import {
     RhfTextField,
     RhfSelect,
     RhfLookup,
-    FormField,
     LockedField,
     RhfMultiAutocomplete,
 } from '@/components/forms';
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { PRODUCT_CATEGORIES } from '@/types/lead.types';
-import { ProductCategoryChips } from '@/components/common/ProductCategoryChips';
+import { useProductCategoryLineGuard } from '@/components/forms/rhf/useProductCategoryLineGuard';
 import {
     QUOTE_COMPANIES,
     QUOTE_VALIDATION_PERIODS,
@@ -89,14 +87,14 @@ function useTemplateDescription(
 export interface QuotationOverviewSectionProps {
     /** A quotation being created (an empty terms / payment description takes its option's template). */
     isNew?: boolean;
-    /** A new version being made by "Revise Quotation": Product Category is editable (Jira CRM-206). */
-    revising?: boolean;
 }
 
-export function QuotationOverviewSection({ isNew = false, revising = false }: QuotationOverviewSectionProps = {}) {
+export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSectionProps = {}) {
     const { control, setValue, getValues } = useFormContext<QuotationFormData>();
     const getOptions = useDropdownOptionsGetter('quotations');
     const productCategories = useWatch({ control, name: 'productCategory' }) ?? [];
+    // Line items follow the Product Category (CRM-253): removing a category that still has lines asks first.
+    const categoryGuard = useProductCategoryLineGuard();
 
     const quotationDate = useWatch({ control, name: 'quotationDate' });
     const validationPeriod = useWatch({ control, name: 'validationPeriod' });
@@ -131,58 +129,22 @@ export function QuotationOverviewSection({ isNew = false, revising = false }: Qu
 
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
+            {categoryGuard.dialog}
             <SectionLabel label="OVERVIEW" sx={{ mb: 3 }} />
 
             <FormGrid columns={3}>
                 {/* ── Identity ── */}
-                {/* Read-only: copied from the opportunity when the quotation is saved (same field as on opportunities),
-                    so it shows as the table's category pills, never as an input. A revision may change it (CRM-206):
-                    same input and options as the opportunity's field; the opportunity itself is never changed. */}
-                {revising ? (
-                    <RhfMultiAutocomplete<QuotationFormData>
-                        name="productCategory"
-                        label="Product Category"
-                        hint="Editable while revising"
-                        options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
-                        placeholder="Search and select products..."
-                    />
-                ) : (
-                <FormField
+                {/* Same field, input and options as the opportunity's: it starts as the opportunity's and may be changed
+                    on every quotation form (CRM-253); the line items follow it. The opportunity is never changed by it. */}
+                <RhfMultiAutocomplete<QuotationFormData>
                     name="productCategory"
                     label="Product Category"
-                    hint="From the opportunity"
-                    viewValue={<ProductCategoryChips values={productCategories} />}
-                >
-                    <Box
-                        aria-readonly
-                        sx={{
-                            minHeight: 40,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 1,
-                            px: 1.5,
-                            py: 0.75,
-                            minWidth: 0,
-                            borderRadius: '8px',
-                            border: '1px solid var(--mui-palette-border-main)',
-                            backgroundColor: 'var(--mui-palette-background-subtle)',
-                            cursor: 'default',
-                            userSelect: 'none',
-                        }}
-                    >
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                            {productCategories.length > 0 ? (
-                                <ProductCategoryChips values={productCategories} />
-                            ) : (
-                                <Typography sx={{ fontSize: '0.85rem', color: 'var(--mui-palette-text-muted)' }}>
-                                    No product category
-                                </Typography>
-                            )}
-                        </Box>
-                        <LockOutlinedIcon sx={{ fontSize: 16, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
-                    </Box>
-                </FormField>
-                )}
+                    required
+                    hint={`${productCategories.length} category selected`}
+                    options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
+                    placeholder="Search and select products..."
+                    onBeforeChange={categoryGuard.onBeforeChange}
+                />
                 <RhfSelect<QuotationFormData>
                     name="company"
                     label="Company"
