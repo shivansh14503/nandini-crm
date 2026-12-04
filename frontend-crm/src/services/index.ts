@@ -9,6 +9,7 @@ export * from './opportunity.service';
 export * from './organization.service';
 export * from './product.service';
 export * from './leadConversion.service';
+export * from './duplicate.service';
 export * from './quotation.service';
 export * from './ticket.service';
 export * from './contract.service';

@@ -18,6 +18,7 @@ import { localNow, localToday } from '@/utils/pastDates';
 import { digitsOnly, emailText, rewriteValueKeepingCaret, setInputValueIfChanged, upperCase, useUndoSafeSanitizer } from '../undoSafeInput';
 import { formatPersonName } from '@/utils/personName';
 import { LongTextInput } from '../LongTextInput';
+import { FieldNotice } from '../FieldNotice';
 
 /** Native date / time pickers: fixed-length display value plus the picker icon. */
 const PICKER_FIT: Record<string, FieldContentFit> = {
@@ -56,6 +57,12 @@ export interface RhfTextFieldProps<T extends FieldValues>
     /** Data shape used for size inference; derived from `type` / `multiline` when omitted. */
     fieldType?: FieldType;
     onChange?: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+    /**
+     * Informational (non-error) note shown below the input while there is no validation error, as on
+     * `RhfPhoneField`: text is wrapped in a `FieldNotice`; an element (e.g. `ExistingRecordMatches`) is shown as is.
+     * Single-line inputs only.
+     */
+    notice?: React.ReactNode;
 }
 
 /**
@@ -82,6 +89,7 @@ export function RhfTextField<T extends FieldValues>({
     sx,
     slotProps,
     expandable,
+    notice,
     ...inputProps
 }: RhfTextFieldProps<T>) {
     const { field, fieldState } = useController<T>({ name });
@@ -250,7 +258,7 @@ export function RhfTextField<T extends FieldValues>({
                 size="small"
                 slotProps={mergedSlotProps}
                 error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message}
+                helperText={fieldState.error?.message ?? (React.isValidElement(notice) ? notice : notice ? <FieldNotice>{notice}</FieldNotice> : undefined)}
                 sx={{ ...fieldSx, ...sx }}
             />
         </FormField>

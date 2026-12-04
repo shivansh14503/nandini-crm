@@ -219,6 +219,21 @@ describe('detailRows', () => {
         assert.deepEqual(detailRows('UPDATE', 'leads', { name: { from: 'a', to: 'b' }, reason: 'Typo' }, labeler), [{ key: 'reason', label: 'Reason', value: 'Typo' }]);
         assert.deepEqual(detailRows('CREATE', 'leads', { name: 'a' }, labeler), []);
     });
+
+    it('shows the duplicates a save went ahead with (DAT-01), never as a changed field or a snapshot value', () => {
+        const ack = [
+            { ruleId: 'contacts.mobile', module: 'contacts', id: 'c1', code: 'CON-12', field: 'mobile', value: '+919811234567' },
+            { ruleId: 'contacts.mobile', module: 'leads', id: 'l1', code: null, field: 'mobile', value: '+919811234567' },
+        ];
+        const row = { key: 'duplicatesAcknowledged', label: 'Saved despite possible duplicates', value: 'CON-12 (Mobile), a lead (Mobile)' };
+        const update = { mobile: { from: '+919800000000', to: '+919811234567' }, _duplicatesAcknowledged: ack };
+        assert.deepEqual(detailRows('UPDATE', 'contacts', update, labeler), [row]);
+        assert.deepEqual(expandDiff(update).map((d) => d.key), ['mobile']);
+        assert.deepEqual(detailRows('CREATE', 'contacts', { name: 'Ravi', _duplicatesAcknowledged: ack }, labeler), [row]);
+        assert.deepEqual(snapshotEntries({ name: 'Ravi', _duplicatesAcknowledged: ack }).map((e) => e.key), ['name']);
+        assert.deepEqual(detailRows('RESTORE', 'contacts', { _duplicatesAcknowledged: ack }, labeler), [row]);
+        assert.equal(summarize('UPDATE', 'contacts', update, labeler), 'Changed Mobile');
+    });
 });
 
 describe('summarize', () => {

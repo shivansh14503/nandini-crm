@@ -12,10 +12,16 @@ export interface CrudService<T, CreateDto = Partial<T>, UpdateDto = Partial<Crea
     streamAll: (params?: PaginationParams) => AsyncGenerator<T[]>;
     /** `undefined` when the record doesn't exist (or was deleted). */
     getById: (id: string) => Promise<T | undefined>;
-    create: (data: CreateDto) => Promise<T>;
-    update: (id: string, data: UpdateDto) => Promise<T>;
+    /** `options.duplicateAck`: tokens of duplicate warnings the user confirmed (DAT-01, `X-Duplicate-Ack`). */
+    create: (data: CreateDto, options?: WriteOptions) => Promise<T>;
+    update: (id: string, data: UpdateDto, options?: WriteOptions) => Promise<T>;
     delete: (id: string) => Promise<void>;
     deleteBulk: (ids: string[]) => Promise<void>;
+}
+
+/** Options of a create / update: `duplicateAck` resends confirmed duplicate warnings (DAT-01). */
+export interface WriteOptions {
+    duplicateAck?: string[];
 }
 
 /** The API caps a page at 100 records. */
@@ -84,15 +90,17 @@ export function createCrudService<T, CreateDto = Partial<T>, UpdateDto = Partial
             }
         },
 
-        create: async (data: CreateDto): Promise<T> => {
-            const res = await apiClient.post<ApiResponse<T>>(cleanEndpoint, data);
+        create: async (data: CreateDto, options?: WriteOptions): Promise<T> => {
+            const res = await apiClient.post<ApiResponse<T>>(cleanEndpoint, data, { duplicateAck: options?.duplicateAck });
             // The new record goes into this tab's cache as returned (QueryProvider), so opening it asks nothing.
             notifyCrmUpdate(cleanEndpoint, undefined, res.data);
             return res.data;
         },
 
-        update: async (id: string, data: UpdateDto): Promise<T> => {
-            const res = await apiClient.put<ApiResponse<T>>(`${cleanEndpoint}/${encodeURIComponent(id)}`, data);
+        update: async (id: string, data: UpdateDto, options?: WriteOptions): Promise<T> => {
+            const res = await apiClient.put<ApiResponse<T>>(`${cleanEndpoint}/${encodeURIComponent(id)}`, data, {
+                duplicateAck: options?.duplicateAck,
+            });
             // The saved record replaces the cached one (detail and list rows) instead of being fetched again.
             notifyCrmUpdate(cleanEndpoint, id, res.data);
             return res.data;

@@ -1,4 +1,5 @@
 import type { User } from './auth.types';
+import type { DuplicatePayload } from './duplicates.types';
 
 export interface AuthResponse {
     status: string;
@@ -37,6 +38,8 @@ export interface ApiError {
     status?: number;
     code?: string;
     errors?: ApiFieldError[];
+    /** 409 DUPLICATE_RECORD / DUPLICATE_WARNING: the matches, and the token that saves past the warn ones (DAT-01). */
+    duplicates?: DuplicatePayload;
 }
 
 export interface ApiResponse<T> {

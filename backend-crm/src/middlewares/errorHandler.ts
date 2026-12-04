@@ -5,6 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { ENV } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { auditService } from '../services/audit.service.js';
+import type { DuplicatePayload } from '../modules/duplicates/duplicate.types.js';
 import { HttpError, type ApiFieldError } from '../utils/httpError.js';
 import { isTransactionUnavailableError, isWriteConflictError } from '../utils/prismaErrors.js';
 import { redactUrl } from '../utils/redactUrl.js';
@@ -12,12 +13,14 @@ import { redactUrl } from '../utils/redactUrl.js';
 // Re-exported so existing imports from this module keep working.
 export { HttpError } from '../utils/httpError.js';
 
-/** Error body matching the frontend's `ApiError` (`{ status: 'error', message, code?, errors? }`). */
-interface ErrorBody {
+/** Error body matching the frontend's `ApiError` (`{ status: 'error', message, code?, errors?, duplicates? }`). */
+export interface ErrorBody {
     status: 'error';
     message: string;
     code?: string;
     errors?: ApiFieldError[];
+    /** 409 DUPLICATE_RECORD / DUPLICATE_WARNING of the duplicate rules (DAT-01): matches and acknowledgement token. */
+    duplicates?: DuplicatePayload;
 }
 
 /** Best-effort list of the columns behind a unique / FK violation; the meta shape varies with driver adapters. */
@@ -30,7 +33,7 @@ function constraintFields(error: Prisma.PrismaClientKnownRequestError): string |
     return undefined;
 }
 
-function fromPrismaError(error: Prisma.PrismaClientKnownRequestError): [number, ErrorBody] | null {
+export function fromPrismaError(error: Prisma.PrismaClientKnownRequestError): [number, ErrorBody] | null {
     // Only reached once runInTransaction / runSerializable retries are exhausted.
     if (isWriteConflictError(error)) {
         return [StatusCodes.CONFLICT, {
@@ -59,10 +62,13 @@ function fromPrismaError(error: Prisma.PrismaClientKnownRequestError): [number, 
                     errors: [{ message, path: ['organizationName'] }],
                 }];
             }
+            const message = fields ? `A record with the same ${fields} already exists.` : 'A record with these details already exists.';
             return [StatusCodes.CONFLICT, {
                 status: 'error',
                 code: 'DUPLICATE_RECORD',
-                message: fields ? `A record with the same ${fields} already exists.` : 'A record with these details already exists.',
+                message,
+                // The partner name's unique index (it covers deleted partner companies too): the form marks the field.
+                ...(fields && /partnerName/i.test(fields) ? { errors: [{ message, path: ['partnerName'] }] } : {}),
             }];
         }
         case 'P2025':
@@ -113,7 +119,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
 
     if (err instanceof HttpError) {
         statusCode = err.statusCode;
-        body = { status: 'error', message: err.message, code: err.code, errors: err.errors };
+        body = { status: 'error', message: err.message, code: err.code, errors: err.errors, duplicates: err.duplicates };
     } else if (err instanceof ZodError) {
         statusCode = StatusCodes.BAD_REQUEST;
         body = {

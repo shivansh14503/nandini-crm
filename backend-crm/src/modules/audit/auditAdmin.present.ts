@@ -319,10 +319,15 @@ const DIFF_ACTIONS = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP', 'CONVERT',
 /** Actions whose changes are a snapshot of the record: after a create, before a delete. */
 const SNAPSHOT_AFTER = new Set(['CREATE', 'DUPLICATE', 'RESTORE']);
 const SNAPSHOT_BEFORE = new Set(['DELETE']);
-/** Keys describing the entry, not a field (`_meta` labels are already in the entry's columns). */
-const META_KEYS = new Set(['_meta']);
+/** Duplicate rules (DAT-01): the possible duplicates a save went ahead with, kept on its CREATE / UPDATE / RESTORE entry. */
+const DUPLICATES_ACKNOWLEDGED = '_duplicatesAcknowledged';
+/**
+ * Keys describing the entry, not a field (`_meta` labels are already in the entry's columns; acknowledged duplicates
+ * show as their own detail row).
+ */
+const META_KEYS = new Set(['_meta', DUPLICATES_ACKNOWLEDGED]);
 /** Snapshot keys that only repeat the entry's own columns or change on every write. */
-const SNAPSHOT_SKIP = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'isDeleted', 'deletedAt', 'isRecentlyViewed', 'isMyAccount']);
+const SNAPSHOT_SKIP = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'isDeleted', 'deletedAt', 'isRecentlyViewed', 'isMyAccount', DUPLICATES_ACKNOWLEDGED]);
 const CUSTOM = 'customFields';
 
 export interface DiffEntry {
@@ -388,13 +393,40 @@ export function fieldRows(action: string, module: string, changes: unknown, labe
     });
 }
 
+/** Records a duplicate rule (DAT-01) matched without an own number, by module. */
+const DUPLICATE_NOUNS: Record<string, string> = {
+    leads: 'a lead',
+    contacts: 'a contact',
+    organizations: 'an organization',
+    partnerCompanies: 'a partner company',
+    referrals: 'a referral',
+    products: 'a product',
+};
+
+/**
+ * "Saved despite possible duplicates: CON-12 (Mobile), LD-4 (Mobile)": the warn matches a save went ahead with
+ * (`_duplicatesAcknowledged`, each `{ ruleId, module, id, code, field, value }`), or null when there are none.
+ */
+export function duplicatesAcknowledgedRow(module: string, changes: unknown, labeler: FieldLabeler): AuditDetailRow | null {
+    const list = asObject(changes)?.[DUPLICATES_ACKNOWLEDGED];
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const parts = list.map((item) => {
+        const entry = asObject(item) ?? {};
+        const who = text(entry.code) ?? DUPLICATE_NOUNS[String(entry.module)] ?? 'a record';
+        const field = text(entry.field);
+        return field ? `${who} (${labeler.label(module, field)})` : who;
+    });
+    return { key: 'duplicatesAcknowledged', label: 'Saved despite possible duplicates', value: parts.join(', ') };
+}
+
 /** What the entry recorded besides field changes; a nested block (a follow-up) one line per part. */
 export function detailRows(action: string, module: string, changes: unknown, labeler: FieldLabeler): AuditDetailRow[] {
     const object = asObject(changes);
     if (!object) return changes === null || changes === undefined ? [] : [{ key: 'changes', label: 'Details', value: cellValue(changes, { formats: labeler.formats }) }];
-    if (SNAPSHOT_AFTER.has(action) || SNAPSHOT_BEFORE.has(action)) return [];
+    const acknowledged = duplicatesAcknowledgedRow(module, object, labeler);
+    if (SNAPSHOT_AFTER.has(action) || SNAPSHOT_BEFORE.has(action)) return acknowledged ? [acknowledged] : [];
     const diff = DIFF_ACTIONS.has(action);
-    const rows: AuditDetailRow[] = [];
+    const rows: AuditDetailRow[] = acknowledged ? [acknowledged] : [];
     for (const [key, value] of Object.entries(object)) {
         if (META_KEYS.has(key) || (diff && isDiff(value))) continue;
         const label = COMMON_LABELS[key] ?? labeler.label(module, key);

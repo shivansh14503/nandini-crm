@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Link } from '@mui/material';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Box, Button, Link } from '@mui/material';
 import { ROUTES } from '@/config/constants';
 import { useFormContext, useWatch } from 'react-hook-form';
 
@@ -21,11 +20,11 @@ import { LOOKUP_FIELD_SIZE } from '@/components/forms/fieldSizing';
 import { RecordLookupModal } from '@/components/common/lookup';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { FormModeProvider } from '@/context/FormModeContext';
-import { contactService, matchExistingContact } from '@/services';
-import { queryKeys } from '@/hooks/queries/queryKeys';
+import { contactService } from '@/services';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useRecordsByIds } from '@/hooks/queries/useListEngineQueries';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { useConversionPreviewContext } from './ConversionPreviewContext';
 import type { ContactLookupItem } from '@/services/recordLookup.service';
 import type { Contact } from '@/types/contact.types';
 import {
@@ -39,7 +38,6 @@ import { extraValuesFrom } from '@/utils/convertLeadFields';
 
 type F = ConvertLeadFormValues;
 
-const NO_CONTACTS: Contact[] = [];
 const NO_IDS: string[] = [];
 
 /** Everything an existing contact supplies (and that the lead's own values refill when the selection is cleared). */
@@ -135,20 +133,33 @@ export function ConvertContactSection() {
         else if (existingContactId) releaseContact();
     };
 
-    // The contact the API would link by mobile number when none is selected: contacts whose mobile contains the
-    // number (one page, server-side), then the same exact digits-on-mobile rule as before.
-    const settledMobile = useDebouncedValue((mobile ?? '').trim(), 300);
-    const { data: mobileMatches = NO_CONTACTS } = useQuery({
-        queryKey: [...queryKeys.contacts.lists(), 'convert-duplicate', settledMobile] as const,
-        queryFn: async () =>
-            (await contactService.query({ page: 1, limit: 20, criteria: { conditions: { mobile: { op: 'contains', value: settledMobile } } } })).data,
-        enabled: !locked && /\d/.test(settledMobile),
-        placeholderData: keepPreviousData,
+    // The duplicate warning's "Use this one" (Convert Lead form) selects a contact through this section.
+    const preview = useConversionPreviewContext();
+    const registerContactPicker = preview?.registerContactPicker;
+    const selectByIdRef = useRef(selectById);
+    useEffect(() => {
+        selectByIdRef.current = selectById;
     });
-    const duplicate = useMemo(
-        () => (!locked && mobile ? matchExistingContact(mobileMatches, mobile) : undefined),
-        [mobileMatches, mobile, locked]
-    );
+    useEffect(() => {
+        if (!registerContactPicker) return;
+        registerContactPicker((id, label) => selectByIdRef.current(id, label));
+        return () => registerContactPicker(null);
+    }, [registerContactPicker]);
+
+    // What Convert would do with this mobile when no contact is selected: the server's preview (DAT-01). It links a
+    // contact when exactly one contact you can open has this exact number, or (while a duplicate rule blocks a second
+    // contact with it) the oldest one, which may be one you can't open; otherwise it lists the contacts that have it,
+    // and the save asks before creating another one.
+    const showNumber = useShowRecordNumber();
+    const answer = preview?.answer;
+    const forMobile = !locked && answer && (answer.request.contactMobile ?? '') === (mobile ?? '').trim() ? answer.preview : undefined;
+    const linked = forMobile?.contact ?? null;
+    const linkedContact = linked?.visible ? linked : null;
+    // A contact the user can't open that Convert links anyway (a duplicate rule blocks a second contact with this mobile):
+    // it can't be selected (that would be refused), so it is only named as "a contact".
+    const hiddenLink = Boolean(linked && !linked.visible);
+    const candidates = linked ? [] : (forMobile?.contactCandidates ?? []);
+    const candidateLabel = (c: { code: string; name: string }) => [showNumber('contact') ? c.code : '', c.name].filter(Boolean).join(' · ');
 
     return (
         <>
@@ -222,27 +233,73 @@ export function ConvertContactSection() {
                 </FormModeProvider>
             </FormConfigProvider>
 
-            {duplicate && (
+            {linkedContact && (
                 <Alert
                     severity="warning"
                     sx={{ mt: 2 }}
                     action={
-                        <Button color="inherit" size="small" onClick={() => selectContact(duplicate)} sx={{ fontWeight: 700 }}>
+                        <Button
+                            color="inherit"
+                            size="small"
+                            onClick={() => selectById(linkedContact.id, contactLabel({ name: linkedContact.name, mobile: (mobile ?? '').trim() }))}
+                            sx={{ fontWeight: 700, minHeight: 32 }}
+                        >
                             Use this contact
                         </Button>
                     }
                 >
                     This Number Already Exists! Existing contact “
                     <Link
-                        href={ROUTES.CONTACT_DETAIL(duplicate.id)}
+                        href={ROUTES.CONTACT_DETAIL(linkedContact.id)}
                         target="_blank"
                         rel="noopener"
                         title="View contact (new tab)"
                         sx={{ fontWeight: 700, color: 'inherit', textDecorationColor: 'currentColor' }}
                     >
-                        {duplicate.name}
+                        {candidateLabel(linkedContact)}
                     </Link>
                     ” will be linked instead of creating a duplicate.
+                </Alert>
+            )}
+
+            {hiddenLink && (
+                <Alert severity="info" sx={{ mt: 2 }}>
+                    A contact with this mobile already exists and will be linked as it is. You can’t open it, so its details aren’t shown here.
+                </Alert>
+            )}
+
+            {candidates.length > 0 && (
+                <Alert severity="warning" sx={{ mt: 2, '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}>
+                    {candidates.length === 1 ? 'A contact already has this number.' : 'These contacts already have this number.'} Use one of them, or
+                    convert to confirm creating a new contact.
+                    <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                        {candidates.map((candidate) => (
+                            <Box component="li" key={candidate.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <Link
+                                    href={ROUTES.CONTACT_DETAIL(candidate.id)}
+                                    target="_blank"
+                                    rel="noopener"
+                                    title="View contact (new tab)"
+                                    sx={{ fontWeight: 700, color: 'inherit', textDecorationColor: 'currentColor', wordBreak: 'break-word', minWidth: 0 }}
+                                >
+                                    {candidateLabel(candidate)}
+                                </Link>
+                                {candidate.organizationName && (
+                                    <Box component="span" sx={{ fontSize: '0.8rem', wordBreak: 'break-word' }}>
+                                        {candidate.organizationName}
+                                    </Box>
+                                )}
+                                <Button
+                                    color="inherit"
+                                    size="small"
+                                    onClick={() => selectById(candidate.id, contactLabel({ name: candidate.name, mobile: (mobile ?? '').trim() }))}
+                                    sx={{ fontWeight: 700, minHeight: 32, ml: 'auto' }}
+                                >
+                                    Use this contact
+                                </Button>
+                            </Box>
+                        ))}
+                    </Box>
                 </Alert>
             )}
         </>

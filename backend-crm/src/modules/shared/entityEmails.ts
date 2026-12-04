@@ -16,7 +16,7 @@ export interface CorporateEmailDto {
     verifiedAt: string | null;
 }
 
-const MAX_EMAILS_PER_RECORD = 20;
+export const MAX_EMAILS_PER_RECORD = 20;
 
 /** One row of an email list as the forms send it (ids are client-generated and ignored). */
 export const corporateEmailInputSchema = z.object({

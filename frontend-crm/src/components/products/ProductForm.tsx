@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { FormProvider, useWatch } from 'react-hook-form';
+import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { Divider } from '@mui/material';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
@@ -17,8 +17,10 @@ import { setSaveFlash } from '@/utils/saveFlash';
 import { productFormSchema } from '@/validations';
 import { ACTIVE_PRODUCT_STATUS, type ProductFormData } from '@/types/product.types';
 import { productService } from '@/services';
+import { ApiClientError } from '@/services/apiClient';
 import { useProduct, useProductManufacturers } from '@/hooks/queries/useProducts';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
+import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { FORM_CONFIGS_QUERY_KEY, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { PRODUCT_CATEGORIES } from '@/types/lead.types';
 
@@ -115,6 +117,8 @@ export default function ProductForm({
         });
 
     const { reset, control, formState } = methods;
+    // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const { isDirty, isSubmitting } = formState;
     const productName = useWatch({ control, name: 'productName' });
     const [recordCode, setRecordCode] = useState('');
@@ -167,19 +171,30 @@ export default function ProductForm({
             let saved: { id: string } | undefined;
             let message = '';
             if (mode === 'create') {
-                saved = await productService.create(values);
+                saved = await saveWithDuplicateConfirm((duplicateAck) => productService.create(values, { duplicateAck }));
                 message = 'Product created successfully!';
             } else if (productId) {
-                saved = await productService.update(productId, values);
+                saved = await saveWithDuplicateConfirm((duplicateAck) => productService.update(productId, values, { duplicateAck }));
                 message = 'Product updated successfully!';
             }
+            // Went back from the duplicate warning: nothing saved, the form stays as it is.
+            if (message && saved === undefined) return;
             reset(values);
             // A new manufacturer was added to the Manufacturer dropdown: offer it on the next product right away.
             if (values.manufacturer?.trim()) void queryClient.invalidateQueries({ queryKey: FORM_CONFIGS_QUERY_KEY });
             if (message) setSaveFlash({ listPath: ROUTES.PRODUCTS, message, severity: 'success', recordId: saved?.id ?? productId });
             router.push(ROUTES.PRODUCTS);
         } catch (err: unknown) {
-            showToast(err instanceof Error ? err.message : 'Failed to save product.', 'error');
+            let message = err instanceof Error ? err.message : 'Failed to save product.';
+            if (err instanceof ApiClientError) {
+                // 400 / 409 responses name the offending fields (e.g. a product name already in use): mark them inline.
+                const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
+                fieldErrors.forEach((fieldErr) => {
+                    methods.setError(fieldErr.path.join('.') as Path<ProductFormData>, { type: 'server', message: fieldErr.message });
+                });
+                if (fieldErrors.length > 0) message = fieldErrors[0].message || message;
+            }
+            showToast(message, 'error');
         }
     });
 
@@ -351,6 +366,7 @@ export default function ProductForm({
                     {mode !== 'create' && <ProductStatusSection saved={savedStatus} />}
                     <DynamicModuleCustomFields module="products" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
                 </CommonFormLayout>
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

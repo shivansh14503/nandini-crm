@@ -10,7 +10,11 @@ import { daysAgo } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere, canAccessRecord } from '../shared/accessControl.js';
+import type { DuplicateRule } from '../duplicates/core/rules.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { dupLockKey } from '../duplicates/match/normalise.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
 import { invalidateSyncedCaches, propagateContactName, type NameSyncCounts } from '../shared/nameSync.js';
@@ -30,17 +34,9 @@ const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
 // ── Integrity rules (run inside the write transaction) ───────────────────────
 
-/** A mobile number identifies one live contact (lead conversion relies on this to find existing contacts). */
-async function assertUniqueMobile(tx: TransactionClient, mobile: string, excludeId?: string): Promise<void> {
-    await acquireLocks(tx, [contactMobileLockKey(mobile)]);
-    const duplicate = await tx.contact.findFirst({
-        where: { mobile, isDeleted: false, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
-        select: { contactCode: true, name: true },
-    });
-    if (duplicate) throw await duplicateMobileError(tx, mobile, duplicate);
-}
-
-export const contactMobileLockKey = (mobile: string) => `contact:mobile:${mobile}`;
+// Duplicate mobiles / emails are the duplicate rules' job (modules/duplicates, DAT-01: `contacts.mobile`, `contacts.email`).
+// The import's bulk save still checks the mobile itself, on the rules' lock key, so it queues behind form saves.
+export const contactMobileLockKey = (mobile: string) => dupLockKey('phone', mobile);
 export const contactPrimaryLockKey = (organizationId: string) => `contact:primary:${organizationId}`;
 
 /** 409 for a mobile number a live contact already has (its number shown when contacts have a Document Series). */
@@ -97,13 +93,13 @@ async function demoteOtherPrimaries(tx: TransactionClient, contactId: string, or
 }
 
 /**
- * Inserts a contact (code, mobile uniqueness, organization link, emails, primary rule, audit) inside the
+ * Inserts a contact (code, duplicate rules, organization link, emails, primary rule, audit) inside the
  * caller's transaction. Used by `create` and by lead conversion; cache invalidation is the caller's job.
  */
 export async function createContactRecord(tx: TransactionClient, input: ContactInput, user: AuthUser, lookups: PrefetchedLookups = {}): Promise<ContactDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const contactCode = await generateEntityCode(tx, 'CON');
-    await assertUniqueMobile(tx, input.mobile);
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'contacts', trigger: 'create', values: input }, user);
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const organization = await resolveOrganization(tx, input, lookups);
     const data = { ...toContactData({ ...input, assignedTo }, organization), contactCode, createdBy: user.username };
@@ -122,17 +118,36 @@ export async function createContactRecord(tx: TransactionClient, input: ContactI
     if (input.isPrimaryContact) await demoteOtherPrimaries(tx, saved.id, organization.id, user);
 
     const dto = toContactDto(saved);
-    await auditService.record(tx, { entityType: 'Contact', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Contact', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     return dto;
 }
 
-/** Live contact by id, or else by mobile number, for "find or create" flows. */
-export async function findLiveContact(tx: TransactionClient, mobile: string, id?: string) {
-    if (id) {
-        const byId = await tx.contact.findFirst({ where: { id, isDeleted: false }, include });
-        if (byId) return byId;
-    }
-    return mobile ? tx.contact.findFirst({ where: { mobile, isDeleted: false }, include }) : null;
+/** The contact rules a conversion's mobile link reads. */
+export type ConversionContactRule = Pick<DuplicateRule, 'enabled' | 'action' | 'field' | 'targets'>;
+
+/**
+ * Whether a contact's mobile is refused outright when another contact holds it: an enabled `block` rule on the mobile
+ * whose targets include contacts' Mobile column (`contacts.mobile` raised to block, or an admin rule like it).
+ */
+export const contactMobileRuleBlocks = (rules: readonly ConversionContactRule[]) =>
+    rules.some((rule) => rule.enabled && rule.action === 'block' && rule.field === 'mobile' && rule.targets.some((t) => t.module === 'contacts' && t.fields.includes('mobile')));
+
+/**
+ * Lead conversion (DAT-01 §7.1.3): the contact a conversion links to by its mobile, without the user picking one.
+ *  - While a block rule refuses a second contact with this mobile (`contactMobileRuleBlocks`): the oldest live contact
+ *    with this exact (E.164) mobile, whatever the count and even one the user can't view (`visible: false`), as
+ *    organizations are linked by name (V8); creating one would only be refused.
+ *  - Otherwise only when exactly one live contact has it and the user may view it; else none, and the conversion
+ *    creates the contact, where the `contacts.mobile` warn rule lists the others and the user picks one or confirms.
+ * `rules` are the compiled contact duplicate rules.
+ */
+export async function findLinkableContact(tx: TransactionClient, mobile: string, user: AuthUser, rules: readonly ConversionContactRule[] = []) {
+    if (!mobile) return null;
+    const rows = await tx.contact.findMany({ where: { mobile, isDeleted: false }, include, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 2 });
+    if (rows.length === 0) return null;
+    const visible = canAccessRecord(user, rows[0], 'contacts', 'view');
+    if (contactMobileRuleBlocks(rules)) return { row: rows[0], visible };
+    return rows.length === 1 && visible ? { row: rows[0], visible } : null;
 }
 
 // ── Service ──────────────────────────────────────────────────────────────────
@@ -220,7 +235,7 @@ export const contactService = {
                 previousCustomFields: before.customFields,
             });
 
-            if (input.mobile !== existing.mobile) await assertUniqueMobile(tx, input.mobile, id);
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'contacts', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);
             const organization = await resolveOrganization(tx, input);
             const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
 
@@ -235,6 +250,7 @@ export const contactService = {
             const after = toContactDto(await tx.contact.findUniqueOrThrow({ where: { id }, include }));
             const changes: Record<string, unknown> = diffRecords(before, after);
             if (synced && Object.keys(synced).length > 0) changes.nameSyncedTo = synced;
+            Object.assign(changes, ackChanges(acknowledged));
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Contact', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
@@ -259,16 +275,16 @@ export const contactService = {
     },
 
     /**
-     * Restore from Admin › Audit Log: brings back a deleted contact (its mobile must still be free).
-     * Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
+     * Restore from Admin › Audit Log: brings back a deleted contact, re-checked against every block and warn duplicate
+     * rule (a warn passes once the user confirms it). Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
      */
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'contact', [id]);
-            const row = assertDeletedRow(await tx.contact.findUnique({ where: { id }, select: { isDeleted: true, mobile: true } }), 'Contact');
-            if (row.mobile) await assertUniqueMobile(tx, row.mobile, id);
+            assertDeletedRow(await tx.contact.findUnique({ where: { id }, select: { isDeleted: true } }), 'Contact');
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'contacts', trigger: 'restore', recordId: id }, user);
             await tx.contact.update({ where: { id }, data: restoreData(user) });
-            await auditService.record(tx, { entityType: 'Contact', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+            await auditService.record(tx, { entityType: 'Contact', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
         });
         await cacheService.invalidateEntityCaches('contacts');
     },

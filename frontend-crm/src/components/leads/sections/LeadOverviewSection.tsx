@@ -23,6 +23,7 @@ import {
     RhfEmailList,
     RhfDateTimeField,
     ExistingRecordMatches,
+    FieldNotice,
     useExistingRecordCheck,
     useLeadSourceDetails,
     PartnerCompanyLookup,
@@ -70,6 +71,8 @@ export interface LeadOverviewSectionProps {
     /** The saved lead's status and Rating (edit), to tell closing / reopening apart and say which Rating stays. */
     savedStatus?: string;
     savedRating?: string;
+    /** Records already using the GSTIN that a duplicate rule warns about (`useTaxIdDuplicateCheck` in the form). */
+    gstNotice?: React.ReactNode;
 }
 
 /** In place of the follow-up while a lead is being closed: none is scheduled and the Rating stays as it is. */
@@ -97,7 +100,7 @@ function ClosingNote({ rating }: { rating: string }) {
 }
 
 /** Overview tab of the Lead form. Must be rendered inside a `FormProvider<LeadFormData>`. */
-export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, onDecisionChange, savedStatus = '', savedRating = '' }: LeadOverviewSectionProps = {}) {
+export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, onDecisionChange, savedStatus = '', savedRating = '', gstNotice }: LeadOverviewSectionProps = {}) {
     const getOptions = useDropdownOptionsGetter();
     const { control, setValue, getValues, getFieldState } = useFormContext<LeadFormData>();
     const { mode } = useFormMode();
@@ -161,10 +164,13 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
     const { field: orgNameField, fieldState: orgNameState } = useController({ control, name: 'organizationName' });
     const organizationName = orgNameField.value ?? '';
     const nameCheck = useOrganizationNameCheck({ name: organizationName, enabled: mode !== 'view' });
+    // A warn match (duplicate rules, DAT-01) is a note too, never a form error.
     const orgNameHelper = orgNameState.error?.message ?? (nameCheck.duplicate ? (
         <Box component="span" sx={{ color: 'var(--crm-amber-700)', fontWeight: 600 }}>
             {nameCheck.duplicate.message}
         </Box>
+    ) : nameCheck.warning ? (
+        <FieldNotice>{nameCheck.warning.message}</FieldNotice>
     ) : undefined);
 
     // Trade name keeps following the organization name until the user gives it a value of its own (as on organizations).
@@ -228,7 +234,7 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                             error={Boolean(orgNameState.error)}
                             helperText={orgNameHelper}
                             checking={nameCheck.checking}
-                            verified={Boolean(organizationName.trim()) && !orgNameState.error && !nameCheck.duplicate}
+                            verified={Boolean(organizationName.trim()) && !orgNameState.error && !nameCheck.duplicate && !nameCheck.warning}
                             suggestions={nameCheck.suggestions}
                         />
                     </FormField>
@@ -256,6 +262,7 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                             hint="15-character GSTIN"
                             placeholder="e.g. 06AFZFS3757G1Z9"
                             maxLength={FIELD_MAX_LENGTH.gstin}
+                            notice={gstNotice}
                         />
                     )}
                     <RhfSelect<LeadFormData> name="turnover" label="Turnover" hint="Annual bracket" options={turnoverOptions} placeholder="Select Turnover" />

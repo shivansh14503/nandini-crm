@@ -2,16 +2,21 @@
 
 import React from 'react';
 import { useFormState, useWatch, type FieldValues, type Path, type UseFormReturn } from 'react-hook-form';
-import { taxIdService, type TaxIdField, type TaxIdHolder, type TaxIdOwner } from '@/services/taxId.service';
-import { GST_REGEX, PAN_REGEX } from '@/validations/common';
+import type { DupModule } from '@/lib/duplicates/rules';
+import type { TaxIdField, TaxIdOwner } from '@/services/taxId.service';
+import type { DuplicateCheckResult } from '@/types/duplicates.types';
+import { ExistingRecordMatches } from '../ExistingRecordMatches';
+import { duplicateMatchMessage } from '../duplicateMatchDisplay';
+import { useDuplicateCheck } from '../useDuplicateCheck';
 
-const COMPLETE: Record<TaxIdField, RegExp> = { gstNumber: GST_REGEX, panNumber: PAN_REGEX };
-const CHECK_DEBOUNCE_MS = 300;
 const DUPLICATE_ERROR = 'duplicate';
+const CHECK_DEBOUNCE_MS = 300;
+const OWNER_MODULE: Record<TaxIdOwner, DupModule> = { organization: 'organizations', partnerCompany: 'partnerCompanies', lead: 'leads' };
+const NOTICE_TITLE: Record<TaxIdField, string> = { gstNumber: 'GSTIN already in CRM', panNumber: 'PAN already in CRM' };
 
 export interface UseTaxIdDuplicateCheckOptions {
     owner: TaxIdOwner;
-    /** The record being edited, so its own GSTIN / PAN isn't reported. */
+    /** The record being edited: its stored GSTIN / PAN is the "before" value, and it is never reported. */
     excludeId?: string;
     /** Which of the two identifiers the form has (leads have no PAN). */
     fields?: TaxIdField[];
@@ -19,73 +24,71 @@ export interface UseTaxIdDuplicateCheckOptions {
     enabled?: boolean;
 }
 
-const normalize = (v: unknown) => (typeof v === 'string' ? v.trim().toUpperCase() : '');
+export interface TaxIdDuplicateCheck {
+    /** Warn / Allow matches per field, as an `ExistingRecordMatches` note to show under the input. */
+    notices: Partial<Record<TaxIdField, React.ReactNode>>;
+    result: DuplicateCheckResult | null;
+}
 
 /**
- * Flags a GSTIN / PAN another record of the same kind already uses as soon as the value is completely typed (it
- * matches the full format), instead of waiting for the save's 409. The error is set on the field with type
- * `duplicate` and re-applied if validation clears it while the value is unchanged. A value equal to the one the
- * record was loaded with isn't checked, matching the server (legacy shared values stay editable).
+ * Checks a GSTIN / PAN against the duplicate rules (DAT-01) as soon as it is completely typed (it matches the full
+ * format), over POST /api/duplicates/check. A **block** match sets an error of type `duplicate` on the field (the form
+ * then can't be saved; re-applied if validation clears it while the value is unchanged). Warn and Allow matches come
+ * back as `notices` the form shows under the input: the save asks to confirm a warn match. A value equal to the one
+ * the record was loaded with isn't checked (legacy shared values stay editable).
  */
 export function useTaxIdDuplicateCheck<T extends FieldValues>(
     methods: UseFormReturn<T>,
     { owner, excludeId, fields = ['gstNumber', 'panNumber'], enabled = true }: UseTaxIdDuplicateCheckOptions
-): void {
+): TaxIdDuplicateCheck {
     const { control, setError, clearErrors } = methods;
     const names = fields as unknown as Path<T>[];
     const watched = useWatch({ control, name: names }) as unknown[];
     const { errors, defaultValues } = useFormState({ control, name: names });
 
-    // field → the value to look up (complete and changed), or '' when there's nothing to check.
-    const toCheck = fields.map((field, i) => {
-        const value = normalize(watched[i]);
-        if (!enabled || !COMPLETE[field].test(value)) return '';
-        const loaded = normalize((defaultValues as Record<string, unknown> | undefined)?.[field]);
-        return excludeId && value === loaded ? '' : value;
+    const values = Object.fromEntries(fields.map((field, i) => [field, typeof watched[i] === 'string' ? (watched[i] as string).trim().toUpperCase() : '']));
+    const loaded = (defaultValues as Record<string, unknown> | undefined) ?? undefined;
+    const { result, byField } = useDuplicateCheck({
+        module: OWNER_MODULE[owner],
+        recordId: excludeId,
+        values,
+        loaded,
+        enabled,
+        debounceMs: CHECK_DEBOUNCE_MS,
     });
-    const key = `${owner}|${excludeId ?? ''}|${fields.map((f, i) => `${f}=${toCheck[i]}`).join('|')}`;
 
-    const [result, setResult] = React.useState<{ key: string; holders: TaxIdHolder[] } | null>(null);
-
-    React.useEffect(() => {
-        if (!toCheck.some(Boolean)) return;
-        const controller = new AbortController();
-        const params: Parameters<typeof taxIdService.findHolders>[0] = { owner, excludeId };
-        fields.forEach((field, i) => {
-            if (toCheck[i]) params[field] = toCheck[i];
-        });
-        const timer = setTimeout(async () => {
-            try {
-                const holders = await taxIdService.findHolders(params, controller.signal);
-                if (!controller.signal.aborted) setResult({ key, holders });
-            } catch {
-                // Offline / timeout: say nothing; the save still checks.
-            }
-        }, CHECK_DEBOUNCE_MS);
-        return () => {
-            controller.abort();
-            clearTimeout(timer);
-        };
-        // `key` encodes owner, excludeId and every value checked.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key]);
-
-    const holders = result?.key === key ? result.holders : [];
+    const blockMessages = fields.map((field) => {
+        const block = (byField[field] ?? []).find((m) => m.action === 'block');
+        return block ? duplicateMatchMessage(block) : '';
+    });
     const errorTypes = fields.map((field) => (errors as Record<string, { type?: string; message?: string } | undefined>)[field]);
 
     React.useEffect(() => {
         fields.forEach((field, i) => {
             const name = field as unknown as Path<T>;
-            const holder = toCheck[i] ? holders.find((h) => h.field === field && h.value === toCheck[i]) : undefined;
+            const message = blockMessages[i];
             const current = errorTypes[i];
-            if (holder) {
+            if (message) {
                 // Don't hide a format / required error behind ours; otherwise (re-)apply it.
-                if (!current || (current.type === DUPLICATE_ERROR && current.message !== holder.message)) {
-                    setError(name, { type: DUPLICATE_ERROR, message: holder.message });
+                if (!current || (current.type === DUPLICATE_ERROR && current.message !== message)) {
+                    setError(name, { type: DUPLICATE_ERROR, message });
                 }
             } else if (current?.type === DUPLICATE_ERROR) {
                 clearErrors(name);
             }
         });
     });
+
+    const notices = React.useMemo(() => {
+        const out: Partial<Record<TaxIdField, React.ReactNode>> = {};
+        for (const field of fields) {
+            const soft = (byField[field] ?? []).filter((m) => m.action !== 'block');
+            if (soft.length > 0) out[field] = React.createElement(ExistingRecordMatches, { matches: soft, title: NOTICE_TITLE[field] });
+        }
+        return out;
+        // `fields` is a literal per caller; the notes follow the answer.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [byField]);
+
+    return { notices, result };
 }

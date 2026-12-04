@@ -2,6 +2,7 @@ import { sectionKeyFromLabel, type ConvertSectionDef, type FormConfigsPayload, t
 import { CONVERT_FIELD_NAMES, NOT_CHECKED_FOR_REQUIRED, type ConvertLeadFormValues, type ConvertModule } from '@/validations/convertLead.schema';
 import { opportunityNotApplicableFields } from '@/validations/opportunity.schema';
 import { groupSections, isEmptyValue, moduleFields, type ConfigValidationIssue } from './formConfig';
+import { isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '@/config/constants';
 
 /**
  * Which Contact / Organization / Opportunity fields the Convert Lead form shows. An admin picks them per field in
@@ -187,16 +188,33 @@ export function extraValuesFrom(
 const readPath = (values: unknown, path: string): unknown =>
     path.split('.').reduce<unknown>((acc, key) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[key] : undefined), values);
 
+/** Links the server will make that the form can't select (records the user can't open, DAT-01). */
+export interface ConvertHiddenLinks {
+    /** The typed organization name links an organization the user can't open. */
+    organizationLinked?: boolean;
+    /** The typed mobile links a contact the user can't open. */
+    contactLinked?: boolean;
+}
+
 /**
- * "Required" of every field Convert Lead shows, as on the record's own form. A linked existing contact or
- * organization is taken as it is, and a skipped opportunity isn't created, so their fields aren't checked.
+ * "Required" of every field Convert Lead shows, as on the record's own form, plus a new partner organization's Nature
+ * of Partner. A linked existing contact or organization (selected, or one the server links that the user can't open:
+ * `hidden`) is taken as it is, and a skipped opportunity isn't created, so their fields aren't checked.
  */
-export function convertRequiredIssues(configs: FormConfigsPayload | null | undefined, values: ConvertLeadFormValues): ConfigValidationIssue[] {
+export function convertRequiredIssues(
+    configs: FormConfigsPayload | null | undefined,
+    values: ConvertLeadFormValues,
+    hidden: ConvertHiddenLinks = {},
+): ConfigValidationIssue[] {
     const issues: ConfigValidationIssue[] = [];
     for (const record of Object.keys(CONVERT_FIELD_NAMES) as ConvertModule[]) {
-        if (record === 'contacts' && values.existingContactId) continue;
-        if (record === 'organizations' && values.existingOrganizationId) continue;
+        if (record === 'contacts' && (values.existingContactId || hidden.contactLinked)) continue;
+        if (record === 'organizations' && (values.existingOrganizationId || hidden.organizationLinked)) continue;
         if (record === 'opportunities' && !values.createOpportunity) continue;
+        // A new partner organization gives its Nature of Partner, as on the Organization form.
+        if (record === 'organizations' && isPartnerCustomerType(values.customerType) && !values.natureOfPartner?.trim()) {
+            issues.push({ path: 'natureOfPartner', message: NATURE_OF_PARTNER_REQUIRED_MESSAGE });
+        }
         // The opportunity's document / commission details apply only once Add Document / Commission is Yes.
         const notApplicable = new Set(
             record === 'opportunities'

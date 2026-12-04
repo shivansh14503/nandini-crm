@@ -9,11 +9,33 @@ import type { AdminAreaKey } from '../roles/adminAreas.js';
 import { assertRecordAccess, hasAdminArea, type PermissionModule } from '../shared/accessControl.js';
 import { displayTime, displayValue, fieldLabel, isDiff, parseChanges, type AuditEntryDto, type AuditRevisionItem } from './audit.format.js';
 import { formConfigAuditService, isFormConfigsEntityType } from './formConfigAudit.service.js';
+import { redactAcknowledgedIds } from '../shared/duplicateAudit.js';
 
 export type { AuditEntryDto, AuditRevisionItem } from './audit.format.js';
 
 /** Holders of the Monitoring admin area (Admin › Audit Log) read every record's trail (SEC-10). */
 export const isAuditAdmin = (user: Pick<AuthUser, 'role'>): boolean => hasAdminArea(user, 'monitoring');
+
+/**
+ * A record trail's rows as served to `user`. The duplicates a save went ahead with (`_duplicatesAcknowledged`) name
+ * other records: only audit admins get their id and number (DAT-01); everyone else keeps the rule, module, field and value.
+ */
+export function toTrailEntries(
+    rows: readonly { id: bigint | number | string; action: string; changedBy: string; createdAt: Date; changesJson: string | null }[],
+    user: Pick<AuthUser, 'role'>,
+): AuditEntryDto[] {
+    const fullAcks = isAuditAdmin(user);
+    return rows.map((row) => {
+        const changes = parseChanges(row.changesJson);
+        return {
+            id: String(row.id),
+            action: row.action,
+            changedBy: row.changedBy,
+            createdAt: row.createdAt.toISOString(),
+            changes: fullAcks ? changes : (redactAcknowledgedIds(changes) as typeof changes),
+        };
+    });
+}
 
 type OwnerColumns = { assignedTo: string | null; createdBy: string | null } | null;
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -286,13 +308,7 @@ export const auditLogService = {
             companyFormatsService.load(),
         ]);
 
-        const entries: AuditEntryDto[] = rows.map((row) => ({
-            id: String(row.id),
-            action: row.action,
-            changedBy: row.changedBy,
-            createdAt: row.createdAt.toISOString(),
-            changes: parseChanges(row.changesJson),
-        }));
+        const entries = toTrailEntries(rows, user);
 
         return {
             entityType,

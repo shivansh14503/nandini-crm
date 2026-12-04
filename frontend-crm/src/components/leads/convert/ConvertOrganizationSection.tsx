@@ -14,9 +14,10 @@ import {
     CUSTOMER_TYPES,
     LEAD_SOURCES as ORG_LEAD_SOURCES,
 } from '@/components/organizations/constants';
-import { useQueryClient } from '@tanstack/react-query';
-import { matchExistingOrganization } from '@/services';
-import { resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { previewConversion } from '@/services/leadConversion.service';
+import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
+import { useRecordsByIds } from '@/hooks/queries/useListEngineQueries';
+import { sameText, useConversionPreviewContext } from './ConversionPreviewContext';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { CONVERT_FIELD_NAMES, type ConvertLeadFormValues } from '@/validations';
 import { useDropdownOptionsGetter, useFormConfigs } from '@/hooks/queries/useFormConfigs';
@@ -25,6 +26,8 @@ import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
 
 type F = ConvertLeadFormValues;
+
+const NO_IDS: string[] = [];
 
 /** What an existing organization supplies (and the lead's own values refill if the name stops matching one). */
 const ORGANIZATION_FIELDS = [
@@ -41,7 +44,8 @@ const ORGANIZATION_FIELDS = [
  * "Create Organization OR Select Organization" section of the Convert Lead form. The fields follow the Organization
  * form's configuration (Form Builder). Naming an existing organization (typed or picked) links it as it is: its
  * details are filled in and shown read-only, and only the name stays editable. Clearing the name of a linked
- * organization brings back the lead's own organization details.
+ * organization brings back the lead's own organization details. Which organization a name links is the server's
+ * answer (POST /api/leads/:id/convert/preview, DAT-01), so the screen shows exactly what Convert will do.
  */
 export function ConvertOrganizationSection() {
     const getOptions = useDropdownOptionsGetter();
@@ -50,17 +54,27 @@ export function ConvertOrganizationSection() {
     const organizationName = useWatch({ control, name: 'organizationName' });
     const isPartner = isPartnerCustomerType(useWatch({ control, name: 'customerType' }));
 
-    // Suggestions and the organization the name matches come from the server (CRM-153: no whole-table download).
-    // Suggestions also offer the same / similar legal names, as the organization picker's fuzzy matching did.
-    const queryClient = useQueryClient();
+    // Suggestions come from the server (CRM-153: no whole-table download), and also offer the same / similar legal
+    // names, as the organization picker's fuzzy matching did.
     const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true });
-    // Organizations of this name (else the same legal name written differently), asked once typing pauses. Until the
-    // answer for new text arrives the previous answer is matched against the new text, so the link doesn't flicker.
+    // Which organization the name links: the server's preview for this text. While the answer for new text is
+    // pending, the previous link stays only if the text still names that organization, so the link doesn't flicker.
+    const preview = useConversionPreviewContext();
+    const answer = preview?.answer;
+    const linked = useMemo(() => {
+        if (!answer) return null;
+        if (sameText(answer.request.organizationName, organizationName)) return answer.preview.organization;
+        const kept = answer.preview.organization;
+        return preview?.pending && kept?.visible && sameText(kept.name, organizationName) ? kept : null;
+    }, [answer, organizationName, preview?.pending]);
+    const linkedId = linked?.visible ? linked.id : undefined;
+    // The linked organization's full record (to prefill the form): from the records of this name, else by id.
     const { records: namedOrganizations } = useFieldRecords('organization', organizationName, { limit: 5 });
-    const existing = useMemo(
-        () => matchExistingOrganization(namedOrganizations, organizationName ?? ''),
-        [organizationName, namedOrganizations]
-    );
+    const named = linkedId ? namedOrganizations.find((o) => o.id === linkedId) : undefined;
+    const { byId: fetchedById } = useRecordsByIds('organizations', linkedId && !named ? [linkedId] : NO_IDS, { enabled: Boolean(linkedId && !named) });
+    const existing = named ?? (linkedId ? fetchedById.get(linkedId) : undefined);
+    // An organization the user can't open: the server links it by name, but the screen can't show or select it.
+    const hiddenLink = Boolean(linked && !linked.visible);
 
     // Mailing name always equals the organization name (shown locked below).
     useEffect(() => {
@@ -131,13 +145,14 @@ export function ConvertOrganizationSection() {
         if (!existing) return;
         const leadName = ((defaultValues ?? {}) as Partial<F>).organizationName ?? '';
         const removedId = existing.id;
-        // Which organization the lead's own name would link (asked of the server; a failed answer restores the name).
-        void (leadName.trim() ? resolveLookupRecords(queryClient, 'organization', leadName, { limit: 5 }) : Promise.resolve([]))
-            .catch(() => [])
+        // Which organization the lead's own name would link (the server's preview; a failed answer restores the name).
+        void (leadName.trim() && preview?.leadId ? previewConversion(preview.leadId, { organizationName: leadName }) : Promise.resolve(null))
+            .catch(() => null)
             .then((found) => {
                 // Ignore the answer when something was typed into the cleared field meanwhile.
                 if ((getValues('organizationName') ?? '').trim()) return;
-                const relinks = matchExistingOrganization(found, leadName)?.id === removedId;
+                const org = found?.organization;
+                const relinks = Boolean(org?.visible && org.id === removedId);
                 setValue('organizationName', relinks ? '' : leadName, { shouldDirty: true });
             });
     };
@@ -148,13 +163,22 @@ export function ConvertOrganizationSection() {
                 <Alert severity="info" sx={{ mb: 2 }}>
                     Organization “{existing.organizationName}” already exists and will be linked as it is — no duplicate will be created, and its
                     details can’t be edited here.
-                    {organizationName?.trim().toLowerCase() !== existing.organizationName.trim().toLowerCase() &&
-                        ` You typed “${organizationName.trim()}”, which is the same legal name written differently.`}
+                    {!sameText(organizationName, existing.organizationName) &&
+                        (linked?.visible && linked.matchedField === 'tradeName'
+                            ? ` You typed “${organizationName.trim()}”, which is its trade name.`
+                            : ` You typed “${organizationName.trim()}”, which is the same legal name written differently.`)}
                     {' '}Clear the name to go back to the lead’s organization details, or change it to create a new organization instead.
                 </Alert>
             )}
+            {hiddenLink && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                    An organization with this name already exists and will be linked as it is. You can’t open it, so its details aren’t shown here
+                    and the fields below aren’t used. Change the name to create a new organization instead.
+                </Alert>
+            )}
             <FormConfigProvider module="organizations" fieldNames={CONVERT_FIELD_NAMES.organizations} borrowed>
-                <FormModeProvider mode={existing ? 'view' : 'create'}>
+                {/* Read-only while an organization is linked, an unseen one included: the save takes it as it is. */}
+                <FormModeProvider mode={existing || hiddenLink ? 'view' : 'create'}>
                     {/* The Organization form's own fields, sections, order and widths (see ConvertRecordSections). */}
                     <ConvertRecordSections
                         module="organizations"

@@ -11,7 +11,10 @@ import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
-import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { dupLockKey } from '../duplicates/match/normalise.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { loadProductUsage, usageOf, usedProductWhere } from './product.usage.js';
 import { afterManufacturersAdded, ensureManufacturerOption } from './product.manufacturer.js';
 import { toProductData, toProductDto, type ProductDto } from './product.mapper.js';
@@ -26,23 +29,14 @@ export interface ManufacturerSuggestionDto {
     products: number;
 }
 
-/**
- * A new (or restored) product's name must not match a live product's; the name lock makes "check, then write" race-free.
- * Editing a product doesn't run it, so renaming one to a name already in use is allowed (Jira CRM-108).
+/*
+ * A new (or restored) product's name must not match a live product's: the `products.name` duplicate rule (modules/
+ * duplicates, DAT-01), whose lock makes "check, then write" race-free. Its `onUpdate` is `never`, so renaming a product
+ * to a name already in use is allowed (Jira CRM-108).
  */
-async function assertUniqueName(tx: TransactionClient, productName: string, excludeId?: string): Promise<void> {
-    await acquireLocks(tx, [productNameLockKey(productName)]);
-    const duplicate = await tx.product.findFirst({
-        where: { productName, isDeleted: false, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
-        select: { productCode: true },
-    });
-    if (duplicate) {
-        throw await duplicateProductError(tx, productName, duplicate.productCode);
-    }
-}
 
-/** The lock that makes "check the name, then insert" race-free. */
-export const productNameLockKey = (productName: string) => `product:name:${productName.trim().toLowerCase()}`;
+/** The rule's name lock (the import's bulk save takes it too, so it queues behind form saves). */
+export const productNameLockKey = (productName: string) => dupLockKey('exact', productName.trim().toLowerCase());
 
 /** 409 for a name a live product already has (its number shown when products have a Document Series). */
 export async function duplicateProductError(tx: TransactionClient, productName: string, existingCode: string): Promise<HttpError> {
@@ -57,11 +51,11 @@ export async function duplicateProductError(tx: TransactionClient, productName: 
 export async function createProductRecord(tx: TransactionClient, input: ProductInput, actor: AuthUser): Promise<ProductDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const productCode = await generateEntityCode(tx, 'PRD');
-    await assertUniqueName(tx, input.productName);
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'products', trigger: 'create', values: input }, actor);
     await ensureManufacturerOption(tx, input.manufacturer);
     const row = await tx.product.create({ data: { ...toProductData(input), ...productStatusData(input, null, actor), productCode, createdBy: actor.username } });
     const dto = toProductDto(row);
-    await auditService.record(tx, { entityType: 'Product', entityId: row.id, action: 'CREATE', changedBy: actor.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Product', entityId: row.id, action: 'CREATE', changedBy: actor.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     return dto;
 }
 
@@ -158,7 +152,9 @@ export const productService = {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
             });
-            // Renaming isn't checked against other products' names (Jira CRM-108); only a new product's name is.
+            // Renaming isn't checked against other products' names (Jira CRM-108); only a new product's name is: the
+            // `products.name` rule's `onUpdate` is `never`, so this does nothing unless an admin rule asks for it.
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'products', trigger: 'update', recordId: id, values: input, previous: { ...before } }, actor);
 
             // A new manufacturer joins the Manufacturer dropdown.
             const addedManufacturer = input.manufacturer !== existing.manufacturer && (await ensureManufacturerOption(tx, input.manufacturer));
@@ -166,7 +162,7 @@ export const productService = {
             const status = productStatusData(input, existing, actor);
             const row = await tx.product.update({ where: { id }, data: { ...toProductData(input), ...status, updatedBy: actor.username } });
             const after = toProductDto(row);
-            const changes = diffRecords(before, after);
+            const changes: Record<string, unknown> = { ...diffRecords(before, after), ...ackChanges(acknowledged) };
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Product', entityId: id, action: 'UPDATE', changedBy: actor.username, changes });
             }
@@ -189,16 +185,16 @@ export const productService = {
     },
 
     /**
-     * Restore from Admin › Audit Log: brings back a deleted product (its name must still be free).
-     * Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
+     * Restore from Admin › Audit Log: brings back a deleted product, re-checked against every block and warn duplicate
+     * rule (its name must still be free). Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
      */
     async restore(id: string, actor: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'product', [id]);
-            const row = assertDeletedRow(await tx.product.findUnique({ where: { id }, select: { isDeleted: true, productName: true } }), 'Product');
-            await assertUniqueName(tx, row.productName, id);
+            assertDeletedRow(await tx.product.findUnique({ where: { id }, select: { isDeleted: true } }), 'Product');
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'products', trigger: 'restore', recordId: id }, actor);
             await tx.product.update({ where: { id }, data: restoreData(actor) });
-            await auditService.record(tx, { entityType: 'Product', entityId: id, action: 'RESTORE', changedBy: actor.username, revertsId });
+            await auditService.record(tx, { entityType: 'Product', entityId: id, action: 'RESTORE', changedBy: actor.username, revertsId, changes: restoreAckChanges(acknowledged) });
         });
         await cacheService.invalidateEntityCaches('products');
     },

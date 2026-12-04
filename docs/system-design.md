@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-04: duplicate rules, DAT-01 PR A (§3.11, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -210,6 +210,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 | `runSerializable` (SERIALIZABLE) | Lead conversion | Creating Organization + Contact + Opportunity and marking the lead converted sees a stable snapshot |
 | Retry with jittered backoff (4 attempts) | Both of the above | Deadlock victims, write conflicts, "transaction couldn't start" |
 | `sp_getapplock` application locks (`acquireLocks`, `lockRecords`) | Updates, deletes, duplicate checks | Read-modify-write races; "check duplicate, then insert" races. Keys are sorted to avoid lock-order deadlocks |
+| Duplicate rule locks `dup:<space>:<key>` (§3.11) | Creates, updates and restores of leads, contacts, organizations, partner companies, referrals, products; the import's bulk save | One lock per kind of value and normalised value (`phone`, `email`, `gstin`, `pan`, `org`, `exact`), global across modules, so a lead and a contact saved with one number at once queue behind each other. **Lock order:** the code counter (`generateEntityCode`) first, then the duplicate locks in one sorted call, then the record writes; updates and restores take the record lock first. A lead create generates its code before the duplicate check (it used to check the GSTIN first) |
 | `MERGE … WITH (HOLDLOCK)` on `SequenceCounter` | `generateDocumentCode` | Gap-free, unique document numbers even on the first call; a rolled-back insert releases its number |
 | Filtered unique index `Organization_organizationName_live_key` | DB | Two live organizations can't share a name; soft-deleted ones don't block reuse |
 | `version` column on `PdfTemplate` | PDF template updates | Optimistic concurrency → `409 VERSION_CONFLICT` |
@@ -977,6 +978,11 @@ All errors use one envelope, produced by `middlewares/errorHandler.ts`:
 `errors[].path` matches react-hook-form field paths, so the frontend highlights the exact field. See the
 [API plan](api-plan.md#4-error-codes) for the full code list.
 
+A duplicate refusal (§3.11) is `409 DUPLICATE_RECORD` (block) or `409 DUPLICATE_WARNING` (warn) and adds a
+`duplicates` object (`{ ackToken, expiresAt, matches, moreCount }`, api-plan §2.9): `HttpError` takes an optional
+`duplicates` option and the error handler copies it into the body. A P2002 on the partner name index gets
+`path: ['partnerName']`.
+
 ### 3.8 Company settings registry (admin plan F-01, CRM-211)
 
 New admin pages keep their company settings in one registry instead of a table or endpoint each.
@@ -1011,6 +1017,10 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
   adminGranted: { enabled }, cooldownMinutes, emailAdmins }`; edited from the Alerts tab of Admin › Audit Log. Its
   `saveSchema` caps the failed sign-ins threshold at `LOGIN_RATE_LIMIT_MAX`; the read schema clamps a stored one above
   it.
+- **Duplicate rules** (`data.duplicateRules`, area Data, DAT-01, §3.11): `{ version: 1, modules: { <module>:
+  DuplicateRule[] } }`; edited from Admin › Data › Duplicate Rules. Its read schema is lenient (any list per module) and
+  the engine compiles it, falling back to a module's defaults when that module's list no longer validates, so one bad
+  module never resets the others; its `saveSchema` runs the shared core's `validateRulesDoc`.
 
 ### 3.9 Condition engine (admin plan F-02, CRM-212)
 
@@ -1071,6 +1081,96 @@ to `frontend-crm/src/lib/merge-fields` by `npm run sync:merge-fields` (its impor
 - **Admin API.** `GET /api/admin/merge-fields/:module` (the "Insert field" picker) and `POST …/:module/preview`
   (fill from a record or from sample values); the frontend reads them through `useMergeFieldCatalog` /
   `useMergeFieldPreview`. The picker UI comes with the first text editor that uses it (P4 templates).
+
+### 3.11 Duplicate rules (admin plan DAT-01, Jira CRM-258)
+
+One engine decides what counts as a duplicate of a lead, contact, organization, partner company, referral or product,
+and whether a match **blocks** the save, **warns** (the user sees the match and may save anyway, audited) or is only
+**shown** while typing (allow). It replaced the per-module checks (`assertUniqueMobile`, `assertUnique`,
+`assertUniqueName`, `assertTaxIdsUnique`). Code: `backend-crm/src/modules/duplicates/`. API: [api-plan §2.9](api-plan.md).
+
+- **Files.** `core/rules.ts`, `core/catalog.ts` (pure: rule model, field catalog, defaults, validation, compile,
+  labels; copied to `frontend-crm/src/lib/duplicates` by `npm run sync:duplicates`, guarded by `contractSync.test.ts`),
+  `match/normalise.ts` (keys, phone variants, lock keys, `matchKeysFor`), `match/decide.ts`, `duplicate.candidates.ts`
+  (the Prisma queries), `duplicate.engine.ts` (`findDuplicates`, `enforceDuplicateRules`, `scanDuplicateGroups`),
+  `duplicate.errors.ts` / `duplicate.messages.ts` (the 409), `duplicateAck.ts`, `duplicatePolicy.ts`,
+  `duplicateRules.setting.ts`, `duplicate.intake.ts`, `duplicate.adapters.ts` (the deprecated endpoints),
+  `duplicate.routes.ts` / `duplicateRules.admin.routes.ts`.
+- **Rules.** One company setting, `data.duplicateRules` (§3.8; `{ version: 1, modules: Record<module, DuplicateRule[]> }`),
+  no table. A rule is on one field of the saved record (`FIELD_CATALOG`; custom fields not allowed in v1: no index),
+  with a method (`exact`, `phone` (E.164), `email`, `gstin`, `pan`, `companyName` (the "Pvt Ltd" canonical name and
+  the trade name), `fuzzyName` (similar names, warn / allow only, never locked)), targets (modules and their columns,
+  `TARGET_FIELDS`; leads and contacts may compare with each other and organizations, other modules with themselves;
+  scope `live`, `open` = not Converted (lead targets only), `all` = deleted too (the partner name floor only)), an
+  action and `onUpdate` (`whenChanged`: only values the edit adds, compared normalised; `always`; `never`).
+- **Defaults** (`DEFAULT_RULES`, today's checks plus the Q24 warnings): leads mobile / email / GSTIN warn (mobile and
+  email also against contacts and organization emails; lead targets open leads only); contacts mobile / email warn (also
+  against open leads); organizations `legalName` (exact legal name, block, **locked floor** mirroring the live filtered
+  unique index), `name` (canonical name + trade name, block, may be lowered), GSTIN / PAN / emails warn; partner
+  companies `name` (exact, scope `all`, block, **locked floor** mirroring the `@unique`), GSTIN / PAN warn; referrals
+  mobile / email warn; products `name` block with `onUpdate: never` (CRM-108). Floors can't be disabled, lowered or
+  re-targeted; built-ins can't be deleted. A stored module list that no longer validates falls back to that module's
+  defaults (`compileRulesDoc`, logged, shown as a banner on the admin page).
+- **Reads.** `loadDuplicateRules(db)` reads the setting (Redis cache, §3.8) through `importMemo` (once per import),
+  compiles it memoised by the stored JSON, and inside a write is called with the transaction and **fails closed**: a
+  read error rolls the write back.
+- **Enforcement.** `enforceDuplicateRules(tx, { module, trigger, recordId?, values?, previous? }, user)` in every
+  create, update and restore (restore reads the stored values; a Converted lead's own contact and organization are
+  never its duplicates): load rules → plan (create: every rule; update: by `onUpdate`; restore: every block / warn
+  rule) → one sorted `acquireLocks` for the planned block / warn values (§3.5) → find (≤ 6 matches per rule, targets in
+  rule order, `createdAt, id` order; one match per record and field, the stronger rule's) → decide → throw
+  `DuplicateError` (409) or return the acknowledged warn matches, which the service merges into **its own** audit entry
+  as `_duplicatesAcknowledged` (a conversion creates two records in one transaction). An acknowledged match the saver
+  couldn't open is stored without its id and number (`visible: false`), and a record's trail
+  (`GET /api/audit-logs/:entityType/:entityId`) drops every item's id and number unless the reader is an audit admin.
+- **Visibility.** A match the user may not view (`canAccessRecord`; a plain View permission for partner companies and
+  products) carries no id, code, name, organization or owner, in the 409, the check endpoint and the old endpoints.
+- **Policy** (`duplicatePolicy.ts`, its own AsyncLocalStorage, so an undo's `runAsRevertOf`, which rebuilds the audit
+  store, doesn't drop it): `onWarn` `refuse` (default: a warn passes only with a valid token), `accept` (seed),
+  `legacyImport` (PR A imports); `exclude` (records never reported, concatenated when nested); `updateMode:
+  'changedOnly'` (mass update: `always` behaves as `whenChanged`). Scopes: lead conversion excludes the lead (it is
+  still open while its contact is created) and, for the contact, the organization it links or creates; mass update
+  runs `changedOnly`; import `legacyImport`; seed `accept`; jobs, the Product Catalog loader and anything without a
+  request `refuse`.
+- **Acknowledgement.** The tokens come from the request header `X-Duplicate-Ack`, read lazily through
+  `currentRequest()` (`services/auditContext.ts`; kept on undo, absent in imports and jobs). Key:
+  `hkdfSync('sha256', JWT_SECRET, 'nandini-crm/duplicates/v1', 'duplicate-ack', 32)`, no new env var. Each match has an
+  opaque 22-character `ref` (HMAC of rule, module, id and key); a token `v1.<payload>.<hmac>` binds user, module, record
+  id (null on create), expiry (15 min) and the refs of every warn match found. A warn passes when some valid token
+  covers its ref, so a new match warns again.
+- **Lead conversion.** `resolveConversionLinks` (`lead.conversion.ts`) decides the links for both the save and
+  `POST /api/leads/:id/convert/preview`: explicit ids must be viewable (403); the organization by name through
+  `findConversionOrganization` (an exact legal name always; a trade name or canonical twin only while
+  `organizations.name` blocks and its targets include the column that matched; even one the user can't view); the
+  contact by its exact mobile (`findLinkableContact`): while a block rule on the mobile targets contacts' Mobile, the
+  oldest such contact, even one the user can't view; otherwise only when exactly one visible contact has it. A linked
+  record the user can't view is redacted in the preview (`{ visible: false }`) and in the convert response
+  (`{ visible: false, id }`). Everything stays inside `runSerializable` + `retryOnceOnUniqueViolation` (the engine's
+  app locks are safe there; a `DuplicateError` isn't retried).
+- **Mass update** (§5.7): rules run only for match fields the patch changed; a warn hit fails the item.
+- **Import (PR A).** `importRows` runs under `legacyImport`: the warn matches the old checks refused
+  (`LEGACY_IMPORT_REFUSALS`: an exact contact / referral mobile on the `mobile` column, an open lead's GSTIN, an
+  organization's or partner company's GSTIN / PAN) still fail the row as `DUPLICATE_RECORD`; every other warn match
+  passes unaudited; block rules block. Each such rule also runs that old exact lookup on its own (`exactOnly`, one
+  row) outside the 6-per-rule cap, so older matches that can't refuse (a shared number in `officePhone`, legacy
+  mobile formats) never push the refusing match out. The bulk save (§5) runs only while that entity's rules equal the defaults
+  (`bulkMatchesRules`, labels ignored); otherwise the chunk goes row by row. The bulk writers keep their own checks,
+  on the rules' lock keys (the old key helpers now return `dup:` keys), so they queue behind form saves. PR B replaces
+  this with skip / create-anyway outcomes.
+- **Seed** runs its demo records with warnings accepted (block rules still apply).
+- **Future channels.** `intakeRecord({ module, source, user, onWarn: link|create|skip, onBlock: link|skip|fail, create })`
+  (`duplicate.intake.ts`) is the entry point for IndiaMART (INT-01), web-to-lead (SAL-05) and the public API (INT-03);
+  no caller yet. It needs a channel service user (visibility and owner defaults depend on it).
+- **DAT-02 seam.** `scanDuplicateGroups(db, module, ruleId, { cursor, limit ≤ 200 })` groups existing records by a
+  rule's key in SQL (GSTIN, PAN, email, exact; phone on the stored value, right only after PR B's phone backfill);
+  company and fuzzy names are `NOT_SUPPORTED` yet. `matchKeysFor(rule, record)` gives a record's keys. No caller yet.
+- **Deprecated endpoints** (one release, shapes kept, answered by the engine): `GET /api/leads/check-duplicates`
+  (now permission-checked), `GET /api/lookups/tax-id-holders` (+ `action`, `visible`), `GET
+  /api/organizations/check-unique` (verdict from the rules, `warning` for a warn match; its `suggestions` list is
+  unchanged and may still name organizations the user can't open).
+- **Not on the engine (yet).** Places that match but never create keep their own matching: organization linking by
+  exact name in `shared/prefetch.ts`, booking links' contact by email (`bookingLink.public.ts`), email-log matching
+  (`emailLog.match.ts`).
 
 ## 4. Redis: what it does and what happens without it
 
@@ -1277,7 +1377,9 @@ order), with their emails (`insertEmailsOfNewRecords`), new Manufacturer options
 back once so the audit snapshot is the stored record; audit entries keep one time per row (`setChunkRowTime`). Anything
 the bulk save can't do (a database error, a code longer than allowed) rolls back to its savepoint, clears the import
 memo and writes the chunk row by row as above; a lock timeout or deadlock sends the chunk's first row to be written
-alone with retries. Import only: the UI and lead conversion keep their create paths. Round trips per chunk of up to 25
+alone with retries. Import only: the UI and lead conversion keep their create paths. **Duplicate rules (DAT-01,
+§3.11):** the bulk save runs only while that entity's duplicate rules equal the defaults; when an admin changed them it
+is off for that entity and the chunk is written row by row, so the rules apply. Round trips per chunk of up to 25
 rows: about 12 for organizations and contacts, 10 for products (10 rows through a proxy adding 70 ms per round trip:
 organizations 145 → 33 trips, contacts 146 → 32, products 111 → 39). A comparison import of tricky files (duplicates
 in the file and in the database, trade names, names written differently, GSTIN / PAN, parents in the same file,
@@ -2092,6 +2194,12 @@ table: [database design `MassAction`](database-design.md).
   (409 `FOLLOW_UP_ACTIVITY_LOCKED` / `EXTERNAL_EVENT_LOCKED`, carried by their lead / opportunity / organizer) and
   follow-up activities a delete leaves alone. Counts cover every record; the first 500 failures and skips are kept with
   their record label and reason (`detailsJson`).
+- **Duplicate rules (DAT-01, §3.11).** Each `service.update` runs under `runWithDuplicatePolicy({ updateMode:
+  'changedOnly' })`: a rule runs only for a match field whose value the patch changed (an `always` rule behaves as
+  `whenChanged`). The settable fields exclude every default rule's field, but `otherPhone` (leads), `officePhone`
+  (contacts) and `tradeName` (organizations) are settable, and an admin-made rule on them does run. A run has no
+  request and so no acknowledgement: a warn match fails that record with the 409 message (a block too). Because "Set a
+  field" writes one value to every record, the first record passes and the later ones hit the warning.
 - **Quiet notifications.** The run executes inside `runWithQuietNotifications` (`notifications/notification.quiet.ts`,
   AsyncLocalStorage): `notifyActivityParticipants` sends nothing, so moving 500 leads doesn't send 500
   `activity_assigned` bells for their follow-ups. Audit entries, record events (outbox), reminders and the calendar
@@ -3120,6 +3228,47 @@ rules), and the menu's Admin Panel link shows for any area. A new admin page is 
 from `?module=<key>&view=dropdowns|fields|rules|preview|drawer` (`ROUTES.FORM_CUSTOMIZATION_FOR`). The Audit Log card
 (Monitoring) is also found by "security alerts" and "alert rules", and search opens its Alerts tab
 (`/admin/audit-log?tab=alerts`, SEC-12).
+
+### 8.17 Duplicate warnings and Admin › Data › Duplicate Rules (DAT-01)
+
+The frontend half of §3.11. The browser never matches records itself: `lib/duplicates/` (generated, §3.11) holds only
+the rule types, field catalog, defaults, validation and labels the admin page needs.
+
+- **Plumbing.** `apiClient`'s `RequestOptions.duplicateAck` sends `X-Duplicate-Ack`; `createCrudService` create /
+  update, `convertLead` and `auditAdminService.undo` / `.restore` take an optional `{ duplicateAck }`.
+  `services/duplicate.service.ts`: `check` (`POST /api/duplicates/check`), `testRules`, `isDuplicateWarning` /
+  `isDuplicateBlock` (on `details.code`). Types: `types/duplicates.types.ts`, `ApiError.duplicates`.
+- **Save first, then confirm.** `useDuplicateConfirm()` (`components/forms/`) wraps a save: on `409 DUPLICATE_WARNING`
+  it shows `DuplicateWarningDialog` (each match with its module chip, a link to the record in a new tab, or "A … you
+  can't open" without one; "Go back" / "Save anyway") and on "Save anyway" resends with the token, up to 3 rounds
+  (Convert Lead can warn for the organization, then the contact). Going back resolves `undefined` and the form does
+  nothing (no toast, no navigation). Any other error, `DUPLICATE_RECORD` included, goes to the caller's own error
+  handling: the lead, contact, organization, partner company, referral and product forms mark `errors[].path` inline;
+  Convert Lead and the audit log's Undo / Restore show the message as a toast. Used by those forms, the referral quick
+  create, Convert Lead (with "Use this one" for a contact or organization match) and the audit log's Undo / Restore.
+- **While typing.** `useDuplicateCheck` (350 ms debounce, at most 20 values per list as the endpoint takes, only
+  complete values: a phone from 7 digits, an email with `@`, a full GSTIN / PAN, a name from 2 characters; on edit the
+  server compares with the stored values).
+  `useExistingRecordCheck` (lead / contact mobile and emails) and `useTaxIdDuplicateCheck` (GSTIN / PAN: only a block
+  sets a field error; warn matches come back as `notices` shown under the input through `RhfTextField`'s `notice`)
+  are built on it, and `ExistingRecordMatches` lists the matches (red for block, amber for warn, muted "Similar:" for
+  allow; module colour chips). `useOrganizationNameCheck` reads `check-unique`'s `warning` as a note, never an error.
+- **Convert Lead.** `useConversionPreview` (300 ms debounce) asks `POST /api/leads/:id/convert/preview` and shares the
+  answer with both sections (`ConversionPreviewContext`): the organization that will be linked (an organization the
+  user can't open shows "will be linked", its id isn't sent, its fields turn read-only and their required checks are
+  skipped), the contact that will be linked (one the user can't open shows "will be linked" without a name and isn't
+  selectable; its required checks are skipped too), or the visible contacts with that mobile, each with "Use this
+  contact". The success message never names a linked record the user can't open.
+- **Admin › Data › Duplicate Rules** (`/admin/duplicate-rules`, `components/settings/duplicate-rules/`):
+  `useAdminSetting('data.duplicateRules')`, a local draft compiled with the shared core (banner for modules whose
+  stored rules fell back to defaults; Save stays enabled while any did, so the repaired rules can be stored without an
+  edit), module tabs from `md` and a Select below, rule cards (Block / Warn / Allow
+  toggle, locked floors with a tap-to-open tooltip, enabled switch, edit / delete), an add / edit dialog (field,
+  method, compare-with modules and columns, scope, action, when editing; the shared validator's problems inline), a
+  test panel (`POST /api/admin/duplicate-rules/test` on the draft), and a sticky footer with Save, Discard and "Reset
+  this module" (a `SETTING_VERSION_CONFLICT` offers Reload); a leave guard keeps unsaved edits.
+- **Not moved yet.** `OrganizationNameAutocomplete` is still a custom popup (not MUI), so it misses the app-wide Tab
+  handler (§8.15).
 
 ## 9. Deployment topology
 

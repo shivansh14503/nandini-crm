@@ -11,8 +11,9 @@ import { normalizeEmails } from '../shared/entityEmails.js';
 import { assertAssigneeValid } from '../shared/accessControl.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
-import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { assertTaxIdsUnique } from '../shared/taxIdentifiers.js';
+import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { toPartnerCompanyData, toPartnerCompanyDto, type PartnerCompanyDto } from './partnerCompany.mapper.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
 import {
@@ -26,24 +27,10 @@ const notFound = () => HttpError.notFound('Partner company not found');
 
 // ── Integrity rules (run inside the write transaction) ───────────────────────
 
-/**
- * Partner names are unique, case-insensitively (SQL Server collation). The column carries a plain unique
- * constraint that also covers soft-deleted rows, so a deleted partner's name stays reserved; that case gets
- * its own message instead of a raw constraint error.
- */
-async function assertUniqueName(tx: TransactionClient, partnerName: string, excludeId?: string): Promise<void> {
-    const name = partnerName.trim();
-    await acquireLocks(tx, [`partnerCompany:name:${name.toLowerCase()}`]);
-    const duplicate = await tx.partnerCompany.findFirst({
-        where: { partnerName: name, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
-        select: { isDeleted: true },
-    });
-    if (!duplicate) return;
-    const message = duplicate.isDeleted
-        ? `A deleted partner company is still named "${name}". Choose a different name.`
-        : `A partner company named "${name}" already exists.`;
-    throw HttpError.conflict(message, [{ message, path: ['partnerName'] }]);
-}
+// Names, GSTINs and PANs are the duplicate rules' job (modules/duplicates, DAT-01). Partner names are unique,
+// case-insensitively (SQL Server collation), through the locked `partnerCompanies.name` floor: the column carries a plain
+// unique constraint that also covers soft-deleted rows, so a deleted partner's name stays reserved, and the floor (scope
+// `all`) gives that case its own message instead of a raw constraint error.
 
 /** Lookup lists (`/api/lookups/partner-companies`, and partner contacts, which carry the company name) and search. */
 export async function invalidatePartnerCaches(): Promise<void> {
@@ -63,8 +50,8 @@ export async function createPartnerCompanyRecord(
     user: AuthUser,
     lookups: PrefetchedLookups = {},
 ): Promise<PartnerCompanyDto> {
-    await assertUniqueName(tx, input.partnerName);
-    await assertTaxIdsUnique(tx, 'partnerCompany', input);
+    // Partner companies have no number counter, so the duplicate rules' locks come first.
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'partnerCompanies', trigger: 'create', values: input }, user);
     // Assigned To (optional here) is an active user the assignment rules allow, as in every module.
     input.assignedTo =
         (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope })) ?? undefined;
@@ -76,7 +63,7 @@ export async function createPartnerCompanyRecord(
         },
     });
     const dto = toPartnerCompanyDto(row);
-    await auditService.record(tx, { entityType: 'PartnerCompany', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'PartnerCompany', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     return dto;
 }
 
@@ -150,10 +137,14 @@ export const partnerCompanyService = {
                 previousCustomFields: before.customFields,
             });
 
-            // Strict comparison: a case-only rename is re-checked too (excluding this record).
-            if (input.partnerName !== existing.partnerName) await assertUniqueName(tx, input.partnerName, id);
+            // Only the values this edit changes are checked (`whenChanged`); a case-only rename is no change (the name is
+            // compared case-insensitively, as the unique index does).
+            const { acknowledged } = await enforceDuplicateRules(
+                tx,
+                { module: 'partnerCompanies', trigger: 'update', recordId: id, values: input, previous: { ...before } },
+                user,
+            );
             input.assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? undefined;
-            await assertTaxIdsUnique(tx, 'partnerCompany', input, { excludeId: id, previous: existing });
 
             const row = await tx.partnerCompany.update({
                 where: { id },
@@ -164,7 +155,7 @@ export const partnerCompanyService = {
             });
 
             const after = toPartnerCompanyDto(row);
-            const changes = diffRecords(before, after);
+            const changes: Record<string, unknown> = { ...diffRecords(before, after), ...ackChanges(acknowledged) };
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'PartnerCompany', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
@@ -186,17 +177,17 @@ export const partnerCompanyService = {
     },
 
     /**
-     * Restore from Admin › Audit Log: brings back a deleted partner company (its name, GSTIN and PAN must still be free).
-     * Writes a RESTORE entry pointing at the DELETE it reverses (`revertsId`).
+     * Restore from Admin › Audit Log: brings back a deleted partner company, re-checked against every block and warn
+     * duplicate rule (name, GSTIN, PAN; a warn passes once the user confirms it). Writes a RESTORE entry pointing at the
+     * DELETE it reverses (`revertsId`).
      */
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'partnerCompany', [id]);
-            const row = assertDeletedRow(await tx.partnerCompany.findUnique({ where: { id }, select: { isDeleted: true, partnerName: true, gstNumber: true, panNumber: true } }), 'Partner company');
-            await assertUniqueName(tx, row.partnerName, id);
-            await assertTaxIdsUnique(tx, 'partnerCompany', { gstNumber: row.gstNumber, panNumber: row.panNumber }, { excludeId: id });
+            assertDeletedRow(await tx.partnerCompany.findUnique({ where: { id }, select: { isDeleted: true } }), 'Partner company');
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'partnerCompanies', trigger: 'restore', recordId: id }, user);
             await tx.partnerCompany.update({ where: { id }, data: restoreData(user) });
-            await auditService.record(tx, { entityType: 'PartnerCompany', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+            await auditService.record(tx, { entityType: 'PartnerCompany', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
         });
         await invalidatePartnerCaches();
     },

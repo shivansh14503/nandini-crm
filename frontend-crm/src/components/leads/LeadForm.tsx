@@ -17,6 +17,7 @@ import { setSaveFlash } from '@/utils/saveFlash';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useTaxIdDuplicateCheck } from '../forms/rhf';
+import { useDuplicateConfirm } from '../forms/useDuplicateConfirm';
 import { ROUTES } from '@/config/constants';
 import { leadFormSchema } from '../../validations';
 import { LEAD_IN_PROCESS_STATUS, LEAD_NEW_STATUS, type LeadFormData } from '@/types/lead.types';
@@ -197,8 +198,10 @@ export default function LeadForm({
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
         assigneeField: 'assignedTo',
     });
-    // Leads carry a GSTIN only (no PAN); flag one another open lead uses as soon as it's fully typed.
-    useTaxIdDuplicateCheck(methods, { owner: 'lead', excludeId: leadId, fields: ['gstNumber'], enabled: mode !== 'view' });
+    // Leads carry a GSTIN only (no PAN); show another open lead using it as soon as it's fully typed.
+    const { notices: taxIdNotices } = useTaxIdDuplicateCheck(methods, { owner: 'lead', excludeId: leadId, fields: ['gstNumber'], enabled: mode !== 'view' });
+    // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
     const leadName = useWatch({ control, name: 'name' });
@@ -238,7 +241,11 @@ export default function LeadForm({
                   : isClosing
                     ? values
                     : { ...values, followUpDecision: followUpDecision ?? undefined };
-            const result = editing ? await leadService.update(leadId!, payload) : await leadService.create(values);
+            const result = await saveWithDuplicateConfirm((duplicateAck) =>
+                editing ? leadService.update(leadId!, payload, { duplicateAck }) : leadService.create(values, { duplicateAck })
+            );
+            // Went back from the duplicate warning: nothing saved, the form stays as it is.
+            if (result === undefined) return;
             reset(values);
             const rated = result?.rating ? ` Rating: ${result.rating}.` : '';
             // The save created / moved the lead's follow-up activity (P2-4) when it set a next follow-up on an open lead.
@@ -313,6 +320,7 @@ export default function LeadForm({
                             onDecisionChange={setFollowUpDecision}
                             savedStatus={saved.status}
                             savedRating={saved.rating}
+                            gstNotice={taxIdNotices.gstNumber}
                         />
                         <DynamicModuleCustomFields module="leads" tabKey="overview" />
                     </div>
@@ -321,6 +329,7 @@ export default function LeadForm({
                         <DynamicModuleCustomFields module="leads" tabKey="address" />
                     </div>
                 </CommonFormLayout>
+                {duplicateDialog}
             </FormConfigProvider>
         </FormProvider>
     );

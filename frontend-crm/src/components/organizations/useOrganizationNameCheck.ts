@@ -46,9 +46,17 @@ export interface UseOrganizationNameCheckOptions {
     enabled?: boolean;
 }
 
+/** A warn match on the name (duplicate rules, DAT-01): shown as a note, never as a form error. */
+export interface OrganizationNameWarning {
+    message: string;
+}
+
 export interface OrganizationNameCheck {
     suggestions: OrganizationNameSuggestion[];
+    /** A match a duplicate rule blocks: the form can't be saved with it. */
     duplicate: OrganizationNameDuplicate | null;
+    /** A match a duplicate rule only warns about: the save asks to confirm it. */
+    warning: OrganizationNameWarning | null;
     /** A server check for the current name is pending. */
     checking: boolean;
     /** The server has answered for the current name. */
@@ -128,15 +136,18 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
     const duplicate = React.useMemo<OrganizationNameDuplicate | null>(() => {
         if (!active) return null;
         if (serverResult) {
-            if (!serverResult.exists || serverResult.field !== 'organizationName' || !serverResult.organizationName) {
+            // Only a block is a duplicate here; a warn verdict comes back as `warning` (exists: false).
+            if (!serverResult.exists || serverResult.action === 'warn' || serverResult.field !== 'organizationName') {
                 return null;
             }
+            const hidden = serverResult.visible === false || !serverResult.organizationName;
+            if (hidden && !serverResult.message) return null;
             const matchKind = serverResult.matchKind === 'canonical' ? 'canonical' : 'exact';
             const matchedField = serverResult.matchedField ?? 'organizationName';
             const record = suggestions.find((s) => s.record.id === serverResult.id)?.record ?? {
                 id: serverResult.id ?? '',
                 accountCode: serverResult.accountCode ?? '',
-                organizationName: serverResult.organizationName,
+                organizationName: serverResult.organizationName ?? '',
                 tradeName: serverResult.tradeName ?? null,
             };
             return {
@@ -152,6 +163,11 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
         return null;
     }, [active, serverResult, suggestions]);
 
+    const warning = React.useMemo<OrganizationNameWarning | null>(() => {
+        const found = active ? serverResult?.warning : undefined;
+        return found && found.field === 'organizationName' && found.message ? { message: found.message } : null;
+    }, [active, serverResult]);
+
     const isChecking = active && !settled;
     const checkNow = React.useCallback(() => {
         if (!isChecking) return;
@@ -159,5 +175,5 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
         setCheckNowTick((n) => n + 1);
     }, [isChecking]);
 
-    return { suggestions, duplicate, checking: isChecking, checked: Boolean(serverResult), checkNow };
+    return { suggestions, duplicate, warning, checking: isChecking, checked: Boolean(serverResult), checkNow };
 }

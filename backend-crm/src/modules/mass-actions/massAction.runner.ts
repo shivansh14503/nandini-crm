@@ -9,6 +9,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { EXTERNAL_EVENT_LOCKED, FOLLOW_UP_ACTIVITY_LOCKED } from '../activities/activity.access.js';
 import { runWithChangedCustomFieldsRequired } from '../form-configs/customFieldValidator.js';
+import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { runWithQuietNotifications } from '../notifications/notification.quiet.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { BulkDeleteResult } from '../shared/transactions.js';
@@ -317,7 +318,9 @@ export async function applyRecord(
     }
 
     try {
-        await service.update(id, withLeadStatus(module, current, patch), user);
+        // Duplicate rules (DAT-01) run only for the match fields this item changes, even an `always` rule. A run has no
+        // request to confirm a warning with, so an item that hits a warn rule fails with its message.
+        await runWithDuplicatePolicy({ updateMode: 'changedOnly' }, () => service.update(id, withLeadStatus(module, current, patch), user));
         return { kind: 'succeeded', label };
     } catch (err) {
         if (isStatus(err, 404)) return { kind: 'skipped', label, reason: ALREADY_DELETED };

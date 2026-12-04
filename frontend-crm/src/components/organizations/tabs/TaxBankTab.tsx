@@ -30,9 +30,11 @@ import type { OrganizationFormData } from '@/types/organization.types';
 export interface TaxBankTabProps {
     form: OrganizationFormData;
     set: <K extends keyof OrganizationFormData>(key: K, value: OrganizationFormData[K]) => void;
+    /** Records already using the GSTIN / PAN that a duplicate rule warns about (`useTaxIdDuplicateCheck` in the form). */
+    taxIdNotices?: Partial<Record<'gstNumber' | 'panNumber', React.ReactNode>>;
 }
 
-function TaxBankTabInner({ form, set }: TaxBankTabProps) {
+function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
     const { control, setValue } = useFormContext<OrganizationFormData>();
     const registrationType = useWatch({ control, name: 'registrationType' }) ?? form?.registrationType ?? '';
     const gstNumber = useWatch({ control, name: 'gstNumber' }) ?? form?.gstNumber ?? '';
@@ -85,6 +87,7 @@ function TaxBankTabInner({ form, set }: TaxBankTabProps) {
                             hint="15-character GSTIN"
                             placeholder="e.g. 06AFZFS3757G1Z9"
                             maxLength={FIELD_MAX_LENGTH.gstin}
+                            notice={taxIdNotices?.gstNumber}
                         />
                     )}
 
@@ -95,6 +98,7 @@ function TaxBankTabInner({ form, set }: TaxBankTabProps) {
                         placeholder="e.g. ABCDE1234F"
                         maxLength={FIELD_MAX_LENGTH.pan}
                         onChange={(e) => set('panNumber', e.target.value)}
+                        notice={taxIdNotices?.panNumber}
                     />
 
                     <RhfUppercaseField<OrganizationFormData>
