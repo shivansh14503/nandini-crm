@@ -124,15 +124,29 @@ export type OpportunityListRow = OpportunityListDto & QuoteFlags;
 /** Full row (CSV export, search hits, the related endpoint): the full record (line items included) plus the quote flags. */
 export type OpportunityFullRow = OpportunityDto & QuoteFlags;
 
+/**
+ * Quote Created / Quote Sent of each id, over the live quotations `user` may see.
+ *
+ * `quoteSentSql` holds a subquery (the Draft option by its rule, CRM-239), and SQL Server refuses a subquery inside an
+ * aggregate (error 130, "Cannot perform an aggregate function on an expression containing an aggregate or a
+ * subquery"), so each quotation's flag is worked out in a derived table first and MAX runs over that column (CRM-251).
+ */
+export function quoteFlagsSql(ids: string[], user: AuthUser): Prisma.Sql {
+    return Prisma.sql`
+        SELECT [f].[opportunityId] AS [opportunityId], MAX([f].[sent]) AS [sent]
+        FROM (
+            SELECT [q].[opportunityId] AS [opportunityId], CASE WHEN ${quoteSentSql(Prisma.raw('[q].[quoteStage]'))} THEN 1 ELSE 0 END AS [sent]
+            FROM [dbo].[Quotation] AS [q]
+            WHERE [q].[isDeleted] = 0 AND ${inJsonList(Prisma.raw('[q].[opportunityId]'), ids)} AND ${accessScopeSql(user, 'quotations', 'q')}
+        ) AS [f]
+        GROUP BY [f].[opportunityId]`;
+}
+
 /** Quote Created / Quote Sent of each id, over the live quotations `user` may see. */
 export async function quoteFlagsByOpportunity(ids: string[], user: AuthUser): Promise<Map<string, { created: boolean; sent: boolean }>> {
     const out = new Map<string, { created: boolean; sent: boolean }>();
     if (ids.length === 0) return out;
-    const rows = await prisma.$queryRaw<{ opportunityId: string; sent: number }[]>(Prisma.sql`
-        SELECT [q].[opportunityId] AS [opportunityId], MAX(CASE WHEN ${quoteSentSql(Prisma.raw('[q].[quoteStage]'))} THEN 1 ELSE 0 END) AS [sent]
-        FROM [dbo].[Quotation] AS [q]
-        WHERE [q].[isDeleted] = 0 AND ${inJsonList(Prisma.raw('[q].[opportunityId]'), ids)} AND ${accessScopeSql(user, 'quotations', 'q')}
-        GROUP BY [q].[opportunityId]`);
+    const rows = await prisma.$queryRaw<{ opportunityId: string; sent: number }[]>(quoteFlagsSql(ids, user));
     for (const r of rows) out.set(r.opportunityId, { created: true, sent: Number(r.sent) === 1 });
     return out;
 }

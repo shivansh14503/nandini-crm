@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
-import { searchSql } from './opportunity.listQuery.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { quoteFlagsSql, searchSql } from './opportunity.listQuery.js';
 
 /** Form configs with the Lead Source field on its dropdown (value ≠ label for one option). */
 const configs = {
@@ -71,4 +72,13 @@ test('the picker label is the name, else the product categories, else the organi
     assert.match(sql.sql, /\[o\]\.\[opportunityName\] = \?/);
     assert.match(sql.sql, /\[o\]\.\[productCategoryJson\] LIKE \?/);
     assert.deepEqual(sql.values, ['Tally, AMC', 'Tally, AMC', '%Tally%']);
+});
+
+test('Quote Sent flags never put the Draft-option subquery inside an aggregate (SQL Server error 130, CRM-251)', () => {
+    const sql = quoteFlagsSql(['o1', 'o2'], { id: 1, username: 'palak', role: 'Admin' } as AuthUser).sql;
+    // The subquery that finds the Draft option by its rule is still there, in the per-quotation flag…
+    assert.match(sql, /CASE WHEN .*NOT IN \(SELECT \[o\]\.\[value\] FROM \[dbo\]\.\[DropdownOption\]/s);
+    // …and MAX only reads that flag's column.
+    assert.match(sql, /MAX\(\[f\]\.\[sent\]\)/);
+    assert.doesNotMatch(sql, /MAX\(CASE/);
 });
