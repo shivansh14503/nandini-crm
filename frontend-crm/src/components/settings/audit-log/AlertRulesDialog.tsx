@@ -164,7 +164,7 @@ function NumberField({ spec, draft, errors, disabled, onChange }: { spec: Number
                 onChange={(e) => onChange(spec.set(draft, e.target.value))}
                 error={Boolean(error)}
                 helperText={error ?? `${spec.hint} (${range})`}
-                sx={{ ...inputSx, '& .MuiFormHelperText-root': { mx: 0, ...(error ? {} : hintSx) } }}
+                sx={{ ...inputSx, '& .MuiFormHelperText-root': { mx: 0, mt: 0.75, ...(error ? {} : hintSx) } }}
                 slotProps={{
                     htmlInput: { min: spec.range.min, ...(spec.range.max !== null ? { max: spec.range.max } : {}), step: 1, inputMode: 'numeric' },
                     input: { endAdornment: <InputAdornment position="end">{spec.unit}</InputAdornment> },
@@ -191,11 +191,22 @@ function RuleSection({
     children?: React.ReactNode;
 }) {
     return (
-        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflow: 'hidden' }}>
-            <Box sx={{ px: 1.75, py: 1.25, display: 'flex', alignItems: 'flex-start', gap: 1.5, backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+        // flexShrink 0: in the dialog's scrolling column a card keeps its full height, or its helper text gets clipped.
+        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflow: 'hidden', flexShrink: 0 }}>
+            <Box
+                sx={{
+                    px: 2,
+                    py: 1.25,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    backgroundColor: 'var(--mui-palette-background-subtle)',
+                    ...(children ? { borderBottom: '1px solid var(--mui-palette-border-light)' } : {}),
+                }}
+            >
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)' }}>{title}</Typography>
-                    <Typography sx={hintSx}>{description}</Typography>
+                    <Typography sx={{ ...hintSx, mt: 0.25 }}>{description}</Typography>
                 </Box>
                 <FormControlLabel
                     control={<Switch size="small" checked={enabled} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} slotProps={{ input: { 'aria-label': `${title} alert` } }} />}
@@ -205,7 +216,7 @@ function RuleSection({
                 />
             </Box>
             {children && (
-                <Box sx={{ p: 1.75, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, opacity: enabled ? 1 : 0.6 }}>
+                <Box sx={{ px: 2, pt: 1.5, pb: 2, display: 'grid', columnGap: 2.5, rowGap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, opacity: enabled ? 1 : 0.6 }}>
                     {children}
                 </Box>
             )}
@@ -271,7 +282,7 @@ export function AlertRulesDialog({ open, onClose, notify }: { open: boolean; onC
             <DialogTitle id="alert-rules-title" sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', pb: 0.5 }}>
                 Alert rules
             </DialogTitle>
-            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.75, pt: '4px !important' }}>
+            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '4px !important', pb: 2.5 }}>
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.55 }}>
                     When a rule matches, every admin of the Monitoring area gets a bell notification (and an email when turned on below), and the alert is listed
                     here. {setting && !setting.isDefault ? `Last changed${changedBy ? ` by ${changedBy}` : ''}${changedAt ? ` on ${changedAt}` : ''}.` : ''}
@@ -348,7 +359,18 @@ export function AlertRulesDialog({ open, onClose, notify }: { open: boolean; onC
                             onToggle={(enabled) => edit({ ...draft, adminGranted: { enabled } })}
                         />
 
-                        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start' }}>
+                        <Box
+                            sx={{
+                                display: 'grid',
+                                columnGap: 2.5,
+                                rowGap: 2.5,
+                                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
+                                alignItems: 'start',
+                                flexShrink: 0,
+                                pt: 2,
+                                borderTop: '1px solid var(--mui-palette-border-light)',
+                            }}
+                        >
                             {field('cooldown')}
                             <Box sx={{ minWidth: 0 }}>
                                 <Typography sx={labelSx}>Email</Typography>
@@ -357,13 +379,13 @@ export function AlertRulesDialog({ open, onClose, notify }: { open: boolean; onC
                                     label="Email the Monitoring admins too"
                                     sx={{ m: 0, minHeight: 40, gap: 1, '& .MuiFormControlLabel-label': { fontSize: '0.82rem', color: 'var(--crm-slate-900)' } }}
                                 />
-                                <Typography sx={hintSx}>The bell always gets the alert. Emails go out even past the daily email limit.</Typography>
+                                <Typography sx={{ ...hintSx, mt: 0.75 }}>The bell always gets the alert. Emails go out even past the daily email limit.</Typography>
                             </Box>
                         </Box>
                     </>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
+            <DialogActions sx={{ px: 3, pt: 2, pb: 2.5, gap: 1, flexWrap: 'wrap', borderTop: '1px solid var(--mui-palette-border-light)' }}>
                 <Button variant="outlined" onClick={close} disabled={pending} sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}>
                     Cancel
                 </Button>
