@@ -84,11 +84,22 @@ function WarningSection({
     children?: React.ReactNode;
 }) {
     return (
-        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflow: 'hidden' }}>
-            <Box sx={{ px: 1.75, py: 1.25, display: 'flex', alignItems: 'flex-start', gap: 1.5, backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+        // flexShrink 0: in the dialog's scrolling column a card keeps its full height, or its helper text gets clipped.
+        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflow: 'hidden', flexShrink: 0 }}>
+            <Box
+                sx={{
+                    px: 2,
+                    py: 1.25,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    backgroundColor: 'var(--mui-palette-background-subtle)',
+                    ...(children ? { borderBottom: '1px solid var(--mui-palette-border-light)' } : {}),
+                }}
+            >
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)' }}>{title}</Typography>
-                    <Typography sx={hintSx}>{description}</Typography>
+                    <Typography sx={{ ...hintSx, mt: 0.25 }}>{description}</Typography>
                 </Box>
                 <FormControlLabel
                     control={<Switch size="small" checked={enabled} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} slotProps={{ input: { 'aria-label': `${title}` } }} />}
@@ -97,7 +108,7 @@ function WarningSection({
                     sx={{ m: 0, minHeight: 40, gap: 0.5, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem', color: 'var(--crm-slate-700)' } }}
                 />
             </Box>
-            {children && <Box sx={{ p: 1.75, opacity: enabled ? 1 : 0.6 }}>{children}</Box>}
+            {children && <Box sx={{ px: 2, pt: 1.5, pb: 2, opacity: enabled ? 1 : 0.6 }}>{children}</Box>}
         </Box>
     );
 }
@@ -162,7 +173,7 @@ export function HealthWarningSettingsDialog({ open, onClose, notify }: { open: b
             <DialogTitle id="health-warnings-title" sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', pb: 0.5 }}>
                 Warning settings
             </DialogTitle>
-            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.75, pt: '4px !important' }}>
+            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '4px !important', pb: 2.5 }}>
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.55 }}>
                     The CRM checks the database size and the backup history every hour. A warning goes to every admin of the Monitoring area by bell (and email when
                     turned on below), at most once a week per storage level and once a day for backups.{' '}
@@ -231,7 +242,7 @@ export function HealthWarningSettingsDialog({ open, onClose, notify }: { open: b
                                     onChange={(e) => edit({ ...draft, maxAgeHours: e.target.value })}
                                     error={Boolean(maxAgeError)}
                                     helperText={maxAgeError ?? `A daily backup plus some slack: 26 hours by default (${MIN_HOURS} to ${MAX_HOURS}).`}
-                                    sx={{ ...inputSx, '& .MuiFormHelperText-root': { mx: 0, ...(maxAgeError ? {} : hintSx) } }}
+                                    sx={{ ...inputSx, '& .MuiFormHelperText-root': { mx: 0, mt: 0.75, ...(maxAgeError ? {} : hintSx) } }}
                                     slotProps={{
                                         htmlInput: { min: MIN_HOURS, max: MAX_HOURS, step: 1, inputMode: 'numeric' },
                                         input: { endAdornment: <InputAdornment position="end">hours</InputAdornment> },
@@ -240,19 +251,19 @@ export function HealthWarningSettingsDialog({ open, onClose, notify }: { open: b
                             </Box>
                         </WarningSection>
 
-                        <Box sx={{ minWidth: 0 }}>
+                        <Box sx={{ minWidth: 0, flexShrink: 0, pt: 2, borderTop: '1px solid var(--mui-palette-border-light)' }}>
                             <Typography sx={labelSx}>Email</Typography>
                             <FormControlLabel
                                 control={<Switch size="small" checked={draft.emailAdmins} disabled={pending} onChange={(e) => edit({ ...draft, emailAdmins: e.target.checked })} />}
                                 label="Email the Monitoring admins too"
                                 sx={{ m: 0, minHeight: 40, gap: 1, '& .MuiFormControlLabel-label': { fontSize: '0.82rem', color: 'var(--crm-slate-900)' } }}
                             />
-                            <Typography sx={hintSx}>The bell always gets the warning.</Typography>
+                            <Typography sx={{ ...hintSx, mt: 0.75 }}>The bell always gets the warning.</Typography>
                         </Box>
                     </>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
+            <DialogActions sx={{ px: 3, pt: 2, pb: 2.5, gap: 1, flexWrap: 'wrap', borderTop: '1px solid var(--mui-palette-border-light)' }}>
                 <Button variant="outlined" onClick={close} disabled={pending} sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}>
                     Cancel
                 </Button>
