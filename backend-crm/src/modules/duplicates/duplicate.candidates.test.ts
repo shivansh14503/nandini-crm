@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { TransactionClient } from '../../config/prisma.js';
-import { prismaCandidateSource, type CandidateRequest } from './duplicate.candidates.js';
+import { baseWhere, prismaCandidateSource, type CandidateRequest } from './duplicate.candidates.js';
+import { DUP_MODULES } from './core/rules.js';
 import { normaliseValues } from './match/normalise.js';
 
 /**
@@ -91,5 +92,19 @@ describe('duplicate candidates: organization company names', () => {
             open.map((r) => [r.id, r.matchedField, r.matchKind]),
             [['R', 'tradeName', 'exact']],
         );
+    });
+});
+
+describe('duplicate candidates: merged records (DAT-02)', () => {
+    const where = (module: CandidateRequest['target']['module'], scope: CandidateRequest['target']['scope']) => baseWhere({ target: { module, fields: [], scope }, exclude: [] });
+
+    it('scope `all` takes deleted records but never a merged one, for the three modules that can merge', () => {
+        for (const module of ['leads', 'contacts', 'organizations'] as const) assert.deepEqual(where(module, 'all'), { mergedIntoId: null });
+    });
+
+    it('is unchanged for referrals, partner companies and products (they have no mergedIntoId) and for live scopes', () => {
+        for (const module of ['referrals', 'partnerCompanies', 'products'] as const) assert.deepEqual(where(module, 'all'), {});
+        for (const module of DUP_MODULES) assert.equal((where(module, 'live') as Record<string, unknown>).isDeleted, false);
+        assert.deepEqual(where('leads', 'open'), { isDeleted: false, status: { not: 'Converted' } });
     });
 });

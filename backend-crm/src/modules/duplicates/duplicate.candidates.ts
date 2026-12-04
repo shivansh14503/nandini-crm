@@ -1,6 +1,7 @@
 import type { prisma, TransactionClient } from '../../config/prisma.js';
 import { compareOrganizationNames, diceSimilarity, findSimilarOrganizations, normalizeOrgText } from '../../utils/organizationName.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
+import { isMergeModule } from '../record-merge/recordMerge.modules.js';
 import type { ValueKind } from './core/catalog.js';
 import type { DuplicateTarget, DupModule, MatchMethod } from './core/rules.js';
 import { companyNameKey, matchKindOf, phoneMatchVariants, type MatchKind, type NormalisedValue } from './match/normalise.js';
@@ -101,12 +102,15 @@ interface Delegate {
 const delegate = (db: Db, module: DupModule): Delegate => (db as unknown as Record<string, Delegate>)[TABLES[module].model];
 const ORDER = [{ createdAt: 'asc' }, { id: 'asc' }] as const;
 
-/** The base `where` of a target: scope and exclusions. */
-function baseWhere(req: CandidateRequest): Row {
+/**
+ * The base `where` of a target: scope and exclusions. Scope `all` takes deleted rows too, but never a record merged into
+ * another (DAT-02): it is not a separate record any more. Only leads, contacts and organizations have `mergedIntoId`.
+ */
+export function baseWhere(req: Pick<CandidateRequest, 'target' | 'exclude'>): Row {
     const { module, scope } = req.target;
     const excluded = req.exclude.filter((e) => e.module === module).map((e) => e.id);
     return {
-        ...(scope === 'all' ? {} : { isDeleted: false }),
+        ...(scope === 'all' ? (isMergeModule(module) ? { mergedIntoId: null } : {}) : { isDeleted: false }),
         ...(scope === 'open' && module === 'leads' ? { status: { not: CONVERTED_STATUS } } : {}),
         ...(excluded.length > 0 ? { id: { notIn: excluded } } : {}),
     };

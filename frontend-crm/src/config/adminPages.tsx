@@ -20,6 +20,7 @@ import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
+import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -288,6 +289,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_DUPLICATE_RULES,
         highlights: ['Block / Warn / Allow', 'Mobile, email, GSTIN', 'Test a value'],
         keywords: ['duplicates', 'dedupe', 'matching', 'gstin', 'mobile', 'email', 'data quality'],
+    },
+    {
+        key: 'duplicates',
+        area: 'data',
+        title: 'Duplicates',
+        description:
+            'Find leads, contacts and organizations that share a mobile number, email, GSTIN, PAN or company name, review each group, and mark the ones that are not duplicates.',
+        icon: <JoinInnerOutlinedIcon />,
+        href: ROUTES.ADMIN_DUPLICATES,
+        highlights: ['Find groups', 'Not duplicates', 'Ignore a value'],
+        keywords: ['duplicates', 'dedupe', 'find duplicates', 'duplicate finder', 'not duplicates', 'dismissed', 'merge', 'data quality'],
     },
     // Monitoring
     {

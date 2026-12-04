@@ -1127,7 +1127,18 @@ changes for users until an admin turns them on.
       product bulk saves apply the rules themselves (`findDuplicatesBatch`, `duplicateParity.test.ts`); operator
       phone backfill `npm run phones:normalize` (`--dry-run` default, `--apply`; one audit entry per table).
 - [ ] DAT-02 Duplicate finder and merge — L, Must, P2. Builds on DAT-01's `scanDuplicateGroups` (groups by a rule's
-      key in SQL) and `matchKeysFor` (a record's keys for one rule).
+      key in SQL) and `matchKeysFor` (a record's keys for one rule). **Admin panel only** (owner decision 2026-12-04):
+      the finder and merge live in Admin › Data › Duplicates; nothing on forms, record drawers, list views or module
+      pages. Three PRs:
+      **PR 1, Finder** (2026-12-04, CRM-260): Admin › Data › Duplicates (Groups, Dismissed) for leads, contacts and
+      organizations, behind the Data admin area; the scan hardened (take + 1 paging, every same-module phone column,
+      open leads, GSTIN gate, distinct counts, admin view counting what the admin can open) with member hydration;
+      "Not duplicates" pair and value marks (`DuplicateDismissal`); `Organization.nameKey` / `tradeNameKey` +
+      `npm run orgs:namekeys`; merged-row columns (`mergedIntoId`, `mergedAt`, `mergedBy`) and their guards (scope
+      `all` candidate lookups skip merged rows; restore answers 409 `RECORD_MERGED_USE_UNDO`); migration
+      `20270123090000_duplicate_finder` (system-design §3.11, api-plan §2.9, database-design §4.2-4.4, §4.38).
+      PR 2: merge, undo and audit backend (job path included). PR 3: merge UI in the admin page, merge history and
+      Undo merge in the Audit Log, the merged-record redirect.
 - [x] DAT-03 Mass transfer, update and delete — M, Must, P1 (2026-12-02, CRM-221): Admin › Data › Mass Update picks
       a module's records with its Filter dialog, previews them, then changes their owner, sets one field or
       soft-deletes them in a background run (`crm-mass-action`) that writes each record through its module's service
@@ -1135,7 +1146,9 @@ changes for users until an admin turns them on.
       notification per record (system-design §5.7, api-plan *Mass update*, database-design §4.35 `MassAction`).
 - [ ] DAT-04 Import upgrades — M, Should, P2. Duplicate handling builds on DAT-01 PR B's batched matching (`findDuplicatesBatch`).
 - [ ] DAT-05 Export governance — M, Should, P2
-- [ ] DAT-06 Recycle bin — S, Should, P2
+- [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
+      (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409
+      `RECORD_MERGED_USE_UNDO`).
 - [x] DAT-07 Storage watch (SQL Server Express cap) — S, Must, P2 (2026-12-04, CRM-255): Admin › Storage &
       Backups (`/admin/system-health`, Monitoring area), Storage tab: data in use against the Express cap (the log
       doesn't count), files, the 15 biggest tables, the audit log's size and growth per month, a 90-day size history

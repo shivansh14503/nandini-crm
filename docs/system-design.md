@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-04: duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-04: duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -1187,9 +1187,67 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
 - **Future channels.** `intakeRecord({ module, source, user, onWarn: link|create|skip, onBlock: link|skip|fail, create })`
   (`duplicate.intake.ts`) is the entry point for IndiaMART (INT-01), web-to-lead (SAL-05) and the public API (INT-03);
   no caller yet. It needs a channel service user (visibility and owner defaults depend on it).
-- **DAT-02 seam.** `scanDuplicateGroups(db, module, ruleId, { cursor, limit ≤ 200 })` groups existing records by a
-  rule's key in SQL (GSTIN, PAN, email, exact; phone on the stored value, right once the phone backfill has run);
-  company and fuzzy names are `NOT_SUPPORTED` yet. `matchKeysFor(rule, record)` gives a record's keys. No caller yet.
+- **Duplicate finder (DAT-02 PR 1, Jira CRM-260; api-plan §2.9).** Admin › Data › Duplicates **only** (owner decision
+  2026-12-04): every finder route (`finder-rules`, `groups`, `dismissals`) is `requireAdminArea('data')`, checked again
+  in `duplicate.finder.ts`; nothing on forms, record drawers, list views or module pages, and the DAT-01 warning dialog
+  is unchanged. Modules: `MERGE_MODULES` (`leads`, `contacts`, `organizations`, `record-merge/recordMerge.modules.ts`).
+  A Data admin needs no module permission and sees every group; members outside their row access are redacted like a
+  DAT-01 `visible: false` match and counted in `hiddenCount`.
+  - **Scan** (`scanDuplicateGroups` / `scanRuleGroups` in `duplicate.engine.ts`; the SQL is built by the pure
+    `scanPlan` + `buildScanQuery`, every identifier from fixed maps). One page = `TOP (limit + 1)` keys, so
+    `nextCursor` is null on the last page; `limit` must be a whole number 1–200 (400 `VALIDATION_ERROR`, closing the
+    old `TOP (NaN)` hole; the route allows 1–50). Live records only (`isDeleted = 0` whatever the target scope, so a
+    merged record never groups); leads under an `open` lead target leave out Converted ones; organization GSTINs
+    only under a GST registration type (`gstinRegistrationSql()`, built from the same lists as
+    `isGstRegistrationType`, so the scan and `subjectValues` can't drift). The key columns are the rule's
+    **same-module** target columns (`leads.mobile`: Mobile + Other Phone; `contacts.mobile`: Mobile + Office Phone;
+    `UNION ALL` of trimmed values), always `COUNT(DISTINCT id)`. Email groups on the stored `EntityEmail.email` (no
+    `LOWER()`: the collation ignores case and writes are lower-cased) over the new `IX_EntityEmail_email_owner`, with
+    no opt-out / bounce filter (no DAT-01 code has one). "Same company name" groups on the stored
+    `Organization.nameKey` / `tradeNameKey` (`UNION`). Similar names (`fuzzyName`) and the unique legal name are
+    `NOT_SUPPORTED`. Values an admin ignored are left out in SQL (`NOT IN` the rule's `DuplicateDismissal` value
+    keys, stored as the group's own key, trimmed and lower-cased, so they compare like the scan; "Ignore this value" on
+    a phone group whose key isn't E.164 yet is refused with 400 until the phone backfill runs, since the backfill would
+    rewrite the column and the mark would stop matching). The admin view also counts, per group, the members the admin can open (`v`, `assignedTo` OR
+    `createdBy` in their View owners); an owner-filtered mode (`ScanOptions.owners`: HAVING ≥ 2 accessible members)
+    stays in the engine but no route uses it since the finder became admin-only.
+  - **Members** (`hydrateGroupMembers`): one query per page, per key the first 51 distinct records oldest first
+    (`ROW_NUMBER() OVER (PARTITION BY key ORDER BY createdAt, id)`); a group over 50 is `oversized` (50 listed, no
+    merge, "Ignore this value"). The service reads code, name, organization, owner, status, created and mobile with
+    one `findMany` per 900 ids and redacts what the admin can't open.
+  - **Not duplicates** (`DuplicateDismissal`, database-design §4.38): a pair mark writes every pair of up to 25 live
+    ids (one row per pair, ids sorted); a value mark stores the group's key (`groupKeyOf`, what the scan compares). Pair marks are applied in the app:
+    a group whose every pair of members is marked is dropped and counted in `hiddenByDismissal`, and a short page is
+    refilled from the next scan page up to `MAX_SCAN_ROUNDS = 3`, then returned short **with** its cursor (the page
+    keeps Load more while `nextCursor` is set). The page drops a group from its loaded pages at once only when the server is sure to hide it (an
+    ignored value, or a mark covering every member: not oversized, no hidden members); a mark on the members the admin
+    can open of a group with hidden ones refetches the rule's pages, and the group stays. A member that no longer loads
+    when clicked (deleted or merged since the page loaded, or a failed request) closes with a toast and, when gone,
+    refreshes the groups. Writes take the app lock `duplicate-dismissal:<module>`; audited as
+    `DuplicateDismissal` DUPLICATE_DISMISS / DUPLICATE_UNDISMISS (NOTICE, DATA, filed under `changes.module`), an
+    ignored value only as `valueHash` (sha256, 12 hex characters), never the phone or email.
+  - **Backfill hints.** `finder-rules` returns `phoneBackfillPending`: live rows of the module with a phone value not
+    starting with `+` (`TOP 1000`); the page then points at `npm run phones:normalize -- --apply`. For organizations
+    it also returns `nameKeyBackfillPending`: live rows with a name or trade name but no stored key (`TOP 1000`); the
+    page then points at `npm run orgs:namekeys -- --apply`. Each rule carries its `targets`, so the page can describe it.
+  - **Merged rows** (PR 2 sets them; PR 1 guards them): `Lead` / `Contact` / `Organization.mergedIntoId` (+
+    `mergedAt`, `mergedBy`), always with `isDeleted = 1`. Candidate lookups with scope `all` add `mergedIntoId: null`
+    for those three modules only (`baseWhere`; referrals, partner companies and products have no such column); the
+    scan and the import batch read live rows, so they never see one. `restore()` of the three modules reads
+    `mergedIntoId` and refuses a merged row with 409 `RECORD_MERGED_USE_UNDO` (`shared/mergedRecords.ts`), so Admin ›
+    Audit Log Restore and the future recycle bin can't bring a merged record back beside its survivor.
+  - **Organization name keys** (`organizationNameKey.ts`): `toOrganizationData` writes `nameKey` =
+    `companyNameKey(organizationName)` and `tradeNameKey` = `companyNameKey(tradeName)` (null when blank) on every
+    create, update, import and lead conversion (`createOrganizationRecord` builds through it);
+    `organizationNameKey.test.ts` statically checks that every `organization.create` / `createMany` / `update` /
+    `updateMany` / `upsert` that can change a name builds its data there, and that only the helper and the backfill
+    write the keys. **Backfill:** `npm run orgs:namekeys` (`scripts/backfillOrgNameKeys.ts` over
+    `organizations/orgNameKeyBackfill.ts`, modelled on the phone backfill): `--dry-run` by default, `--apply` writes,
+    500 rows per read by id (deleted rows too), each row only while it still holds the names and `updatedAt` read,
+    keeping its `updatedAt`; one audit entry per run (`MassAction` / `MASS_ACTION`, source JOB, route
+    `job:orgs-namekeys`). Run it once after deploying DAT-02 PR 1 and **again whenever `canonicalizeOrgName`
+    (`utils/organizationName.ts`) changes**: stored keys go stale, and "Same company name" groups miss until it runs.
+  - `matchKeysFor(rule, record)` gives a record's keys (used for value marks).
 - **Phone backfill** (`npm run phones:normalize`, `scripts/normalizePhones.ts` over `duplicates/phoneBackfill.ts`; an
   operator CLI, never a start-up job). Rewrites `Lead.mobile` / `otherPhone`, `Contact.mobile` / `officePhone` /
   `phone3`-`phone5` and `Referral.mobile` values that `normalizePhone` reads as a valid E.164 number in another form
@@ -3318,6 +3376,28 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   again with "Create it anyway". Dry run and "update existing" are DAT-04.
 - **Not moved yet.** `OrganizationNameAutocomplete` is still a custom popup (not MUI), so it misses the app-wide Tab
   handler (§8.15).
+- **Duplicate finder (DAT-02 PR 1).** The frontend of the finder routes (§3.11, api-plan §2.9). **Admin panel only**
+  (owner decision 2026-12-04): the finder lives in Admin › Data › Duplicates and nowhere else. There are no module
+  finder pages, no Find duplicates button on the lists, no Possible duplicates panel in the record drawers and no
+  change to the DAT-01 duplicate warning dialog on the forms. Merging comes with PR 3, so nothing here merges yet.
+  - Plumbing: `duplicateService.finderRules` / `groups` / `dismiss` / `dismissals` / `undismiss` (values travel in POST
+    bodies); hooks in `hooks/queries/useDuplicateFinder.ts` (`useDuplicateGroups` and `useDuplicateDismissals` page on
+    `nextCursor`; a dismissal drops the group from the loaded pages, so **Load more** keeps its place, and refreshes the
+    rest of the finder). Types in `types/duplicates.types.ts` (`FINDER_MODULES`: leads, contacts, organizations). There is
+    no per-record duplicates endpoint (the drawer panel was dropped with the admin-only decision).
+  - Page: `/admin/duplicates` (`ROUTES.ADMIN_DUPLICATES`, `adminPages` key `duplicates`, area `data`,
+    `components/settings/duplicates/DuplicatesView`): tabs **Groups** and **Dismissed**.
+  - Groups (`components/record-merge/DuplicateFinderView`): module pill tabs (Leads / Contacts / Organizations), a rule
+    `Select` from `finder-rules` (unsupported rules disabled with their reason; the selected rule's `describeRule`
+    sentence as helper text), hints (phone backfill pending, older organizations without stored name keys, similar names can't be
+    grouped), group cards (`DuplicateGroupCard`: the shared value, "N records", "+N you can't open", "Oversized";
+    members oldest first in a table that scrolls sideways inside the card; **Not duplicates** = a pair dismissal of the
+    visible members, at most 25; **Ignore this value**, the only action on an oversized group), one column on phones
+    and two from `lg`, **Load more** while `nextCursor` is set with "N groups hidden as not duplicates". A member's link
+    opens the record in its module drawer over the finder (`FinderRecordDrawer` loads the record by id), so
+    the loaded groups keep their place.
+  - Dismissed (`DismissedDuplicates`): per module, kind, the two records or the rule and a masked value, who, when,
+    **Undo dismissal**.
 
 ## 9. Deployment topology
 

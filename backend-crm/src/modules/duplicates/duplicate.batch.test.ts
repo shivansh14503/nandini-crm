@@ -96,3 +96,28 @@ describe('duplicate batch', () => {
         assert.equal(locks.length, 1);
     });
 });
+
+describe('duplicate batch: merged records (DAT-02)', () => {
+    const contact = (id: string, mobile: string, extra: Record<string, unknown> = {}) => ({
+        id,
+        contactCode: `CON-${id}`,
+        name: `Contact ${id}`,
+        organizationName: null,
+        assignedTo: 'asha',
+        createdBy: 'asha',
+        createdAt: 1,
+        mobile,
+        officePhone: null,
+        isDeleted: false,
+        ...extra,
+    });
+
+    it('never matches a merged record: it is deleted, and the live-scope reads leave it out', async () => {
+        const { tx } = memoryDb({ contact: [contact('m1', '+919811111111', { isDeleted: true, mergedIntoId: 's1', createdAt: 1 }), contact('s1', '+919822222222', { createdAt: 2 })] });
+        const rows = [{ mobile: '+919811111111' }, { mobile: '+919822222222' }];
+        const batch = await findDuplicatesBatch(tx, 'contacts', rows, admin, { rules: defaultRulesFor('contacts') });
+        assert.deepEqual(await batch.enforce(0, []), { acknowledged: [] });
+        // The live record holding the other number still warns (control).
+        await assert.rejects(batch.enforce(1, []), (err: unknown) => (err as { code?: string }).code === 'DUPLICATE_WARNING');
+    });
+});
