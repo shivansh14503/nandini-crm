@@ -18,6 +18,7 @@ import { assertFutureSlot, loadRatingConfig, newLeadRatingColumns, planLeadEdit,
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
+import { mergedOrNotFound, mergedRowReader } from '../shared/mergedRedirect.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
@@ -207,7 +208,9 @@ export const leadService = {
     },
 
     async getById(id: string, user: AuthUser): Promise<LeadDto> {
-        const row = await loadLead(prisma, id);
+        const row = await prisma.lead.findFirst({ where: { id, isDeleted: false }, include: leadInclude });
+        // A lead merged into another (DAT-02): 404 RECORD_MERGED pointing at the survivor when the user may view it.
+        if (!row) throw await mergedOrNotFound(mergedRowReader(prisma, 'lead'), 'lead', id, user, leadNotFound());
         assertRecordAccess(user, row, 'leads', 'view');
         return toLeadDto(row);
     },

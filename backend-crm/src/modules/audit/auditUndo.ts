@@ -172,6 +172,28 @@ export interface EntryActions {
     undo: ActionAvailability | null;
     /** null when the entry isn't a delete of a CRM record. */
     restore: ActionAvailability | null;
+    /**
+     * Record merge (DAT-02): set on a MERGE entry that names its merge (`_merge.mergeId`); the real checks run in the
+     * merge's undo plan (GET /api/record-merge/:id/undo). null on every other entry (a MERGED_INTO shows View merge).
+     */
+    undoMerge: (ActionAvailability & { mergeId: string }) | null;
+}
+
+/** The merge a MERGE / MERGED_INTO entry belongs to (`_merge.mergeId`), or null. */
+export function mergeIdOf(changes: unknown): string | null {
+    if (!isObject(changes) || !isObject(changes._merge)) return null;
+    const id = changes._merge.mergeId;
+    return typeof id === 'string' && id ? id : null;
+}
+
+/** Whether a MERGE entry's merge can be offered for undo, from the RecordMerge status (DAT-02). */
+function undoMergeOf(changes: unknown, reversed: boolean, mergeStatus: string | null | undefined): EntryActions['undoMerge'] {
+    const mergeId = mergeIdOf(changes);
+    if (!mergeId) return null;
+    if (reversed || mergeStatus === 'undone') return { mergeId, available: false, reason: 'Already undone.' };
+    if (mergeStatus === 'running' || mergeStatus === 'undoing') return { mergeId, available: false, reason: 'Merge in progress.' };
+    if (mergeStatus === null || mergeStatus === undefined) return { mergeId, available: false, reason: 'The merge record no longer exists.' };
+    return { mergeId, available: true };
 }
 
 const no = (reason: string): ActionAvailability => ({ available: false, reason });
@@ -186,18 +208,22 @@ export function entryActions(
     changes: unknown,
     status: 'live' | 'deleted' | 'missing' | null,
     reversed: boolean,
+    mergeStatus?: string | null,
 ): EntryActions {
-    if (!RECORD_ENTITY_TYPES.has(row.entityType)) return { undo: null, restore: null };
+    const none = { undo: null, restore: null, undoMerge: null };
+    if (!RECORD_ENTITY_TYPES.has(row.entityType)) return none;
+    // A merge is undone by its own undo (DAT-02), never by the field undo; a MERGED_INTO is never restorable.
+    if (row.action === 'MERGE') return { ...none, undoMerge: undoMergeOf(changes, reversed, mergeStatus) };
     if (row.action === 'DELETE') {
-        if (reversed) return { undo: null, restore: no('The record was already restored from this entry.') };
-        if (status === 'missing') return { undo: null, restore: no(MISSING) };
-        if (status === 'live') return { undo: null, restore: no('The record isn’t deleted any more.') };
-        return { undo: null, restore: { available: true } };
+        if (reversed) return { ...none, restore: no('The record was already restored from this entry.') };
+        if (status === 'missing') return { ...none, restore: no(MISSING) };
+        if (status === 'live') return { ...none, restore: no('The record isn’t deleted any more.') };
+        return { ...none, restore: { available: true } };
     }
-    if (!UNDOABLE_ACTIONS.has(row.action)) return { undo: null, restore: null };
-    if (reversed) return { undo: no('This change was already undone.'), restore: null };
-    if (status === 'missing') return { undo: no(MISSING), restore: null };
-    if (status === 'deleted') return { undo: no('The record is deleted. Restore it first.'), restore: null };
-    if (expandDiff(changes).length === 0) return { undo: no('This entry has no field changes to undo.'), restore: null };
-    return { undo: { available: true }, restore: null };
+    if (!UNDOABLE_ACTIONS.has(row.action)) return none;
+    if (reversed) return { ...none, undo: no('This change was already undone.') };
+    if (status === 'missing') return { ...none, undo: no(MISSING) };
+    if (status === 'deleted') return { ...none, undo: no('The record is deleted. Restore it first.') };
+    if (expandDiff(changes).length === 0) return { ...none, undo: no('This entry has no field changes to undo.') };
+    return { ...none, undo: { available: true } };
 }

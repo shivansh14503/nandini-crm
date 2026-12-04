@@ -4,6 +4,7 @@ import type { AuditEntry } from '../../services/audit.service.js';
 import { currentAuditOrigin } from '../../services/auditContext.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { recordMergedError } from '../shared/mergedRedirect.js';
 import { buildModuleFieldConfig, checkModulePayload } from '../form-configs/customFieldValidator.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { currentDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
@@ -27,6 +28,8 @@ function fakeService(records: Record<string, Record<string, unknown>>, refuse: R
         async getById(id, user) {
             calls.push({ op: 'get', id, user });
             const row = records[id];
+            // A record merged into another (DAT-02): its getById answers 404 RECORD_MERGED.
+            if (row?.mergedIntoId) throw recordMergedError('lead', { code: String(row.code) }, { id: String(row.mergedIntoId), code: 'LD-0001' });
             if (!row || row.isDeleted) throw HttpError.notFound('Lead not found');
             return { ...row };
         },
@@ -172,6 +175,21 @@ describe('runMassAction', () => {
             { id: 'd', label: 'd', reason: 'Already deleted', kind: 'skipped' },
             { id: 'e', label: 'Bad', reason: 'Someone else changed it.', kind: 'failed' },
         ]);
+    });
+
+    it('skips a record merged into another as already deleted (404 RECORD_MERGED, DAT-02)', async () => {
+        const t = setup({
+            records: {
+                a: { id: 'a', subject: 'Call', assignedTo: 'meena' },
+                m: { id: 'm', code: 'LD-0002', subject: 'Merged', assignedTo: 'meena', isDeleted: true, mergedIntoId: 'a' },
+            },
+            run: transferRun(['a', 'm'], { module: 'activities' }),
+        });
+        await runMassAction('run-1', t.deps);
+        const run = (await t.store.get('run-1'))!;
+        assert.equal(run.status, 'completed');
+        assert.deepEqual([run.processed, run.succeeded, run.skipped, run.failed], [2, 1, 1, 0]);
+        assert.deepEqual(await detailsOf(t.store), [{ id: 'm', label: 'm', reason: 'Already deleted', kind: 'skipped' }]);
     });
 
     it('sets a custom field with the record’s other custom fields and skips records already set', async () => {

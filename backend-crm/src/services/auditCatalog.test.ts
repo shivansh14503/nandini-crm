@@ -259,3 +259,27 @@ describe('labelFromChanges', () => {
         assert.equal(labelFromChanges('Lead', 'id', 'not an object'), undefined);
     });
 });
+
+describe('record merge entries (DAT-02)', () => {
+    const merge = {
+        mobile: { from: '', to: '+919811234567' },
+        _merge: { mergeId: 'm1', role: 'survivor', label: 'Asha Rao', code: 'LD-0007', loser: { id: 'l', code: 'LD-0012', label: 'Asha R' }, counts: { 'Activity.relatedId': 3 }, mode: 'inline' },
+        _duplicatesAcknowledged: [{ ruleId: 'leads.email' }],
+    };
+
+    it('MERGE is a diff whose changed fields leave out _merge', () => {
+        assert.equal(changedFieldsOf('MERGE', merge), '|mobile|');
+        assert.equal(changedFieldsOf('MERGED_INTO', { _merge: { mergeId: 'm1' } }), null);
+    });
+
+    it('MERGE and MERGED_INTO are NOTICE', () => {
+        assert.equal(severityFor('MERGE', 'DATA'), 'NOTICE');
+        assert.equal(severityFor('MERGED_INTO', 'DATA'), 'NOTICE');
+    });
+
+    it('labels a merge entry from its own label in _merge when the diff names nothing', () => {
+        assert.equal(labelFromChanges('Lead', 'x', merge), 'Asha Rao');
+        assert.equal(labelFromChanges('Organization', 'x', { _merge: { label: 'ACME LTD' } }), 'ACME LTD');
+        assert.equal(labelFromChanges('Contact', 'x', { name: { from: 'A', to: 'B' }, _merge: { label: 'Old' } }), 'B');
+    });
+});

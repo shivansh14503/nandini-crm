@@ -41,6 +41,7 @@ import { useOrganizationColumns } from './organizationColumns';
 import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { useDropdownPillOptions } from '../common/filterPills/useDropdownPillOptions';
+import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: ExtendedOrganization[] = [];
@@ -247,6 +248,8 @@ export function OrganizationsMasterView() {
     const drawerOnPage = drawerOrgId ? (embeddedInSearch ? scopeRows : paginatedOrganizations).find((o) => o.id === drawerOrgId) : undefined;
     const drawerDetail = useOrganization(drawerOrgId && !drawerOnPage ? drawerOrgId : undefined);
     const selectedDrawerOrg = drawerOnPage ?? (drawerOrgId ? (drawerDetail.data ?? null) : null);
+    // A merged-away organization opened by id (a save flash, a recent view, an old link) shows its surviving organization instead (DAT-02).
+    const mergedToast = useMergedRecordRedirect('organizations', drawerDetail.error, setDrawerOrgId);
 
     const handleSort = (field: SortField) => {
         if (sortField === field) {
@@ -512,12 +515,15 @@ export function OrganizationsMasterView() {
             }
             isDrawerOpen={Boolean(selectedDrawerOrg)}
             toast={
-                <AppToast
-                    open={toast.open}
-                    message={toast.message}
-                    severity={toast.severity}
-                    onClose={() => setToast((t) => ({ ...t, open: false }))}
-                />
+                <>
+                    <AppToast
+                        open={toast.open}
+                        message={toast.message}
+                        severity={toast.severity}
+                        onClose={() => setToast((t) => ({ ...t, open: false }))}
+                    />
+                    {mergedToast}
+                </>
             }
         >
             <DataImportModal

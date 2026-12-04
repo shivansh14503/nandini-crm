@@ -14,6 +14,7 @@ export const QUEUE_NAMES = {
     calendarSync: 'crm-calendar-sync',
     recordEvents: 'crm-events',
     massAction: 'crm-mass-action',
+    recordMerge: 'crm-record-merge',
 } as const;
 
 /** How long a producer waits for Redis before falling back to synchronous processing. */
@@ -142,6 +143,18 @@ export const recordEventsQueue = () =>
  */
 export const massActionQueue = () =>
     getQueue(QUEUE_NAMES.massAction, {
+        attempts: 1,
+        removeOnComplete: { age: 24 * 60 * 60, count: 200 },
+        removeOnFail: { age: 7 * 24 * 60 * 60 },
+    });
+
+/**
+ * Record merges above the inline limit (DAT-02; src/jobs/workers/recordMerge.worker.ts): one job per run, once each. The
+ * RecordMerge row holds the phase and the progress; a stalled run is picked up again from it by the resume ticker,
+ * never by a BullMQ retry.
+ */
+export const recordMergeQueue = () =>
+    getQueue(QUEUE_NAMES.recordMerge, {
         attempts: 1,
         removeOnComplete: { age: 24 * 60 * 60, count: 200 },
         removeOnFail: { age: 7 * 24 * 60 * 60 },

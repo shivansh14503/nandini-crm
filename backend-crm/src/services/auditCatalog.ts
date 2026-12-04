@@ -224,7 +224,18 @@ export type AuditAction =
     /** Records marked "Not duplicates", or a value ignored, in the duplicate finder (DAT-02, entity `DuplicateDismissal`). NOTICE. */
     | 'DUPLICATE_DISMISS'
     /** A "Not duplicates" mark removed (DAT-02, entity `DuplicateDismissal`). NOTICE. */
-    | 'DUPLICATE_UNDISMISS';
+    | 'DUPLICATE_UNDISMISS'
+    /**
+     * Another record of the module was merged into this one (DAT-02, record-merge/*; on the survivor): the survivor's
+     * field diff plus `_merge: { mergeId, role: 'survivor', label, code, loser: { id, code, label }, counts, mode }`.
+     * Undone by the merge's own undo (a REVERT with `revertsId` = this entry). NOTICE.
+     */
+    | 'MERGE'
+    /**
+     * This record was merged into another and hidden (DAT-02; on the loser): `_merge: { mergeId, role: 'loser', label,
+     * code, survivor: { id, code, label } }`. Never restorable on its own (the merge's undo writes its RESTORE). NOTICE.
+     */
+    | 'MERGED_INTO';
 
 /** DATA = a CRM record changed; CONFIG = an admin setting changed; SECURITY = sign-ins and refused access. */
 export type AuditCategory = 'DATA' | 'CONFIG' | 'SECURITY';
@@ -342,13 +353,13 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
 ]);
 
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
-const DIFF_ACTIONS: ReadonlySet<AuditAction> = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP', 'CONVERT', 'REVERT', 'EMAIL_CHECK', 'RSVP']);
+const DIFF_ACTIONS: ReadonlySet<AuditAction> = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP', 'CONVERT', 'REVERT', 'EMAIL_CHECK', 'RSVP', 'MERGE']);
 
 /**
  * Keys inside a diff that describe the entry rather than a changed field (`_duplicatesAcknowledged`: the possible
- * duplicates a save went ahead with, DAT-01).
+ * duplicates a save went ahead with, DAT-01; `_merge`: the record merge a MERGE / MERGED_INTO / its undo belongs to, DAT-02).
  */
-const NON_FIELD_KEYS = new Set(['_meta', 'followUp', '_duplicatesAcknowledged']);
+const NON_FIELD_KEYS = new Set(['_meta', 'followUp', '_duplicatesAcknowledged', '_merge']);
 
 const asObject = (value: unknown): Record<string, unknown> | undefined =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -376,7 +387,7 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
 
 /**
  * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, "Not
- * duplicates" marks (DAT-02), any admin setting,
+ * duplicates" marks and record merges (DAT-02), any admin setting,
  * password changes, set-password links sent and used, and sessions signed out from My Profile.
  * WARNING: failed sign-ins, accounts locked by wrong passwords, refused access, an admin signing in as someone else, and a
  * security alert raised (SEC-12; the alert for admin access granted is written CRITICAL by its caller).
@@ -385,7 +396,7 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
     if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START' || action === 'SECURITY_ALERT') return 'WARNING';
-    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE', 'DUPLICATE_DISMISS', 'DUPLICATE_UNDISMISS'].includes(action) || category === 'CONFIG') {
+    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE', 'DUPLICATE_DISMISS', 'DUPLICATE_UNDISMISS', 'MERGE', 'MERGED_INTO'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
     }
     return 'INFO';
@@ -469,11 +480,14 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
     const c = (changes && typeof changes === 'object' && !Array.isArray(changes) ? changes : {}) as Record<string, unknown>;
     const meta = (c._meta && typeof c._meta === 'object' ? c._meta : {}) as Record<string, unknown>;
     const pick = (...keys: string[]) => keys.map((key) => snapshotValue(c, key)).find(Boolean);
+    // A record merge entry (DAT-02) carries the record's own label in `_merge` (its diff may not hold the name).
+    const merge = (c._merge && typeof c._merge === 'object' ? c._merge : {}) as Record<string, unknown>;
     switch (entityType) {
         case 'Organization':
-            return pick('organizationName');
+            return pick('organizationName') ?? text(merge.label);
         case 'Contact':
         case 'Lead':
+            return pick('name') ?? text(merge.label);
         case 'Referral':
             return pick('name');
         case 'Opportunity':

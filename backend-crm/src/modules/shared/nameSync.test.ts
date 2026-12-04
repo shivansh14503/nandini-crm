@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { TransactionClient } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { propagateContactName, propagateOrganizationName } from './nameSync.js';
+import { propagateContactName, propagateOrganizationName, syncRelatedLabel } from './nameSync.js';
 
 const actor: AuthUser = { id: 1, username: 'palak', role: 'Admin' };
 
@@ -65,5 +65,26 @@ describe('propagateContactName: activities', () => {
     it('leaves activities out of the counts when nothing changed', async () => {
         const { tx } = fakeTx(0);
         assert.deepEqual(await propagateContactName(tx, 'c1', 'Asha Rao', actor), {});
+    });
+});
+
+/** DAT-02 PR 2: the related label and code on a record's activities (soft-deleted ones included). */
+describe('syncRelatedLabel', () => {
+    it('rewrites relatedTo / relatedCode where either differs, with no isDeleted filter', async () => {
+        const calls: { where: Record<string, unknown>; data: Record<string, unknown> }[] = [];
+        const tx = {
+            activity: {
+                updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+                    calls.push(args);
+                    return { count: 4 };
+                },
+            },
+        } as unknown as TransactionClient;
+        assert.equal(await syncRelatedLabel(tx, 'leads', 'L1', 'Asha', 'LD-0001'), 4);
+        assert.deepEqual(calls[0].data, { relatedTo: 'Asha', relatedCode: 'LD-0001' });
+        assert.equal(calls[0].where.relatedModule, 'leads');
+        assert.equal(calls[0].where.relatedId, 'L1');
+        assert.ok(!('isDeleted' in calls[0].where));
+        assert.equal((calls[0].where.OR as unknown[]).length, 4);
     });
 });

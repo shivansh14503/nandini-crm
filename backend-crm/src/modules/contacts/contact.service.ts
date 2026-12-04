@@ -20,6 +20,7 @@ import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefet
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { acquireLocks, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
+import { mergedOrNotFound, mergedRowReader } from '../shared/mergedRedirect.js';
 import { toContactData, toContactDto, type ContactDto } from './contact.mapper.js';
 import { CONTACT_SORT_FIELDS, contactInputSchema, contactListQuerySchema, type ContactInput } from './contact.validator.js';
 
@@ -50,7 +51,7 @@ export const demotedPrimaryEntry = (contactId: string, newPrimaryId: string, act
  * An explicit `organizationId` must point at a live organization, whose name then wins. Otherwise the typed
  * organization name is linked to the live organization with that exact name, if there is one.
  */
-async function resolveOrganization(tx: TransactionClient, input: ContactInput, lookups?: PrefetchedLookups): Promise<{ id: string | null; name: string }> {
+export async function resolveOrganization(tx: TransactionClient, input: ContactInput, lookups?: PrefetchedLookups): Promise<{ id: string | null; name: string }> {
     if (input.organizationId) {
         const org = await tx.organization.findFirst({
             where: { id: input.organizationId, isDeleted: false },
@@ -190,7 +191,8 @@ export const contactService = {
 
     async getById(id: string, user: AuthUser): Promise<ContactDto> {
         const row = await prisma.contact.findFirst({ where: { id, isDeleted: false }, include });
-        if (!row) throw notFound();
+        // A contact merged into another (DAT-02): 404 RECORD_MERGED pointing at the survivor when the user may view it.
+        if (!row) throw await mergedOrNotFound(mergedRowReader(prisma, 'contact'), 'contact', id, user, notFound());
         assertRecordAccess(user, row, 'contacts', 'view');
         return toContactDto(row);
     },

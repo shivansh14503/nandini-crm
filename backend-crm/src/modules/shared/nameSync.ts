@@ -76,6 +76,20 @@ export async function propagateReferralName(tx: TransactionClient, referralId: s
     return compact({ leads: leads.count, opportunities: opportunities.count });
 }
 
+/**
+ * The label and code of a record on the activities related to it (`Activity.relatedTo` / `relatedCode`), soft-deleted
+ * activities included (a later restore shows the right record). Leads have no name sync and nothing else rewrites
+ * `relatedCode`, so the record merge (DAT-02) calls it when the survivor's label changed, and its undo for both records.
+ * Not wired into ordinary saves (owner decision: the merge only). Rows already holding both values are left alone.
+ */
+export async function syncRelatedLabel(tx: TransactionClient, module: string, id: string, label: string, code: string): Promise<number> {
+    const result = await tx.activity.updateMany({
+        where: { relatedModule: module, relatedId: id, OR: [{ relatedTo: { not: label } }, { relatedTo: null }, { relatedCode: { not: code } }, { relatedCode: null }] },
+        data: { relatedTo: label, relatedCode: code },
+    });
+    return result.count;
+}
+
 /** Clears the list / search / dashboard caches of the entities a rename touched (after commit). */
 export async function invalidateSyncedCaches(counts: NameSyncCounts | undefined): Promise<void> {
     if (!counts) return;

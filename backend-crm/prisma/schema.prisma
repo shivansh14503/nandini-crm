@@ -1664,7 +1664,7 @@ model City {
 model RecordEvent {
   /// Ever-increasing: id order is commit order within a record.
   id            BigInt    @id @default(autoincrement())
-  /// created | updated | deleted | restored | converted
+  /// created | updated | deleted | restored | converted | merged (DAT-02: a lead / contact / organization merged into another)
   type          String    @db.NVarChar(20)
   /// CRM module key (`leads`, `opportunities` …).
   module        String    @db.NVarChar(40)
@@ -2447,6 +2447,89 @@ model DuplicateDismissal {
   @@index([module, idLow])
   @@index([module, idHigh])
   @@index([dismissedAt])
+}
+
+// ── Record merge (Admin › Data › Duplicates, DAT-02) ─────────────────────────────
+
+/// One merge of a lead, contact or organization (the loser) into another of its module (the survivor), DAT-02 PR 2
+/// (record-merge/*, system-design §3.12). Mutable state and the source of truth for undo: picks, the survivor's field
+/// diff, both records as they were, counts, status of the inline run or the `crm-record-merge` job, and the undo.
+///
+/// Hand-written in migration 20270124090000_record_merge (Prisma can't model filtered indexes; keep it out of this file
+/// and expect it in `prisma migrate diff` output):
+///   UX_RecordMerge_active_loser UNIQUE (loserId) WHERE status IN ('running','undoing')
+model RecordMerge {
+  id                String    @id @default(uuid()) @db.NVarChar(50)
+  /// The merge request's audit requestId: every MERGE / MERGED_INTO / follow-up entry of the merge carries it.
+  requestId         String    @db.NVarChar(50)
+  /// The request's audit origin (route, session, IP, impersonator) as JSON; job phases and sweeps run under it (source JOB).
+  originJson        String?   @db.NVarChar(Max)
+  /// When the second straggler sweep ran (20 s after the merge finished).
+  sweptAt           DateTime?
+  undoRequestId     String?   @db.NVarChar(50)
+  undoOriginJson    String?   @db.NVarChar(Max)
+  /// leads | contacts | organizations
+  module            String    @db.NVarChar(20)
+  survivorId        String    @db.NVarChar(50)
+  loserId           String    @db.NVarChar(50)
+  /// running | done | failed | undoing | undone | undo_failed
+  status            String    @db.NVarChar(12)
+  /// inline | job
+  mode              String    @db.NVarChar(6)
+  /// Job only: move | finish | undo_move | undo_finish
+  phase             String?   @db.NVarChar(12)
+  /// The validated request (picks, phones, emails, renameNameLinks) plus survivorLabel / survivorCode / loserLabel / loserCode.
+  picksJson         String    @db.NVarChar(Max)
+  /// The survivor's field diff `[{ key, before, after, source: 'loser' }]`.
+  fieldsJson        String    @db.NVarChar(Max)
+  survivorBeforeJson String  @db.NVarChar(Max)
+  loserSnapshotJson String    @db.NVarChar(Max)
+  /// `{ "<Table>.<column>": n }`, from the manifest.
+  countsJson        String?   @db.NVarChar(Max)
+  estimatedRows     Int       @default(0)
+  movedRows         Int       @default(0)
+  /// The MERGE (survivor), MERGED_INTO (loser) and REVERT (undo) audit entries.
+  mergeAuditId      BigInt?
+  loserAuditId      BigInt?
+  undoAuditId       BigInt?
+  requestedBy       String    @db.NVarChar(50)
+  createdAt         DateTime  @default(now())
+  finishedAt        DateTime?
+  undoneAt          DateTime?
+  undoneBy          String?   @db.NVarChar(50)
+  error             String?   @db.NVarChar(1000)
+  /// Job claim (the runner holding the run) and its heartbeat, as on MassAction.
+  claimToken        String?   @db.NVarChar(50)
+  heartbeatAt       DateTime?
+
+  @@index([module, createdAt])
+  @@index([survivorId])
+  @@index([loserId])
+  @@index([status, heartbeatAt])
+}
+
+/// The manifest of a merge (DAT-02): one row per row the merge changed, written by the same statement that changed it
+/// (`UPDATE … OUTPUT … INTO`), never updated. Undo replays it backwards for rows that have not drifted. No foreign key
+/// in either direction, no CHECK constraint and no trigger: SQL Server refuses an OUTPUT INTO target that has any.
+model RecordMergeMove {
+  id         BigInt   @id @default(autoincrement())
+  mergeId    String   @db.NVarChar(50)
+  /// repoint | deleted | field | json | text
+  kind       String   @db.NVarChar(10)
+  tableName  String   @db.NVarChar(40)
+  rowId      String   @db.NVarChar(50)
+  columnName String   @db.NVarChar(40)
+  oldValue   String?  @db.NVarChar(Max)
+  newValue   String?  @db.NVarChar(Max)
+  /// The denormalised label the same statement overwrote; for EntityEmail repoints the address.
+  oldName    String?  @db.NVarChar(400)
+  /// Activity.relatedCode before.
+  oldCode    String?  @db.NVarChar(50)
+  /// The full row of a `deleted` row; the prior JSON of a `json` row.
+  rowJson    String?  @db.NVarChar(Max)
+  createdAt  DateTime @default(now())
+
+  @@index([mergeId, tableName])
 }
 
 // ── Holidays (Admin › Holidays) ────────────────────────────────────────────────

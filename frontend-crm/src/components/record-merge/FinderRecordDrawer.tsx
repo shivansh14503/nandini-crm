@@ -5,6 +5,7 @@ import { useContact, useLead, useOrganization } from '@/hooks/queries';
 import { LeadDetailDrawer } from '@/components/leads/LeadDetailDrawer';
 import { ContactDetailDrawer } from '@/components/contacts/ContactDetailDrawer';
 import { OrganizationDetailDrawer } from '@/components/organizations/OrganizationDetailDrawer';
+import { isRecordMerged } from '@/services/recordMerge.service';
 import type { FinderModule } from '@/types/duplicates.types';
 
 /** Called once when the record can't be shown: `gone` = it no longer exists (deleted or merged), else the load failed. */
@@ -28,10 +29,10 @@ export function FinderRecordDrawer({ record, onClose, onUnavailable }: FinderRec
     return <OrganizationDrawer id={record.id} onClose={onClose} onUnavailable={onUnavailable} />;
 }
 
-/** Reports a record that resolved to `null` (404) or failed to load, once its request has settled. */
-function useReportUnavailable(query: { data: unknown; isError: boolean; isFetching: boolean }, onUnavailable: OnUnavailable) {
-    const gone = query.data === null;
-    const failed = query.isError && !query.data;
+/** Reports a record that resolved to `null` (404), was merged away (404 RECORD_MERGED) or failed to load, once its request has settled. */
+function useReportUnavailable(query: { data: unknown; error: unknown; isError: boolean; isFetching: boolean }, onUnavailable: OnUnavailable) {
+    const gone = query.data === null || isRecordMerged(query.error);
+    const failed = query.isError && !query.data && !gone;
     useEffect(() => {
         if (!query.isFetching && (gone || failed)) onUnavailable(gone);
     }, [gone, failed, query.isFetching, onUnavailable]);

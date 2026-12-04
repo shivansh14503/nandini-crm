@@ -34,6 +34,7 @@ import { codeSearchPrefix, gstSearchPrefix } from '../shared/searchTerms.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
+import { mergedOrNotFound, mergedRowReader } from '../shared/mergedRedirect.js';
 import { toOrganizationDto, type OrganizationDto, type OrganizationRow } from './organization.mapper.js';
 import { assertOrganizationEditable } from './organization.lock.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
@@ -49,7 +50,8 @@ import {
 
 const RECENT_ENTITY = 'organizations';
 const DEFAULT_COUNTRY = 'IN';
-const MAX_HIERARCHY_DEPTH = 25;
+/** How far up a parent chain the cycle checks walk (`resolveParentId`, the record merge's parent-cycle fix). */
+export const MAX_HIERARCHY_DEPTH = 25;
 /** What every organization list row loads (also the server-side list's rows, organization.listQuery.ts). */
 export const organizationListInclude = { corporateEmails: emailsInclude } as const;
 const include = organizationListInclude;
@@ -240,7 +242,7 @@ export const ruleValues = (input: OrganizationWriteInput): Record<string, unknow
  * Links `memberOf` (free text in the form) to the live organization with that exact name, if any.
  * Rejects links that would make an organization its own ancestor.
  */
-async function resolveParentId(tx: TransactionClient, parentName: string | undefined, selfId?: string): Promise<string | null> {
+export async function resolveParentId(tx: TransactionClient, parentName: string | undefined, selfId?: string): Promise<string | null> {
     if (!parentName) return null;
     const parent = await tx.organization.findFirst({
         where: { organizationName: parentName, isDeleted: false, ...(selfId ? { NOT: { id: selfId } } : {}) },
@@ -540,7 +542,8 @@ export const organizationService = {
 
     async getById(id: string, user: AuthUser): Promise<OrganizationDto> {
         const row = await prisma.organization.findFirst({ where: { id, isDeleted: false }, include });
-        if (!row) throw notFound();
+        // An organization merged into another (DAT-02): 404 RECORD_MERGED pointing at the survivor when the user may view it.
+        if (!row) throw await mergedOrNotFound(mergedRowReader(prisma, 'organization'), 'organization', id, user, notFound());
         assertRecordAccess(user, row, 'organizations', 'view');
 
         await recentViewsService.record(user.id, RECENT_ENTITY, id);

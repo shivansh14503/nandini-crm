@@ -87,8 +87,11 @@ export interface AuditEntryResponse {
     /** Other entries of the same request (first 100). */
     related: AuditListItem[];
     relatedCount: number;
-    /** Undo (field / status change of a CRM record) and Restore (its delete); null when the entry offers neither. */
-    actions: { undo: AuditActionAvailability | null; restore: AuditActionAvailability | null };
+    /**
+     * Undo (field / status change of a CRM record) and Restore (its delete); null when the entry offers neither.
+     * `undoMerge` (DAT-02): a MERGE entry's merge, undone through the merge's own undo (MergeUndoDialog).
+     */
+    actions: { undo: AuditActionAvailability | null; restore: AuditActionAvailability | null; undoMerge?: (AuditActionAvailability & { mergeId: string }) | null };
     /** The entry that undid / restored this one. */
     reversedBy: AuditListItem | null;
     /** The entry this one undid / restored. */

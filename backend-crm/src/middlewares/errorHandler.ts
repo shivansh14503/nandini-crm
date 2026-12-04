@@ -6,14 +6,14 @@ import { ENV } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { auditService } from '../services/audit.service.js';
 import type { DuplicatePayload } from '../modules/duplicates/duplicate.types.js';
-import { HttpError, type ApiFieldError } from '../utils/httpError.js';
+import { HttpError, type ApiFieldError, type MergedPointer } from '../utils/httpError.js';
 import { isTransactionUnavailableError, isWriteConflictError } from '../utils/prismaErrors.js';
 import { redactUrl } from '../utils/redactUrl.js';
 
 // Re-exported so existing imports from this module keep working.
 export { HttpError } from '../utils/httpError.js';
 
-/** Error body matching the frontend's `ApiError` (`{ status: 'error', message, code?, errors?, duplicates? }`). */
+/** Error body matching the frontend's `ApiError` (`{ status: 'error', message, code?, errors?, duplicates?, merged? }`). */
 export interface ErrorBody {
     status: 'error';
     message: string;
@@ -21,6 +21,8 @@ export interface ErrorBody {
     errors?: ApiFieldError[];
     /** 409 DUPLICATE_RECORD / DUPLICATE_WARNING of the duplicate rules (DAT-01): matches and acknowledgement token. */
     duplicates?: DuplicatePayload;
+    /** 404 RECORD_MERGED (DAT-02): the live record the requested one was merged into. */
+    merged?: MergedPointer;
 }
 
 /** Best-effort list of the columns behind a unique / FK violation; the meta shape varies with driver adapters. */
@@ -119,7 +121,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
 
     if (err instanceof HttpError) {
         statusCode = err.statusCode;
-        body = { status: 'error', message: err.message, code: err.code, errors: err.errors, duplicates: err.duplicates };
+        body = { status: 'error', message: err.message, code: err.code, errors: err.errors, duplicates: err.duplicates, merged: err.merged };
     } else if (err instanceof ZodError) {
         statusCode = StatusCodes.BAD_REQUEST;
         body = {

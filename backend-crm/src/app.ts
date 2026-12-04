@@ -40,8 +40,10 @@ import emailValidationRouter from './modules/email-verification/emailValidation.
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
 import massActionRouter from './modules/mass-actions/massAction.routes.js';
 import duplicateRouter from './modules/duplicates/duplicate.routes.js';
+import recordMergeRouter from './modules/record-merge/recordMerge.routes.js';
 import duplicateRulesAdminRouter from './modules/duplicates/duplicateRules.admin.routes.js';
 import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
+import { startRecordMergeResume, stopRecordMergeResume } from './modules/record-merge/recordMerge.runner.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
 import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-health/systemHealth.check.js';
@@ -181,6 +183,7 @@ app.use('/api/email-validation', emailValidationRouter);
 app.use('/api/admin/mass-actions', massActionRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);
+app.use('/api/record-merge', recordMergeRouter);
 app.use('/api/admin/duplicate-rules', duplicateRulesAdminRouter);
 // Admin › Storage & Backups (DAT-07 / DAT-08): database size against the Express cap, backup status, restore drills.
 app.use('/api/admin/system-health', systemHealthRouter);
@@ -243,6 +246,9 @@ async function start(): Promise<Server> {
     // Mass updates a restart or a crash interrupted (Admin › Data › Mass Update) carry on from their last chunk
     // (checked now and every 30 s).
     startMassActionResume();
+    // Record merges (DAT-02): stalled background merges / undos carry on, and finished merges get their second
+    // straggler sweep 20 s after they finished (checked now and every 30 s, with or without Redis).
+    startRecordMergeResume();
     // Security alerts (SEC-12): failed sign-ins and deletes recounted every minute (one process at a time with Redis).
     startSecurityAlertSweep();
     // Storage and backup warnings (DAT-07 / DAT-08): checked every hour from 2 minutes after start-up (one process at
@@ -279,6 +285,7 @@ function registerShutdown(server: Server): void {
         server.close(async () => {
             stopDatabaseKeepAlive();
             stopMassActionResume();
+            stopRecordMergeResume();
             stopSecurityAlertSweep();
             stopSystemHealthCheck();
             await stopWorkers();

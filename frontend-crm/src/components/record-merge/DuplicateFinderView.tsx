@@ -7,14 +7,17 @@ import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { EmptyState, PillTabs, errorMessage, inputSx } from '@/components/settings/form-customization/builderUi';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { usePermissions } from '@/hooks/usePermissions';
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import { DUPLICATE_FINDER_KEY, useDismissDuplicates, useDuplicateGroups, useFinderRules } from '@/hooks/queries/useDuplicateFinder';
-import { FINDER_MODULES, type DuplicateGroup, type FinderModule, type FinderRule } from '@/types/duplicates.types';
+import { FINDER_MODULES, type DuplicateGroup, type DuplicateGroupMember, type FinderModule, type FinderRule } from '@/types/duplicates.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { ConfirmDismissDialog } from './ConfirmDismissDialog';
 import { DuplicateGroupCard } from './DuplicateGroupCard';
 import { FINDER_MODULE_LABEL, FINDER_MODULE_SERIES, finderNoun, finderRuleDescription, outlinedActionSx } from './duplicateFinderUi';
 import { FinderRecordDrawer } from './FinderRecordDrawer';
+import { PickMergePairDialog } from './PickMergePairDialog';
+import { RecordMergeDialog, type MergeOutcome } from './RecordMergeDialog';
 
 type Toast = { open: boolean; message: string; severity: 'success' | 'error' | 'info' };
 
@@ -23,9 +26,13 @@ type Toast = { open: boolean; message: string; severity: 'success' | 'error' | '
  * record drawers or lists): groups of records of one module (Leads / Contacts / Organizations tabs) that share a
  * value under one duplicate rule (mobile, email, GSTIN, PAN, company name), oldest record first. Every group is
  * listed; records the admin can't open are counted, not shown. "Not duplicates" hides a group for everyone; "Ignore
- * this value" hides every group of a placeholder value.
+ * this value" hides every group of a placeholder value. "Compare & merge" (PR 3) merges two records of a group (a
+ * larger group asks which two first); the result offers Undo and opens the kept record.
+ *
+ * `onMerged` hands the merge's outcome to the Duplicates page, which shows its result snackbar (and, for a background
+ * merge, refreshes the screens when it ends) above the module and tab switches.
  */
-export function DuplicateFinderView() {
+export function DuplicateFinderView({ onMerged }: { onMerged: (outcome: MergeOutcome) => void }) {
     useDisplayFormats(); // dates and counts follow an admin's format change
     const [module, setModule] = useState<FinderModule>('leads');
 
@@ -38,14 +45,17 @@ export function DuplicateFinderView() {
                 sx={{ p: 0.5, borderRadius: '10px', backgroundColor: 'var(--mui-palette-background-subtle)', border: '1px solid var(--mui-palette-border-main)' }}
             />
             {/* Keyed: each module keeps its own rule choice and groups. */}
-            <ModuleFinder key={module} module={module} />
+            <ModuleFinder key={module} module={module} onMerged={onMerged} />
         </Box>
     );
 }
 
-function ModuleFinder({ module }: { module: FinderModule }) {
+function ModuleFinder({ module, onMerged }: { module: FinderModule; onMerged: (outcome: MergeOutcome) => void }) {
     const showRecordNumber = useShowRecordNumber();
     const showNumber = showRecordNumber(FINDER_MODULE_SERIES[module]);
+    // A merge also needs the module's Edit permission (and edit access to both records, checked by the API).
+    const { can } = usePermissions();
+    const canEditModule = can(module, 'edit');
     const rulesQuery = useFinderRules(module);
     const rules = useMemo(() => rulesQuery.data?.rules ?? [], [rulesQuery.data]);
     const [pickedRuleId, setPickedRuleId] = useState<string | null>(null);
@@ -56,6 +66,9 @@ function ModuleFinder({ module }: { module: FinderModule }) {
     const [confirm, setConfirm] = useState<{ kind: 'pair'; group: DuplicateGroup; ids: string[] } | { kind: 'value'; group: DuplicateGroup } | null>(null);
     const [openRecord, setOpenRecord] = useState<{ module: FinderModule; id: string } | null>(null);
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
+    // Compare & merge: a larger group first asks which two; the dialog compares them; the result offers Undo.
+    const [pairPick, setPairPick] = useState<DuplicateGroupMember[] | null>(null);
+    const [mergePair, setMergePair] = useState<[string, string] | null>(null);
     const queryClient = useQueryClient();
     const noun = finderNoun(module);
 
@@ -235,10 +248,15 @@ function ModuleFinder({ module }: { module: FinderModule }) {
                                     group={group}
                                     view={view}
                                     showNumber={showNumber}
+                                    canEditModule={canEditModule}
                                     busy={dismiss.isPending}
                                     onOpenRecord={openMember}
                                     onNotDuplicates={(ids) => setConfirm({ kind: 'pair', group, ids })}
                                     onIgnoreValue={() => setConfirm({ kind: 'value', group })}
+                                    onMerge={(ids) => {
+                                        if (ids.length === 2) setMergePair([ids[0], ids[1]]);
+                                        else setPairPick(group.members);
+                                    }}
                                 />
                             ))}
                         </Box>
@@ -285,6 +303,31 @@ function ModuleFinder({ module }: { module: FinderModule }) {
                 ) : null}
             </ConfirmDismissDialog>
 
+            {pairPick && (
+                <PickMergePairDialog
+                    members={pairPick}
+                    showNumber={showNumber}
+                    onClose={() => setPairPick(null)}
+                    onPick={(ids) => {
+                        setPairPick(null);
+                        setMergePair(ids);
+                    }}
+                />
+            )}
+            {mergePair && (
+                <RecordMergeDialog
+                    module={module}
+                    ids={mergePair}
+                    showNumber={showNumber}
+                    onClose={() => setMergePair(null)}
+                    onMerged={(outcome) => {
+                        setMergePair(null);
+                        onMerged(outcome);
+                        // Merged in the request: open the kept record. A background merge shows its progress instead.
+                        if (outcome.status === 'done') openMember(outcome.survivorId);
+                    }}
+                />
+            )}
             <FinderRecordDrawer record={openRecord} onClose={() => setOpenRecord(null)} onUnavailable={onRecordUnavailable} />
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>

@@ -358,3 +358,23 @@ describe('displayTime', () => {
         assert.equal(displayTime(new Date('2026-10-12T13:45:00Z'), { ...formats, timeFormat: '24h' }), '10/12/2026, 19:15');
     });
 });
+
+describe('record merge entries (DAT-02)', () => {
+    const merge = {
+        name: { from: 'Asha', to: 'Asha Rao' },
+        _merge: { mergeId: 'm1', role: 'survivor', loser: { id: 'l', code: 'LD-0012', label: 'Asha R' }, counts: { 'Activity.relatedId': 2 }, mode: 'inline' },
+    };
+
+    it('expands the MERGE diff and keeps _merge out of the fields and details', () => {
+        assert.deepEqual(fieldRows('MERGE', 'leads', merge, labeler), [{ key: 'name', label: 'Name', before: 'Asha', after: 'Asha Rao' }]);
+        assert.deepEqual(detailRows('MERGE', 'leads', merge, labeler), []);
+        assert.deepEqual(detailRows('MERGED_INTO', 'leads', { _merge: { mergeId: 'm1' } }, labeler), []);
+    });
+
+    it('summarizes merges and their undo', () => {
+        assert.equal(summarize('MERGE', 'leads', merge, labeler), 'Merged LD-0012 into this record · Changed Name');
+        assert.equal(summarize('MERGED_INTO', 'leads', { _merge: { survivor: { id: 's', code: 'LD-0007', label: 'Asha Rao' } } }, labeler), 'Merged into LD-0007');
+        assert.equal(summarize('REVERT', 'leads', { _merge: { mergeId: 'm1', undo: true } }, labeler), 'Merge undone');
+        assert.equal(actionLabel('MERGE'), 'Merged');
+    });
+});
