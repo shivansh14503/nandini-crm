@@ -6,3 +6,4 @@ import '../assignment/assignmentPolicy.js';
 import '../auth/passwordPolicy.js';
 import '../auth/sessionPolicy.js';
 import '../security-alerts/alertRules.setting.js';
+import '../system-health/systemHealth.setting.js';

@@ -34,6 +34,7 @@
 | Admin: forms, dropdowns, document series, cities, PDF templates, holidays, company formats | ✅ |
 | Responsive layout | ✅ phones (from 320 px), tablets and desktops: menu drawer below 1200 px, icon-only navbar controls up to 1420 px, related records as a button on phones, no sideways page scroll |
 | Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; security alerts (failed sign-ins, many deletes, large exports, admin access granted) to the bell and email of Monitoring admins, on an Alerts tab (2026-12-04, SEC-12); list exports audited |
+| Storage & backups | ✅ Admin › Storage & Backups (2026-12-04, DAT-07 / DAT-08): database size against the SQL Server Express 10 GB cap, biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
 | Roles & permissions | ✅ Admin › Roles (`/admin/roles`, 2026-11-27): roles with View / Create / Edit / Delete / Export / Import per module at All, Group, Own or None and an admin panel switch, enforced on every module route, list and record; the app hides what a role can't do. ✅ Admin › Security Groups (2026-11-28): teams / branches with sub-groups and a Group level (records of anyone in the user's groups). Password policy settings and security settings are next (Phase 18) |
@@ -123,6 +124,8 @@ Each phase lists exit criteria so "done" is unambiguous.
 - [ ] **CI pipeline** — on every PR: `npm ci`, `prisma validate`, backend `typecheck` + `test`, frontend `lint` + `build`.
 - [ ] **Deployment artefacts** — Dockerfile for API (with Chromium, see README) and frontend; env checklist.
 - [ ] **Backups & migration runbook** — how `db:deploy` runs, rollback approach, SQL Server backup schedule and retention.
+      Since 2026-12-04 (DAT-08) Admin › Storage & Backups shows the last backups from msdb, warns when the full backup is
+      older than 26 hours and keeps a restore drill log; the runbook itself is still to write.
 - [ ] **Fix stale docs** — README PDF section (Handlebars → block documents); `SequenceCounter` comment path; (the import route comment now lists all 11 import entities, 2026-11-28).
 
 Exit: an admin can manage users from the UI; CI is green on main; a fresh server can be deployed from the repo docs alone.
@@ -1119,8 +1122,19 @@ changes for users until an admin turns them on.
 - [ ] DAT-04 Import upgrades — M, Should, P2
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2
-- [ ] DAT-07 Storage watch (SQL Server Express 10 GB cap) — S, Must, P2
-- [ ] DAT-08 Backup status — S, Must, P2
+- [x] DAT-07 Storage watch (SQL Server Express 10 GB cap) — S, Must, P2 (2026-12-04, CRM-255): Admin › Storage &
+      Backups (`/admin/system-health`, Monitoring area), Storage tab: data in use against the Express 10 GB cap (the log
+      doesn't count), files, the 15 biggest tables, the audit log's size and growth per month, a 90-day size history
+      (`DbSizeSnapshot`, one reading a day) with "months until full"; an hourly check warns the Monitoring admins at 70%
+      and 85% (bell `system_health`, email template `system_health`, at most once a week per level, at once when it
+      rises) (`SystemHealthWarning`; setting `system.healthWarnings`; migration `20270121090000_system_health`;
+      `GET /api/admin/system-health/storage`; system-design §3.6a). Needs VIEW DATABASE STATE for the tables section.
+- [x] DAT-08 Backup status — S, Must, P2 (2026-12-04, CRM-256): the Backups tab reads the last full, differential and
+      log backup, the 30 most recent and the 10 newest full ones from msdb's backup history (server-local times turned
+      into UTC; rows a RESTORE wrote there are left out) and warns when the last full backup is older than 26 hours
+      (setting, 6–168) or there is none (at most once a day); a restore drill checklist and a log of drills
+      (`RestoreDrill`, overdue after 90 days; `GET /api/admin/system-health/backups`, `POST …/restore-drills`). Backups themselves stay at SQL Server level (runbook: Phase 6). Needs a msdb user with
+      SELECT on `backupset` / `backupmediafamily` / `restorehistory`; the page shows the GRANT.
 - [ ] DAT-09 SuiteCRM migration — L, Must, P6
 - [ ] DAT-10 Privacy tools — M, Later, P14
 

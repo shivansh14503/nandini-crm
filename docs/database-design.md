@@ -1,7 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (133 migrations,
-> latest `20270120090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (134 migrations,
+> latest `20270121090000_system_health` (Admin › Storage & Backups, DAT-07 / DAT-08 / Jira CRM-255 / CRM-256: new
+> `DbSizeSnapshot`, `SystemHealthWarning` and `RestoreDrill` tables, §4.37), as of 2026-12-04; before it
+> `20270120090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
 > 2026-12-04; before it `20270119090000_quotation_product_category_required` (Jira CRM-253) and `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
 > `revisionRootId`, `revisionNumber`, `opportunitySyncedAt` and two indexes, §4 `Quotation`), as of 2026-12-03; before it
 > `20270117090000_quote_stage_unlocked` (data only, CRM-239), as of 2026-12-02; earlier, `20270116090000_audit_impersonator` (Admin › Users › Sign in as, SEC-11c: `AuditLog.impersonatorId` /
@@ -17,7 +19,7 @@
 | --- | --- |
 | Engine | Microsoft SQL Server (schema `dbo`) |
 | Access | Prisma 7 ORM through `@prisma/adapter-mssql`; a few raw SQL statements (`MERGE` for counters, `sp_getapplock` for locks, `OPENJSON`) |
-| Tables | **56** application tables + Prisma's `_prisma_migrations` |
+| Tables | **59** application tables + Prisma's `_prisma_migrations` |
 | Owned child tables ("sub tables") | 8: `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem`, `PartnerCompanyContact`, `DropdownOption`, `ActivityAttendee`, `UserPhoto`, `UserPreference` |
 | Migrations | `backend-crm/prisma/migrations/` (`npm run db:migrate` in dev, `npm run db:deploy` in prod) |
 | Seed | `backend-crm/prisma/seed.ts` (`npm run seed`) |
@@ -43,6 +45,7 @@
 | Notifications & outgoing mail | `Notification` (navbar bell), `EmailLog` (every email the CRM sends) |
 | Email checks | `EmailValidationRun` |
 | Data tools | `MassAction` (Admin › Data › Mass Update runs, §4.35) |
+| Storage & backups | `DbSizeSnapshot` (daily database size), `SystemHealthWarning` (storage / backup warnings raised), `RestoreDrill` (restore drills logged), Admin › Storage & Backups, §4.37 |
 | Integrations | `IntegrationProvider` (Admin › API Integrations), `CalendarConnection` (an employee's company calendar sync state, P2-2b), `CalendarSyncUser` (admin's per-person calendar choice, P2-2b), `CalendarWatchChannel` (a person's calendar webhook channel, P2-7) |
 | Booking links | `BookingLink` (an employee's public scheduling page), `BookingLinkBooking` (one booking made on it), Calendar Phase 4 |
 
@@ -1388,6 +1391,59 @@ with their audit entry; kept as history (never deleted, no retention job; a hand
 the cooldown). Not a ledger table (its status changes): who raised, acknowledged and resolved each alert is also in
 `AuditLog`. No foreign keys: usernames as in the audit log.
 
+### 4.37 `DbSizeSnapshot`, `SystemHealthWarning`, `RestoreDrill` (Admin › Storage & Backups, DAT-07 / DAT-08)
+
+Migration `20270121090000_system_health` (as of 2026-12-04; module `backend-crm/src/modules/system-health`;
+system-design §3.6a). The live figures on the page (file sizes, biggest tables, backup history) are read from SQL
+Server's own views and `msdb` on every visit (cached 60 s in the API process) and are not stored; these three tables
+hold only what SQL Server doesn't keep.
+
+**`DbSizeSnapshot`**: one row per day (UTC date) of the database size.
+
+- `id` INT IDENTITY (clustered); `day` DATE **UNIQUE**.
+- `dataAllocatedBytes`, `dataUsedBytes` BIGINT: the data (ROWS) files' size and the pages in use
+  (`FILEPROPERTY(name, 'SpaceUsed')`), bytes. The SQL Server Express 10 GB cap is on the data in use.
+- `logAllocatedBytes` BIGINT: the log file's size (doesn't count towards the cap).
+- `auditRows` BIGINT: `AuditLog` rows at the time (partition stats, or `COUNT_BIG(*)` without VIEW DATABASE STATE).
+- `createdAt`, `updatedAt`.
+
+**Lifecycle:** the hourly check upserts today's row (the last reading of the day wins) and deletes rows older than 400
+days. The page reads the last 90 days (history line) and the projection uses the last 30 (growth per day, days until
+full; at least 7 days of span).
+
+**`SystemHealthWarning`**: a storage or backup warning the hourly check raised.
+
+- `id` INT IDENTITY (clustered).
+- `kind` NVARCHAR(20): `storage` | `backup`; `level` NVARCHAR(20): `warning` (70%) | `critical` (85%) for storage,
+  `stale` for backup.
+- `dedupeKey` NVARCHAR(100) **UNIQUE**: `storage:<level>:<floor(now / 7 days)>` or `backup:stale:<floor(now / 1 day)>`.
+  The quiet period itself is a sliding check before the insert on the `(kind, createdAt)` index (no warning of the
+  kind at the same or a higher level in the last 7 days / 24 hours; a rise from warning to critical goes out at once);
+  the bucket key only absorbs two processes raising at the same moment (P2002, ignored).
+- `title` NVARCHAR(300): "Database is 72% full (7.2 GB of 10 GB)", "No full backup for 31 hours", "No full backup on
+  record".
+- `detailsJson` NVARCHAR(MAX): the reading (`percentUsed`, `usedBytes`, `allocatedBytes`, `limitBytes` / `lastFullFinishedAt`,
+  `ageHours`, `maxAgeHours`; `database`).
+- `recipients` INT: how many Monitoring admins the bell went to. `createdAt`.
+
+Index `(kind, createdAt)`: the quiet-period check and the page's last 10 warnings of a kind. Kept as history (a few rows
+a week at most; no retention job).
+
+**`RestoreDrill`**: a restore drill an admin logged.
+
+- `id` INT IDENTITY (clustered); `performedOn` DATE (not in the future in IST, not before 2020).
+- `result` NVARCHAR(10): `passed` | `failed`.
+- `backupFinishedAt` DATETIME2 NULL: finish time (UTC) of the backup that was restored, picked from the history.
+- `restoreMinutes` INT NULL (0 – 10,080).
+- `stepsJson` NVARCHAR(MAX): JSON array of the checklist step keys done (`pick_backup`, `verify`, `restore_copy`,
+  `check_data`, `app_smoke`, `time_it`, `drop_copy`).
+- `note` NVARCHAR(MAX) NULL: long text, no limit.
+- `recordedBy` NVARCHAR(50): the admin's username. `createdAt`.
+
+Index `(performedOn)`: the last 10 drills, newest first, and the overdue check (no drill, or the last one more than 90
+days ago). Inserted with its `AuditLog` CREATE (`RestoreDrill`) in one transaction; never edited or deleted. No foreign
+keys: usernames as in the audit log.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -1462,6 +1518,8 @@ the cooldown). Not a ledger table (its status changes): who raised, acknowledged
 | Security alert raised (SEC-12) | No transaction: INSERT `SecurityAlert` (unique `dedupeKey`; a P2002 = already raised, nothing more) → `AuditLog` SECURITY_ALERT (queued) → `Notification` rows for the Monitoring admins → `EmailLog` rows (queued emails) when the rules say so |
 | Security alert acknowledged / resolved (SEC-12) | One transaction: UPDATE `SecurityAlert` … `WHERE id = … AND status IN (…)` (0 rows = changed meanwhile: 409) → `AuditLog` SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE |
 | List export (SEC-12) | No change to records: `AuditLog` EXPORT on `ListExport` (queued) after the rows are read |
+| Hourly storage / backup check (DAT-07 / DAT-08) | No transaction: Redis lock `syshealth:check` → reads `sys.database_files` → upsert `DbSizeSnapshot` (today) → DELETE snapshots older than 400 days → reads `msdb` → per warning: INSERT `SystemHealthWarning` (unique `dedupeKey`; P2002 = already raised) → `AuditLog` CREATE (queued) → `Notification` rows for the Monitoring admins → `EmailLog` rows (queued) when the setting says so |
+| Restore drill logged (DAT-08) | One transaction: INSERT `RestoreDrill` → `AuditLog` CREATE |
 | Calendar nightly (00:25, P2-3b, as of 2026-11-26) | Reconcile everyone's `CalendarConnection` enrolment, run due health checks, write the admins' `calendar_sync_issue` digest when someone's calendar went to `error` that day (moved from 00:20), the follow-up activity backfill (moved from 00:20), mark `error` links of activities that haven't ended dirty again (`pending`, attempts 0; `cancelled` / `removed_remote` links whose restore was refused are dirtied keeping their state), `integration_secret_expiring` notifications, clear expired `CalendarConnection` leases; since P2-7 webhook channels: create / renew / retry failed, Graph existence check, stop strays (all of them while webhooks are off), delete `stopped` / `failed` rows older than 30 days; since P2-8 (as of 2026-11-26) imported meetings (`origin = 'calendar'`) with no related record that ended before today (business timezone) and are still Planned are set Completed (`completedBy = 'calendar-sync'`, batches of 200, audited system writes, never pushed, nobody notified) |
 | Activity saved (P2-3b) | Inside its transaction: the owner's `ActivityExternalLink` inserted or `dirtyAt` set (only with a live connection). After commit: pushed; success writes the link's ids, etag, base and clears `dirtyAt` only if it didn't change meanwhile. A deletion in the calendar cancels the activity (system write) unless it is Completed or a follow-up activity (link `removed_remote`) |
 | Calendar enrolment reconcile (P2-2b) | App lock `calendar-connection:user:<username>` → read user, choice, providers → INSERT `pending` / UPDATE to `stopped` → `AuditLog` ENROL / STOP; a new row's first health check runs after commit |

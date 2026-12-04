@@ -47,6 +47,12 @@ import { withoutMutedRecipients } from './notification.preferences.js';
  * Audit Log › Alerts with the alert's drawer); dedupe key per alert and admin. A system kind: no preference switch,
  * always delivered, and never muted by quiet mode (a mass update's deletes still alert).
  */
+/**
+ * `system_health` (DAT-07 / DAT-08 storage and backup warnings, system-health/systemHealth.warnings.ts): the database is
+ * 70% / 85% full against the SQL Server Express cap, or the last full backup is too old. Sent to every active, non-group
+ * admin of the Monitoring area (entityModule `system-health`, entityId the tab `storage` | `backups`: opens Admin ›
+ * Storage & Backups on it); dedupe key per warning and admin. A system kind: no preference switch, always delivered.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -59,6 +65,7 @@ export const NOTIFICATION_KINDS = [
     'booking_created',
     'records_transferred',
     'security_alert',
+    'system_health',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -68,7 +75,7 @@ export interface NotificationInput {
     kind: NotificationKind;
     title: string;
     body?: string | null;
-    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations` / `audit-log`, and its id. */
+    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations` / `audit-log` / `system-health`, and its id. */
     entityModule?: string | null;
     entityId?: string | null;
     /** The moment it is about (activity start, renewal reminder). */

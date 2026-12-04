@@ -9,6 +9,7 @@ import { convertLeadSchema } from '../modules/leads/lead.validator.js';
 import { ticketInputSchema } from '../modules/tickets/ticket.validator.js';
 import { createRoleSchema } from '../modules/roles/role.validator.js';
 import { templateCreateSchema } from '../modules/pdf/pdfTemplate.validator.js';
+import { restoreDrillBodySchema } from '../modules/system-health/systemHealth.validator.js';
 
 /** Whether `schema` reports an issue on `field` for `{ [field]: value }` (other required fields may fail too). */
 function failsOn(schema: z.ZodType, field: string, value: string): boolean {
@@ -39,6 +40,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     SecurityGroup: ['description'],
     PdfTemplate: ['description'],
     SecurityAlert: ['note'],
+    RestoreDrill: ['note'],
 };
 
 describe('long text has no character limit', () => {
@@ -64,6 +66,7 @@ describe('long text has no character limit', () => {
     it('admin long text (role and PDF template descriptions) accepts any length', () => {
         assert.equal(failsOn(createRoleSchema, 'description', HUGE), false);
         assert.equal(failsOn(templateCreateSchema, 'description', HUGE), false);
+        assert.equal(failsOn(restoreDrillBodySchema('2026-12-04'), 'note', HUGE), false, 'restore drill note');
     });
 
     it('every long text column is NVARCHAR(MAX)', () => {

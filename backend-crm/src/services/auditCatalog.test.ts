@@ -55,6 +55,14 @@ describe('security alerts and list exports (SEC-12)', () => {
         assert.equal(severityFor('SECURITY_ALERT_RESOLVE', 'SECURITY'), 'NOTICE');
         assert.equal(labelFromChanges('SecurityAlert', '4', { rule: 'mass_deletes', title: '72 records deleted by asha in 10 minutes' }), '72 records deleted by asha in 10 minutes');
     });
+    it('storage / backup warnings and restore drills are Configuration entries of Storage & Backups', () => {
+        assert.equal(moduleFor('SystemHealthWarning'), 'system-health');
+        assert.equal(moduleFor('RestoreDrill'), 'system-health');
+        assert.equal(categoryFor('SystemHealthWarning', 'CREATE'), 'CONFIG');
+        assert.equal(categoryFor('RestoreDrill', 'CREATE'), 'CONFIG');
+        assert.equal(labelFromChanges('SystemHealthWarning', '3', { kind: 'storage', title: 'Database is 72% full (7.2 GB of 10 GB)' }), 'Database is 72% full (7.2 GB of 10 GB)');
+        assert.equal(labelFromChanges('RestoreDrill', '1', { performedOn: '2026-12-02', result: 'passed' }), 'Restore drill 2026-12-02 (passed)');
+    });
 });
 
 describe('categoryFor / severityFor', () => {

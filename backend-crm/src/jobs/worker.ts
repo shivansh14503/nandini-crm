@@ -7,6 +7,7 @@ import { connectDatabase, prisma } from '../config/prisma.js';
 import { connectRedis, redis } from '../config/redis.js';
 import { startMassActionResume, stopMassActionResume } from '../modules/mass-actions/massAction.service.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from '../modules/security-alerts/securityAlert.sweep.js';
+import { startSystemHealthCheck, stopSystemHealthCheck } from '../modules/system-health/systemHealth.check.js';
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from '../modules/email/email.settings.js';
 import { closeMail } from '../services/mail.service.js';
@@ -25,6 +26,8 @@ async function main(): Promise<void> {
     startMassActionResume();
     // Security alerts (SEC-12): the minute sweep of failed sign-ins and deletes (one process at a time with Redis).
     startSecurityAlertSweep();
+    // Storage and backup warnings (DAT-07 / DAT-08): the hourly check (one process at a time with Redis).
+    startSystemHealthCheck();
 
     let stopping = false;
     const shutdown = async (signal: string) => {
@@ -33,6 +36,7 @@ async function main(): Promise<void> {
         logger.info({ signal }, 'Stopping workers');
         stopMassActionResume();
         stopSecurityAlertSweep();
+        stopSystemHealthCheck();
         await stopWorkers();
         closeMail();
         stopMailConfigRefresh();

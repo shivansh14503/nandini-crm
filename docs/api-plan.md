@@ -504,7 +504,7 @@ interface PreferencesPatch {                                   // every key opti
   is fine while the end is today or later), "Start Date must be within the next 365 days." (`preferences.rules.ts`,
   contract-tested with `frontend-crm/src/utils/notificationPreferences.ts`).
 - Kinds without a switch (`calendar_sync_issue`, `calendar_sync_error`, `calendar_invites_held`,
-  `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`) are not configurable and always deliver. Bell notifications keep
+  `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`, `system_health`) are not configurable and always deliver. Bell notifications keep
   arriving while out of office; muting a kind stops new rows only (ones already in the bell stay).
 - Saves take the per-user lock `user:id:<id>` and are audited as User `UPDATE` with the changed columns (dates as
   `YYYY-MM-DD`); no change → nothing written, no audit entry. An out-of-office change drops `cache:lookups:users:*`.
@@ -518,12 +518,13 @@ one.
 `NotificationDto` (empty values are `''`, never `null`):
 `{ id, kind: 'activity_reminder' | 'activity_assigned' | 'activity_invited' | 'contract_renewal' | 'calendar_sync_issue' |
 'calendar_sync_error' | 'calendar_invites_held' | 'integration_secret_expiring' | 'booking_created' | 'records_transferred' |
-'security_alert', title, body, entityModule: 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' | '', entityId, dueAt (ISO or ''), actor
+'security_alert' | 'system_health', title, body, entityModule: 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' |
+'system-health' | '', entityId, dueAt (ISO or ''), actor
 (username, 'system' or ''), readAt (ISO, '' while unread), createdAt (ISO), href }`. `href` is the app route to open:
 activities `/calendar?activity=<id>` (the calendar opens the activity drawer), contracts `/contracts/<id>`,
 `admin-integrations` `/admin/integrations` (entityId = the provider), or `/admin/integrations?tab=people&issue=calendar_problem`
 for the people digest (entityId `people:calendar_problem`), `audit-log` `/admin/audit-log?tab=alerts&alert=<id>` (a security
-alert, entityId = its id); computed when read, so older rows follow; otherwise `''`
+alert, entityId = its id), `system-health` `/admin/system-health?tab=storage|backups` (entityId = the tab); computed when read, so older rows follow; otherwise `''`
 (also for rows of the retired `calendar-connections` module).
 `calendar_sync_issue` (as of 2026-11-26, P2-2b; actor `system`; replaces P2-2's `calendar_reconnect`, whose rows the
 migration deletes): calendar problems go to **admins** (active users with an admin role), never to the employee, who
@@ -548,6 +549,11 @@ who received at least one record when a leaver record transfer ends (also when a
 muted by a mass update's quiet mode): one per active, non-group user whose role holds the Monitoring admin area when a
 security alert rule fires (system-design §3.6), title "Security alert: <alert title>", body the rule; entityModule
 `audit-log`, entityId the alert id; dedupe `security_alert:<alertId>:<username lower-cased>`.
+`system_health` (DAT-07 / DAT-08, 2026-12-04; actor `system`; always delivers): one per active, non-group user whose role
+holds the Monitoring admin area when the hourly check raises a storage or backup warning (system-design §3.6a), title
+the warning's ("Database is 72% full (7.2 GB of 10 GB)", "No full backup for 31 hours", "No full backup on record"),
+body what it means; entityModule `system-health`, entityId `storage` | `backups` (the tab it opens); dedupe
+`system_health:<warningId>:<username lower-cased>`.
 Titles: `Reminder: <subject>`, `Assigned to you: <subject>`, `Invitation: <subject>`, `Contract renewal due: <title>`;
 bodies say when and what it is related to (e.g. "Starts at 10:30 AM (in 15 min) · Related to LD-0012 Ramesh").
 
@@ -617,6 +623,10 @@ rows (100–1,000,000) }, adminGranted: { enabled }, cooldownMinutes (5–1440),
 10 min, 50 deletes / 10 min, 1,000 rows, admin grants on, 60 min cooldown, email on. One alert per rule and subject per
 cooldown, or per the rule's window when that is longer (the same events never alert twice).
 
+The storage and backup warnings are the setting `system.healthWarnings` (area monitoring, DAT-07 / DAT-08; Admin ›
+Storage & Backups › Warning settings): `{ storage: { enabled }, backups: { enabled, maxAgeHours (whole hours 6–168) },
+emailAdmins }`; built-in both on, 26 hours, email on. Read by the hourly check and by `GET /admin/system-health/backups`.
+
 **Merge fields** — `/admin/merge-fields` (roles with the admin panel, `requireAdmin`; admin plan F-04, CRM-214;
 system-design §3.10). `:module` is a CRM module key (`leads`, `partner-companies`, …) or `general` for texts that
 aren't about a record; anything else is a `404`.
@@ -636,7 +646,7 @@ password only as `passwordSaved` (CRM-149).
 | PUT | `/outbound` | Any of `{ provider: gmail\|smtp, enabled, senderEmail, senderName, replyTo, dailyLimit (1–2000), smtpHost (host name ≤ 255; empty / null = the server's SMTP settings, also clears smtpUser and the password), smtpPort (1–65535), smtpSecure (bool: true = SSL/TLS, false = STARTTLS), smtpUser (≤ 255), smtpPassword (≤ 500; empty / left out = keep, null = remove) }` → `OutboundEmailDto`; 400 per field, 400 when a password is sent while `INTEGRATIONS_ENCRYPTION_KEY` is not set; unknown keys refused; audited `EmailSettings` UPDATE (the password only as `smtpPasswordSaved`). SEC-10: only a full admin may change how or as whom mail is sent (`provider`, `senderEmail`, `replyTo`, `smtpHost`, `smtpPort`, `smtpSecure`, `smtpUser`, a password set or removed); anyone else gets `403 ADMIN_AREA_NOT_HELD` with an error on each such field, nothing written (sending on / off, sender name and the daily limit stay open to the Channels area; an empty `smtpHost` sent again over a login saved without a host keeps that login) |
 | POST | `/outbound/check` | Gmail: mints a token as the sender with `gmail.send` (sends nothing); SMTP: connects and logs in with the saved settings (the page's server, else the `SMTP_*` settings; the message adds a Microsoft 365 / Gmail hint on a sign-in failure) → `{ ok, message, outbound }` (saved as the last check). Rate limited 10 / min per admin |
 | POST | `/outbound/test` | `{ to }` → `{ ok, message, outbound }`: a short test email through the mail service (`EmailLog.kind` `outbound_test`); 400 while mail is off |
-| GET | `/templates` | `TemplateDto[]`: `{ key, name, description, status: active\|reserved, hasLink, mergeFields[{ key, label, sample }], content, defaults, customised, updatedBy, updatedAt }`. Keys: `user_invite`, `password_reset`, `password_reset_self`, `account_locked`, `morning_summary`, `security_alert` (SEC-12: to Monitoring admins when a security alert fires; merge fields `title`, `ruleLabel`, `details`, `time`, `alertUrl`; no button) |
+| GET | `/templates` | `TemplateDto[]`: `{ key, name, description, status: active\|reserved, hasLink, mergeFields[{ key, label, sample }], content, defaults, customised, updatedBy, updatedAt }`. Keys: `user_invite`, `password_reset`, `password_reset_self`, `account_locked`, `morning_summary`, `security_alert` (SEC-12: to Monitoring admins when a security alert fires; merge fields `title`, `ruleLabel`, `details`, `time`, `alertUrl`; no button), `system_health` (DAT-07 / DAT-08: to Monitoring admins when a storage or backup warning is raised and `emailAdmins` is on; merge fields `title`, `meaning`, `action`, `time`, `pageUrl`; no button) |
 | GET | `/templates/:key` | One `TemplateDto`; 404 unknown key |
 | PUT | `/templates/:key` | `{ subject (≤ 200), heading (≤ 200), body, buttonLabel? (≤ 80), afterButton?, footer? }` (long parts unlimited) → `TemplateDto`; 400 for a merge field the template doesn't offer, or no button label on a link template; a link template (`hasLink`: invite, reset) by an admin who isn't a full admin: `403 ADMIN_AREA_NOT_HELD` (SEC-10); audited `EmailTemplate` UPDATE |
 | POST | `/templates/:key/reset` | Back to the built-in wording → `TemplateDto`; `403 ADMIN_AREA_NOT_HELD` on a link template as above; audited `EmailTemplate` DELETE |
@@ -976,6 +986,23 @@ Invalid filter values return `400 VALIDATION_ERROR` (never silently widened); a 
 the whole range for the list. Performance check: `npm run perf:audit` (scratch database only; results in
 [build plan Phase 11](build-plan.md)). Free text (`q`) also reads the stored values, so a search that matches nothing
 scans the whole range: send a date range with it.
+
+**Storage & Backups** — `/admin/system-health` 🔐 Monitoring area (Admin › Storage & Backups, DAT-07 / DAT-08, Jira
+CRM-255 / CRM-256, as of 2026-12-04; `backend-crm/src/modules/system-health/systemHealth.routes.ts`, route header
+comment = source of truth; [system design §3.6a](system-design.md)). The SQL Server reads (database files, partition
+stats, msdb) are live and cached 60 s in the API process; history, warnings and drills are read every time. Bytes are
+JS numbers.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/storage` | `{ checkedAt, database: { name, edition, productVersion, isExpress }, limitBytes (10 GB on Express, else null), percentUsed (data in use / limit, one decimal, null without a limit), level: ok\|warning (≥ 70%)\|critical (≥ 85%)\|no_limit, data: { allocatedBytes, usedBytes }, log: { allocatedBytes, usedBytes } (the log doesn't count towards the cap), files: [{ name, type: data\|log\|other, physicalName, allocatedBytes, usedBytes, maxSizeBytes (null = unlimited), growth ('64 MB' \| '10%' \| 'None') }], tables: { available, reason?: permission\|error, hint?, rows: [{ name, rows, reservedBytes, usedBytes }] (top 15 by reserved, LOB pages included) }, auditLog: { rows, reservedBytes (null without VIEW DATABASE STATE), last30DaysEntries, bytesPerMonth (reserved / rows × last 30 days' entries, or null), monthly: [{ month: 'YYYY-MM', entries }] (12 UTC months, zero-filled) }, history: [{ day: 'YYYY-MM-DD', dataUsedBytes, dataAllocatedBytes }] (last 90 days of DbSizeSnapshot), projection: { bytesPerDay, daysUntilFull } (last 30 days, ≥ 7 days of span, else null; daysUntilFull null when not growing or no limit), warnings: SystemHealthWarningDto[] (last 10 storage) }`. Without VIEW DATABASE STATE the `tables` section is `available: false, reason: 'permission', hint: 'GRANT VIEW DATABASE STATE TO [<user>];'` and the page still answers |
+| GET | `/backups` | `{ checkedAt, recoveryModel, available, reason?: permission\|error, hint?, maxAgeHours (the setting), level: ok\|stale\|unknown (unknown = msdb can't be read), lastFull, lastDifferential, lastLog: BackupDto \| null, fullAgeHours (one decimal, null without a full backup), logBackupsExpected (recovery model FULL or BULK_LOGGED), recent: BackupDto[] (30 newest of any type), recentFull: BackupDto[] (10 newest full backups: the restore drill's backup picker, so frequent log backups can't crowd them out), drills: { last: RestoreDrillDto \| null, recent: RestoreDrillDto[] (10 newest by date), overdue (no drill, or the last over 90 days ago) }, warnings: SystemHealthWarningDto[] (last 10 backup) }`. `BackupDto` = `{ type: full\|differential\|log, startedAt, finishedAt (ISO UTC: msdb's server-local times shifted by the server's current UTC offset), sizeBytes, compressedBytes, copyOnly (copy-only fulls count as full backups), device (first file of the media set, or null), damaged }`. Only backups this server took: rows that a RESTORE wrote into `backupset` (named by `msdb.dbo.restorehistory`) are left out. Without msdb access: `available: false, reason: 'permission', hint: 'USE msdb; CREATE USER [<login>] FOR LOGIN [<login>]; GRANT SELECT ON dbo.backupset TO [<login>]; GRANT SELECT ON dbo.backupmediafamily TO [<login>]; GRANT SELECT ON dbo.restorehistory TO [<login>];'` (login = `SUSER_SNAME()`); any other msdb error is `reason: 'error'` (logged), never a 500 |
+| POST | `/restore-drills` | Strict body `{ performedOn: 'YYYY-MM-DD' (not after today in IST, not before 2020), result: passed\|failed, backupFinishedAt? (ISO date-time with a zone; null / '' = none), restoreMinutes? (whole minutes 0–10,080; null / '' = none), stepsDone: step keys (pick_backup, verify, restore_copy, check_data, app_smoke, time_it, drop_copy; each once; default []), note? (long text, no limit) }` → `201 RestoreDrillDto { id, performedOn, result, backupFinishedAt, restoreMinutes, stepsDone (checklist order), note, recordedBy, recordedByName, createdAt }`. Audited `RestoreDrill` CREATE (Configuration, module `system-health`) in the same transaction |
+
+`SystemHealthWarningDto` = `{ id, kind: storage\|backup, level: warning\|critical\|stale, title, details, recipients,
+createdAt }`. Errors: `400 VALIDATION_ERROR` (`errors[].path` = field, `stepsDone.<n>` for a step), `401` / `403` from
+the guards (a 403 is audited as ACCESS_DENIED). The warning settings are `PUT /admin/settings/system.healthWarnings`
+(Company settings above).
 
 **Booking links** — `/booking-links` (signed in; Calendar Phase 4, as of 2026-11-26; `backend-crm/src/modules/booking-links/bookingLink.routes.ts`, route
 header comment = source of truth). An employee's public scheduling pages (`/book/<slug>`). Owner or admin only: another

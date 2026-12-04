@@ -99,6 +99,11 @@ export const ROUTES = {
      */
     API_INTEGRATIONS: '/admin/integrations',
     AUDIT_LOG: '/admin/audit-log',
+    /**
+     * Admin › Storage & Backups (DAT-07 / DAT-08): database size against the SQL Server Express limit, biggest tables,
+     * last backups and restore drills (`?tab=storage|backups`). `system_health` notifications land here.
+     */
+    ADMIN_SYSTEM_HEALTH: '/admin/system-health',
     LIST_SCORECARDS: '/admin/scorecards',
     /** List Scorecards with a module's settings open. */
     LIST_SCORECARDS_FOR: (module: string) => `/admin/scorecards?module=${encodeURIComponent(module)}`,
