@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { Box } from '@mui/material';
 import { FollowUpHistoryLayout } from '@/components/common/FollowUpHistory/FollowUpHistoryLayout';
 import { useAuth } from '@/context/AuthContext';
@@ -12,14 +12,18 @@ import { PendingPage } from '@/components/layout/PendingPage';
 import LeadForm from '@/components/leads/LeadForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useLead } from '@/hooks/queries';
+import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
 
 function LeadDetailContent() {
     const params = useParams();
     const id = (params?.id as string) || '';
     const { user, loading } = useAuth();
     // The record itself feeds the related modules sidebar.
-    const { data: record } = useLead(id);
+    const { data: record, error } = useLead(id);
     const recordTitle = record?.name ?? '';
+    const router = useRouter();
+    // A merged-away record (an old link or bookmark) opens its surviving record instead (DAT-02).
+    const mergedToast = useMergedRecordRedirect('leads', error, (survivorId) => router.replace(ROUTES.LEAD_DETAIL(survivorId)), { recordId: id });
 
     useRequireAuth();
 
@@ -35,6 +39,7 @@ function LeadDetailContent() {
                     <LeadForm mode="view" leadId={id} />
                 </FollowUpHistoryLayout>
             </RecordWorkspace>
+            {mergedToast}
         </Box>
     );
 }

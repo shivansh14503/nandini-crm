@@ -63,3 +63,13 @@ describe('record events from audit rows', () => {
         );
     });
 });
+
+describe('record merge events (DAT-02)', () => {
+    it('maps MERGE to updated and MERGED_INTO to merged; the undo writes REVERT (updated) and RESTORE (restored)', () => {
+        const type = (action: string) => recordEventTypeOf(row({ action }));
+        assert.equal(type('MERGE'), 'updated');
+        assert.equal(type('MERGED_INTO'), 'merged');
+        assert.equal(type('REVERT'), 'updated');
+        assert.equal(type('RESTORE'), 'restored');
+    });
+});

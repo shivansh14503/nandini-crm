@@ -7,6 +7,14 @@ export interface ApiFieldError {
     path: string[];
 }
 
+/** Where a merged record went (404 RECORD_MERGED, DAT-02). */
+export interface MergedPointer {
+    module: string;
+    id: string;
+    code: string;
+    fromCode: string;
+}
+
 /** An error with an HTTP status that the error handler returns to the client as-is. */
 export class HttpError extends Error {
     statusCode: number;
@@ -14,17 +22,23 @@ export class HttpError extends Error {
     errors?: ApiFieldError[];
     /** 409 DUPLICATE_RECORD / DUPLICATE_WARNING from the duplicate rules: the matches and the acknowledgement token. */
     duplicates?: DuplicatePayload;
+    /**
+     * 404 RECORD_MERGED (DAT-02): the record asked for was merged into another one the caller can open; `id` / `code` are
+     * the live survivor's, `fromCode` the requested record's, so the app can open the survivor instead.
+     */
+    merged?: MergedPointer;
 
     constructor(
         message: string,
         statusCode: number = StatusCodes.INTERNAL_SERVER_ERROR,
-        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload } = {},
+        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload; merged?: MergedPointer } = {},
     ) {
         super(message);
         this.statusCode = statusCode;
         this.code = options.code;
         this.errors = options.errors;
         this.duplicates = options.duplicates;
+        this.merged = options.merged;
         Object.setPrototypeOf(this, new.target.prototype);
     }
 

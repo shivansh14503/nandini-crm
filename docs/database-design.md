@@ -1491,6 +1491,58 @@ ruleId, valueKey) WHERE kind = 'value'`. The ack `matchRef` is not stored: it is
 rotation would orphan every row. Writes take the app lock `duplicate-dismissal:<module>` and are audited
 (`DuplicateDismissal` DUPLICATE_DISMISS / DUPLICATE_UNDISMISS, an ignored value only as a short sha256 prefix).
 
+### 4.39 `RecordMerge`, `RecordMergeMove` (Admin › Data › Duplicates, merge and undo, DAT-02)
+
+The record merge (migration `20270124090000_record_merge`, hand-written SQL). A merge of two leads, contacts or
+organizations keeps one (the **survivor**) and hides the other (the **loser**: `isDeleted = 1` and `mergedIntoId` = the
+survivor). `RecordMerge` is the merge's record; `RecordMergeMove` is its manifest, the list of every row the merge moved,
+deleted or changed, which the undo reads. Neither table has a foreign key, CHECK or trigger (`UPDATE … OUTPUT … INTO`
+can't write into a table with any of them).
+
+**`RecordMerge`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK (uuid) | The `mergeId` of the API and of the audit entries' `_merge` |
+| `requestId`, `originJson` | NVARCHAR(50), NVARCHAR(MAX) NULL | The request's audit origin; job phases and sweeps run under it with source `JOB` |
+| `undoRequestId`, `undoOriginJson` | NVARCHAR(50) NULL, NVARCHAR(MAX) NULL | The same for the undo request |
+| `module` | NVARCHAR(20) | `leads`, `contacts` or `organizations` |
+| `survivorId`, `loserId` | NVARCHAR(50) | No FK (records are kept; the merge is a history row) |
+| `status` | NVARCHAR(12) | `running`, `done`, `failed`, `undoing`, `undone`, `undo_failed` |
+| `mode`, `phase` | NVARCHAR(6), NVARCHAR(12) NULL | `inline` / `job`; job phases `move`, `finish`, `undo_move`, `undo_finish` |
+| `picksJson` | NVARCHAR(MAX) | The validated request (picks, phones, emails, `renameNameLinks`) and what later phases and the undo need: both records' codes and labels at merge time, the follow-up action, acknowledged duplicate warnings, the undo's ticked columns |
+| `fieldsJson` | NVARCHAR(MAX) | The survivor's DTO diff `[{ key, label, before, after }]` (merge details) |
+| `survivorBeforeJson`, `loserSnapshotJson` | NVARCHAR(MAX) | Both records' DTOs at merge time; the loser's is how a dropped value stays readable, and re-creates an email the survivor no longer has on undo |
+| `countsJson` | NVARCHAR(MAX) NULL | `{ "<Table>.<column>": n }` from the manifest |
+| `estimatedRows`, `movedRows` | INT, default 0 | The preview's estimate; manifest rows written (progress of a job; the undo refuses with `MERGE_UNDO_INCOMPLETE` when the manifest count differs) |
+| `mergeAuditId`, `loserAuditId`, `undoAuditId` | BIGINT NULL | The MERGE (survivor), MERGED_INTO (loser) and REVERT (undo) `AuditLog` ids |
+| `requestedBy`, `createdAt`, `finishedAt` | NVARCHAR(50), DATETIME2, DATETIME2 NULL | |
+| `undoneAt`, `undoneBy` | DATETIME2 NULL, NVARCHAR(50) NULL | |
+| `sweptAt` | DATETIME2 NULL | When the second straggler sweep ran (≥ 20 s after `finishedAt`) |
+| `error` | NVARCHAR(1000) NULL | A failed job's message |
+| `claimToken`, `heartbeatAt` | NVARCHAR(50) NULL, DATETIME2 NULL | The job runner holding the run, as on `MassAction` (§4.35) |
+
+Indexes: `(module, createdAt)` (history), `(survivorId)`, `(loserId)` (a record's merges, the running check),
+`(status, heartbeatAt)` (resume ticker). **Filtered unique** (raw SQL, not in `schema.prisma`):
+`UX_RecordMerge_active_loser (loserId) WHERE status IN ('running', 'undoing')`, so two merges of one loser can't run at
+once.
+
+**`RecordMergeMove`** (append-only)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | BIGINT IDENTITY PK | `OUTPUT … INTO` needs a key the database makes |
+| `mergeId` | NVARCHAR(50) | |
+| `kind` | NVARCHAR(10) | `repoint` (a link moved to the survivor), `deleted` (a colliding row deleted, full row in `rowJson`), `field` (a column changed: survivor fields, demoted primary contacts, the parent-cycle fix, email flags / order, attendee replies, the lead follow-up's cancel or relink), `json` (a series template), `text` (a name-only link renamed) |
+| `tableName`, `rowId`, `columnName` | NVARCHAR(40), NVARCHAR(50), NVARCHAR(40) | |
+| `oldValue`, `newValue` | NVARCHAR(MAX) NULL | Raw ids / text for `repoint` and `text`; JSON (dates tagged `{"$date": …}`) for `field`; the JSON written for `json` |
+| `oldName`, `oldCode` | NVARCHAR(400) NULL, NVARCHAR(50) NULL | The denormalised label / `relatedCode` the same statement overwrote; for EntityEmail repoints the address |
+| `rowJson` | NVARCHAR(MAX) NULL | A `deleted` row's full row; a `json` row's prior JSON |
+| `createdAt` | DATETIME2, default now | |
+
+Index `(mergeId, tableName)`. Rows are written by the move statements themselves (`UPDATE … OUTPUT deleted.…,
+inserted.… INTO RecordMergeMove`), so a row can't move without being logged; the rest by `createMany`.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -1549,6 +1601,11 @@ rotation would orphan every row. Writes take the app lock `duplicate-dismissal:<
   `(tradeNameKey)` ("Same company name" groups), `(mergedIntoId)` on Lead / Contact / Organization (merge redirect and
   undo, PR 2), and the `DuplicateDismissal` indexes (§4.38, two of them filtered uniques).
 
+- **Record merge** (DAT-02 PR 2, migration `20270124090000_record_merge`): `RecordMerge (module, createdAt)`,
+  `(survivorId)`, `(loserId)`, `(status, heartbeatAt)` and the filtered unique `UX_RecordMerge_active_loser (loserId)
+  WHERE status IN ('running', 'undoing')`; `RecordMergeMove (mergeId, tableName)` (undo per table, details paging).
+  The moves themselves seek on the existing FK indexes (`organizationId`, `contactId`, `relatedModule/relatedId`, …).
+
 - **Email logging** (Calendar Phase 4, as of 2026-11-26): `LoggedEmailLink (module, recordId, sentAt)` serves the
   record's Emails tab with a seek and an ordered range; `UX_LoggedEmail_messageIdHash` indexes the 64-character sha256 of
   the Message-ID (ids can be long) and is filtered so mail without one doesn't collide; `LoggedEmail (sentAt)` bounds the
@@ -1563,6 +1620,8 @@ rotation would orphan every row. Writes take the app lock `duplicate-dismissal:<
 | Delete | `isDeleted = 1, deletedAt = now` (+ `AuditLog` DELETE); children stay attached. An activity's `remindAt` is also cleared (no reminder for a deleted activity); its attendees stay |
 | Restore (Admin › Audit Log) | App lock → uniqueness re-checked → `isDeleted = 0, deletedAt = null` (+ `AuditLog` RESTORE with `revertsId`). A restored activity gets its `remindAt` recomputed (a reminder already past stays off). A lead, contact or organization with `mergedIntoId` set is refused (409 `RECORD_MERGED_USE_UNDO`) |
 | Merged (DAT-02, PR 2) | A merged-away lead, contact or organization is `isDeleted = 1` **and** `mergedIntoId` = the survivor: hidden like a deleted row (lists, search, lookups, Related, duplicate finder), but not recyclable. A recycle bin (DAT-06) must list `isDeleted = 1 AND mergedIntoId IS NULL` only; the merge's own undo is the only way back |
+| Record merge (Admin › Data › Duplicates, DAT-02) | One transaction (≤ 1,500 related rows): app locks on both records (+ primary-contact keys) → INSERT `RecordMerge` (`running`) → loser `isDeleted = 1`, `mergedIntoId`, `mergedAt`, `mergedBy` → colliding attendances / logged-email links deleted → lead follow-up cancelled or relinked → survivor UPDATE (changed columns only) → emails moved by id → every link `UPDATE … OUTPUT … INTO RecordMergeMove` (soft-deleted children too, labels set in the same statement) → series templates, name links, labels → `AuditLog` MERGED_INTO + MERGE → `status = 'done'`. Above the limit the links move in a job (chunks of 500, one transaction each). After commit a straggler sweep re-runs the moves, and again ≥ 20 s later (`sweptAt`). Children get no per-row audit entry (counts on MERGE, rows in the manifest) |
+| Merge undone (DAT-02) | One transaction (or job phases): ticked survivor columns put back from the manifest → loser restored (`mergedIntoId = NULL`, duplicate rules with warns accepted) → links still pointing at the survivor moved back (labels back where unchanged), emails by id / address / re-created, deleted rows re-inserted, flags put back where unchanged → follow-ups and labels → `AuditLog` REVERT (survivor, `revertsId` = MERGE) + RESTORE (loser) → `status = 'undone'`. The manifest is kept (no time limit, D5) |
 | Duplicate marked "Not duplicates" (Admin › Data › Duplicates) | App lock `duplicate-dismissal:<module>` → INSERT one `DuplicateDismissal` per new pair (or the ignored value) → `AuditLog` DUPLICATE_DISMISS; removing a mark deletes the row → DUPLICATE_UNDISMISS |
 | Undo (Admin › Audit Log) | The module's normal Update with the entry's `from` values for fields not changed since; written as `AuditLog` REVERT with `revertsId` |
 | Lead conversion | Serializable tx: create/link Organization + Contact, create Opportunity, set lead `status = Converted` + `converted*` columns, audit each |

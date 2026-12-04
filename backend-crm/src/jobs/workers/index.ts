@@ -9,13 +9,14 @@ import { startLeadRatingWorker } from './leadRating.worker.js';
 import { startMailWorker } from './mail.worker.js';
 import { startMassActionWorker } from './massAction.worker.js';
 import { startRecordEventsWorker } from './recordEvents.worker.js';
+import { startRecordMergeWorker } from './recordMerge.worker.js';
 import { startRemindersWorker } from './reminders.worker.js';
 
 let running: Worker[] = [];
 
 /**
  * Starts the import, audit, audit export / ledger, Lead Rating, reminders (notifications), mail (morning summary
- * email), calendar sync, record events and mass update workers, in the API process (RUN_WORKERS=true) or standalone via src/jobs/worker.ts.
+ * email), calendar sync, record events, mass update and record merge workers, in the API process (RUN_WORKERS=true) or standalone via src/jobs/worker.ts.
  */
 export function startWorkers(): void {
     if (running.length > 0) return;
@@ -30,8 +31,9 @@ export function startWorkers(): void {
         startCalendarSyncWorker(),
         startRecordEventsWorker(),
         startMassActionWorker(),
+        startRecordMergeWorker(),
     ];
-    logger.info('Background workers started (import, audit, audit export, audit ledger, lead rating, reminders, mail, calendar sync, record events, mass update)');
+    logger.info('Background workers started (import, audit, audit export, audit ledger, lead rating, reminders, mail, calendar sync, record events, mass update, record merge)');
 }
 
 /** Lets in-flight jobs finish, then disconnects. */

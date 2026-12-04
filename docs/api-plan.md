@@ -54,7 +54,14 @@
 // Error (any status ≥ 400)
 { "status": "error", "code": "VALIDATION_ERROR", "message": "GST No is required.",
   "errors": [ { "message": "GST Number is required.", "path": ["gstNumber"] } ] }
+
+// A lead, contact or organization merged into another (DAT-02): GET /:id answers 404 with where it went
+{ "status": "error", "code": "RECORD_MERGED", "message": "LD-0012 was merged into LD-0007.",
+  "merged": { "module": "leads", "id": "<survivor id>", "code": "LD-0007", "fromCode": "LD-0012" } }
 ```
+
+`duplicates` (409 `DUPLICATE_RECORD` / `DUPLICATE_WARNING`, §2.9) and `merged` (404 `RECORD_MERGED`, §2.10) are the
+optional extras of the error body.
 
 ### 1.1a Long text
 
@@ -1239,6 +1246,66 @@ format (`phoneBackfillPending`) only group once `npm run phones:normalize -- --a
 | GET | `/duplicates/dismissals?module=&cursor=` 🔐 | Admin area Data. → `{ items: [{ id, module, kind, ruleId, ruleLabel, records?: [member, member] (pair; redacted like a group member), value? (value: the stored key, trimmed and lower-cased), dismissedBy, dismissedByName, dismissedAt }], nextCursor }`, newest first, 50 a page (`limit` 1–100). `400 VALIDATION_ERROR` for a cursor that no longer reads |
 | DELETE | `/duplicates/dismissals/:id` 🔐 | Admin area Data. Removes one mark (the pair or value shows up again) → `204`; `404` when already removed. Audited `DUPLICATE_UNDISMISS` (same `changes` shape, one pair) |
 
+### 2.10 Record merge (DAT-02, Jira CRM-260) 🔐
+
+Admin › Data › Duplicates is the only place that merges (owner decision 2026-12-04): every `/record-merge` route needs
+the **Data admin area** (403 otherwise), and a merge or undo also needs the module's **Edit** permission and **edit
+access to both records** (no admin bypass of row access; Inactive organizations also need the Data area, as for an
+edit). Responses are `Cache-Control: no-store`. A merge keeps one record (the survivor) and hides the other (the loser:
+soft-deleted with `mergedIntoId`); everything linked to the loser moves to the survivor, soft-deleted children included.
+Pair merges only; a converted lead can only be kept (database-design §4.39, system-design §3.12).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/record-merge/preview` | `{ module: leads\|contacts\|organizations, survivorId, loserId }` → `MergePreviewDto` (below). `400` same record; `404` missing or deleted; `409 RECORD_MERGED` either already merged; `403` no Edit / no edit access |
+| POST | `/record-merge` | `MergeRequestDto` (below), optional `X-Duplicate-Ack` (DAT-01 warns against **third** records, bound to the survivor). **200** `{ mergeId, status: 'done', survivor: <module DTO> }` when merged in the request (up to 1,500 related rows); **202** `{ mergeId, status: 'running' }` when the related rows move in the background (poll `GET /record-merge/:mergeId`). Errors below |
+| GET | `/record-merge?module=&recordId=&cursor=&limit=` | History, newest first (`limit` 1–100, default 25): `{ items: RecordMergeDto[], nextCursor }`. `recordId` matches the survivor or the loser |
+| GET | `/record-merge/:mergeId?moves=1&cursor=` | `RecordMergeDto` with `fields` (the survivor's changes), `loserSnapshot` (the merged-away record as it was), `survivorBefore` and `warnings`; with `moves=1` also `moves: { items: [{ id, kind, table, rowId, column, oldValue, newValue, oldName, oldCode }], nextCursor }` (200 a page, manifest order) |
+| POST | `/record-merge/:mergeId/retry` | A `failed` merge (or `undo_failed` undo) carries on from its phase → `RecordMergeDto`; `409 MERGE_UNDO_STATUS` for any other status. Re-checked first, under the two record locks: a failed merge needs the survivor live and unmerged and the loser still merged into it, a failed undo needs neither record merged since (`409 MERGE_RETRY_STALE` otherwise: undo the merge instead); no other run may touch them (`409 RECORD_MERGE_RUNNING` / `RECORD_MERGE_UNFINISHED`) |
+| GET | `/record-merge/:mergeId/undo` | `MergeUndoPlanDto`: `{ mergeId, survivor, loser, fields: [{ key, label, before, after, current, status: ready\|conflict\|already\|blocked, reason? }], rows: [{ table, label?, back, drifted }], recreate, unchanged }`. `409` with the codes below when it can't be undone |
+| POST | `/record-merge/:mergeId/undo` | `{ fields: string[], acceptConflicts?: boolean }` (`fields`: keys of the plan to put back, `customFields` for the custom field bag; a `conflict` one only with `acceptConflicts`) → **200** `{ status: 'undone' }` or **202** `{ status: 'undoing' }` (more than 1,500 manifest rows). The loser comes back (re-checked against the duplicate rules: a warn passes, a block refuses with `409 DUPLICATE_RECORD`). Like a merge, an undo needs edit access to both records, and is refused with `409 RECORD_MERGE_RUNNING` / `RECORD_MERGE_UNFINISHED` while another merge or undo touching either record runs or is left failed (the plan `GET` answers the same) |
+
+**`MergePreviewDto`** `{ survivor, loser (module DTOs), versions: { survivor, loser } (updatedAt ISO), fields: [{ key,
+label, type, section, group?, survivorValue, loserValue, differs, pickable, reason? }], groups: [{ key, label, keys,
+differs }], phones?: { slots, options: [{ value, display, from }], defaults, labels, required }, emails: [{ id, email,
+from, isPrimary, isOptedOut, isInvalidBounce, verificationStatus, collidesWith? }], defaults: picks, related: [{
+relation: '<Table>.<column>', label, count }], estimatedRows, mode: inline\|job, blockers: MergeIssue[], warnings:
+MergeIssue[], suggestedSurvivorId }`. `MergeIssue = { code, message, field? }`. Field keys are the module DTO's keys,
+custom fields `customFields.<key>`; groups (`address.primary` / `address.other` for leads, `address.billing` /
+`address.shipping` for organizations, plus value groups such as `leadSource`, `gst`, `organization`, `bank`,
+`verification`) are picked whole. Never picked: codes, status, the lead Rating and follow-up block, conversion links,
+`isPrimaryContact`, the organization parent link and viewer flags. `related` holds counts only (no ids or labels of rows
+the user can't see). `suggestedSurvivorId`: the converted lead, else the record with more related rows, else the older.
+
+**`MergeRequestDto`** `{ module, survivorId, loserId, picks: { <key>: 'survivor'\|'loser' } (a missing key keeps the
+survivor's value), phones?: { <slot>: number\|null } (each a number one of the records holds; contact Mobile required),
+emails?: { leaveOnLoser?: EntityEmail ids, primaryId? }, renameNameLinks?: boolean (organizations, default true),
+versions: { survivor, loser } }`.
+
+**`RecordMergeDto`** `{ id, module, survivorId, loserId, survivor: { id, code, label }, loser: { id, code, label },
+status: running\|done\|failed\|undoing\|undone\|undo_failed, mode, phase, estimatedRows, movedRows, counts: {
+'<Table>.<column>': n }, related: [{ relation: '<Table>.<column>', label, count }] (the counts labelled, largest first), requestedBy, requestedByName, createdAt, finishedAt, undoneAt, undoneBy, undoneByName, error }`.
+
+**Errors**: `409 MERGE_STALE` (a `versions` value is not the record's `updatedAt`: preview again), `409
+RECORD_MERGE_RUNNING` (a running merge or undo touches either record), `409 RECORD_MERGE_UNFINISHED` (a merge or undo
+touching either record failed half way: retry or undo it in Merge history first), `409 RECORD_MERGED` (either record already
+merged), `400 MERGE_NOT_ALLOWED` (a blocker, `errors[]` lists them: `MERGE_BOTH_CONVERTED`, `MERGE_CONVERTED_LOSER`),
+`400 VALIDATION_ERROR` (a pick of a key inside a group, a never-picked or unknown key, a phone no record holds, a
+number twice, a blank required slot, an unknown email id), `409 TOO_MANY_EMAILS` (over 20 emails: leave some on the
+merged record), `409 DUPLICATE_RECORD` / `DUPLICATE_WARNING` (DAT-01 against third records). Undo: `MERGE_UNDO_STATUS`,
+`ALREADY_REVERSED`, `MERGE_UNDO_ORDER`, `MERGE_UNDO_LOSER_CHANGED`, `MERGE_UNDO_NAME_TAKEN`, `MERGE_UNDO_CONVERTED`,
+`MERGE_UNDO_SURVIVOR_DELETED`, `MERGE_UNDO_INCOMPLETE`, `RECORD_MERGE_RUNNING`, `RECORD_MERGE_UNFINISHED` (§4). Retry:
+`MERGE_UNDO_STATUS`, `MERGE_RETRY_STALE`, `RECORD_MERGE_RUNNING`, `RECORD_MERGE_UNFINISHED`.
+
+**Merged records elsewhere.** `GET /leads/:id`, `/contacts/:id` and `/organizations/:id` of a merged-away record
+follow `mergedIntoId` (up to 5 hops) and, when the caller may view the live survivor, answer `404 RECORD_MERGED` with
+`merged: { module, id, code, fromCode }` (§1.1); otherwise the plain 404. The status stays 404, so every caller that
+skips a deleted record (mass update: "Already deleted") behaves as before. Search, lookups and imports don't follow a
+merge (owner decision Q-codes). Audit entries: `MERGE` on the survivor (its field diff plus `_merge: { mergeId, role,
+label, code, loser, counts, mode }` and `_duplicatesAcknowledged`), `MERGED_INTO` on the loser, and on undo `REVERT`
+(survivor, `revertsId` = the MERGE entry, always written) and `RESTORE` (loser). The audit entry detail of a MERGE
+carries `actions.undoMerge: { mergeId, available, reason? }`.
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
@@ -1299,6 +1366,21 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 409 | `DUPLICATE_RECORD` | Unique violation (organization name, codes, partner name, a user's username or email …), or a **block** duplicate rule (DAT-01, §2.9): carries `duplicates` (below) with `ackToken: null`; the warn matches found are listed too |
 | 409 | `DUPLICATE_WARNING` | A **warn** duplicate rule (DAT-01, §2.9): the save goes ahead when resent with `duplicates.ackToken` in `X-Duplicate-Ack`. Body: `errors[]` one entry per refused field (`path: [field]`), and `duplicates: { ackToken, expiresAt, matches: DuplicateMatch[] (≤ 5 per rule, blocks first), moreCount }`. Lead, contact, organization, partner company, referral and product saves answered `CONFLICT` for these before DAT-01 |
 | 409 | `RECORD_MERGED_USE_UNDO` | Restore (Admin › Audit Log, later the recycle bin) of a lead, contact or organization that was merged into another record (DAT-02): "This record was merged into {code}. Undo the merge instead." Its related records now sit on the surviving record, so only the merge's own undo brings it back |
+| 409 | `RECORD_MERGED` | Record merge (§2.10): either record was already merged into another |
+| 404 | `RECORD_MERGED` | `GET /leads\|contacts\|organizations/:id` of a record merged into another the caller may view; `merged: { module, id, code, fromCode }` names the survivor (§1.1, §2.10) |
+| 409 | `MERGE_STALE` | Record merge: a record changed since the preview (`versions`) |
+| 409 | `RECORD_MERGE_RUNNING` | Record merge / undo / retry: a running merge or undo touches one of the records |
+| 409 | `RECORD_MERGE_UNFINISHED` | Record merge / undo / retry: a merge or undo touching one of the records failed half way (`failed` / `undo_failed`): "Retry or undo it in Merge history first" |
+| 409 | `MERGE_RETRY_STALE` | Merge retry, and a background merge's phases: the kept record was deleted or merged, or the merged record changed, since the merge started (a failed undo: one of the records was merged since). Undo the merge instead |
+| 400 | `MERGE_NOT_ALLOWED` | Record merge: a blocker (`errors[]`; two converted leads, or a converted lead as the one merged away) |
+| 409 | `TOO_MANY_EMAILS` | Record merge: the merged record would have more than 20 emails |
+| 409 | `MERGE_UNDO_STATUS` | Merge undo / retry: the merge is still running, or its status allows neither |
+| 409 | `MERGE_UNDO_ORDER` | Merge undo: the survivor was merged into another record since ("Undo merge {code} first") |
+| 409 | `MERGE_UNDO_LOSER_CHANGED` | Merge undo: the merged-away record is no longer merged into the survivor |
+| 409 | `MERGE_UNDO_NAME_TAKEN` | Merge undo (organizations): another live organization, or the survivor after the ticked fields, holds the merged organization's name; or Organization Name is ticked and another live organization now holds the survivor's old name ("Untick Organization Name or rename it first"; the plan marks that field `blocked` instead) |
+| 409 | `MERGE_UNDO_CONVERTED` | Merge undo (leads): the survivor was converted after the merge and rows would move back |
+| 409 | `MERGE_UNDO_SURVIVOR_DELETED` | Merge undo: the survivor is deleted ("Restore {code} first") |
+| 409 | `MERGE_UNDO_INCOMPLETE` | Merge undo: the manifest row count isn't the merge's `movedRows` |
 | 400 | `NOT_SUPPORTED` | Duplicate finder (`POST /duplicates/groups`, §2.9): the rule can't group records (similar names, the unique legal name, no same-module column); the message says why |
 | 409 | `WRITE_CONFLICT` | Concurrent write after retries were exhausted |
 | 409 | `RELATED_RECORD_CONSTRAINT` | FK violation |
@@ -1323,7 +1405,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 409 | `EMAIL_LOGGING_OFF` | Email logging: "Log now" for a person whose email isn't being logged (switch off, no synced calendar, …) |
 | 409 | `SLOT_UNAVAILABLE` | Public booking: the time is taken, the token is invalid / expired / for an older version of the link, or the time breaks the link's rules now |
 | 409 | `BOOKING_DAY_FULL` | Public booking: that day reached the link's bookings-a-day limit |
-| 409 | `NOT_UNDOABLE`, `NOT_RESTORABLE`, `ALREADY_REVERSED` | Audit log: the entry can't be undone / restored, or was already |
+| 409 | `NOT_UNDOABLE`, `NOT_RESTORABLE`, `ALREADY_REVERSED` | Audit log: the entry can't be undone / restored, or was already; record merge undo (§2.10): the merge was already undone |
 | 409 | `ALERT_STATE_CHANGED` | Security alerts: the alert is resolved already (by someone else), so it can't be acknowledged or resolved again |
 | 400 | `MASS_ACTION_NOTHING` | Mass update: no records match the filter |
 | 400 | `MASS_ACTION_TOO_MANY` | Mass update: more than 10,000 records match ("N records match. A run can change at most 10,000: narrow the filter.") |

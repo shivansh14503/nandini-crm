@@ -295,11 +295,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         area: 'data',
         title: 'Duplicates',
         description:
-            'Find leads, contacts and organizations that share a mobile number, email, GSTIN, PAN or company name, review each group, and mark the ones that are not duplicates.',
+            'Find leads, contacts and organizations that share a mobile number, email, GSTIN, PAN or company name, merge the ones that are the same (undo any time), and mark the ones that are not duplicates.',
         icon: <JoinInnerOutlinedIcon />,
         href: ROUTES.ADMIN_DUPLICATES,
-        highlights: ['Find groups', 'Not duplicates', 'Ignore a value'],
-        keywords: ['duplicates', 'dedupe', 'find duplicates', 'duplicate finder', 'not duplicates', 'dismissed', 'merge', 'data quality'],
+        highlights: ['Find groups', 'Merge', 'Not duplicates', 'Undo'],
+        keywords: ['duplicates', 'dedupe', 'find duplicates', 'duplicate finder', 'not duplicates', 'dismissed', 'merge', 'merge records', 'undo merge', 'merge history', 'data quality'],
     },
     // Monitoring
     {

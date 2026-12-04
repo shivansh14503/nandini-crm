@@ -10,7 +10,7 @@ export interface CrudService<T, CreateDto = Partial<T>, UpdateDto = Partial<Crea
     getAll: (params?: PaginationParams) => Promise<T[]>;
     /** The same records as `getAll`, yielded a page (or a batch of parallel pages) at a time, in order. */
     streamAll: (params?: PaginationParams) => AsyncGenerator<T[]>;
-    /** `undefined` when the record doesn't exist (or was deleted). */
+    /** `undefined` when the record doesn't exist (or was deleted); throws a 404 `RECORD_MERGED` for a merged-away record. */
     getById: (id: string) => Promise<T | undefined>;
     /** `options.duplicateAck`: tokens of duplicate warnings the user confirmed (DAT-01, `X-Duplicate-Ack`). */
     create: (data: CreateDto, options?: WriteOptions) => Promise<T>;
@@ -84,8 +84,10 @@ export function createCrudService<T, CreateDto = Partial<T>, UpdateDto = Partial
                 const res = await apiClient.get<ApiResponse<T>>(`${cleanEndpoint}/${encodeURIComponent(id)}`);
                 return res.data;
             } catch (err) {
-                // A missing record is "not found", not an error (callers render their empty state).
-                if (err instanceof ApiClientError && err.status === 404) return undefined;
+                // A missing record is "not found", not an error (callers render their empty state). A record merged away
+                // (404 RECORD_MERGED, leads / contacts / organizations only, DAT-02) is thrown on, so the page or drawer can
+                // open the surviving record instead (useMergedRecordRedirect).
+                if (err instanceof ApiClientError && err.status === 404 && err.details?.code !== 'RECORD_MERGED') return undefined;
                 throw err;
             }
         },

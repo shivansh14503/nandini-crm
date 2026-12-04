@@ -35,6 +35,7 @@ import { useSearchScope } from '../search/SearchScope';
 import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { useLeadColumns } from './leadColumns';
+import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Lead[] = [];
@@ -228,6 +229,8 @@ export function LeadsMasterView() {
     const drawerOnPage = drawerLeadId ? (embeddedInSearch ? scopeRows : paginatedLeads).find((l) => l.id === drawerLeadId) : undefined;
     const drawerDetail = useLead(drawerLeadId && !drawerOnPage ? drawerLeadId : undefined);
     const selectedDrawerLead = drawerOnPage ?? (drawerLeadId ? (drawerDetail.data ?? null) : null);
+    // A merged-away lead opened by id (a save flash, a recent view, an old link) shows its surviving lead instead (DAT-02).
+    const mergedToast = useMergedRecordRedirect('leads', drawerDetail.error, setDrawerLeadId);
 
     const showNumber = useShowRecordNumber();
     /** A note for the export's result message (the export hit the row limit). */
@@ -472,12 +475,15 @@ export function LeadsMasterView() {
             }
             isDrawerOpen={Boolean(selectedDrawerLead)}
             toast={
-                <AppToast
-                    open={toast.open}
-                    message={toast.message}
-                    severity={toast.severity}
-                    onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-                />
+                <>
+                    <AppToast
+                        open={toast.open}
+                        message={toast.message}
+                        severity={toast.severity}
+                        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+                    />
+                    {mergedToast}
+                </>
             }
         >
             <DataImportModal

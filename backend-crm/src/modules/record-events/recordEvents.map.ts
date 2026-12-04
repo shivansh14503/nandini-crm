@@ -6,7 +6,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
  * (single saves, bulk saves, buffered import chunks, undo) writes its event in the same transaction.
  */
 
-export const RECORD_EVENT_TYPES = ['created', 'updated', 'deleted', 'restored', 'converted'] as const;
+/** `merged`: a lead / contact / organization merged into another of its module (DAT-02; never `deleted`). */
+export const RECORD_EVENT_TYPES = ['created', 'updated', 'deleted', 'restored', 'converted', 'merged'] as const;
 export type RecordEventType = (typeof RECORD_EVENT_TYPES)[number];
 
 /** CRM records: the entities rule engines act on. Admin settings, users, imports and sign-ins are not record events. */
@@ -37,6 +38,10 @@ const EVENT_TYPE_BY_ACTION: Readonly<Record<string, RecordEventType>> = {
     DELETE: 'deleted',
     RESTORE: 'restored',
     CONVERT: 'converted',
+    // Record merge (DAT-02): the survivor's field changes are an update; the loser is merged, not deleted. The undo
+    // writes REVERT (updated) and RESTORE (restored).
+    MERGE: 'updated',
+    MERGED_INTO: 'merged',
 };
 
 /** The parts of an audit row the event needs (AuditLogCreateManyInput). */

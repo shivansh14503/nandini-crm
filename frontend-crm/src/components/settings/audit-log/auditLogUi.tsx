@@ -79,6 +79,8 @@ function actionTone(action: string): Tone {
             return TONES.success;
         case 'REVERT':
         case 'CONVERT':
+        case 'MERGE':
+        case 'MERGED_INTO':
         case 'IMPORT':
         case 'SECURITY_ALERT_ACK':
             return TONES.info;

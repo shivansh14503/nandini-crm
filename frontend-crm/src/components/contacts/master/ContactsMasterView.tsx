@@ -32,6 +32,7 @@ import type { CsvColumn } from '@/utils/csvExport';
 import { exportDateTime, exportList, exportUser, exportYesNo } from '@/utils/exportCells';
 import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../../common/scorecard/useModuleScorecard';
+import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Contact[] = [];
@@ -237,6 +238,8 @@ export function ContactsMasterView() {
     const drawerOnPage = drawerContactId ? (embeddedInSearch ? scopeRows : paginatedContacts).find((c) => c.id === drawerContactId) : undefined;
     const drawerDetail = useContact(drawerContactId && !drawerOnPage ? drawerContactId : undefined);
     const selectedDrawerContact = drawerOnPage ?? (drawerContactId ? (drawerDetail.data ?? null) : null);
+    // A merged-away contact opened by id (a save flash, a recent view, an old link) shows its surviving contact instead (DAT-02).
+    const mergedToast = useMergedRecordRedirect('contacts', drawerDetail.error, setDrawerContactId);
 
     /** A note for the export's result message (the export hit the row limit). */
     const exportNoteRef = useRef<string | null>(null);
@@ -414,12 +417,15 @@ export function ContactsMasterView() {
             }
             isDrawerOpen={Boolean(selectedDrawerContact)}
             toast={
-                <AppToast
-                    open={toast.open}
-                    message={toast.message}
-                    severity={toast.severity}
-                    onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-                />
+                <>
+                    <AppToast
+                        open={toast.open}
+                        message={toast.message}
+                        severity={toast.severity}
+                        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+                    />
+                    {mergedToast}
+                </>
             }
         >
             <DataImportModal

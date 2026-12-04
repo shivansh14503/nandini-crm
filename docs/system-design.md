@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-04: duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › API Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -1267,6 +1267,106 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   exact name in `shared/prefetch.ts`, booking links' contact by email (`bookingLink.public.ts`), email-log matching
   (`emailLog.match.ts`).
 
+### 3.12 Record merge (admin plan DAT-02 PR 2, Jira CRM-260)
+
+Merges two leads, contacts or organizations into one (api-plan §2.10, database-design §4.39). Code:
+`modules/record-merge/` (`recordMerge.fields.ts`, `.emails.ts`, `.relations.ts` pure; `adapters/` per module;
+`recordMerge.runner.ts` the merge, its job phases, sweeps and resume ticker; `recordMerge.undo.ts`;
+`recordMerge.service.ts`, `.routes.ts`, `.store.ts`, `.validator.ts`), `shared/mergedRedirect.ts`,
+`jobs/workers/recordMerge.worker.ts`.
+
+- **Who.** Admin › Data › Duplicates only (owner decision): every route needs the Data admin area; a merge also needs the
+  module's Edit permission and edit access to **both** records (no admin bypass of row access, as in Mass Update;
+  Delete is not needed, since a merge is undoable, D4), and for organizations the Inactive lock
+  (`assertOrganizationEditable`) on both. Pair merges only (D1). A converted lead can only be kept; two converted leads
+  are refused (`MERGE_NOT_ALLOWED`, D2). Either owner may be kept: the loser's owner is passed as `inherited` to
+  `assertAssigneeValid`, like a conversion (Q-owner).
+- **Survivor values.** `buildMergedInput` takes the survivor's DTO and the picked keys / groups from the loser (a missing
+  pick keeps the survivor's value); addresses and value groups are picked whole; phone slots take numbers either record
+  holds (`resolvePhones`, E.164-keyed); never-picked keys (codes, status, rating, follow-up block, conversion links,
+  `isPrimaryContact`, the parent link) follow rules. The module's own input schema, custom field checks, Referred By /
+  verification / parent resolution and owner check then run as on an edit, and only the **changed columns** are written
+  (one `field` manifest row each, old value kept).
+- **One transaction** (`runInTransaction`, inside `runWithQuietNotifications`, `runWithDuplicatePolicy({ exclude: loser
+  })`, `retryOnceOnUniqueViolation`; in the request's own audit store so its session, IP and `X-Duplicate-Ack` tokens
+  apply): locks (both records sorted, then the primary-contact keys; activity locks by the follow-up helpers) → reload,
+  `versions` check (`MERGE_STALE`), access, blockers, running check (`RECORD_MERGE_RUNNING`) → `RecordMerge` row → the
+  loser soft-deleted and marked **first** (so the survivor may take its name under the filtered unique name index) →
+  colliding attendances / logged-email links deleted (the more definite RSVP kept) → the lead follow-up (below) → the
+  survivor update with the DAT-01 rules against **third** records (`trigger: 'update'`, the final email list) → emails
+  (`planEmailMerge`: collisions deleted with their opt-out / bounce flags OR'd onto the survivor's row, the rest moved
+  **by id**, never `replaceEmails`, so verification results and ids survive; at most 20, else `TOO_MANY_EMAILS`) → the
+  organization parent-cycle fix → every relation (§4.5 of the build spec: contacts, child organizations, opportunities,
+  quotations, tickets, contracts, activities by link and by `relatedModule/relatedId`, attendees, conversion links,
+  logged-email links, bookings, booking links) as `UPDATE … OUTPUT … INTO RecordMergeMove`, soft-deleted children
+  included, the denormalised label / code set in the same statement → moved primary contacts demoted when the survivor
+  has one → series templates (`json`) → name-only links (`text`: Partner Company names when both are Customer-Type
+  Partners and `renameNameLinks`; live leads' Organization Name; for leads, moved activities' organization label, owner
+  decision Q-lead-activity-labels) → name sync of the survivor's own children when its name changed and
+  `syncRelatedLabel` (relatedTo / relatedCode, deleted rows too; the merge's only caller) → organization follow-up
+  subjects / lead follow-up reconcile → audit `MERGED_INTO` (loser) and `MERGE` (survivor, diff + counts) → `done`.
+- **Lead follow-ups.** The open follow-ups are read directly (`openFollowUpWhere`), since the helpers do nothing while
+  follow-up activities are off. Loser has one and the survivor has one or is closed: cancelled (switch on) or left on the
+  hidden loser and excluded from the repoint (switch off, Q-switch-off). Loser has one, survivor open without one: the
+  survivor takes the loser's follow-up block and the activity is relinked (`relinkFollowUpActivity`, no calendar
+  churn), or with the switch off moved by the plain repoint.
+- **Not done by a merge** (stated limits): moved children get no per-row audit entry and no calendar push (D11, D12);
+  rows with no id link that only name the loser (Related fallbacks), files, documents, notifications, config tables,
+  audit / events and Redis recent views of other users stay; codes held outside the database stop resolving except
+  through `getById`.
+- **Background job** above `MERGE_INLINE_LIMIT = 1500` estimated rows (relation counts + emails + name links): phase A
+  (everything up to the emails and `MERGED_INTO`) in the request → 202; phase B moves each relation `TOP (500)` per
+  transaction until none is left (idempotent: moved rows no longer match), heartbeat every 15 s; phase C is the rest
+  from the series templates on, then `MERGE` and `done`. Phases B and C run under `runWithAuditOrigin` with the
+  stored origin and source `JOB`. Failure → `failed` + `error`; `POST /:id/retry` resumes. While a merge or undo runs,
+  another one touching either record gets `RECORD_MERGE_RUNNING` (plus the filtered unique `UX_RecordMerge_active_loser`);
+  while one is left `failed` / `undo_failed` (half moved), `RECORD_MERGE_UNFINISHED` until it is retried or undone. Phase
+  B (at its start) and phase C (under the record locks) carry on only while the survivor is live and unmerged and the
+  loser still merged into it, else the run fails with `MERGE_RETRY_STALE`; a retry re-checks the same under the locks
+  before it flips the status, so no row is moved onto, and no MERGE entry written on, a hidden survivor.
+  The inline limit was not measured against a real database in PR 2 (no database in the build environment): measure a
+  1,500-row organization and adjust.
+- **Straggler sweeps.** The database has no RCSI and a writer that read the loser before the merge can link to it after
+  commit (`assertReference` accepts an unchanged deleted link). Sweep 1 re-runs every `fk` / `poly` move right after
+  commit (end of phase C for a job); sweep 2 runs from the resume ticker once `finishedAt` is ≥ 20 s old (transactions
+  time out at 15 s), then sets `sweptAt`. Rows found are logged to the same merge; each sweep's count is logged at info
+  level. No nightly sweep (owner decision Q-sweep). A sweep takes the two record locks an undo takes, then re-reads the
+  run (`done`) and the loser (still merged into the survivor) under them, so a sweep that waited behind an undo moves
+  nothing back to the survivor. The ticker handles each due merge on its own: a sweep that fails is logged and the run
+  still gets `sweptAt` (sweep 2 is best effort), so one failing run can't hold back the others.
+- **Resume ticker** `startRecordMergeResume()` (API and standalone worker, with or without Redis, every 30 s): job runs
+  whose heartbeat is older than 2 minutes are re-dispatched (`crm-record-merge`, or in process without Redis), and due
+  second sweeps run.
+- **Merged-record redirect.** `getById` of leads, contacts and organizations follows `mergedIntoId` (≤ 5 hops, loops and
+  deleted ends give the plain 404) and, when the caller may view the live survivor, throws 404 `RECORD_MERGED` with
+  `HttpError.merged` → the error body's `merged` (the status stays 404, so the mass runner's "Already deleted" and every
+  other caller are unchanged). Only `getById` follows a merge (Q-codes).
+- **Audit and events.** `MERGE` (survivor, `DIFF_ACTIONS`, NOTICE, `_merge` meta) maps to record event `updated`;
+  `MERGED_INTO` (loser, NOTICE) to the new `merged`, so a loser never emits `deleted`. The audit entry's actions carry
+  `undoMerge` (`entryActions` reads the merge's status). `MERGED_INTO` offers View merge, never Restore.
+- **Undo** (`GET` / `POST /record-merge/:id/undo`). Refused with `MERGE_UNDO_STATUS`, `ALREADY_REVERSED`,
+  `MERGE_UNDO_ORDER` (last in, first out), `MERGE_UNDO_LOSER_CHANGED`, `MERGE_UNDO_NAME_TAKEN`, `MERGE_UNDO_CONVERTED`,
+  `MERGE_UNDO_SURVIVOR_DELETED`, `MERGE_UNDO_INCOMPLETE`. The plan lists the survivor's changed columns (`ready`,
+  `conflict`, `already`, `blocked`; name keys, city ids and street lines go back with their source column, the custom
+  field bag is one row) and per table the rows still on the survivor (`back`) and moved elsewhere since (`drifted`).
+  An undo needs edit access to both records (as a merge) and no other merge or undo running or left failed on either
+  (`RECORD_MERGE_RUNNING` / `RECORD_MERGE_UNFINISHED`, checked under the record locks). With Organization Name ticked,
+  another live organization holding the survivor's old name refuses it (`MERGE_UNDO_NAME_TAKEN`; the plan marks the field
+  `blocked`). A job undo's `undo_move` runs like phase B: each move-back statement in `TOP (500)` chunks and the per-row
+  steps (emails, re-inserted rows, flags) in pages of 200 manifest rows, one transaction each under the record locks,
+  the running counts saved with each chunk, so a resumed or retried undo carries on from the last chunk. A demoted
+  primary contact gets its flag back only while it is still a live contact of the organization it was primary of
+  (stored on the move) and that organization has no other primary. A reverted organization name also renames its
+  unnamed opportunities' open follow-up subjects back.
+  Executing (inline up to 1,500 manifest rows, else job phases `undo_move` / `undo_finish`): ticked columns back from
+  the manifest → the loser restored (DAT-01 `restore` with warns accepted, blocks refusing) → series / text links, then
+  poly, then fk moved back where they still point at the survivor (labels back only where still the merged label) →
+  emails by id, else by address, else re-created from the loser snapshot → deleted rows re-inserted where their key is
+  free → flags, demotions and the parent fix back where unchanged → a relinked follow-up goes back when the survivor's
+  follow-up block went back, then both leads reconcile (a cancelled follow-up comes back as a new activity) → labels →
+  `REVERT` on the survivor (always, `revertsId` = MERGE) and `RESTORE` on the loser → `undone`. No time limit (D5);
+  records created on the survivor since stay there; edits to moved rows are kept; an undo can't be undone.
+
 ## 4. Redis: what it does and what happens without it
 
 Redis is **optional**. Every use is fail-open: when Redis is unreachable the API keeps working against SQL Server.
@@ -1431,6 +1531,7 @@ flowchart LR
 | `crm-mail` | Job scheduler `morning-summary` (`MORNING_SUMMARY_CRON`, default `0 9 * * 1-6`, `BUSINESS_TIMEZONE`), upserted on every Redis `ready` (removed while `MORNING_SUMMARY_ENABLED=false`); a missed run as a one-off `morning` job (`morning-catchup-<day>`) | 1 | 3, exponential backoff from 30 s (sends are deduplicated in `EmailLog`, so a retry re-sends only what failed) | done 7 days / 100 jobs; failed 30 days | The morning summary email (§5.2). Its own queue so a slow or unreachable SMTP server (20 s timeouts per send, retries) never delays a reminder; later mail jobs (quotation emails) belong here too |
 | `crm-events` (admin plan F-03) | Job schedulers `record-events-drain` (every 10 s) and `record-events-purge` (`30 3 * * *`, `BUSINESS_TIMEZONE`), upserted when the worker starts; the outbox rows are written by every audited CRM record change (§5.6) | 1 | 1 (the outbox row carries the retries) | done 1 h / 200 jobs; failed 7 days | `drain`: up to 20 batches of 100 events; `purge`: done events after 30 days, failed after 90. See §5.6 |
 | `crm-mass-action` (DAT-03) | `POST /api/admin/mass-actions` (job id = run id); the resume sweep of the API and the standalone worker (at start-up and every 30 s) and the next start re-queue stale runs (`<runId>-resume-<window>`) | 1 | **1** (the `MassAction` row is the progress; a stalled run is resumed from it, not retried) | done 1 day / 200 jobs; failed 7 days | One run of Admin › Data › Mass Update: every frozen record through its module's service, 25 records (or 5 s) per chunk, progress + heartbeat + cancel check per chunk, heartbeat also every 15 s. Without Redis the run goes on in the API process. See §5.7 |
+| `crm-record-merge` (DAT-02) | `POST /api/record-merge` above 1,500 related rows and `POST /api/record-merge/:id/undo` above 1,500 manifest rows (job id `<mergeId>-<ms>`); `POST /:id/retry` and the resume ticker (`<mergeId>-resume-<window>`) | 2 (merges of different records run side by side) | **1** (the `RecordMerge` row holds the phase; a stalled run is resumed from it) | done 1 day / 200 jobs; failed 7 days | Phases `move` / `finish` (merge), `undo_move` / `undo_finish` (undo); without Redis the run goes on in the API process. See §3.12, §5.9 |
 
 **Spreadsheet libraries:** exceljs is the only .xlsx library, in both apps (the SheetJS `xlsx` package was removed: frontend PR 188, backend CRM-248). The backend reads .xlsx only in dev tooling, through `utils/xlsxReader.ts` (`readSheets`: the seed's `CRM_Address_Master.xlsx` and `npm run build:city-master`), and writes the audit export with its own streaming `xlsxWriter.ts`.
 
@@ -2222,6 +2323,9 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
   - CREATE becomes `created`.
   - UPDATE, STATUS_CHANGE, FOLLOW_UP and REVERT become `updated`, carrying `changedFields` and the redacted diff.
   - DELETE becomes `deleted`, RESTORE becomes `restored`, and CONVERT becomes `converted`.
+  - Record merge (DAT-02): MERGE (the survivor's field changes) becomes `updated`; MERGED_INTO (the record merged
+    away) becomes `merged`, so a merged record never emits `deleted`. Its undo writes REVERT (`updated`) and RESTORE
+    (`restored`).
   - Email checks, RSVPs, sent invitations, admin settings, users, imports and sign-ins write no event.
 - **Processed by the worker.** `processRecordEvents` claims up to 100 due events in id order. The claim is one
   `UPDATE … OUTPUT` over a `TOP … ORDER BY id` CTE with `ROWLOCK, READPAST, UPDLOCK`, so several worker processes
@@ -2406,6 +2510,19 @@ the cooldown (or the rule's window, when longer), so recounting the same window 
 the same events. **Database cost:** two indexed range queries a minute (at most the rules' window, built-in 10 minutes, of
 audit entries), plus a few small reads only when a subject is over a threshold; a tick never overlaps the previous
 one. Errors are logged and the next tick tries again.
+
+### 5.9 Record merge job and resume ticker (`crm-record-merge`, DAT-02)
+
+`jobs/workers/recordMerge.worker.ts` runs `runRecordMergeJob(mergeId)`: it claims the `RecordMerge` row (status
+`running` / `undoing`, heartbeat older than 2 minutes or unset, its own `claimToken`), then carries on from `phase`.
+A merge: `move` (each relation in `TOP (500)` chunks, one transaction each, heartbeat and `movedRows` every 15 s) then
+`finish` (one transaction: series templates, name links, labels, follow-ups, MERGE, `done`), then straggler sweep 1. An
+undo: `undo_move` then `undo_finish` (§3.12). Writes check the claim token, so a run taken over by another process stops
+instead of writing twice. A failure sets `failed` / `undo_failed` with `error`; `POST /api/record-merge/:id/retry`
+puts it back and dispatches it. `startRecordMergeResume()` (in `app.ts` and `jobs/worker.ts`, next to the mass update
+resume, every 30 s, Redis or not) re-dispatches stale runs and runs each due second sweep (`status = 'done' AND
+sweptAt IS NULL AND finishedAt < now − 20 s`) under the merge's stored audit origin with source `JOB`;
+`stopRecordMergeResume()` at shutdown.
 
 ## 6. PDF generation
 
@@ -3379,14 +3496,14 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
 - **Duplicate finder (DAT-02 PR 1).** The frontend of the finder routes (§3.11, api-plan §2.9). **Admin panel only**
   (owner decision 2026-12-04): the finder lives in Admin › Data › Duplicates and nowhere else. There are no module
   finder pages, no Find duplicates button on the lists, no Possible duplicates panel in the record drawers and no
-  change to the DAT-01 duplicate warning dialog on the forms. Merging comes with PR 3, so nothing here merges yet.
+  change to the DAT-01 duplicate warning dialog on the forms. Merging is the next bullet.
   - Plumbing: `duplicateService.finderRules` / `groups` / `dismiss` / `dismissals` / `undismiss` (values travel in POST
     bodies); hooks in `hooks/queries/useDuplicateFinder.ts` (`useDuplicateGroups` and `useDuplicateDismissals` page on
     `nextCursor`; a dismissal drops the group from the loaded pages, so **Load more** keeps its place, and refreshes the
     rest of the finder). Types in `types/duplicates.types.ts` (`FINDER_MODULES`: leads, contacts, organizations). There is
     no per-record duplicates endpoint (the drawer panel was dropped with the admin-only decision).
   - Page: `/admin/duplicates` (`ROUTES.ADMIN_DUPLICATES`, `adminPages` key `duplicates`, area `data`,
-    `components/settings/duplicates/DuplicatesView`): tabs **Groups** and **Dismissed**.
+    `components/settings/duplicates/DuplicatesView`): tabs **Groups**, **Dismissed** and **Merge history** (PR 3).
   - Groups (`components/record-merge/DuplicateFinderView`): module pill tabs (Leads / Contacts / Organizations), a rule
     `Select` from `finder-rules` (unsupported rules disabled with their reason; the selected rule's `describeRule`
     sentence as helper text), hints (phone backfill pending, older organizations without stored name keys, similar names can't be
@@ -3398,6 +3515,60 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
     the loaded groups keep their place.
   - Dismissed (`DismissedDuplicates`): per module, kind, the two records or the rule and a masked value, who, when,
     **Undo dismissal**.
+- **Record merge UI (DAT-02 PR 2 + 3).** The frontend of `/api/record-merge` (§3.12, api-plan §2.10), still **admin
+  panel only**: merging, the merge history and Undo merge live in Admin › Data › Duplicates and the Audit Log; forms,
+  record drawers, list toolbars and the DAT-01 warning dialog are unchanged.
+  - Plumbing: `recordMergeService` (`preview`, `merge` with `{ duplicateAck }`, `get`, `moves`, `history`, `retry`,
+    `undoPlan`, `undo`); hooks in `hooks/queries/useRecordMerge.ts` (`useMergePreview` and `useMergeUndoPlan` never
+    cached, `useRecordMergeRun` polls every 1.5 s while a merge or undo runs, `useRecordMergeMoves` pages the manifest, `useRecordMergeHistory` pages on
+    `nextCursor` and polls while a loaded merge runs, `useAfterMergeChange` calls `notifyCrmUpdate` for the merged
+    module and every module whose rows moved, from the preview's `related` or the merge's `counts`). Types in
+    `types/recordMerge.types.ts`.
+  - **Compare & merge** on a finder group card (two or more members the admin can open, not oversized; a larger group
+    first asks which two, `PickMergePairDialog`) opens `RecordMergeDialog`: a three-step stepper. *Choose values*: the
+    two records with "Keep this record" (a switch previews again; the preview's `suggestedSurvivorId` is followed once,
+    and a converted lead on the merged-away side swaps the records once), then the differing fields by form section
+    ("Show identical fields" off by default), each value cell a radio (`role="radio"`, keyboard accessible, picked
+    cells on `primary-soft`), grouped fields (addresses, lead source, GST, bank…) as one row, text clamped with Show
+    more; a table from `md` (scrolls inside), field-first cards with the two values stacked below it; one MUI `Select`
+    per phone slot over both records' numbers (a number used in another slot is disabled; numbers left out are named
+    "Will be dropped"); the emails with "Keep on merged record", a primary radio and "Will merge with x" for an address
+    both hold (more than 20 is refused before sending). *What moves*: the `related` counts, a background-run note when
+    `mode` is `job`, the warnings, and "Also rename…" (`renameNameLinks`) for organizations. *Confirm*: "{loser} will
+    be hidden and merged into {survivor}…" and **Merge into {survivor}**. Picks are kept by record id, so they survive a
+    switch of the kept record and a re-preview. A 409 `DUPLICATE_WARNING` goes through `useDuplicateConfirm`
+    (resent with `X-Duplicate-Ack`); a 409 `MERGE_STALE` previews again, keeps the picks that still apply and goes back
+    to the first step; blockers disable the merge. Full screen below `sm`.
+  - After a merge: `MergeResultSnackbar` says "Merged … Undo" and the kept record opens in its drawer; a background
+    merge (202) shows a progress snackbar that polls the merge and turns into "Merged … Undo" (or the failure) when it
+    ends. The snackbar (and the Undo dialog it opens) lives in `DuplicatesView`, above the module and tab switches, so
+    its end-of-job refresh of every touched module still runs when the admin moves to another module or tab.
+  - **Merge history** tab (`MergeHistory`): per module, a progress card for each running merge, then a table (scrolls
+    inside) of status pill, kept / merged records (the kept one opens in its drawer), who, when, rows moved, and
+    **Details** (`MergeDetailsDialog`: status and progress, changed fields before / after, moved counts per link with
+    the server's labels (`related`), every row the merge changed on request (`?moves=1`, 200 a page, Load more), the
+    merged record as it was), **Retry** / **Retry undo** (a `failed` background merge or an `undo_failed` undo) and
+    **Undo merge**. In the merge dialog the preview's `PHONE_DROPPED` warnings (they describe the default slots) give
+    way to the numbers the current slot picks drop, and the request starts from the preview's `defaults`, so a group
+    with no shown field keeps its default side.
+  - **Undo merge** (`MergeUndoDialog`): the plan's fields (Was / Merged to / Now; `ready` ticked, `conflict` unticked
+    and sent with `acceptConflicts` when ticked, `already` / `blocked` greyed), rows per table that go back and that
+    moved on since, re-created rows, and the limits of an undo (§3.12). A 409 refusal shows its message. A background
+    undo (202) is handed to the caller (`onStarted`), which keeps a `MergeUndoWatcher` mounted outside the dialog
+    (`DuplicatesView` for the finder and the history, the entry itself in the Audit Log): it polls the run and, when it
+    ends, refreshes every touched module, the finder, the merge history (and the Audit Log entry) and reports the result,
+    also after the dialog was closed. The dialog closes itself when the undo ends.
+  - **Audit Log**: `AuditEntryActions` shows **Undo merge…** on a MERGE entry when `actions.undoMerge.available` (its
+    reason otherwise) and **View merge** on MERGE and MERGED_INTO entries (`changes._merge.mergeId`); a MERGED_INTO
+    entry never offers Restore. The merge routes need the Data admin area while the Audit Log needs Monitoring, so
+    without Data the band only says where merges are handled, with no buttons.
+  - **Old links open the survivor.** `createCrudService.getById` still turns a 404 into `undefined`, except a 404
+    `RECORD_MERGED`, which it throws so the error reaches `query.error` (`ApiError.merged` carries the survivor; the
+    query client doesn't retry it). `useMergedRecordRedirect(module, error, onRedirect, { recordId })`
+    (`hooks/`) shows "LD-0012 was merged into LD-0007" and calls back with the survivor id: the lead, contact and
+    organization record, edit and (leads) convert pages `router.replace` to the survivor's same page (the notice is
+    handed to the new page in memory), and the three master views' drawer-by-id loaders swap the drawer's id. The
+    finder's record drawer treats a merged record as gone.
 
 ## 9. Deployment topology
 

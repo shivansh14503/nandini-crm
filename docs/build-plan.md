@@ -1126,7 +1126,7 @@ changes for users until an admin turns them on.
       audited (`duplicates.onWarn`, skipped rows in the result and a "Skipped" sheet); the organization / contact /
       product bulk saves apply the rules themselves (`findDuplicatesBatch`, `duplicateParity.test.ts`); operator
       phone backfill `npm run phones:normalize` (`--dry-run` default, `--apply`; one audit entry per table).
-- [ ] DAT-02 Duplicate finder and merge — L, Must, P2. Builds on DAT-01's `scanDuplicateGroups` (groups by a rule's
+- [x] DAT-02 Duplicate finder and merge — L, Must, P2 (2026-12-04, CRM-260). Builds on DAT-01's `scanDuplicateGroups` (groups by a rule's
       key in SQL) and `matchKeysFor` (a record's keys for one rule). **Admin panel only** (owner decision 2026-12-04):
       the finder and merge live in Admin › Data › Duplicates; nothing on forms, record drawers, list views or module
       pages. Three PRs:
@@ -1139,6 +1139,23 @@ changes for users until an admin turns them on.
       `20270123090000_duplicate_finder` (system-design §3.11, api-plan §2.9, database-design §4.2-4.4, §4.38).
       PR 2: merge, undo and audit backend (job path included). PR 3: merge UI in the admin page, merge history and
       Undo merge in the Audit Log, the merged-record redirect.
+      **PR 2, Merge backend** (2026-12-04): `/api/record-merge` (preview, merge, history, details, retry, undo plan,
+      undo; Data admin area plus module Edit and edit access to both records) for pairs of leads, contacts or
+      organizations: field / group picks, phone slots, email merge (max 20), every relation repointed with a
+      `RecordMergeMove` manifest row (`OUTPUT … INTO`), partner / lead name-link renames, follow-up keep / cancel /
+      relink, locks, inline up to 1,500 rows or a `crm-record-merge` job with heartbeat resume, two straggler sweeps,
+      the loser soft-deleted with `mergedIntoId` (getById answers 404 `RECORD_MERGED` with a `merged` pointer), audit
+      MERGE / MERGED_INTO / REVERT / RESTORE, and undo with no time limit (drift conflicts, name check, converted-lead
+      refusal); migration `20270124090000_record_merge` (system-design §3.12 / §5.9, api-plan §2.10, database-design
+      §4.39).
+      **PR 3 UI** (built with PR 2, 2026-12-04): Compare & merge on the finder's group cards (`RecordMergeDialog`:
+      keep-this-record choice, per-field / group picks, phone slots, emails, what moves, blockers and warnings,
+      `MERGE_STALE` re-preview, background-run progress), the **Merge history** tab with Details, Retry and Undo merge
+      (`MergeUndoDialog`), Merge details with the labelled counts and every changed row (the manifest, paged), Undo
+      merge / View merge in the Audit Log (Data admin area only), and `useMergedRecordRedirect` on the record pages
+      and list drawers so old links open the survivor (system-design §8.17). Open: time a 1,500-row inline merge on
+      a real database and tune `MERGE_INLINE_LIMIT` (system-design §5.9). Follow-ups: n-way merges, other modules
+      (opportunities, products), similar-name grouping, merging unlinked name-only rows.
 - [x] DAT-03 Mass transfer, update and delete — M, Must, P1 (2026-12-02, CRM-221): Admin › Data › Mass Update picks
       a module's records with its Filter dialog, previews them, then changes their owner, sets one field or
       soft-deletes them in a background run (`crm-mass-action`) that writes each record through its module's service

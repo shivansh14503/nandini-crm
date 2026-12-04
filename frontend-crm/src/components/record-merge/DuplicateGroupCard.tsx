@@ -3,12 +3,13 @@
 import React from 'react';
 import { Box, Button, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
+import MergeTypeRoundedIcon from '@mui/icons-material/MergeTypeRounded';
 import { RecordLink } from '@/components/common/RecordLink';
 import { DUPLICATE_MODULE_ROUTE } from '@/components/forms/duplicateMatchDisplay';
 import { getModuleColor } from '@/theme/moduleColors';
 import type { DuplicateFinderView, DuplicateGroup, DuplicateGroupMember, FinderModule } from '@/types/duplicates.types';
 import { fmtCount, fmtInstantDay } from '@/utils/formats';
-import { chipSx, dismissActionSx, hiddenRecordLabel, warnChipSx } from './duplicateFinderUi';
+import { chipSx, dismissActionSx, hiddenRecordLabel, outlinedActionSx, warnChipSx } from './duplicateFinderUi';
 
 /** "Not duplicates" writes every pair of the listed records: at most 25 of them (the API's limit). */
 export const MAX_PAIR_DISMISS_IDS = 25;
@@ -50,19 +51,25 @@ export interface DuplicateGroupCardProps {
     onNotDuplicates: (ids: string[]) => void;
     /** "Ignore this value" (Data admins). */
     onIgnoreValue: () => void;
+    /** The role may edit records of the module (a merge needs it); false disables Compare & merge with a reason. */
+    canEditModule: boolean;
+    /** "Compare & merge": the (visible) records of the group, oldest first; more than two ask which two first. */
+    onMerge: (ids: string[]) => void;
 }
 
 /**
  * One duplicate group of the finder: the value the records share, how many there are (and how many the caller can't
  * open), and the records oldest first. "Not duplicates" hides the group; "Ignore this value" (Data admins) hides
- * every group of the value, e.g. a placeholder number. Merging comes with DAT-02 PR 3.
+ * every group of the value, e.g. a placeholder number. "Compare & merge" (two or more records the admin can open, not
+ * oversized) opens the compare-and-merge dialog (DAT-02 PR 3).
  */
-export function DuplicateGroupCard({ module, group, view, showNumber, busy, onOpenRecord, onNotDuplicates, onIgnoreValue }: DuplicateGroupCardProps) {
+export function DuplicateGroupCard({ module, group, view, showNumber, canEditModule, busy, onOpenRecord, onNotDuplicates, onIgnoreValue, onMerge }: DuplicateGroupCardProps) {
     const colors = getModuleColor(module);
     const visibleIds = group.members.filter((m) => m.visible && m.id).map((m) => m.id as string);
     const tooMany = visibleIds.length > MAX_PAIR_DISMISS_IDS;
     const canPairDismiss = !group.oversized && visibleIds.length >= 2 && !tooMany;
     const canIgnore = view === 'admin';
+    const canMerge = !group.oversized && visibleIds.length >= 2 && canEditModule;
     const listed = group.members.length;
     const showOrganization = module !== 'organizations';
     const showStatus = group.members.some((m) => m.status);
@@ -146,6 +153,32 @@ export function DuplicateGroupCard({ module, group, view, showNumber, busy, onOp
 
             {/* Actions */}
             <Box sx={{ mt: 'auto', px: 1.5, py: 1.25, display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                {!group.oversized && (
+                    <Tooltip
+                        title={
+                            !canEditModule
+                                ? 'Merging needs the Edit permission for this module.'
+                                : visibleIds.length < 2
+                                ? 'You can open fewer than two of these records.'
+                                : visibleIds.length > 2
+                                  ? 'Pick two of these records, compare them field by field and merge them.'
+                                  : 'Compare the two records field by field and merge them into one.'
+                        }
+                    >
+                        <span>
+                            <Button
+                                variant="outlined"
+                                size="small"
+                                disabled={busy || !canMerge}
+                                onClick={() => onMerge(visibleIds)}
+                                startIcon={<MergeTypeRoundedIcon />}
+                                sx={{ ...outlinedActionSx, color: 'var(--crm-text-blue-700)', borderColor: 'var(--mui-palette-primary-softBorder)' }}
+                            >
+                                Compare &amp; merge
+                            </Button>
+                        </span>
+                    </Tooltip>
+                )}
                 {!group.oversized && (
                     <Tooltip
                         title={

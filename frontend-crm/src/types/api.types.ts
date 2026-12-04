@@ -40,6 +40,12 @@ export interface ApiError {
     errors?: ApiFieldError[];
     /** 409 DUPLICATE_RECORD / DUPLICATE_WARNING: the matches, and the token that saves past the warn ones (DAT-01). */
     duplicates?: DuplicatePayload;
+    /**
+     * 404 RECORD_MERGED (DAT-02): the lead, contact or organization asked for was merged away; `id` / `code` name the
+     * surviving record (followed up to 5 merges) and `fromCode` the record asked for. Sent only when the caller can open
+     * the survivor (`useMergedRecordRedirect` opens it).
+     */
+    merged?: { module: string; id: string; code: string; fromCode: string };
 }
 
 export interface ApiResponse<T> {

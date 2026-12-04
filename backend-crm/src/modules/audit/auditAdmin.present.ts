@@ -182,6 +182,8 @@ const ACTION_LABELS: Record<string, string> = {
     SECURITY_ALERT_RESOLVE: 'Alert resolved',
     DUPLICATE_DISMISS: 'Marked not duplicates',
     DUPLICATE_UNDISMISS: 'Not duplicates removed',
+    MERGE: 'Merged',
+    MERGED_INTO: 'Merged into another record',
 };
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanize(action.toLowerCase());
 
@@ -317,19 +319,21 @@ const isEmpty = (value: unknown) =>
 // ── Changes ──────────────────────────────────────────────────────────────────
 
 /** Actions whose changes are a `{ field: { from, to } }` diff (auditCatalog DIFF_ACTIONS). */
-const DIFF_ACTIONS = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP', 'CONVERT', 'REVERT', 'EMAIL_CHECK', 'RSVP']);
+const DIFF_ACTIONS = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP', 'CONVERT', 'REVERT', 'EMAIL_CHECK', 'RSVP', 'MERGE']);
 /** Actions whose changes are a snapshot of the record: after a create, before a delete. */
 const SNAPSHOT_AFTER = new Set(['CREATE', 'DUPLICATE', 'RESTORE']);
 const SNAPSHOT_BEFORE = new Set(['DELETE']);
 /** Duplicate rules (DAT-01): the possible duplicates a save went ahead with, kept on its CREATE / UPDATE / RESTORE entry. */
 const DUPLICATES_ACKNOWLEDGED = '_duplicatesAcknowledged';
+/** Record merge (DAT-02): which merge a MERGE / MERGED_INTO entry (or its undo's REVERT) belongs to; shown as a detail row. */
+const MERGE_META = '_merge';
 /**
  * Keys describing the entry, not a field (`_meta` labels are already in the entry's columns; acknowledged duplicates
  * show as their own detail row).
  */
-const META_KEYS = new Set(['_meta', DUPLICATES_ACKNOWLEDGED]);
+const META_KEYS = new Set(['_meta', DUPLICATES_ACKNOWLEDGED, MERGE_META]);
 /** Snapshot keys that only repeat the entry's own columns or change on every write. */
-const SNAPSHOT_SKIP = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'isDeleted', 'deletedAt', 'isRecentlyViewed', 'isMyAccount', DUPLICATES_ACKNOWLEDGED]);
+const SNAPSHOT_SKIP = new Set(['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'isDeleted', 'deletedAt', 'isRecentlyViewed', 'isMyAccount', DUPLICATES_ACKNOWLEDGED, MERGE_META]);
 const CUSTOM = 'customFields';
 
 export interface DiffEntry {
@@ -485,8 +489,21 @@ export function summarize(action: string, module: string, changes: unknown, labe
             const emails = count(c.copies);
             return `Deleted ${emails !== undefined ? `${emails} ` : ''}logged email${emails === 1 ? '' : 's'} of ${text(c.username) || 'a person'}`;
         }
-        case 'REVERT':
+        case 'REVERT': {
+            const merge = asObject(c._merge);
+            if (merge?.undo === true) return 'Merge undone';
             return fields.length > 0 ? `Undid change to ${listOf(fields)}` : 'Change undone';
+        }
+        case 'MERGE': {
+            // Record merge (DAT-02): "Merged LD-0012 into this record · Changed Mobile".
+            const loser = asObject(asObject(c._merge)?.loser);
+            const who = text(loser?.code) ?? text(loser?.label) ?? 'a record';
+            return `Merged ${who} into this record${fields.length > 0 ? ` · Changed ${listOf(fields)}` : ''}`;
+        }
+        case 'MERGED_INTO': {
+            const survivor = asObject(asObject(c._merge)?.survivor);
+            return `Merged into ${text(survivor?.code) ?? text(survivor?.label) ?? 'another record'}`;
+        }
         case 'MASS_ACTION': {
             const counts = [
                 [count(c.succeeded), 'changed'],

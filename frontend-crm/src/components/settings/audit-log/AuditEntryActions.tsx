@@ -5,12 +5,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
+import MergeTypeRoundedIcon from '@mui/icons-material/MergeTypeRounded';
+import { MergeDetailsDialog } from '@/components/record-merge/MergeDetailsDialog';
+import { MergeUndoDialog } from '@/components/record-merge/MergeUndoDialog';
+import { MergeUndoWatcher } from '@/components/record-merge/MergeUndoWatcher';
 import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx, type BadgeTone } from '@/components/settings/form-customization/builderUi';
 import { ApiClientError } from '@/services/apiClient';
 import { auditAdminService, type AuditEntryResponse, type UndoField, type UndoFieldStatus, type UndoResult } from '@/services/auditAdmin.service';
 import { notifyCrmUpdate } from '@/services/crmSync';
 import { AUDIT_LOG_KEY, recordText } from './auditLogUi';
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
+import { useAuth } from '@/context/AuthContext';
+import { hasAdminArea } from '@/utils/adminRoles';
 
 const headCellSx = {
     fontSize: '0.7rem',
@@ -269,11 +275,26 @@ export interface AuditEntryActionsProps {
     onOpenEntry: (id: string) => void;
 }
 
-/** Undo (a field or status change) and Restore (a delete) for one entry, when it offers them. */
+/** The merge a MERGE / MERGED_INTO entry belongs to (`changes._merge.mergeId`), or null. */
+function mergeIdOf(changes: unknown): string | null {
+    const merge = changes && typeof changes === 'object' ? (changes as { _merge?: { mergeId?: unknown } })._merge : undefined;
+    return typeof merge?.mergeId === 'string' && merge.mergeId ? merge.mergeId : null;
+}
+
+/**
+ * Undo (a field or status change) and Restore (a delete) for one entry, when it offers them. A merge (DAT-02): Undo
+ * merge on the kept record's MERGE entry, View merge on it and on the merged-away record's MERGED_INTO entry (never
+ * Restore: a merged record comes back only through Undo merge).
+ */
 export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps) {
     const queryClient = useQueryClient();
+    const { user } = useAuth();
+    // The merge routes (details, undo) need the Data admin area; the Audit Log needs Monitoring (DAT-02).
+    const canMerge = hasAdminArea(user, 'data');
     const { entry, actions, reversedBy } = data;
-    const [dialog, setDialog] = useState<'undo' | 'restore' | null>(null);
+    const [dialog, setDialog] = useState<'undo' | 'restore' | 'undoMerge' | 'viewMerge' | null>(null);
+    // `undoing`: a background undo is running (followed by a MergeUndoWatcher, also once its dialog is closed).
+    const [mergeUndone, setMergeUndone] = useState<'undoing' | 'undone' | 'undo_failed' | null>(null);
     const [undoResult, setUndoResult] = useState<UndoResult | null>(null);
     const [restored, setRestored] = useState(false);
 
@@ -289,6 +310,84 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
             See entry #{reversedBy.id}
         </Button>
     );
+
+    const mergeId = actions.undoMerge?.mergeId ?? (entry.action === 'MERGE' || entry.action === 'MERGED_INTO' ? mergeIdOf(data.changes) : null);
+    if (mergeId) {
+        const undoMerge = actions.undoMerge ?? null;
+        const viewButton = (
+            <Button size="small" variant="outlined" sx={secondaryButtonSx} startIcon={<MergeTypeRoundedIcon />} onClick={() => setDialog('viewMerge')}>
+                View merge
+            </Button>
+        );
+        return (
+            <>
+                <ActionBand
+                    icon={<MergeTypeRoundedIcon />}
+                    text={
+                        !canMerge
+                            ? 'This entry belongs to a record merge. Merges are viewed and undone in Admin › Data › Duplicates, which needs the Data admin area.'
+                            : undoMerge
+                            ? undoMerge.available
+                                ? 'Another record was merged into this one. Undo merge brings it back with the related records the merge moved.'
+                                : undoMerge.reason
+                            : 'This record was merged into another one. The merge can be undone from the kept record’s merge entry or from Admin › Duplicates › Merge history.'
+                    }
+                    action={
+                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                            {canMerge && viewButton}
+                            {canMerge && undoMerge?.available && !mergeUndone && (
+                                <Button size="small" variant="contained" sx={primaryButtonSx} startIcon={<UndoRoundedIcon />} onClick={() => setDialog('undoMerge')}>
+                                    Undo merge…
+                                </Button>
+                            )}
+                            {undoMerge && !undoMerge.available && reversedLink}
+                        </Box>
+                    }
+                >
+                    {mergeUndone === 'undoing' && (
+                        <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
+                            Undoing the merge in the background. This entry updates when it is done.
+                        </Alert>
+                    )}
+                    {mergeUndone === 'undone' && (
+                        <Alert severity="success" sx={{ fontSize: '0.8rem' }}>
+                            Merge undone. Both records are back.
+                        </Alert>
+                    )}
+                    {mergeUndone === 'undo_failed' && (
+                        <Alert severity="error" sx={{ fontSize: '0.8rem' }}>
+                            The undo failed. View merge shows why.
+                        </Alert>
+                    )}
+                </ActionBand>
+                {dialog === 'viewMerge' && <MergeDetailsDialog mergeId={mergeId} onClose={() => setDialog(null)} />}
+                {dialog === 'undoMerge' && (
+                    <MergeUndoDialog
+                        mergeId={mergeId}
+                        onClose={() => setDialog(null)}
+                        onDone={(status) => {
+                            setMergeUndone(status);
+                            afterChange();
+                        }}
+                        onStarted={() => {
+                            setMergeUndone('undoing');
+                            // The entry stops offering Undo merge… while the undo runs.
+                            void queryClient.invalidateQueries({ queryKey: AUDIT_LOG_KEY });
+                        }}
+                    />
+                )}
+                {mergeUndone === 'undoing' && (
+                    <MergeUndoWatcher
+                        mergeId={mergeId}
+                        onSettled={(status) => {
+                            setMergeUndone(status);
+                            afterChange();
+                        }}
+                    />
+                )}
+            </>
+        );
+    }
 
     if (actions.restore) {
         const { available, reason } = actions.restore;

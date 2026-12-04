@@ -44,7 +44,7 @@ import {
     type IdBounds,
     type TimeRange,
 } from './auditAdmin.query.js';
-import { entryActions } from './auditUndo.js';
+import { entryActions, mergeIdOf } from './auditUndo.js';
 import { activityUsernames, buildUserActivity, type UserLastRow, type UserRangeRow } from './auditUsers.js';
 import { propLabel, propValue } from './formConfigAudit.service.js';
 
@@ -365,6 +365,9 @@ export const auditAdminService = {
         const linked = [reversedBy, reverses].filter((other) => other !== null);
         const ctx = await presentContext([row, ...related, ...linked]);
         const changes = parseChanges(row.changesJson);
+        // A MERGE entry's undo depends on its merge's status (DAT-02).
+        const mergeId = row.action === 'MERGE' ? mergeIdOf(changes) : null;
+        const mergeStatus = mergeId ? ((await prisma.recordMerge.findUnique({ where: { id: mergeId }, select: { status: true } }))?.status ?? null) : null;
         return {
             entry: toEntryDetail(row, ctx, changes),
             changes,
@@ -372,7 +375,7 @@ export const auditAdminService = {
             details: detailRows(row.action, row.module, changes, ctx.labeler),
             related: related.map((other) => toListItem(other, ctx)),
             relatedCount,
-            actions: entryActions(row, changes, ctx.recordStatus(row.entityType, row.entityId), reversedBy !== null),
+            actions: entryActions(row, changes, ctx.recordStatus(row.entityType, row.entityId), reversedBy !== null, mergeStatus),
             reversedBy: reversedBy ? toListItem(reversedBy, ctx) : null,
             reverses: reverses ? toListItem(reverses, ctx) : null,
         };

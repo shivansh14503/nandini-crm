@@ -117,16 +117,16 @@ describe('entryActions', () => {
     const diff = { status: { from: 'Open', to: 'Won' } };
 
     it('offers restore on the delete of a deleted CRM record, once', () => {
-        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'deleted', false), { undo: null, restore: { available: true } });
+        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null });
         assert.equal(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'deleted', true).restore?.available, false);
         assert.equal(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'live', false).restore?.available, false);
         assert.equal(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'missing', false).restore?.available, false);
-        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Contract' }, null, 'deleted', false), { undo: null, restore: { available: true } });
-        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Activity' }, null, 'deleted', false), { undo: null, restore: { available: true } });
+        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Contract' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null });
+        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Activity' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null });
     });
 
     it('offers undo on field and status changes of a live CRM record, once', () => {
-        assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'Contact' }, diff, 'live', false), { undo: { available: true }, restore: null });
+        assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'Contact' }, diff, 'live', false), { undo: { available: true }, restore: null, undoMerge: null });
         assert.equal(entryActions({ action: 'STATUS_CHANGE', entityType: 'Organization' }, diff, 'live', false).undo?.available, true);
         assert.equal(entryActions({ action: 'UPDATE', entityType: 'Activity' }, diff, 'live', false).undo?.available, true);
         assert.equal(entryActions({ action: 'UPDATE', entityType: 'Contact' }, diff, 'live', true).undo?.available, false);
@@ -135,7 +135,7 @@ describe('entryActions', () => {
     });
 
     it('offers nothing for conversions, imports, follow-ups, settings and sign-ins', () => {
-        const none = { undo: null, restore: null };
+        const none = { undo: null, restore: null, undoMerge: null };
         assert.deepEqual(entryActions({ action: 'CONVERT', entityType: 'Lead' }, diff, 'live', false), none);
         assert.deepEqual(entryActions({ action: 'FOLLOW_UP', entityType: 'Lead' }, diff, 'live', false), none);
         // A colleague's reply: the update path can't set it back.
@@ -144,6 +144,21 @@ describe('entryActions', () => {
         assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'FormField' }, diff, null, false), none);
         assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'DropdownOption' }, null, null, false), none);
         assert.deepEqual(entryActions({ action: 'LOGIN', entityType: 'User' }, null, null, false), none);
+    });
+
+    it('offers Undo merge on a MERGE entry by its merge status (DAT-02), never Restore on a MERGED_INTO', () => {
+        const none = { undo: null, restore: null, undoMerge: null };
+        const merge = { mobile: { from: '', to: '+919811234567' }, _merge: { mergeId: 'm1', role: 'survivor' } };
+        assert.deepEqual(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'done'), { ...none, undoMerge: { mergeId: 'm1', available: true } });
+        assert.equal(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'failed').undoMerge?.available, true);
+        assert.match(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', true, 'done').undoMerge?.reason ?? '', /Already undone/);
+        assert.match(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'undone').undoMerge?.reason ?? '', /Already undone/);
+        assert.match(entryActions({ action: 'MERGE', entityType: 'Contact' }, merge, 'live', false, 'running').undoMerge?.reason ?? '', /in progress/);
+        assert.match(entryActions({ action: 'MERGE', entityType: 'Contact' }, merge, 'live', false, 'undoing').undoMerge?.reason ?? '', /in progress/);
+        // The field undo never takes a merge.
+        assert.equal(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'done').undo, null);
+        const into = { _merge: { mergeId: 'm1', role: 'loser', survivor: { id: 's', code: 'LD-7', label: 'Asha' } } };
+        assert.deepEqual(entryActions({ action: 'MERGED_INTO', entityType: 'Lead' }, into, 'deleted', false), none);
     });
 });
 

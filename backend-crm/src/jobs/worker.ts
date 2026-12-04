@@ -6,6 +6,8 @@ import { logger } from '../config/logger.js';
 import { connectDatabase, prisma } from '../config/prisma.js';
 import { connectRedis, redis } from '../config/redis.js';
 import { startMassActionResume, stopMassActionResume } from '../modules/mass-actions/massAction.service.js';
+import { startRecordMergeResume, stopRecordMergeResume } from '../modules/record-merge/recordMerge.runner.js';
+import '../modules/record-merge/recordMerge.undo.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from '../modules/security-alerts/securityAlert.sweep.js';
 import { startSystemHealthCheck, stopSystemHealthCheck } from '../modules/system-health/systemHealth.check.js';
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
@@ -24,6 +26,9 @@ async function main(): Promise<void> {
     // Mass updates a restart or a crash interrupted carry on (checked now and every 30 s), also when the API runs
     // without workers.
     startMassActionResume();
+    // Record merges (DAT-02): stalled background merges / undos carry on, and finished merges get their second
+    // straggler sweep (checked now and every 30 s).
+    startRecordMergeResume();
     // Security alerts (SEC-12): the minute sweep of failed sign-ins and deletes (one process at a time with Redis).
     startSecurityAlertSweep();
     // Storage and backup warnings (DAT-07 / DAT-08): the hourly check (one process at a time with Redis).
@@ -35,6 +40,7 @@ async function main(): Promise<void> {
         stopping = true;
         logger.info({ signal }, 'Stopping workers');
         stopMassActionResume();
+        stopRecordMergeResume();
         stopSecurityAlertSweep();
         stopSystemHealthCheck();
         await stopWorkers();
