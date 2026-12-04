@@ -16,7 +16,8 @@ import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { assertFutureSlot, loadRatingConfig, newLeadRatingColumns, planLeadEdit, type RatingColumns } from './lead.followUp.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
-import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
@@ -357,7 +358,7 @@ export const leadService = {
         const { rows } = await retryOnceOnUniqueViolation(() =>
             runInTransaction(async (tx) => {
                 await lockRecords(tx, 'lead', [id]);
-                assertDeletedRow(await tx.lead.findUnique({ where: { id }, select: { isDeleted: true } }), 'Lead');
+                await assertRestorableRow(tx, 'lead', await tx.lead.findUnique({ where: { id }, select: RESTORE_SELECT }), 'Lead');
                 const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'restore', recordId: id }, user);
                 const restored = await tx.lead.update({ where: { id }, data: restoreData(user), select: LEAD_FOLLOW_UP_SELECT });
                 await auditService.record(tx, { entityType: 'Lead', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });

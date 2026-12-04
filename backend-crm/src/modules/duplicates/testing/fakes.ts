@@ -116,14 +116,19 @@ export interface MemoryTables {
     referral?: MemoryRow[];
     product?: MemoryRow[];
     entityEmail?: Record<string, unknown>[];
+    /** "Not duplicates" marks (DAT-02 finder). */
+    duplicateDismissal?: MemoryRow[];
 }
+
+/** Raw SQL the finder's scan sends (`$queryRawUnsafe`): the test answers it. */
+export type RawHandler = (sql: string, params: unknown[]) => unknown[] | Promise<unknown[]>;
 
 const MODELS = ['lead', 'contact', 'organization', 'partnerCompany', 'referral', 'product'] as const;
 type Model = (typeof MODELS)[number];
 
-/** SQL Server's comparison under a case-insensitive collation (trailing spaces ignored). */
+/** SQL Server's comparison under a case-insensitive collation (trailing spaces ignored); a missing column is NULL. */
 const sqlSame = (a: unknown, b: unknown) =>
-    typeof a === 'string' && typeof b === 'string' ? a.trimEnd().toLowerCase() === b.trimEnd().toLowerCase() : a === b;
+    typeof a === 'string' && typeof b === 'string' ? a.trimEnd().toLowerCase() === b.trimEnd().toLowerCase() : (a ?? null) === (b ?? null);
 
 /**
  * A transaction client over in-memory tables, enough for `prismaCandidateSource` (phone / email / GSTIN / PAN / exact /
@@ -132,8 +137,9 @@ const sqlSame = (a: unknown, b: unknown) =>
  * the collation's case-insensitive comparison, `orderBy` (plain and relation columns) and `take`. `select` is ignored
  * (whole rows come back). Rows sort by `createdAt` as given (numbers).
  */
-export function memoryDb(tables: MemoryTables, options: FakeTxOptions = {}) {
+export function memoryDb(tables: MemoryTables, options: FakeTxOptions & { raw?: RawHandler } = {}) {
     const locks: string[][] = [];
+    const rawCalls: { sql: string; params: unknown[] }[] = [];
     const owner = (row: Record<string, unknown>, relation: Model) => (tables[relation] ?? []).find((r) => r.id === row[`${relation}Id`]);
     const matches = (row: Record<string, unknown>, where: Record<string, unknown> | undefined): boolean =>
         Object.entries(where ?? {}).every(([key, value]) => {
@@ -207,6 +213,40 @@ export function memoryDb(tables: MemoryTables, options: FakeTxOptions = {}) {
             },
         },
         ...Object.fromEntries(MODELS.map((m) => [m, model(m)])),
+        async $queryRawUnsafe(sql: string, ...params: unknown[]) {
+            rawCalls.push({ sql, params });
+            return options.raw ? options.raw(sql, params) : [];
+        },
+        duplicateDismissal: {
+            async findMany(args: { where?: Record<string, unknown>; orderBy?: unknown; take?: number }) {
+                return read(tables.duplicateDismissal ?? [], args).map((row) => ({ ...row }));
+            },
+            async findFirst(args: { where?: Record<string, unknown> }) {
+                const [row] = read(tables.duplicateDismissal ?? [], { ...args, take: 1 });
+                return row ? { ...row } : null;
+            },
+            async findUnique(args: { where: { id: string } }) {
+                const row = (tables.duplicateDismissal ?? []).find((r) => r.id === args.where.id);
+                return row ? { ...row } : null;
+            },
+            async create(args: { data: Record<string, unknown> }) {
+                const row = { id: `dd${(tables.duplicateDismissal ?? []).length + 1}`, dismissedAt: new Date(), ...args.data } as MemoryRow;
+                (tables.duplicateDismissal ??= []).push(row);
+                return { ...row };
+            },
+            async createMany(args: { data: Record<string, unknown>[] }) {
+                for (const data of args.data) {
+                    (tables.duplicateDismissal ??= []).push({ id: `dd${tables.duplicateDismissal.length + 1}`, dismissedAt: new Date(), ...data } as MemoryRow);
+                }
+                return { count: args.data.length };
+            },
+            async delete(args: { where: { id: string } }) {
+                const list = tables.duplicateDismissal ?? [];
+                const i = list.findIndex((r) => r.id === args.where.id);
+                const [row] = list.splice(i, 1);
+                return row;
+            },
+        },
     } as unknown as TransactionClient;
-    return { tx, locks, tables };
+    return { tx, locks, tables, rawCalls };
 }

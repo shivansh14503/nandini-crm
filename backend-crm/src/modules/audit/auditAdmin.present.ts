@@ -180,6 +180,8 @@ const ACTION_LABELS: Record<string, string> = {
     SECURITY_ALERT: 'Security alert',
     SECURITY_ALERT_ACK: 'Alert acknowledged',
     SECURITY_ALERT_RESOLVE: 'Alert resolved',
+    DUPLICATE_DISMISS: 'Marked not duplicates',
+    DUPLICATE_UNDISMISS: 'Not duplicates removed',
 };
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanize(action.toLowerCase());
 
@@ -570,6 +572,14 @@ export function summarize(action: string, module: string, changes: unknown, labe
             return signedOut !== undefined
                 ? `Signed out of ${signedOut} other session${signedOut === 1 ? '' : 's'}`
                 : 'Signed out of all other sessions';
+        }
+        case 'DUPLICATE_DISMISS':
+        case 'DUPLICATE_UNDISMISS': {
+            const removed = action === 'DUPLICATE_UNDISMISS';
+            if (c.kind === 'value') return removed ? 'Stopped ignoring a value in the duplicate finder' : 'Ignored a value in the duplicate finder';
+            const ids = Array.isArray(c.ids) ? c.ids.length : undefined;
+            if (removed) return 'Removed a "Not duplicates" mark';
+            return `Marked ${ids !== undefined ? `${ids} records` : 'records'} as not duplicates`;
         }
         case 'SECURITY_ALERT':
             return text(c.title) ? `Security alert: ${text(c.title)}` : 'Security alert raised';

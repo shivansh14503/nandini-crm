@@ -1,4 +1,4 @@
-import type { DupAction, DupModule, MatchMethod } from '@/lib/duplicates/rules';
+import type { DupAction, DuplicateTarget, DupModule, MatchMethod } from '@/lib/duplicates/rules';
 
 /**
  * Duplicate rules (DAT-01, Jira CRM-258): what the API says about a match, in a 409 DUPLICATE_RECORD /
@@ -74,4 +74,105 @@ export interface DuplicateCheckRequest {
 export interface DuplicateRulesTestResult {
     normalised: Record<string, string[]>;
     matches: DuplicateMatch[];
+}
+
+// ── Duplicate finder (DAT-02 PR 1, Jira CRM-260): /api/duplicates/finder-rules, /groups, /dismissals (Admin › Data › Duplicates only) ──────
+
+/** The modules whose duplicates can be browsed (and, later, merged): the backend's MERGE_MODULES. */
+export const FINDER_MODULES = ['leads', 'contacts', 'organizations'] as const;
+export type FinderModule = (typeof FINDER_MODULES)[number];
+
+/** One rule of GET /api/duplicates/finder-rules. Disabled rules are listed too (the finder is a review tool). */
+export interface FinderRule {
+    id: string;
+    label: string;
+    method: MatchMethod;
+    field: string;
+    /** False: the rule can't group records (similar names, the unique legal name, no same-module column). */
+    supported: boolean;
+    /** Why an unsupported rule can't group, e.g. "Names are unique". */
+    reason?: string;
+    enabled?: boolean;
+    /** Where the rule looks; used for the rule's plain-language description. */
+    targets?: DuplicateTarget[];
+}
+
+/** GET /api/duplicates/finder-rules, normalised by the service. */
+export interface FinderRulesResult {
+    rules: FinderRule[];
+    /** Stored numbers not yet in international format (capped at 1000): they won't group until the backfill runs. */
+    phoneBackfillPending: number;
+    /** Organizations whose company name keys aren't stored yet (capped at 1000; 0 for other modules): they won't join "Same company name" groups until `npm run orgs:namekeys -- --apply`. */
+    nameKeyBackfillPending: number;
+}
+
+/** One record of a duplicate group; a member the caller can't open is redacted (only `visible: false`). */
+export interface DuplicateGroupMember {
+    id?: string;
+    visible: boolean;
+    code?: string | null;
+    name?: string | null;
+    organizationName?: string | null;
+    ownerName?: string | null;
+    status?: string | null;
+    createdAt?: string | null;
+    mobile?: string | null;
+}
+
+/** One group of POST /api/duplicates/groups: records sharing one stored value, oldest first. */
+export interface DuplicateGroup {
+    /** The stored value they share (phone, email, GSTIN, PAN, company name key). */
+    key: string;
+    size: number;
+    /** Admin view only: members the caller can't open. */
+    hiddenCount: number;
+    /** More than 50 records share the value: only the first 50 are listed, and only "Ignore this value" is offered. */
+    oversized: boolean;
+    members: DuplicateGroupMember[];
+}
+
+/** `admin`: every group, hidden members redacted (Data admins; the finder is admin-only, so this is what the page gets). `own`: groups with 2+ records the caller can open. */
+export type DuplicateFinderView = 'admin' | 'own';
+
+export interface DuplicateGroupsPage {
+    groups: DuplicateGroup[];
+    /** Set while more groups may follow, even when this page came back short or empty. */
+    nextCursor: string | null;
+    /** Groups dropped from this page because every pair in them was marked "Not duplicates". */
+    hiddenByDismissal: number;
+    view: DuplicateFinderView;
+}
+
+export interface DuplicateGroupsRequest {
+    module: FinderModule;
+    ruleId: string;
+    cursor?: string;
+    limit?: number;
+}
+
+/** POST /api/duplicates/dismissals body: every pair of `ids` (2–25), or one value of a rule (Data admins only). */
+export type DismissDuplicatesBody =
+    | { module: FinderModule; kind: 'pair'; ids: string[]; /** Informational: the rule the pair was dismissed from. */ ruleId?: string }
+    | { module: FinderModule; kind: 'value'; ruleId: string; value: string };
+
+/** One row of GET /api/duplicates/dismissals (Data admins). */
+export interface DuplicateDismissal {
+    id: string;
+    module: FinderModule;
+    kind: 'pair' | 'value';
+    /** `value`: the rule; `pair`: the rule it was dismissed from, when known. */
+    ruleId?: string | null;
+    ruleLabel?: string | null;
+    /** `pair`: the two records, in id order (redacted when the reader can't open one). */
+    records?: DuplicateGroupMember[];
+    /** `value`: the ignored value as the rule compares it (E.164 number, lower-cased email…). */
+    value?: string | null;
+    dismissedBy: string;
+    dismissedByName?: string | null;
+    dismissedAt: string;
+}
+
+export interface DuplicateDismissalsPage {
+    items: DuplicateDismissal[];
+    nextCursor: string | null;
 }

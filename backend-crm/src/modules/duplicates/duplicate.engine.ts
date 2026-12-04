@@ -3,7 +3,9 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { PERMISSION_MODULE_BY_KEY } from '../roles/permissions.js';
 import { canAccessRecord, canDo } from '../shared/accessControl.js';
+import { gstinRegistrationSql } from '../shared/registrationType.js';
 import { acquireLocks } from '../shared/transactions.js';
+import { CONVERTED_STATUS } from '../leads/lead.validator.js';
 import { FIELD_CATALOG, TARGET_FIELDS, valueKindOf } from './core/catalog.js';
 import type { DuplicateRule, DupModule } from './core/rules.js';
 import { ackCoverage, matchRef } from './duplicateAck.js';
@@ -274,8 +276,10 @@ export async function enforceWith(
     return { acknowledged };
 }
 
-// ── DAT-02 seam ──────────────────────────────────────────────────────────────
 
+// ── Group scan (DAT-02 duplicate finder) ─────────────────────────────────────
+
+/** The columns a scan may group on, per module. Every identifier in the scan SQL comes from these fixed maps. */
 const GROUPABLE_COLUMNS: Partial<Record<DupModule, { table: string; columns: Record<string, string> }>> = {
     leads: { table: 'Lead', columns: { mobile: 'mobile', otherPhone: 'otherPhone', gstNumber: 'gstNumber', name: 'name' } },
     contacts: { table: 'Contact', columns: { mobile: 'mobile', officePhone: 'officePhone', name: 'name' } },
@@ -292,48 +296,276 @@ const EMAIL_OWNER_COLUMN: Partial<Record<DupModule, { column: string; table: str
     referrals: { column: 'referralId', table: 'Referral' },
 };
 
+/** "Same company name" groups read the stored keys (`companyNameKey`), per target column. */
+const COMPANY_KEY_COLUMNS: Record<string, string> = { organizationName: 'nameKey', tradeName: 'tradeNameKey' };
+
+/** Modules without an owner column (products) select NULL in its place. */
+const OWNERLESS: ReadonlySet<DupModule> = new Set(['products']);
+
+/** At most this many groups per scan page (the finder asks for ≤ 50). */
+export const SCAN_MAX_LIMIT = 200;
+/** A group lists at most this many members; a bigger group is "oversized" (no merge, "Ignore this value"). */
+export const GROUP_MEMBER_CAP = 50;
+
+export const SCAN_UNSUPPORTED = {
+    fuzzyName: 'Similar names are only checked when a record is saved; they are not grouped here',
+    uniqueName: 'Names are unique',
+    noColumns: "This rule doesn't compare records of the same module",
+} as const;
+
+/** How a rule's groups are read: the SQL sources (one per key column) whose rows are `(id, owner columns, createdAt, k)`. */
+export type ScanPlan = { supported: true; sources: string[]; union: 'UNION' | 'UNION ALL' } | { supported: false; reason: string };
+
+const sqlText = (value: string) => `N'${value.replace(/'/g, "''")}'`;
+
 /**
- * Groups of live records of `module` sharing a key of rule `ruleId`'s field, within the module (the DAT-02 duplicate
- * scan's seam; no caller yet). GSTIN, PAN, email and exact rules group in SQL on the stored value; phone groups on the
- * stored value too, which is only right once the PR B phone backfill has run. Company and similar names: not yet.
+ * The SQL sources of a rule's groups within `module` (pure). The key columns are the rule's **same-module** target
+ * columns (a lead's Other Phone groups with another lead's Mobile), mapped through the fixed maps above (unknown columns
+ * are skipped). Only live rows, whatever the target scope (merged records are deleted, so never listed); leads under an
+ * `open` target scope also leave out Converted leads; an organization's
+ * GSTIN counts only for a GST registration type (as `subjectValues` compares it). Company names group on the stored
+ * `nameKey` / `tradeNameKey`; similar names don't group at all.
  */
-export async function scanDuplicateGroups(
-    db: Db,
-    module: DupModule,
-    ruleId: string,
-    { cursor, limit = 200 }: { cursor?: string; limit?: number } = {},
-): Promise<{ groups: { key: string; ids: string[] }[]; nextCursor: string | null }> {
+export function scanPlan(module: DupModule, rule: Pick<DuplicateRule, 'method' | 'targets'>): ScanPlan {
+    if (rule.method === 'fuzzyName') return { supported: false, reason: SCAN_UNSUPPORTED.fuzzyName };
+    const target = rule.targets.find((t) => t.module === module);
+    if (!target) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+    const owner = (alias: string) =>
+        OWNERLESS.has(module)
+            ? `${alias}.[id] AS [id], CAST(NULL AS NVARCHAR(50)) AS [assignedTo], ${alias}.[createdBy] AS [createdBy], ${alias}.[createdAt] AS [createdAt]`
+            : `${alias}.[id] AS [id], ${alias}.[assignedTo] AS [assignedTo], ${alias}.[createdBy] AS [createdBy], ${alias}.[createdAt] AS [createdAt]`;
+    const leadOpen = module === 'leads' && target.scope === 'open' ? ` AND o.[status] <> ${sqlText(CONVERTED_STATUS)}` : '';
+    // Live records only, whatever the target scope: a deleted record can't be merged, and a merged one is deleted too.
+    const where = (...parts: string[]) => `WHERE ${['o.[isDeleted] = 0', ...parts].join(' AND ')}${leadOpen}`;
+
+    if (rule.method === 'email') {
+        const emails = EMAIL_OWNER_COLUMN[module];
+        if (!emails) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+        return {
+            supported: true,
+            union: 'UNION ALL',
+            sources: [
+                `SELECT ${owner('o')}, e.[email] AS [k] FROM [dbo].[EntityEmail] e JOIN [dbo].[${emails.table}] o ON o.[id] = e.[${emails.column}] ${where('e.[email] IS NOT NULL')}`,
+            ],
+        };
+    }
+    const table = GROUPABLE_COLUMNS[module];
+    if (!table) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+    if (rule.method === 'companyName') {
+        if (module !== 'organizations') return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+        const keys = [...new Set(target.fields.map((f) => COMPANY_KEY_COLUMNS[f]).filter(Boolean))];
+        if (keys.length === 0) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+        return {
+            supported: true,
+            union: 'UNION',
+            sources: keys.map((key) => `SELECT ${owner('o')}, o.[${key}] AS [k] FROM [dbo].[${table.table}] o ${where(`o.[${key}] IS NOT NULL`, `o.[${key}] <> N''`)}`),
+        };
+    }
+    const columns = [...new Set(target.fields.map((f) => table.columns[f]).filter(Boolean))];
+    if (columns.length === 0) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+    // An exact rule on the legal name alone never groups: a filtered unique index keeps live names unique.
+    if (module === 'organizations' && rule.method === 'exact' && columns.length === 1 && columns[0] === 'organizationName') {
+        return { supported: false, reason: SCAN_UNSUPPORTED.uniqueName };
+    }
+    const gate = (column: string) => (module === 'organizations' && column === 'gstNumber' ? [gstinRegistrationSql('o.[registrationType]')] : []);
+    return {
+        supported: true,
+        union: 'UNION ALL',
+        sources: columns.map(
+            (column) =>
+                `SELECT ${owner('o')}, LTRIM(RTRIM(o.[${column}])) AS [k] FROM [dbo].[${table.table}] o ${where(`o.[${column}] IS NOT NULL`, `LTRIM(RTRIM(o.[${column}])) <> N''`, ...gate(column))}`,
+        ),
+    };
+}
+
+/** `(assignedTo IN (@Pa…) OR createdBy IN (@Pa…))` on `src`, the owner list starting at parameter `first`. */
+function ownerPredicate(first: number, count: number): string {
+    const list = Array.from({ length: count }, (_, i) => `@P${first + i}`).join(', ');
+    return `(src.[assignedTo] IN (${list}) OR src.[createdBy] IN (${list}))`;
+}
+
+const withSources = (plan: Extract<ScanPlan, { supported: true }>) => `WITH src AS (\n${plan.sources.join(`\n${plan.union}\n`)}\n)`;
+
+export interface ScanQueryOptions {
+    /** Groups after this key (exclusive). */
+    after: string;
+    /** Rows wanted (the query reads one more to know whether there is a next page). */
+    take: number;
+    /**
+     * `filter` (an owner-scoped view; unused since the finder became admin-only): only groups with ≥ 2 members owned
+     * or created by `owners`, and `n` counts those members only. `count` (the admin view): every group, plus `v` = the
+     * members owned or created by `owners`. Omitted: every group, no `v` (the caller sees every record).
+     */
+    scope?: { kind: 'filter' | 'count'; owners: string[] };
+    /** Leave out keys an admin chose to ignore for this rule (`DuplicateDismissal` kind `value`). */
+    dismissed?: { module: string; ruleId: string };
+}
+
+/** The SQL and parameters of one scan page (pure): `k`, `n` (distinct records), and with a `count` scope `v`. */
+export function buildScanQuery(plan: Extract<ScanPlan, { supported: true }>, opts: ScanQueryOptions): { sql: string; params: unknown[] } {
+    const params: unknown[] = [opts.after];
+    const all = 'COUNT(DISTINCT src.[id])';
+    let n = all;
+    let having = `${all} > 1`;
+    let visible = '';
+    if (opts.scope) {
+        const scoped = opts.scope.owners.length > 0 ? `COUNT(DISTINCT CASE WHEN ${ownerPredicate(2, opts.scope.owners.length)} THEN src.[id] END)` : '0';
+        params.push(...opts.scope.owners);
+        if (opts.scope.kind === 'filter') {
+            // HAVING, not WHERE: a group counts only accessible members, and needs two of them.
+            n = scoped;
+            having = `${scoped} >= 2`;
+        } else {
+            visible = `, ${scoped} AS [v]`;
+        }
+    }
+    let dismissed = '';
+    if (opts.dismissed) {
+        const m = params.push(opts.dismissed.module);
+        const r = params.push(opts.dismissed.ruleId);
+        dismissed = ` AND src.[k] NOT IN (SELECT d.[valueKey] FROM [dbo].[DuplicateDismissal] d WHERE d.[kind] = N'value' AND d.[module] = @P${m} AND d.[ruleId] = @P${r} AND d.[valueKey] IS NOT NULL)`;
+    }
+    const sql = `${withSources(plan)}
+SELECT TOP (${opts.take + 1}) src.[k] AS [k], ${n} AS [n]${visible}
+FROM src
+WHERE src.[k] > @P1${dismissed}
+GROUP BY src.[k]
+HAVING ${having}
+ORDER BY src.[k]`;
+    return { sql, params };
+}
+
+/**
+ * The SQL and parameters of a page's members (pure): per key, its first `GROUP_MEMBER_CAP + 1` distinct records,
+ * oldest first (`createdAt`, then `id`), with their owner columns. With `owners`, only records they own or created.
+ */
+export function buildHydrateQuery(plan: Extract<ScanPlan, { supported: true }>, keys: readonly string[], owners: readonly string[] | null): { sql: string; params: unknown[] } {
+    const params: unknown[] = [...keys];
+    const keyList = keys.map((_, i) => `@P${i + 1}`).join(', ');
+    let scope = '';
+    if (owners) {
+        scope = ` AND ${ownerPredicate(keys.length + 1, owners.length)}`;
+        params.push(...owners);
+    }
+    const sql = `${withSources(plan)}
+SELECT x.[k] AS [k], x.[id] AS [id], x.[assignedTo] AS [assignedTo], x.[createdBy] AS [createdBy]
+FROM (
+    SELECT d.[k], d.[id], d.[assignedTo], d.[createdBy], ROW_NUMBER() OVER (PARTITION BY d.[k] ORDER BY d.[createdAt], d.[id]) AS [rn]
+    FROM (SELECT DISTINCT src.[k], src.[id], src.[assignedTo], src.[createdBy], src.[createdAt] FROM src WHERE src.[k] IN (${keyList})${scope}) d
+) x
+WHERE x.[rn] <= ${GROUP_MEMBER_CAP + 1}
+ORDER BY x.[k], x.[rn]`;
+    return { sql, params };
+}
+
+/** How the database compares two keys (case-insensitive collation; LTRIM / RTRIM already applied to column keys). */
+export const groupKeyOf = (key: string): string => key.trim().toLowerCase();
+
+/** 400 VALIDATION_ERROR unless `limit` is a whole number from 1 to SCAN_MAX_LIMIT (closes `TOP (NaN)`). */
+export function assertScanLimit(limit: unknown): asserts limit is number {
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > SCAN_MAX_LIMIT) {
+        throw new HttpError(`The page size must be a whole number from 1 to ${SCAN_MAX_LIMIT}.`, 400, {
+            code: 'VALIDATION_ERROR',
+            errors: [{ message: `The page size must be a whole number from 1 to ${SCAN_MAX_LIMIT}.`, path: ['limit'] }],
+        });
+    }
+}
+
+export interface ScanGroup {
+    key: string;
+    /** Distinct records in the group (only the accessible ones under a `filter` scope). */
+    size: number;
+    /** Under a `count` scope: the members the caller can open. */
+    visible?: number;
+}
+
+export interface ScanOptions {
+    cursor?: string;
+    limit?: number;
+    /**
+     * An owner-scoped view's owners (`ownersFor(user, view level)`; no route uses it since the finder became
+     * admin-only): only groups with ≥ 2 members they own or created. Null or omitted: every group. An empty list (no
+     * access) returns no groups without querying.
+     */
+    owners?: string[] | null;
+    /** The admin view: also count each group's members these owners own or created (`ScanGroup.visible`). */
+    visibleTo?: string[] | null;
+    /** Leave out ignored values of the rule (default true). */
+    excludeDismissedValues?: boolean;
+}
+
+/** Thrown for a rule a scan can't group (similar names, unique legal names, no same-module column). */
+export const notSupported = (reason: string) => new HttpError(reason, 400, { code: 'NOT_SUPPORTED' });
+
+/**
+ * One page of `rule`'s groups in `module`: keys shared by two or more live records, in key order. The page reads
+ * `limit + 1` rows, so `nextCursor` is null when the page is the last one.
+ */
+export async function scanRuleGroups(db: Db, module: DupModule, rule: DuplicateRule, opts: ScanOptions = {}): Promise<{ groups: ScanGroup[]; nextCursor: string | null }> {
+    const take = opts.limit ?? 25;
+    assertScanLimit(take);
+    const plan = scanPlan(module, rule);
+    if (!plan.supported) throw notSupported(plan.reason);
+    if (opts.owners && opts.owners.length === 0) return { groups: [], nextCursor: null };
+    const scope = opts.owners ? { kind: 'filter' as const, owners: opts.owners } : opts.visibleTo ? { kind: 'count' as const, owners: opts.visibleTo } : undefined;
+    const { sql, params } = buildScanQuery(plan, {
+        after: opts.cursor ?? '',
+        take,
+        scope,
+        dismissed: opts.excludeDismissedValues === false ? undefined : { module, ruleId: rule.id },
+    });
+    const rows = await db.$queryRawUnsafe<{ k: string; n: number; v?: number }[]>(sql, ...params);
+    const page = rows.slice(0, take);
+    return {
+        groups: page.map((r) => ({ key: r.k, size: Number(r.n), ...(r.v !== undefined && r.v !== null ? { visible: Number(r.v) } : {}) })),
+        nextCursor: rows.length > take ? rows[take - 1].k : null,
+    };
+}
+
+/** A member of a group, as the scan's sources read it. */
+export interface GroupMemberRow {
+    id: string;
+    assignedTo: string | null;
+    createdBy: string | null;
+}
+
+/**
+ * The members of a page's groups (one query): per key, the first `GROUP_MEMBER_CAP + 1` distinct records, oldest
+ * first. With `owners` (an owner-scoped view) only the records they own or created. Keyed by `groupKeyOf(key)`.
+ */
+export async function hydrateRuleMembers(db: Db, module: DupModule, rule: DuplicateRule, keys: readonly string[], owners: readonly string[] | null): Promise<Map<string, GroupMemberRow[]>> {
+    const out = new Map<string, GroupMemberRow[]>();
+    if (keys.length === 0 || (owners && owners.length === 0)) return out;
+    const plan = scanPlan(module, rule);
+    if (!plan.supported) throw notSupported(plan.reason);
+    const { sql, params } = buildHydrateQuery(plan, keys, owners);
+    const rows = await db.$queryRawUnsafe<{ k: string; id: string; assignedTo: string | null; createdBy: string | null }[]>(sql, ...params);
+    for (const row of rows) {
+        const key = groupKeyOf(row.k);
+        const list = out.get(key) ?? [];
+        if (!list.some((m) => m.id === row.id)) list.push({ id: row.id, assignedTo: row.assignedTo, createdBy: row.createdBy });
+        out.set(key, list);
+    }
+    return out;
+}
+
+async function ruleOf(db: Db, module: DupModule, ruleId: string): Promise<DuplicateRule> {
     const rule = (await loadDuplicateRules(db)).modules[module].find((r) => r.id === ruleId);
     if (!rule) throw HttpError.notFound(`There is no duplicate rule "${ruleId}" for ${module}.`);
-    if (rule.method === 'companyName' || rule.method === 'fuzzyName') {
-        throw new HttpError('Grouping by company or similar names is not supported yet.', 400, { code: 'NOT_SUPPORTED' });
-    }
-    const take = Math.min(Math.max(1, limit), 200);
-    const after = cursor ?? '';
-    let rows: { k: string; ids: string }[];
-    if (rule.method === 'email') {
-        const owner = EMAIL_OWNER_COLUMN[module];
-        if (!owner) return { groups: [], nextCursor: null };
-        // Identifiers come from fixed maps above, never from input.
-        rows = await db.$queryRawUnsafe<{ k: string; ids: string }[]>(
-            `SELECT TOP (${take}) LOWER(e.[email]) AS k, STRING_AGG(CAST(o.[id] AS NVARCHAR(MAX)), ',') AS ids
-             FROM [dbo].[EntityEmail] e JOIN [dbo].[${owner.table}] o ON o.[id] = e.[${owner.column}]
-             WHERE o.[isDeleted] = 0 AND LOWER(e.[email]) > @P1
-             GROUP BY LOWER(e.[email]) HAVING COUNT(DISTINCT o.[id]) > 1 ORDER BY LOWER(e.[email])`,
-            after,
-        );
-    } else {
-        const table = GROUPABLE_COLUMNS[module];
-        const column = table?.columns[rule.field];
-        if (!table || !column) return { groups: [], nextCursor: null };
-        rows = await db.$queryRawUnsafe<{ k: string; ids: string }[]>(
-            `SELECT TOP (${take}) [${column}] AS k, STRING_AGG(CAST([id] AS NVARCHAR(MAX)), ',') AS ids
-             FROM [dbo].[${table.table}]
-             WHERE [isDeleted] = 0 AND [${column}] IS NOT NULL AND LTRIM(RTRIM([${column}])) <> '' AND [${column}] > @P1
-             GROUP BY [${column}] HAVING COUNT(*) > 1 ORDER BY [${column}]`,
-            after,
-        );
-    }
-    const groups = rows.map((r) => ({ key: r.k, ids: r.ids.split(',') }));
-    return { groups, nextCursor: groups.length === take ? groups[groups.length - 1].key : null };
+    return rule;
+}
+
+/**
+ * Groups of live records of `module` sharing a key of rule `ruleId` (the DAT-02 finder's scan; docs/system-design.md
+ * §3.11). GSTIN, PAN, email and exact rules group in SQL on the stored value; phone too, which is only right once the
+ * phone backfill (`npm run phones:normalize`) has run; company names on the stored name keys. Similar names: 400
+ * NOT_SUPPORTED. Every count is of distinct records, so one record holding a value twice is never a group.
+ */
+export async function scanDuplicateGroups(db: Db, module: DupModule, ruleId: string, opts: ScanOptions = {}): Promise<{ groups: ScanGroup[]; nextCursor: string | null }> {
+    return scanRuleGroups(db, module, await ruleOf(db, module, ruleId), opts);
+}
+
+/** `hydrateRuleMembers` for a rule id (the spec's seam signature). */
+export async function hydrateGroupMembers(db: Db, module: DupModule, ruleId: string, keys: string[], owners: string[] | null): Promise<Map<string, GroupMemberRow[]>> {
+    return hydrateRuleMembers(db, module, await ruleOf(db, module, ruleId), keys, owners);
 }

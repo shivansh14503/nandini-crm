@@ -18,7 +18,8 @@ import { assertEmailsDeliverable, queueEmailVerification } from '../email-verifi
 import { invalidateSyncedCaches, propagateContactName, type NameSyncCounts } from '../shared/nameSync.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
-import { acquireLocks, assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { acquireLocks, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
 import { toContactData, toContactDto, type ContactDto } from './contact.mapper.js';
 import { CONTACT_SORT_FIELDS, contactInputSchema, contactListQuerySchema, type ContactInput } from './contact.validator.js';
 
@@ -272,7 +273,7 @@ export const contactService = {
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'contact', [id]);
-            assertDeletedRow(await tx.contact.findUnique({ where: { id }, select: { isDeleted: true } }), 'Contact');
+            await assertRestorableRow(tx, 'contact', await tx.contact.findUnique({ where: { id }, select: RESTORE_SELECT }), 'Contact');
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'contacts', trigger: 'restore', recordId: id }, user);
             await tx.contact.update({ where: { id }, data: restoreData(user) });
             await auditService.record(tx, { entityType: 'Contact', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });

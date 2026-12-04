@@ -357,6 +357,21 @@ Indexes: `organizationName`, `accountStatus`, `assignedTo`, `gstNumber`, `billin
 `organizationName WHERE isDeleted = 0`. Re-check `prisma migrate diff` after future migrations so Prisma doesn't try
 to drop it.
 
+**Merged records (DAT-02, migration `20270123090000_duplicate_finder`):** `mergedIntoId` NVARCHAR(50) NULL (the
+surviving record's id; no FK, so a merge chain never blocks a delete), `mergedAt`, `mergedBy`; index `(mergedIntoId)`.
+Set only by a record merge (DAT-02 PR 2), on a row that is also `isDeleted = 1`. A merged row is not a deleted row in the
+usual sense: a plain restore refuses it (409 `RECORD_MERGED_USE_UNDO`), duplicate checks with scope `all` skip it, and
+only the merge's undo brings it back (§6).
+
+**Name keys (DAT-02, same migration):** `nameKey` / `tradeNameKey` NVARCHAR(450) NULL, indexed: `companyNameKey()` of
+`organizationName` / `tradeName` (the duplicate rules' company-name key: "ABC Pvt Ltd" → "abc private limited"; null
+for a blank name). Wider than the 200-character names because a key can grow ("&" → " and ", "Tech" → "technologies");
+`organizationNameKeys` cuts it to 450 characters (`ORG_NAME_KEY_MAX`, 900 bytes, under the index key limit), the same way
+on every save and in the backfill. Written by `toOrganizationData` on every create, update, import and lead conversion (a static test,
+`organizationNameKey.test.ts`, keeps every organization write that can change a name on that path). Rows saved before
+the migration stay NULL until `npm run orgs:namekeys -- --apply`; re-run it whenever `canonicalizeOrgName` changes, as
+stored keys then go stale. Only the duplicate finder's "Same company name" groups read them.
+
 ### 4.3 `Contact`
 
 `id`, `contactCode` (UNIQUE), `name`, `organizationName` + `organizationId` → `Organization`, `mobile` (required),
@@ -366,6 +381,8 @@ Emails live in `EntityEmail`.
 
 Indexes: `organizationId`, `mobile`, `name`, `assignedTo`, `(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`,
 `(isDeleted, createdBy, createdAt)` (migration `20270101090000_owner_list_created_by_indexes`, CRM-160).
+
+**Merged records (DAT-02):** `mergedIntoId`, `mergedAt`, `mergedBy`; index `(mergedIntoId)`. As on `Organization` (§4.2).
 
 ### 4.4 `Lead`
 
@@ -387,6 +404,7 @@ Rating bookkeeping ([lead-rating-rules.md](lead-rating-rules.md), migration `202
 `ratingAgeingFrom` (DATE, indexed) + `ratingAgeingJson` (`{ limits: { hot, warm }, response }`): set only while the
 Rating ages under a "Days since response" rule; the nightly job reads them. `nextFollowupDate` is now a locked,
 required field for leads (closed leads have none).
+**Merged records (DAT-02):** `mergedIntoId`, `mergedAt`, `mergedBy`; index `(mergedIntoId)`. As on `Organization` (§4.2).
 
 ### 4.5 `Opportunity` and `OpportunityLineItem`
 
@@ -1450,6 +1468,29 @@ Index `(performedOn)`: the last 10 drills, newest first, and the overdue check (
 days ago). Inserted with its `AuditLog` CREATE (`RestoreDrill`) in one transaction; never edited or deleted. No foreign
 keys: usernames as in the audit log.
 
+### 4.38 `DuplicateDismissal` (Admin › Data › Duplicates, DAT-02)
+
+"Not duplicates" marks of the duplicate finder (migration `20270123090000_duplicate_finder`). The finder (admin area Data
+only) stops listing a group when every pair of its members is marked, and leaves out a value an admin chose to ignore.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK (uuid) | |
+| `module` | NVARCHAR(20) | `leads`, `contacts` or `organizations` |
+| `kind` | NVARCHAR(10) | `pair` or `value` |
+| `idLow`, `idHigh` | NVARCHAR(50) NULL | `pair` only: the two record ids, sorted, so a pair has one row (no FK: the records are kept, a merge or delete leaves the row harmless) |
+| `ruleId` | NVARCHAR(60) NULL | `value`: required, the rule that ignores the value. `pair`: the rule it was marked from (informational) |
+| `valueKey` | NVARCHAR(450) NULL | `value` only: the ignored group's key as the scan compares it, trimmed and lower-cased (`+919811234567`, an email, a company name key; as wide as `Organization.nameKey`). A phone not yet in E.164 form is refused, so a later phone backfill can't orphan the mark |
+| `dismissedBy` | NVARCHAR(50) | Username |
+| `dismissedAt` | DATETIME2, default now | |
+
+Indexes: `(module, idLow)`, `(module, idHigh)` (the finder's pair check per page), `(dismissedAt)` (the Dismissed tab,
+newest first). **Filtered unique indexes** (raw SQL, not in `schema.prisma`; expect them in `prisma migrate diff`):
+`UX_DuplicateDismissal_pair (module, idLow, idHigh) WHERE kind = 'pair'` and `UX_DuplicateDismissal_value (module,
+ruleId, valueKey) WHERE kind = 'value'`. The ack `matchRef` is not stored: it is keyed from `JWT_SECRET`, so a secret
+rotation would orphan every row. Writes take the app lock `duplicate-dismissal:<module>` and are audited
+(`DuplicateDismissal` DUPLICATE_DISMISS / DUPLICATE_UNDISMISS, an ignored value only as a short sha256 prefix).
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -1501,6 +1542,13 @@ keys: usernames as in the audit log.
   `Product.productName`, `EntityEmail.email` and the partner name unique. Custom fields can't be used in rules
   (`customDataJson` has no index).
 
+- **Duplicate finder** (DAT-02, migration `20270123090000_duplicate_finder`): indexes are **added, never replaced**
+  (the DAT-01 ones above stay; the candidate lookups send `isDeleted` as a parameter, which a filtered index would never
+  match). New: `IX_EntityEmail_email_owner (email) INCLUDE (leadId, contactId, organizationId)` (raw SQL: the email scan
+  groups on `email` as an ordered range and reads the owner from the index), `Organization(nameKey)` /
+  `(tradeNameKey)` ("Same company name" groups), `(mergedIntoId)` on Lead / Contact / Organization (merge redirect and
+  undo, PR 2), and the `DuplicateDismissal` indexes (§4.38, two of them filtered uniques).
+
 - **Email logging** (Calendar Phase 4, as of 2026-11-26): `LoggedEmailLink (module, recordId, sentAt)` serves the
   record's Emails tab with a seek and an ordered range; `UX_LoggedEmail_messageIdHash` indexes the 64-character sha256 of
   the Message-ID (ids can be long) and is filtered so mail without one doesn't collide; `LoggedEmail (sentAt)` bounds the
@@ -1513,7 +1561,9 @@ keys: usernames as in the audit log.
 | Create | Number from `SequenceCounter` → INSERT row → child rows (emails/line items) → `AuditLog` CREATE, one transaction |
 | Update | App lock on the record → read → diff → UPDATE → replace children → name write-through to linked rows → `AuditLog` UPDATE |
 | Delete | `isDeleted = 1, deletedAt = now` (+ `AuditLog` DELETE); children stay attached. An activity's `remindAt` is also cleared (no reminder for a deleted activity); its attendees stay |
-| Restore (Admin › Audit Log) | App lock → uniqueness re-checked → `isDeleted = 0, deletedAt = null` (+ `AuditLog` RESTORE with `revertsId`). A restored activity gets its `remindAt` recomputed (a reminder already past stays off) |
+| Restore (Admin › Audit Log) | App lock → uniqueness re-checked → `isDeleted = 0, deletedAt = null` (+ `AuditLog` RESTORE with `revertsId`). A restored activity gets its `remindAt` recomputed (a reminder already past stays off). A lead, contact or organization with `mergedIntoId` set is refused (409 `RECORD_MERGED_USE_UNDO`) |
+| Merged (DAT-02, PR 2) | A merged-away lead, contact or organization is `isDeleted = 1` **and** `mergedIntoId` = the survivor: hidden like a deleted row (lists, search, lookups, Related, duplicate finder), but not recyclable. A recycle bin (DAT-06) must list `isDeleted = 1 AND mergedIntoId IS NULL` only; the merge's own undo is the only way back |
+| Duplicate marked "Not duplicates" (Admin › Data › Duplicates) | App lock `duplicate-dismissal:<module>` → INSERT one `DuplicateDismissal` per new pair (or the ignored value) → `AuditLog` DUPLICATE_DISMISS; removing a mark deletes the row → DUPLICATE_UNDISMISS |
 | Undo (Admin › Audit Log) | The module's normal Update with the entry's `from` values for fields not changed since; written as `AuditLog` REVERT with `revertsId` |
 | Lead conversion | Serializable tx: create/link Organization + Contact, create Opportunity, set lead `status = Converted` + `converted*` columns, audit each |
 | City rename | Name written through to every address that references the city id |

@@ -111,7 +111,14 @@ export type AuditEntityType =
      * A restore drill an admin logged (Admin › Storage & Backups, DAT-08), id = the drill id: CREATE `{ performedOn,
      * result, backupFinishedAt, restoreMinutes, stepsDone, note }`.
      */
-    | 'RestoreDrill';
+    | 'RestoreDrill'
+    /**
+     * A "Not duplicates" mark of the duplicate finder (DAT-02), id = the DuplicateDismissal row (the first one written
+     * for a pair dismissal of several records): DUPLICATE_DISMISS `{ module, kind: 'pair', ids, ruleId?, pairs }` or
+     * `{ module, kind: 'value', ruleId, valueHash }` (an ignored value only as the first 12 hex characters of the sha256
+     * of its key, never the phone or email), DUPLICATE_UNDISMISS the same for one row. Filed under `changes.module`.
+     */
+    | 'DuplicateDismissal';
 
 export type AuditAction =
     | 'CREATE'
@@ -213,7 +220,11 @@ export type AuditAction =
     /** An admin acknowledged a security alert (`{ rule, title, status: { from, to } }`). SECURITY, NOTICE. */
     | 'SECURITY_ALERT_ACK'
     /** An admin resolved a security alert (`{ rule, title, status: { from, to }, note }`). SECURITY, NOTICE. */
-    | 'SECURITY_ALERT_RESOLVE';
+    | 'SECURITY_ALERT_RESOLVE'
+    /** Records marked "Not duplicates", or a value ignored, in the duplicate finder (DAT-02, entity `DuplicateDismissal`). NOTICE. */
+    | 'DUPLICATE_DISMISS'
+    /** A "Not duplicates" mark removed (DAT-02, entity `DuplicateDismissal`). NOTICE. */
+    | 'DUPLICATE_UNDISMISS';
 
 /** DATA = a CRM record changed; CONFIG = an admin setting changed; SECURITY = sign-ins and refused access. */
 export type AuditCategory = 'DATA' | 'CONFIG' | 'SECURITY';
@@ -270,6 +281,8 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     SecurityAlert: 'audit-log',
     SystemHealthWarning: 'system-health',
     RestoreDrill: 'system-health',
+    // Filed under the module its records belong to (`changes.module`, moduleFor); this is the fallback.
+    DuplicateDismissal: 'duplicates',
 };
 
 const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
@@ -343,7 +356,7 @@ const asObject = (value: unknown): Record<string, unknown> | undefined =>
 export function moduleFor(entityType: AuditEntityType, changes?: unknown): string {
     // An import belongs to the module it filled (`leads`, `contacts` …), a mass update to the module it changed, a list
     // export to the module it exported.
-    if (entityType === 'ListExport') {
+    if (entityType === 'ListExport' || entityType === 'DuplicateDismissal') {
         const module = asObject(changes)?.module;
         if (typeof module === 'string' && module) return module;
     }
@@ -362,7 +375,8 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
 }
 
 /**
- * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, any admin setting,
+ * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, "Not
+ * duplicates" marks (DAT-02), any admin setting,
  * password changes, set-password links sent and used, and sessions signed out from My Profile.
  * WARNING: failed sign-ins, accounts locked by wrong passwords, refused access, an admin signing in as someone else, and a
  * security alert raised (SEC-12; the alert for admin access granted is written CRITICAL by its caller).
@@ -371,7 +385,7 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
     if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START' || action === 'SECURITY_ALERT') return 'WARNING';
-    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE'].includes(action) || category === 'CONFIG') {
+    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE', 'DUPLICATE_DISMISS', 'DUPLICATE_UNDISMISS'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
     }
     return 'INFO';

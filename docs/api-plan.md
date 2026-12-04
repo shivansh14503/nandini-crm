@@ -1207,6 +1207,38 @@ mobiles and every GSTIN / PAN went from a hard refusal to a warning.
 | POST | `/admin/duplicate-rules/test` 🔐 | Admin area Data. `{ module, values, rules? }` → `{ normalised, matches }`: the matches under `rules` (the page's draft list of that module, validated: `400` on `rules.<index>.<field>`), or the saved rules; every action, redacted as above; `Cache-Control: no-store` |
 | POST | `/leads/:id/convert/preview` | What Convert would link (§2.2 `/leads`) |
 
+**Duplicate finder (DAT-02 PR 1, Jira CRM-260).** Admin › Data › Duplicates **only** (owner decision 2026-12-04: nothing
+on forms, record drawers, list views or module pages). Every finder route is `requireAdminArea('data')` (403 "You
+don't have access to this part of Admin." otherwise; the service checks it again) and needs no module
+permission: a Data admin sees every group, and members they can't open (their row access, as everywhere) are redacted.
+Modules: `leads`, `contacts`, `organizations` (the ones a later PR can merge). Values travel in POST bodies; every
+response is `Cache-Control: no-store`. Only **live** records group (a deleted or merged record never does); a lead rule
+whose lead target is `open` leaves Converted leads out; an organization's GSTIN groups only under a GST registration
+type (as the save's check compares it). Phone rules group over **every** same-module target column of the rule
+(`leads.mobile`: Mobile and Other Phone; `contacts.mobile`: Mobile and Office Phone), counting distinct records, so one
+record holding a number twice is not a group. Phones group on the stored value: numbers not yet in international
+format (`phoneBackfillPending`) only group once `npm run phones:normalize -- --apply` has run.
+
+```jsonc
+// DuplicateGroupDto
+{ "key": "+919811234567",          // the stored value the records share (phone, email, GSTIN, PAN, company name key)
+  "size": 3,                       // distinct records
+  "hiddenCount": 1,                // members the caller can't open (redacted below)
+  "oversized": false,              // size > 50: only the first 50 listed; "Ignore this value" is the action offered
+  "members": [                     // oldest first (created, then id)
+    { "visible": false },
+    { "id": "…", "visible": true, "code": "LD-12", "name": "Ravi", "organizationName": "ACME", "ownerName": "Asha K",
+      "status": "New", "createdAt": "2026-11-02T09:00:00.000Z", "mobile": "+919811234567" } ] }
+```
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/duplicates/finder-rules?module=` 🔐 | Admin area Data. → `{ rules: [{ id, label, method, field, targets, enabled, supported, reason? }], phoneBackfillPending, nameKeyBackfillPending }`. Every rule of the module, disabled ones too (the finder reviews stored data whatever a save does). Not supported: similar names (`fuzzyName`: "Similar names are only checked when a record is saved; they are not grouped here"), `organizations.legalName` ("Names are unique": a unique index keeps live names unique), a rule with no same-module target column. `phoneBackfillPending`: live records of the module with a phone value not starting with `+` (counted up to 1,000; 0 for organizations). `nameKeyBackfillPending`: live organizations with a name or trade name but no stored name key yet (saved before DAT-02; counted up to 1,000; 0 for leads and contacts): they join "Same company name" groups only after `npm run orgs:namekeys -- --apply` |
+| POST | `/duplicates/groups` 🔐 | Admin area Data. `{ module, ruleId, cursor? (≤ 400), limit? (1–50, default 25) }` → `{ groups: DuplicateGroupDto[], nextCursor: string \| null, hiddenByDismissal, view: 'admin' }`. Groups in key order; `nextCursor` is null only on the last page. Values ignored for the rule are left out in SQL; a group whose every pair of members is marked Not duplicates is dropped and counted in `hiddenByDismissal`, and the page is refilled from the next scan page up to 3 times, so a page can come back short (even empty) **with** a `nextCursor`: keep offering Load more while it is set. `404` unknown rule; `400 NOT_SUPPORTED` a rule that can't group; `400 VALIDATION_ERROR` a bad page size. `view` is always `admin` (kept for the contract) |
+| POST | `/duplicates/dismissals` 🔐 | Admin area Data. `{ module, kind: 'pair', ids: string[2..25], ruleId? }` marks **every pair** of the ids Not duplicates (one row per pair, ids sorted; at most 300); each id must be a live record of the module (`404`), and two distinct ids are needed (`400`). `{ module, kind: 'value', ruleId, value (≤ 450) }` ignores a value (a placeholder phone or email) for that rule; `value` is the group's `key` as listed, stored trimmed and lower-cased (the text the scan compares, not the match key). A phone rule's value not yet in E.164 form (stored before `npm run phones:normalize -- --apply`) is refused with `400 VALIDATION_ERROR` (`path: ['value']`): the backfill would rewrite the column and the mark would stop matching. → `{ created }` (marks already there are kept, not counted). Audited as `DuplicateDismissal` / `DUPLICATE_DISMISS` (NOTICE) with `{ module, kind, ids, ruleId?, pairs }` or `{ module, kind, ruleId, valueHash }`: an ignored value only as the first 12 hex characters of its key's sha256, never the number or address |
+| GET | `/duplicates/dismissals?module=&cursor=` 🔐 | Admin area Data. → `{ items: [{ id, module, kind, ruleId, ruleLabel, records?: [member, member] (pair; redacted like a group member), value? (value: the stored key, trimmed and lower-cased), dismissedBy, dismissedByName, dismissedAt }], nextCursor }`, newest first, 50 a page (`limit` 1–100). `400 VALIDATION_ERROR` for a cursor that no longer reads |
+| DELETE | `/duplicates/dismissals/:id` 🔐 | Admin area Data. Removes one mark (the pair or value shows up again) → `204`; `404` when already removed. Audited `DUPLICATE_UNDISMISS` (same `changes` shape, one pair) |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
@@ -1266,6 +1298,8 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 423 | `ACCOUNT_LOCKED` | Sign-in while the account is locked after too many wrong passwords (the message says for how many more minutes) |
 | 409 | `DUPLICATE_RECORD` | Unique violation (organization name, codes, partner name, a user's username or email …), or a **block** duplicate rule (DAT-01, §2.9): carries `duplicates` (below) with `ackToken: null`; the warn matches found are listed too |
 | 409 | `DUPLICATE_WARNING` | A **warn** duplicate rule (DAT-01, §2.9): the save goes ahead when resent with `duplicates.ackToken` in `X-Duplicate-Ack`. Body: `errors[]` one entry per refused field (`path: [field]`), and `duplicates: { ackToken, expiresAt, matches: DuplicateMatch[] (≤ 5 per rule, blocks first), moreCount }`. Lead, contact, organization, partner company, referral and product saves answered `CONFLICT` for these before DAT-01 |
+| 409 | `RECORD_MERGED_USE_UNDO` | Restore (Admin › Audit Log, later the recycle bin) of a lead, contact or organization that was merged into another record (DAT-02): "This record was merged into {code}. Undo the merge instead." Its related records now sit on the surviving record, so only the merge's own undo brings it back |
+| 400 | `NOT_SUPPORTED` | Duplicate finder (`POST /duplicates/groups`, §2.9): the rule can't group records (similar names, the unique legal name, no same-module column); the message says why |
 | 409 | `WRITE_CONFLICT` | Concurrent write after retries were exhausted |
 | 409 | `RELATED_RECORD_CONSTRAINT` | FK violation |
 | 409 | `VERSION_CONFLICT` | Stale PDF template version |

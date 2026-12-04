@@ -92,6 +92,8 @@ export const ROUTES = {
     ADMIN_MASS_UPDATE: '/admin/mass-update',
     /** Admin › Duplicate Rules (DAT-01): what counts as a duplicate per module, and whether it blocks, warns or only hints. */
     ADMIN_DUPLICATE_RULES: '/admin/duplicate-rules',
+    /** Admin › Data › Duplicates (DAT-02): groups of duplicate leads, contacts and organizations; the dismissed pairs and values. The only place the finder lives. */
+    ADMIN_DUPLICATES: '/admin/duplicates',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',

@@ -438,6 +438,15 @@ model Organization {
   updatedAt DateTime  @updatedAt
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
+  /// DAT-02: set on a record merged away (it is also isDeleted). Points at the surviving record; no FK.
+  mergedIntoId String?   @db.NVarChar(50)
+  mergedAt     DateTime?
+  mergedBy     String?   @db.NVarChar(50)
+  /// DAT-02: companyNameKey(organizationName) / companyNameKey(tradeName), written by toOrganizationData (and
+  /// `npm run orgs:namekeys` for older rows). Only the duplicate finder reads them ("Same company name" groups).
+  /// NVarChar(450), not 200: a key can be longer than its name, so organizationNameKeys cuts it to ORG_NAME_KEY_MAX.
+  nameKey      String?   @db.NVarChar(450)
+  tradeNameKey String?   @db.NVarChar(450)
 
   parentOrganization Organization?  @relation("OrganizationHierarchy", fields: [parentOrganizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   childOrganizations Organization[] @relation("OrganizationHierarchy")
@@ -468,10 +477,19 @@ model Organization {
   @@index([isDeleted, assignedTo, createdAt])
   /// The other half of row-level access (records the user created), as on Lead (CRM-160).
   @@index([isDeleted, createdBy, createdAt])
+  /// DAT-02 duplicate finder: merged records, and the "Same company name" groups.
+  @@index([mergedIntoId])
+  @@index([nameKey])
+  @@index([tradeNameKey])
 }
 
 /// Emails owned by exactly one Organization, Contact, Lead or Referral (one FK set per row).
 /// Returned by the API as `corporateEmails` (organizations) / `emailAddresses` (contacts, leads).
+///
+/// Hand-written in migration 20270123090000_duplicate_finder (Prisma can't model INCLUDE columns; keep it out of this
+/// file and expect it in `prisma migrate diff` output): the duplicate finder's email scan (DAT-02) reads it as an
+/// ordered range:
+///   IX_EntityEmail_email_owner ON (email) INCLUDE (leadId, contactId, organizationId)
 model EntityEmail {
   id              String  @id @default(uuid()) @db.NVarChar(50)
   email           String  @db.NVarChar(120)
@@ -539,6 +557,10 @@ model Contact {
   updatedAt DateTime  @updatedAt
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
+  /// DAT-02: set on a record merged away (it is also isDeleted). Points at the surviving record; no FK.
+  mergedIntoId String?   @db.NVarChar(50)
+  mergedAt     DateTime?
+  mergedBy     String?   @db.NVarChar(50)
 
   organization      Organization?      @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   emailAddress      EntityEmail[]
@@ -561,6 +583,8 @@ model Contact {
   @@index([isDeleted, assignedTo, createdAt])
   /// The other half of row-level access (records the user created), as on Lead (CRM-160).
   @@index([isDeleted, createdBy, createdAt])
+  /// DAT-02: merged records (the merge redirect and undo read them).
+  @@index([mergedIntoId])
 }
 
 // ── Referrals ──────────────────────────────────────────────────────────────────
@@ -694,6 +718,10 @@ model Lead {
   updatedAt DateTime  @updatedAt
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
+  /// DAT-02: set on a record merged away (it is also isDeleted). Points at the surviving record; no FK.
+  mergedIntoId String?   @db.NVarChar(50)
+  mergedAt     DateTime?
+  mergedBy     String?   @db.NVarChar(50)
 
   emailAddress          EntityEmail[]
   convertedOrganization Organization? @relation("LeadConvertedOrganization", fields: [convertedOrganizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -722,6 +750,8 @@ model Lead {
   @@index([isDeleted, assignedTo, createdAt])
   /// The other half of row-level access (records the user created), for the server-side list (CRM-152).
   @@index([isDeleted, createdBy, createdAt])
+  /// DAT-02: merged records (the merge redirect and undo read them).
+  @@index([mergedIntoId])
 }
 
 // â”€â”€ Products â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2384,6 +2414,39 @@ model MassAction {
   @@index([status])
   @@index([createdAt])
   @@index([subjectUserId])
+}
+
+// ── Duplicate finder (Admin › Data › Duplicates, DAT-02) ─────────────────────────
+
+/// Records marked "Not duplicates" in the duplicate finder (DAT-02, Admin › Data › Duplicates), so the finder stops
+/// listing them. `pair`: two records of one module (`idLow` < `idHigh`, so a pair has one row); `ruleId` is the rule
+/// it was dismissed from (informational). `value`: a value an admin chose to ignore for one rule (a placeholder phone
+/// or email), `valueKey` = the group's stored key, trimmed and lower-cased (what the finder's scan compares). The ack `matchRef` is not stored (it is
+/// keyed from JWT_SECRET, so a secret rotation would orphan every row). Audited as DuplicateDismissal entries (the
+/// value only as a short hash).
+///
+/// Hand-written in migration 20270123090000_duplicate_finder (Prisma can't model filtered indexes; keep them out of
+/// this file and re-check `prisma migrate diff` output after future migrations):
+///   UX_DuplicateDismissal_pair  UNIQUE (module, idLow, idHigh)  WHERE kind = 'pair'
+///   UX_DuplicateDismissal_value UNIQUE (module, ruleId, valueKey) WHERE kind = 'value'
+model DuplicateDismissal {
+  id          String   @id @default(uuid()) @db.NVarChar(50)
+  /// leads | contacts | organizations
+  module      String   @db.NVarChar(20)
+  /// pair | value
+  kind        String   @db.NVarChar(10)
+  idLow       String?  @db.NVarChar(50)
+  idHigh      String?  @db.NVarChar(50)
+  /// `value`: required. `pair`: the rule the pair was dismissed from, when known.
+  ruleId      String?  @db.NVarChar(60)
+  /// NVarChar(450): as wide as Organization.nameKey (a "Same company name" group's key).
+  valueKey    String?  @db.NVarChar(450)
+  dismissedBy String   @db.NVarChar(50)
+  dismissedAt DateTime @default(now())
+
+  @@index([module, idLow])
+  @@index([module, idHigh])
+  @@index([dismissedAt])
 }
 
 // ── Holidays (Admin › Holidays) ────────────────────────────────────────────────

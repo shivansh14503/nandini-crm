@@ -32,10 +32,12 @@ import type { ActivityCommitRow } from '../activities/activity.service.js';
 import { loadFollowUpContext } from '../activities/activity.system.js';
 import { codeSearchPrefix, gstSearchPrefix } from '../shared/searchTerms.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
-import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
 import { toOrganizationDto, type OrganizationDto, type OrganizationRow } from './organization.mapper.js';
 import { assertOrganizationEditable } from './organization.lock.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
+import { organizationNameKeys } from './organizationNameKey.js';
 import {
     ORGANIZATION_SORT_FIELDS,
     bulkStatusSchema,
@@ -298,12 +300,15 @@ export function toOrganizationData(
               country: input.shippingCountry ?? DEFAULT_COUNTRY,
           };
 
+    const tradeName = tradeNameOf(input);
     return {
         customDataJson: serializeCustomFields(input.customFields),
         organizationName: input.organizationName,
         // Mailing / trade names follow the organization name until set explicitly (as in the form).
         mailingName: input.mailingName ?? input.organizationName,
-        tradeName: tradeNameOf(input),
+        tradeName,
+        // The duplicate finder's "Same company name" keys (DAT-02), always written with the names they come from.
+        ...organizationNameKeys(input.organizationName, tradeName),
         natureOfBusiness: nullable(input.natureOfBusiness),
         accountStatus: input.accountStatus,
         inactivityReason: input.accountStatus === 'Active' ? null : nullable(input.inactivityReason),
@@ -666,7 +671,7 @@ export const organizationService = {
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'organization', [id]);
-            assertDeletedRow(await tx.organization.findUnique({ where: { id }, select: { isDeleted: true } }), 'Organization');
+            await assertRestorableRow(tx, 'organization', await tx.organization.findUnique({ where: { id }, select: RESTORE_SELECT }), 'Organization');
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'organizations', trigger: 'restore', recordId: id }, user);
             await tx.organization.update({ where: { id }, data: restoreData(user) });
             await auditService.record(tx, { entityType: 'Organization', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
