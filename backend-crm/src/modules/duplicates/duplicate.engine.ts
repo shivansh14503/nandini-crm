@@ -7,11 +7,11 @@ import { acquireLocks } from '../shared/transactions.js';
 import { FIELD_CATALOG, TARGET_FIELDS, valueKindOf } from './core/catalog.js';
 import type { DuplicateRule, DupModule } from './core/rules.js';
 import { ackCoverage, matchRef } from './duplicateAck.js';
-import { prismaCandidateSource, type CandidateRow, type CandidateSource } from './duplicate.candidates.js';
+import { prismaCandidateSource, type CandidateRequest, type CandidateRow, type CandidateSource } from './duplicate.candidates.js';
 import { duplicateError, matchContext, toAckEntries } from './duplicate.errors.js';
 import { conversionLinksOf, loadRecordValues, subjectValues, type ConversionLinks } from './duplicate.fields.js';
 import type { AckEntry, DuplicateHit } from './duplicate.types.js';
-import { currentDuplicatePolicy, LEGACY_IMPORT_REFUSALS, type OnWarn, type ResolvedPolicy } from './duplicatePolicy.js';
+import { currentDuplicatePolicy, reportAcknowledged, type ResolvedPolicy } from './duplicatePolicy.js';
 import { loadDuplicateRules } from './duplicateRules.setting.js';
 import { decide } from './match/decide.js';
 import { lockKeysFor, normaliseValues, type NormalisedValue } from './match/normalise.js';
@@ -27,8 +27,11 @@ export { DuplicateError, isDuplicateError } from './duplicate.errors.js';
  *   1. load the rules (fail closed: a read error rolls the write back),
  *   2. plan which rules and values run (create: all; update: by `onUpdate`; restore: every block / warn rule),
  *   3. lock every planned block / warn value (`dup:<space>:<key>`, one sorted round trip; never fuzzy),
- *   4. find the matches (≤ 6 per rule; under `legacyImport` plus the legacy refusal's own exact lookup), 5. decide (block wins; a warn passes when acknowledged or the channel's policy
+ *   4. find the matches (≤ 6 per rule), 5. decide (block wins; a warn passes when acknowledged or the channel's policy
  *   accepts it), 6. throw a 409 `DuplicateError`, or return the acknowledged matches for the caller's own audit entry.
+ *
+ * The import's bulk save runs the same steps 2 to 6 for a whole chunk with one read per rule and target
+ * (`findDuplicatesBatch`, duplicate.batch.ts).
  *
  * `findDuplicates` is the read-only half (POST /api/duplicates/check, the admin test panel, the legacy check endpoints).
  */
@@ -62,7 +65,7 @@ export interface PlannedRule {
     values: NormalisedValue[];
 }
 
-interface ResolvedSubject {
+export interface ResolvedSubject {
     values: Record<string, unknown>;
     previous?: Record<string, unknown>;
     exclude: { module: DupModule; id: string }[];
@@ -139,41 +142,31 @@ function toHit(rule: DuplicateRule, subjectModule: DupModule, row: CandidateRow,
 }
 
 /**
- * Runs a plan: ≤ 6 matches per rule (targets in the rule's order), then one match per field and record (strongest rule).
- * Under `legacyImport` each rule with a legacy refusal also runs that refusal's own exact lookup outside the cap, so the
- * one match that must fail the row (today's `mobile = input` / GSTIN / PAN checks) is never pushed out by older
- * matches that can't refuse it (a shared switchboard number in `officePhone`, legacy-format mobiles).
+ * The candidate reads of one rule, in the rule's target order (without `limit`): each target's fields narrowed to the
+ * ones its value kind can compare with; targets left with none are skipped.
  */
-async function runPlan(source: CandidateSource, plan: readonly PlannedRule[], subjectModule: DupModule, exclude: ResolvedSubject['exclude'], user: AuthUser, onWarn: OnWarn = 'refuse'): Promise<DuplicateHit[]> {
+export function ruleRequests(rule: DuplicateRule, subjectModule: DupModule, values: NormalisedValue[], exclude: ResolvedSubject['exclude']): Omit<CandidateRequest, 'limit'>[] {
+    const fieldKind = FIELD_CATALOG[subjectModule][rule.field]?.kind;
+    if (!fieldKind) return [];
+    const kind = valueKindOf(rule.method, fieldKind);
+    return rule.targets.flatMap((target) => {
+        const allowed = TARGET_FIELDS[kind][target.module] ?? [];
+        const fields = target.fields.filter((f) => allowed.includes(f));
+        return fields.length === 0 ? [] : [{ method: rule.method, kind, target: { ...target, fields }, values, exclude }];
+    });
+}
+
+/** Runs a plan: ≤ 6 matches per rule (targets in the rule's order), then one match per field and record (strongest rule). */
+export async function runPlan(source: CandidateSource, plan: readonly PlannedRule[], subjectModule: DupModule, exclude: ResolvedSubject['exclude'], user: AuthUser): Promise<DuplicateHit[]> {
     const hits: DuplicateHit[] = [];
     for (const { rule, values } of plan) {
-        const fieldKind = FIELD_CATALOG[subjectModule][rule.field]?.kind;
-        if (!fieldKind) continue;
-        const kind = valueKindOf(rule.method, fieldKind);
         let found = 0;
-        for (const target of rule.targets) {
+        for (const request of ruleRequests(rule, subjectModule, values, exclude)) {
             if (found >= MAX_HITS_PER_RULE) break;
-            const allowed = TARGET_FIELDS[kind][target.module] ?? [];
-            const fields = target.fields.filter((f) => allowed.includes(f));
-            if (fields.length === 0) continue;
-            const rows = await source.find({ method: rule.method, kind, target: { ...target, fields }, values, exclude, limit: MAX_HITS_PER_RULE - found });
+            const rows = await source.find({ ...request, limit: MAX_HITS_PER_RULE - found });
             for (const row of rows.slice(0, MAX_HITS_PER_RULE - found)) {
                 found++;
                 hits.push(toHit(rule, subjectModule, row, user));
-            }
-        }
-        if (onWarn !== 'legacyImport' || rule.action !== 'warn') continue;
-        for (const refusal of LEGACY_IMPORT_REFUSALS) {
-            if (refusal.ruleId !== rule.id) continue;
-            const target = rule.targets.find((t) => t.module === refusal.targetModule);
-            if (!target) continue;
-            const allowed = TARGET_FIELDS[kind][target.module] ?? [];
-            const fields = (refusal.matchedFields ?? target.fields).filter((f) => target.fields.includes(f) && allowed.includes(f));
-            if (fields.length === 0) continue;
-            const rows = await source.find({ method: rule.method, kind, target: { ...target, fields }, values, exclude, limit: 1, exactOnly: true });
-            for (const row of rows.slice(0, 1)) {
-                const hit = toHit(rule, subjectModule, row, user);
-                if (!hits.some((h) => h.ref === hit.ref)) hits.push(hit);
             }
         }
     }
@@ -189,7 +182,7 @@ async function runPlan(source: CandidateSource, plan: readonly PlannedRule[], su
 }
 
 /** The values, previous values and exclusions of a subject (reads the stored record on restore and on a check while editing). */
-async function resolveSubject(db: Db, subject: DuplicateSubject, policy: ResolvedPolicy): Promise<ResolvedSubject> {
+export async function resolveSubject(db: Db, subject: DuplicateSubject, policy: ResolvedPolicy): Promise<ResolvedSubject> {
     const exclude = [...policy.exclude];
     if (subject.recordId) exclude.push({ module: subject.module, id: subject.recordId });
     let values: Record<string, unknown>;
@@ -231,7 +224,7 @@ export async function findDuplicates(db: Db, subject: DuplicateSubject, user: Au
     const policy = currentDuplicatePolicy();
     const resolved = await resolveSubject(db, subject, policy);
     const plan = planRules(rules, subject, policy, resolved.values, resolved.previous, opts.includeAllow);
-    return runPlan(opts.source ?? prismaCandidateSource(db), plan, subject.module, resolved.exclude, user, policy.onWarn);
+    return runPlan(opts.source ?? prismaCandidateSource(db), plan, subject.module, resolved.exclude, user);
 }
 
 /** Tests: run `enforceDuplicateRules` with these rules and candidate source instead of the stored rules and Prisma. */
@@ -248,12 +241,27 @@ export interface EnforceTestHooks {
  */
 export async function enforceDuplicateRules(tx: TransactionClient, subject: DuplicateSubject, user: AuthUser, hooks: EnforceTestHooks = {}): Promise<{ acknowledged: AckEntry[] }> {
     const rules = hooks.rules ?? (await loadDuplicateRules(tx)).modules[subject.module];
+    return enforceWith(tx, subject, user, rules, hooks.source ?? prismaCandidateSource(tx), true);
+}
+
+/**
+ * Steps 2 to 6 of `enforceDuplicateRules` with given rules and candidate source. `lock` false: the caller already holds
+ * the planned values' locks (the import's bulk save takes a whole chunk's in one call, `findDuplicatesBatch`).
+ */
+export async function enforceWith(
+    tx: TransactionClient,
+    subject: DuplicateSubject,
+    user: AuthUser,
+    rules: readonly DuplicateRule[],
+    source: CandidateSource,
+    lock: boolean,
+): Promise<{ acknowledged: AckEntry[] }> {
     const policy = currentDuplicatePolicy();
     const resolved = await resolveSubject(tx, subject, policy);
     const plan = planRules(rules, subject, policy, resolved.values, resolved.previous);
     if (plan.length === 0) return { acknowledged: [] };
-    await acquireLocks(tx, plannedLockKeys(plan));
-    const hits = await runPlan(hooks.source ?? prismaCandidateSource(tx), plan, subject.module, resolved.exclude, user, policy.onWarn);
+    if (lock) await acquireLocks(tx, plannedLockKeys(plan));
+    const hits = await runPlan(source, plan, subject.module, resolved.exclude, user);
     if (hits.length === 0) return { acknowledged: [] };
     const ack = { userId: user.id, module: subject.module, recordId: subject.recordId ?? null };
     const covered = ackCoverage(policy.tokens, ack);
@@ -261,7 +269,9 @@ export async function enforceDuplicateRules(tx: TransactionClient, subject: Dupl
     if (decision.blocks.length > 0 || decision.unackedWarns.length > 0) throw await duplicateError(tx, hits, decision, ack);
     if (decision.acknowledged.length === 0) return { acknowledged: [] };
     const { shown } = await matchContext(tx, []);
-    return { acknowledged: toAckEntries(decision.acknowledged, shown) };
+    const acknowledged = toAckEntries(decision.acknowledged, shown);
+    reportAcknowledged(acknowledged);
+    return { acknowledged };
 }
 
 // ── DAT-02 seam ──────────────────────────────────────────────────────────────

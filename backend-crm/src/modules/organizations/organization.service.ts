@@ -9,7 +9,6 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, nullable, serializeCustomFields, stringifyStringArray } from '../../utils/mappers.js';
 import {
-    duplicateOrganizationMessage,
     extractCoreOrgName,
     findSimilarOrganizations,
     isDuplicateMatchKind,
@@ -24,7 +23,6 @@ import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePay
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import type { DuplicateRule } from '../duplicates/core/rules.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
-import { companyNameKey, dupLockKey } from '../duplicates/match/normalise.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
@@ -203,9 +201,6 @@ export interface SameNamedMatch {
     matchedField: OrgNameMatchField;
 }
 
-/** Duplicate message for a match, naming the trade name when that's what matched. */
-export const sameNameMessage = (match: SameNamedMatch) =>
-    duplicateOrganizationMessage(match.matchKind, match.record.organizationName, { field: match.matchedField, tradeName: match.record.tradeName });
 
 const toSimilarMatch = ({ record, matchKind, matchedField }: SimilarOrganizationResult<NameCandidate>): SimilarOrganizationMatch => ({
     id: record.id,
@@ -234,15 +229,10 @@ export async function viewerFlags(user: AuthUser) {
 // ── Integrity checks (run inside the write transaction) ──────────────────────
 
 // Name, GSTIN, PAN and email duplicates are the duplicate rules' job (modules/duplicates, DAT-01: `organizations.legalName`
-// floor, `.name`, `.gstin`, `.pan`, `.email`). The import's bulk save still checks name, GSTIN and PAN itself, on the
-// rules' lock keys, so it queues behind form saves (and behind the floor even when `.name` is lowered or off).
-
-/** The name lock, keyed on the canonical name so "ABC Pvt Ltd" and "ABC Private Limited" queue behind each other. */
-export const organizationNameLockKey = (name: string) => dupLockKey('org', companyNameKey(name));
-export const organizationGstLockKey = (gstNumber: string) => dupLockKey('gstin', gstNumber);
+// floor, `.name`, `.gstin`, `.pan`, `.email`), for forms and imports alike (the bulk save: `findDuplicatesBatch`).
 
 /** The rule fields of an organization write: the GSTIN as stored (none unless GST-registered). */
-const ruleValues = (input: OrganizationWriteInput): Record<string, unknown> => ({ ...input, gstNumber: gstFor(input) });
+export const ruleValues = (input: OrganizationWriteInput): Record<string, unknown> => ({ ...input, gstNumber: gstFor(input) });
 
 /**
  * Links `memberOf` (free text in the form) to the live organization with that exact name, if any.

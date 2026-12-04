@@ -28,7 +28,9 @@ import { bulkCreateOrganizations } from '../organizations/organization.import.js
 import { bulkCreateContacts } from '../contacts/contact.import.js';
 import { bulkCreateProducts } from '../products/product.import.js';
 import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
-import { bulkMatchesRules } from '../duplicates/duplicateRules.setting.js';
+import { bulkSaveAllowed } from '../duplicates/duplicateRules.setting.js';
+import { isDuplicateError } from '../duplicates/duplicate.errors.js';
+import type { DuplicateMatchDto } from '../duplicates/duplicate.types.js';
 import { buildQuotationImportRow, loadQuotationDropdownDefaults } from './builders/quotations.js';
 import { QUOTATION_SERVER_SET_FIELDS } from '../quotations/quotation.service.js';
 import type { QuotationDropdownDefaults } from './builders/quotations.values.js';
@@ -75,6 +77,18 @@ export interface ImportRow {
     values: Record<string, string>;
 }
 
+/**
+ * What the import does with a row that looks like an existing record (a duplicate rule set to Warn, DAT-01):
+ * `skip` it (the default) or `create` it anyway, keeping the matches on its CREATE audit entry. A Block rule always
+ * fails the row.
+ */
+export const IMPORT_ON_WARN = ['skip', 'create'] as const;
+export type ImportOnWarn = (typeof IMPORT_ON_WARN)[number];
+
+export interface ImportDuplicateOptions {
+    onWarn: ImportOnWarn;
+}
+
 export interface ImportJobData {
     importId: string;
     entity: ImportEntity;
@@ -83,12 +97,24 @@ export interface ImportJobData {
     fileName?: string;
     /** Audit context of the upload request (IP, browser, screen, session), carried into the worker. */
     origin?: AuditOrigin;
+    /** Missing on jobs queued before DAT-01 PR B: `skip`. */
+    duplicates?: ImportDuplicateOptions;
 }
 
 export interface ImportRowFailure {
     rowNumber: number;
     errors: string[];
 }
+
+/** A row not imported because it looks like an existing record (a Warn rule, with "Skip the row"). */
+export interface ImportRowSkip {
+    rowNumber: number;
+    /** What the row matched, as a 409 DUPLICATE_WARNING lists it (records the importer can't open are not named). */
+    matches: DuplicateMatchDto[];
+}
+
+/** What happened to one row. */
+export type ImportRowOutcome = 'created' | 'created_with_warning' | 'skipped_duplicate' | 'failed';
 
 export interface ImportResult {
     importId: string;
@@ -98,6 +124,10 @@ export interface ImportResult {
     processed: number;
     created: number;
     failed: ImportRowFailure[];
+    /** Rows skipped as possible duplicates (Warn rules, "Skip the row"), in file order. */
+    skipped: ImportRowSkip[];
+    /** Of `created`, the rows created anyway despite possible duplicates ("Create it anyway"; audited). */
+    warnedCreated: number;
     /** True when the owner cancelled it part-way; rows written before that stay. */
     cancelled: boolean;
 }
@@ -108,6 +138,8 @@ export interface ImportProgress {
     total: number;
     created: number;
     failed: number;
+    /** Rows skipped as possible duplicates. */
+    skipped: number;
     /** 0–100: processed / total. */
     percent: number;
 }
@@ -432,10 +464,23 @@ const bulkWriters: Partial<Record<ImportEntity, (user: AuthUser, ctx: ImportCont
     products: (user) => bulkCreateProducts(user) as BulkWriter<unknown>,
 };
 
+/** "Duplicate of CON-12 (Mobile)" for each match that refused a row; "a record you can't open" when it can't be named. */
+export function duplicateReasons(matches: readonly DuplicateMatchDto[]): string[] {
+    return matches
+        .filter((m) => m.action === 'block' || (m.action === 'warn' && !m.acknowledged))
+        .map((m) => {
+            const record = !m.visible ? "a record you can't open" : m.code || (m.name ? `"${m.name}"` : 'an existing record');
+            return `Duplicate of ${record} (${m.fieldLabel})`;
+        });
+}
+
 /** Human-readable reasons for a failed row. */
-function describeError(err: unknown): string[] {
+export function describeError(err: unknown): string[] {
     if (err instanceof ZodError) return [...new Set(err.issues.map((issue) => issue.message))];
-    if (err instanceof HttpError) return err.errors?.length ? [...new Set([err.message, ...err.errors.map((e) => e.message)])] : [err.message];
+    if (err instanceof HttpError) {
+        const reasons = err.errors?.length ? [err.message, ...err.errors.map((e) => e.message)] : [err.message];
+        return [...new Set([...reasons, ...duplicateReasons(err.duplicates?.matches ?? [])])];
+    }
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return ['A record with these details already exists.'];
     logger.error({ err }, 'Unexpected error importing row');
     return ['Unexpected error while importing this row.'];
@@ -455,10 +500,10 @@ function describeError(err: unknown): string[] {
 export function processImport(data: ImportJobData, hooks: ImportHooks = {}): Promise<ImportResult> {
     return runWithAuditOrigin(
         { ...data.origin, source: 'IMPORT', requestId: data.importId, actorId: data.user.id, actorRole: data.user.role },
-        // PR A keeps today's per-row outcomes (DAT-01 §10, `legacyImport`): the duplicate warnings today's checks refused
-        // (contact / referral mobile, GSTINs and PANs, exact matches of the same kind) fail the row, every other warning
-        // passes unaudited, and block rules block. The import carries no request, so no confirmation token applies.
-        () => runInImportScope(() => runWithDuplicatePolicy({ onWarn: 'legacyImport' }, () => importRows(data, hooks))),
+        // Duplicate rules (DAT-01): a row matching a Warn rule is skipped (`skip`, the default) or created anyway with
+        // the matches on its CREATE entry (`create`: the policy accepts them); a Block rule fails the row. The import
+        // carries no request, so no confirmation token applies.
+        () => runInImportScope(() => runWithDuplicatePolicy({ onWarn: data.duplicates?.onWarn === 'create' ? 'accept' : 'refuse' }, () => importRows(data, hooks))),
     );
 }
 
@@ -477,14 +522,29 @@ interface BuiltRow {
 }
 
 type ChunkOutcome =
-    | { item: BuiltRow; status: 'created'; written: unknown }
+    | { item: BuiltRow; status: 'created'; written: unknown; warned?: boolean }
     | { item: BuiltRow; status: 'failed'; err: unknown }
     /** Failed for a reason other than the row's data (e.g. a unique-index race): written again on its own. */
     | { item: BuiltRow; status: 'retry' };
 
 
+/** A row's write, telling whether it went ahead with possible duplicates the import's policy accepted. */
+async function writeWatched(tx: TransactionClient, item: BuiltRow): Promise<{ written: unknown; warned: boolean }> {
+    let warned = false;
+    const written = await runWithDuplicatePolicy({ onAcknowledged: () => (warned = true) }, () => item.write(tx));
+    return { written, warned };
+}
+
 /** One row in its own transaction, as before chunks (also retried once on a unique-index race, D45). */
-const writeAlone = (item: BuiltRow) => retryOnceOnUniqueViolation(() => runInTransaction(item.write));
+const writeAlone = (item: BuiltRow) => retryOnceOnUniqueViolation(() => runInTransaction((tx) => writeWatched(tx, item)));
+
+/**
+ * A failed row's outcome: skipped when only Warn rules refused it (the import skips possible duplicates; with "Create
+ * it anyway" a warn never refuses), failed for anything else, a Block rule included.
+ */
+export function failedRowOutcome(err: unknown): 'skipped_duplicate' | 'failed' {
+    return isDuplicateError(err) && !err.hits.some((hit) => hit.rule.action === 'block') ? 'skipped_duplicate' : 'failed';
+}
 
 /** The rows of one chunk, row by row: each behind its own savepoint, until CHUNK_MAX_MS or a row to write again alone. */
 async function writeRowByRow(tx: TransactionClient, items: BuiltRow[]): Promise<ChunkOutcome[]> {
@@ -496,9 +556,9 @@ async function writeRowByRow(tx: TransactionClient, items: BuiltRow[]): Promise<
         await tx.$executeRawUnsafe(`SAVE TRANSACTION ${savepoint}`);
         beginChunkRow();
         try {
-            const written = await item.write(tx);
+            const { written, warned } = await writeWatched(tx, item);
             endChunkRow(true);
-            outcomes.push({ item, status: 'created', written });
+            outcomes.push({ item, status: 'created', written, warned });
         } catch (err) {
             endChunkRow(false);
             // Throws when the error doomed the transaction: the whole chunk is then written row by row.
@@ -573,8 +633,10 @@ async function writeChunk(items: BuiltRow[], bulk: BulkWriter<unknown> | undefin
 async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkSave = true }: ImportHooks): Promise<ImportResult> {
     const build = rowBuilders[data.entity];
     const failed: ImportRowFailure[] = [];
+    const skipped: ImportRowSkip[] = [];
     const total = data.rows.length;
     let created = 0;
+    let warnedCreated = 0;
     let processed = 0;
     let cancelled = false;
     let lastReport = 0;
@@ -583,7 +645,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         const now = Date.now();
         if (!force && now - lastReport < PROGRESS_MIN_INTERVAL_MS) return;
         lastReport = now;
-        await onProgress({ processed, total, created, failed: failed.length, percent: total ? Math.floor((processed / total) * 100) : 100 });
+        await onProgress({ processed, total, created, failed: failed.length, skipped: skipped.length, percent: total ? Math.floor((processed / total) * 100) : 100 });
     };
     let lastCancelCheck = -Infinity;
     const cancelRequested = async () => {
@@ -592,23 +654,29 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         return shouldCancel();
     };
     const ctx = await loadImportContext(data);
-    // A bulk writer checks duplicates as the default rules do (DAT-01 §10): an entity whose rules an admin changed is
-    // written row by row, through its create path, which runs the rules.
-    const bulk = bulkSave && (await bulkMatchesRules(data.entity)) ? bulkWriters[data.entity]?.(data.user, ctx) : undefined;
+    // A bulk writer applies the duplicate rules in force itself (findDuplicatesBatch), except similar-name rules: while
+    // one is on, the entity is written row by row, through its create path.
+    const bulk = bulkSave && (await bulkSaveAllowed(data.entity)) ? bulkWriters[data.entity]?.(data.user, ctx) : undefined;
     const followUpRows: ActivityCommitRow[] = [];
-    const succeeded = (written: unknown) => {
+    const succeeded = (written: unknown, warned = false) => {
         if (hasFollowUpRows(written)) followUpRows.push(...written.followUpRows);
         created++;
+        if (warned) warnedCreated++;
         processed++;
     };
     const rowFailed = (row: ImportRow, err: unknown) => {
-        failed.push({ rowNumber: row.rowNumber, errors: describeError(err) });
+        if (failedRowOutcome(err) === 'skipped_duplicate' && isDuplicateError(err)) {
+            skipped.push({ rowNumber: row.rowNumber, matches: err.duplicates?.matches ?? [] });
+        } else {
+            failed.push({ rowNumber: row.rowNumber, errors: describeError(err) });
+        }
         processed++;
     };
     const writeOneByOne = async (items: BuiltRow[]) => {
         for (const item of items) {
             try {
-                succeeded(await writeAlone(item));
+                const { written, warned } = await writeAlone(item);
+                succeeded(written, warned);
             } catch (err) {
                 rowFailed(item.row, err);
             }
@@ -644,7 +712,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
             } else {
                 const retry: BuiltRow[] = [];
                 for (const outcome of outcomes) {
-                    if (outcome.status === 'created') succeeded(outcome.written);
+                    if (outcome.status === 'created') succeeded(outcome.written, outcome.warned);
                     else if (outcome.status === 'failed') rowFailed(outcome.item.row, outcome.err);
                     else retry.push(outcome.item);
                 }
@@ -655,21 +723,34 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         await report(processed === total);
     }
     if (cancelled) await report(true);
-    // Rows written again on their own finish after their chunk: list the failures in file order.
+    // Rows written again on their own finish after their chunk: list the failures and skips in file order.
     failed.sort((a, b) => a.rowNumber - b.rowNumber);
+    skipped.sort((a, b) => a.rowNumber - b.rowNumber);
 
     if (created > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(data.entity));
     // Reminders and calendar push of the imported activities / records' follow-up activities (notify: false, so nobody
     // is told about each row); also invalidates the activity caches.
     await afterFollowUpCommit(followUpRows, data.user);
-    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, cancelled };
+    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, skipped, warnedCreated, cancelled };
+    const onWarn: ImportOnWarn = data.duplicates?.onWarn ?? 'skip';
     await auditService.enqueue({
         entityType: 'Import',
         entityId: data.importId,
         action: 'IMPORT',
         changedBy: data.user.username,
-        changes: { entity: data.entity, fileName: data.fileName, total, processed, created, failed: failed.length, ...(cancelled ? { cancelled } : {}) },
+        changes: {
+            entity: data.entity,
+            fileName: data.fileName,
+            total,
+            processed,
+            created,
+            failed: failed.length,
+            skipped: skipped.length,
+            warnedCreated,
+            duplicates: onWarn,
+            ...(cancelled ? { cancelled } : {}),
+        },
     });
-    logger.info({ importId: data.importId, entity: data.entity, total, processed, created, failed: failed.length, cancelled }, 'Import finished');
+    logger.info({ importId: data.importId, entity: data.entity, total, processed, created, failed: failed.length, skipped: skipped.length, warnedCreated, cancelled }, 'Import finished');
     return result;
 }

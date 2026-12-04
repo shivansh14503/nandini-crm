@@ -14,7 +14,10 @@ import { importService, type ImportEntity, type ImportJob, type ImportResult } f
 
 export type TrackedImportPhase = 'queued' | 'running' | 'completed' | 'cancelled' | 'failed' | 'lost';
 
-/** A row the wizard didn't send (failed its checks in the preview), kept for the error file. */
+/**
+ * A row the wizard didn't send (failed its checks in the preview), kept for the error file. Not the server's rows
+ * skipped as possible duplicates: those are `TrackedImport.duplicatesSkipped` and `result.skipped`.
+ */
 export interface SkippedImportRow {
     rowNumber: number;
     errors: string[];
@@ -44,6 +47,8 @@ export interface TrackedImport {
     processed: number;
     created: number;
     failedCount: number;
+    /** Rows the server skipped as possible duplicates (live count while running, then `result.skipped.length`). */
+    duplicatesSkipped: number;
     result: ImportResult | null;
     error: string | null;
     cancelling: boolean;
@@ -122,7 +127,18 @@ function restore() {
 function blank(
     init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'total' | 'skipped' | 'startedAt' | 'background'> & { source?: ImportSourceFile }
 ): TrackedImport {
-    return { ...init, phase: 'queued', processed: 0, created: 0, failedCount: 0, result: null, error: null, cancelling: false, expanded: false };
+    return {
+        ...init,
+        phase: 'queued',
+        processed: 0,
+        created: 0,
+        failedCount: 0,
+        duplicatesSkipped: 0,
+        result: null,
+        error: null,
+        cancelling: false,
+        expanded: false,
+    };
 }
 
 function schedule(importId: string, delay: number) {
@@ -147,7 +163,7 @@ function finish(importId: string, changes: Partial<TrackedImport>) {
     // "Lost" may still have written rows, so it refreshes too.
     if (item.created > 0 || item.phase === 'lost') refreshLists(item);
     finishedListeners.forEach((listener) => listener(item));
-    if (item.background && item.phase === 'completed' && item.failedCount === 0 && item.skipped.length === 0) {
+    if (item.background && item.phase === 'completed' && item.failedCount === 0 && item.skipped.length === 0 && item.duplicatesSkipped === 0) {
         // Left alone while someone is looking at it in the full-size dialog.
         setTimeout(() => {
             if (!find(importId)?.expanded) dismissImport(importId);
@@ -159,7 +175,7 @@ function applyJob(importId: string, job: ImportJob) {
     const item = find(importId);
     if (!item) return;
     if (job.state === 'cancelled') {
-        finish(importId, { phase: 'cancelled', cancelling: false, processed: 0, created: 0, failedCount: 0 });
+        finish(importId, { phase: 'cancelled', cancelling: false, processed: 0, created: 0, failedCount: 0, duplicatesSkipped: 0 });
         return;
     }
     if (job.state === 'failed') {
@@ -176,6 +192,7 @@ function applyJob(importId: string, job: ImportJob) {
         processed: job.processed,
         created: job.created,
         failedCount: job.failedCount,
+        duplicatesSkipped: job.skippedCount ?? item.duplicatesSkipped,
         cancelling: item.cancelling || job.cancelRequested,
         rowsStartedAt: item.rowsStartedAt ?? (job.processed > 0 ? Date.now() : undefined),
     });
@@ -189,6 +206,7 @@ function fromResult(importId: string, result: ImportResult) {
         processed: result.processed ?? result.total,
         created: result.created,
         failedCount: result.failed.length,
+        duplicatesSkipped: result.skipped?.length ?? 0,
         cancelling: false,
     });
 }

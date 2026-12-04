@@ -235,21 +235,6 @@ describe('duplicate rules engine: matches, redaction and acknowledgement', () =>
         assert.deepEqual(result.acknowledged.map((a) => a.id), ['x0', 'x1', 'x2', 'x3', 'x4', 'x5']);
     });
 
-    it('legacyImport: the exact mobile holder refuses the row even when 6 older office-phone matches fill the cap', async () => {
-        const rows = [...Array.from({ length: 6 }, (_, i) => row('contacts', `o${i}`, { officePhone: MOBILE })), row('contacts', 'm1', { mobile: MOBILE })];
-        const { run, requests } = enforce('contacts', { values: { mobile: MOBILE } }, rows);
-        const err = await runWithDuplicatePolicy({ onWarn: 'legacyImport' }, () => refusal(run));
-        assert.equal(err.code, 'DUPLICATE_RECORD');
-        // The row's error names the exact holder (the listed matches stop at 5 per rule).
-        assert.equal(err.message, `A contact with mobile ${MOBILE} already exists (Name m1).`);
-        assert.deepEqual(err.errors?.map((e) => e.path[0]), ['mobile']);
-        // The refusal lookup asked only for the exact mobile column, outside the cap.
-        assert.ok(requests.some((r) => r.exactOnly && r.limit === 1 && r.target.module === 'contacts' && r.target.fields.join() === 'mobile'));
-        // Office-phone matches alone still pass an import row.
-        const passes = await runWithDuplicatePolicy({ onWarn: 'legacyImport' }, () => enforce('contacts', { values: { mobile: MOBILE } }, rows.slice(0, 6)).run());
-        assert.deepEqual(passes, { acknowledged: [] });
-    });
-
     it('reports a record matched by two rules on one field once, under the stronger action', async () => {
         const lowered = defaultRulesFor('organizations').map((r) => (r.id === 'organizations.name' ? { ...r, action: 'warn' as const } : r));
         // Reordered so the warn rule runs first: the floor's block still wins.

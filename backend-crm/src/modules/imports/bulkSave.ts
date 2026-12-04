@@ -10,7 +10,9 @@ import { HttpError } from '../../utils/httpError.js';
  *
  *  • Rows are checked one by one in file order, each in the create path's order of checks, against what the database
  *    held when the chunk read it AND the rows of the chunk kept before it (a file naming the same product twice fails
- *    the second, as before). Values are compared by SQL Server (`COLLATE DATABASE_DEFAULT`), never in JavaScript.
+ *    the second, as before). The duplicate rules in force are applied by the engine itself (`findDuplicatesBatch`,
+ *    DAT-01): one read per rule kind and target for the chunk, the same 409s, skips and acknowledged matches as the
+ *    row path (duplicateParity.test.ts). The writers' other reads compare values in SQL Server (`COLLATE DATABASE_DEFAULT`).
  *  • A row that fails a check gives its Document Series number back (`checkBulkRow`), so numbers stay gap-free in file
  *    order, and fails with the create path's own error.
  *  • Locks are the create path's: the counter row first (`primeChunkCounter`), then every row's applocks in one call,
@@ -22,8 +24,11 @@ import { HttpError } from '../../utils/httpError.js';
  * any database error, throws: the chunk is rolled back to that savepoint and written row by row as before.
  */
 
-/** One row's result in a bulk save, in file order. */
-export type BulkRowResult = { status: 'created'; written: unknown } | { status: 'failed'; err: unknown };
+/**
+ * One row's result in a bulk save, in file order. `warned`: created with possible duplicates the import's policy
+ * accepted ("Create it anyway"), audited on its CREATE entry.
+ */
+export type BulkRowResult = { status: 'created'; written: unknown; warned?: boolean } | { status: 'failed'; err: unknown };
 
 /** Writes one chunk's rows (their validated inputs) with set-based statements; throws to send the chunk row by row. */
 export type BulkWriter<I> = (tx: TransactionClient, inputs: I[]) => Promise<BulkRowResult[]>;

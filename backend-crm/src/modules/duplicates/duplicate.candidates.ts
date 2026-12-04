@@ -24,11 +24,6 @@ export interface CandidateRequest {
     exclude: { module: DupModule; id: string }[];
     /** At most this many rows. */
     limit: number;
-    /**
-     * Only rows whose stored value is the normalised input itself (phone: the E.164 form, never its legacy variants).
-     * The `legacyImport` refusal lookup, which reproduces today's `mobile = input` check. GSTIN / PAN / exact are exact anyway.
-     */
-    exactOnly?: boolean;
 }
 
 export interface CandidateRow {
@@ -56,7 +51,23 @@ export interface CandidateRow {
 
 export interface CandidateSource {
     find(req: CandidateRequest): Promise<CandidateRow[]>;
+    /**
+     * The matches of many records' values in one read (the import's bulk save, `findDuplicatesBatch`): one row per
+     * matching record, column and input value (not only the first), at most `limit` records, oldest first. Optional, and
+     * equality kinds only (`BATCH_METHODS`); the batch reads other kinds, or a source without it, one record at a time.
+     */
+    findAll?(req: CandidateRequest): Promise<CandidateBatch>;
 }
+
+/** What `findAll` read. */
+export interface CandidateBatch {
+    rows: CandidateRow[];
+    /** False when the read stopped at `limit` records: a record's own read could find matches this one left out. */
+    complete: boolean;
+}
+
+/** The methods `findAll` reads in one query. */
+export const BATCH_METHODS: ReadonlySet<MatchMethod> = new Set(['phone', 'email', 'gstin', 'pan', 'exact']);
 
 /** Rows pulled for an in-memory name comparison (as the organization name check does). */
 const NAME_CANDIDATE_LIMIT = 300;
@@ -131,82 +142,91 @@ function toCandidate(module: DupModule, row: Row, hit: { matchedField: string; s
     };
 }
 
-/** Phone: any stored form of the number in any of the target's phone columns (only the E.164 form with `exactOnly`). */
-async function findPhones(db: Db, req: CandidateRequest): Promise<CandidateRow[]> {
+/** Phone: any stored form of the number in any of the target's phone columns. */
+async function findPhones(db: Db, req: CandidateRequest, all = false): Promise<CandidateBatch> {
     const { module, fields } = req.target;
-    const variantsOf = req.values.map((v) => ({ v, variants: req.exactOnly ? [v.key] : phoneMatchVariants(v.key) }));
-    const all = [...new Set(variantsOf.flatMap((x) => x.variants))];
-    if (all.length === 0) return [];
-    const rows = await delegate(db, module).findMany({
-        where: { ...baseWhere(req), OR: fields.map((f) => ({ [f]: { in: all } })) },
-        select: selectFor(module, fields),
-        orderBy: ORDER,
-        take: req.limit,
-    });
-    const out: CandidateRow[] = [];
-    for (const row of rows) {
-        for (const field of fields) {
-            const stored = str(row[field]);
-            const match = stored === null ? undefined : variantsOf.find((x) => x.variants.includes(stored));
-            if (stored !== null && match) {
-                out.push(toCandidate(module, row, { matchedField: field, stored, input: match.v, matchKind: matchKindOf('phone', stored, match.v.value) }));
-                break;
-            }
-        }
-    }
-    return out;
-}
-
-/** GSTIN / PAN / exact text: equality on the target columns (the SQL collation ignores case). */
-async function findEqual(db: Db, req: CandidateRequest): Promise<CandidateRow[]> {
-    const { module, fields } = req.target;
-    const wanted = req.values.map((v) => (req.method === 'exact' ? v.value : v.key));
-    if (wanted.length === 0) return [];
+    const variantsOf = req.values.map((v) => ({ v, variants: phoneMatchVariants(v.key) }));
+    const wanted = [...new Set(variantsOf.flatMap((x) => x.variants))];
+    if (wanted.length === 0) return { rows: [], complete: true };
     const rows = await delegate(db, module).findMany({
         where: { ...baseWhere(req), OR: fields.map((f) => ({ [f]: { in: wanted } })) },
         select: selectFor(module, fields),
         orderBy: ORDER,
-        take: req.limit,
+        take: all ? req.limit + 1 : req.limit,
     });
     const out: CandidateRow[] = [];
-    for (const row of rows) {
+    for (const row of rows.slice(0, req.limit)) {
         for (const field of fields) {
             const stored = str(row[field]);
-            const input = stored === null ? undefined : req.values.find((v) => (req.method === 'exact' ? v.value.toLowerCase() === stored.trim().toLowerCase() : v.key === stored.trim().toUpperCase()));
-            if (stored !== null && input) {
-                out.push(toCandidate(module, row, { matchedField: field, stored, input, matchKind: 'exact' }));
-                break;
+            if (stored === null) continue;
+            const matches = variantsOf.filter((x) => x.variants.includes(stored));
+            for (const match of all ? matches : matches.slice(0, 1)) {
+                out.push(toCandidate(module, row, { matchedField: field, stored, input: match.v, matchKind: matchKindOf('phone', stored, match.v.value) }));
             }
+            if (!all && matches.length > 0) break;
         }
     }
-    return out;
+    return { rows: out, complete: rows.length <= req.limit };
 }
 
-/** Email: `EntityEmail.email` joined to its live owner (one hit per owner). */
-async function findEmails(db: Db, req: CandidateRequest): Promise<CandidateRow[]> {
+/** GSTIN / PAN / exact text: equality on the target columns (the SQL collation ignores case). */
+async function findEqual(db: Db, req: CandidateRequest, all = false): Promise<CandidateBatch> {
+    const { module, fields } = req.target;
+    const wanted = req.values.map((v) => (req.method === 'exact' ? v.value : v.key));
+    if (wanted.length === 0) return { rows: [], complete: true };
+    const rows = await delegate(db, module).findMany({
+        where: { ...baseWhere(req), OR: fields.map((f) => ({ [f]: { in: wanted } })) },
+        select: selectFor(module, fields),
+        orderBy: ORDER,
+        take: all ? req.limit + 1 : req.limit,
+    });
+    const out: CandidateRow[] = [];
+    for (const row of rows.slice(0, req.limit)) {
+        for (const field of fields) {
+            const stored = str(row[field]);
+            if (stored === null) continue;
+            const matches = req.values.filter((v) => equalMatches(req.method, stored, v));
+            for (const input of all ? matches : matches.slice(0, 1)) out.push(toCandidate(module, row, { matchedField: field, stored, input, matchKind: 'exact' }));
+            if (!all && matches.length > 0) break;
+        }
+    }
+    return { rows: out, complete: rows.length <= req.limit };
+}
+
+/** Whether a stored GSTIN / PAN / exact text equals an input value, as the SQL comparison (any case) found it. */
+export function equalMatches(method: MatchMethod, stored: string, input: NormalisedValue): boolean {
+    return method === 'exact' ? input.value.toLowerCase() === stored.trim().toLowerCase() : input.key === stored.trim().toUpperCase();
+}
+
+/** Email: `EntityEmail.email` joined to its live owner (one hit per owner; with `all`, one per owner and address). */
+async function findEmails(db: Db, req: CandidateRequest, all = false): Promise<CandidateBatch> {
     const { module, fields } = req.target;
     const relation = TABLES[module].emailRelation;
-    if (!relation || req.values.length === 0) return [];
+    if (!relation || req.values.length === 0) return { rows: [], complete: true };
+    // One owner can hold an address twice; take a few extra rows before de-duplicating.
+    const take = all ? req.limit + 1 : req.limit * 2;
     const rows = (await db.entityEmail.findMany({
         where: { email: { in: req.values.map((v) => v.key) }, [relation]: { is: baseWhere(req) } },
         select: { email: true, [relation]: { select: selectFor(module, []) } },
         orderBy: [{ [relation]: { createdAt: 'asc' } }, { [relation]: { id: 'asc' } }],
-        // One owner can hold an address twice; take a few extra rows before de-duplicating.
-        take: req.limit * 2,
+        take,
     } as Parameters<typeof db.entityEmail.findMany>[0])) as unknown as Row[];
     const out: CandidateRow[] = [];
     const seen = new Set<string>();
-    for (const row of rows) {
+    for (const row of all ? rows.slice(0, req.limit) : rows) {
         const owner = row[relation] as Row | null;
-        if (!owner || seen.has(String(owner.id))) continue;
+        if (!owner) continue;
         const stored = String(row.email);
         const input = req.values.find((v) => v.key === stored.trim().toLowerCase());
         if (!input) continue;
-        seen.add(String(owner.id));
+        const key = all ? `${String(owner.id)}|${input.key}` : String(owner.id);
+        if (seen.has(key)) continue;
+        seen.add(key);
         out.push(toCandidate(module, owner, { matchedField: fields[0], stored, input, matchKind: 'exact' }));
-        if (out.length >= req.limit) break;
+        if (!all && out.length >= req.limit) break;
     }
-    return out;
+    // Counted in address rows, so a cut read may still have fewer than `limit` owners: `complete` errs on the safe side.
+    return { rows: out, complete: rows.length <= (all ? req.limit : take) };
 }
 
 /** Live organizations / partner companies whose name contains one of `name`'s distinctive words (≤ 300). */
@@ -238,8 +258,7 @@ async function findCompanyNames(db: Db, req: CandidateRequest): Promise<Candidat
         for (const input of req.values) {
             const match = await findSameNamedOrganization(db as TransactionClient, input.value, excluded);
             if (!match || excluded.includes(match.record.id) || !fields.includes(match.matchedField)) continue;
-            const stored = match.matchedField === 'tradeName' ? (match.record.tradeName ?? '') : match.record.organizationName;
-            out.push(toCandidate(module, { ...match.record }, { matchedField: match.matchedField, stored, input, matchKind: match.matchKind }));
+            out.push(sameNamedOrganizationRow(match, input));
         }
         return withOwners(db, module, out.slice(0, req.limit));
     }
@@ -255,6 +274,15 @@ async function findCompanyNames(db: Db, req: CandidateRequest): Promise<Candidat
         }
     }
     return out.slice(0, req.limit);
+}
+
+/** A `findSameNamedOrganization` match as a candidate row (no owner columns yet: `withOwners`). */
+export function sameNamedOrganizationRow(
+    match: { record: Row & { organizationName: string; tradeName: string | null }; matchedField: string; matchKind: 'exact' | 'canonical' },
+    input: NormalisedValue,
+): CandidateRow {
+    const stored = match.matchedField === 'tradeName' ? (match.record.tradeName ?? '') : match.record.organizationName;
+    return toCandidate('organizations', { ...match.record }, { matchedField: match.matchedField, stored, input, matchKind: match.matchKind });
 }
 
 /** Similar company or person names (score ≥ 0.75), best first. Never exact / canonical: other rules report those. */
@@ -304,12 +332,18 @@ async function findSimilarNames(db: Db, req: CandidateRequest): Promise<Candidat
     return scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, req.limit);
 }
 
-/** Organization name matches come from the name check's own select, which has no owner columns: read them. */
-async function withOwners(db: Db, module: DupModule, rows: CandidateRow[]): Promise<CandidateRow[]> {
+/**
+ * Organization name matches come from the name check's own select, which has no owner columns: read them. Rows not
+ * stored (the import's bulk save passes its chunk's unsaved rows along) keep theirs.
+ */
+export async function withOwners(db: Db, module: DupModule, rows: CandidateRow[]): Promise<CandidateRow[]> {
     if (rows.length === 0) return rows;
     const owners = await delegate(db, module).findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, assignedTo: true, createdBy: true } });
     const byId = new Map(owners.map((o) => [String(o.id), o]));
-    return rows.map((r) => ({ ...r, assignedTo: str(byId.get(r.id)?.assignedTo), createdBy: str(byId.get(r.id)?.createdBy) }));
+    return rows.map((r) => {
+        const owner = byId.get(r.id);
+        return owner ? { ...r, assignedTo: str(owner.assignedTo), createdBy: str(owner.createdBy) } : r;
+    });
 }
 
 /** The production source: Prisma queries on `db` (a write's transaction, or the shared client for read-only checks). */
@@ -319,17 +353,32 @@ export function prismaCandidateSource(db: Db): CandidateSource {
             if (req.values.length === 0 || req.limit <= 0 || req.target.fields.length === 0) return [];
             switch (req.method) {
                 case 'phone':
-                    return findPhones(db, req);
+                    return (await findPhones(db, req)).rows;
                 case 'email':
-                    return findEmails(db, req);
+                    return (await findEmails(db, req)).rows;
                 case 'gstin':
                 case 'pan':
                 case 'exact':
-                    return findEqual(db, req);
+                    return (await findEqual(db, req)).rows;
                 case 'companyName':
                     return findCompanyNames(db, req);
                 case 'fuzzyName':
                     return findSimilarNames(db, req);
+            }
+        },
+        async findAll(req) {
+            if (req.values.length === 0 || req.limit <= 0 || req.target.fields.length === 0) return { rows: [], complete: true };
+            switch (req.method) {
+                case 'phone':
+                    return findPhones(db, req, true);
+                case 'email':
+                    return findEmails(db, req, true);
+                case 'gstin':
+                case 'pan':
+                case 'exact':
+                    return findEqual(db, req, true);
+                default:
+                    throw new Error(`findAll does not read ${req.method} matches.`);
             }
         },
     };

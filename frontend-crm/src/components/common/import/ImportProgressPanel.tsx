@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
 import { FileDownloadOutlined } from '@mui/icons-material';
 import { isImportFinished, type TrackedImport } from '@/services/importTracker';
-import { downloadImportErrors, importProblemRows } from './importErrorsFile';
+import { downloadImportErrors, importDuplicateMatchText, importDuplicateRows, importProblemRows } from './importErrorsFile';
 
 const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -75,15 +75,30 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
     );
 }
 
+const rowListSx = (compact: boolean) =>
+    ({
+        maxHeight: compact ? 140 : 260,
+        overflowY: 'auto',
+        border: '1px solid var(--mui-palette-border-main)',
+        borderRadius: '8px',
+    }) as const;
+
+const rowSx = { px: 1.5, py: 0.875, borderBottom: '1px solid var(--mui-palette-border-light)', display: 'flex', gap: 1.5, minWidth: 0 } as const;
+
+const rowNumberSx = { fontSize: '0.75rem', fontWeight: 700, color: 'var(--crm-slate-700)', minWidth: 56, flexShrink: 0 } as const;
+
 /**
  * Live progress and final summary of one import, shared by the import wizard and the background card.
- * Progress comes from the server's row counts (processed / created / failed), polled every second.
+ * Progress comes from the server's row counts (processed / created / failed / skipped as possible duplicates),
+ * polled every second.
  */
 export function ImportProgressPanel({ item, compact = false }: { item: TrackedImport; compact?: boolean }) {
     const finished = isImportFinished(item);
     const now = useNow(!finished);
     const noun = item.plural.toLowerCase();
     const skipped = item.skipped.length;
+    const duplicates = item.duplicatesSkipped;
+    const duplicatesText = `${duplicates} skipped as possible duplicate${duplicates === 1 ? '' : 's'}`;
 
     if (!finished) {
         const percent = item.total ? Math.floor((item.processed / item.total) * 100) : 0;
@@ -106,6 +121,7 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                   `Processing row ${Math.min(item.processed + 1, item.total)} of ${item.total}`,
                   `${item.created} created`,
                   `${item.failedCount} failed`,
+                  ...(duplicates ? [duplicatesText] : []),
                   ...(skipped ? [`${skipped} skipped`] : []),
               ].join(' · ');
 
@@ -148,6 +164,8 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
     }
 
     const problems = importProblemRows(item);
+    const duplicateRows = importDuplicateRows(item);
+    const warnedCreated = item.result?.warnedCreated ?? 0;
     const created = item.created;
     let severity: 'success' | 'warning' | 'error' | 'info' = 'success';
     let summary: string;
@@ -161,8 +179,15 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
             : 'Import cancelled. Nothing was imported.';
     } else {
         if (item.failedCount > 0 || skipped > 0) severity = created > 0 ? 'warning' : 'error';
+        else if (duplicates > 0) severity = 'warning';
         summary = `Imported ${created} of ${item.total + skipped} ${noun}.${problems.length ? ` ${pluralize(problems.length, 'row')} could not be imported.` : ''}`;
     }
+    // Rows that looked like existing records: skipped (listed below), or created anyway and audited.
+    const duplicateNotes = [
+        ...(duplicates ? [`${duplicatesText}.`] : []),
+        ...(warnedCreated ? [`${warnedCreated} created despite possible duplicates (recorded in the audit log).`] : []),
+    ];
+    if (duplicateNotes.length && item.phase !== 'failed' && item.phase !== 'lost') summary = `${summary} ${duplicateNotes.join(' ')}`;
 
     return (
         <Box sx={{ minWidth: 0 }}>
@@ -170,15 +195,16 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                 {summary}
             </Alert>
             {(item.phase === 'completed' || item.phase === 'cancelled') && (
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length ? 1.5 : 0 }}>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length ? 1.5 : 0 }}>
                     <Stat label="Created" value={created} color="var(--mui-palette-success-main)" />
                     <Stat label="Failed" value={item.failedCount} color={item.failedCount ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-900)'} />
                     <Stat label="Skipped" value={skipped} color="var(--crm-slate-900)" />
+                    {duplicates > 0 && <Stat label="Possible duplicates" value={duplicates} color="var(--mui-palette-warning-main)" />}
                     {item.phase === 'cancelled' && <Stat label="Not run" value={item.total - item.processed} color="var(--crm-slate-900)" />}
                 </Box>
             )}
             {problems.length > 0 && (
-                <>
+                <Box sx={{ mb: duplicateRows.length ? 1.5 : 0 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1 }}>
                         <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
                             Rows not imported
@@ -187,25 +213,51 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                             Download error rows
                         </Button>
                     </Box>
-                    <Box
-                        sx={{
-                            maxHeight: compact ? 140 : 260,
-                            overflowY: 'auto',
-                            border: '1px solid var(--mui-palette-border-main)',
-                            borderRadius: '8px',
-                        }}
-                    >
+                    <Box sx={rowListSx(compact)}>
                         {problems.map((row) => (
-                            <Box
-                                key={row.rowNumber}
-                                sx={{ px: 1.5, py: 0.875, borderBottom: '1px solid var(--mui-palette-border-light)', display: 'flex', gap: 1.5, minWidth: 0 }}
-                            >
-                                <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--crm-slate-700)', minWidth: 56, flexShrink: 0 }}>
-                                    Row {row.rowNumber}
-                                </Typography>
+                            <Box key={row.rowNumber} sx={rowSx}>
+                                <Typography sx={rowNumberSx}>Row {row.rowNumber}</Typography>
                                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-error-main)', minWidth: 0, overflowWrap: 'anywhere' }}>
                                     {row.errors.join(' · ')}
                                 </Typography>
+                            </Box>
+                        ))}
+                    </Box>
+                </Box>
+            )}
+            {duplicateRows.length > 0 && (
+                <>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                        <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                            {duplicateRows.length} skipped as possible duplicate{duplicateRows.length === 1 ? '' : 's'}
+                        </Typography>
+                        <Button
+                            size="small"
+                            startIcon={<FileDownloadOutlined fontSize="small" />}
+                            onClick={() => void downloadImportErrors(item, 'skipped')}
+                            sx={outlinedBtnSx}
+                        >
+                            Download skipped rows
+                        </Button>
+                    </Box>
+                    <Box sx={rowListSx(compact)}>
+                        {duplicateRows.map((row) => (
+                            <Box key={row.rowNumber} sx={rowSx}>
+                                <Typography sx={rowNumberSx}>Row {row.rowNumber}</Typography>
+                                <Box sx={{ minWidth: 0 }}>
+                                    {row.matches.length === 0 ? (
+                                        <Typography sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)' }}>Looks like an existing record</Typography>
+                                    ) : (
+                                        row.matches.map((match, i) => (
+                                            <Typography
+                                                key={match.ref || i}
+                                                sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)', minWidth: 0, overflowWrap: 'anywhere' }}
+                                            >
+                                                {importDuplicateMatchText(match)}
+                                            </Typography>
+                                        ))
+                                    )}
+                                </Box>
                             </Box>
                         ))}
                     </Box>

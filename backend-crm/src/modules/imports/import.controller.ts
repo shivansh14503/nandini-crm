@@ -34,8 +34,9 @@ export const importController = {
         if (outcome.status === 'queued') {
             sendSuccess(res, outcome, `Import of ${outcome.total} rows queued`, StatusCodes.ACCEPTED);
         } else {
-            const { created, failed } = outcome.result;
-            sendSuccess(res, outcome, `Imported ${created} of ${outcome.result.total} rows${failed.length ? ` (${failed.length} failed)` : ''}`);
+            const { created, failed, skipped } = outcome.result;
+            const notes = [failed.length ? `${failed.length} failed` : '', skipped.length ? `${skipped.length} skipped as possible duplicates` : ''].filter(Boolean);
+            sendSuccess(res, outcome, `Imported ${created} of ${outcome.result.total} rows${notes.length ? ` (${notes.join(', ')})` : ''}`);
         }
     },
 

@@ -1,3 +1,5 @@
+import type { DupModule } from '@/lib/duplicates/rules';
+
 export type ImportEntityType =
     | 'organizations'
     | 'contacts'
@@ -10,6 +12,19 @@ export type ImportEntityType =
     | 'contracts'
     | 'referrals'
     | 'activities';
+
+/**
+ * The import entities that have duplicate rules (Admin › Data › Duplicate Rules, DAT-01): their import asks what to do
+ * with a row that looks like an existing record. The other entities have no duplicate rules.
+ */
+export const IMPORT_DUPLICATE_MODULE: Partial<Record<ImportEntityType, DupModule>> = {
+    leads: 'leads',
+    contacts: 'contacts',
+    organizations: 'organizations',
+    'partner-companies': 'partnerCompanies',
+    referrals: 'referrals',
+    products: 'products',
+};
 
 export interface ImportFieldDef {
     /** The form's field key (custom fields: `customFields.<key>`), which is also the key the row values are sent under. */

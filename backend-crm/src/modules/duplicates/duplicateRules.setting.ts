@@ -4,7 +4,7 @@ import type { prisma, TransactionClient } from '../../config/prisma.js';
 import { importMemo } from '../../services/importScope.js';
 import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
-import { compileRulesDoc, defaultRulesDoc, rulesEqualDefaults, validateRulesDoc, type CompiledRules, type DupModule, type DuplicateRulesDoc } from './core/rules.js';
+import { compileRulesDoc, defaultRulesDoc, validateRulesDoc, type CompiledRules, type DupModule, type DuplicateRulesDoc } from './core/rules.js';
 
 /**
  * Duplicate rules (DAT-01, Jira CRM-258): one company setting, `data.duplicateRules` (Admin › Data › Duplicate Rules),
@@ -57,16 +57,17 @@ export function loadDuplicateRules(db?: Db): Promise<CompiledRules> {
     return importMemo('duplicateRules', async () => compileStoredRules(await settingsService.read(DUPLICATE_RULES_SETTING, db)));
 }
 
-/** The import entities whose bulk save (one set of statements for many rows) checks duplicates itself. */
+/** The import entities with a bulk save (one set of statements for many rows), and their rules' module. */
 const BULK_MODULES: Record<string, DupModule> = { organizations: 'organizations', contacts: 'contacts', products: 'products' };
 
 /**
- * Whether an import entity may use its bulk save: only while that module's rules behave exactly as the defaults, which
- * is what the bulk writers check by hand. Otherwise the row-by-row path runs the rules. Entities without a bulk save: true.
+ * Whether an import entity may use its bulk save. The bulk writers check a chunk with the rules in force
+ * (`findDuplicatesBatch`), except similar-name (`fuzzyName`) rules, which aren't batched: while one is on for that
+ * module, the rows go through the create path one by one. Entities without a bulk save: true.
  */
-export async function bulkMatchesRules(entity: string, db?: Db): Promise<boolean> {
+export async function bulkSaveAllowed(entity: string, db?: Db): Promise<boolean> {
     const module = BULK_MODULES[entity];
     if (!module) return true;
     const compiled = await loadDuplicateRules(db);
-    return rulesEqualDefaults(compiled.modules[module], module);
+    return !compiled.modules[module].some((rule) => rule.enabled && rule.method === 'fuzzyName');
 }

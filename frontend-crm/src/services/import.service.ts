@@ -1,6 +1,7 @@
 import type { ApiResponse } from '../types/api.types';
 import { apiClient } from './apiClient';
 import type { ImportEntityType } from '../components/common/import/types';
+import type { DuplicateMatch } from '../types/duplicates.types';
 
 /** Single source of truth: the import wizard's entity list. */
 export type ImportEntity = ImportEntityType;
@@ -8,6 +9,20 @@ export type ImportEntity = ImportEntityType;
 export interface ImportRowFailure {
     rowNumber: number;
     errors: string[];
+}
+
+/**
+ * What the import does with a row that looks like an existing record (a duplicate rule set to Warn, DAT-01): skip it
+ * (listed with its matches) or create it anyway, the matches recorded in the audit log. Block rules always fail the row.
+ */
+export type ImportDuplicateMode = 'skip' | 'create';
+
+export const DEFAULT_IMPORT_DUPLICATE_MODE: ImportDuplicateMode = 'skip';
+
+/** A row skipped because it looks like an existing record; matches the user can't open carry no record details. */
+export interface ImportSkippedRow {
+    rowNumber: number;
+    matches: DuplicateMatch[];
 }
 
 export interface ImportResult {
@@ -18,6 +33,10 @@ export interface ImportResult {
     processed?: number;
     created: number;
     failed: ImportRowFailure[];
+    /** Rows skipped as possible duplicates (`duplicates.onWarn: 'skip'`); missing on imports from before DAT-01 PR B. */
+    skipped?: ImportSkippedRow[];
+    /** Rows created despite possible duplicates (`duplicates.onWarn: 'create'`, audited); counted in `created`. */
+    warnedCreated?: number;
     /** The owner cancelled it part-way; rows imported before that stay. */
     cancelled?: boolean;
 }
@@ -39,14 +58,20 @@ export interface ImportJob {
     processed: number;
     created: number;
     failedCount: number;
+    /** Rows skipped as possible duplicates so far (the processor's `ImportProgress.skipped`); missing on older servers. */
+    skippedCount?: number;
     cancelRequested: boolean;
     result?: ImportResult;
     failedReason?: string;
 }
 
 export const importService = {
-    async start(entity: ImportEntity, rows: { rowNumber: number; values: Record<string, string> }[], fileName?: string): Promise<ImportStart> {
-        const res = await apiClient.post<ApiResponse<ImportStart>>(`/api/import/${entity}`, { rows, fileName });
+    async start(
+        entity: ImportEntity,
+        rows: { rowNumber: number; values: Record<string, string> }[],
+        options: { fileName?: string; duplicates?: { onWarn: ImportDuplicateMode } } = {}
+    ): Promise<ImportStart> {
+        const res = await apiClient.post<ApiResponse<ImportStart>>(`/api/import/${entity}`, { rows, ...options });
         return res.data;
     },
 

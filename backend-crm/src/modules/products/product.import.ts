@@ -5,20 +5,17 @@ import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { auditBulkRows, checkBulkRow, earlierRows, inBatches, primeChunkCounter, rowClock, rowsPerInsert, type BulkRowResult, type BulkWriter } from '../imports/bulkSave.js';
-import { acquireLocks } from '../shared/transactions.js';
 import { knownManufacturers, manufacturerCategory, manufacturerLockKey, MANUFACTURER_SORT_STEP } from './product.manufacturer.js';
 import { toProductData, toProductDto } from './product.mapper.js';
-import { duplicateProductError, productNameLockKey } from './product.service.js';
+import { ackChanges } from '../shared/duplicateAudit.js';
+import { findDuplicatesBatch, type ChunkRecord } from '../duplicates/duplicate.batch.js';
+import type { AckEntry } from '../duplicates/duplicate.types.js';
 import { productStatusData } from './product.status.js';
 import type { ProductInput } from './product.validator.js';
 
-/** What the chunk's one read says about each row, compared by SQL Server. */
+/** What the chunk's one read says about each row's manufacturer, compared by SQL Server. */
 interface ProductRead {
     i: number;
-    /** A live product with this name. */
-    dupCode: string | null;
-    /** Earlier rows of the chunk with the same name. */
-    sameName: string | null;
     /** The manufacturer is already an option of the dropdown (null: the row adds no option). */
     mfrExists: boolean | null;
     /** Earlier rows of the chunk with the same new manufacturer. */
@@ -32,13 +29,27 @@ interface KeptProduct {
     data: Prisma.ProductCreateManyInput & { id: string; productCode: string; createdAt: Date };
     /** The Manufacturer option this row adds. */
     newOption: string | null;
+    /** Possible duplicates the import's policy accepted (audited on the CREATE entry). */
+    acknowledged: AckEntry[];
 }
+
+/** What a later row of the chunk compares its duplicates with (exported for the duplicate parity test). */
+export const chunkRecord = (data: KeptProduct['data']): ChunkRecord => ({
+    id: data.id,
+    code: data.productCode,
+    name: data.productName,
+    organizationName: null,
+    assignedTo: null,
+    createdBy: data.createdBy ?? null,
+    values: { productName: data.productName },
+});
 
 /**
  * Bulk save of an import chunk of products (bulkSave.ts), with `createProductRecord`'s rules in its order: number,
- * name not used by a live product (nor by an earlier kept row), Manufacturer added to its dropdown when new, Status.
- * Statements per chunk: counter MERGE, taken-numbers read, one lock call, one read, option and product inserts, one
- * read back (plus the counter update and audit insert every chunk makes).
+ * the duplicate rules in force (against live products and the earlier kept rows: `findDuplicatesBatch`), Manufacturer
+ * added to its dropdown when new, Status. Statements per chunk: counter MERGE, taken-numbers read, one lock call, one
+ * read per duplicate rule target, one manufacturer read, option and product inserts, one read back (plus the counter
+ * update and audit insert every chunk makes).
  */
 export function bulkCreateProducts(user: AuthUser): BulkWriter<ProductInput> {
     return async (tx, inputs) => {
@@ -50,20 +61,19 @@ export function bulkCreateProducts(user: AuthUser): BulkWriter<ProductInput> {
             const value = (input.manufacturer ?? '').trim();
             return category && value && !known.has(value.toLowerCase()) ? value : null;
         });
-        await acquireLocks(tx, [...inputs.map((input) => productNameLockKey(input.productName)), ...candidates.map((value) => value && manufacturerLockKey(value))]);
-        const reads = await readProducts(tx, inputs, candidates, category?.id ?? null);
+        const duplicates = await findDuplicatesBatch(tx, 'products', inputs, user, { alsoLock: candidates.map((value) => value && manufacturerLockKey(value)) });
+        const reads = await readProducts(tx, candidates, category?.id ?? null);
 
         const clock = rowClock();
         const kept = new Map<number, KeptProduct>();
+        const earlier: ChunkRecord[] = [];
         const results: BulkRowResult[] = [];
         let newOptions = 0;
         for (const [i, input] of inputs.entries()) {
             const read = reads[i];
             const checked = await checkBulkRow(async () => {
                 const productCode = await generateEntityCode(tx, 'PRD');
-                const earlierSame = earlierRows(read.sameName).find((j) => kept.has(j));
-                const dupCode = read.dupCode ?? (earlierSame === undefined ? null : kept.get(earlierSame)!.data.productCode);
-                if (dupCode !== null) throw await duplicateProductError(tx, input.productName, dupCode);
+                const { acknowledged } = await duplicates.enforce(i, earlier);
 
                 let newOption: string | null = null;
                 const value = candidates[i];
@@ -74,15 +84,16 @@ export function bulkCreateProducts(user: AuthUser): BulkWriter<ProductInput> {
                 }
                 const createdAt = clock();
                 const status = productStatusData(input, null, user, createdAt);
-                return { data: { id: randomUUID(), ...toProductData(input), ...status, productCode, createdBy: user.username, createdAt, updatedAt: createdAt }, newOption };
+                return { data: { id: randomUUID(), ...toProductData(input), ...status, productCode, createdBy: user.username, createdAt, updatedAt: createdAt }, newOption, acknowledged };
             });
             if (!checked.ok) {
                 results.push({ status: 'failed', err: checked.err });
                 continue;
             }
             kept.set(i, { i, ...checked.value });
+            earlier.push(chunkRecord(checked.value.data));
             if (checked.value.newOption) newOptions++;
-            results.push({ status: 'created', written: null });
+            results.push({ status: 'created', written: null, warned: checked.value.acknowledged.length > 0 });
         }
         if (kept.size === 0) return results;
 
@@ -100,21 +111,19 @@ export function bulkCreateProducts(user: AuthUser): BulkWriter<ProductInput> {
         const saved = new Map((await tx.product.findMany({ where: { id: { in: rows.map((row) => row.data.id) } } })).map((row) => [row.id, row]));
         const dtos = new Map(rows.map((row) => [row.i, toProductDto(saved.get(row.data.id)!)]));
         await auditBulkRows(rows, (row) => row.data.createdAt, (row) =>
-            auditService.record(tx, { entityType: 'Product', entityId: row.data.id, action: 'CREATE', changedBy: user.username, changes: dtos.get(row.i) }),
+            auditService.record(tx, { entityType: 'Product', entityId: row.data.id, action: 'CREATE', changedBy: user.username, changes: { ...dtos.get(row.i), ...ackChanges(row.acknowledged) } }),
         );
         await clock.settle();
-        return results.map((result, i) => (result.status === 'created' ? { status: 'created', written: dtos.get(i) } : result));
+        return results.map((result, i) => (result.status === 'created' ? { ...result, written: dtos.get(i) } : result));
     };
 }
 
-/** One read for the whole chunk: each row's live namesake, earlier rows with its name, and whether its manufacturer is an option. */
-function readProducts(tx: TransactionClient, inputs: ProductInput[], candidates: (string | null)[], categoryId: string | null): Promise<ProductRead[]> {
-    const rows = JSON.stringify(inputs.map((input, i) => ({ i, name: input.productName, mfr: candidates[i] })));
+/** One read for the whole chunk: whether each row's new manufacturer is an option, and earlier rows adding the same one. */
+function readProducts(tx: TransactionClient, candidates: (string | null)[], categoryId: string | null): Promise<ProductRead[]> {
+    const rows = JSON.stringify(candidates.map((mfr, i) => ({ i, mfr })));
     return tx.$queryRaw<ProductRead[]>`
-        WITH r AS (SELECT * FROM OPENJSON(${rows}) WITH (i INT '$.i', name NVARCHAR(400) '$.name', mfr NVARCHAR(400) '$.mfr'))
+        WITH r AS (SELECT * FROM OPENJSON(${rows}) WITH (i INT '$.i', mfr NVARCHAR(400) '$.mfr'))
         SELECT r.i,
-            (SELECT TOP 1 p.[productCode] FROM [dbo].[Product] p WHERE p.[productName] = r.name COLLATE DATABASE_DEFAULT AND p.[isDeleted] = 0) AS dupCode,
-            (SELECT e.i AS j FROM r e WHERE e.i < r.i AND e.name COLLATE DATABASE_DEFAULT = r.name COLLATE DATABASE_DEFAULT FOR JSON PATH) AS sameName,
             CASE WHEN r.mfr IS NULL THEN NULL
                  WHEN EXISTS (SELECT 1 FROM [dbo].[DropdownOption] o WHERE o.[categoryId] = ${categoryId} AND o.[value] = r.mfr COLLATE DATABASE_DEFAULT) THEN CAST(1 AS BIT)
                  ELSE CAST(0 AS BIT) END AS mfrExists,

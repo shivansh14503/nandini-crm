@@ -18,10 +18,19 @@ const singular = (plural: string, n: number) => (n === 1 ? plural.replace(/ies$/
 /** The snackbar text for a finished import. */
 function toastFor(item: TrackedImport): ImportToast {
     const notImported = item.failedCount + item.skipped.length;
+    const duplicates = item.duplicatesSkipped;
     const created = `${item.created} ${singular(item.plural, item.created)}`;
     if (item.phase === 'completed') {
-        return notImported
-            ? { key: item.importId, severity: item.created ? 'warning' : 'error', message: `Import finished: ${created} imported, ${notImported} not imported.` }
+        const duplicatesNote = duplicates ? `, ${duplicates} skipped as possible duplicate${duplicates === 1 ? '' : 's'}` : '';
+        if (notImported) {
+            return {
+                key: item.importId,
+                severity: item.created ? 'warning' : 'error',
+                message: `Import finished: ${created} imported, ${notImported} not imported${duplicatesNote}.`,
+            };
+        }
+        return duplicates
+            ? { key: item.importId, severity: 'warning', message: `Import finished: ${created} imported${duplicatesNote}.` }
             : { key: item.importId, severity: 'success', message: `Import complete: ${created} imported.` };
     }
     if (item.phase === 'cancelled') {

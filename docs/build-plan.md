@@ -1,7 +1,7 @@
 # Nandini CRM — Build Plan
 
 > **Status:** living document. Part 1 records what has been built (reconstructed from git history, 115 commits
-> from 2026-10-15 to 2026-11-18; the snapshot as of 2026-11-27, Calendar Phase 2 P2-1, P2-2, P2-2b (admin-managed calendar connections), P2-3a, P2-3b (calendar push engine), P2-3c (backfill, send invitations, sync status), P2-4, P2-5 (calendar → CRM pull), P2-6 (busy times), P2-7 (calendar webhooks) and P2-8 (customer meetings from the calendar, replies both ways), Calendar Phase 4 booking links, recurring activities and email logging, Profile Phase 1: My Profile, Profile Phase 2: Admin › Users, Profile Phase 3: notifications & preferences, Profile Phase 4: connected accounts and Profile Phase 5 PR5a + PR5b: company formats, which completes Phase 17; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links; as of 2026-11-27 booking links' default video meeting and the follow-ups below; as of 2026-12-01 Phase 19, the admin panel plan). Part 2
+> from 2026-10-15 to 2026-11-18; the snapshot as of 2026-11-27, Calendar Phase 2 P2-1, P2-2, P2-2b (admin-managed calendar connections), P2-3a, P2-3b (calendar push engine), P2-3c (backfill, send invitations, sync status), P2-4, P2-5 (calendar → CRM pull), P2-6 (busy times), P2-7 (calendar webhooks) and P2-8 (customer meetings from the calendar, replies both ways), Calendar Phase 4 booking links, recurring activities and email logging, Profile Phase 1: My Profile, Profile Phase 2: Admin › Users, Profile Phase 3: notifications & preferences, Profile Phase 4: connected accounts and Profile Phase 5 PR5a + PR5b: company formats, which completes Phase 17; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links; as of 2026-11-27 booking links' default video meeting and the follow-ups below; as of 2026-12-01 Phase 19, the admin panel plan; as of 2026-12-04 DAT-01 duplicate rules done). Part 2
 > is the roadmap. Tick
 > items off and add new ones as work lands.
 > Related: [System design](system-design.md) · [Database design](database-design.md) · [API plan](api-plan.md)
@@ -34,6 +34,7 @@
 | Admin: forms, dropdowns, document series, cities, PDF templates, holidays, company formats | ✅ |
 | Responsive layout | ✅ phones (from 320 px), tablets and desktops: menu drawer below 1200 px, icon-only navbar controls up to 1420 px, related records as a button on phones, no sideways page scroll |
 | Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; security alerts (failed sign-ins, many deletes, large exports, admin access granted) to the bell and email of Monitoring admins, on an Alerts tab (2026-12-04, SEC-12); list exports audited |
+| Duplicate rules | ✅ Admin › Data › Duplicate Rules (2026-12-04, DAT-01): per-module block / warn / allow rules enforced by one server engine in every create, update, restore, conversion, undo, mass update and import (skip or create anyway, audited); `409 DUPLICATE_RECORD` / `DUPLICATE_WARNING` with "Save anyway"; operator phone backfill `npm run phones:normalize` |
 | Storage & backups | ✅ Admin › Storage & Backups (2026-12-04, DAT-07 / DAT-08): database size against its size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025; or an admin's own, CRM-259), biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
@@ -1112,7 +1113,7 @@ changes for users until an admin turns them on.
 - [ ] INT-07 Integrations hub — M, Should, P3
 
 **Data management (DAT)**
-- [ ] DAT-01 Duplicate rules — L, Must, P2 (in progress, Jira CRM-258; PR A done when merged): Admin › Data ›
+- [x] DAT-01 Duplicate rules — L, Must, P2 (2026-12-04, Jira CRM-258): Admin › Data ›
       Duplicate Rules (`/admin/duplicate-rules`) sets, per module (leads, contacts, organizations, partner companies,
       referrals, products), what counts as a duplicate (field, method: exact / phone (E.164) / email / GSTIN / PAN /
       company name / similar name, compared with which modules and columns) and whether a match blocks, warns (save
@@ -1121,8 +1122,10 @@ changes for users until an admin turns them on.
       `DUPLICATE_RECORD` / `DUPLICATE_WARNING` with the matches and an acknowledgement token (`X-Duplicate-Ack`);
       contact / referral mobiles and GSTIN / PAN now warn instead of refusing (system-design §3.11 / §8.17, api-plan
       §2.9, database-design §5; setting `data.duplicateRules`; migration `20270122090000_duplicate_rule_indexes`).
-      **PR B** (to do): import outcomes (skip / create anyway, skipped rows in the result), bulk writers on the rules
-      (`findDuplicatesBatch`, parity test), phone backfill script (`npm run phones:normalize`).
+      **PR B** (2026-12-04): imports skip a row that looks like an existing record (default) or create it anyway,
+      audited (`duplicates.onWarn`, skipped rows in the result and a "Skipped" sheet); the organization / contact /
+      product bulk saves apply the rules themselves (`findDuplicatesBatch`, `duplicateParity.test.ts`); operator
+      phone backfill `npm run phones:normalize` (`--dry-run` default, `--apply`; one audit entry per table).
 - [ ] DAT-02 Duplicate finder and merge — L, Must, P2. Builds on DAT-01's `scanDuplicateGroups` (groups by a rule's
       key in SQL) and `matchKeysFor` (a record's keys for one rule).
 - [x] DAT-03 Mass transfer, update and delete — M, Must, P1 (2026-12-02, CRM-221): Admin › Data › Mass Update picks

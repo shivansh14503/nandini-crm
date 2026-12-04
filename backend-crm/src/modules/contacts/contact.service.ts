@@ -9,11 +9,9 @@ import { HttpError } from '../../utils/httpError.js';
 import { daysAgo } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
-import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere, canAccessRecord } from '../shared/accessControl.js';
 import type { DuplicateRule } from '../duplicates/core/rules.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
-import { dupLockKey } from '../duplicates/match/normalise.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
@@ -34,16 +32,9 @@ const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
 // ── Integrity rules (run inside the write transaction) ───────────────────────
 
-// Duplicate mobiles / emails are the duplicate rules' job (modules/duplicates, DAT-01: `contacts.mobile`, `contacts.email`).
-// The import's bulk save still checks the mobile itself, on the rules' lock key, so it queues behind form saves.
-export const contactMobileLockKey = (mobile: string) => dupLockKey('phone', mobile);
+// Duplicate mobiles / emails are the duplicate rules' job (modules/duplicates, DAT-01: `contacts.mobile`, `contacts.email`),
+// for forms and imports alike (the import's bulk save: `findDuplicatesBatch`).
 export const contactPrimaryLockKey = (organizationId: string) => `contact:primary:${organizationId}`;
-
-/** 409 for a mobile number a live contact already has (its number shown when contacts have a Document Series). */
-export async function duplicateMobileError(tx: TransactionClient, mobile: string, holder: { contactCode: string; name: string }): Promise<HttpError> {
-    const who = (await shownNumberModules(tx)).has('contact') ? `${holder.contactCode} · ${holder.name}` : holder.name;
-    return HttpError.conflict(`A contact with mobile ${mobile} already exists (${who}).`);
-}
 
 /** The audit entry of a primary contact demoted because `newPrimaryId` became its organization's primary contact. */
 export const demotedPrimaryEntry = (contactId: string, newPrimaryId: string, actor: AuthUser) => ({
