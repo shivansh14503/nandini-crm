@@ -28,12 +28,19 @@ export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): 
 export function downloadCsv<T>(fileName: string, rows: readonly T[], columns: readonly CsvColumn<T>[]): void {
     if (typeof window === 'undefined') return;
     const blob = new Blob(['﻿', toCsv(rows, columns)], { type: 'text/csv;charset=utf-8' });
+    saveBlob(blob, fileName.endsWith('.csv') ? fileName : `${fileName}.csv`);
+}
+
+/** Saves `blob` as a download named `fileName`. */
+export function saveBlob(blob: Blob, fileName: string): void {
+    if (typeof window === 'undefined') return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = fileName.endsWith('.csv') ? fileName : `${fileName}.csv`;
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    // Revoked a moment later: some browsers start the download after the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

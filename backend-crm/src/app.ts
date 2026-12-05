@@ -113,7 +113,7 @@ app.use(
         // Next.js /api proxy) send none.
         maxAge: 7200,
         // The frontend reads the server's PDF file name, rate-limit retry hints and the request id (error reference).
-        exposedHeaders: ['Content-Disposition', 'Retry-After', REQUEST_ID_HEADER],
+        exposedHeaders: ['Content-Disposition', 'Retry-After', REQUEST_ID_HEADER, 'X-Export-Rows', 'X-Export-Total', 'X-Export-Limited-By'],
     }),
 );
 app.use(

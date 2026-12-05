@@ -23,6 +23,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -323,6 +324,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_EXPORT_HISTORY,
         highlights: ['Who exported what', 'Rows per export', 'Export limits'],
         keywords: ['export', 'download', 'history', 'export history', 'csv', 'excel', 'export limit', 'data leak'],
+    },
+    {
+        key: 'export-fields',
+        area: 'data',
+        title: 'Export Fields',
+        description: 'Which form fields a list’s Export writes to the CSV or Excel file, and in which order: named field sets per module, one of them the default.',
+        icon: <ViewColumnOutlinedIcon />,
+        href: ROUTES.ADMIN_EXPORT_FIELDS,
+        highlights: ['Field sets per module', 'Column order', 'Default set'],
+        keywords: ['export', 'fields', 'columns', 'field set', 'csv', 'excel', 'download', 'export fields'],
     },
     // Monitoring
     {

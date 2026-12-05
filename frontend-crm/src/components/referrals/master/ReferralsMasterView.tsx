@@ -234,6 +234,10 @@ export function ReferralsMasterView() {
     const exportConfig: MasterExportConfig<Referral> = {
         fileName: 'referrals',
         noun: { singular: 'referral', plural: 'referrals' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: referralService.exportFieldSets, download: (file, signal) => referralService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         // The list asks the server for them; the search results already hold theirs.
         rows: async () => {
             if (embeddedInSearch) {

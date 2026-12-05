@@ -288,6 +288,10 @@ export function ContactsMasterView() {
     const exportConfig: MasterExportConfig<Contact> = {
         fileName: 'contacts',
         noun: { singular: 'contact', plural: 'contacts' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: contactService.exportFieldSets, download: (file, signal) => contactService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         rows: async () => {
             if (embeddedInSearch) {
                 const selected = new Set(selectedIds);

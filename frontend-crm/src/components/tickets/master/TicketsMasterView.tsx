@@ -278,6 +278,10 @@ export function TicketsMasterView() {
     const exportConfig: MasterExportConfig<Ticket> = {
         fileName: 'tickets',
         noun: { singular: 'ticket', plural: 'tickets' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: ticketService.exportFieldSets, download: (file, signal) => ticketService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         rows: async () => {
             if (embeddedInSearch) {
                 const selected = new Set(selectedIds);

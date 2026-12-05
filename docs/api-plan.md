@@ -1422,7 +1422,12 @@ no-store`), as of 2026-12-05. Nothing new is stored: every list export already w
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/` | `?module=&user=&from=&to=&truncated=true&cursor=&limit=` (≤ 100, default 25; `module` = Audit Log module key, `from` / `to` = business days, both included; `400` when `from` is after `to`) → `{ items: [{ id, at, user, role, impersonatedBy, module, moduleLabel, rows, total, truncated, limitedBy: 'role' \| 'system' \| null, selection: 'ids' \| 'view' \| null, ipAddress }], nextCursor }`, newest first (keyset on the audit id) |
+| GET | `/` | `?module=&user=&from=&to=&truncated=true&cursor=&limit=` (≤ 100, default 25; `module` = Audit Log module key, `from` / `to` = business days, both included; `400` when `from` is after `to`) → `{ items: [{ id, at, user, role, impersonatedBy, module, moduleLabel, rows, total, truncated, limitedBy: 'role' \| 'system' \| null, selection: 'ids' \| 'view' \| null, format: 'csv' \| 'xlsx' \| null, fieldSet: string \| null, ipAddress }], nextCursor }`, newest first (keyset on the audit id) |
+| GET | `/field-sets` | `?module=` (CrmModuleKey) → `ExportFieldSet[]` `{ id, module, name, fieldKeys, isDefault, createdBy, updatedBy, updatedAt }`, default first, then by name (DAT-05 PR B) |
+| GET | `/field-sets/columns` | `?module=` → `{ key, label, group }[]`: every column the module can export (record number, the live form fields in form order, created / modified), `group` = the form tab or `Record` |
+| POST | `/field-sets` | `{ module, name (≤ 120), fieldKeys (1–300, each a column of the module), isDefault? }` → 201; audited CONFIG `CREATE` on `ExportFieldSet`. 400 `VALIDATION_ERROR` for a key the form doesn't have; 409 `EXPORT_FIELD_SET_NAME_TAKEN`; 409 `EXPORT_FIELD_SET_LIMIT` (20 per module). `isDefault: true` clears the module's other default (audited) |
+| PATCH | `/field-sets/:id` | `{ name?, fieldKeys?, isDefault?, updatedAt }` → the set; keys already saved may stay after their field left the form; 409 `STALE_WRITE` when `updatedAt` is not the stored one |
+| DELETE | `/field-sets/:id` | → 204; audited CONFIG `DELETE` |
 
 **Export limit per role (DAT-05 PR A).** `Roles.exportRowLimit` (Admin › Roles, `exportRowLimit` on create / update:
 a whole number 1 to 1,000,000, or null for none; audited with the role) caps every list export (`POST /<module>/export`)
@@ -1430,6 +1435,14 @@ of the role's users, the selection included: the export holds the first N rows i
 `truncated: true`. The export answer also carries `limit` (the cap that applied: the role's or the system's 10,000) and
 `limitedBy` (`role` \| `system` \| null), and the `EXPORT` audit entry `limitedBy` when cut. Super Admin has no role
 limit.
+
+**Server-built export files (DAT-05 PR B).** Every list with a form (all but Documents) also has, under the module's
+Export permission:
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/<module>/export/field-sets` | → `{ id, name, isDefault }[]`: the module's export field sets for the Export dialog |
+| POST | `/api/<module>/export/file` | The export body (`ListBody` + `ids?`) plus `format: 'csv' \| 'xlsx'` (default csv), `fieldSetId?` (a set of the module; absent = the module's default set) and `allFields?` (every column even with a default set) → the file (`Content-Disposition: attachment; filename="<module>-YYYY-MM-DD.<ext>"`, `Cache-Control: no-store`), with headers `X-Export-Rows` (rows written), `X-Export-Total` (records that matched) and `X-Export-Limited-By` (`role` / `system`, only when cut short). Up to the role's export limit and 100,000 rows (`MAX_FILE_EXPORT_ROWS`); a selection is still at most 10,000 ids. Columns: the field set's keys in order (unknown ones skipped), else every column of `/field-sets/columns`; cells in one fixed format (dates `28-Nov-2026`, instants on the business clock, plain numbers, option labels, user display names, country names, lists joined with `; `). Audited `EXPORT` on `ListExport` like `/export`, with `format` and `fieldSet` |
 
 ## 3. Rate limits
 

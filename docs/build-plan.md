@@ -1222,12 +1222,16 @@ changes for users until an admin turns them on.
       mapping…, Rename / Update with current columns / Delete for the owner), `SaveMappingDialog` (Share with everyone
       for Data admins); the saved mode, key, "Also add" and duplicate choices come back with the mapping. Not added to
       the Users / Holidays dialogs.
-- [ ] DAT-05 Export governance — M, Should, P2 (CRM-262). Three PRs: A export limit per role + Export history, B
+- [x] DAT-05 Export governance — M, Should, P2 (CRM-262). Three PRs: A export limit per role + Export history, B
       server-side CSV / Excel files for large lists, C admin export field sets per module.
       **PR A** (2026-12-05): `Roles.exportRowLimit` (migration `20270127090000_role_export_limit`, Admin › Roles
       "Export limit") caps every list export of the role's users (`exportLimitFor` in the list engine; answer and audit
       entry say `limitedBy`; one shared toast note, `exportCutNote`, in the 12 lists); Admin › Data › **Export history**
       (`/api/admin/exports`, read from the `EXPORT` audit entries; system-design §8.19, api-plan §2.12).
+      **PR B** (2026-12-05, PR C folded in after the owner chose form fields with admin-picked sets): the Export dialog
+      on every list with a form builds a CSV or Excel file on the server (`POST /<module>/export/file`, up to 100,000
+      rows or the role's limit) from the module's Form Builder fields; Admin › Data › **Export fields** keeps named
+      field sets per module (`ExportFieldSet`, migration `20270128090000_export_field_sets`, one default per module).
 - [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
       (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409
       `RECORD_MERGED_USE_UNDO`).

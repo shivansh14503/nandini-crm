@@ -345,6 +345,10 @@ export function QuotationsMasterView() {
     const exportConfig: MasterExportConfig<Quotation> = {
         fileName: 'quotations',
         noun: { singular: 'quotation', plural: 'quotations' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: quotationService.exportFieldSets, download: (file, signal) => quotationService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         // Selected rows if any, else every quotation matching the current view (all pages), in the table's order. The
         // list asks the server for them; the search results already hold theirs.
         rows: async () => {

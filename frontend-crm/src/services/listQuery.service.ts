@@ -1,6 +1,7 @@
 import type { ApiResponse, PaginatedResponse } from '../types/api.types';
 import type { FilterCriteria } from '../components/common/TableFilter/types';
 import { apiClient } from './apiClient';
+import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 
 /**
  * Client of the server-side list engine (backend shared/listQuery/listEngine.ts): every list screen sends its
@@ -66,7 +67,47 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
      * fields. Only live records the user may view: unknown and hidden ids are dropped.
      */
     rows: (ids: readonly string[], signal?: AbortSignal) => Promise<T[]>;
+    /**
+     * A server-built CSV / Excel file of the view or the selected `ids` (POST /export/file, DAT-05 PR B): the module's
+     * Form Builder fields, picked by an export field set. Modules without a form answer JSON `null` (→ null here).
+     */
+    exportFile: (body: ListView<Pill, Bucket> & { ids?: string[] }, file: ExportFileRequest, signal?: AbortSignal) => Promise<ExportFileResult | null>;
+    /** The admin's export field sets of the module (GET /export/field-sets), default first. */
+    exportFieldSets: () => Promise<ExportFieldSetOption[]>;
 }
+
+export type ExportFileFormat = 'csv' | 'xlsx';
+
+/** The file options of a server-built export. */
+export interface ExportFileRequest {
+    format: ExportFileFormat;
+    /** An export field set; absent = the module's default set, else every field. */
+    fieldSetId?: string | null;
+    /** Every field, even when the module has a default set. */
+    allFields?: boolean;
+}
+
+export interface ExportFileResult {
+    blob: Blob;
+    fileName: string;
+    /** Rows written. */
+    rows: number;
+    /** Records that matched (more than `rows` when the file was cut short). */
+    total: number;
+    limitedBy: 'role' | 'system' | null;
+}
+
+/** An export field set as the Export dialog offers it. */
+export interface ExportFieldSetOption {
+    id: string;
+    name: string;
+    isDefault: boolean;
+}
+
+/** Most rows one server-built export file holds (backend MAX_FILE_EXPORT_ROWS). */
+export const MAX_FILE_EXPORT_ROWS = 100_000;
+/** Large files take a while to build. */
+const EXPORT_FILE_TIMEOUT_MS = 5 * 60_000;
 
 /** Most ids one `POST /<module>/rows` request takes (backend MAX_ROWS_BY_IDS). */
 export const MAX_ROWS_BY_IDS = 1000;
@@ -121,6 +162,24 @@ export function createListQueryApi<T, Pill extends string = string, Bucket exten
         summary: async (body) => (await apiClient.post<ApiResponse<ListSummary<Pill>>>(`${endpoint}/summary`, body)).data,
         exportRows: async (body) =>
             (await apiClient.post<ApiResponse<ListExportResult<T>>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
+        exportFile: async (body, file, signal) => {
+            const res = await fetchBinary(
+                `${endpoint}/export/file`,
+                { method: 'POST', accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: JSON.stringify({ ...body, ...file, page: 1, limit: 1 }) },
+                { signal, timeoutMs: EXPORT_FILE_TIMEOUT_MS, timeoutMessage: 'The export took too long. Narrow the filter and try again.' }
+            );
+            if ((res.headers.get('Content-Type') ?? '').includes('application/json')) return null;
+            const limitedBy = res.headers.get('X-Export-Limited-By');
+            const rows = Number(res.headers.get('X-Export-Rows') ?? 0);
+            return {
+                blob: await res.blob(),
+                fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `export.${file.format}`),
+                rows,
+                total: Math.max(Number(res.headers.get('X-Export-Total') ?? rows), rows),
+                limitedBy: limitedBy === 'role' || limitedBy === 'system' ? limitedBy : null,
+            };
+        },
+        exportFieldSets: async () => (await apiClient.get<ApiResponse<ExportFieldSetOption[]>>(`${endpoint}/export/field-sets`)).data,
         ids: async (body) => (await apiClient.post<ApiResponse<{ ids: string[]; total: number; truncated: boolean }>>(`${endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
         count: async (criteria, signal) =>
             (await apiClient.post<ApiResponse<{ total: number }>>(`${endpoint}/count`, { criteria: { conditions: criteria.conditions } }, { signal })).data.total,

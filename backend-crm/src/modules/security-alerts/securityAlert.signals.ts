@@ -115,6 +115,10 @@ export interface ListExportSignal {
     selection: 'ids' | 'view';
     /** Which limit cut a truncated export (DAT-05): the role's export limit or the system's. */
     limitedBy?: 'role' | 'system' | null;
+    /** The server-built file's format (DAT-05 PR B); absent for the browser-built CSV. */
+    format?: 'csv' | 'xlsx';
+    /** The export field set the file used (Admin › Data › Export fields), when one was picked. */
+    fieldSet?: string | null;
 }
 
 /**
@@ -132,7 +136,7 @@ export async function noteListExport(signal: ListExportSignal, deps: SignalDeps 
             entityId: module,
             action: 'EXPORT',
             changedBy: signal.username,
-            changes: { module, rows: signal.rows, total: signal.total, truncated: signal.truncated, selection: signal.selection, ...(signal.limitedBy ? { limitedBy: signal.limitedBy } : {}) },
+            changes: { module, rows: signal.rows, total: signal.total, truncated: signal.truncated, selection: signal.selection, ...(signal.limitedBy ? { limitedBy: signal.limitedBy } : {}), ...(signal.format ? { format: signal.format } : {}), ...(signal.fieldSet ? { fieldSet: signal.fieldSet } : {}) },
         }),
     );
     await checkLargeExport({ username: signal.username, module, moduleLabel: moduleTitle(module) ?? module, rows: signal.rows, total: signal.total, truncated: signal.truncated, source: 'list' }, deps);

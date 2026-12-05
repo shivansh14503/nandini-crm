@@ -243,6 +243,10 @@ export function ProductsMasterView() {
     const exportConfig: MasterExportConfig<Product> = {
         fileName: 'products',
         noun: { singular: 'product', plural: 'products' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: productService.exportFieldSets, download: (file, signal) => productService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         // Selected rows if any, else every product matching the current view (all pages), in the table's order. The
         // list asks the server for them; the search results already hold theirs.
         rows: async () => {

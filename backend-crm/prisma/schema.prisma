@@ -3097,3 +3097,23 @@ model LoggedEmailMailbox {
 
   @@index([status, nextRunAt])
 }
+
+/// Export field sets (DAT-05 PR B, Admin › Data › Export fields): named, ordered column lists per module that the
+/// server-built CSV / Excel list exports use. Keys are form field keys (`customFields.<key>` for admin-created fields)
+/// or record columns (`record.number`, `record.createdAt`, …); keys no longer on the form are skipped when exporting.
+/// At most one default per module (what Export preselects). Audited as CONFIG.
+model ExportFieldSet {
+  id            String   @id @default(uuid()) @db.NVarChar(50)
+  /// CrmModuleKey (`leads` … `referrals`).
+  module        String   @db.NVarChar(30)
+  name          String   @db.NVarChar(120)
+  /// Ordered column keys (JSON array).
+  fieldKeysJson String   @db.NVarChar(Max)
+  isDefault     Boolean  @default(false)
+  createdBy     String   @db.NVarChar(50)
+  updatedBy     String?  @db.NVarChar(50)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now())
+
+  @@unique([module, name])
+}
