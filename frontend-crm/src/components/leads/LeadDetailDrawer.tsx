@@ -16,6 +16,7 @@ import { useLead } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { AppToast } from '@/components/common/AppToast';
+import { AssignmentWhy } from '@/components/common/AssignmentWhy';
 import { LEAD_FORM_TABS } from './LeadForm';
 import { usePermissions } from '@/hooks/usePermissions';
 
@@ -91,6 +92,20 @@ export function LeadDetailDrawer({
         }
     };
 
+    // "Why was this assigned?" (AUT-02 + F-05) under the first tab, when the rules assigned this lead.
+    const firstTab = view.formTabs[0]?.id;
+    const tabContents = firstTab
+        ? {
+              ...view.tabContents,
+              [firstTab]: (
+                  <>
+                      {view.tabContents[firstTab]}
+                      <AssignmentWhy module="leads" id={l.id} assignedTo={l.assignedTo} />
+                  </>
+              ),
+          }
+        : view.tabContents;
+
     const hasOrg = Boolean(l.organizationName && l.organizationName.trim().length > 0);
     const isConverted = l.status === 'Converted';
     // Admin › Roles: converting edits the lead and creates an opportunity.
@@ -114,7 +129,7 @@ export function LeadDetailDrawer({
                 onView: () => router.push(withListOrigin(ROUTES.LEAD_DETAIL(l.id))),
             }}
             formTabs={view.formTabs}
-            tabContents={view.tabContents}
+            tabContents={tabContents}
             auditEntity={{ type: 'leads', id: l.id }}
             activities={recordActivitiesContext('leads', l)}
             emails={{ module: 'leads', id: l.id }}

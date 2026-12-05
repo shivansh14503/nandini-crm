@@ -73,6 +73,8 @@ export interface LeadOverviewSectionProps {
     savedRating?: string;
     /** Records already using the GSTIN that a duplicate rule warns about (`useTaxIdDuplicateCheck` in the form). */
     gstNotice?: React.ReactNode;
+    /** A new lead while lead auto-assignment is on (AUT-02): Assigned To is optional, blank lets the rules pick. */
+    autoAssign?: boolean;
 }
 
 /** In place of the follow-up while a lead is being closed: none is scheduled and the Rating stays as it is. */
@@ -100,7 +102,7 @@ function ClosingNote({ rating }: { rating: string }) {
 }
 
 /** Overview tab of the Lead form. Must be rendered inside a `FormProvider<LeadFormData>`. */
-export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, onDecisionChange, savedStatus = '', savedRating = '', gstNotice }: LeadOverviewSectionProps = {}) {
+export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, onDecisionChange, savedStatus = '', savedRating = '', gstNotice, autoAssign = false }: LeadOverviewSectionProps = {}) {
     const getOptions = useDropdownOptionsGetter();
     const { control, setValue, getValues, getFieldState } = useFormContext<LeadFormData>();
     const { mode } = useFormMode();
@@ -331,7 +333,14 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                             />
                         </FieldGlow>
                     )}
-                    <RhfLookup<LeadFormData> name="assignedTo" label="Assigned to" lookupType="user" required placeholder="Select Representative" />
+                    <RhfLookup<LeadFormData>
+                        name="assignedTo"
+                        label="Assigned to"
+                        lookupType="user"
+                        required={!autoAssign}
+                        placeholder={autoAssign ? 'Leave blank to auto-assign' : 'Select Representative'}
+                        hint={autoAssign ? 'Leave blank and the auto-assignment rules pick the owner.' : undefined}
+                    />
                     <RhfMultiAutocomplete<LeadFormData> name="productCategory" label="Product Category" required options={PRODUCT_CATEGORIES} placeholder="Search and select products..." />
                 </FormGrid>
             </Box>
