@@ -20,6 +20,18 @@ function toastFor(item: TrackedImport): ImportToast {
     const notImported = item.failedCount + item.skipped.length;
     const duplicates = item.duplicatesSkipped;
     const created = `${item.created} ${singular(item.plural, item.created)}`;
+    // Update imports (DAT-04): "Leads import finished: 12 added, 340 updated, 3 not imported."
+    if (item.phase === 'completed' && (item.updating || item.updated > 0 || item.unchanged > 0)) {
+        const parts = [
+            `${item.updated} updated`,
+            ...(item.unchanged ? [`${item.unchanged} unchanged`] : []),
+            ...(item.created ? [`${item.created} added`] : []),
+            ...(notImported ? [`${notImported} not imported`] : []),
+            ...(duplicates ? [`${duplicates} skipped`] : []),
+        ];
+        const clean = !notImported && !duplicates;
+        return { key: item.importId, severity: clean ? 'success' : notImported && !item.updated && !item.created ? 'error' : 'warning', message: `${item.plural} import finished: ${parts.join(', ')}.` };
+    }
     if (item.phase === 'completed') {
         const duplicatesNote = duplicates ? `, ${duplicates} skipped as possible duplicate${duplicates === 1 ? '' : 's'}` : '';
         if (notImported) {

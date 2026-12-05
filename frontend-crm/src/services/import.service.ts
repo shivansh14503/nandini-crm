@@ -19,10 +19,25 @@ export type ImportDuplicateMode = 'skip' | 'create';
 
 export const DEFAULT_IMPORT_DUPLICATE_MODE: ImportDuplicateMode = 'skip';
 
-/** A row skipped because it looks like an existing record; matches the user can't open carry no record details. */
+/**
+ * A row skipped because it looks like an existing record (matches the user can't open carry no record details), or in
+ * update mode because it matches no record (`kind: 'unmatched'`, with why).
+ */
 export interface ImportSkippedRow {
     rowNumber: number;
     matches: DuplicateMatch[];
+    /** Missing on imports before DAT-04 PR B: a possible duplicate. */
+    kind?: 'duplicate' | 'unmatched';
+    reasons?: string[];
+}
+
+/** Update mode (DAT-04): the key each row finds its existing record by. Mirrors backend importMatch.ts. */
+export type ImportMatchBy = 'number' | 'email' | 'mobile' | 'name';
+
+export interface ImportMatch {
+    by: ImportMatchBy;
+    /** Also add the rows that match no record (needs Create); off: they are skipped. */
+    addUnmatched: boolean;
 }
 
 export interface ImportResult {
@@ -37,6 +52,9 @@ export interface ImportResult {
     skipped?: ImportSkippedRow[];
     /** Rows created despite possible duplicates (`duplicates.onWarn: 'create'`, audited); counted in `created`. */
     warnedCreated?: number;
+    /** Update mode: rows that changed their record / matched one and changed nothing. */
+    updated?: number;
+    unchanged?: number;
     /** The owner cancelled it part-way; rows imported before that stay. */
     cancelled?: boolean;
     /**
@@ -69,8 +87,11 @@ export interface ImportJob {
     processed: number;
     created: number;
     failedCount: number;
-    /** Rows skipped as possible duplicates so far (the processor's `ImportProgress.skipped`); missing on older servers. */
+    /** Rows skipped (possible duplicates, or no matching record in update mode) so far; missing on older servers. */
     skippedCount?: number;
+    /** Update mode: rows that updated / matched without changing a record so far. */
+    updatedCount?: number;
+    unchangedCount?: number;
     cancelRequested: boolean;
     result?: ImportResult;
     failedReason?: string;
@@ -102,6 +123,8 @@ export const importService = {
         options: {
             fileName?: string;
             duplicates?: { onWarn: ImportDuplicateMode };
+            /** Update mode (DAT-04): find each row's existing record by this key and edit it. */
+            match?: ImportMatch;
             /**
              * The file's column headers and the wizard's mapping (`{ fieldKey: header }`), kept on the import's history
              * row (DAT-04): shown in Import history, and recalled for the next file with the same headers.

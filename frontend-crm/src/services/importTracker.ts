@@ -47,8 +47,16 @@ export interface TrackedImport {
     processed: number;
     created: number;
     failedCount: number;
-    /** Rows the server skipped as possible duplicates (live count while running, then `result.skipped.length`). */
+    /**
+     * Rows the server skipped (possible duplicates, and in update mode rows matching no record): the live count while
+     * running, then `result.skipped.length`.
+     */
     duplicatesSkipped: number;
+    /** Update mode (DAT-04): rows that changed their record / matched one and changed nothing. */
+    updated: number;
+    unchanged: number;
+    /** An update import (rows edit existing records); set by the wizard. */
+    updating?: boolean;
     result: ImportResult | null;
     error: string | null;
     cancelling: boolean;
@@ -125,7 +133,7 @@ function restore() {
 }
 
 function blank(
-    init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'total' | 'skipped' | 'startedAt' | 'background'> & { source?: ImportSourceFile }
+    init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'total' | 'skipped' | 'startedAt' | 'background'> & { source?: ImportSourceFile; updating?: boolean }
 ): TrackedImport {
     return {
         ...init,
@@ -134,6 +142,8 @@ function blank(
         created: 0,
         failedCount: 0,
         duplicatesSkipped: 0,
+        updated: 0,
+        unchanged: 0,
         result: null,
         error: null,
         cancelling: false,
@@ -161,7 +171,7 @@ function finish(importId: string, changes: Partial<TrackedImport>) {
     const item = patch(importId, changes);
     if (!item) return;
     // "Lost" may still have written rows, so it refreshes too.
-    if (item.created > 0 || item.phase === 'lost') refreshLists(item);
+    if (item.created > 0 || item.updated > 0 || item.phase === 'lost') refreshLists(item);
     finishedListeners.forEach((listener) => listener(item));
     if (item.background && item.phase === 'completed' && item.failedCount === 0 && item.skipped.length === 0 && item.duplicatesSkipped === 0) {
         // Left alone while someone is looking at it in the full-size dialog.
@@ -187,6 +197,8 @@ function applyJob(importId: string, job: ImportJob) {
             created: job.created,
             failedCount: job.failedCount,
             duplicatesSkipped: job.skippedCount ?? item.duplicatesSkipped,
+            updated: job.updatedCount ?? item.updated,
+            unchanged: job.unchangedCount ?? item.unchanged,
             error: job.failedReason || 'The import stopped with an error.',
         });
         return;
@@ -203,6 +215,8 @@ function applyJob(importId: string, job: ImportJob) {
         created: job.created,
         failedCount: job.failedCount,
         duplicatesSkipped: job.skippedCount ?? item.duplicatesSkipped,
+        updated: job.updatedCount ?? item.updated,
+        unchanged: job.unchangedCount ?? item.unchanged,
         cancelling: item.cancelling || job.cancelRequested,
         rowsStartedAt: item.rowsStartedAt ?? (job.processed > 0 ? Date.now() : undefined),
     });
@@ -222,6 +236,8 @@ function fromResult(importId: string, result: ImportResult, counts?: Pick<Import
         created: result.created,
         failedCount: Math.max(result.failed.length, counts?.failedCount ?? 0),
         duplicatesSkipped: Math.max(result.skipped?.length ?? 0, counts?.skippedCount ?? 0),
+        updated: result.updated ?? 0,
+        unchanged: result.unchanged ?? 0,
         cancelling: false,
     });
 }
@@ -251,7 +267,7 @@ async function poll(importId: string) {
 
 export const importTracker = {
     /** Starts tracking a queued import (polls until it ends). */
-    track(init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'total' | 'skipped'> & { source?: ImportSourceFile }) {
+    track(init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'total' | 'skipped'> & { source?: ImportSourceFile; updating?: boolean }) {
         imports = [...imports.filter((item) => item.importId !== init.importId), blank({ ...init, startedAt: Date.now(), background: false })];
         emit();
         schedule(init.importId, 0);
@@ -259,7 +275,7 @@ export const importTracker = {
 
     /** Records an import the server ran inside the request (no background queue) and refreshes the list. */
     trackCompleted(
-        init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'skipped'> & { source?: ImportSourceFile },
+        init: Pick<TrackedImport, 'importId' | 'entity' | 'plural' | 'skipped'> & { source?: ImportSourceFile; updating?: boolean },
         result: ImportResult
     ) {
         imports = [

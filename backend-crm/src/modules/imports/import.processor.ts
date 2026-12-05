@@ -23,6 +23,8 @@ import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { applyFollowUpPlan, assertDocumentation, assertPayeeBank, clearedKeys, createOpportunityRecord } from '../opportunities/opportunity.service.js';
 import { loadResponseRules, planOpportunityFollowUp, type ResponseRules } from '../opportunities/opportunity.followUp.js';
 import { buildImportPayload, splitDateTime } from './importValues.js';
+import { newMatchFileState, resolveMatches, type ImportMatchBy, type MatchedRecord } from './importMatch.js';
+import { buildUpdatePatch, writeUpdate } from './updateRow.js';
 import { importRunDetails, importRunStore, runProgressWriter } from './importRun.store.js';
 import { BulkFallback, isRowDataError, LOCK_ERROR_CODES, type BulkWriter } from './bulkSave.js';
 import { bulkCreateOrganizations } from '../organizations/organization.import.js';
@@ -90,6 +92,15 @@ export interface ImportDuplicateOptions {
     onWarn: ImportOnWarn;
 }
 
+/**
+ * Update mode (DAT-04 PR B): each row updates the one existing record its key matches (`importMatch.ts`). Rows that
+ * match no record are skipped, or added when `addUnmatched` is on.
+ */
+export interface ImportMatchOptions {
+    by: ImportMatchBy;
+    addUnmatched: boolean;
+}
+
 export interface ImportJobData {
     importId: string;
     entity: ImportEntity;
@@ -100,6 +111,8 @@ export interface ImportJobData {
     origin?: AuditOrigin;
     /** Missing on jobs queued before DAT-01 PR B: `skip`. */
     duplicates?: ImportDuplicateOptions;
+    /** Update mode (DAT-04 PR B); absent: every row adds a record. */
+    match?: ImportMatchOptions;
     /** The wizard's column mapping `{ fieldKey: header }` (DAT-04), kept on the ImportRun as a snapshot. */
     mapping?: Record<string, string>;
     /** sha256 of the file's normalised headers (`headersKeyOf`), to recall the mapping for the same headers (DAT-04 PR E). */
@@ -118,15 +131,22 @@ export interface ImportRowFailure {
     matches?: DuplicateMatchDto[];
 }
 
-/** A row not imported because it looks like an existing record (a Warn rule, with "Skip the row"). */
+/**
+ * A row not imported: it looks like an existing record (a Warn rule, with "Skip the row"), or in update mode it
+ * matches no record (`kind: 'unmatched'`, with the reason).
+ */
 export interface ImportRowSkip {
     rowNumber: number;
-    /** What the row matched, as a 409 DUPLICATE_WARNING lists it (records the importer can't open are not named). */
+    /** What the row matched, as a 409 DUPLICATE_WARNING lists it (records the importer can't open are not named); [] when unmatched. */
     matches: DuplicateMatchDto[];
+    /** Missing on results before DAT-04 PR B: `duplicate`. */
+    kind?: 'duplicate' | 'unmatched';
+    /** Unmatched rows: why ("No lead has this Email."). */
+    reasons?: string[];
 }
 
 /** What happened to one row. */
-export type ImportRowOutcome = 'created' | 'created_with_warning' | 'skipped_duplicate' | 'failed';
+export type ImportRowOutcome = 'created' | 'created_with_warning' | 'skipped_duplicate' | 'skipped_unmatched' | 'updated' | 'unchanged' | 'failed';
 
 export interface ImportResult {
     importId: string;
@@ -140,7 +160,7 @@ export interface ImportResult {
     skipped: ImportRowSkip[];
     /** Of `created`, the rows created anyway despite possible duplicates ("Create it anyway"; audited). */
     warnedCreated: number;
-    /** Rows that changed an existing record / matched one but changed nothing (DAT-04 update mode; 0 until PR B). */
+    /** Rows that changed an existing record / matched one but changed nothing (DAT-04 update mode). */
     updated: number;
     unchanged: number;
     /** True when the owner cancelled it part-way; rows written before that stay. */
@@ -160,7 +180,7 @@ export interface ImportProgress {
     failed: number;
     /** Rows skipped as possible duplicates. */
     skipped: number;
-    /** Rows that updated / matched without changing an existing record (DAT-04 update mode; 0 until PR B). */
+    /** Rows that updated / matched without changing an existing record (DAT-04 update mode). */
     updated?: number;
     unchanged?: number;
     /** 0–100: processed / total. */
@@ -680,6 +700,8 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
     const total = data.rows.length;
     let created = 0;
     let warnedCreated = 0;
+    let updated = 0;
+    let unchanged = 0;
     let processed = 0;
     let cancelled = false;
     let lastReport = 0;
@@ -688,7 +710,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         const now = Date.now();
         if (!force && now - lastReport < PROGRESS_MIN_INTERVAL_MS) return;
         lastReport = now;
-        await onProgress({ processed, total, created, failed: failed.length, skipped: skipped.length, updated: 0, unchanged: 0, percent: total ? Math.floor((processed / total) * 100) : 100 });
+        await onProgress({ processed, total, created, failed: failed.length, skipped: skipped.length, updated, unchanged, percent: total ? Math.floor((processed / total) * 100) : 100 });
     };
     let lastCancelCheck = -Infinity;
     const cancelRequested = async () => {
@@ -709,7 +731,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
     };
     const rowFailed = (row: ImportRow, err: unknown) => {
         if (failedRowOutcome(err) === 'skipped_duplicate' && isDuplicateError(err)) {
-            skipped.push({ rowNumber: row.rowNumber, matches: err.duplicates?.matches ?? [] });
+            skipped.push({ rowNumber: row.rowNumber, matches: err.duplicates?.matches ?? [], kind: 'duplicate' });
         } else {
             const matches = err instanceof HttpError && err.duplicates ? err.duplicates.matches : undefined;
             failed.push({ rowNumber: row.rowNumber, errors: describeError(err), ...(matches ? { matches } : {}) });
@@ -731,24 +753,9 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
 
     let next = 0;
     let pending: BuiltRow[] = [];
-    while (next < total || pending.length > 0) {
-        if (await cancelRequested()) {
-            cancelled = true;
-            break;
-        }
-        // Check the next rows against the form rules; a row refused here fails without touching the database. It is
-        // reported only once the rows before it are written, so a cancel never counts a later row ahead of them.
-        while (next < total && pending.length < CHUNK_MAX_ROWS) {
-            const row = data.rows[next];
-            try {
-                pending.push({ row, write: build(row.values, data.user, ctx) });
-            } catch (err) {
-                if (pending.length > 0) break;
-                rowFailed(row, err);
-            }
-            next++;
-        }
-        if (pending.length > 0) {
+    /** Writes the rows `pending` holds (chunks, bulk saves and retries), then empties it. */
+    const flushPending = async () => {
+        while (pending.length > 0) {
             const outcomes = await writeChunk(pending, bulk);
             if (!outcomes) {
                 await writeOneByOne(pending);
@@ -764,18 +771,114 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
                 pending = pending.slice(outcomes.length);
             }
         }
-        await report(processed === total);
+    };
+
+    if (data.match) {
+        // Update mode (DAT-04 PR B): rows are matched a chunk at a time, just before they are written, so a match is
+        // never stale. New rows (no match, "Also add") still go through the chunked create path; each update goes
+        // through its module's service on its own, after the new rows before it, so the file's order is kept.
+        const { by, addUnmatched } = data.match;
+        const state = newMatchFileState();
+        const plural = data.entity.replace('-', ' ');
+        const writeOne = async (row: ImportRow, record: MatchedRecord) => {
+            try {
+                const built = buildUpdatePatch(data.entity, ctx.fieldConfig, row.values, by);
+                if ((await writeUpdate(data.entity, record.id, built, data.user)) === 'updated') updated++;
+                else unchanged++;
+                processed++;
+            } catch (err) {
+                if (err instanceof HttpError && err.statusCode === 404) {
+                    failed.push({ rowNumber: row.rowNumber, errors: [`${record.code ?? 'The record'} was deleted while the import ran.`] });
+                    processed++;
+                } else {
+                    rowFailed(row, err);
+                }
+            }
+        };
+        outer: while (next < total) {
+            if (await cancelRequested()) {
+                cancelled = true;
+                break;
+            }
+            const window = data.rows.slice(next, next + CHUNK_MAX_ROWS);
+            const matches = await resolveMatches(prisma, window, { entity: data.entity, by, user: data.user, plural }, state);
+            for (const row of window) {
+                const match = matches.get(row.rowNumber) ?? { kind: 'fail' as const, reason: 'The row could not be matched.' };
+                if (match.kind === 'one') {
+                    await flushPending();
+                    if (await cancelRequested()) {
+                        cancelled = true;
+                        break outer;
+                    }
+                    await writeOne(row, match.record);
+                } else if ((match.kind === 'none' || match.kind === 'blank') && addUnmatched) {
+                    try {
+                        pending.push({ row, write: build(row.values, data.user, ctx) });
+                    } catch (err) {
+                        await flushPending();
+                        rowFailed(row, err);
+                    }
+                    if (pending.length >= CHUNK_MAX_ROWS) await flushPending();
+                } else {
+                    await flushPending();
+                    if (match.kind === 'none' || match.kind === 'blank') skipped.push({ rowNumber: row.rowNumber, matches: [], kind: 'unmatched', reasons: [match.reason] });
+                    else failed.push({ rowNumber: row.rowNumber, errors: [match.reason] });
+                    processed++;
+                }
+                next++;
+                await report(false);
+            }
+            await flushPending();
+            await report(processed === total);
+        }
+        await flushPending();
+    } else {
+        while (next < total || pending.length > 0) {
+            if (await cancelRequested()) {
+                cancelled = true;
+                break;
+            }
+            // Check the next rows against the form rules; a row refused here fails without touching the database. It is
+            // reported only once the rows before it are written, so a cancel never counts a later row ahead of them.
+            while (next < total && pending.length < CHUNK_MAX_ROWS) {
+                const row = data.rows[next];
+                try {
+                    pending.push({ row, write: build(row.values, data.user, ctx) });
+                } catch (err) {
+                    if (pending.length > 0) break;
+                    rowFailed(row, err);
+                }
+                next++;
+            }
+            if (pending.length > 0) {
+                const outcomes = await writeChunk(pending, bulk);
+                if (!outcomes) {
+                    await writeOneByOne(pending);
+                    pending = [];
+                } else {
+                    const retry: BuiltRow[] = [];
+                    for (const outcome of outcomes) {
+                        if (outcome.status === 'created') succeeded(outcome.written, outcome.warned);
+                        else if (outcome.status === 'failed') rowFailed(outcome.item.row, outcome.err);
+                        else retry.push(outcome.item);
+                    }
+                    await writeOneByOne(retry);
+                    pending = pending.slice(outcomes.length);
+                }
+            }
+            await report(processed === total);
+        }
     }
     if (cancelled) await report(true);
     // Rows written again on their own finish after their chunk: list the failures and skips in file order.
     failed.sort((a, b) => a.rowNumber - b.rowNumber);
     skipped.sort((a, b) => a.rowNumber - b.rowNumber);
 
-    if (created > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(data.entity));
+    if (created + updated > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(data.entity));
     // Reminders and calendar push of the imported activities / records' follow-up activities (notify: false, so nobody
     // is told about each row); also invalidates the activity caches.
     await afterFollowUpCommit(followUpRows, data.user);
-    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, skipped, warnedCreated, updated: 0, unchanged: 0, cancelled };
+    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, skipped, warnedCreated, updated, unchanged, cancelled };
     const onWarn: ImportOnWarn = data.duplicates?.onWarn ?? 'skip';
     await auditService.enqueue({
         entityType: 'Import',
@@ -792,13 +895,14 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
             skipped: skipped.length,
             warnedCreated,
             duplicates: onWarn,
-            // DAT-04: the import's mode ('add' until update mode, PR B) and the rows it updated / left unchanged.
-            mode: 'add',
-            updated: 0,
-            unchanged: 0,
+            // DAT-04: the import's mode, its match key and the rows it updated / left unchanged.
+            mode: data.match ? 'update' : 'add',
+            ...(data.match ? { matchBy: data.match.by, addUnmatched: data.match.addUnmatched } : {}),
+            updated,
+            unchanged,
             ...(cancelled ? { cancelled } : {}),
         },
     });
-    logger.info({ importId: data.importId, entity: data.entity, total, processed, created, failed: failed.length, skipped: skipped.length, warnedCreated, cancelled }, 'Import finished');
+    logger.info({ importId: data.importId, entity: data.entity, total, processed, created, updated, unchanged, failed: failed.length, skipped: skipped.length, warnedCreated, cancelled }, 'Import finished');
     return result;
 }

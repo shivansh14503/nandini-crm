@@ -11,6 +11,7 @@ import { EXTERNAL_EVENT_LOCKED, FOLLOW_UP_ACTIVITY_LOCKED } from '../activities/
 import { runWithChangedCustomFieldsRequired } from '../form-configs/customFieldValidator.js';
 import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { runWithQuietNotifications } from '../notifications/notification.quiet.js';
+import { mergedCustomFields, withLeadStatus } from './massUpdatePatch.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { BulkDeleteResult } from '../shared/transactions.js';
 import { sameMassValue } from './massAction.fields.js';
@@ -256,15 +257,6 @@ export function recordLabel(info: MassModuleInfo, id: string, record: object | n
 
 const sameUser = (a: unknown, b: string) => typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/**
- * The patch a lead edit needs to change only what was asked: the lead service moves a New lead to In Process on any
- * edit without `status`, so the lead's own status is sent back unchanged.
- */
-function withLeadStatus(module: MassModuleKey, record: Record<string, unknown>, patch: Record<string, unknown>) {
-    const status = text(record.status);
-    return module === 'leads' && status ? { ...patch, status } : patch;
-}
-
 /** Applies the run's action to one record through the module's service. */
 export async function applyRecord(
     module: MassModuleKey,
@@ -310,11 +302,10 @@ export async function applyRecord(
         patch = { assignedTo: assignTo };
     } else {
         const key = params.fieldKey ?? '';
-        const customFields = (current.customFields && typeof current.customFields === 'object' ? current.customFields : {}) as Record<string, unknown>;
-        const now = params.isCustom ? customFields[key] : current[key];
+        const now = params.isCustom ? mergedCustomFields(current, {})[key] : current[key];
         if (sameMassValue(params.fieldType ?? 'text', now, params.value)) return { kind: 'skipped', label, reason: 'Already set' };
         // A custom field is sent with the record's other custom fields unchanged (the patch replaces the whole bag).
-        patch = params.isCustom ? { customFields: { ...customFields, [key]: params.value } } : { [key]: params.value };
+        patch = params.isCustom ? { customFields: mergedCustomFields(current, { [key]: params.value }) } : { [key]: params.value };
     }
 
     try {

@@ -15,12 +15,15 @@ import {
     StepLabel,
     Stepper,
 } from '@mui/material';
-import { DEFAULT_IMPORT_DUPLICATE_MODE, importMappingSnapshot, importService, type ImportDuplicateMode } from '@/services/import.service';
+import { DEFAULT_IMPORT_DUPLICATE_MODE, importMappingSnapshot, importService, type ImportDuplicateMode, type ImportMatchBy } from '@/services/import.service';
 import { importTracker, isImportFinished, useTrackedImport, type ImportSourceFile } from '@/services/importTracker';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { FileUploadDropzone } from './FileUploadDropzone';
 import { ColumnMappingStep } from './ColumnMappingStep';
-import { ImportDuplicateModeSelect } from './ImportDuplicateModeSelect';
+import { ImportModePanel } from './ImportModePanel';
+import { IMPORT_MATCH_KEYS, matchFieldKey, matchKeyLabel, updateModeConfig, type ImportMode } from './importMode';
+import { usePermissions } from '@/hooks/usePermissions';
+import type { PermissionModule } from '@/utils/permissions';
 import { ImportPreviewStep } from './ImportPreviewStep';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { autoMapColumns, downloadSampleTemplate, mapAndValidateRows } from './importConfigs';
@@ -55,11 +58,32 @@ const cancelImportBtnSx = {
     },
 } as const;
 
+/** The Admin › Roles module each import fills. */
+const PERMISSION_MODULE: Record<string, PermissionModule> = { 'partner-companies': 'partnerCompanies' };
+const permissionModuleOf = (entity: string) => PERMISSION_MODULE[entity] ?? (entity as PermissionModule);
+
 /** The import wizard itself, loaded on demand by `DataImportModal` and mounted fresh each time it opens. */
 export function DataImportWizard({ open, entity, onClose, onImported }: DataImportModalProps) {
     // Every field of the module's creation form (Form Builder configuration), custom fields included.
     const formConfigs = useFormConfigs();
-    const config = useMemo(() => buildImportConfig(entity, formConfigs), [entity, formConfigs]);
+    const baseConfig = useMemo(() => buildImportConfig(entity, formConfigs), [entity, formConfigs]);
+    // Update mode (DAT-04 PR B): the keys this module offers that its form has (a record number always can be).
+    const permissions = usePermissions();
+    const permissionModule = permissionModuleOf(entity);
+    const canEdit = permissions.can(permissionModule, 'edit');
+    const canCreate = permissions.can(permissionModule, 'create');
+    const matchKeys = useMemo(
+        () => IMPORT_MATCH_KEYS[entity].filter((by) => by === 'number' || baseConfig.fields.some((f) => f.key === matchFieldKey(entity, by))),
+        [entity, baseConfig]
+    );
+    const [mode, setMode] = useState<ImportMode>(canCreate || matchKeys.length === 0 ? 'add' : 'update');
+    const [matchBy, setMatchBy] = useState<ImportMatchBy>(matchKeys[0] ?? 'number');
+    const [addUnmatched, setAddUnmatched] = useState(false);
+    const updating = mode === 'update' && matchKeys.length > 0;
+    const config = useMemo(
+        () => (updating ? updateModeConfig(baseConfig, entity, matchBy, addUnmatched) : baseConfig),
+        [updating, baseConfig, entity, matchBy, addUnmatched]
+    );
     const [step, setStep] = useState(0);
     const [parsed, setParsed] = useState<ParsedFile | null>(null);
     const [mapping, setMapping] = useState<ColumnMapping>({});
@@ -87,7 +111,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
         if (!tracked || !finished || reported.current) return;
         if (tracked.phase !== 'completed' && tracked.phase !== 'cancelled') return;
         reported.current = true;
-        if (tracked.created > 0) onImported?.(tracked.created);
+        if (tracked.created + tracked.updated > 0) onImported?.(tracked.created + tracked.updated);
     }, [tracked, finished, onImported]);
 
     const mappedRows = useMemo(
@@ -96,7 +120,34 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
     );
     const validRows = useMemo(() => mappedRows.filter((r) => r.errors.length === 0), [mappedRows]);
 
-    const missingRequired = config.fields.filter((f) => f.required && !mapping[f.key]);
+    // The key of an update import must be mapped even when "Also add rows" leaves it optional per row.
+    const missingRequired = config.fields.filter((f) => (f.required || (updating && f.key === matchFieldKey(entity, matchBy))) && !mapping[f.key]);
+
+    /**
+     * Changes the mode, key or "Also add" choice; a field the new choice adds (the record number column) is matched to
+     * the file's columns not mapped yet.
+     */
+    const changeMode = (next: { mode?: ImportMode; by?: ImportMatchBy; add?: boolean }) => {
+        const nextMode = next.mode ?? mode;
+        const nextBy = next.by ?? matchBy;
+        const nextAdd = next.add ?? addUnmatched;
+        setMode(nextMode);
+        setMatchBy(nextBy);
+        setAddUnmatched(nextAdd);
+        if (!parsed) return;
+        const nextConfig = nextMode === 'update' && matchKeys.length > 0 ? updateModeConfig(baseConfig, entity, nextBy, nextAdd) : baseConfig;
+        setMapping((prev) => {
+            const used = new Set(Object.values(prev).filter(Boolean));
+            const filled = { ...prev };
+            for (const [key, header] of Object.entries(autoMapColumns(nextConfig, parsed.headers))) {
+                if (!filled[key] && header && !used.has(header)) {
+                    filled[key] = header;
+                    used.add(header);
+                }
+            }
+            return filled;
+        });
+    };
 
     const handleFile = async (file: File) => {
         setError(null);
@@ -121,7 +172,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
             const rows = validRows.map(({ rowNumber, values }) => ({ rowNumber, values }));
             const started = await importService.start(entity, rows, {
                 fileName: parsed?.fileName,
-                ...(hasDuplicateRules ? { duplicates: { onWarn: duplicateMode } } : {}),
+                ...(updating ? { match: { by: matchBy, addUnmatched } } : hasDuplicateRules ? { duplicates: { onWarn: duplicateMode } } : {}),
                 // Kept on the import's history row: Admin › Data › Import history shows it (DAT-04).
                 ...(parsed ? importMappingSnapshot(parsed.headers, mapping) : {}),
             });
@@ -129,7 +180,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
             const source: ImportSourceFile | undefined = parsed
                 ? { fileName: parsed.fileName, headers: parsed.headers, rowsByNumber: new Map(parsed.rows.map((row, idx) => [idx + 2, row])) }
                 : undefined;
-            const init = { importId: started.importId, entity, plural: config.plural, skipped, source };
+            const init = { importId: started.importId, entity, plural: config.plural, skipped, source, updating };
             if (started.status === 'completed') importTracker.trackCompleted(init, started.result);
             else importTracker.track({ ...init, total: started.total });
             setImportId(started.importId);
@@ -181,7 +232,20 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
 
                 {step === 1 && parsed && (
                     <>
-                        {hasDuplicateRules && <ImportDuplicateModeSelect value={duplicateMode} onChange={setDuplicateMode} />}
+                        <ImportModePanel
+                            entity={entity}
+                            plural={config.plural}
+                            mode={updating ? 'update' : 'add'}
+                            onModeChange={(m) => changeMode({ mode: m })}
+                            keys={matchKeys}
+                            matchBy={matchBy}
+                            onMatchByChange={(by) => changeMode({ by })}
+                            addUnmatched={addUnmatched}
+                            onAddUnmatchedChange={(add) => changeMode({ add })}
+                            updateDisabledReason={canEdit ? undefined : `You need Edit rights on ${config.plural} to update them`}
+                            addDisabledReason={canCreate ? undefined : `You need Create rights on ${config.plural} to add rows that match no record`}
+                            {...(hasDuplicateRules ? { duplicateMode, onDuplicateModeChange: setDuplicateMode } : {})}
+                        />
                         <ColumnMappingStep config={config} parsed={parsed} mapping={mapping} onChange={setMapping} />
                     </>
                 )}
@@ -189,6 +253,11 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                 {step === 2 && parsed && (
                     <Box>
                         <ImportPreviewStep config={config} rows={mappedRows} />
+                        {updating && (
+                            <Alert severity="info" sx={{ mt: 2, fontSize: '0.8rem' }}>
+                                {`Each row updates the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches; the matches are checked while importing. Data admins can undo this import from Import history for 30 days.`}
+                            </Alert>
+                        )}
                         {validRows.length === 0 && (
                             <Alert severity="warning" sx={{ mt: 2, fontSize: '0.8rem' }}>
                                 No valid rows to import. Fix the errors listed above in the file and upload it again, or go back and adjust the column mapping.
@@ -237,7 +306,11 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                         startIcon={starting ? <CircularProgress size={16} color="inherit" /> : undefined}
                         sx={primaryBtnSx}
                     >
-                        {starting ? 'Uploading…' : `Import ${validRows.length} Record${validRows.length === 1 ? '' : 's'}`}
+                        {starting
+                            ? 'Uploading…'
+                            : updating
+                              ? `Update ${config.plural} from ${validRows.length} Row${validRows.length === 1 ? '' : 's'}`
+                              : `Import ${validRows.length} Record${validRows.length === 1 ? '' : 's'}`}
                     </Button>
                 )}
             </DialogActions>
