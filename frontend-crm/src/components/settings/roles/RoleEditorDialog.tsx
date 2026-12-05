@@ -27,13 +27,17 @@ export interface RoleEditorDialogProps {
     onSaved: (role: RoleDto, created: boolean) => void;
 }
 
+/** Admin › Roles export limit bounds (backend role.validator MAX_EXPORT_ROW_LIMIT, listQuery MAX_EXPORT_ROWS). */
+const MAX_EXPORT_ROW_LIMIT = 1_000_000;
+const SYSTEM_EXPORT_LIMIT = 10_000;
+
 /** Mounts a fresh form each time it opens. */
 export function RoleEditorDialog(props: RoleEditorDialogProps) {
     return props.open ? <RoleEditor {...props} /> : null;
 }
 
 function initialValues(role: RoleDto | null, template?: RolePayload | null): RolePayload {
-    if (role) return { name: role.name, description: role.description, adminAreas: roleAdminAreas(role), permissions: normalizePermissions(role.permissions) };
+    if (role) return { name: role.name, description: role.description, adminAreas: roleAdminAreas(role), permissions: normalizePermissions(role.permissions), exportRowLimit: role.exportRowLimit ?? null };
     if (template) return { ...template, permissions: normalizePermissions(template.permissions) };
     return { name: '', description: null, adminAreas: [], permissions: OWN_RECORDS_PERMISSIONS };
 }
@@ -52,6 +56,8 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
     const notHeld = role && !role.isSystem ? adminAreasNotHeld(actor, roleAdminAreas(role)) : [];
     const lockedByAreas = notHeld === 'full' || notHeld.length > 0;
     const readOnly = Boolean(role?.isSystem) || lockedByAreas;
+    // The export limit as typed (blank = no limit beyond the system's).
+    const [exportLimitText, setExportLimitText] = useState(() => (values.exportRowLimit ? String(values.exportRowLimit) : ''));
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -73,9 +79,16 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
             setFieldErrors({ adminAreas: 'Tick at least one area, or choose No admin access.' });
             return;
         }
+        const limitText = exportLimitText.trim().replace(/,/g, '');
+        const exportRowLimit = limitText ? Number(limitText) : null;
+        if (exportRowLimit !== null && (!Number.isInteger(exportRowLimit) || exportRowLimit < 1 || exportRowLimit > MAX_EXPORT_ROW_LIMIT)) {
+            setFieldErrors({ exportRowLimit: 'Enter a whole number of rows from 1 to 1,000,000, or leave it blank.' });
+            return;
+        }
         setError(null);
         setFieldErrors({});
         const payload: RolePayload = {
+            exportRowLimit,
             ...values,
             name: values.name.trim(),
             description: values.description?.trim() || null,
@@ -87,7 +100,7 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
         } catch (err) {
             const fields = apiFieldErrors(err);
             setFieldErrors(fields);
-            setError(fields.name || fields.description || fields.adminAreas ? null : errorMessage(err, 'Could not save the role.'));
+            setError(fields.name || fields.description || fields.adminAreas || fields.exportRowLimit ? null : errorMessage(err, 'Could not save the role.'));
         }
     };
 
@@ -181,6 +194,28 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                     </Typography>
                     <PermissionGrid value={values.permissions} onChange={(permissions) => set('permissions', permissions)} disabled={readOnly || saving} />
                     {fieldErrors.permissions && <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', mt: 0.75 }}>{fieldErrors.permissions}</Typography>}
+                </Box>
+
+                <Box>
+                    <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', mb: 0.25 }}>Export limit</Typography>
+                    <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
+                        {`The most rows one export from a list may hold for people with this role. Leave blank for no limit beyond the system's ${SYSTEM_EXPORT_LIMIT.toLocaleString()} rows per export. Who may export at all is the Export permission above.`}
+                    </Typography>
+                    <TextField
+                        label="Rows per export"
+                        size="small"
+                        value={exportLimitText}
+                        onChange={(e) => {
+                            setExportLimitText(e.target.value);
+                            setFieldErrors((f) => (f.exportRowLimit ? { ...f, exportRowLimit: '' } : f));
+                        }}
+                        placeholder="No limit"
+                        error={Boolean(fieldErrors.exportRowLimit)}
+                        helperText={fieldErrors.exportRowLimit || ' '}
+                        disabled={readOnly || saving}
+                        slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 9 } }}
+                        sx={{ ...inputSx, width: { xs: '100%', sm: 240 }, maxWidth: '100%' }}
+                    />
                 </Box>
 
                 {error && (

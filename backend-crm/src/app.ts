@@ -45,6 +45,7 @@ import duplicateRulesAdminRouter from './modules/duplicates/duplicateRules.admin
 import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
 import { startRecordMergeResume, stopRecordMergeResume } from './modules/record-merge/recordMerge.runner.js';
 import importHistoryRouter from './modules/imports/importHistory.routes.js';
+import exportHistoryRouter from './modules/exports/exportHistory.routes.js';
 import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
@@ -185,6 +186,7 @@ app.use('/api/email-validation', emailValidationRouter);
 app.use('/api/admin/mass-actions', massActionRouter);
 // Admin › Data › Import history (DAT-04): every bulk import, with its options, counts and failed / skipped rows.
 app.use('/api/admin/imports', importHistoryRouter);
+app.use('/api/admin/exports', exportHistoryRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);
 app.use('/api/record-merge', recordMergeRouter);

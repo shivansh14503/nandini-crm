@@ -56,7 +56,7 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
     /** Pill and card counts (POST /summary). */
     summary: (body: ListSummaryQuery<Pill>) => Promise<ListSummary<Pill>>;
     /** Every record matching the view (≤ 10,000), or just `ids`, in the list's order, for the CSV (POST /export). */
-    exportRows: (body: ListView<Pill, Bucket> & { ids?: string[] }) => Promise<{ data: T[]; total: number; truncated: boolean }>;
+    exportRows: (body: ListView<Pill, Bucket> & { ids?: string[] }) => Promise<ListExportResult<T>>;
     /** Ids of every record matching the view (≤ 10,000), for "Select all matching" (POST /ids). */
     ids: (body: ListView<Pill, Bucket>) => Promise<{ ids: string[]; total: number; truncated: boolean }>;
     /** How many records the Filter dialog's criteria keep (POST /count), for its live "N matching records" line. */
@@ -92,12 +92,35 @@ export interface ResolveApi<T> {
     resolve: (body: ResolveQuery, signal?: AbortSignal) => Promise<T[]>;
 }
 
+/** What a list export answers (POST /export): mirrors backend listEngine `ListExportResult`. */
+export interface ListExportResult<T> {
+    data: T[];
+    total: number;
+    truncated: boolean;
+    /** The most rows the export could hold: the role's export limit (Admin › Roles, DAT-05) or the system's 10,000. */
+    limit?: number;
+    /** Which limit cut it short; null when everything fit (older servers send neither). */
+    limitedBy?: 'role' | 'system' | null;
+}
+
+/**
+ * The note shown with "Exported N …" when the export was cut short, e.g. "Only the first 500 of 1,200 matching leads
+ * were exported: your role's export limit is 500 rows." Null when everything fit.
+ */
+export function exportCutNote(res: Pick<ListExportResult<unknown>, 'truncated' | 'total' | 'limitedBy'> & { data: readonly unknown[] }, plural: string): string | null {
+    if (!res.truncated) return null;
+    const head = `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching ${plural}`;
+    return res.limitedBy === 'role'
+        ? `${head} were exported: your role can export at most ${res.data.length.toLocaleString()} rows at a time.`
+        : `${head} fit in one export; narrow the filter to export the rest.`;
+}
+
 export function createListQueryApi<T, Pill extends string = string, Bucket extends string = string>(endpoint: string): ListQueryApi<T, Pill, Bucket> {
     return {
         query: (body) => apiClient.post<PaginatedResponse<T>>(`${endpoint}/query`, body),
         summary: async (body) => (await apiClient.post<ApiResponse<ListSummary<Pill>>>(`${endpoint}/summary`, body)).data,
         exportRows: async (body) =>
-            (await apiClient.post<ApiResponse<{ data: T[]; total: number; truncated: boolean }>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
+            (await apiClient.post<ApiResponse<ListExportResult<T>>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
         ids: async (body) => (await apiClient.post<ApiResponse<{ ids: string[]; total: number; truncated: boolean }>>(`${endpoint}/ids`, { ...body, page: 1, limit: 1 })).data,
         count: async (criteria, signal) =>
             (await apiClient.post<ApiResponse<{ total: number }>>(`${endpoint}/count`, { criteria: { conditions: criteria.conditions } }, { signal })).data.total,

@@ -30,6 +30,7 @@ import { exportDate, exportDateTime, exportUser } from '@/utils/exportCells';
 import { useDocumentColumns } from './documentColumns';
 import { DocumentDetailDrawer } from './DocumentDetailDrawer';
 import { DOCUMENT_LABELS as L, FILE_KIND_LABELS, fileKind, type FileKind } from './documentDisplay';
+import { exportCutNote } from '@/services/listQuery.service';
 
 /** Quick-view pills ('all' = none picked); they toggle off on re-click, as on the other lists. */
 export type DocumentFilterTab = 'all' | 'my_documents' | 'recent';
@@ -232,9 +233,7 @@ export function DocumentsMasterView() {
         rows: async () => {
             const res = await documentService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
             // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
-            exportNoteRef.current = res.truncated
-                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching documents fit in one export; narrow the filter to export the rest.`
-                : null;
+            exportNoteRef.current = exportCutNote(res, 'documents');
             return res.data;
         },
         columns: CSV_COLUMNS,

@@ -99,6 +99,7 @@ export const ROUTES = {
      * details (the import results' "Open in Import history").
      */
     ADMIN_IMPORT_HISTORY: '/admin/import-history',
+    ADMIN_EXPORT_HISTORY: '/admin/export-history',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { summaryMatches } from '@/services/listQuery.service';
+import { summaryMatches, exportCutNote } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
@@ -351,9 +351,7 @@ export function QuotationsMasterView() {
             if (embeddedInSearch) return selectedOrAll(searchResults.sortedRows, selectedIds, scopeRows);
             const res = await quotationService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
             // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
-            exportNoteRef.current = res.truncated
-                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching quotations fit in one export; narrow the filter to export the rest.`
-                : null;
+            exportNoteRef.current = exportCutNote(res, 'quotations');
             return res.data;
         },
         columns: csvColumns,

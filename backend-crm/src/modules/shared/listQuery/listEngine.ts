@@ -11,6 +11,7 @@ import { formConfigService, type FormConfigsPayload } from '../../form-configs/f
 import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js';
 import { noteListExport } from '../../security-alerts/securityAlert.signals.js';
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
+import { exportRowLimitOf } from '../accessControl.js';
 import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
 import {
     accessScopeSql,
@@ -201,6 +202,23 @@ export async function loadRowsByIds<Row extends { id: string }, Dto>(
     return ids.map((id) => byId.get(id)).filter((r): r is Awaited<Dto> => r !== undefined) as Dto[];
 }
 
+/** What a list export answers (`POST /<module>/export`). */
+export interface ListExportResult<T> {
+    data: T[];
+    total: number;
+    truncated: boolean;
+    /** The most rows this export could hold: the role's export limit or MAX_EXPORT_ROWS, whichever is lower. */
+    limit: number;
+    /** Which limit cut the export: the role's (Admin › Roles, DAT-05) or the system's; null when everything fit. */
+    limitedBy: 'role' | 'system' | null;
+}
+
+/** The export cap of `user`: their role's export limit when below MAX_EXPORT_ROWS. Pure over the role snapshot. */
+export function exportLimitFor(user: Pick<AuthUser, 'role'>): { limit: number; roleLimited: boolean } {
+    const roleLimit = exportRowLimitOf(user);
+    return roleLimit !== null && roleLimit < MAX_EXPORT_ROWS ? { limit: roleLimit, roleLimited: true } : { limit: MAX_EXPORT_ROWS, roleLimited: false };
+}
+
 export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListModuleDef<Dto, X, ExportDto>) {
     const { shape } = def;
     const A = shape.alias;
@@ -370,25 +388,34 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             };
         },
 
-        /** Every matching record (up to MAX_EXPORT_ROWS), or just `ids`, in the list's order, for the CSV export. */
-        async exportRows(body: unknown, user: AuthUser): Promise<{ data: ExportDto[]; total: number; truncated: boolean }> {
+        /**
+         * Every matching record, or just `ids`, in the list's order, for the CSV export: at most the user's role export
+         * limit (Admin › Roles, DAT-05) and MAX_EXPORT_ROWS. `limit` is the cap that applied, `limitedBy` which one
+         * cut the export (null when everything fit).
+         */
+        async exportRows(body: unknown, user: AuthUser): Promise<ListExportResult<ExportDto>> {
             const input = exportBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
             const orderBy = order(parts, input);
+            const { limit, roleLimited } = exportLimitFor(user);
+            const result = (data: ExportDto[], total: number): ListExportResult<ExportDto> => {
+                const truncated = total > data.length;
+                return { data, total, truncated, limit, limitedBy: truncated ? (roleLimited ? 'role' : 'system') : null };
+            };
             if (input.ids) {
-                // The selection may span pages and views: only the access scope limits it. One query (the ids as one
-                // JSON parameter), in the list's order.
-                if (input.ids.length === 0) return { data: [], total: 0, truncated: false };
+                // The selection may span pages and views: only the access scope (and the export limit) limits it. One
+                // query (the ids as one JSON parameter), in the list's order.
+                if (input.ids.length === 0) return result([], 0);
                 const scoped = andAll([live, access(user), inJsonList(col(A, 'id'), input.ids)]);
                 const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${scoped} ORDER BY ${orderBy}`);
                 const data = await fullRowsByIds(
-                    rows.map((r) => r.id),
+                    rows.slice(0, limit).map((r) => r.id),
                     user,
                 );
-                return { data, total: data.length, truncated: false };
+                return result(data, rows.length);
             }
-            const { total, ids } = await idWindow(rowsWhere(user, parts, input), orderBy, 0, MAX_EXPORT_ROWS);
-            return { data: await fullRowsByIds(ids, user), total, truncated: total > ids.length };
+            const { total, ids } = await idWindow(rowsWhere(user, parts, input), orderBy, 0, limit);
+            return result(await fullRowsByIds(ids, user), total);
         },
 
         /** How many records a Filter dialog draft keeps (its live "N matching records" line). */
@@ -521,7 +548,7 @@ export function registerListQueryRoutes(
         // Every list export is in the Audit Log (EXPORT on ListExport) and checked against the large export alert (SEC-12);
         // best effort, so the answer doesn't wait for the alert's bell and emails.
         const selection = Array.isArray((req.body as { ids?: unknown } | undefined)?.ids) ? 'ids' : 'view';
-        void noteListExport({ username: user.username, module, rows: result.data.length, total: result.total, truncated: result.truncated, selection });
+        void noteListExport({ username: user.username, module, rows: result.data.length, total: result.total, truncated: result.truncated, selection, limitedBy: result.limitedBy });
         sendSuccess(res, result);
     });
     router.post('/ids', requirePermission(module, 'view'), async (req: Request, res: Response) => {

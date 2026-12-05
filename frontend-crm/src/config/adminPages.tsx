@@ -22,6 +22,7 @@ import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -312,6 +313,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         // "Undo an import" (highlight) and undo / rollback (keywords) join with the undo (DAT-04 PR D).
         highlights: ['Who imported what', 'Rows not imported', 'Column mapping'],
         keywords: ['import', 'upload', 'history', 'import history', 'bulk import', 'spreadsheet', 'excel', 'csv'],
+    },
+    {
+        key: 'export-history',
+        area: 'data',
+        title: 'Export History',
+        description: 'Every export from a list: who exported how many rows of which module and when, and which exports were cut short by a role’s export limit.',
+        icon: <FileDownloadOutlinedIcon />,
+        href: ROUTES.ADMIN_EXPORT_HISTORY,
+        highlights: ['Who exported what', 'Rows per export', 'Export limits'],
+        keywords: ['export', 'download', 'history', 'export history', 'csv', 'excel', 'export limit', 'data leak'],
     },
     // Monitoring
     {

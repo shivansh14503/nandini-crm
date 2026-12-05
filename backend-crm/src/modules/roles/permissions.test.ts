@@ -86,6 +86,7 @@ describe('legacy roles (what each role name gave before Admin › Roles)', () =>
             fullAdmin: true,
             superAdmin: false,
             permissions: FULL_PERMISSIONS,
+            exportRowLimit: null,
         });
         assert.equal(legacyRole('Administrator').adminPanel, true);
         assert.deepEqual(legacyRole('Administrator').permissions, OWN_RECORDS_PERMISSIONS);

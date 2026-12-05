@@ -29,6 +29,11 @@ export function roleOf(user: Pick<AuthUser, 'role'>): ResolvedRole {
     return resolveRole(user.role);
 }
 
+/** Most rows one export may hold for the user's role (DAT-05, Admin › Roles); null = only the system limit. */
+export function exportRowLimitOf(user: Pick<AuthUser, 'role'>): number | null {
+    return roleOf(user).exportRowLimit ?? null;
+}
+
 /** The level the user's role gives `action` on `module`. */
 export function accessLevel(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: PermissionAction): AccessLevel {
     return levelOf(roleOf(user).permissions, module, action);
