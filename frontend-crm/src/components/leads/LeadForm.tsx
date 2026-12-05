@@ -19,7 +19,10 @@ import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useTaxIdDuplicateCheck } from '../forms/rhf';
 import { useDuplicateConfirm } from '../forms/useDuplicateConfirm';
 import { ROUTES } from '@/config/constants';
-import { leadFormSchema } from '../../validations';
+import { leadAutoAssignFormSchema, leadFormSchema } from '../../validations';
+import { useAutoAssignmentStatus } from '@/hooks/queries/useAutoAssignment';
+import { useAuth } from '@/context/AuthContext';
+import { personName } from '@/components/common/AssignmentExplanation';
 import { LEAD_IN_PROCESS_STATUS, LEAD_NEW_STATUS, type LeadFormData } from '@/types/lead.types';
 import { ApiClientError, leadService } from '@/services';
 import { useLead } from '@/hooks/queries/useLeads';
@@ -162,8 +165,10 @@ export default function LeadForm({
         return { isClosing, wasClosed, response };
     };
 
+    // Lead auto-assignment (AUT-02): while it is on, a new lead may leave Assigned To blank and the rules pick the owner.
+    const autoAssign = (useAutoAssignmentStatus(mode === 'create').data?.leads.enabled ?? false) && mode === 'create';
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<LeadFormData>({
-        schema: leadFormSchema,
+        schema: autoAssign ? leadAutoAssignFormSchema : leadFormSchema,
         noPastDates: NO_PAST_DATES.followup,
         // A new lead's first follow-up and every rescheduled one must be later than now when Save is clicked.
         extraRules:
@@ -192,17 +197,29 @@ export default function LeadForm({
                       if (isClosing) return ['nextFollowupDate', 'nextFollowupTime'];
                       return response ? [] : ['remarks', 'customerResponse'];
                   }
-                : undefined,
+                : autoAssign
+                  ? () => ['assignedTo']
+                  : undefined,
         module: 'leads',
         defaultValues: { ...DEFAULT_FORM, ...initialData },
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
-        assigneeField: 'assignedTo',
+        // With auto-assignment on, Assigned To starts blank instead of the signed-in user.
+        assigneeField: autoAssign ? undefined : 'assignedTo',
     });
     // Leads carry a GSTIN only (no PAN); show another open lead using it as soon as it's fully typed.
     const { notices: taxIdNotices } = useTaxIdDuplicateCheck(methods, { owner: 'lead', excludeId: leadId, fields: ['gstNumber'], enabled: mode !== 'view' });
     // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const { reset, control, formState } = methods;
+    const { user } = useAuth();
+    // The status can arrive after the form opened with the signed-in user filled in: take that default out once.
+    const clearedAssignee = useRef(false);
+    useEffect(() => {
+        if (!autoAssign || clearedAssignee.current) return;
+        clearedAssignee.current = true;
+        if (initialData?.assignedTo || methods.getFieldState('assignedTo').isDirty) return;
+        if (user?.username && methods.getValues('assignedTo') === user.username) methods.resetField('assignedTo', { defaultValue: '' });
+    }, [autoAssign, initialData?.assignedTo, methods, user?.username]);
     const { isDirty, isSubmitting } = formState;
     const leadName = useWatch({ control, name: 'name' });
 
@@ -248,12 +265,17 @@ export default function LeadForm({
             if (result === undefined) return;
             reset(values);
             const rated = result?.rating ? ` Rating: ${result.rating}.` : '';
+            const autoAssigned = !editing && autoAssign && !values.assignedTo?.trim() && Boolean(result?.assignedTo);
             // The save created / moved the lead's follow-up activity (P2-4) when it set a next follow-up on an open lead.
             const nextFollowUp = !isClosing && (!editing || response) && Boolean(values.nextFollowupDate);
             setSaveFlash({
                 listPath: ROUTES.LEADS,
                 message: withFollowUpActivityFlash(
-                    editing ? (response ? `Follow-up recorded.${rated}` : 'Lead details updated successfully!') : `Lead created successfully! Added to your sales pipeline.${rated}`,
+                    editing
+                        ? response
+                            ? `Follow-up recorded.${rated}`
+                            : 'Lead details updated successfully!'
+                        : `Lead created successfully! Added to your sales pipeline.${rated}${autoAssigned ? ` Auto-assigned to ${personName(result?.assignedTo)}.` : ''}`,
                     followUpActivities,
                     nextFollowUp
                 ),
@@ -321,6 +343,7 @@ export default function LeadForm({
                             savedStatus={saved.status}
                             savedRating={saved.rating}
                             gstNotice={taxIdNotices.gstNumber}
+                            autoAssign={autoAssign}
                         />
                         <DynamicModuleCustomFields module="leads" tabKey="overview" />
                     </div>

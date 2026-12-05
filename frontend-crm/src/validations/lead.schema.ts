@@ -10,7 +10,7 @@ import { corporateEmailSchema } from './contact.schema';
  * Source, Lead Type, Next Followup Date, Product Category, Add Description) are required by the form
  * configuration, which useRhfForm applies on top of this schema.
  */
-export const leadFormSchema = z.object({
+const leadFormShape = {
     // Overview - Left Column
     name: requiredText('Lead Name', L.personName),
     mobile: zodPhoneOptional,
@@ -62,7 +62,9 @@ export const leadFormSchema = z.object({
 
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,
-}).superRefine((data, ctx) => {
+};
+
+function refineLead(data: Omit<z.infer<z.ZodObject<typeof leadFormShape>>, 'assignedTo'>, ctx: z.RefinementCtx) {
     refinePostalCodeForCountry(ctx, 'primaryPostalCode', data.primaryPostalCode, data.primaryCountry);
     refinePostalCodeForCountry(ctx, 'otherPostalCode', data.otherPostalCode, data.otherCountry);
 
@@ -88,6 +90,14 @@ export const leadFormSchema = z.object({
             });
         }
     }
-});
+}
+
+export const leadFormSchema = z.object(leadFormShape).superRefine(refineLead);
+
+/**
+ * A new lead while lead auto-assignment is on (AUT-02): Assigned To may be left blank, and the server's rules pick the
+ * owner (backend `withAutoAssignMarker`). Everything else as {@link leadFormSchema}.
+ */
+export const leadAutoAssignFormSchema = z.object({ ...leadFormShape, assignedTo: optionalString }).superRefine(refineLead);
 
 export type LeadFormSchemaType = z.infer<typeof leadFormSchema>;
