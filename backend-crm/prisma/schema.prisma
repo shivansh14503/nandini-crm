@@ -2610,6 +2610,33 @@ model ImportRun {
   @@index([undoStatus])
 }
 
+/// Named column mappings of the import wizard (DAT-04 PR E): personal ones (UI state, not audited), and shared ones
+/// published by Data admins (audited as CONFIG). Mappings key on form field keys (`customFields.<key>` included), so a
+/// Form Builder relabel keeps them; fields gone from the form are dropped when one is applied.
+model ImportMapping {
+  id            String   @id @default(uuid()) @db.NVarChar(50)
+  /// ImportEntity (`leads` … `activities`).
+  entity        String   @db.NVarChar(30)
+  name          String   @db.NVarChar(120)
+  shared        Boolean  @default(false)
+  ownerUsername String   @db.NVarChar(50)
+  /// sha256 (hex) of the sorted, normalised headers it was saved from (as `ImportRun.headersKey`).
+  headersKey    String   @db.NVarChar(64)
+  /// The header list it was saved from (JSON).
+  headersJson   String   @db.NVarChar(Max)
+  /// `{ fieldKey: header }` (JSON).
+  mappingJson   String   @db.NVarChar(Max)
+  /// `{ mode, matchBy, addUnmatched, onWarn }` (JSON): the wizard choices saved with it.
+  optionsJson   String?  @db.NVarChar(500)
+  createdAt     DateTime @default(now())
+  /// Set by the service on edits only (not when an import uses it), so it is the optimistic-lock token of PATCH.
+  updatedAt     DateTime @default(now())
+  lastUsedAt    DateTime @default(now())
+
+  @@unique([ownerUsername, entity, name])
+  @@index([entity, shared])
+}
+
 // ── Holidays (Admin › Holidays) ────────────────────────────────────────────────
 
 /// A company holiday an admin keeps in Admin › Holidays. Active holidays show on everyone's calendar as all-day

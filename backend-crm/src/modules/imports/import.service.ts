@@ -22,6 +22,7 @@ import {
     type ImportRowSkip,
 } from './import.processor.js';
 import { IMPORT_MATCH_BY, IMPORT_MATCH_KEYS, matchKeysText } from './importMatch.js';
+import { importMappingsService } from './importMappings.service.js';
 import { headersKeyOf, importRunStore, parseRunDetails, runFromJob, servedRunDetails, type ImportRunRow, type ImportRunStore } from './importRun.store.js';
 
 export const MAX_IMPORT_ROWS = 5_000;
@@ -245,6 +246,8 @@ export interface ImportServiceDeps {
     cancelRequested(importId: string): Promise<boolean>;
     requestCancel(importId: string): Promise<void>;
     process(data: ImportJobData): Promise<ImportResult>;
+    /** The saved mapping an import applied, if the importer may use it (its last use is recorded); PR E. */
+    mappingUsed?(id: string, entity: ImportEntity, user: AuthUser): Promise<{ id: string; name: string } | null>;
 }
 
 /** Waits at most `ms` for a best-effort Redis step (a late answer is ignored). */
@@ -326,6 +329,7 @@ export function createImportService(deps: ImportServiceDeps) {
         async start(entity: ImportEntity, body: z.infer<typeof importBodySchema>, user: AuthUser): Promise<ImportStartResult> {
             assertImportMatch(entity, body);
             const importId = randomUUID();
+            const savedMapping = body.mappingId && deps.mappingUsed ? await deps.mappingUsed(body.mappingId, entity, user) : null;
             const data: ImportJobData = {
                 importId,
                 entity,
@@ -337,7 +341,7 @@ export function createImportService(deps: ImportServiceDeps) {
                 ...(body.match ? { match: { by: body.match.by, addUnmatched: body.match.addUnmatched } } : {}),
                 ...(body.mapping ? { mapping: body.mapping } : {}),
                 ...(body.headers?.length ? { headersKey: headersKeyOf(body.headers) } : {}),
-                ...(body.mappingId ? { mappingId: body.mappingId } : {}),
+                ...(savedMapping ? { mappingId: savedMapping.id, mappingName: savedMapping.name } : {}),
             };
             // The history row first (DAT-04): a worker that picks the job up at once finds it. Best effort like every
             // run write: a failed insert never stops the import (a queued job's worker makes the row with `ensureRun`).
@@ -439,4 +443,5 @@ export const importService = createImportService({
         await redis.set(importCancelKey(importId), '1', 'EX', CANCEL_KEY_TTL_SECONDS);
     },
     process: (data) => processImport(data),
+    mappingUsed: (id, entity, user) => importMappingsService.used(id, entity, user),
 });

@@ -117,8 +117,9 @@ export interface ImportJobData {
     mapping?: Record<string, string>;
     /** sha256 of the file's normalised headers (`headersKeyOf`), to recall the mapping for the same headers (DAT-04 PR E). */
     headersKey?: string;
-    /** The saved mapping the wizard applied (DAT-04 PR E). */
+    /** The saved mapping the wizard applied (DAT-04 PR E), when the importer may use it, and its name at the time. */
     mappingId?: string;
+    mappingName?: string;
 }
 
 export interface ImportRowFailure {
@@ -898,6 +899,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
             // DAT-04: the import's mode, its match key and the rows it updated / left unchanged.
             mode: data.match ? 'update' : 'add',
             ...(data.match ? { matchBy: data.match.by, addUnmatched: data.match.addUnmatched } : {}),
+            ...(data.mappingName ? { mappingName: data.mappingName } : {}),
             updated,
             unchanged,
             ...(cancelled ? { cancelled } : {}),

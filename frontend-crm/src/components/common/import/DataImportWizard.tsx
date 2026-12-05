@@ -23,6 +23,14 @@ import { ColumnMappingStep } from './ColumnMappingStep';
 import { ImportModePanel } from './ImportModePanel';
 import { IMPORT_MATCH_KEYS, matchFieldKey, matchKeyLabel, updateModeConfig, type ImportMode } from './importMode';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import { hasAdminArea } from '@/utils/adminRoles';
+import { importMappingsKey, useImportMappingMutations, useImportMappings } from '@/hooks/queries/useImportMappings';
+import { importMappingsService, type ImportMappingOptions, type SavedImportMapping } from '@/services/importMappings.service';
+import { chooseMapping, headersKeyOf, mappedOnly, savedMapping, type AppliedMapping, type ChosenMapping } from './importMapping';
+import { SavedMappingBar } from './SavedMappingBar';
+import { SaveMappingDialog, type SaveMappingDialogMode } from './SaveMappingDialog';
 import type { PermissionModule } from '@/utils/permissions';
 import { ImportPreviewStep } from './ImportPreviewStep';
 import { ImportPreviewChecking, ImportUpdatePreview, mergedPreviewRows, previewCounts } from './ImportUpdatePreview';
@@ -85,6 +93,18 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
         () => (updating ? updateModeConfig(baseConfig, entity, matchBy, addUnmatched) : baseConfig),
         [updating, baseConfig, entity, matchBy, addUnmatched]
     );
+    // Saved column mappings (DAT-04 PR E): the user's and the shared ones, and where the file's mapping came from.
+    const { user } = useAuth();
+    const queryClient = useQueryClient();
+    const canImport = permissions.can(permissionModule, 'import');
+    const mappingsQuery = useImportMappings(entity, canImport);
+    const mappingMutations = useImportMappingMutations(entity);
+    const savedMappings = mappingsQuery.data?.items ?? [];
+    const [applied, setApplied] = useState<AppliedMapping>({ kind: 'auto' });
+    const [mappingNotes, setMappingNotes] = useState<{ missingColumns: string[]; droppedFields: number }>({ missingColumns: [], droppedFields: 0 });
+    const [mappingDialog, setMappingDialog] = useState<{ mode: SaveMappingDialogMode; target?: SavedImportMapping } | null>(null);
+    const [mappingError, setMappingError] = useState<string | null>(null);
+    const [mappingBusy, setMappingBusy] = useState(false);
     const [step, setStep] = useState(0);
     const [parsed, setParsed] = useState<ParsedFile | null>(null);
     const [mapping, setMapping] = useState<ColumnMapping>({});
@@ -156,13 +176,105 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
         });
     };
 
+    /** A saved mapping's options as this user can use them (update mode needs Edit and a key, adding rows needs Create). */
+    const resolveOptions = (options: ImportMappingOptions | null) => {
+        const nextMode: ImportMode =
+            options?.mode === 'update' && canEdit && matchKeys.length > 0 ? 'update' : options?.mode === 'add' && canCreate ? 'add' : updating ? 'update' : 'add';
+        const by = options?.matchBy && matchKeys.includes(options.matchBy) ? options.matchBy : matchBy;
+        const add = options?.addUnmatched !== undefined && (canCreate || !options.addUnmatched) ? options.addUnmatched : addUnmatched;
+        return { mode: nextMode, by, add, onWarn: options?.onWarn };
+    };
+    const configFor = (options: ImportMappingOptions | null) => {
+        const o = resolveOptions(options);
+        return o.mode === 'update' ? updateModeConfig(baseConfig, entity, o.by, o.add) : baseConfig;
+    };
+
+    /** Puts a chosen mapping (and the choices saved with it) on the wizard. */
+    const applyChosen = (chosen: ChosenMapping) => {
+        if (chosen.options) {
+            const o = resolveOptions(chosen.options);
+            setMode(o.mode);
+            setMatchBy(o.by);
+            setAddUnmatched(o.add);
+            if (o.onWarn && hasDuplicateRules) setDuplicateMode(o.onWarn);
+        }
+        setMapping(chosen.mapping);
+        setApplied(chosen.applied);
+        setMappingNotes({ missingColumns: chosen.missingColumns, droppedFields: chosen.droppedFields });
+    };
+
+    /** "Column mapping" picker: a saved mapping, or automatic matching (the import's choices stay). */
+    const pickMapping = (id: string) => {
+        if (!parsed || id === 'recent') return;
+        const saved = savedMappings.find((m) => m.id === id);
+        if (saved) return applyChosen(savedMapping(configFor, parsed.headers, saved));
+        applyChosen({ mapping: autoMapColumns(config, parsed.headers), missingColumns: [], droppedFields: 0, applied: { kind: 'auto' }, options: null });
+    };
+
+    /** What a saved mapping keeps: the mapped columns, the file's headers and this import's choices. */
+    const mappingPayload = () => {
+        const snapshot = importMappingSnapshot(parsed?.headers ?? [], mappedOnly(mapping));
+        const options: ImportMappingOptions = updating ? { mode: 'update', matchBy, addUnmatched } : { mode: 'add', ...(hasDuplicateRules ? { onWarn: duplicateMode } : {}) };
+        return { headers: snapshot.headers, mapping: snapshot.mapping, options };
+    };
+
+    const runMapping = async (fn: () => Promise<void>) => {
+        setMappingBusy(true);
+        setMappingError(null);
+        try {
+            await fn();
+            setMappingDialog(null);
+        } catch (err) {
+            setMappingError(err instanceof Error ? err.message : 'The mapping could not be saved.');
+        } finally {
+            setMappingBusy(false);
+        }
+    };
+
+    const submitMappingDialog = ({ name, shared }: { name: string; shared: boolean }) => {
+        const target = mappingDialog?.target;
+        if (mappingDialog?.mode === 'create') {
+            return void runMapping(async () => {
+                const created = await mappingMutations.create.mutateAsync({ name, shared, ...mappingPayload() });
+                setApplied({ kind: 'saved', id: created.id, name: created.name, shared: created.shared });
+                setMappingNotes({ missingColumns: [], droppedFields: 0 });
+            });
+        }
+        if (!target) return;
+        if (mappingDialog?.mode === 'rename') {
+            return void runMapping(async () => {
+                const updated = await mappingMutations.update.mutateAsync({ id: target.id, name, shared, updatedAt: target.updatedAt });
+                setApplied({ kind: 'saved', id: updated.id, name: updated.name, shared: updated.shared });
+            });
+        }
+        void runMapping(async () => {
+            await mappingMutations.remove.mutateAsync(target.id);
+            setApplied({ kind: 'auto' });
+            setMappingNotes({ missingColumns: [], droppedFields: 0 });
+        });
+    };
+
+    /** The owner's "Update with current columns": the saved mapping takes this file's mapping and choices. */
+    const updateSavedMapping = (target: SavedImportMapping) =>
+        void runMapping(async () => {
+            await mappingMutations.update.mutateAsync({ id: target.id, updatedAt: target.updatedAt, ...mappingPayload() });
+            setMappingNotes({ missingColumns: [], droppedFields: 0 });
+        });
+
     const handleFile = async (file: File) => {
         setError(null);
         setParsing(true);
         try {
             const result = await parseFile(file);
+            // A file seen before gets its saved mapping, or the user's last one for the same columns (PR E).
+            const [headersKey, list] = await Promise.all([
+                headersKeyOf(result.headers),
+                canImport
+                    ? queryClient.fetchQuery({ queryKey: importMappingsKey(entity), queryFn: () => importMappingsService.list(entity), staleTime: 30_000 }).catch(() => undefined)
+                    : Promise.resolve(undefined),
+            ]);
             setParsed(result);
-            setMapping(autoMapColumns(config, result.headers));
+            applyChosen(chooseMapping(configFor, result.headers, headersKey, list));
             setStep(1);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not read this file.');
@@ -228,6 +340,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                 ...(updating ? { match: { by: matchBy, addUnmatched } } : hasDuplicateRules ? { duplicates: { onWarn: duplicateMode } } : {}),
                 // Kept on the import's history row: Admin › Data › Import history shows it (DAT-04).
                 ...(parsed ? importMappingSnapshot(parsed.headers, mapping) : {}),
+                ...(applied.kind === 'saved' ? { mappingId: applied.id } : {}),
             });
             const skipped = mappedRows.filter((r) => r.errors.length > 0).map(({ rowNumber, errors }) => ({ rowNumber, errors }));
             const source: ImportSourceFile | undefined = parsed
@@ -299,7 +412,46 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                             addDisabledReason={canCreate ? undefined : `You need Create rights on ${config.plural} to add rows that match no record`}
                             {...(hasDuplicateRules ? { duplicateMode, onDuplicateModeChange: setDuplicateMode } : {})}
                         />
+                        <SavedMappingBar
+                            mappings={savedMappings}
+                            applied={applied}
+                            missingColumns={mappingNotes.missingColumns}
+                            droppedFields={mappingNotes.droppedFields}
+                            onPick={pickMapping}
+                            onSave={() => {
+                                setMappingError(null);
+                                setMappingDialog({ mode: 'create' });
+                            }}
+                            onRename={(m) => {
+                                setMappingError(null);
+                                setMappingDialog({ mode: 'rename', target: m });
+                            }}
+                            onUpdate={updateSavedMapping}
+                            onDelete={(m) => {
+                                setMappingError(null);
+                                setMappingDialog({ mode: 'delete', target: m });
+                            }}
+                            busy={mappingBusy}
+                        />
+                        {mappingError && !mappingDialog && (
+                            <Alert severity="error" sx={{ mb: 2, fontSize: '0.8rem' }} onClose={() => setMappingError(null)}>
+                                {mappingError}
+                            </Alert>
+                        )}
                         <ColumnMappingStep config={config} parsed={parsed} mapping={mapping} onChange={setMapping} />
+                        {mappingDialog && (
+                            <SaveMappingDialog
+                                mode={mappingDialog.mode}
+                                initialName={mappingDialog.target?.name}
+                                initialShared={mappingDialog.target?.shared}
+                                canShare={hasAdminArea(user, 'data')}
+                                plural={config.plural}
+                                busy={mappingBusy}
+                                error={mappingError}
+                                onClose={() => setMappingDialog(null)}
+                                onSubmit={submitMappingDialog}
+                            />
+                        )}
                     </>
                 )}
 

@@ -1161,7 +1161,7 @@ changes for users until an admin turns them on.
       soft-deletes them in a background run (`crm-mass-action`) that writes each record through its module's service
       as the admin, with live progress, cancel, resume after a restart, per-record failures and a run history; no
       notification per record (system-design §5.7, api-plan *Mass update*, database-design §4.35 `MassAction`).
-- [ ] DAT-04 Import upgrades — M, Should, P2 (CRM-261). Duplicate handling builds on DAT-01 PR B's batched matching (`findDuplicatesBatch`).
+- [x] DAT-04 Import upgrades — M, Should, P2 (CRM-261, done 2026-12-05). Duplicate handling builds on DAT-01 PR B's batched matching (`findDuplicatesBatch`).
       Five PRs in the order A → D → B → C, E any time after A (undo ships before update mode, so no write path ships
       without its revert). Owner defaults: quotations and activities stay create-only; a blank cell keeps the current
       value (no clear marker); **user import is SEC-11b's Bulk add**, only listed read-only in Import history (no
@@ -1211,7 +1211,17 @@ changes for users until an admin turns them on.
       Skip / Can't import tiles, All / New / Updates / Skipped / Problems pills, Action column, expandable changes),
       fetched on Next and dropped on Back; the button names the effect ("Add 12 and update 340 leads"); when the
       preview fails, the wizard's own checks show and starting the import asks to confirm first.
-      Next: PR E saved column mappings.
+      **PR E, saved column mappings** (2026-12-05): `ImportMapping` table (migration
+      `20270126090000_import_mappings`, database-design §4.41) and `/api/import/mappings` (list with the caller's recent
+      runs per header set, create, rename / share / update with current columns under an `updatedAt` lock, delete;
+      personal ones private to their owner, shared ones by Data admins and audited as CONFIG `ImportMapping`); an import
+      sent with `mappingId` bumps its `lastUsedAt` and keeps its name on the run and the IMPORT entry. Frontend:
+      `importMapping.ts` (`chooseMapping`: a saved mapping made from the same headers, else the user's last import of
+      them, else a saved one the file has every column of, else automatic matching; laid over the automatic matching,
+      fields gone from the form dropped, missing columns named), `SavedMappingBar` ("Column mapping" picker, Save
+      mapping…, Rename / Update with current columns / Delete for the owner), `SaveMappingDialog` (Share with everyone
+      for Data admins); the saved mode, key, "Also add" and duplicate choices come back with the mapping. Not added to
+      the Users / Holidays dialogs.
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
       (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409
