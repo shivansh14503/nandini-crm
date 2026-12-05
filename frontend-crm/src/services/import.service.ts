@@ -116,6 +116,32 @@ export function importMappingSnapshot(headers: readonly string[], mapping: Recor
     };
 }
 
+/** What an update import would do with a row (DAT-04 PR C): mirrors backend-crm imports/import.preview.ts. */
+export type ImportPreviewAction = 'create' | 'update' | 'unchanged' | 'skip' | 'fail';
+
+export interface ImportPreviewChange {
+    key: string;
+    label: string;
+    from: string;
+    to: string;
+}
+
+export interface ImportPreviewRow {
+    rowNumber: number;
+    action: ImportPreviewAction;
+    match?: { id: string; code: string | null; name: string };
+    reasons?: string[];
+    /** Update rows among the first `changesListed`: what the row would change. */
+    changes?: ImportPreviewChange[];
+}
+
+export interface ImportPreview {
+    counts: Record<ImportPreviewAction, number>;
+    rows: ImportPreviewRow[];
+    /** Update rows whose changes were read (the first 200); later ones are counted as updates. */
+    changesListed: number;
+}
+
 export const importService = {
     async start(
         entity: ImportEntity,
@@ -134,6 +160,12 @@ export const importService = {
         } = {}
     ): Promise<ImportStart> {
         const res = await apiClient.post<ApiResponse<ImportStart>>(`/api/import/${entity}`, { rows, ...options });
+        return res.data;
+    },
+
+    /** What an update import would do with each row, nothing written (DAT-04 PR C). */
+    async preview(entity: ImportEntity, rows: { rowNumber: number; values: Record<string, string> }[], match: ImportMatch, signal?: AbortSignal): Promise<ImportPreview> {
+        const res = await apiClient.post<ApiResponse<ImportPreview>>(`/api/import/${entity}/preview`, { rows, match }, { signal });
         return res.data;
     },
 

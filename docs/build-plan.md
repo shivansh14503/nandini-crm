@@ -1203,7 +1203,15 @@ changes for users until an admin turns them on.
       each record by, "Also add rows that match no record"; Edit / Create rights from the role), `importMode.ts`
       (`updateModeConfig`: a record number column, only the key required, "Blank keeps the current value"), Updated /
       No change counts in the results, the toast and the tracker (system-design §5 *Import flow*, api-plan §2.6).
-      Next: PR C server preview, PR E saved column mappings.
+      **PR C, server preview** (2026-12-05): `POST /api/import/:entity/preview` (update imports only, 30 per user per
+      10 minutes) runs the same matching as the import without writing (`imports/import.preview.ts`): each row's
+      action (create / update / unchanged / skip / fail) with its reasons, and for the first 200 update rows the
+      changes from → to, read through the module's service as the importer sees the record (labels from the Form
+      Builder). Duplicate rules are left to the import. Frontend: `ImportUpdatePreview` (Add / Update / No change /
+      Skip / Can't import tiles, All / New / Updates / Skipped / Problems pills, Action column, expandable changes),
+      fetched on Next and dropped on Back; the button names the effect ("Add 12 and update 340 leads"); when the
+      preview fails, the wizard's own checks show and starting the import asks to confirm first.
+      Next: PR E saved column mappings.
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
       (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409
