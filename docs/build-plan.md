@@ -1052,7 +1052,11 @@ changes for users until an admin turns them on.
 
 **Company and localization (ORG)**
 - [ ] ORG-01 Company profile extras — S, Must, P4
-- [ ] ORG-02 Business hours — M, Must, P3
+- [x] ORG-02 Business hours — M, Must, P3 (2026-12-05, CRM-264): Admin › Company › **Business hours**
+      (`company.businessHours`: up to three windows per weekday, holidays closed or not, Monday to Saturday 09:00–19:00
+      by default) with a preview, and the business time core (`modules/business-hours/businessTime.ts`: open now, next
+      opening, add business minutes or days, business time between) for AUT-02, AUT-04 and conditions (api-plan §2.14,
+      system-design §8.21).
 - [ ] ORG-03 Holidays extras — S, Later, P14
 - [ ] ORG-04 Currency setter with automatic rates (Frankfurter, ExchangeRate-API fallback, manual override, each
       quotation freezes its rate; check INR support on both first) — M, Must, P4

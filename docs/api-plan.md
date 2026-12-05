@@ -1462,6 +1462,21 @@ listed: only the merge's undo brings it back.
 `{ purgeAfterDays: number | null }`, 7 to 3,650 days, default null (Never). While it holds a number, the purge job
 deletes records for good that many days after their delete (system-design §8.20), each with a `PURGE` audit entry.
 
+### 2.14 Business hours (ORG-02, Jira CRM-264) 🔐
+
+The hours are the `company.businessHours` company setting (`GET / PUT /api/admin/settings/company.businessHours`,
+Company admin area, audited as Configuration), as of 2026-12-05: `{ week: { "1" … "7": [{ start, end }] }, holidaysClosed }`.
+Keys are ISO weekdays (1 = Monday); each day has 0 to 3 windows of `HH:mm` wall clocks in the business time zone
+(`end` may be `24:00`), in order and not overlapping (400 `VALIDATION_ERROR` with the day and window in the path). An
+empty day is closed. Default: Monday to Saturday 09:00 to 19:00, Sunday closed, holidays closed.
+
+`/api/admin/business-hours` (`modules/business-hours/businessHours.routes.ts`; `authenticate`, Company admin area,
+`Cache-Control: no-store`):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/preview` | `{ hours? }` (the setting's shape; absent = the saved hours) → `{ timeZone, now, openNow, closesAt, nextOpening, in4BusinessHours, in2BusinessDays, days: [{ day, weekday, open: [{ start, end }], holiday }] }`: wall clocks (`YYYY-MM-DDTHH:mm`) in the business time zone, `closesAt` only while open, `nextOpening` only while closed (null when nothing opens within a year), `in2BusinessDays` a day, `days` the next 14 days with the holiday that closes a day |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

@@ -96,6 +96,7 @@ import {
 } from '../modules/system-health/systemHealth.rules.js';
 import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
+import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
@@ -939,5 +940,18 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const frontend = await loadFrontend<{ RECYCLE_BIN_SETTING_KEY: string; PURGE_AFTER_DAYS: { min: number; max: number } }>('types/recycleBin.types.ts');
         assert.equal(frontend.RECYCLE_BIN_SETTING_KEY, RECYCLE_BIN_SETTING.key);
         assert.deepEqual(frontend.PURGE_AFTER_DAYS, PURGE_AFTER_DAYS);
+    });
+
+    it('frontend types/businessHours.types.ts matches the business hours setting (ORG-02)', async () => {
+        const frontend = await loadFrontend<{
+            BUSINESS_HOURS_SETTING_KEY: string;
+            MAX_WINDOWS_PER_DAY: number;
+            WEEKDAYS: readonly string[];
+            defaultBusinessHours: () => unknown;
+        }>('types/businessHours.types.ts');
+        assert.equal(frontend.BUSINESS_HOURS_SETTING_KEY, BUSINESS_HOURS_SETTING.key);
+        assert.equal(frontend.MAX_WINDOWS_PER_DAY, MAX_WINDOWS_PER_DAY);
+        assert.deepEqual([...frontend.WEEKDAYS], [...WEEKDAYS]);
+        assert.deepEqual(frontend.defaultBusinessHours(), defaultBusinessHours());
     });
 });
