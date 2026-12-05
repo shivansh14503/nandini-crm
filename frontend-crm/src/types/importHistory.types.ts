@@ -101,7 +101,8 @@ export interface ImportRunDetailsDto extends ImportRunDto {
     details: ImportRunRowDetail[];
     undoCounts: ImportUndoCounts | null;
     undoDetails: ImportUndoItemDetail[];
-    undoOptions: { deleteChanged?: boolean } | null;
+    /** `cancel` / `cancelledBy` once Cancel was asked for while the undo ran. */
+    undoOptions: { deleteChanged?: boolean; cancel?: boolean; cancelledBy?: string } | null;
 }
 
 export interface ImportHistoryPage {
@@ -120,3 +121,69 @@ export const isImportRunActive = (run: Pick<ImportRunDto, 'status'>): boolean =>
 
 /** A run whose undo is still going (PR D). */
 export const isImportUndoActive = (run: Pick<ImportRunDto, 'undoStatus'>): boolean => run.undoStatus === 'queued' || run.undoStatus === 'running';
+
+/** "Undo this import" (PR D) is offered for this many days after the import finished (backend `IMPORT_UNDO_DAYS`). */
+export const IMPORT_UNDO_DAYS = 30;
+
+/**
+ * Why `GET /api/admin/imports/:id/undo` (or its POST) refuses an undo (409; 403 for missing module rights). Listed in the
+ * header comment of backend-crm/src/modules/imports/importHistory.routes.ts.
+ */
+export type ImportUndoRefusalCode =
+    | 'IMPORT_STILL_RUNNING'
+    | 'IMPORT_UNDO_RUNNING'
+    | 'IMPORT_ALREADY_UNDONE'
+    | 'IMPORT_UNDO_EXPIRED'
+    | 'IMPORT_UNDO_NOTHING'
+    | 'IMPORT_UNDO_NOT_SUPPORTED'
+    | 'IMPORT_UNDO_NOT_RUNNING';
+
+/** A record named in the undo plan (visible records only, at most 20 per category). */
+export interface ImportUndoSample {
+    id: string;
+    code: string | null;
+    name: string | null;
+    reason: string | null;
+}
+
+/** GET /api/admin/imports/:id/undo: what an undo would do now. Every item is checked again when the undo runs. */
+export interface ImportUndoPlan {
+    canUndo: boolean;
+    refusal: { code: ImportUndoRefusalCode | string; message: string } | null;
+    /** When the undo stops being offered (finish + 30 days). */
+    expiresAt: string | null;
+    /** Records the import added. */
+    created: {
+        total: number;
+        /** Will be deleted. */
+        ready: number;
+        /** Changed by someone since the import: kept unless `deleteChanged`. */
+        changedSince: number;
+        /** Other records were linked to them since: always kept. */
+        linkedSince: number;
+        merged: number;
+        converted: number;
+        alreadyDeleted: number;
+        noAccess: number;
+    };
+    /** Existing records the import changed (update rows). */
+    updated: { records: number; ready: number; conflicts: number; already: number; noAccess: number };
+    /**
+     * Open follow-up activities the import made: cancelled with their deleted record, or kept with a kept one; and
+     * changes the import made to other records (put back).
+     */
+    side: { followUpsCancelled: number; followUpsKept: number; otherReverts: number };
+    samples: Record<string, ImportUndoSample[]>;
+    /** What an undo doesn't take back (emails sent, dropdown options added…). */
+    notUndone: string[];
+}
+
+/** POST /api/admin/imports/:id/undo body. */
+export interface ImportUndoOptions {
+    /** Also delete added records someone changed since the import (records linked since are always kept). */
+    deleteChanged?: boolean;
+}
+
+/** An undo that ended. */
+export const isImportUndoSettled = (status: ImportUndoStatus | null | undefined): status is 'undone' | 'partly_undone' | 'undo_failed' =>
+    status === 'undone' || status === 'partly_undone' || status === 'undo_failed';

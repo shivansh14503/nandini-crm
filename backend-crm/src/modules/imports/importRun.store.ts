@@ -392,6 +392,89 @@ export function createImportRunStore(db: () => ImportRunDb = () => prisma as unk
                 await add();
             }
         },
+
+        // ── Undo (DAT-04 PR D, RecordMerge pattern; importUndo.runner.ts) ──────────────────────────────────────────
+
+        /**
+         * Queues an undo: from no undo yet, or a finished `partly_undone` / `undo_failed` one (a fresh plan: items
+         * re-frozen, counts and details reset). Conditional, so two admins pressing Undo at once queue it once. The
+         * request id of an earlier run is kept, so every entry of the import's undo shares it.
+         */
+        undoQueue: (id: string, data: { requestId: string; originJson: string | null; optionsJson: string; items: string[]; requestedBy: string }) => {
+            const at = now();
+            return db().importRun.updateMany({
+                where: { id, status: { notIn: [...ACTIVE_IMPORT_RUN_STATUSES] }, OR: [{ undoStatus: null }, { undoStatus: { in: ['partly_undone', 'undo_failed'] } }] },
+                data: {
+                    undoStatus: 'queued',
+                    undoRequestId: data.requestId,
+                    undoOriginJson: data.originJson,
+                    undoOptionsJson: data.optionsJson,
+                    undoItemsJson: JSON.stringify(data.items),
+                    undoTotal: data.items.length,
+                    undoProcessed: 0,
+                    undoCountsJson: null,
+                    undoDetailsJson: null,
+                    undoRequestedBy: data.requestedBy,
+                    undoRequestedAt: at,
+                    undoFinishedAt: null,
+                    undoClaimToken: null,
+                    undoHeartbeatAt: null,
+                },
+            });
+        },
+
+        /** Takes a queued / running undo for a runner: unclaimed, its heartbeat stale, or already this token's. */
+        undoClaim: (id: string, token: string, staleBefore: Date) =>
+            db().importRun.updateMany({
+                where: { id, undoStatus: { in: ['queued', 'running'] }, OR: [{ undoClaimToken: null }, { undoHeartbeatAt: null }, { undoHeartbeatAt: { lt: staleBefore } }, { undoClaimToken: token }] },
+                data: { undoStatus: 'running', undoClaimToken: token, undoHeartbeatAt: now() },
+            }),
+
+        /** Progress and heartbeat, only by the runner holding the undo (count 0: the claim was lost or the undo ended). */
+        undoBeat: (id: string, token: string, data: { undoProcessed?: number; undoCountsJson?: string; undoDetailsJson?: string } = {}) =>
+            db().importRun.updateMany({ where: { id, undoClaimToken: token, undoStatus: 'running' }, data: { ...data, undoHeartbeatAt: now() } }),
+
+        /** The runner ends the undo (items dropped: a later undo plans afresh). */
+        undoEnd: (id: string, token: string, status: string, data: { undoProcessed: number; undoCountsJson: string; undoDetailsJson: string }) => {
+            const at = now();
+            return db().importRun.updateMany({
+                where: { id, undoClaimToken: token },
+                data: { ...data, undoStatus: status, undoItemsJson: null, undoClaimToken: null, undoFinishedAt: at, undoHeartbeatAt: at },
+            });
+        },
+
+        /** Cancel of an undo no runner holds (queued, or its runner gone): ends it `partly_undone` here. */
+        undoCancelIdle: (id: string, staleBefore: Date) => {
+            const at = now();
+            return db().importRun.updateMany({
+                where: { id, undoStatus: { in: ['queued', 'running'] }, OR: [{ undoClaimToken: null }, { undoHeartbeatAt: null }, { undoHeartbeatAt: { lt: staleBefore } }] },
+                data: { undoStatus: 'partly_undone', undoItemsJson: null, undoClaimToken: null, undoFinishedAt: at },
+            });
+        },
+
+        /** Cancel of a running undo: its runner stops at the next chunk (`cancel` in its options). */
+        undoRequestCancel: (id: string, optionsJson: string) => db().importRun.updateMany({ where: { id, undoStatus: 'running' }, data: { undoOptionsJson: optionsJson } }),
+
+        /**
+         * Whether some undo is running now (heartbeat at or after `staleBefore`): a queued undo never claimed is then
+         * waiting its turn in the concurrency-1 queue, not abandoned (`undoIsStale`'s `queueBusy`).
+         */
+        liveUndoRunning: async (staleBefore: Date): Promise<boolean> =>
+            (await db().importRun.findMany({ where: { undoStatus: 'running', undoHeartbeatAt: { gte: staleBefore } }, take: 1, select: { id: true } })).length > 0,
+
+        /**
+         * Queued / running undos nobody works on (the resume sweep's candidates), oldest first: a claimed one whose
+         * heartbeat is old, or one never claimed whose request is old, unless `queueBusy` (it is waiting behind a live undo).
+         */
+        findStaleUndos: (staleBefore: Date, take = 20, queueBusy = false) =>
+            db().importRun.findMany({
+                where: {
+                    undoStatus: { in: ['queued', 'running'] },
+                    OR: [{ undoHeartbeatAt: { lt: staleBefore } }, ...(queueBusy ? [] : [{ undoHeartbeatAt: null, undoRequestedAt: { lt: staleBefore } }])],
+                },
+                orderBy: [{ undoRequestedAt: 'asc' }, { id: 'asc' }],
+                take,
+            }),
     };
     return store;
 }

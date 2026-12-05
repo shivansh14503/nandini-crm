@@ -82,6 +82,7 @@ function actionTone(action: string): Tone {
         case 'MERGE':
         case 'MERGED_INTO':
         case 'IMPORT':
+        case 'IMPORT_UNDO':
         case 'SECURITY_ALERT_ACK':
             return TONES.info;
         default:

@@ -17,10 +17,12 @@ function matches(row: Row, where: Record<string, unknown> = {}): boolean {
         if (key === 'AND') return (cond as Row[]).every((c) => matches(row, c));
         const value = row[key];
         if (cond !== null && typeof cond === 'object' && !(cond instanceof Date)) {
-            const c = cond as { in?: unknown[]; lt?: Date | string; gt?: Date | string; not?: unknown };
+            const c = cond as { in?: unknown[]; notIn?: unknown[]; lt?: Date | string; gt?: Date | string; gte?: Date | string; not?: unknown };
             if (c.in && !c.in.includes(value)) return false;
+            if (c.notIn && c.notIn.includes(value)) return false;
             if (c.lt !== undefined && !(value !== null && value !== undefined && (value as Date | string) < c.lt)) return false;
             if (c.gt !== undefined && !(value !== null && value !== undefined && (value as Date | string) > c.gt)) return false;
+            if (c.gte !== undefined && !(value !== null && value !== undefined && (value as Date | string) >= c.gte)) return false;
             if ('not' in c && value === c.not) return false;
             return true;
         }

@@ -90,8 +90,15 @@ export interface AuditEntryResponse {
     /**
      * Undo (field / status change of a CRM record) and Restore (its delete); null when the entry offers neither.
      * `undoMerge` (DAT-02): a MERGE entry's merge, undone through the merge's own undo (MergeUndoDialog).
+     * `undoImport` (DAT-04 PR D): an `Import` / `IMPORT` summary entry's import, undone through "Undo this import"
+     * (ImportUndoDialog; Data admin area, the module's Delete / Edit rights, within 30 days).
      */
-    actions: { undo: AuditActionAvailability | null; restore: AuditActionAvailability | null; undoMerge?: (AuditActionAvailability & { mergeId: string }) | null };
+    actions: {
+        undo: AuditActionAvailability | null;
+        restore: AuditActionAvailability | null;
+        undoMerge?: (AuditActionAvailability & { mergeId: string }) | null;
+        undoImport?: (AuditActionAvailability & { importId: string }) | null;
+    };
     /** The entry that undid / restored this one. */
     reversedBy: AuditListItem | null;
     /** The entry this one undid / restored. */

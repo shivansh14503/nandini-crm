@@ -259,6 +259,7 @@ describe('summarize', () => {
         assert.equal(summarize('LOGIN_FAILED', 'users', { ip: '1.2.3.4', reason: 'Wrong password' }, labeler), 'Failed sign-in: Wrong password');
         assert.equal(summarize('ACCESS_DENIED', 'users', { method: 'GET', path: '/api/admin/audit-logs' }, labeler), 'Access refused: GET /api/admin/audit-logs');
         assert.equal(summarize('IMPORT', 'leads', { fileName: 'leads.xlsx', total: 120, created: 118, failed: 2 }, labeler), 'Imported 118 of 120 rows from leads.xlsx');
+        assert.equal(summarize('IMPORT_UNDO', 'leads', { fileName: 'leads.xlsx', outcome: 'partly_undone', deleted: 114, reverted: 0, kept: 4, failed: 0 }, labeler), 'Undid the import of leads.xlsx (partly): 114 deleted, 4 kept');
         assert.equal(summarize('PDF_GENERATED', 'quotations', { templateName: 'Classic' }, labeler), 'PDF generated (Classic)');
         const mass = { entity: 'leads', action: 'transfer', summary: 'Change Assigned To to Ravi on 128 leads', total: 128, succeeded: 120, skipped: 8, failed: 0 };
         assert.equal(summarize('MASS_ACTION', 'leads', { ...mass, outcome: 'completed' }, labeler), 'Change Assigned To to Ravi on 128 leads: 120 changed, 8 skipped');

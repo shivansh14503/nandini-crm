@@ -28,6 +28,14 @@ describe('moduleFor', () => {
         assert.equal(moduleFor('Import', { entity: 'contacts', total: 4 }), 'contacts');
         assert.equal(moduleFor('Import', {}), 'imports');
     });
+    it('files an import undo (DAT-04) under the module it emptied, as a DATA notice labelled by the file', () => {
+        const changes = { entity: 'leads', fileName: 'leads.xlsx', outcome: 'undone', deleted: 118, reverted: 0, partial: 0, kept: 0, already: 0, failed: 0 };
+        assert.equal(moduleFor('Import', changes), 'leads');
+        assert.equal(categoryFor('Import', 'IMPORT_UNDO'), 'DATA');
+        assert.equal(severityFor('IMPORT_UNDO', 'DATA'), 'NOTICE');
+        assert.equal(changedFieldsOf('IMPORT_UNDO', changes), null);
+        assert.equal(labelFromChanges('Import', 'imp-1', changes), 'leads.xlsx');
+    });
     it('files a mass update (DAT-03) under the module it changed, as a DATA notice labelled by its summary', () => {
         const changes = { entity: 'partner-companies', action: 'transfer', summary: 'Change Assigned To to Ravi on 3 partner companies', succeeded: 3 };
         assert.equal(moduleFor('MassAction', changes), 'partner-companies');

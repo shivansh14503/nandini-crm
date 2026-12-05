@@ -1,6 +1,17 @@
 import { IMPORT_DUPLICATE_MODULE } from '@/components/common/import/types';
 import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
-import type { ImportMatchBy, ImportRunDto, ImportRunEntity, ImportRunStatus, ImportUndoStatus } from '@/types/importHistory.types';
+import {
+    IMPORT_UNDO_DAYS,
+    isImportRunActive,
+    isImportUndoActive,
+    type ImportMatchBy,
+    type ImportRunDto,
+    type ImportRunEntity,
+    type ImportRunStatus,
+    type ImportUndoCounts,
+    type ImportUndoStatus,
+} from '@/types/importHistory.types';
+import type { PermissionAction, PermissionModule } from '@/utils/permissions';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 
 /** The import wizard's modules, in navbar order (every CRM module has an import). */
@@ -143,3 +154,82 @@ export const actionButtonSx = {
 
 export const sectionTitleSx = { fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' } as const;
 export const hintSx = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 } as const;
+
+/** Solid danger confirm (white text): deep red in both modes. */
+export const dangerButtonSx = {
+    minHeight: 40,
+    textTransform: 'none',
+    fontWeight: 600,
+    fontSize: '0.82rem',
+    borderRadius: '8px',
+    boxShadow: 'none',
+    color: '#ffffff',
+    background: 'var(--crm-fill-red-700)',
+    '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
+    '&.Mui-disabled': { color: 'var(--mui-palette-text-muted)', background: 'var(--mui-palette-background-hover)' },
+} as const;
+
+/** The Admin › Roles module an import entity's rights live on. */
+export const importPermissionModule = (entity: Exclude<ImportRunEntity, 'users'>): PermissionModule =>
+    entity === 'partner-companies' ? 'partnerCompanies' : entity;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When "Undo this import" stops being offered: 30 days after the import finished (or, for a run that never finished,
+ * was created), as the backend's `undoExpiresAt` (importUndo.items.ts) counts it.
+ */
+export function undoExpiresAt(run: Pick<ImportRunDto, 'finishedAt' | 'createdAt'>): number | null {
+    const base = Date.parse(run.finishedAt ?? run.createdAt);
+    return Number.isFinite(base) ? base + IMPORT_UNDO_DAYS * DAY_MS : null;
+}
+
+export type ImportUndoOffer = { kind: 'undo' | 'resume' | 'progress'; label: string } | null;
+
+/**
+ * Whether a run offers "Undo this import" to this admin (the server checks it all again): not a user import, not
+ * still importing, not undone, within 30 days, something added or updated, and the module's Delete (added rows) and
+ * Edit (updated rows) rights. A running undo offers its progress instead. The page itself needs the Data admin area.
+ */
+export function importUndoOffer(
+    run: ImportRunDto,
+    can: (module: PermissionModule, action: PermissionAction) => boolean,
+    now: number = Date.now()
+): ImportUndoOffer {
+    if (run.entity === 'users') return null;
+    if (isImportUndoActive(run)) return { kind: 'progress', label: 'Undo progress' };
+    if (isImportRunActive(run) || run.undoStatus === 'undone') return null;
+    if (run.created + run.updated <= 0 && !run.undoStatus) return null;
+    const expires = undoExpiresAt(run);
+    if (expires !== null && now > expires) return null;
+    const permModule = importPermissionModule(run.entity);
+    if (run.created > 0 && !can(permModule, 'delete')) return null;
+    if (run.updated > 0 && !can(permModule, 'edit')) return null;
+    if (run.undoStatus === 'partly_undone') return { kind: 'resume', label: 'Undo the rest…' };
+    if (run.undoStatus === 'undo_failed') return { kind: 'resume', label: 'Retry undo…' };
+    return { kind: 'undo', label: 'Undo…' };
+}
+
+/** Other lists an undo changes: a quotation import moved opportunities' stages; deleted leads cancel their follow-ups. */
+const UNDO_ALSO_REFRESHES: Partial<Record<ImportRunEntity, readonly string[]>> = {
+    quotations: ['/api/opportunities'],
+    leads: ['/api/activities'],
+    opportunities: ['/api/activities'],
+};
+
+/** The API lists an undo of this entity touches (for `notifyCrmUpdate`). */
+export const undoTouchedEndpoints = (entity: ImportRunEntity): string[] =>
+    entity === 'users' ? [] : [`/api/${entity}`, ...(UNDO_ALSO_REFRESHES[entity] ?? [])];
+
+/** "120 deleted · 48 put back · 6 kept" (zero counts left out). */
+export function undoCountsSummary(counts: ImportUndoCounts): string {
+    const parts = [
+        counts.deleted ? `${fmtCount(counts.deleted)} deleted` : '',
+        counts.reverted ? `${fmtCount(counts.reverted)} put back` : '',
+        counts.partial ? `${fmtCount(counts.partial)} partly put back` : '',
+        counts.kept ? `${fmtCount(counts.kept)} kept` : '',
+        counts.already ? `${fmtCount(counts.already)} already undone` : '',
+        counts.failed ? `${fmtCount(counts.failed)} failed` : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'Nothing to undo';
+}

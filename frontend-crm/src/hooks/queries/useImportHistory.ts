@@ -61,3 +61,21 @@ export function useImportRun(id: string | null) {
         refetchInterval: (q) => (lost(q.state.error) || (q.state.data && !stillGoing(q.state.data)) ? false : RUN_POLL_MS),
     });
 }
+
+export const importUndoPlanKey = (id: string | null) => [...IMPORT_HISTORY_KEY, 'undo-plan', id] as const;
+
+/**
+ * "Undo this import" plan (PR D): read fresh each time the dialog opens (records change), never retried on a refusal
+ * (409) or missing rights (403).
+ */
+export function useImportUndoPlan(id: string | null, enabled = true) {
+    return useQuery({
+        queryKey: importUndoPlanKey(id),
+        queryFn: ({ signal }) => importHistoryService.undoPlan(id!, signal),
+        enabled: Boolean(id) && enabled,
+        staleTime: 0,
+        gcTime: 0,
+        refetchOnWindowFocus: false,
+        retry: (count, error) => !(error instanceof ApiClientError && error.status !== undefined && error.status < 500) && count < 2,
+    });
+}

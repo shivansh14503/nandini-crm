@@ -1,4 +1,5 @@
 import { REDACTED } from '../../services/auditCatalog.js';
+import { MASS_MODULE_KEYS } from '../mass-actions/massAction.modules.js';
 import { expandDiff } from './auditAdmin.present.js';
 
 /**
@@ -177,6 +178,12 @@ export interface EntryActions {
      * merge's undo plan (GET /api/record-merge/:id/undo). null on every other entry (a MERGED_INTO shows View merge).
      */
     undoMerge: (ActionAvailability & { mergeId: string }) | null;
+    /**
+     * "Undo this import" (DAT-04 PR D): set on an `Import` / `IMPORT` entry, from its ImportRun's state
+     * (importUndo.items.ts `importUndoAvailability`); the real checks run in the import's undo plan
+     * (GET /api/admin/imports/:id/undo). null on every other entry.
+     */
+    undoImport: (ActionAvailability & { importId: string }) | null;
 }
 
 /** The merge a MERGE / MERGED_INTO entry belongs to (`_merge.mergeId`), or null. */
@@ -184,6 +191,15 @@ export function mergeIdOf(changes: unknown): string | null {
     if (!isObject(changes) || !isObject(changes._merge)) return null;
     const id = changes._merge.mergeId;
     return typeof id === 'string' && id ? id : null;
+}
+
+/**
+ * Whether an `Import` / `IMPORT` entry belongs to an import Import history lists (the wizard modules and user imports,
+ * from `changes.entity`). Holiday imports write the same entry but have no ImportRun and are never undoable.
+ */
+export function isImportHistoryEntry(changes: unknown): boolean {
+    if (!isObject(changes) || typeof changes.entity !== 'string') return false;
+    return changes.entity === 'users' || (MASS_MODULE_KEYS as readonly string[]).includes(changes.entity);
 }
 
 /** Whether a MERGE entry's merge can be offered for undo, from the RecordMerge status (DAT-02). */
@@ -209,8 +225,11 @@ export function entryActions(
     status: 'live' | 'deleted' | 'missing' | null,
     reversed: boolean,
     mergeStatus?: string | null,
+    importUndo?: (ActionAvailability & { importId: string }) | null,
 ): EntryActions {
-    const none = { undo: null, restore: null, undoMerge: null };
+    const none = { undo: null, restore: null, undoMerge: null, undoImport: null };
+    // An import's summary entry offers the import's own undo (DAT-04), looked up by the caller.
+    if (row.entityType === 'Import' && row.action === 'IMPORT') return { ...none, undoImport: isImportHistoryEntry(changes) ? (importUndo ?? null) : null };
     if (!RECORD_ENTITY_TYPES.has(row.entityType)) return none;
     // A merge is undone by its own undo (DAT-02), never by the field undo; a MERGED_INTO is never restorable.
     if (row.action === 'MERGE') return { ...none, undoMerge: undoMergeOf(changes, reversed, mergeStatus) };

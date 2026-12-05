@@ -1,6 +1,8 @@
 # Nandini CRM — API Plan
 
-> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-05 (DAT-04 PR A: Import history
+> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-05 (DAT-04 PR D: "Undo this import",
+> `GET|POST /api/admin/imports/:id/undo`, `POST /:id/undo/cancel` (§2.11), `actions.undoImport` on IMPORT audit entries;
+> DAT-04 PR A: Import history
 > `/api/admin/imports` (§2.11), `POST /import/:entity` takes `headers` / `mapping` / `mappingId`, import job status
 > answered from the ImportRun once the job is gone, `updatedCount` / `unchangedCount`; earlier, as of 2026-12-04, DAT-01 PR B: `POST /import/:entity` takes `duplicates.onWarn`, results carry `skipped` / `warnedCreated`, import jobs `skippedCount`; earlier, as of 2026-11-27: Products: `GET /products/manufacturers`, `category` → `productCategory`, no `taxType`, new manufacturers join the Manufacturer dropdown; Referrals: Company Name replaces Organization Name; through Calendar Phase 2 P2-2b, admin-managed calendar
 > connections: `/api/calendar-connections` is read-only own status, the per-user OAuth routes and the admin connection
@@ -1314,13 +1316,16 @@ carries `actions.undoMerge: { mergeId, available, reason? }`.
 Every bulk import of the import wizard has one `ImportRun` (its id is the import id, which every audit entry of the
 import carries as `requestId`: Audit log `?requestId=<id>` lists what it wrote). Imports from Admin › Users › Bulk add
 (SEC-11b, `entity: 'users'`) are listed too, read-only, and only for admins who also hold the **Users** area. History
-starts at deploy. Responses are `Cache-Control: no-store`. Read-only in PR A; "Undo this import" (PR D) adds
-`GET /:id/undo`, `POST /:id/undo`, `POST /:id/undo/cancel`.
+starts at deploy. Responses are `Cache-Control: no-store`. "Undo this import" (PR D, as of 2026-12-05; system-design
+§5.11) adds `GET /:id/undo`, `POST /:id/undo` and `POST /:id/undo/cancel`.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/admin/imports?entity=&requestedBy=&status=&cursor=&limit=` | `{ items: ImportRunDto[], nextCursor }`, newest first (`limit` 1–50, default 20; `nextCursor` null on the last page). `entity` ∈ the wizard modules or `users`; `requestedBy` a username; `status` ∈ queued, running, completed, cancelled, failed, interrupted. `entity=users` without the Users area: `403`; without it, user imports are left out of every other listing. `400 VALIDATION_ERROR` for an unknown entity / status, `400` "Invalid cursor." |
 | GET | `/admin/imports/:id` | `ImportRunDetailsDto`; `404 IMPORT_NOT_FOUND` for an unknown id, or a user import without the Users area |
+| GET | `/admin/imports/:id/undo` | `ImportUndoPlanDto` (below): what an undo would do now. `409` refusal (codes below) by the run's state; `403` when the admin lacks module **Delete** (the import created records) or **Edit** on a module whose records it updated ("Your role doesn't allow you to delete Leads. You need it to undo this import."); `409 IMPORT_UNDO_NOTHING` when the import wrote no record. A plan with nothing left to act on answers `200` with `canUndo: false` and `refusal: { code: 'IMPORT_UNDO_NOTHING', message }` |
+| POST | `/admin/imports/:id/undo` | Body `{ deleteChanged?: boolean }` (default false; other keys `400 VALIDATION_ERROR`). **202** `{ undoStatus: 'queued' }`: the plan is made again, its items frozen on the run and one job queued (`crm-import-undo`; in the API process without Redis). A `partly_undone` / `undo_failed` undo starts again from a fresh plan (records already done come back `already`); a `queued` / `running` undo silent for 2 minutes is resumed instead (**202** with its status; a queued undo never claimed is not silent while another import's undo is running: it is waiting its turn in the one-at-a-time queue, so `409 IMPORT_UNDO_RUNNING`). Same `409` / `403` as the plan; `409 IMPORT_UNDO_NOTHING` also when only records changed since are left and `deleteChanged` is false ("Nothing to undo unless you also delete the added records changed since the import.") |
+| POST | `/admin/imports/:id/undo/cancel` | A queued undo (or one whose runner is gone) ends at once: **200** `{ undoStatus: 'partly_undone' }` (an `IMPORT_UNDO` entry with `cancelled: true` is written). A running one stops before its next 25 items: **200** `{ undoStatus: 'running', cancelRequested: true }` (or the undo's status now when it ended in between); poll `GET /:id` for `partly_undone`. Either way the `IMPORT_UNDO` entry is the canceller's: `changedBy`, actor, IP and session of the Cancel request (never the starter's, nor their "Sign in as" admin), under the undo's request id. `409 IMPORT_UNDO_NOT_RUNNING` when no undo is queued or running |
 
 `ImportRunDto = { id, entity, fileName, mode: 'add' | 'update', onWarn: 'skip' | 'create', matchBy: 'number' | 'email' |
 'mobile' | 'name' | null, addUnmatched, mappingId, mappingName, status, total, processed, created, updated, unchanged,
@@ -1334,12 +1339,75 @@ rows written before stay), `message` says why a run failed, was interrupted or w
 
 `ImportRunDetailsDto = ImportRunDto & { options: { mode, onWarn, matchBy, addUnmatched }, mapping: { [fieldKey]: header }
 | null, headersKey: string | null, details: [{ rowNumber, outcome: 'failed' | 'skipped_duplicate', reasons: string[],
-matches? }], undoOptions: { deleteChanged } | null, undoCounts: { deleted, reverted, partial, kept, already, failed } |
+matches? }], undoOptions: { deleteChanged, cancel?, cancelledBy? } | null, undoCounts: { deleted, reverted, partial, kept, already, failed } |
 null, undoDetails: [{ item, label, outcome, reason }] }`. `details` lists the first 500 failed and skipped rows in row
 order (`reasons`: a failed row's errors, a skipped row's "Possible duplicate of an existing record (Mobile)" and a row a
 Block rule refused "Matches an existing record (Mobile)"; `matches`: the rule, field, module and the row's own value,
 with `visible: false`, `redacted: true` and no `id`, `code`, `name`, organization or owner, whoever reads them: the
-viewer's access to the matched records is not checked, so none is named, D4); user imports list none. The undo fields stay empty until PR D.
+viewer's access to the matched records is not checked, so none is named, D4); user imports list none. The undo fields
+are filled by "Undo this import": `undoOptions.deleteChanged` (and `cancel: true` with `cancelledBy` once Cancel was
+asked for while it ran; the canceller's IP and session stay on the server for the summary entry), `undoCounts` per item, `undoDetails` the first 500 items in run order (`item`: `u:<auditId>` an update put back,
+`c:<recordId>` a created record; `item: 'run'` for why a run stopped; `label` "LD-0012 · Asha Rao" as the audit entry
+named it; once full, kept / partial / failed items replace routine ones).
+
+**Undo this import** (PR D; owner decision D12). Data admins, within **30 days** of the import finishing (`finishedAt`,
+or `createdAt` for a run that never finished: interrupted, cancelled and failed imports can be undone too). What an
+import wrote is read back from the audit log (`requestId` = the import id): its module's CREATE entries are the records
+to delete, and UPDATE / STATUS_CHANGE / FOLLOW_UP entries on records it did not create (update rows of PR B, a
+contact import's primary-contact demotion, a quotation import's opportunity stage move) are the changes to put back,
+newest first, before any delete. Each item is **checked again just before it acts**:
+
+- *Put back* (`revertEntry`, the Audit Log's own Undo): only fields that still hold the imported value go back, through
+  the module's update, as a `REVERT` of the entry; a field changed since is **never overwritten** (`partial` "Kept
+  Status: changed since the import", or `kept` when no field can go back); an entry already undone or a record holding
+  its old values again is `already`; a deleted record or one the admin can't edit is `kept`. Warn duplicate rules
+  accept (an old value is going back), Block rules still refuse (`failed` with the reason). A FOLLOW_UP is `kept`. A
+  contact's **primary-contact demotion** goes back only while every live primary contact of its organization now is a
+  record this undo deletes (normally the one the import added; an organization with none loses nobody): a primary set
+  since is `kept` "Kept Is Primary Contact: the organization’s primary contact changed since the import", and an added
+  primary that is kept keeps it too ("… the new primary contact CON-0042 · Ravi is kept"). Known limit: the demotion is
+  put back before the added contact's delete, which is checked again then and can still end `kept`.
+- *Delete* (the module's own delete: soft delete, its follow-up activities cancelled, a `DELETE` entry), unless the
+  record is already deleted (`already`), was merged into another record or had another merged into it ("Undo the merge
+  first"), is a converted lead, can't be deleted by the admin (module Delete at their level for that record), has
+  records **linked since** (never deleted, whatever is ticked: "Has 3 contacts and 1 opportunity added since"; links
+  in `imports/importUndo.links.ts`), or was **changed since** (an audit entry after its CREATE from another request
+  than the import or its undo; email checks, PDFs and the nightly Lead Rating ageing don't count): `kept`, or deleted
+  when `deleteChanged` is true.
+
+The run ends `undone` (nothing kept, partial or failed), `partly_undone` (also after Cancel), or `undo_failed` (an
+error, or the admin was deactivated / lost the Data area; their module rights are checked again every 25 items). One
+`IMPORT_UNDO` entry (`Import:<id>`) sums it up: `{ entity, fileName, outcome, deleted, reverted, partial, kept, already,
+failed, deleteChanged, cancelled? }` (after a Cancel, written as the admin who cancelled); the record changes share the undo's request id (kept across re-runs of the same
+import's undo). Not undone: dropdown options a product import added to Manufacturer, emails / automations / calendar
+invitations already sent, email verification already run. User imports can't be undone.
+
+`ImportUndoPlanDto = { canUndo, refusal?: { code, message }, expiresAt, created: { total, ready, changedSince,
+linkedSince, merged, converted, alreadyDeleted, noAccess }, updated: { records, ready, conflicts, already, noAccess },
+side: { followUpsCancelled, followUpsKept, otherReverts }, samples: { [category]: [{ id, code, name, reason }] },
+notUndone: string[] }`. `created` sorts every created record into one category (in that order of precedence:
+alreadyDeleted / merged / converted / noAccess / linkedSince / changedSince / ready); `updated` counts the records of the
+import's module it updated, by their newest change not yet undone (a record with fields to put back and fields changed
+since counts in both `ready` and `conflicts`; a record deleted since, or a primary-contact demotion that stays, counts
+as a conflict); `side.otherReverts` = changes on other modules (an opportunity's stage) that can still be put back (not
+already undone, the record still there and editable, a field still holding the imported value), so once only undone
+ones are left the plan answers `IMPORT_UNDO_NOTHING`, `followUpsCancelled` / `followUpsKept` = open follow-up activities the import
+created, deleted with their record or kept with it. `samples` (≤ 20 per category: `changedSince`, `linkedSince`,
+`merged`, `converted`, `alreadyDeleted`, `noAccess`, `conflicts`) only name records the admin may view (a created record
+that is no longer in the database is never sampled). Nothing is reserved: the run checks
+every item again.
+
+Refusal codes (`409` unless noted): `IMPORT_STILL_RUNNING` (queued / running import), `IMPORT_UNDO_RUNNING` (an undo in
+progress, not stale: a claimed undo with a heartbeat in the last 2 minutes, or a queued one never claimed that is under 2
+minutes old or waiting while another undo runs), `IMPORT_ALREADY_UNDONE`, `IMPORT_UNDO_EXPIRED` (over 30 days), `IMPORT_UNDO_NOTHING`,
+`IMPORT_UNDO_NOT_SUPPORTED` (user imports), `IMPORT_UNDO_NOT_RUNNING` (cancel), `404 IMPORT_NOT_FOUND`, `403` (module
+rights, above).
+
+Admin › Audit Log: the detail of an `Import` / `IMPORT` entry carries `actions.undoImport: { importId, available, reason? }`
+(from the run's state: unavailable with the refusal's message, or "This import was made before Import history existed"
+when a wizard or user import has no run); `null` on a holiday import's `IMPORT` entry (not in Import history, never
+undoable) and on every other entry. The new action `IMPORT_UNDO` ("Undid import", NOTICE, DATA, filed
+under the import's module) reads "Undid the import of leads.xlsx (partly): 114 deleted, 4 kept".
 
 ## 3. Rate limits
 
@@ -1403,6 +1471,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 409 | `RECORD_MERGED_USE_UNDO` | Restore (Admin › Audit Log, later the recycle bin) of a lead, contact or organization that was merged into another record (DAT-02): "This record was merged into {code}. Undo the merge instead." Its related records now sit on the surviving record, so only the merge's own undo brings it back |
 | 409 | `RECORD_MERGED` | Record merge (§2.10): either record was already merged into another |
 | 404 | `IMPORT_NOT_FOUND` | Import history: unknown import id, or a user import for an admin without the Users area (§2.11) |
+| 409 | `IMPORT_STILL_RUNNING` / `IMPORT_UNDO_RUNNING` / `IMPORT_ALREADY_UNDONE` / `IMPORT_UNDO_EXPIRED` / `IMPORT_UNDO_NOTHING` / `IMPORT_UNDO_NOT_SUPPORTED` / `IMPORT_UNDO_NOT_RUNNING` | "Undo this import" (§2.11): the import is still running; an undo is in progress; it was already undone; it finished more than 30 days ago; nothing left to undo; a user import; cancel with no undo running |
 | 404 | `RECORD_MERGED` | `GET /leads\|contacts\|organizations/:id` of a record merged into another the caller may view; `merged: { module, id, code, fromCode }` names the survivor (§1.1, §2.10) |
 | 409 | `MERGE_STALE` | Record merge: a record changed since the preview (`versions`) |
 | 409 | `RECORD_MERGE_RUNNING` | Record merge / undo / retry: a running merge or undo touches one of the records |

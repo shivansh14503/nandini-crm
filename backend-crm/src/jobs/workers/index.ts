@@ -5,6 +5,7 @@ import { startAuditExportWorker } from './auditExport.worker.js';
 import { startAuditLedgerWorker } from './auditLedger.worker.js';
 import { startCalendarSyncWorker } from './calendarSync.worker.js';
 import { startImportWorker } from './import.worker.js';
+import { startImportUndoWorker } from './importUndo.worker.js';
 import { startLeadRatingWorker } from './leadRating.worker.js';
 import { startMailWorker } from './mail.worker.js';
 import { startMassActionWorker } from './massAction.worker.js';
@@ -16,7 +17,7 @@ let running: Worker[] = [];
 
 /**
  * Starts the import, audit, audit export / ledger, Lead Rating, reminders (notifications), mail (morning summary
- * email), calendar sync, record events, mass update and record merge workers, in the API process (RUN_WORKERS=true) or standalone via src/jobs/worker.ts.
+ * email), calendar sync, record events, mass update, record merge and import undo workers, in the API process (RUN_WORKERS=true) or standalone via src/jobs/worker.ts.
  */
 export function startWorkers(): void {
     if (running.length > 0) return;
@@ -32,8 +33,9 @@ export function startWorkers(): void {
         startRecordEventsWorker(),
         startMassActionWorker(),
         startRecordMergeWorker(),
+        startImportUndoWorker(),
     ];
-    logger.info('Background workers started (import, audit, audit export, audit ledger, lead rating, reminders, mail, calendar sync, record events, mass update, record merge)');
+    logger.info('Background workers started (import, audit, audit export, audit ledger, lead rating, reminders, mail, calendar sync, record events, mass update, record merge, import undo)');
 }
 
 /** Lets in-flight jobs finish, then disconnects. */

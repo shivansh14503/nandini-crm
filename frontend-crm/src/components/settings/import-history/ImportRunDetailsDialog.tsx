@@ -22,13 +22,14 @@ import {
     useTheme,
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { importDuplicateMatchText } from '@/components/common/import/importErrorsFile';
 import { buildImportConfig } from '@/components/common/import/importFields';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useImportRun } from '@/hooks/queries/useImportHistory';
-import { isImportRunActive, type ImportRunDetailsDto } from '@/types/importHistory.types';
+import { isImportRunActive, isImportUndoActive, type ImportRunDetailsDto, type ImportRunDto } from '@/types/importHistory.types';
 import { fmtCount } from '@/utils/formats';
 import {
     UNDO_OUTCOME_LABEL,
@@ -45,6 +46,9 @@ import {
     rowOutcomeStyle,
     runByName,
     sectionTitleSx,
+    undoCountsSummary,
+    undoExpiresAt,
+    type ImportUndoOffer,
 } from './importHistoryUi';
 import { ImportStatusPill } from './ImportStatusPill';
 
@@ -242,20 +246,21 @@ function DetailsBody({ run }: { run: ImportRunDetailsDto }) {
                         {run.undoRequestedAt ? ` · ${formatWhen(run.undoRequestedAt)}` : ''}
                     </InfoRow>
                     {run.undoFinishedAt && <InfoRow label="Finished">{formatWhen(run.undoFinishedAt)}</InfoRow>}
-                    {run.undoCounts && (
-                        <InfoRow label="Result">
-                            {[
-                                `${fmtCount(run.undoCounts.deleted)} deleted`,
-                                `${fmtCount(run.undoCounts.reverted)} put back`,
-                                run.undoCounts.partial ? `${fmtCount(run.undoCounts.partial)} partly put back` : '',
-                                run.undoCounts.kept ? `${fmtCount(run.undoCounts.kept)} kept` : '',
-                                run.undoCounts.already ? `${fmtCount(run.undoCounts.already)} already undone` : '',
-                                run.undoCounts.failed ? `${fmtCount(run.undoCounts.failed)} failed` : '',
-                            ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                        </InfoRow>
+                    {run.undoOptions?.deleteChanged && <InfoRow label="Changed records">Deleted too (asked for)</InfoRow>}
+                    {isImportUndoActive(run) && (
+                        <Box sx={{ py: 1 }}>
+                            <LinearProgress
+                                variant={run.undoStatus === 'queued' || !run.undoTotal ? 'indeterminate' : 'determinate'}
+                                value={run.undoTotal ? Math.min(100, Math.floor((run.undoProcessed / run.undoTotal) * 100)) : 0}
+                                aria-label="Undo progress"
+                                sx={{ height: 8, borderRadius: 4, backgroundColor: 'var(--mui-palette-primary-soft)', '& .MuiLinearProgress-bar': { borderRadius: 4 } }}
+                            />
+                            <Typography sx={{ ...hintSx, mt: 0.5 }}>
+                                {run.undoTotal ? `${fmtCount(run.undoProcessed)} of ${fmtCount(run.undoTotal)} done` : 'Waiting to start…'}
+                            </Typography>
+                        </Box>
                     )}
+                    {run.undoCounts && <InfoRow label="Result">{undoCountsSummary(run.undoCounts)}</InfoRow>}
                     {run.undoDetails.length > 0 && (
                         <TableContainer sx={{ ...tableBoxSx, mt: 1 }}>
                             <Table size="small" stickyHeader sx={{ minWidth: 520 }}>
@@ -285,10 +290,24 @@ function DetailsBody({ run }: { run: ImportRunDetailsDto }) {
 }
 
 /** One import: options, column mapping, rows not imported with their reasons, and its undo. Full screen on phones. */
-export function ImportRunDetailsDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function ImportRunDetailsDialog({
+    id,
+    onClose,
+    undoOffer,
+    onUndo,
+}: {
+    id: string | null;
+    onClose: () => void;
+    /** Whether this admin is offered "Undo this import" on the run (PR D); none: no Undo button. */
+    undoOffer?: (run: ImportRunDto) => ImportUndoOffer;
+    /** Opens the undo dialog (the caller closes this one). */
+    onUndo?: (id: string) => void;
+}) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const run = useImportRun(id);
+    const offer = run.data && undoOffer ? undoOffer(run.data) : null;
+    const expires = run.data && offer && offer.kind !== 'progress' ? undoExpiresAt(run.data) : null;
 
     return (
         <Dialog open={Boolean(id)} onClose={onClose} fullWidth maxWidth="md" fullScreen={phone} slotProps={{ paper: { sx: { borderRadius: phone ? 0 : '12px' } } }}>
@@ -318,8 +337,16 @@ export function ImportRunDetailsDialog({ id, onClose }: { id: string | null; onC
                     <Alert severity="error">{errorMessage(run.error, 'Could not load this import.')}</Alert>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.5 }}>
-                <Button variant="outlined" sx={actionButtonSx} onClick={onClose}>
+            <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.5, gap: 1, flexWrap: 'wrap' }}>
+                {expires !== null && (
+                    <Typography sx={{ ...hintSx, flex: '1 1 200px', minWidth: 0 }}>Can be undone until {formatWhen(new Date(expires).toISOString())}.</Typography>
+                )}
+                {offer && run.data && onUndo && (
+                    <Button variant="outlined" sx={{ ...actionButtonSx, minHeight: 36 }} startIcon={<UndoRoundedIcon />} onClick={() => onUndo(run.data.id)}>
+                        {offer.kind === 'undo' ? 'Undo this import…' : offer.label}
+                    </Button>
+                )}
+                <Button variant="outlined" sx={{ ...actionButtonSx, minHeight: 36 }} onClick={onClose}>
                     Close
                 </Button>
             </DialogActions>

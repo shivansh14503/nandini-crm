@@ -7,13 +7,17 @@ import type {
     ImportRunRowDetail,
     ImportUndoCounts,
     ImportUndoItemDetail,
+    ImportUndoOptions,
+    ImportUndoPlan,
+    ImportUndoSample,
+    ImportUndoStatus,
 } from '../types/importHistory.types';
 import { apiClient } from './apiClient';
 
 /**
  * Admin › Data › Import history (DAT-04 PR A, Jira CRM-261): `/api/admin/imports` (docs/api-plan.md, Import history).
- * Every route needs the Data admin area; user imports (`entity=users`) also need the Users area. Read-only in PR A:
- * the list (newest first, cursor paging) and one run's details.
+ * Every route needs the Data admin area; user imports (`entity=users`) also need the Users area. The list (newest
+ * first, cursor paging) and one run's details (PR A); "Undo this import" (PR D): its plan, starting it and stopping it.
  */
 
 const BASE = '/api/admin/imports';
@@ -117,6 +121,48 @@ function normaliseDetails(raw: RawRun): ImportRunDetailsDto {
     };
 }
 
+type RawPlan = Partial<Omit<ImportUndoPlan, 'created' | 'updated' | 'side' | 'samples'>> & {
+    created?: Partial<ImportUndoPlan['created']>;
+    updated?: Partial<ImportUndoPlan['updated']>;
+    side?: Partial<ImportUndoPlan['side']>;
+    samples?: Record<string, unknown>;
+};
+
+function normaliseSample(raw: unknown): ImportUndoSample {
+    const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    return { id: String(s.id ?? ''), code: str(s.code), name: str(s.name), reason: str(s.reason) };
+}
+
+function normalisePlan(raw: RawPlan): ImportUndoPlan {
+    const c = raw.created ?? {};
+    const u = raw.updated ?? {};
+    const side = raw.side ?? {};
+    const samples: Record<string, ImportUndoSample[]> = {};
+    for (const [key, list] of Object.entries(raw.samples ?? {})) if (Array.isArray(list)) samples[key] = list.map(normaliseSample);
+    const refusal = raw.refusal && typeof raw.refusal === 'object' ? { code: String(raw.refusal.code ?? ''), message: String(raw.refusal.message ?? '') } : null;
+    return {
+        canUndo: Boolean(raw.canUndo) && !refusal,
+        refusal,
+        expiresAt: str(raw.expiresAt),
+        created: {
+            total: num(c.total),
+            ready: num(c.ready),
+            changedSince: num(c.changedSince),
+            linkedSince: num(c.linkedSince),
+            merged: num(c.merged),
+            converted: num(c.converted),
+            alreadyDeleted: num(c.alreadyDeleted),
+            noAccess: num(c.noAccess),
+        },
+        updated: { records: num(u.records), ready: num(u.ready), conflicts: num(u.conflicts), already: num(u.already), noAccess: num(u.noAccess) },
+        side: { followUpsCancelled: num(side.followUpsCancelled), followUpsKept: num(side.followUpsKept), otherReverts: num(side.otherReverts) },
+        samples,
+        notUndone: Array.isArray(raw.notUndone) ? raw.notUndone.map(String).filter(Boolean) : [],
+    };
+}
+
+const runPath = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
 export const importHistoryService = {
     /** Imports newest first, filtered by module, who imported and status; `nextCursor` loads the next page. */
     async list(filters: ImportHistoryFilters, cursor: string | null, signal?: AbortSignal): Promise<ImportHistoryPage> {
@@ -132,6 +178,30 @@ export const importHistoryService = {
 
     /** One import: options, the column mapping it used, failed / skipped rows with reasons, and its undo state. */
     async get(id: string, signal?: AbortSignal): Promise<ImportRunDetailsDto> {
-        return normaliseDetails(unwrap(await apiClient.get<ApiResponse<RawRun>>(`${BASE}/${encodeURIComponent(id)}`, { signal })));
+        return normaliseDetails(unwrap(await apiClient.get<ApiResponse<RawRun>>(runPath(id), { signal })));
+    },
+
+    /**
+     * What "Undo this import" would do now: records deleted, values put back, records kept and why, with samples. A
+     * refusal (still running, already undone, older than 30 days, nothing to undo, a user import) is a 409, or comes
+     * back as `canUndo: false` with `refusal`; missing Delete / Edit rights on the modules it touched is a 403.
+     */
+    async undoPlan(id: string, signal?: AbortSignal): Promise<ImportUndoPlan> {
+        return normalisePlan(unwrap(await apiClient.get<ApiResponse<RawPlan>>(`${runPath(id)}/undo`, { signal })) ?? {});
+    },
+
+    /**
+     * Starts the undo (202 `{ undoStatus: 'queued' }`); it runs in the background, followed through `get`. Posting again
+     * on a partly undone or failed undo resumes it.
+     */
+    async undo(id: string, options: ImportUndoOptions = {}): Promise<{ undoStatus: ImportUndoStatus }> {
+        const body = options.deleteChanged ? { deleteChanged: true } : {};
+        const res = unwrap(await apiClient.post<ApiResponse<{ undoStatus?: ImportUndoStatus }>>(`${runPath(id)}/undo`, body));
+        return { undoStatus: res?.undoStatus ?? 'queued' };
+    },
+
+    /** Stops a running undo between items; what was undone stays undone (status `partly_undone`). */
+    async cancelUndo(id: string): Promise<void> {
+        await apiClient.post(`${runPath(id)}/undo/cancel`);
     },
 };

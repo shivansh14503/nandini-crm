@@ -153,6 +153,7 @@ const ACTION_LABELS: Record<string, string> = {
     SEND_INVITES: 'Invitations sent',
     PURGE: 'Purged',
     IMPORT: 'Imported',
+    IMPORT_UNDO: 'Undid import',
     MASS_ACTION: 'Mass update',
     LOGIN: 'Signed in',
     LOGIN_FAILED: 'Failed sign-in',
@@ -522,6 +523,21 @@ export function summarize(action: string, module: string, changes: unknown, labe
             const rows = created !== undefined && total !== undefined ? `${created} of ${total} rows` : total !== undefined ? `${total} rows` : 'rows';
             const file = text(c.fileName);
             return `Imported ${rows}${file ? ` from ${file}` : ''}`;
+        }
+        case 'IMPORT_UNDO': {
+            // "Undo this import" (DAT-04): "Undid the import of leads.xlsx: 118 deleted, 4 kept".
+            const counts = [
+                [count(c.deleted), 'deleted'],
+                [count(c.reverted), 'put back'],
+                [count(c.partial), 'partly put back'],
+                [count(c.kept), 'kept'],
+                [count(c.failed), 'failed'],
+            ]
+                .filter(([n]) => n !== undefined && n !== 0)
+                .map(([n, word]) => `${n} ${word}`);
+            const file = text(c.fileName);
+            const outcome = c.outcome === 'partly_undone' ? ' (partly)' : '';
+            return `Undid the import${file ? ` of ${file}` : ''}${outcome}${counts.length ? `: ${counts.join(', ')}` : ''}`;
         }
         case 'LOGIN_FAILED': {
             const reason = text(c.reason);

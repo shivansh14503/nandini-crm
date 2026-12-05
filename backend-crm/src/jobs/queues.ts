@@ -15,6 +15,7 @@ export const QUEUE_NAMES = {
     recordEvents: 'crm-events',
     massAction: 'crm-mass-action',
     recordMerge: 'crm-record-merge',
+    importUndo: 'crm-import-undo',
 } as const;
 
 /** How long a producer waits for Redis before falling back to synchronous processing. */
@@ -155,6 +156,18 @@ export const massActionQueue = () =>
  */
 export const recordMergeQueue = () =>
     getQueue(QUEUE_NAMES.recordMerge, {
+        attempts: 1,
+        removeOnComplete: { age: 24 * 60 * 60, count: 200 },
+        removeOnFail: { age: 7 * 24 * 60 * 60 },
+    });
+
+/**
+ * "Undo this import" (DAT-04 PR D; src/jobs/workers/importUndo.worker.ts): one job per undo, once each, one at a time.
+ * The ImportRun row holds the frozen items, the cursor and the counts; a stalled undo is picked up again from it by the
+ * import run sweep, never by a BullMQ retry.
+ */
+export const importUndoQueue = () =>
+    getQueue(QUEUE_NAMES.importUndo, {
         attempts: 1,
         removeOnComplete: { age: 24 * 60 * 60, count: 200 },
         removeOnFail: { age: 7 * 24 * 60 * 60 },

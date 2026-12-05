@@ -83,7 +83,7 @@ export interface ImportRunDetailsDto extends ImportRunDto {
      * name no record (no id, number or name; `redacted`), whoever asks: D4, the viewer's access to them is not checked.
      */
     details: ImportRunDetail[];
-    undoOptions: { deleteChanged?: boolean } | null;
+    undoOptions: { deleteChanged?: boolean; cancel?: boolean; cancelledBy?: string } | null;
     undoCounts: Record<string, number> | null;
     undoDetails: { item: string; label: string | null; outcome: string; reason: string | null }[];
 }
@@ -134,6 +134,17 @@ export function toImportRunDto(run: ImportRunRow, names: ReadonlyMap<string, str
     };
 }
 
+/** The undo's options as served: what was chosen and who cancelled, never the canceller's request origin (IP, session). */
+function servedUndoOptions(json: string | null): ImportRunDetailsDto['undoOptions'] {
+    const options = parseJson<Record<string, unknown> | null>(json, null);
+    if (!options || typeof options !== 'object') return null;
+    return {
+        deleteChanged: options.deleteChanged === true,
+        ...(options.cancel === true ? { cancel: true } : {}),
+        ...(typeof options.cancelledBy === 'string' ? { cancelledBy: options.cancelledBy } : {}),
+    };
+}
+
 export function toImportRunDetailsDto(run: ImportRunRow, names: ReadonlyMap<string, string>): ImportRunDetailsDto {
     const undoDetails = parseJson<unknown>(run.undoDetailsJson, []);
     return {
@@ -142,7 +153,7 @@ export function toImportRunDetailsDto(run: ImportRunRow, names: ReadonlyMap<stri
         mapping: parseJson<Record<string, string> | null>(run.mappingJson, null),
         headersKey: run.headersKey,
         details: servedRunDetails(parseRunDetails(run.detailsJson)),
-        undoOptions: parseJson<{ deleteChanged?: boolean } | null>(run.undoOptionsJson, null),
+        undoOptions: servedUndoOptions(run.undoOptionsJson),
         undoCounts: parseJson<Record<string, number> | null>(run.undoCountsJson, null),
         undoDetails: Array.isArray(undoDetails) ? (undoDetails as ImportRunDetailsDto['undoDetails']) : [],
     };
