@@ -24,6 +24,7 @@ import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
+import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -334,6 +335,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_EXPORT_FIELDS,
         highlights: ['Field sets per module', 'Column order', 'Default set'],
         keywords: ['export', 'fields', 'columns', 'field set', 'csv', 'excel', 'download', 'export fields'],
+    },
+    {
+        key: 'recycle-bin',
+        area: 'data',
+        title: 'Recycle Bin',
+        description: 'Deleted records of every module, who deleted them and when: restore them, and choose how long the bin keeps them before they are deleted for good.',
+        icon: <RestoreFromTrashOutlinedIcon />,
+        href: ROUTES.ADMIN_RECYCLE_BIN,
+        highlights: ['Restore deleted records', 'Who deleted what', 'Keep for N days'],
+        keywords: ['recycle bin', 'trash', 'deleted', 'restore', 'undelete', 'purge', 'bin'],
     },
     // Monitoring
     {

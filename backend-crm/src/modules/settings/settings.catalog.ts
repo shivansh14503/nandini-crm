@@ -8,3 +8,4 @@ import '../auth/sessionPolicy.js';
 import '../duplicates/duplicateRules.setting.js';
 import '../security-alerts/alertRules.setting.js';
 import '../system-health/systemHealth.setting.js';
+import '../recycle-bin/recycleBin.setting.js';

@@ -487,6 +487,10 @@ export function summarize(action: string, module: string, changes: unknown, labe
             return `Sent calendar invitations${guests !== undefined ? ` to ${guests} guest${guests === 1 ? '' : 's'}` : ''}`;
         }
         case 'PURGE': {
+            if (c.recycleBin === true) {
+                const days = count(c.purgeAfterDays);
+                return `Deleted for good from the recycle bin${days !== undefined ? ` (${days} days after the delete)` : ''}`;
+            }
             const emails = count(c.copies);
             return `Deleted ${emails !== undefined ? `${emails} ` : ''}logged email${emails === 1 ? '' : 's'} of ${text(c.username) || 'a person'}`;
         }

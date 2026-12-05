@@ -11,6 +11,7 @@ import '../modules/record-merge/recordMerge.undo.js';
 import { startImportRunSweep, stopImportRunSweep } from '../modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from '../modules/security-alerts/securityAlert.sweep.js';
 import { startSystemHealthCheck, stopSystemHealthCheck } from '../modules/system-health/systemHealth.check.js';
+import { startRecycleBinPurge, stopRecycleBinPurge } from '../modules/recycle-bin/recycleBin.purge.js';
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from '../modules/email/email.settings.js';
 import { closeMail } from '../services/mail.service.js';
@@ -36,6 +37,8 @@ async function main(): Promise<void> {
     startSecurityAlertSweep();
     // Storage and backup warnings (DAT-07 / DAT-08): the hourly check (one process at a time with Redis).
     startSystemHealthCheck();
+    // Recycle bin (DAT-06): the purge of records deleted longer ago than the setting's days (one process at a time).
+    startRecycleBinPurge();
 
     let stopping = false;
     const shutdown = async (signal: string) => {
@@ -47,6 +50,7 @@ async function main(): Promise<void> {
         stopImportRunSweep();
         stopSecurityAlertSweep();
         stopSystemHealthCheck();
+        stopRecycleBinPurge();
         await stopWorkers();
         closeMail();
         stopMailConfigRefresh();

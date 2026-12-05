@@ -95,6 +95,7 @@ import {
     STORAGE_WARNING_PERCENT,
 } from '../modules/system-health/systemHealth.rules.js';
 import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
+import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
@@ -932,5 +933,11 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.ok(emailTypes.includes("'system_health'"), 'EmailTemplateKey has system_health');
         const notificationTypes = readFileSync(path.join(FRONTEND_SRC, 'types/notification.types.ts'), 'utf8');
         assert.ok(notificationTypes.includes(`'${SYSTEM_HEALTH_ENTITY_MODULE}'`), 'NotificationEntityModule has system-health');
+    });
+
+    it('frontend types/recycleBin.types.ts matches the recycle bin setting (DAT-06)', async () => {
+        const frontend = await loadFrontend<{ RECYCLE_BIN_SETTING_KEY: string; PURGE_AFTER_DAYS: { min: number; max: number } }>('types/recycleBin.types.ts');
+        assert.equal(frontend.RECYCLE_BIN_SETTING_KEY, RECYCLE_BIN_SETTING.key);
+        assert.deepEqual(frontend.PURGE_AFTER_DAYS, PURGE_AFTER_DAYS);
     });
 });
