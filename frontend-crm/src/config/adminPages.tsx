@@ -18,6 +18,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
+import AltRouteOutlinedIcon from '@mui/icons-material/AltRouteOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
@@ -232,6 +233,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         keywords: ['pdf', 'print', 'quotation layout', 'letterhead', 'branding'],
     },
     // Automation
+    {
+        key: 'auto-assignment',
+        area: 'automation',
+        title: 'Auto-assignment',
+        description: 'Rules that pick the owner of a new lead left with Assigned To blank: by its fields, one person, taking turns or fewest open leads, skipping people who are away. Test a rule on a lead and see why each lead went where it did.',
+        icon: <AltRouteOutlinedIcon />,
+        href: ROUTES.ADMIN_AUTO_ASSIGNMENT,
+        highlights: ['Lead assignment rules', 'Round robin', 'Fallback owner', 'Run log'],
+        keywords: ['assignment rules', 'lead routing', 'lead distribution', 'round robin', 'auto assign', 'territory', 'owner', 'why was this assigned', 'rule run log'],
+    },
     {
         key: 'rating-rules',
         area: 'automation',

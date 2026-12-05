@@ -7,6 +7,7 @@ import { autoAssignModuleSchema, ruleCreateSchema, ruleIdParamSchema, ruleModule
 import { assignmentRulesService, autoAssignService, testBodySchema } from './autoAssign.service.js';
 import { ruleRunsService, runListQuerySchema } from './ruleRuns.service.js';
 import { z } from 'zod';
+import { prisma } from '../../config/prisma.js';
 
 /**
  * /api/admin/auto-assignment (Automation admin area) — Admin › Automation › Auto-assignment (AUT-02 + F-05, Jira
@@ -17,6 +18,7 @@ import { z } from 'zod';
  *   DELETE /rules/:id
  *   PUT    /rules/order              { module, ids }
  *   GET    /fields?module=           → the condition fields of the module (Form Builder fields, record fields)
+ *   GET    /groups                   → the security groups a rule can take turns between: { id, name, isActive, parentId, members }
  *   POST   /test                     { module, record (id or number), rule? } → what would happen (nothing is written)
  *   GET    /runs?module=&ruleId=&outcome=&cursor=&limit= → the run log (F-05), newest first
  * On / off and the fallback owner: the `automation.autoAssignment` company setting (/api/admin/settings).
@@ -57,6 +59,12 @@ autoAssignAdminRouter.delete('/rules/:id', async (req: Request, res: Response) =
 autoAssignAdminRouter.get('/fields', async (req: Request, res: Response) => {
     const { module } = ruleModuleQuerySchema.parse(req.query);
     sendSuccess(res, await conditionFieldsFor(module));
+});
+
+autoAssignAdminRouter.get('/groups', async (_req: Request, res: Response) => {
+    // Its own list: an Automation admin may not have the Users area that Admin › Security Groups needs.
+    const groups = await prisma.securityGroup.findMany({ select: { id: true, name: true, isActive: true, parentId: true, _count: { select: { members: true } } }, orderBy: { name: 'asc' } });
+    sendSuccess(res, groups.map((g) => ({ id: g.id, name: g.name, isActive: g.isActive, parentId: g.parentId, members: g._count.members })));
 });
 
 autoAssignAdminRouter.post('/test', async (req: Request, res: Response) => {

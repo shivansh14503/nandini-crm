@@ -97,6 +97,8 @@ import {
 import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
+import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
+import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
@@ -953,5 +955,19 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.equal(frontend.MAX_WINDOWS_PER_DAY, MAX_WINDOWS_PER_DAY);
         assert.deepEqual([...frontend.WEEKDAYS], [...WEEKDAYS]);
         assert.deepEqual(frontend.defaultBusinessHours(), defaultBusinessHours());
+    });
+    it('frontend types/autoAssignment.types.ts matches the auto-assignment setting and methods (AUT-02)', async () => {
+        const frontend = await loadFrontend<{
+            AUTO_ASSIGNMENT_SETTING_KEY: string;
+            AUTO_ASSIGN_MODULES: readonly string[];
+            ASSIGN_METHODS: readonly string[];
+            ASSIGN_METHOD_LABELS: Record<string, string>;
+            defaultAutoAssignment: () => unknown;
+        }>('types/autoAssignment.types.ts');
+        assert.equal(frontend.AUTO_ASSIGNMENT_SETTING_KEY, AUTO_ASSIGNMENT_SETTING.key);
+        assert.deepEqual([...frontend.AUTO_ASSIGN_MODULES], [...AUTO_ASSIGN_MODULES]);
+        assert.deepEqual([...frontend.ASSIGN_METHODS], [...ASSIGN_METHODS]);
+        assert.deepEqual(frontend.ASSIGN_METHOD_LABELS, ASSIGN_METHOD_LABELS);
+        assert.deepEqual(frontend.defaultAutoAssignment(), defaultAutoAssignment());
     });
 });

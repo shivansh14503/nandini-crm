@@ -1078,8 +1078,8 @@ changes for users until an admin turns them on.
 - [ ] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). Leads, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;
-      api-plan §2.15, system-design §8.22); PR B the Admin › Automation › Auto-assignment page with "Test on a record"
-      and the run log; PR C "Why was this assigned?" on the lead and a blank Assigned To on the lead form.
+      api-plan §2.15, system-design §8.22); **PR B** (2026-12-05) the Admin › Automation › Auto-assignment page with
+      "Test on a lead" and the run log; PR C "Why was this assigned?" on the lead and a blank Assigned To on the lead form.
 - [ ] AUT-03 Approvals (off by default) — L, Should, P9
 - [ ] AUT-04 SLA policies and escalation — XL, Should, P10
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14
