@@ -21,6 +21,7 @@ import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepart
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -300,6 +301,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_DUPLICATES,
         highlights: ['Find groups', 'Merge', 'Not duplicates', 'Undo'],
         keywords: ['duplicates', 'dedupe', 'find duplicates', 'duplicate finder', 'not duplicates', 'dismissed', 'merge', 'merge records', 'undo merge', 'merge history', 'data quality'],
+    },
+    {
+        key: 'import-history',
+        area: 'data',
+        title: 'Import History',
+        description: 'Every bulk import from a spreadsheet: who imported which file into which module, what it added, skipped or failed and why, with the column mapping it used.',
+        icon: <FileUploadOutlinedIcon />,
+        href: ROUTES.ADMIN_IMPORT_HISTORY,
+        // "Undo an import" (highlight) and undo / rollback (keywords) join with the undo (DAT-04 PR D).
+        highlights: ['Who imported what', 'Rows not imported', 'Column mapping'],
+        keywords: ['import', 'upload', 'history', 'import history', 'bulk import', 'spreadsheet', 'excel', 'csv'],
     },
     // Monitoring
     {

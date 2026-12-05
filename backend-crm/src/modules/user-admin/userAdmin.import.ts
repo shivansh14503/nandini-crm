@@ -5,6 +5,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import { currentAuditOrigin, runWithAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
+import { importRunStore } from '../imports/importRun.store.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { inviteService, type InviteRecipient, type InviteSendOutcome } from '../auth/invite.service.js';
@@ -455,6 +456,11 @@ export interface UserImportDeps {
      * Never throws. Left out (tests): no alert.
      */
     noteAdminGrants?(actor: string, users: readonly CreatedUserRecord[]): Promise<void>;
+    /**
+     * Import history (DAT-04): adds the batch's counts to the import's `ImportRun` (entity `users`, listed read-only in
+     * Admin › Data › Import history). Left out (tests): nothing recorded.
+     */
+    recordRun?(batch: { id: string; fileName?: string | null; user: { id: number; username: string }; origin?: AuditOrigin; rows: number; created: number; failed: number }): Promise<void>;
     origin(): AuditOrigin | undefined;
     /** Milliseconds (the invite time budget). */
     now(): number;
@@ -692,6 +698,13 @@ export function createUserImportService(deps: UserImportDeps) {
                         changes: { entity: 'users', fileName: body.fileName, total: rows.length, created: created - alreadyAdded, failed, ...(alreadyAdded ? { alreadyAdded } : {}) },
                     }),
                 );
+                // Rows an earlier try of this batch added were counted by that try.
+                const recordRun = deps.recordRun;
+                if (recordRun) {
+                    await quietly('the import history', () =>
+                        recordRun({ id: importId, fileName: body.fileName, user: { id: actor.id, username: actor.username }, origin: deps.origin(), rows: rows.length - alreadyAdded, created: created - alreadyAdded, failed }),
+                    );
+                }
                 return { dryRun: false, total: rows.length, created, failed, rows };
             });
         },
@@ -714,6 +727,7 @@ export const userImportService = createUserImportService({
             users.map((u) => ({ username: u.username, name: u.fullName, role: u.role, before: NO_ADMIN_AREAS, after: u.adminGrant })),
             { via: 'user_import' },
         ),
+    recordRun: (batch) => importRunStore.recordUserBatch(batch),
     origin: currentAuditOrigin,
     now: Date.now,
 });

@@ -1161,7 +1161,21 @@ changes for users until an admin turns them on.
       soft-deletes them in a background run (`crm-mass-action`) that writes each record through its module's service
       as the admin, with live progress, cancel, resume after a restart, per-record failures and a run history; no
       notification per record (system-design §5.7, api-plan *Mass update*, database-design §4.35 `MassAction`).
-- [ ] DAT-04 Import upgrades — M, Should, P2. Duplicate handling builds on DAT-01 PR B's batched matching (`findDuplicatesBatch`).
+- [ ] DAT-04 Import upgrades — M, Should, P2 (CRM-261). Duplicate handling builds on DAT-01 PR B's batched matching (`findDuplicatesBatch`).
+      Five PRs in the order A → D → B → C, E any time after A (undo ships before update mode, so no write path ships
+      without its revert). Owner defaults: quotations and activities stay create-only; a blank cell keeps the current
+      value (no clear marker); **user import is SEC-11b's Bulk add**, only listed read-only in Import history (no
+      update or undo of users); saved mappings are not added to the Users / Holidays import dialogs.
+      **PR A, Import runs + read-only history** (2026-12-05, CRM-261): one `ImportRun` per import (migration
+      `20270125090000_import_runs`, undo columns included for PR D), written by `importService.start` (queued and inline
+      paths), `processImport` (running, progress + heartbeat every 2 s, outcome with the first 500 failed / skipped
+      rows) and the worker (`ensureRun`, `fail`); the job status answers from it once the BullMQ job is gone; an
+      interrupted sweep (60 s, API and worker) marks dead runs `interrupted`; Bulk add batches add up on an `users`
+      run; `/api/admin/imports` list + details (Data area; user imports also need the Users area); the wizard sends
+      `headers` / `mapping`; Admin › Data › Import history page with details and Audit log links, "Open in Import
+      history" from the import results (system-design §5 *Import flow*, §5.10, §8.18; api-plan §2.6, §2.11;
+      database-design §4.40). Next: PR D Undo this import, PR B Update existing records, PR C server preview, PR E
+      saved column mappings.
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
       (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409

@@ -1,0 +1,145 @@
+import { IMPORT_DUPLICATE_MODULE } from '@/components/common/import/types';
+import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
+import type { ImportMatchBy, ImportRunDto, ImportRunEntity, ImportRunStatus, ImportUndoStatus } from '@/types/importHistory.types';
+import { fmtCount, fmtInstant } from '@/utils/formats';
+
+/** The import wizard's modules, in navbar order (every CRM module has an import). */
+export const IMPORT_HISTORY_MODULES: readonly CrmModuleKey[] = CRM_MODULE_KEYS;
+
+export const entityLabel = (entity: ImportRunEntity): string => (entity === 'users' ? 'Users' : CRM_MODULE_LABELS[entity] ? moduleNavLabel(entity) : entity);
+
+/** "lead" / "leads", "activity" / "activities", "partner company" / "partner companies", "user" / "users". */
+export function entityNoun(entity: ImportRunEntity, count: number): string {
+    const plural = (entity === 'users' ? 'Users' : (CRM_MODULE_LABELS[entity] ?? entity)).toLowerCase();
+    if (count === 1) return plural.endsWith('ies') ? `${plural.slice(0, -3)}y` : plural.replace(/s$/, '');
+    return plural;
+}
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** "Lead Number", "Email", "Mobile", "Partner Name": what an update import matched records by. */
+export function matchByLabel(entity: ImportRunEntity, by: ImportMatchBy): string {
+    if (by === 'number') return `${entityNoun(entity, 1).split(' ').map(capitalise).join(' ')} Number`;
+    if (by === 'email') return 'Email';
+    if (by === 'mobile') return 'Mobile';
+    return 'Partner Name';
+}
+
+/** "Add new records", or "Update existing records · by Email (also adds unmatched rows)". */
+export function modeLabel(run: Pick<ImportRunDto, 'entity' | 'mode' | 'matchBy' | 'addUnmatched'>): { title: string; detail: string | null } {
+    if (run.mode !== 'update') return { title: 'Add new records', detail: null };
+    const by = run.matchBy ? `by ${matchByLabel(run.entity, run.matchBy)}` : null;
+    return { title: 'Update existing records', detail: [by, run.addUnmatched ? 'adds unmatched rows' : null].filter(Boolean).join(' · ') || null };
+}
+
+/** What the import did with rows that look like existing records (modules with duplicate rules); null elsewhere. */
+export function duplicatesLabel(run: Pick<ImportRunDto, 'entity' | 'onWarn' | 'mode'>): string | null {
+    if (run.entity === 'users' || !IMPORT_DUPLICATE_MODULE[run.entity]) return null;
+    if (run.mode === 'update') return 'Skipped (new rows only)';
+    return run.onWarn === 'create' ? 'Added anyway (audited)' : 'Skipped';
+}
+
+type PillStyle = { label: string; color: string; bg: string; border: string };
+
+const tone = {
+    info: { color: 'var(--mui-palette-info-main)', bg: 'var(--mui-palette-info-soft)', border: 'var(--mui-palette-info-softBorder)' },
+    brand: { color: 'var(--crm-text-blue-700)', bg: 'var(--mui-palette-primary-soft)', border: 'var(--mui-palette-primary-softBorder)' },
+    success: { color: 'var(--mui-palette-success-main)', bg: 'var(--mui-palette-success-soft)', border: 'var(--mui-palette-success-softBorder)' },
+    warning: { color: 'var(--crm-amber-700)', bg: 'var(--mui-palette-warning-soft)', border: 'var(--mui-palette-warning-softBorder)' },
+    error: { color: 'var(--mui-palette-error-main)', bg: 'var(--mui-palette-error-soft)', border: 'var(--mui-palette-error-softBorder)' },
+    neutral: { color: 'var(--crm-slate-700)', bg: 'var(--mui-palette-background-subtle)', border: 'var(--mui-palette-border-main)' },
+} as const;
+
+export const STATUS_STYLE: Record<ImportRunStatus, PillStyle> = {
+    queued: { label: 'Waiting to start', ...tone.info },
+    running: { label: 'Importing', ...tone.brand },
+    completed: { label: 'Completed', ...tone.success },
+    cancelled: { label: 'Cancelled', ...tone.warning },
+    failed: { label: 'Failed', ...tone.error },
+    interrupted: { label: 'Interrupted', ...tone.warning },
+};
+
+export const STATUS_OPTIONS: { value: ImportRunStatus; label: string }[] = (Object.keys(STATUS_STYLE) as ImportRunStatus[]).map((value) => ({
+    value,
+    label: STATUS_STYLE[value].label,
+}));
+
+export const UNDO_STATUS_STYLE: Record<ImportUndoStatus, PillStyle> = {
+    queued: { label: 'Undo waiting', ...tone.info },
+    running: { label: 'Undoing', ...tone.brand },
+    undone: { label: 'Undone', ...tone.neutral },
+    partly_undone: { label: 'Partly undone', ...tone.warning },
+    undo_failed: { label: 'Undo failed', ...tone.error },
+};
+
+/** What a listed row's outcome is called, with its color. */
+export function rowOutcomeStyle(outcome: string): { label: string; color: string } {
+    if (outcome === 'failed') return { label: 'Failed', color: 'var(--mui-palette-error-main)' };
+    if (outcome === 'skipped_unmatched') return { label: 'Skipped: no match', color: 'var(--crm-amber-700)' };
+    if (outcome.startsWith('skipped')) return { label: 'Skipped: possible duplicate', color: 'var(--crm-amber-700)' };
+    if (outcome === 'updated') return { label: 'Updated', color: 'var(--mui-palette-success-main)' };
+    if (outcome === 'unchanged') return { label: 'No change', color: 'var(--mui-palette-text-secondary)' };
+    if (outcome.startsWith('created')) return { label: 'Added', color: 'var(--mui-palette-success-main)' };
+    return { label: capitalise(outcome.replace(/_/g, ' ')), color: 'var(--crm-slate-700)' };
+}
+
+/** What one undo item ended as (PR D). */
+export const UNDO_OUTCOME_LABEL: Record<string, string> = {
+    deleted: 'Deleted',
+    reverted: 'Put back',
+    partial: 'Partly put back',
+    kept: 'Kept',
+    already: 'Already undone',
+    failed: 'Failed',
+};
+
+export const formatWhen = (iso: string | null): string => (iso ? fmtInstant(iso) || '—' : '—');
+
+export const runByName = (run: Pick<ImportRunDto, 'requestedBy' | 'requestedByName'>, names?: Map<string, string>): string =>
+    run.requestedByName || names?.get(run.requestedBy.toLowerCase()) || run.requestedBy || '—';
+
+/** "120 added · 4 updated · 3 skipped · 1 failed" (zero counts left out; "Nothing imported" when all are zero). */
+export function countsSummary(run: Pick<ImportRunDto, 'created' | 'updated' | 'unchanged' | 'skipped' | 'failed'>): string {
+    const parts = [
+        run.created ? `${fmtCount(run.created)} added` : '',
+        run.updated ? `${fmtCount(run.updated)} updated` : '',
+        run.unchanged ? `${fmtCount(run.unchanged)} no change` : '',
+        run.skipped ? `${fmtCount(run.skipped)} skipped` : '',
+        run.failed ? `${fmtCount(run.failed)} failed` : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'Nothing imported';
+}
+
+export const headCellSx = {
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    color: 'var(--crm-slate-600)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.03em',
+    backgroundColor: 'var(--mui-palette-background-subtle)',
+    whiteSpace: 'nowrap',
+    py: 1.1,
+} as const;
+
+export const cellSx = { py: 0.9, fontSize: '0.82rem', color: 'var(--crm-slate-700)', verticalAlign: 'top' } as const;
+
+/** Outlined toolbar / row action button (brand hover), at least 32 px tall for touch. */
+export const actionButtonSx = {
+    textTransform: 'none',
+    fontWeight: 600,
+    fontSize: '0.78rem',
+    borderRadius: '8px',
+    minHeight: 32,
+    border: '1px solid var(--mui-palette-border-main)',
+    color: 'var(--crm-slate-700)',
+    backgroundColor: 'var(--mui-palette-background-paper)',
+    transition: 'all 0.15s ease',
+    '&:hover': {
+        borderColor: 'var(--crm-blue-300)',
+        backgroundColor: 'var(--mui-palette-primary-soft)',
+        color: 'var(--crm-text-blue-700)',
+    },
+} as const;
+
+export const sectionTitleSx = { fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' } as const;
+export const hintSx = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 } as const;

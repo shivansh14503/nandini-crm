@@ -2532,6 +2532,84 @@ model RecordMergeMove {
   @@index([mergeId, tableName])
 }
 
+// ── Import history (Admin › Data › Import history, DAT-04) ───────────────────────
+
+/// One bulk import (DataImportWizard, and SEC-11b user imports for listing), DAT-04 (imports/importRun.store.ts,
+/// database-design §4.40). id = importId = the audit requestId of every entry the import wrote; created / updated record
+/// ids are read from AuditLog by requestId (kept forever). Also the job-status fallback once the BullMQ job is gone, and
+/// the undo state (undo* columns, used from DAT-04 PR D). Every store write is an `updateMany` by id, so jobs queued
+/// before the table existed (no row) are simply not recorded until `ensureRun` creates their row on pick-up.
+model ImportRun {
+  id              String    @id @db.NVarChar(50)
+  /// ImportEntity (`leads` … `activities`) | `users` (Admin › Users › Bulk add, SEC-11b).
+  entity          String    @db.NVarChar(30)
+  fileName        String?   @db.NVarChar(255)
+  /// add | update
+  mode            String    @default("add") @db.NVarChar(10)
+  /// skip | create: what rows matching a Warn duplicate rule did (rows created).
+  onWarn          String    @default("skip") @db.NVarChar(10)
+  /// number | email | mobile | name (mode update)
+  matchBy         String?   @db.NVarChar(10)
+  addUnmatched    Boolean   @default(false)
+  /// The ImportMapping used, if any (DAT-04 PR E), and its name at the time.
+  mappingId       String?   @db.NVarChar(50)
+  mappingName     String?   @db.NVarChar(120)
+  /// `{ fieldKey: header }` snapshot of the wizard's column mapping (JSON).
+  mappingJson     String?   @db.NVarChar(Max)
+  /// sha256 (hex) of the file's sorted, normalised headers: recalls the last mapping for the same headers.
+  headersKey      String?   @db.NVarChar(64)
+  /// queued | running | completed | cancelled | failed | interrupted
+  status          String    @db.NVarChar(20)
+  total           Int       @default(0)
+  processed       Int       @default(0)
+  created         Int       @default(0)
+  updated         Int       @default(0)
+  unchanged       Int       @default(0)
+  /// Duplicates + unmatched rows.
+  skipped         Int       @default(0)
+  failed          Int       @default(0)
+  warnedCreated   Int       @default(0)
+  /// At most 500 `{ rowNumber, outcome, reasons[], matches?, recordId?, code? }` (JSON), in row order; counts cover all.
+  detailsJson     String?   @db.NVarChar(Max)
+  /// Why the run failed or stopped.
+  message         String?   @db.NVarChar(500)
+  /// The upload request's audit origin (JSON).
+  originJson      String?   @db.NVarChar(Max)
+  requestedById   Int
+  requestedBy     String    @db.NVarChar(50)
+  createdAt       DateTime  @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  /// Written with the progress (at most every 2 s); a queued / running run silent for 5 minutes with no live job is
+  /// marked `interrupted` by the sweep.
+  heartbeatAt     DateTime?
+  /// Undo (DAT-04 PR D, RecordMerge pattern). queued | running | undone | partly_undone | undo_failed
+  undoStatus      String?   @db.NVarChar(20)
+  undoRequestId   String?   @db.NVarChar(50)
+  undoOriginJson  String?   @db.NVarChar(Max)
+  /// `{ deleteChanged }` (JSON)
+  undoOptionsJson String?   @db.NVarChar(500)
+  /// Frozen item list for a resume (JSON); NULL when finished.
+  undoItemsJson   String?   @db.NVarChar(Max)
+  undoProcessed   Int       @default(0)
+  undoTotal       Int       @default(0)
+  /// `{ deleted, reverted, partial, kept, already, failed }` (JSON)
+  undoCountsJson  String?   @db.NVarChar(1000)
+  /// At most 500 `{ item, label, outcome, reason }` (JSON)
+  undoDetailsJson String?   @db.NVarChar(Max)
+  undoRequestedBy String?   @db.NVarChar(50)
+  undoRequestedAt DateTime?
+  undoFinishedAt  DateTime?
+  undoClaimToken  String?   @db.NVarChar(50)
+  undoHeartbeatAt DateTime?
+
+  @@index([createdAt])
+  @@index([entity, createdAt])
+  @@index([requestedBy, entity, createdAt])
+  @@index([status])
+  @@index([undoStatus])
+}
+
 // ── Holidays (Admin › Holidays) ────────────────────────────────────────────────
 
 /// A company holiday an admin keeps in Admin › Holidays. Active holidays show on everyone's calendar as all-day

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge as MuiBadge, Box, Button, ButtonBase, InputAdornment, MenuItem, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
@@ -171,6 +171,23 @@ export function AuditLogView() {
         if (link) router.replace(ROUTES.AUDIT_LOG, { scroll: false });
     }, [link, router]);
 
+    // `?requestId=<id>` (Admin › Data › Import history's "Audit log": an import's id is the request id of every entry it
+    // wrote): the All tab filtered to that request; the filter is applied once the controller exists (below), then the
+    // link is taken off the address.
+    const linkRequestId = params.get('requestId');
+    const [usedRequestLink, setUsedRequestLink] = useState<string | null>(null);
+    if (linkRequestId !== usedRequestLink) {
+        setUsedRequestLink(linkRequestId);
+        if (linkRequestId) {
+            setTab('all');
+            setActiveUser(null);
+            setSelectedId(null);
+            setAlertId(null);
+            setSearchInput('');
+            setQ('');
+        }
+    }
+
     // Search applies after a short pause in typing.
     useEffect(() => {
         const timer = setTimeout(() => setQ(searchInput.trim()), 400);
@@ -197,6 +214,17 @@ export function AuditLogView() {
     const fields = useAuditFilterFields(facets.data, { withoutUser: userLog });
     const controller = useFilterController({ module: AUDIT_FILTER_SCOPE, title: 'Audit Log', fields });
     const { criteria } = controller;
+    const appliedRequestLink = useRef<string | null>(null);
+    useEffect(() => {
+        if (!linkRequestId) {
+            appliedRequestLink.current = null;
+            return;
+        }
+        if (appliedRequestLink.current === linkRequestId) return;
+        appliedRequestLink.current = linkRequestId;
+        controller.apply({ conditions: { requestId: { op: 'contains', value: linkRequestId } } });
+        router.replace(ROUTES.AUDIT_LOG, { scroll: false });
+    }, [linkRequestId, controller, router]);
 
     const category: CategoryTab = tab === 'users' ? userCategory : tab === 'alerts' ? 'all' : tab;
     const query = useMemo(() => {

@@ -1,10 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material';
-import { FileDownloadOutlined } from '@mui/icons-material';
-import { isImportFinished, type TrackedImport } from '@/services/importTracker';
-import { downloadImportErrors, importDuplicateMatchText, importDuplicateRows, importProblemRows } from './importErrorsFile';
+import { FileDownloadOutlined, HistoryRounded } from '@mui/icons-material';
+import { ROUTES } from '@/config/constants';
+import { useAuth } from '@/context/AuthContext';
+import { hasAdminArea } from '@/utils/adminRoles';
+import { importTracker, isImportFinished, type TrackedImport } from '@/services/importTracker';
+import { downloadImportErrors, importDuplicateMatchText, importDuplicateRows, importProblemRows, importRowsNotListed, notListedText } from './importErrorsFile';
 
 const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -93,6 +97,9 @@ const rowNumberSx = { fontSize: '0.75rem', fontWeight: 700, color: 'var(--crm-sl
  * polled every second.
  */
 export function ImportProgressPanel({ item, compact = false }: { item: TrackedImport; compact?: boolean }) {
+    const { user } = useAuth();
+    // Admin › Data › Import history is open to admins with the Data area only (DAT-04).
+    const canOpenHistory = hasAdminArea(user, 'data');
     const finished = isImportFinished(item);
     const now = useNow(!finished);
     const noun = item.plural.toLowerCase();
@@ -165,6 +172,7 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
 
     const problems = importProblemRows(item);
     const duplicateRows = importDuplicateRows(item);
+    const notListed = importRowsNotListed(item);
     const warnedCreated = item.result?.warnedCreated ?? 0;
     const created = item.created;
     let severity: 'success' | 'warning' | 'error' | 'info' = 'success';
@@ -180,7 +188,9 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
     } else {
         if (item.failedCount > 0 || skipped > 0) severity = created > 0 ? 'warning' : 'error';
         else if (duplicates > 0) severity = 'warning';
-        summary = `Imported ${created} of ${item.total + skipped} ${noun}.${problems.length ? ` ${pluralize(problems.length, 'row')} could not be imported.` : ''}`;
+        // From the counts, not the listed rows: a result read back from the import's history lists 500 rows at most.
+        const notImported = item.failedCount + skipped;
+        summary = `Imported ${created} of ${item.total + skipped} ${noun}.${notImported ? ` ${pluralize(notImported, 'row')} could not be imported.` : ''}`;
     }
     // Rows that looked like existing records: skipped (listed below), or created anyway and audited.
     const duplicateNotes = [
@@ -195,12 +205,35 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                 {summary}
             </Alert>
             {(item.phase === 'completed' || item.phase === 'cancelled') && (
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length ? 1.5 : 0 }}>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length || canOpenHistory || notListed ? 1.5 : 0 }}>
                     <Stat label="Created" value={created} color="var(--mui-palette-success-main)" />
                     <Stat label="Failed" value={item.failedCount} color={item.failedCount ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-900)'} />
                     <Stat label="Skipped" value={skipped} color="var(--crm-slate-900)" />
                     {duplicates > 0 && <Stat label="Possible duplicates" value={duplicates} color="var(--mui-palette-warning-main)" />}
                     {item.phase === 'cancelled' && <Stat label="Not run" value={item.total - item.processed} color="var(--crm-slate-900)" />}
+                </Box>
+            )}
+            {notListed > 0 && (
+                <Typography
+                    sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mb: problems.length || duplicateRows.length || canOpenHistory ? 1.5 : 0 }}
+                >
+                    {notListedText(notListed)}
+                </Typography>
+            )}
+            {canOpenHistory && (
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: problems.length || duplicateRows.length ? 1.5 : 0 }}>
+                    <Button
+                        size="small"
+                        component={Link}
+                        href={`${ROUTES.ADMIN_IMPORT_HISTORY}?import=${encodeURIComponent(item.importId)}`}
+                        // From the expanded background window (mounted app-wide), shrink it to its corner card first so it
+                        // doesn't stay open over the history page; for the wizard's own import this changes nothing.
+                        onClick={() => importTracker.minimize(item.importId)}
+                        startIcon={<HistoryRounded fontSize="small" />}
+                        sx={{ ...outlinedBtnSx, textDecoration: 'none' }}
+                    >
+                        Open in Import History
+                    </Button>
                 </Box>
             )}
             {problems.length > 0 && (

@@ -39,6 +39,11 @@ export interface ImportResult {
     warnedCreated?: number;
     /** The owner cancelled it part-way; rows imported before that stay. */
     cancelled?: boolean;
+    /**
+     * Read back from the import's history (DAT-04, the job was gone): `failed` / `skipped` list only the first 500 rows.
+     * The job's `failedCount` / `skippedCount` are the totals.
+     */
+    listTruncated?: boolean;
 }
 
 /** POST /api/import/:entity: queued in the background (202) or, when the queue is down, run immediately (200). */
@@ -50,7 +55,13 @@ export interface ImportJob {
     importId: string;
     entity: ImportEntity;
     total: number;
-    /** BullMQ state (waiting | active | completed | failed | delayed …), or `cancelled` for a queued import removed by Cancel. */
+    /**
+     * BullMQ state (waiting | active | completed | failed | delayed …), or `cancelled` for a queued import removed by
+     * Cancel. When the queue no longer has the job (run without the queue, older than 24 h, Redis down) the server
+     * answers from the import's history row (DAT-04 `ImportRun`) in the same states: an interrupted import (the server
+     * stopped mid-import) is `failed` with its counts so far, a finished one `completed` with its `result` (row lists
+     * from the first 500 kept rows).
+     */
     state: string;
     /** 0–100: processed / total. */
     progress: number;
@@ -65,11 +76,39 @@ export interface ImportJob {
     failedReason?: string;
 }
 
+/** The API's limits on `headers` (≤500, each ≤255 characters) and `mapping` (≤300 entries, keys ≤200 characters). */
+const MAX_HEADERS = 500;
+const MAX_HEADER_LENGTH = 255;
+const MAX_MAPPING_ENTRIES = 300;
+const MAX_FIELD_KEY_LENGTH = 200;
+
+/** The headers and the mapped fields (unmapped ones dropped) within the API's limits, for `start`. */
+export function importMappingSnapshot(headers: readonly string[], mapping: Record<string, string>): { headers: string[]; mapping: Record<string, string> } {
+    return {
+        headers: headers.slice(0, MAX_HEADERS).map((h) => h.slice(0, MAX_HEADER_LENGTH)),
+        mapping: Object.fromEntries(
+            Object.entries(mapping)
+                .filter(([key, header]) => Boolean(header) && key.length <= MAX_FIELD_KEY_LENGTH)
+                .slice(0, MAX_MAPPING_ENTRIES)
+                .map(([key, header]) => [key, header.slice(0, MAX_HEADER_LENGTH)])
+        ),
+    };
+}
+
 export const importService = {
     async start(
         entity: ImportEntity,
         rows: { rowNumber: number; values: Record<string, string> }[],
-        options: { fileName?: string; duplicates?: { onWarn: ImportDuplicateMode } } = {}
+        options: {
+            fileName?: string;
+            duplicates?: { onWarn: ImportDuplicateMode };
+            /**
+             * The file's column headers and the wizard's mapping (`{ fieldKey: header }`), kept on the import's history
+             * row (DAT-04): shown in Import history, and recalled for the next file with the same headers.
+             */
+            headers?: string[];
+            mapping?: Record<string, string>;
+        } = {}
     ): Promise<ImportStart> {
         const res = await apiClient.post<ApiResponse<ImportStart>>(`/api/import/${entity}`, { rows, ...options });
         return res.data;

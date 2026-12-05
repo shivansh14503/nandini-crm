@@ -15,7 +15,7 @@ import {
     StepLabel,
     Stepper,
 } from '@mui/material';
-import { DEFAULT_IMPORT_DUPLICATE_MODE, importService, type ImportDuplicateMode } from '@/services/import.service';
+import { DEFAULT_IMPORT_DUPLICATE_MODE, importMappingSnapshot, importService, type ImportDuplicateMode } from '@/services/import.service';
 import { importTracker, isImportFinished, useTrackedImport, type ImportSourceFile } from '@/services/importTracker';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { FileUploadDropzone } from './FileUploadDropzone';
@@ -122,6 +122,8 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
             const started = await importService.start(entity, rows, {
                 fileName: parsed?.fileName,
                 ...(hasDuplicateRules ? { duplicates: { onWarn: duplicateMode } } : {}),
+                // Kept on the import's history row: Admin › Data › Import history shows it (DAT-04).
+                ...(parsed ? importMappingSnapshot(parsed.headers, mapping) : {}),
             });
             const skipped = mappedRows.filter((r) => r.errors.length > 0).map(({ rowNumber, errors }) => ({ rowNumber, errors }));
             const source: ImportSourceFile | undefined = parsed
