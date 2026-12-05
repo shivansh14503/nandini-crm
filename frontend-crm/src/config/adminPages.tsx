@@ -9,6 +9,7 @@ import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
+import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
@@ -183,6 +184,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.HOLIDAYS,
         highlights: ['Holiday list', 'Import', 'Year filter', 'On the calendar'],
         keywords: ['calendar', 'leave', 'public holidays', 'non working days'],
+    },
+    {
+        key: 'business-hours',
+        area: 'company',
+        title: 'Business Hours',
+        description: 'Set the company\u2019s opening hours for each day of the week and whether holidays are closed days. Assignment, SLA timers and "business days" rules count time by them.',
+        icon: <ScheduleOutlinedIcon />,
+        href: ROUTES.ADMIN_BUSINESS_HOURS,
+        highlights: ['Opening hours', 'Weekly off', 'Lunch break', 'Holidays closed'],
+        keywords: ['working hours', 'office hours', 'shift', 'working days', 'weekly off', 'business days', 'opening hours', 'timings'],
     },
     // Customization
     {
