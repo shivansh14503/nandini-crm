@@ -1498,6 +1498,7 @@ off, a blank Assigned To still answers 400 "Assigned Representative is required.
 | PATCH | `/rules/:id` | Any of the above plus `updatedAt` → the rule; 409 `STALE_WRITE`; a new pool or method restarts its turns |
 | DELETE | `/rules/:id` | → 204; audited CONFIG `DELETE` |
 | PUT | `/rules/order` | `{ module, ids }` (exactly the module's rules) → the rules in the new order; 409 `STALE_WRITE` when they differ |
+| GET | `/groups` | → the security groups a rule can take turns between: `[{ id, name, isActive, parentId, members }]` (archived ones flagged; members of active sub-groups count at run time) |
 | GET | `/fields` | `?module=` → the condition fields `{ key, label, kind, options? }` (Form Builder fields, record fields, users as options of user fields) |
 | POST | `/test` | `{ module, record (id or number, e.g. LD-1004), rule? (a draft, tested alone without the fallback) }` → `{ record: { id, code, name, assignedTo }, decision: { outcome, username, rule, trials, businessOpen, fallback? }, enabled }`. Nothing is written or turned (F-05 "Test on a record") |
 | GET | `/runs` | `?module=&ruleId=&outcome=rule\|fallback\|creator&cursor=&limit=` (≤ 100, default 25) → `{ items: [{ id, at, engine, module, entityType, entityId, entityCode, entityName, ruleId, ruleName, outcome, result, trigger, actor, detail: { trials, businessOpen, fallback } }], nextCursor }`, newest first |

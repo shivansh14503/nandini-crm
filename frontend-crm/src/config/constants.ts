@@ -103,6 +103,7 @@ export const ROUTES = {
     ADMIN_EXPORT_FIELDS: '/admin/export-fields',
     ADMIN_RECYCLE_BIN: '/admin/recycle-bin',
     ADMIN_BUSINESS_HOURS: '/admin/business-hours',
+    ADMIN_AUTO_ASSIGNMENT: '/admin/auto-assignment',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',
