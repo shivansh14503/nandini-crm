@@ -1477,6 +1477,38 @@ empty day is closed. Default: Monday to Saturday 09:00 to 19:00, Sunday closed, 
 | --- | --- | --- |
 | POST | `/preview` | `{ hours? }` (the setting's shape; absent = the saved hours) → `{ timeZone, now, openNow, closesAt, nextOpening, in4BusinessHours, in2BusinessDays, days: [{ day, weekday, open: [{ start, end }], holiday }] }`: wall clocks (`YYYY-MM-DDTHH:mm`) in the business time zone, `closesAt` only while open, `nextOpening` only while closed (null when nothing opens within a year), `in2BusinessDays` a day, `days` the next 14 days with the holiday that closes a day |
 
+### 2.15 Auto-assignment and the rule run log (AUT-02 + F-05, Jira CRM-265) 🔐
+
+On / off per module and the fallback owner: the `automation.autoAssignment` company setting (`GET / PUT
+/api/admin/settings/automation.autoAssignment`, Automation admin area, audited as Configuration), as of 2026-12-05:
+`{ leads: { enabled, fallbackOwner } }`, default off. While on, a lead created with **Assigned To blank** (`POST
+/api/leads`, import rows, later IndiaMART and web forms) gets its owner from the rules: the first active rule whose
+conditions hold (and, with `onlyDuringBusinessHours`, while open) picks one person, takes turns, or picks whoever has
+the fewest open leads (status not a closing one), passing over inactive and out-of-office people; then the fallback
+owner (when active), then the creator. A rule-picked owner skips the creator's own assignment limits (SEC-07). While
+off, a blank Assigned To still answers 400 "Assigned Representative is required." (the form fills in the creator).
+
+`/api/admin/auto-assignment` (`modules/auto-assignment/autoAssign.routes.ts`; `authenticate`, Automation admin area,
+`Cache-Control: no-store`):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/rules` | `?module=leads` → `[{ id, module, name, sortOrder, isActive, conditions, onlyDuringBusinessHours, method, assignee, pool: { users, groupIds }, createdBy, updatedBy, updatedAt }]`, in order |
+| POST | `/rules` | `{ module, name (≤ 120), isActive?, conditions? (F-02 tree, checked against the fields), onlyDuringBusinessHours?, method: 'user' \| 'roundRobin' \| 'leastOpen', assignee? (user: an active user), pool? ({ users ≤ 200, groupIds ≤ 50 }, at least one) }` → 201; added last; audited CONFIG `CREATE` on `AssignmentRule`. 400 `VALIDATION_ERROR` (path to the condition, `assignee`, `pool`); 409 `ASSIGNMENT_RULE_LIMIT` (100 per module) |
+| PATCH | `/rules/:id` | Any of the above plus `updatedAt` → the rule; 409 `STALE_WRITE`; a new pool or method restarts its turns |
+| DELETE | `/rules/:id` | → 204; audited CONFIG `DELETE` |
+| PUT | `/rules/order` | `{ module, ids }` (exactly the module's rules) → the rules in the new order; 409 `STALE_WRITE` when they differ |
+| GET | `/fields` | `?module=` → the condition fields `{ key, label, kind, options? }` (Form Builder fields, record fields, users as options of user fields) |
+| POST | `/test` | `{ module, record (id or number, e.g. LD-1004), rule? (a draft, tested alone without the fallback) }` → `{ record: { id, code, name, assignedTo }, decision: { outcome, username, rule, trials, businessOpen, fallback? }, enabled }`. Nothing is written or turned (F-05 "Test on a record") |
+| GET | `/runs` | `?module=&ruleId=&outcome=rule\|fallback\|creator&cursor=&limit=` (≤ 100, default 25) → `{ items: [{ id, at, engine, module, entityType, entityId, entityCode, entityName, ruleId, ruleName, outcome, result, trigger, actor, detail: { trials, businessOpen, fallback } }], nextCursor }`, newest first |
+
+`/api/auto-assignment` (any signed-in user):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/status` | → `{ leads: { enabled } }`: whether a new lead's Assigned To may be left blank |
+| GET | `/why/:module/:id` | → the record's latest assignment run (as in `/runs`) or null ("Why was this assigned?"); 404 / 403 like opening the record |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

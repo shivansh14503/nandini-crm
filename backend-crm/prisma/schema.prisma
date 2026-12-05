@@ -3117,3 +3117,72 @@ model ExportFieldSet {
 
   @@unique([module, name])
 }
+
+/// Auto-assignment rules (admin plan AUT-02, Jira CRM-265; Admin › Automation › Auto-assignment): ordered per module;
+/// the first active rule whose conditions hold for a new record (created with Assigned To blank) picks its owner. Only
+/// used while the module's auto-assignment is on (company setting `automation.autoAssignment`).
+model AssignmentRule {
+  id                      String   @id @default(uuid()) @db.NVarChar(50)
+  /// CrmModuleKey (`leads` for now).
+  module                  String   @db.NVarChar(30)
+  name                    String   @db.NVarChar(120)
+  /// Order the rules are tried in (ascending).
+  sortOrder               Int
+  isActive                Boolean  @default(true)
+  /// The condition tree (F-02 ConditionGroup JSON); no conditions = every record.
+  conditionsJson          String   @db.NVarChar(Max)
+  /// Skipped while the business is closed (ORG-02 business hours).
+  onlyDuringBusinessHours Boolean  @default(false)
+  /// user (one person) | roundRobin (take turns) | leastOpen (fewest open records)
+  method                  String   @db.NVarChar(20)
+  /// method user: the username.
+  assignee                String?  @db.NVarChar(50)
+  /// roundRobin / leastOpen: `{ users: string[], groupIds: number[] }` (security groups with their sub-groups).
+  poolJson                String?  @db.NVarChar(Max)
+  createdBy               String   @db.NVarChar(50)
+  updatedBy               String?  @db.NVarChar(50)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @default(now())
+
+  cursor AssignmentCursor?
+
+  @@index([module, sortOrder])
+}
+
+/// Round-robin pointer of an assignment rule: the last person it picked (updated under an app lock).
+model AssignmentCursor {
+  ruleId       String   @id @db.NVarChar(50)
+  lastUsername String   @db.NVarChar(50)
+  updatedAt    DateTime @default(now())
+
+  rule AssignmentRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// Rule run log (admin plan F-05): one row per engine run on a record, with what each rule tested and what came of
+/// it, for "Why was this assigned?" and a rule's run log. Rows are never edited; kept 180 days.
+model RuleRun {
+  id         BigInt   @id @default(autoincrement())
+  /// The engine: `assignment` (more as they arrive: workflows, SLAs, approvals).
+  engine     String   @db.NVarChar(30)
+  module     String   @db.NVarChar(30)
+  entityType String   @db.NVarChar(50)
+  entityId   String   @db.NVarChar(50)
+  /// The rule that decided (null: none matched). No foreign key: the log outlives a deleted rule.
+  ruleId     String?  @db.NVarChar(50)
+  ruleName   String?  @db.NVarChar(120)
+  /// Assignment: rule (a rule picked the owner) | fallback (the fallback owner) | creator (nothing applied).
+  outcome    String   @db.NVarChar(20)
+  /// What the run did, e.g. the username picked.
+  result     String?  @db.NVarChar(200)
+  /// The explanation (each rule tried, its conditions, the people passed over and why).
+  detailJson String   @db.NVarChar(Max)
+  /// Audit source of the write: UI | API | IMPORT | JOB.
+  trigger    String?  @db.NVarChar(10)
+  actor      String   @db.NVarChar(50)
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, id])
+  @@index([ruleId, id])
+  @@index([engine, module, id])
+  @@index([createdAt])
+}

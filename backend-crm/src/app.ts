@@ -48,6 +48,7 @@ import importHistoryRouter from './modules/imports/importHistory.routes.js';
 import exportHistoryRouter from './modules/exports/exportHistory.routes.js';
 import recycleBinRouter from './modules/recycle-bin/recycleBin.routes.js';
 import businessHoursRouter from './modules/business-hours/businessHours.routes.js';
+import { autoAssignAdminRouter, autoAssignRouter } from './modules/auto-assignment/autoAssign.routes.js';
 import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
 import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
@@ -192,6 +193,8 @@ app.use('/api/admin/imports', importHistoryRouter);
 app.use('/api/admin/exports', exportHistoryRouter);
 app.use('/api/admin/recycle-bin', recycleBinRouter);
 app.use('/api/admin/business-hours', businessHoursRouter);
+app.use('/api/admin/auto-assignment', autoAssignAdminRouter);
+app.use('/api/auto-assignment', autoAssignRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);
 app.use('/api/record-merge', recordMergeRouter);

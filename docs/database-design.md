@@ -1640,6 +1640,54 @@ module `exports`). No foreign keys. At most 20 per module (service).
 
 Indexes: unique `(module, name)`.
 
+### 4.43 `AssignmentRule`, `AssignmentCursor` (Admin › Automation › Auto-assignment, AUT-02)
+
+Ordered auto-assignment rules per module (migration `20270129090000_auto_assignment`; `auto-assignment/autoAssign.rules.ts`;
+api-plan §2.15). Used only while the module's auto-assignment is on (company setting `automation.autoAssignment`).
+Audited as CONFIG (entity `AssignmentRule`, module `auto-assignment`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `module` | NVARCHAR(30) | `leads` for now |
+| `name` | NVARCHAR(120) | |
+| `sortOrder` | INT | Order the rules are tried in (ascending) |
+| `isActive` | BIT, default 1 | An inactive rule is skipped (and shown as skipped in the run log) |
+| `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record |
+| `onlyDuringBusinessHours` | BIT, default 0 | Skipped while the business is closed (ORG-02) |
+| `method` | NVARCHAR(20) | `user` \| `roundRobin` \| `leastOpen` |
+| `assignee` | NVARCHAR(50) NULL | `user`: the username |
+| `poolJson` | NVARCHAR(MAX) NULL | `roundRobin` / `leastOpen`: `{ users, groupIds }` (security groups with their active sub-groups) |
+| `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the optimistic-lock token of PATCH (409 `STALE_WRITE`) |
+
+Indexes: `(module, sortOrder)`. At most 100 rules per module (service).
+
+`AssignmentCursor`: one row per round-robin / fewest-open rule, `ruleId` PK (FK → `AssignmentRule`, ON DELETE CASCADE),
+`lastUsername` (the person it picked last), `updatedAt`. Read and written under the app lock
+`assignment-rule:<id>` inside the record's create transaction; deleted when the rule's people or method change.
+
+### 4.44 `RuleRun` (rule run log, F-05)
+
+One row per engine run on a record (`engine = 'assignment'` for now), written in the record's transaction
+(`auto-assignment/autoAssign.engine.ts` `writeAssignmentRun`). Never edited; rows older than 180 days are deleted by
+the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule or record.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | BIGINT IDENTITY PK | Keyset of the run log |
+| `engine`, `module` | NVARCHAR(30) | `assignment`, `leads` |
+| `entityType`, `entityId` | NVARCHAR(50) | `Lead` and the lead's id |
+| `ruleId`, `ruleName` | NVARCHAR(50) / (120) NULL | The rule that decided (null: none did) |
+| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator` |
+| `result` | NVARCHAR(200) NULL | The username picked |
+| `detailJson` | NVARCHAR(MAX) | `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }` |
+| `trigger` | NVARCHAR(10) NULL | Audit source of the write: `UI` \| `API` \| `IMPORT` \| `JOB` |
+| `actor` | NVARCHAR(50) | Who created the record |
+| `createdAt` | DATETIME2 | |
+
+Indexes: `(entityType, entityId, id)` ("Why was this assigned?"), `(ruleId, id)` (a rule's runs), `(engine, module, id)`
+(the run log), `(createdAt)` (the purge).
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -1716,7 +1764,7 @@ Indexes: unique `(module, name)`.
 
 | Event | Effect in the database |
 | --- | --- |
-| Create | Number from `SequenceCounter` → INSERT row → child rows (emails/line items) → `AuditLog` CREATE, one transaction |
+| Create | Number from `SequenceCounter` → INSERT row → child rows (emails/line items) → `AuditLog` CREATE, one transaction. A lead saved with Assigned To blank while auto-assignment is on gets its owner from the rules first (`AssignmentCursor` turned under its lock) and a `RuleRun` row after the insert (AUT-02) |
 | Update | App lock on the record → read → diff → UPDATE → replace children → name write-through to linked rows → `AuditLog` UPDATE |
 | Delete | `isDeleted = 1, deletedAt = now` (+ `AuditLog` DELETE); children stay attached. An activity's `remindAt` is also cleared (no reminder for a deleted activity); its attendees stay. The row shows in Admin › Data › Recycle bin (DAT-06) |
 | Purge (DAT-06) | Only when `data.recycleBin.purgeAfterDays` is set (default Never): a row deleted longer ago is DELETEd for good, one transaction with `AuditLog` PURGE (`changedBy = 'system'`). Skipped while a foreign key still points at it, and for the survivor of a merge not undone |

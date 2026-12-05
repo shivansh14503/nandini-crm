@@ -3,6 +3,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
+import { runAutoAssignment, writeAssignmentRun } from '../auto-assignment/autoAssign.engine.js';
+import { AUTO_ASSIGN, withAutoAssignMarker } from '../auto-assignment/autoAssign.setting.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -129,7 +131,13 @@ export async function createLeadRecord(
     const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'create', values: input }, user);
     // Referred By must be an active referral (imports name one; the form picks one).
     Object.assign(input, await resolveReferredBy(tx, input));
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
+    // Assigned To left blank with auto-assignment on (AUT-02): the rules pick the owner (system-picked, so the person's
+    // own assignment rules, SEC-07, don't apply); the run is logged once the lead has its id.
+    const autoAssigned = input.assignedTo === AUTO_ASSIGN ? await runAutoAssignment(tx, { module: 'leads', record: { ...input, assignedTo: null }, actor: user }) : null;
+    const assignedTo =
+        autoAssigned?.username ??
+        (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ??
+        user.username;
     const data = { ...(await resolveAddressPlaces(tx, 'lead', toLeadData({ ...input, assignedTo }))), ...rating, leadCode, createdBy: user.username };
     const emails = normalizeEmails(input.emailAddress);
     // Without emails the create's own read-back already is the saved (live) lead (CRM-170: one read less per row);
@@ -145,6 +153,7 @@ export async function createLeadRecord(
 
     const dto = toLeadDto(saved);
     await auditService.record(tx, { entityType: 'Lead', entityId: saved.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
+    if (autoAssigned) await writeAssignmentRun(tx, 'leads', saved.id, autoAssigned, user);
     if (followUp) {
         // The follow-up activity links this lead: the row just written is what its link loader would read.
         const known = { related: TARGET_MAPPERS.leads(saved) };
@@ -215,7 +224,9 @@ export const leadService = {
         return toLeadDto(row);
     },
 
-    async create(body: unknown, user: AuthUser): Promise<LeadDto> {
+    async create(rawBody: unknown, user: AuthUser): Promise<LeadDto> {
+        // Assigned To left blank while auto-assignment is on: the rules pick the owner in createLeadRecord (AUT-02).
+        const body = await withAutoAssignMarker('leads', rawBody);
         const input = leadInputSchema.parse(body);
         input.customFields = await validateModulePayload('leads', asPayload(body), input.customFields);
         assertLeadSourceDetails(input);

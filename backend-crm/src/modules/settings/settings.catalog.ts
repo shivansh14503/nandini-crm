@@ -10,3 +10,4 @@ import '../security-alerts/alertRules.setting.js';
 import '../system-health/systemHealth.setting.js';
 import '../recycle-bin/recycleBin.setting.js';
 import '../business-hours/businessHours.setting.js';
+import '../auto-assignment/autoAssign.setting.js';
