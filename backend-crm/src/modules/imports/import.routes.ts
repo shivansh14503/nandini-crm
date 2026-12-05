@@ -3,6 +3,7 @@ import { authenticate } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { importController } from './import.controller.js';
+import importMappingsRouter from './importMappings.routes.js';
 import { importBodySchema, importEntityParamSchema, importIdParamSchema } from './import.service.js';
 
 /**
@@ -18,6 +19,7 @@ import { importBodySchema, importEntityParamSchema, importIdParamSchema } from '
  *   POST /:entity/preview  same body with `match` (an update import): { counts: { create, update, unchanged, skip,
  *                          fail }, rows: [{ rowNumber, action, match?, reasons?, changes? }], changesListed } (DAT-04 PR C;
  *                          nothing written, duplicate rules not run; 30 per user per 10 minutes)
+ *   /mappings              saved column mappings (DAT-04 PR E): see importMappings.routes.ts
  *   GET  /jobs/:importId   → state, live counts (processed / created / failed / skipped / updated / unchanged), progress %
  *                          and per-row results: from the BullMQ job (owner), else from the ImportRun (owner or a Data
  *                          admin) once the job is gone (inline, older than a day, Redis down)
@@ -28,6 +30,8 @@ const router = Router();
 router.use(express.json({ limit: '10mb' }));
 router.use(authenticate);
 
+// Saved column mappings (DAT-04 PR E), before `/:entity` so `POST /mappings` is not read as an entity.
+router.use('/mappings', importMappingsRouter);
 router.get('/jobs/:importId', validateRequest({ params: importIdParamSchema }), importController.status);
 router.post('/jobs/:importId/cancel', validateRequest({ params: importIdParamSchema }), importController.cancel);
 // A preview reads every row's record: at most 30 per user in 10 minutes.

@@ -56,6 +56,8 @@ export type AuditEntityType =
     | 'Company'
     /** A company holiday (Admin › Holidays). */
     | 'Holiday'
+    /** A shared column mapping of the import wizard (DAT-04 PR E); personal ones are not audited. */
+    | 'ImportMapping'
     | 'City'
     /** A provider's company set-up on Admin › API Integrations (Google, Microsoft 365, Zoom); id = provider key. */
     | 'IntegrationProvider'
@@ -281,6 +283,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     CompanySettings: 'company-settings',
     Company: 'company-settings',
     Holiday: 'holidays',
+    ImportMapping: 'imports',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
     EmailSettings: 'admin-email',
@@ -320,6 +323,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'CompanySettings',
     'Company',
     'Holiday',
+    'ImportMapping',
     'City',
     'IntegrationProvider',
     'EmailSettings',
@@ -543,6 +547,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('companyName') ?? 'Company';
         case 'Holiday':
             return pick('occasion');
+        case 'ImportMapping':
+            return pick('name');
         case 'IntegrationProvider':
             return INTEGRATION_PROVIDER_LABELS[entityId] ?? entityId;
         case 'EmailSettings':

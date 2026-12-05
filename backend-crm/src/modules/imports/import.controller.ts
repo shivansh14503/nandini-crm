@@ -3,39 +3,11 @@ import { StatusCodes } from 'http-status-codes';
 import type { z } from 'zod';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
-import { assertPermission, type PermissionModule } from '../shared/accessControl.js';
 import type { ImportEntity } from './import.processor.js';
 import { assertImportMatch, importService, type importBodySchema } from './import.service.js';
 import { previewImport } from './import.preview.js';
 import { HttpError } from '../../utils/httpError.js';
-import type { AuthUser } from '../../types/user.types.js';
-
-/** The Admin › Roles module each import entity fills. */
-const IMPORT_PERMISSION_MODULE: Record<ImportEntity, PermissionModule> = {
-    organizations: 'organizations',
-    contacts: 'contacts',
-    products: 'products',
-    leads: 'leads',
-    opportunities: 'opportunities',
-    tickets: 'tickets',
-    'partner-companies': 'partnerCompanies',
-    quotations: 'quotations',
-    contracts: 'contracts',
-    referrals: 'referrals',
-    activities: 'activities',
-};
-
-/**
- * Admin › Roles: the module's Import permission; Create when rows may add records (every add import, and an update
- * import with "Also add rows that match no record"); Edit for an update import (DAT-04 PR B; each matched record's own
- * edit access is checked by the matching and the module's service). A preview needs what its import would.
- */
-function assertImportPermissions(user: AuthUser, entity: ImportEntity, body: Pick<z.infer<typeof importBodySchema>, 'match'>): void {
-    const module = IMPORT_PERMISSION_MODULE[entity];
-    assertPermission(user, module, 'import');
-    if (!body.match || body.match.addUnmatched) assertPermission(user, module, 'create');
-    if (body.match) assertPermission(user, module, 'edit');
-}
+import { assertImportPermissions } from './importPermissions.js';
 
 export const importController = {
     /**

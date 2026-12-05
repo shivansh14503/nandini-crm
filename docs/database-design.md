@@ -1,8 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (139 migrations,
-> latest `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A / Jira CRM-261: new `ImportRun` table,
-> §4.40), as of 2026-12-05; before it `20270124090000_record_merge` (record merge, DAT-02: `RecordMerge`,
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (140 migrations,
+> latest `20270126090000_import_mappings` (saved column mappings, DAT-04 PR E / Jira CRM-261: new `ImportMapping` table,
+> §4.41), as of 2026-12-05; before it `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A: new
+> `ImportRun` table, §4.40); before that `20270124090000_record_merge` (record merge, DAT-02: `RecordMerge`,
 > `RecordMergeMove`, §4.39) and `20270123090000_duplicate_finder` (duplicate finder, DAT-02: `DuplicateDismissal`, §4.38),
 > as of 2026-12-04; before them `20270122090000_duplicate_rule_indexes` (duplicate rules, DAT-01 / Jira CRM-258: eight plain indexes on the
 > columns the rules match on, §5; the rules themselves are the company setting `data.duplicateRules`, §4.14
@@ -1590,6 +1591,32 @@ a username, as on `MassAction`. Kept as history (no purge in v1: rows are small,
 Indexes: `(createdAt)` (history, newest first), `(entity, createdAt)` (one module's imports), `(requestedBy, entity,
 createdAt)` (one person's imports; the mapping recall of PR E), `(status)` (the interrupted sweep), `(undoStatus)` (the
 undo resume of PR D).
+
+### 4.41 `ImportMapping` (import wizard saved column mappings, DAT-04 PR E)
+
+Named column mappings of the import wizard (migration `20270126090000_import_mappings`; `imports/importMappings.service.ts`;
+api-plan §2.6 `/import/mappings`). Personal ones belong to their owner (UI state, not audited); shared ones are published
+by Data admins, used by everyone who may import the module, and audited as CONFIG (entity `ImportMapping`). A user's
+last mapping for the same columns is not stored here: it is read from their `ImportRun` rows (`mappingJson` by
+`headersKey`). Mappings key on form field keys (`customFields.<key>` included), so a Form Builder relabel keeps them;
+fields gone from the form are dropped when one is applied. No foreign keys (owner by username). At most 20 personal per
+user per module and 50 shared per module (service).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `entity` | NVARCHAR(30) | The wizard module (`leads` … `activities`) |
+| `name` | NVARCHAR(120) | Unique per owner and module (unique key); a shared name is also unique among the module's shared mappings (service) |
+| `shared` | BIT, default 0 | Offered to everyone who may import the module |
+| `ownerUsername` | NVARCHAR(50) | Who saved it |
+| `headersKey` | NVARCHAR(64) | sha256 of the headers it was saved from, as `ImportRun.headersKey`: a file with the same columns gets it automatically |
+| `headersJson` | NVARCHAR(MAX) | The header list (JSON) |
+| `mappingJson` | NVARCHAR(MAX) | `{ fieldKey: header }` (JSON) |
+| `optionsJson` | NVARCHAR(500) NULL | `{ mode, matchBy, addUnmatched, onWarn }`: the wizard choices saved with it |
+| `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is set on edits only (not when an import uses it): the optimistic-lock token of PATCH (409 `STALE_WRITE`) |
+| `lastUsedAt` | DATETIME2 | Bumped by an import that applied it (`mappingId`); lists sort by it |
+
+Indexes: unique `(ownerUsername, entity, name)`; `(entity, shared)` (a module's shared mappings).
 
 ## 5. Index strategy
 

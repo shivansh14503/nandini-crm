@@ -90,6 +90,7 @@ export function runFromJob(data: ImportJobData): NewImportRun {
         matchBy: data.match?.by ?? null,
         addUnmatched: data.match?.addUnmatched ?? false,
         mappingId: data.mappingId ?? null,
+        mappingName: data.mappingName ?? null,
         mapping: data.mapping ?? null,
         headersKey: data.headersKey ?? null,
         total: data.rows.length,
