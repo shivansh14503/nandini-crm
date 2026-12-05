@@ -59,7 +59,15 @@ const cutPillSx = (role: boolean) => ({
 /** "500 of 1,200 rows" / "1,200 rows". */
 const rowsText = (item: ExportHistoryItem) => (item.truncated ? `${fmtCount(item.rows)} of ${fmtCount(item.total)} rows` : `${fmtCount(item.rows)} ${item.rows === 1 ? 'row' : 'rows'}`);
 
-const selectionText = (item: ExportHistoryItem) => (item.selection === 'ids' ? 'Selected records' : item.selection === 'view' ? 'Filtered list' : '—');
+/** What was exported and how: `Filtered list · Excel · Sales fields`. */
+const selectionText = (item: ExportHistoryItem) =>
+    [
+        item.selection === 'ids' ? 'Selected records' : item.selection === 'view' ? 'Filtered list' : '',
+        item.format === 'xlsx' ? 'Excel' : item.format === 'csv' ? 'CSV' : '',
+        item.fieldSet ?? '',
+    ]
+        .filter(Boolean)
+        .join(' · ') || '—';
 
 function CutPill({ item }: { item: ExportHistoryItem }) {
     if (!item.truncated) return null;

@@ -1,8 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (141 migrations,
-> latest `20270127090000_role_export_limit` (export limit per role, DAT-05 PR A / Jira CRM-262: `Roles.exportRowLimit`,
-> §4.1c), as of 2026-12-05; before it `20270126090000_import_mappings` (saved column mappings, DAT-04 PR E: new
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (142 migrations,
+> latest `20270128090000_export_field_sets` (export field sets, DAT-05 PR B / Jira CRM-262: new `ExportFieldSet` table,
+> §4.42), as of 2026-12-05; before it `20270127090000_role_export_limit` (export limit per role, DAT-05 PR A:
+> `Roles.exportRowLimit`, §4.1c); before it `20270126090000_import_mappings` (saved column mappings, DAT-04 PR E: new
 > `ImportMapping` table, §4.41); before that `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A: new
 > `ImportRun` table, §4.40); before that `20270124090000_record_merge` (record merge, DAT-02: `RecordMerge`,
 > `RecordMergeMove`, §4.39) and `20270123090000_duplicate_finder` (duplicate finder, DAT-02: `DuplicateDismissal`, §4.38),
@@ -1619,6 +1620,25 @@ user per module and 50 shared per module (service).
 | `lastUsedAt` | DATETIME2 | Bumped by an import that applied it (`mappingId`); lists sort by it |
 
 Indexes: unique `(ownerUsername, entity, name)`; `(entity, shared)` (a module's shared mappings).
+
+### 4.42 `ExportFieldSet` (Admin › Data › Export fields, DAT-05 PR B)
+
+Named, ordered column lists per module for the server-built CSV / Excel list exports (migration
+`20270128090000_export_field_sets`; `exports/exportFieldSets.service.ts`; api-plan §2.12). Kept by Data admins, offered
+to everyone with the module's Export permission in the Export dialog, audited as CONFIG (entity `ExportFieldSet`,
+module `exports`). No foreign keys. At most 20 per module (service).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `module` | NVARCHAR(30) | CrmModuleKey (`leads` … `referrals`) |
+| `name` | NVARCHAR(120) | Unique per module (unique key) |
+| `fieldKeysJson` | NVARCHAR(MAX) | Ordered column keys (JSON array): a built-in field's `fieldKey`, `customFields.<key>` for an admin-created field, or `record.number` / `record.createdAt` / `record.createdBy` / `record.updatedAt` / `record.updatedBy`. Keys whose field left the form stay saved and are skipped when exporting; new keys must be on the form (400) |
+| `isDefault` | BIT, default 0 | What Export preselects; at most one per module (setting one clears the others, service) |
+| `createdBy`, `updatedBy` | NVARCHAR(50) | Usernames |
+| `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PATCH (409 `STALE_WRITE`) |
+
+Indexes: unique `(module, name)`.
 
 ## 5. Index strategy
 

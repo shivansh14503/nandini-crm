@@ -551,6 +551,10 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const exportConfig: MasterExportConfig<Activity> = {
         fileName: 'activities',
         noun: { singular: 'activity', plural: 'activities' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: activityService.exportFieldSets, download: (file, signal) => activityService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         // Selected rows if any, else every activity matching the current view (window, pill, card, search, filters; all
         // pages), in table order. The list asks the server for them; the search results already hold theirs.
         rows: async () => {

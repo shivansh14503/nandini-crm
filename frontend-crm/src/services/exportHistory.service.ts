@@ -17,6 +17,10 @@ export interface ExportHistoryItem {
     truncated: boolean;
     limitedBy: 'role' | 'system' | null;
     selection: 'ids' | 'view' | null;
+    /** `csv` / `xlsx` when the server built the file (DAT-05 PR B); null for older browser-built CSVs. */
+    format: 'csv' | 'xlsx' | null;
+    /** The export field set the file used (null: every field, or older entries). */
+    fieldSet: string | null;
     ipAddress: string | null;
 }
 

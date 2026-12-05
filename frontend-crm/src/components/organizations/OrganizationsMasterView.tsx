@@ -311,6 +311,10 @@ export function OrganizationsMasterView() {
     const exportConfig: MasterExportConfig<ExtendedOrganization> = {
         fileName: 'organizations',
         noun: { singular: 'organization', plural: 'organizations' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: organizationService.exportFieldSets, download: (file, signal) => organizationService.exportFile(selectedIds.size ? { ...view, ids: [...selectedIds] } : view, file, signal), selected: selectedIds.size },
         // Selected rows count even when the pill or search now hides them ("Select all matching" picks across pages).
         // The list asks the server for them; the search results already hold theirs.
         rows: async () => {

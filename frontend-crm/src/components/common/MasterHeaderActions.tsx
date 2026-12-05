@@ -8,11 +8,13 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { CreateSplitButton } from './CreateSplitButton';
 import { useMasterPermissions } from './masterPermissions';
 import { downloadCsv, type CsvColumn } from '@/utils/csvExport';
+import { ExportDialog, type ServerExport } from './ExportDialog';
 
 /**
- * A list's CSV export (the header's Export button). The list only declares what to write; the button, the file name
- * (`<fileName>-YYYY-MM-DD.csv`) and the messages are shared. Shown only with the list module's Export permission
- * (Admin › Roles, via CommonMasterView).
+ * A list's export (the header's Export button). With `server`, Export opens the Export dialog and the server builds a
+ * CSV or Excel file from the module's Form Builder fields (DAT-05 PR B); otherwise (and for lists without a form, such
+ * as Documents, or search results) the browser writes `columns` as a CSV. The file name (`<fileName>-YYYY-MM-DD`) and
+ * the messages are shared. Shown only with the list module's Export permission (Admin › Roles, via CommonMasterView).
  */
 export interface MasterExportConfig<T> {
     /** File name base, e.g. `'leads'` → `leads-2026-11-28.csv`. */
@@ -33,7 +35,9 @@ export interface MasterExportConfig<T> {
      * Shows the result to the user through the list's own toast: `success` "Exported 3 leads." after the download,
      * `info` "There are no leads to export." when there is nothing to write (no file then).
      */
-    onNotify: (message: string, severity: 'success' | 'info' | 'error') => void;
+    onNotify: (message: string, severity: 'success' | 'info' | 'error' | 'warning') => void;
+    /** The server-built file (DAT-05 PR B). Absent: the browser CSV of `rows` / `columns`. */
+    server?: ServerExport;
 }
 
 /** Writes `config`'s rows as a CSV download and reports the result through `config.onNotify`. */
@@ -101,6 +105,16 @@ export function MasterHeaderActions<T = unknown>({
     const onImportClick = canCreate && canImport ? onImportClickProp : undefined;
     // Server-paged lists fetch the rows first: one export at a time.
     const [exporting, setExporting] = React.useState(false);
+    const [dialogOpen, setDialogOpen] = React.useState(false);
+    const browserExport = async () => {
+        if (!exportConfig) return;
+        setExporting(true);
+        try {
+            await runMasterExport(exportConfig);
+        } finally {
+            setExporting(false);
+        }
+    };
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap' }}>
             {onRefresh && (
@@ -120,19 +134,29 @@ export function MasterHeaderActions<T = unknown>({
                     variant="outlined"
                     size="small"
                     startIcon={<FileDownloadOutlinedIcon sx={{ fontSize: 16 }} />}
-                    onClick={async () => {
-                        setExporting(true);
-                        try {
-                            await runMasterExport(exportConfig);
-                        } finally {
-                            setExporting(false);
-                        }
-                    }}
+                    onClick={() => (exportConfig.server ? setDialogOpen(true) : void browserExport())}
                     disabled={exporting}
                     sx={outlinedHeaderButtonSx}
                 >
                     {exporting ? 'Exporting…' : 'Export'}
                 </Button>
+            )}
+
+            {exportConfig?.server && dialogOpen && (
+                <ExportDialog
+                    listKey={exportConfig.fileName}
+                    noun={exportConfig.noun}
+                    server={exportConfig.server}
+                    onClose={() => setDialogOpen(false)}
+                    onDone={(message, severity) => {
+                        setDialogOpen(false);
+                        exportConfig.onNotify(message, severity);
+                    }}
+                    onFallback={() => {
+                        setDialogOpen(false);
+                        void browserExport();
+                    }}
+                />
             )}
 
             {children}

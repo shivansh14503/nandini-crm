@@ -10,6 +10,8 @@ import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
 import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js';
 import { noteListExport } from '../../security-alerts/securityAlert.signals.js';
+import { exportFieldSetsService } from '../../exports/exportFieldSets.service.js';
+import { exportFileOptionsSchema, MAX_FILE_EXPORT_ROWS, sendListExportFile, type PreparedListExport } from '../../exports/listExportFile.js';
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
 import { exportRowLimitOf } from '../accessControl.js';
 import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
@@ -214,9 +216,9 @@ export interface ListExportResult<T> {
 }
 
 /** The export cap of `user`: their role's export limit when below MAX_EXPORT_ROWS. Pure over the role snapshot. */
-export function exportLimitFor(user: Pick<AuthUser, 'role'>): { limit: number; roleLimited: boolean } {
+export function exportLimitFor(user: Pick<AuthUser, 'role'>, systemLimit: number = MAX_EXPORT_ROWS): { limit: number; roleLimited: boolean } {
     const roleLimit = exportRowLimitOf(user);
-    return roleLimit !== null && roleLimit < MAX_EXPORT_ROWS ? { limit: roleLimit, roleLimited: true } : { limit: MAX_EXPORT_ROWS, roleLimited: false };
+    return roleLimit !== null && roleLimit < systemLimit ? { limit: roleLimit, roleLimited: true } : { limit: systemLimit, roleLimited: false };
 }
 
 export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListModuleDef<Dto, X, ExportDto>) {
@@ -330,6 +332,31 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         return { total: toNumber(countRows[0]?.total), ids: idRows.map((r) => r.id) };
     }
 
+    /**
+     * The ids an export writes, in the list's order: every matching record, or just the selected `ids`, at most the
+     * user's role export limit (Admin › Roles, DAT-05) and `systemLimit`. `limitedBy` says which cap cut it (null when
+     * everything fit).
+     */
+    async function exportIdList(input: ListBody & { ids?: string[] }, user: AuthUser, systemLimit: number) {
+        const parts = await loadParts(user);
+        const orderBy = order(parts, input);
+        const { limit, roleLimited } = exportLimitFor(user, systemLimit);
+        const done = (ids: string[], total: number) => ({ ids, total, limit, limitedBy: total > ids.length ? (roleLimited ? ('role' as const) : ('system' as const)) : null });
+        if (input.ids) {
+            // The selection may span pages and views: only the access scope (and the export limit) limits it. One
+            // query (the ids as one JSON parameter), in the list's order.
+            if (input.ids.length === 0) return done([], 0);
+            const scoped = andAll([live, access(user), inJsonList(col(A, 'id'), input.ids)]);
+            const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${scoped} ORDER BY ${orderBy}`);
+            return done(
+                rows.slice(0, limit).map((r) => r.id),
+                rows.length,
+            );
+        }
+        const { total, ids } = await idWindow(rowsWhere(user, parts, input), orderBy, 0, limit);
+        return done(ids, total);
+    }
+
     const queries = {
         listBodySchema,
         exportBodySchema,
@@ -395,28 +422,31 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          */
         async exportRows(body: unknown, user: AuthUser): Promise<ListExportResult<ExportDto>> {
             const input = exportBodySchema.parse(body ?? {});
-            const parts = await loadParts(user);
-            const orderBy = order(parts, input);
-            const { limit, roleLimited } = exportLimitFor(user);
-            const result = (data: ExportDto[], total: number): ListExportResult<ExportDto> => {
-                const truncated = total > data.length;
-                return { data, total, truncated, limit, limitedBy: truncated ? (roleLimited ? 'role' : 'system') : null };
-            };
-            if (input.ids) {
-                // The selection may span pages and views: only the access scope (and the export limit) limits it. One
-                // query (the ids as one JSON parameter), in the list's order.
-                if (input.ids.length === 0) return result([], 0);
-                const scoped = andAll([live, access(user), inJsonList(col(A, 'id'), input.ids)]);
-                const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${scoped} ORDER BY ${orderBy}`);
-                const data = await fullRowsByIds(
-                    rows.slice(0, limit).map((r) => r.id),
-                    user,
-                );
-                return result(data, rows.length);
-            }
-            const { total, ids } = await idWindow(rowsWhere(user, parts, input), orderBy, 0, limit);
-            return result(await fullRowsByIds(ids, user), total);
+            const { ids, total, limit, limitedBy } = await exportIdList(input, user, MAX_EXPORT_ROWS);
+            return { data: await fullRowsByIds(ids, user), total, truncated: total > ids.length, limit, limitedBy };
         },
+
+        /**
+         * A server-built export file (DAT-05 PR B): the ids to write (at most the role's export limit and
+         * MAX_FILE_EXPORT_ROWS), and how to read their full rows in batches. Null for a module without a form.
+         */
+        async prepareExportFile(body: unknown, user: AuthUser): Promise<PreparedListExport | null> {
+            if (!def.formModule) return null;
+            const input = exportBodySchema.merge(exportFileOptionsSchema).parse(body ?? {});
+            const { ids, total, limitedBy } = await exportIdList(input, user, MAX_FILE_EXPORT_ROWS);
+            return {
+                formModule: def.formModule,
+                ids,
+                total,
+                limitedBy,
+                selection: input.ids ? 'ids' : 'view',
+                options: { format: input.format, fieldSetId: input.fieldSetId, allFields: input.allFields },
+                rowsFor: (chunk) => fullRowsByIds(chunk, user),
+            };
+        },
+
+        /** The form module (null for lists without a form): what its export files and field sets are built from. */
+        formModule: def.formModule ?? null,
 
         /** How many records a Filter dialog draft keeps (its live "N matching records" line). */
         async count(body: unknown, user: AuthUser): Promise<{ total: number }> {
@@ -534,7 +564,7 @@ export type ListQueries = ReturnType<typeof createListQueries>;
 export function registerListQueryRoutes(
     router: Router,
     module: PermissionModule,
-    queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'> & Partial<Pick<ListQueries, 'rows' | 'resolve' | 'canResolve'>>,
+    queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'> & Partial<Pick<ListQueries, 'rows' | 'resolve' | 'canResolve' | 'prepareExportFile' | 'formModule'>>,
 ): void {
     router.post('/query', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendPaginated(res, await queries.query(req.body, requireUser(req)));
@@ -551,6 +581,35 @@ export function registerListQueryRoutes(
         void noteListExport({ username: user.username, module, rows: result.data.length, total: result.total, truncated: result.truncated, selection, limitedBy: result.limitedBy });
         sendSuccess(res, result);
     });
+    const { prepareExportFile, formModule } = queries;
+    if (prepareExportFile && formModule) {
+        // The admin's export field sets of this module (Admin › Data › Export fields), for the Export dialog.
+        router.get('/export/field-sets', requirePermission(module, 'export'), async (_req: Request, res: Response) => {
+            const sets = await exportFieldSetsService.list(formModule);
+            sendSuccess(res, sets.map(({ id, name, isDefault }) => ({ id, name, isDefault })));
+        });
+        // A server-built CSV / Excel file (DAT-05 PR B), audited like the JSON export.
+        router.post('/export/file', requirePermission(module, 'export'), async (req: Request, res: Response) => {
+            const user = requireUser(req);
+            const prepared = await prepareExportFile(req.body, user);
+            if (!prepared) {
+                sendSuccess(res, null);
+                return;
+            }
+            const sent = await sendListExportFile(res, prepared);
+            void noteListExport({
+                username: user.username,
+                module,
+                rows: sent.rows,
+                total: prepared.total,
+                truncated: prepared.total > sent.rows,
+                selection: prepared.selection,
+                limitedBy: prepared.limitedBy,
+                format: sent.format,
+                fieldSet: sent.fieldSet,
+            });
+        });
+    }
     router.post('/ids', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.ids(req.body, requireUser(req)));
     });

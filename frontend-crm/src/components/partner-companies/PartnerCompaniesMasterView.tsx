@@ -340,6 +340,10 @@ export function PartnerCompaniesMasterView() {
     const exportConfig: MasterExportConfig<ExtendedPartnerCompany> = {
         fileName: 'partner-companies',
         noun: { singular: 'partner company', plural: 'partner companies' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: partnerCompanyService.exportFieldSets, download: (file, signal) => partnerCompanyService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         // Selected rows if any, else every record matching the current view (all pages), in the table's order. The
         // list asks the server for them; the search results already hold theirs.
         rows: async () => {

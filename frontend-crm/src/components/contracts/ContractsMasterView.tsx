@@ -241,6 +241,10 @@ export function ContractsMasterView({ view: initialView }: ContractsMasterViewPr
     const exportConfig: MasterExportConfig<Contract> = {
         fileName: 'contracts',
         noun: { singular: 'contract', plural: 'contracts' },
+        // The server builds a CSV / Excel file from the form's fields (DAT-05 PR B); search results keep the browser CSV.
+        server: embeddedInSearch
+            ? undefined
+            : { fieldSets: contractService.exportFieldSets, download: (file, signal) => contractService.exportFile(selectedIds.length ? { ...view, ids: selectedIds } : view, file, signal), selected: selectedIds.length },
         rows: async () => {
             if (embeddedInSearch) {
                 const selected = new Set(selectedIds);
