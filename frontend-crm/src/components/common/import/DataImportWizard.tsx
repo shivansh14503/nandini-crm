@@ -15,7 +15,7 @@ import {
     StepLabel,
     Stepper,
 } from '@mui/material';
-import { DEFAULT_IMPORT_DUPLICATE_MODE, importMappingSnapshot, importService, type ImportDuplicateMode, type ImportMatchBy } from '@/services/import.service';
+import { DEFAULT_IMPORT_DUPLICATE_MODE, importMappingSnapshot, importService, type ImportDuplicateMode, type ImportMatchBy, type ImportPreview } from '@/services/import.service';
 import { importTracker, isImportFinished, useTrackedImport, type ImportSourceFile } from '@/services/importTracker';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { FileUploadDropzone } from './FileUploadDropzone';
@@ -25,6 +25,7 @@ import { IMPORT_MATCH_KEYS, matchFieldKey, matchKeyLabel, updateModeConfig, type
 import { usePermissions } from '@/hooks/usePermissions';
 import type { PermissionModule } from '@/utils/permissions';
 import { ImportPreviewStep } from './ImportPreviewStep';
+import { ImportPreviewChecking, ImportUpdatePreview, mergedPreviewRows, previewCounts } from './ImportUpdatePreview';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { autoMapColumns, downloadSampleTemplate, mapAndValidateRows } from './importConfigs';
 import { buildImportConfig } from './importFields';
@@ -96,6 +97,12 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
     /** Set once the backend accepted the rows; the app-wide import tracker polls it from there. */
     const [importId, setImportId] = useState<string | null>(null);
     const tracked = useTrackedImport(importId);
+    /** Update mode (DAT-04 PR C): the server's preview of what each row would do; `failed` falls back to the client checks. */
+    const [preview, setPreview] = useState<{ state: 'idle' | 'loading' | 'failed' } | { state: 'ready'; data: ImportPreview }>({ state: 'idle' });
+    const previewAbort = useRef<AbortController | null>(null);
+    useEffect(() => () => previewAbort.current?.abort(), []);
+    /** An update import started without a preview is confirmed first. */
+    const [confirmBlind, setConfirmBlind] = useState(false);
     const finished = tracked ? isImportFinished(tracked) : false;
     const running = Boolean(tracked) && !finished;
 
@@ -164,8 +171,54 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
         }
     };
 
+    /** Back from the preview: a preview still loading is dropped. */
+    const stopPreview = () => {
+        previewAbort.current?.abort();
+        previewAbort.current = null;
+        setPreview({ state: 'idle' });
+    };
+
+    /** The preview step; an update import asks the server what each valid row would do. */
+    const showPreview = async () => {
+        setError(null);
+        setStep(2);
+        stopPreview();
+        if (!updating || validRows.length === 0) return;
+        const controller = new AbortController();
+        previewAbort.current = controller;
+        setPreview({ state: 'loading' });
+        try {
+            const rows = validRows.map(({ rowNumber, values }) => ({ rowNumber, values }));
+            const data = await importService.preview(entity, rows, { by: matchBy, addUnmatched }, controller.signal);
+            if (!controller.signal.aborted) setPreview({ state: 'ready', data });
+        } catch {
+            if (!controller.signal.aborted) setPreview({ state: 'failed' });
+        } finally {
+            if (previewAbort.current === controller) previewAbort.current = null;
+        }
+    };
+
+    const previewReady = updating && preview.state === 'ready' ? preview.data : null;
+    const previewTotals = useMemo(() => (previewReady ? previewCounts(mergedPreviewRows(mappedRows, previewReady)) : null), [previewReady, mappedRows]);
+
+    /** The primary button: "Add 12 and update 340 leads" once the preview is in. */
+    const importLabel = (() => {
+        const rowsText = `${validRows.length} Row${validRows.length === 1 ? '' : 's'}`;
+        if (!updating) return `Import ${validRows.length} Record${validRows.length === 1 ? '' : 's'}`;
+        if (!previewTotals) return `Update ${config.plural} from ${rowsText}`;
+        const parts = [previewTotals.create ? `add ${previewTotals.create}` : '', previewTotals.update ? `update ${previewTotals.update}` : ''].filter(Boolean);
+        if (parts.length === 0) return `Import ${rowsText}`;
+        const text = `${parts.join(' and ')} ${config.plural.toLowerCase()}`;
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    })();
+
     const handleImport = async () => {
         if (validRows.length === 0) return;
+        if (updating && preview.state === 'failed' && !confirmBlind) {
+            setConfirmBlind(true);
+            return;
+        }
+        setConfirmBlind(false);
         setStarting(true);
         setError(null);
         try {
@@ -252,10 +305,29 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
 
                 {step === 2 && parsed && (
                     <Box>
-                        <ImportPreviewStep config={config} rows={mappedRows} />
-                        {updating && (
+                        {updating && preview.state === 'loading' ? (
+                            <ImportPreviewChecking count={validRows.length} plural={config.plural} />
+                        ) : previewReady ? (
+                            <ImportUpdatePreview rows={mappedRows} preview={previewReady} plural={config.plural} />
+                        ) : (
+                            <ImportPreviewStep config={config} rows={mappedRows} />
+                        )}
+                        {updating && preview.state === 'failed' && (
+                            <Alert
+                                severity="warning"
+                                sx={{ mt: 2, fontSize: '0.8rem' }}
+                                action={
+                                    <Button size="small" onClick={() => void showPreview()} sx={{ ...textBtnSx, color: 'inherit' }}>
+                                        Try again
+                                    </Button>
+                                }
+                            >
+                                {`The rows couldn't be checked against your ${config.plural.toLowerCase()} now. Matches are checked while importing.`}
+                            </Alert>
+                        )}
+                        {updating && preview.state !== 'loading' && (
                             <Alert severity="info" sx={{ mt: 2, fontSize: '0.8rem' }}>
-                                {`Each row updates the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches; the matches are checked while importing. Data admins can undo this import from Import history for 30 days.`}
+                                {`Each row updates the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches. Data admins can undo this import from Import history for 30 days.`}
                             </Alert>
                         )}
                         {validRows.length === 0 && (
@@ -284,7 +356,14 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                     </Button>
                 )}
                 {step > 0 && step < 3 && (
-                    <Button onClick={() => setStep(step - 1)} disabled={starting} sx={textBtnSx}>
+                    <Button
+                        onClick={() => {
+                            if (step === 2) stopPreview();
+                            setStep(step - 1);
+                        }}
+                        disabled={starting}
+                        sx={textBtnSx}
+                    >
                         Back
                     </Button>
                 )}
@@ -292,7 +371,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                     <Button
                         variant="contained"
                         disabled={missingRequired.length > 0}
-                        onClick={() => setStep(2)}
+                        onClick={() => void showPreview()}
                         sx={primaryBtnSx}
                     >
                         {missingRequired.length > 0 ? `Map ${missingRequired[0].label} to continue` : 'Next'}
@@ -301,19 +380,29 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                 {step === 2 && (
                     <Button
                         variant="contained"
-                        disabled={starting || validRows.length === 0}
+                        disabled={starting || validRows.length === 0 || (updating && preview.state === 'loading')}
                         onClick={handleImport}
                         startIcon={starting ? <CircularProgress size={16} color="inherit" /> : undefined}
                         sx={primaryBtnSx}
                     >
-                        {starting
-                            ? 'Uploading…'
-                            : updating
-                              ? `Update ${config.plural} from ${validRows.length} Row${validRows.length === 1 ? '' : 's'}`
-                              : `Import ${validRows.length} Record${validRows.length === 1 ? '' : 's'}`}
+                        {starting ? 'Uploading…' : updating && preview.state === 'loading' ? 'Checking…' : importLabel}
                     </Button>
                 )}
             </DialogActions>
+            <Dialog open={confirmBlind} onClose={() => setConfirmBlind(false)} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '14px', m: 2, width: 'calc(100% - 32px)' } } }}>
+                <DialogTitle sx={{ fontSize: '1rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>Update without a preview?</DialogTitle>
+                <DialogContent sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-700)' }}>
+                    {`The rows couldn't be checked first. Each row will update the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches; rows that match none or several are reported when the import ends. Data admins can undo it from Import history for 30 days.`}
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setConfirmBlind(false)} sx={textBtnSx}>
+                        Cancel
+                    </Button>
+                    <Button variant="contained" onClick={() => void handleImport()} sx={primaryBtnSx}>
+                        Start import
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Dialog>
     );
 }

@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import { authenticate } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
+import { createRateLimiter } from '../../middlewares/rateLimiter.js';
 import { importController } from './import.controller.js';
 import { importBodySchema, importEntityParamSchema, importIdParamSchema } from './import.service.js';
 
@@ -14,6 +15,9 @@ import { importBodySchema, importEntityParamSchema, importIdParamSchema } from '
  *                          Every import gets an ImportRun (DAT-04: Admin › Data › Import history, /api/admin/imports);
  *                          `mapping` is kept on it as a snapshot, `headers` only as their sha256 `headersKey`.
  *                          → 202 queued (poll the job) or 200 completed (no Redis; ≤ 500 rows run inline)
+ *   POST /:entity/preview  same body with `match` (an update import): { counts: { create, update, unchanged, skip,
+ *                          fail }, rows: [{ rowNumber, action, match?, reasons?, changes? }], changesListed } (DAT-04 PR C;
+ *                          nothing written, duplicate rules not run; 30 per user per 10 minutes)
  *   GET  /jobs/:importId   → state, live counts (processed / created / failed / skipped / updated / unchanged), progress %
  *                          and per-row results: from the BullMQ job (owner), else from the ImportRun (owner or a Data
  *                          admin) once the job is gone (inline, older than a day, Redis down)
@@ -26,6 +30,15 @@ router.use(authenticate);
 
 router.get('/jobs/:importId', validateRequest({ params: importIdParamSchema }), importController.status);
 router.post('/jobs/:importId/cancel', validateRequest({ params: importIdParamSchema }), importController.cancel);
+// A preview reads every row's record: at most 30 per user in 10 minutes.
+const previewLimiter = createRateLimiter({
+    keyPrefix: 'ratelimit:import-preview',
+    max: 30,
+    windowSeconds: 10 * 60,
+    keyGenerator: (req) => String(req.user?.id ?? req.ip),
+    message: 'Too many import previews. Wait a few minutes and try again.',
+});
+router.post('/:entity/preview', previewLimiter, validateRequest({ params: importEntityParamSchema, body: importBodySchema }), importController.preview);
 router.post('/:entity', validateRequest({ params: importEntityParamSchema, body: importBodySchema }), importController.start);
 
 export default router;
