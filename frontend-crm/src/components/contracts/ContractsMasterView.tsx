@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { summaryMatches } from '@/services/listQuery.service';
+import { summaryMatches, exportCutNote } from '@/services/listQuery.service';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
@@ -248,9 +248,7 @@ export function ContractsMasterView({ view: initialView }: ContractsMasterViewPr
             }
             const res = await contractService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
             // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
-            exportNoteRef.current = res.truncated
-                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching contracts fit in one export; narrow the filter to export the rest.`
-                : null;
+            exportNoteRef.current = exportCutNote(res, 'contracts');
             return res.data;
         },
         columns: contractCsvColumns(showNumber('contract')),

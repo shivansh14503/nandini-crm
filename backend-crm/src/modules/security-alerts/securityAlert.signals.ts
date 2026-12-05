@@ -113,6 +113,8 @@ export interface ListExportSignal {
     truncated: boolean;
     /** `ids`: the selected records; `view`: everything the list's filters keep. */
     selection: 'ids' | 'view';
+    /** Which limit cut a truncated export (DAT-05): the role's export limit or the system's. */
+    limitedBy?: 'role' | 'system' | null;
 }
 
 /**
@@ -130,7 +132,7 @@ export async function noteListExport(signal: ListExportSignal, deps: SignalDeps 
             entityId: module,
             action: 'EXPORT',
             changedBy: signal.username,
-            changes: { module, rows: signal.rows, total: signal.total, truncated: signal.truncated, selection: signal.selection },
+            changes: { module, rows: signal.rows, total: signal.total, truncated: signal.truncated, selection: signal.selection, ...(signal.limitedBy ? { limitedBy: signal.limitedBy } : {}) },
         }),
     );
     await checkLargeExport({ username: signal.username, module, moduleLabel: moduleTitle(module) ?? module, rows: signal.rows, total: signal.total, truncated: signal.truncated, source: 'list' }, deps);

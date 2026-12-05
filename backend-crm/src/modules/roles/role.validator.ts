@@ -27,6 +27,15 @@ const description = z.preprocess(
  */
 const adminAreas = z.array(z.enum(ADMIN_AREA_KEYS, { error: 'Pick admin areas from the list.' })).nullable();
 
+/** Most rows one export may hold (DAT-05): a whole number from 1 to 1,000,000, or null for only the system limit. */
+export const MAX_EXPORT_ROW_LIMIT = 1_000_000;
+const exportRowLimit = z
+    .number({ error: 'Export limit must be a number of rows.' })
+    .int({ message: 'Export limit must be a whole number of rows.' })
+    .min(1, { message: 'Export limit must be at least 1 row.' })
+    .max(MAX_EXPORT_ROW_LIMIT, { message: 'Export limit cannot exceed 1,000,000 rows.' })
+    .nullable();
+
 /** Any object; `normalizePermissions` makes it complete and consistent. */
 const permissions = z.record(z.string(), z.record(z.string(), z.string()));
 
@@ -37,6 +46,7 @@ export const createRoleSchema = z.strictObject({
     /** Older clients: true = full admin, false = no admin access (ignored when `adminAreas` is sent). */
     adminPanel: z.boolean().optional(),
     permissions,
+    exportRowLimit: exportRowLimit.optional(),
 });
 
 export const updateRoleSchema = z.strictObject({
@@ -46,6 +56,7 @@ export const updateRoleSchema = z.strictObject({
     /** Older clients: true = full admin, false = no admin access (ignored when `adminAreas` is sent). */
     adminPanel: z.boolean().optional(),
     permissions: permissions.optional(),
+    exportRowLimit: exportRowLimit.optional(),
 });
 
 export const deleteRoleSchema = z.object({

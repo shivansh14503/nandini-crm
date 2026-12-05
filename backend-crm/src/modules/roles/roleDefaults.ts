@@ -54,6 +54,8 @@ export interface ResolvedRole {
     /** Super Admin: full access, can't be edited. */
     superAdmin: boolean;
     permissions: RolePermissions;
+    /** Most rows one export may hold (DAT-05); null = only the system limit (always for Super Admin). */
+    exportRowLimit: number | null;
 }
 
 /** The admin areas of a resolved role, as roles/adminAreas.ts reads them. */
@@ -73,5 +75,6 @@ export function legacyRole(name: string): ResolvedRole {
         fullAdmin: areas.fullAdmin,
         superAdmin,
         permissions: superAdmin || GLOBAL_ROLE_KEYS.has(key) ? FULL_PERMISSIONS : OWN_RECORDS_PERMISSIONS,
+        exportRowLimit: null,
     };
 }

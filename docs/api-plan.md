@@ -1,6 +1,6 @@
 # Nandini CRM — API Plan
 
-> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-05 (DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
+> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-05 (DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
 > `GET|POST /api/admin/imports/:id/undo`, `POST /:id/undo/cancel` (§2.11), `actions.undoImport` on IMPORT audit entries;
 > DAT-04 PR A: Import history
 > `/api/admin/imports` (§2.11), `POST /import/:entity` takes `headers` / `mapping` / `mappingId`, import job status
@@ -1051,7 +1051,7 @@ source of truth). Roles with the admin panel only (`requireAdmin`). Bodies are s
 `Role`, admin-only in the audit log), refresh the role registry at once (a changed role applies on the holders' next
 request, without signing anyone out) and drop `cache:lookups:users*`.
 
-`RoleDto`: `{ id, name, description, adminPanel, adminAreas, fullAdmin, isSystem, permissions, access: admin\|all-records\|own-records\|custom,
+`RoleDto`: `{ id, name, description, adminPanel, adminAreas, fullAdmin, isSystem, permissions, exportRowLimit, access: admin\|all-records\|own-records\|custom,
 userCount (active), inactiveUserCount, createdAt, createdBy, updatedAt, updatedBy }`. `permissions` =
 `{ <module>: { <action>: all\|group\|own\|none } }` for leads, contacts, organizations, opportunities, quotations, contracts,
 tickets, referrals, activities, documents (view and export only), products and partnerCompanies (no owner: `all` /
@@ -1413,6 +1413,23 @@ Admin › Audit Log: the detail of an `Import` / `IMPORT` entry carries `actions
 when a wizard or user import has no run); `null` on a holiday import's `IMPORT` entry (not in Import history, never
 undoable) and on every other entry. The new action `IMPORT_UNDO` ("Undid import", NOTICE, DATA, filed
 under the import's module) reads "Undid the import of leads.xlsx (partly): 114 deleted, 4 kept".
+
+### 2.12 Export history (DAT-05, Jira CRM-262) 🔐
+
+`/api/admin/exports` (`modules/exports/exportHistory.routes.ts`; `authenticate`, Data admin area, `Cache-Control:
+no-store`), as of 2026-12-05. Nothing new is stored: every list export already writes an `EXPORT` audit entry on
+`ListExport` (SEC-12), and the history reads those.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/` | `?module=&user=&from=&to=&truncated=true&cursor=&limit=` (≤ 100, default 25; `module` = Audit Log module key, `from` / `to` = business days, both included; `400` when `from` is after `to`) → `{ items: [{ id, at, user, role, impersonatedBy, module, moduleLabel, rows, total, truncated, limitedBy: 'role' \| 'system' \| null, selection: 'ids' \| 'view' \| null, ipAddress }], nextCursor }`, newest first (keyset on the audit id) |
+
+**Export limit per role (DAT-05 PR A).** `Roles.exportRowLimit` (Admin › Roles, `exportRowLimit` on create / update:
+a whole number 1 to 1,000,000, or null for none; audited with the role) caps every list export (`POST /<module>/export`)
+of the role's users, the selection included: the export holds the first N rows in the list's order and answers
+`truncated: true`. The export answer also carries `limit` (the cap that applied: the role's or the system's 10,000) and
+`limitedBy` (`role` \| `system` \| null), and the `EXPORT` audit entry `limitedBy` when cut. Super Admin has no role
+limit.
 
 ## 3. Rate limits
 

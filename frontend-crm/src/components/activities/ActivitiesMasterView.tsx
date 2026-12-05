@@ -37,7 +37,7 @@ import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useServerListPage, useServerListSummary } from '@/hooks/queries/useServerList';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { activityService, type ActivityListPill, type ActivityListQuery } from '@/services/activity.service';
-import { summaryMatches } from '@/services/listQuery.service';
+import { summaryMatches, exportCutNote } from '@/services/listQuery.service';
 import type { FilterCondition } from '../common/TableFilter/types';
 import { calendarRemovalNote } from './ActivitySyncStatus';
 import { useSeriesScopePrompt } from './SeriesScopeDialog';
@@ -557,9 +557,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
             if (embeddedInSearch) return selectedOrAll(filtered, selectedIds, scopeRows);
             const res = await activityService.exportRows(selectedIds.length ? { ...view, ids: selectedIds } : view);
             // Shown with the "Exported" message (onNotify below) instead of being replaced by it.
-            exportNoteRef.current = res.truncated
-                ? `Only the first ${res.data.length.toLocaleString()} of ${res.total.toLocaleString()} matching activities fit in one export; narrow the filter to export the rest.`
-                : null;
+            exportNoteRef.current = exportCutNote(res, 'activities');
             return res.data;
         },
         columns: csvColumns,

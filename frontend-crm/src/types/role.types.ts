@@ -19,6 +19,8 @@ export interface RoleDto {
     /** Super Admin: full access, can't be edited, renamed or deleted. */
     isSystem: boolean;
     permissions: RolePermissions;
+    /** Most rows one list export may hold for the role (DAT-05); null = only the system limit (10,000). */
+    exportRowLimit?: number | null;
     access: RoleAccess;
     /** Active users with the role. */
     userCount: number;
@@ -35,6 +37,8 @@ export interface RolePayload {
     /** The admin areas the role gets: null = full admin (every area, including new ones), [] = no admin access. */
     adminAreas: AdminAreaKey[] | null;
     permissions: RolePermissions;
+    /** Most rows one list export may hold (DAT-05); null = only the system limit. */
+    exportRowLimit?: number | null;
 }
 
 export interface DeleteRoleResult {

@@ -59,6 +59,8 @@ export interface RoleDto {
     /** Super Admin: can't be edited, renamed or deleted. */
     isSystem: boolean;
     permissions: RolePermissions;
+    /** Most rows one export may hold (DAT-05); null = only the system limit. */
+    exportRowLimit: number | null;
     /** One-word summary for the list: admin panel, every record, own records, or a mix. */
     access: RoleAccessSummary;
     userCount: number;
@@ -77,6 +79,7 @@ type RoleRow = {
     adminAreasJson: string | null;
     isSystem: boolean;
     permissionsJson: string;
+    exportRowLimit: number | null;
     createdAt: Date;
     createdBy: string | null;
     updatedAt: Date;
@@ -108,6 +111,7 @@ function toDto(row: RoleRow, counts: { active: number; inactive: number }): Role
         fullAdmin: grant.fullAdmin,
         isSystem: row.isSystem || isSuperAdminRole(row.name),
         permissions,
+        exportRowLimit: isSuperAdminRole(row.name) ? null : row.exportRowLimit,
         access: accessSummary(adminPanel, permissions),
         userCount: counts.active,
         inactiveUserCount: counts.inactive,
@@ -192,8 +196,8 @@ async function assertAdminsKept(
 }
 
 /** Audit snapshot: name, description, admin areas ('all' for a full admin) and one readable line per module. */
-function snapshot(row: { name: string; description: string | null; grant: AdminAreaGrant; permissions: RolePermissions }): Record<string, unknown> {
-    const out: Record<string, unknown> = { name: row.name, description: row.description, adminAreas: adminAreasAuditValue(row.grant) };
+function snapshot(row: { name: string; description: string | null; grant: AdminAreaGrant; permissions: RolePermissions; exportRowLimit?: number | null }): Record<string, unknown> {
+    const out: Record<string, unknown> = { name: row.name, description: row.description, adminAreas: adminAreasAuditValue(row.grant), exportRowLimit: row.exportRowLimit ?? null };
     for (const m of PERMISSION_MODULES) out[`permissions.${m.key}`] = describeModulePermissions(m, row.permissions[m.key]);
     return out;
 }
@@ -261,6 +265,7 @@ export const roleService = {
                     description: input.description ?? null,
                     ...stored,
                     permissionsJson: JSON.stringify(permissions),
+                    exportRowLimit: input.exportRowLimit ?? null,
                     createdBy: actor.username,
                     updatedBy: actor.username,
                 },
@@ -295,6 +300,7 @@ export const roleService = {
             const requested = requestedAdminAreas(input, before);
             const stored = requested === undefined ? { adminPanel: before.adminPanel, adminAreasJson: before.adminAreasJson } : storedAdminAreas(requested);
             const description = input.description !== undefined ? input.description : before.description;
+            const exportRowLimit = input.exportRowLimit !== undefined ? input.exportRowLimit : before.exportRowLimit;
 
             const grants = await roleGrantsIn(tx);
             const beforeGrant = grantOfRow(before);
@@ -312,7 +318,7 @@ export const roleService = {
 
             const changes = diff(
                 snapshot({ ...before, grant: beforeGrant, permissions: beforePermissions }),
-                snapshot({ name, description, grant: afterGrant, permissions }),
+                snapshot({ name, description, grant: afterGrant, permissions, exportRowLimit }),
             );
             if (Object.keys(changes).length === 0) return { row: before, granted: [] as AdminGrantChange[] };
 
@@ -320,7 +326,7 @@ export const roleService = {
             const granted = await grantChangesOf(tx, before.name, name, beforeGrant, afterGrant);
             const updated = await tx.role.update({
                 where: { id },
-                data: { name, description, ...stored, permissionsJson: JSON.stringify(permissions), updatedBy: actor.username },
+                data: { name, description, ...stored, permissionsJson: JSON.stringify(permissions), exportRowLimit, updatedBy: actor.username },
             });
             if (name !== before.name) {
                 const holders = await holdersOf(tx, before.name);

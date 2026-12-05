@@ -1,8 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (140 migrations,
-> latest `20270126090000_import_mappings` (saved column mappings, DAT-04 PR E / Jira CRM-261: new `ImportMapping` table,
-> §4.41), as of 2026-12-05; before it `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A: new
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (141 migrations,
+> latest `20270127090000_role_export_limit` (export limit per role, DAT-05 PR A / Jira CRM-262: `Roles.exportRowLimit`,
+> §4.1c), as of 2026-12-05; before it `20270126090000_import_mappings` (saved column mappings, DAT-04 PR E: new
+> `ImportMapping` table, §4.41); before that `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A: new
 > `ImportRun` table, §4.40); before that `20270124090000_record_merge` (record merge, DAT-02: `RecordMerge`,
 > `RecordMergeMove`, §4.39) and `20270123090000_duplicate_finder` (duplicate finder, DAT-02: `DuplicateDismissal`, §4.38),
 > as of 2026-12-04; before them `20270122090000_duplicate_rule_indexes` (duplicate rules, DAT-01 / Jira CRM-258: eight plain indexes on the
@@ -230,6 +231,7 @@ role a user can hold; `Users.Role` stores the role's `name`.
 | `adminPanel` | BIT NOT NULL, default 0 | Holds at least one admin area (opens the admin panel). Off = no admin access, whatever `adminAreasJson` holds |
 | `adminAreasJson` | NVARCHAR(MAX) NULL | Admin areas (SEC-10, migration `20270110090000_role_admin_areas`): NULL with `adminPanel` on = **full admin** (every area, including areas added later: every role that had the admin panel before reads this way); a JSON array of area keys (`users`, `company`, `customization`, `automation`, `sales`, `service`, `channels`, `data`, `monitoring`) = only those. Writes store every area ticked as NULL and none as `adminPanel` 0 |
 | `permissionsJson` | NVARCHAR(MAX) NOT NULL | `{ "<module>": { "<action>": "all" \| "group" \| "own" \| "none" } }` (`group` since migration `20261230090000_security_groups`; offered wherever `own` is) for the 12 modules of `PERMISSION_MODULES` (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partnerCompanies) and the actions each offers (view, create, edit, delete, export, import: every module has all six except documents, which has view and export; as of 2026-11-28 a stored role that predates a module's export / import reads it as `none` until an admin turns it on). Read through `normalizePermissions`: a missing or unknown value is `none`, Create / Export / Import are only `all` or `none`, modules without an owner (products, partner companies) only `all` or `none`, Edit / Delete never exceed View, and a module at View `none` allows nothing |
+| `exportRowLimit` | INT NULL | Most rows one list export may hold for the role's users (DAT-05, migration `20270127090000_role_export_limit`); NULL = only the system limit (10,000). Ignored for Super Admin |
 | `isSystem` | BIT NOT NULL, default 0 | Super Admin: always full access and the admin panel whatever the row says; can't be edited, renamed or deleted |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
 

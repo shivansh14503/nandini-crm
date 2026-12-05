@@ -111,6 +111,8 @@ model Role {
   /// JSON `{ [module]: { view, create, edit, delete, export, import: 'all' | 'own' | 'none' } }` (roles/permissions.ts).
   /// Read through `normalizePermissions`, which fills a missing module or action with 'none'.
   permissionsJson String   @db.NVarChar(Max)
+  /// Most rows one export may hold for this role (DAT-05); NULL = only the system limit. Ignored for Super Admin.
+  exportRowLimit  Int?
   /// Super Admin: full access, can't be edited, renamed or deleted.
   isSystem        Boolean  @default(false)
   createdAt       DateTime @default(now())
