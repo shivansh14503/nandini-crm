@@ -94,6 +94,11 @@ export const ROUTES = {
     ADMIN_DUPLICATE_RULES: '/admin/duplicate-rules',
     /** Admin › Data › Duplicates (DAT-02): groups of duplicate leads, contacts and organizations; the dismissed pairs and values. The only place the finder lives. */
     ADMIN_DUPLICATES: '/admin/duplicates',
+    /**
+     * Admin › Data › Import history (DAT-04): every bulk import with its outcome; `?import=<id>` opens one import's
+     * details (the import results' "Open in Import history").
+     */
+    ADMIN_IMPORT_HISTORY: '/admin/import-history',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',

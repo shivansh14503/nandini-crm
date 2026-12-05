@@ -6,12 +6,17 @@ import { importBodySchema, importEntityParamSchema, importIdParamSchema } from '
 
 /**
  * /api/import
- *   POST /:entity          { rows: [{ rowNumber, values }], fileName?, duplicates?: { onWarn: 'skip' | 'create' } }
+ *   POST /:entity          { rows: [{ rowNumber, values }], fileName?, duplicates?: { onWarn: 'skip' | 'create' },
+ *                            headers?: string[], mapping?: { fieldKey: header }, mappingId? }
  *                          entity = organizations|contacts|products|leads|opportunities|tickets|partner-companies|
  *                          quotations|contracts|referrals|activities. duplicates.onWarn (default 'skip'): a row matching
  *                          a Warn duplicate rule is skipped, or created anyway (audited); a Block rule fails the row.
+ *                          Every import gets an ImportRun (DAT-04: Admin › Data › Import history, /api/admin/imports);
+ *                          `mapping` is kept on it as a snapshot, `headers` only as their sha256 `headersKey`.
  *                          → 202 queued (poll the job) or 200 completed (no Redis; ≤ 500 rows run inline)
- *   GET  /jobs/:importId   → state, live counts (processed / created / failed / skipped), progress % and per-row results (owner only)
+ *   GET  /jobs/:importId   → state, live counts (processed / created / failed / skipped / updated / unchanged), progress %
+ *                          and per-row results: from the BullMQ job (owner), else from the ImportRun (owner or a Data
+ *                          admin) once the job is gone (inline, older than a day, Redis down)
  *   POST /jobs/:importId/cancel → removes a queued import, or stops a running one before its next row (owner only)
  */
 const router = Router();

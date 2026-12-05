@@ -1,7 +1,10 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (135 migrations,
-> latest `20270122090000_duplicate_rule_indexes` (duplicate rules, DAT-01 / Jira CRM-258: eight plain indexes on the
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (139 migrations,
+> latest `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A / Jira CRM-261: new `ImportRun` table,
+> §4.40), as of 2026-12-05; before it `20270124090000_record_merge` (record merge, DAT-02: `RecordMerge`,
+> `RecordMergeMove`, §4.39) and `20270123090000_duplicate_finder` (duplicate finder, DAT-02: `DuplicateDismissal`, §4.38),
+> as of 2026-12-04; before them `20270122090000_duplicate_rule_indexes` (duplicate rules, DAT-01 / Jira CRM-258: eight plain indexes on the
 > columns the rules match on, §5; the rules themselves are the company setting `data.duplicateRules`, §4.14
 > `ModuleSetting`; no table, no data change), as of 2026-12-04; before it `20270121090000_system_health` (Admin › Storage & Backups, DAT-07 / DAT-08 / Jira CRM-255 / CRM-256: new
 > `DbSizeSnapshot`, `SystemHealthWarning` and `RestoreDrill` tables, §4.37), as of 2026-12-04; before it
@@ -1543,6 +1546,51 @@ once.
 Index `(mergeId, tableName)`. Rows are written by the move statements themselves (`UPDATE … OUTPUT deleted.…,
 inserted.… INTO RecordMergeMove`), so a row can't move without being logged; the rest by `createMany`.
 
+### 4.40 `ImportRun` (Admin › Data › Import history, DAT-04)
+
+One bulk import (migration `20270125090000_import_runs`; `imports/importRun.store.ts`; system-design §5 *Import flow*).
+`id` is the import id, which is also the audit `requestId` of every entry the import wrote: the records it created or
+updated are read back from `AuditLog` (kept forever), so there is no per-row manifest table. The row is the history of
+Admin › Data › Import history, the job status once the BullMQ job is gone (an inline import, a job older than a day,
+Redis down), and from DAT-04 PR D the state of "Undo this import". Wizard imports (`POST /api/import/:entity`) and
+Admin › Users › Bulk add (SEC-11b, `entity = 'users'`, listed read-only) both write one. No backfill: the history starts
+at deploy; a job queued before it gets its row when a worker picks it up (`ensureRun`). Every write after the insert is
+an `updateMany` by id (and status), so a write to a missing row does nothing. No foreign keys: the importer is an id and
+a username, as on `MassAction`. Kept as history (no purge in v1: rows are small, cell values are never stored).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | The import id (a uuid from the API, or the Bulk add dialog's `importId`) |
+| `entity` | NVARCHAR(30) | The wizard module (`leads` … `activities`) or `users` |
+| `fileName` | NVARCHAR(255) NULL | As uploaded |
+| `mode` | NVARCHAR(10), default `add` | `add` \| `update` (update mode: DAT-04 PR B) |
+| `onWarn` | NVARCHAR(10), default `skip` | `skip` \| `create`: what rows matching a Warn duplicate rule did |
+| `matchBy`, `addUnmatched` | NVARCHAR(10) NULL, BIT default 0 | Update mode: the match key (`number`, `email`, `mobile`, `name`) and "Also add rows that match no record" |
+| `mappingId`, `mappingName` | NVARCHAR(50) NULL, NVARCHAR(120) NULL | The saved mapping applied (DAT-04 PR E) |
+| `mappingJson` | NVARCHAR(MAX) NULL | `{ fieldKey: header }` snapshot of the wizard's column mapping, when sent |
+| `headersKey` | NVARCHAR(64) NULL | sha256 (hex) of the file's headers, normalised as the wizard compares them (lower case, spaces and `_ - . /` folded), de-duplicated and sorted: recalls the last mapping for the same columns (PR E) |
+| `status` | NVARCHAR(20) | `queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted` |
+| `total`, `processed`, `created`, `updated`, `unchanged`, `skipped`, `failed`, `warnedCreated` | INT, default 0 | Rows sent, rows got through, and the outcomes (`skipped`: possible duplicates, plus unmatched rows in update mode; `warnedCreated`: of `created`, rows created despite possible duplicates). Live while running, final once ended. User imports add each batch's counts |
+| `detailsJson` | NVARCHAR(MAX) NULL | The first 500 failed / skipped rows in row order, `{ rowNumber, outcome, reasons[], matches? }` (PR B adds `{ rowNumber, recordId, code }` for updated rows while under the cap); the counts cover all. Nothing here names another record (D4: other admins read it without an access check): duplicate `reasons` are neutral ("Possible duplicate of an existing record (Mobile)", "Matches an existing record (Mobile)") and `matches` keep the rule, field, module and the row's own value, plus the matched `id` only when the importer could open it (never served) |
+| `message` | NVARCHAR(500) NULL | Why it failed, was interrupted or was cancelled before it started |
+| `originJson` | NVARCHAR(MAX) NULL | The upload request's audit origin (IP, browser, screen, session) |
+| `requestedById`, `requestedBy` | INT, NVARCHAR(50) | The importer (every row is written as them) |
+| `createdAt`, `startedAt`, `finishedAt` | DATETIME2, NULL, NULL | `finishedAt` also on `interrupted` (the undo window, PR D, counts from it) |
+| `heartbeatAt` | DATETIME2 NULL | Written with the progress (at most every 2 s); a `queued` / `running` run silent for 5 minutes with no live BullMQ job is marked `interrupted` by the sweep |
+| `undoStatus` | NVARCHAR(20) NULL | PR D: `queued`, `running`, `undone`, `partly_undone`, `undo_failed` |
+| `undoRequestId`, `undoOriginJson` | NVARCHAR(50) NULL, NVARCHAR(MAX) NULL | The undo request's audit requestId and origin (every undo entry carries them) |
+| `undoOptionsJson` | NVARCHAR(500) NULL | `{ deleteChanged }` |
+| `undoItemsJson` | NVARCHAR(MAX) NULL | The frozen item list a resumed undo carries on from; NULL once finished |
+| `undoProcessed`, `undoTotal` | INT, default 0 | Undo cursor and size |
+| `undoCountsJson` | NVARCHAR(1000) NULL | `{ deleted, reverted, partial, kept, already, failed }` |
+| `undoDetailsJson` | NVARCHAR(MAX) NULL | The first 500 `{ item, label, outcome, reason }` |
+| `undoRequestedBy`, `undoRequestedAt`, `undoFinishedAt` | NVARCHAR(50) NULL, DATETIME2 NULL, DATETIME2 NULL | |
+| `undoClaimToken`, `undoHeartbeatAt` | NVARCHAR(50) NULL, DATETIME2 NULL | The undo runner holding the run and its heartbeat, as on `RecordMerge` (§4.39) |
+
+Indexes: `(createdAt)` (history, newest first), `(entity, createdAt)` (one module's imports), `(requestedBy, entity,
+createdAt)` (one person's imports; the mapping recall of PR E), `(status)` (the interrupted sweep), `(undoStatus)` (the
+undo resume of PR D).
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -1606,6 +1654,10 @@ inserted.… INTO RecordMergeMove`), so a row can't move without being logged; t
   WHERE status IN ('running', 'undoing')`; `RecordMergeMove (mergeId, tableName)` (undo per table, details paging).
   The moves themselves seek on the existing FK indexes (`organizationId`, `contactId`, `relatedModule/relatedId`, …).
 
+- **Import history** (DAT-04 PR A, migration `20270125090000_import_runs`): `ImportRun (createdAt)`, `(entity,
+  createdAt)`, `(requestedBy, entity, createdAt)`, `(status)`, `(undoStatus)` (§4.40). The undo (PR D) reads the
+  import's entries through the existing `AuditLog (requestId)` index.
+
 - **Email logging** (Calendar Phase 4, as of 2026-11-26): `LoggedEmailLink (module, recordId, sentAt)` serves the
   record's Emails tab with a seek and an ordered range; `UX_LoggedEmail_messageIdHash` indexes the 64-character sha256 of
   the Message-ID (ids can be long) and is filtered so mail without one doesn't collide; `LoggedEmail (sentAt)` bounds the
@@ -1633,7 +1685,8 @@ inserted.… INTO RecordMergeMove`), so a row can't move without being logged; t
 | Company formats saved / reset (Admin › Company formats) | App lock `company-formats` → upsert (or delete) the `CompanyFormatSettings` row → `AuditLog` CompanyFormats UPDATE; `cache:lookups:company-formats` dropped after commit. Nothing else is rewritten: stored notification texts, lead rating reasons and saved PDFs keep the format they were written in |
 | Notification preferences (My Profile › Notifications) | App lock on the user → upsert the `UserPreference` row → `AuditLog` User UPDATE; user lookup caches dropped after commit when the out-of-office changed |
 | User added / edited (Admin › Users) | App locks (username, email address, reports-to chain, admin roster as needed; the per-user lock on edits) → checks → INSERT / UPDATE `Users` → `AuditLog` CREATE / UPDATE; user lookup caches dropped after commit |
-| User bulk added (Admin › Users › Bulk add) | Per row, as User added, plus the app lock `user-import-row:<importId>:<rowNumber>`: a `UserImportRows` row already there → nothing written (reported as added; refused when another admin created its user); else INSERT `Users` + `UserImportRows` + `AuditLog` CREATE in one transaction; after the request's rows: caches once, the invites (each outcome written to `UserImportRows.inviteStatus`), one `AuditLog` IMPORT summary |
+| User bulk added (Admin › Users › Bulk add) | Per row, as User added, plus the app lock `user-import-row:<importId>:<rowNumber>`: a `UserImportRows` row already there → nothing written (reported as added; refused when another admin created its user); else INSERT `Users` + `UserImportRows` + `AuditLog` CREATE in one transaction; after the request's rows: caches once, the invites (each outcome written to `UserImportRows.inviteStatus`), one `AuditLog` IMPORT summary; then (best effort, outside any transaction) the batch's counts are added to its `ImportRun` (§4.40, `entity = 'users'`): `updateMany` with `total` / `processed` / `created` / `failed` incremented, `status = 'completed'`, `finishedAt`, matching `id` + `entity = 'users'` + `requestedById`; if that changed no row, INSERT a `completed` row; on a P2002 (another batch inserted it first) the `updateMany` runs again. A batch sent again adds only the users it added this time |
+| Bulk import (wizard, `POST /api/import/:entity`, DAT-04) | No transaction for the run row, and every run write is best effort: INSERT `ImportRun` `queued` before the job is enqueued (the worker's `ensureRun` inserts it if missing; a P2002 = already there) → record writes and `AuditLog` entries with the import id as `requestId`, as Create / Update → `updateMany` by id and open status: `running` (+ `startedAt` / `heartbeatAt`; also from a `failed` row with no `startedAt`, the run of an over-500-row import whose timed-out enqueue landed after all), progress counts + `heartbeatAt` (at most every 2 s, and at the last row), then `completed` / `cancelled` (counts, the first 500 `detailsJson` rows, `finishedAt`) or `failed` (`message`); without Redis and over 500 rows, `failed` at once; Cancel before start → `cancelled` only while `queued`. The every-minute sweep (pages of 20 stale runs, oldest first, at most 10 pages) sets `interrupted` (+ `finishedAt`) on a queued / running run silent for 5 minutes with no live BullMQ job, only while it is still active and stale |
 | User deactivated (Admin › Users) | App lock on the user → `isActive = 0, deactivatedAt = now`, outstanding `UserInvites` revoked → `AuditLog` STATUS_CHANGE; after commit every Redis session of the user is deleted |
 | Set-password link sent (Admin › Users) | INSERT `UserInvites` → email sent → older links of the user revoked + `AuditLog` INVITE_SENT (a failed send deletes the new row instead) |
 | Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |

@@ -38,6 +38,11 @@ export interface DuplicateMatch {
     organizationName?: string | null;
     ownerName?: string | null;
     deleted?: boolean;
+    /**
+     * Read back from an import's history (DAT-04): the record matched is never named there, whoever reads it (`visible`
+     * is false, but the reader may well be able to open it).
+     */
+    redacted?: boolean;
 }
 
 /** The `duplicates` block of a 409 DUPLICATE_RECORD / DUPLICATE_WARNING. */

@@ -44,6 +44,8 @@ import recordMergeRouter from './modules/record-merge/recordMerge.routes.js';
 import duplicateRulesAdminRouter from './modules/duplicates/duplicateRules.admin.routes.js';
 import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
 import { startRecordMergeResume, stopRecordMergeResume } from './modules/record-merge/recordMerge.runner.js';
+import importHistoryRouter from './modules/imports/importHistory.routes.js';
+import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
 import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-health/systemHealth.check.js';
@@ -181,6 +183,8 @@ app.use('/api/holidays', holidayRouter);
 app.use('/api/email-validation', emailValidationRouter);
 // Admin › Data › Mass Update (DAT-03): change owner / set a field / delete many records picked by filter.
 app.use('/api/admin/mass-actions', massActionRouter);
+// Admin › Data › Import history (DAT-04): every bulk import, with its options, counts and failed / skipped rows.
+app.use('/api/admin/imports', importHistoryRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);
 app.use('/api/record-merge', recordMergeRouter);
@@ -249,6 +253,9 @@ async function start(): Promise<Server> {
     // Record merges (DAT-02): stalled background merges / undos carry on, and finished merges get their second
     // straggler sweep 20 s after they finished (checked now and every 30 s, with or without Redis).
     startRecordMergeResume();
+    // Import history (DAT-04): queued / running imports silent for 5 minutes with no live job become `interrupted`
+    // (checked now and every minute, with or without Redis; imports are never resumed).
+    startImportRunSweep();
     // Security alerts (SEC-12): failed sign-ins and deletes recounted every minute (one process at a time with Redis).
     startSecurityAlertSweep();
     // Storage and backup warnings (DAT-07 / DAT-08): checked every hour from 2 minutes after start-up (one process at
@@ -286,6 +293,7 @@ function registerShutdown(server: Server): void {
             stopDatabaseKeepAlive();
             stopMassActionResume();
             stopRecordMergeResume();
+            stopImportRunSweep();
             stopSecurityAlertSweep();
             stopSystemHealthCheck();
             await stopWorkers();

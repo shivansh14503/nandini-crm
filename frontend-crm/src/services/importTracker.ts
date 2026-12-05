@@ -179,11 +179,21 @@ function applyJob(importId: string, job: ImportJob) {
         return;
     }
     if (job.state === 'failed') {
-        finish(importId, { phase: 'failed', error: job.failedReason || 'The import stopped with an error.' });
+        // Keeps the counts so far: an import that failed or was interrupted part-way (the server restarted, answered
+        // from its Import history row, DAT-04) still refreshes the list when it wrote rows.
+        finish(importId, {
+            phase: 'failed',
+            processed: job.processed,
+            created: job.created,
+            failedCount: job.failedCount,
+            duplicatesSkipped: job.skippedCount ?? item.duplicatesSkipped,
+            error: job.failedReason || 'The import stopped with an error.',
+        });
         return;
     }
     if (job.state === 'completed' && job.result) {
-        fromResult(importId, job.result);
+        // The top-level counts are the totals: a result read back from the import's history lists 500 rows at most.
+        fromResult(importId, job.result, job);
         return;
     }
     const running = job.state === 'active' || job.processed > 0;
@@ -199,14 +209,19 @@ function applyJob(importId: string, job: ImportJob) {
     schedule(importId, POLL_MS);
 }
 
-function fromResult(importId: string, result: ImportResult) {
+/**
+ * A finished import. `counts` are the job status's totals (an inline import's result has none: its lists are whole);
+ * the larger of each count and its list wins, since a status answered from the import's history (DAT-04, the job was
+ * gone) lists only the first 500 failed and skipped rows.
+ */
+function fromResult(importId: string, result: ImportResult, counts?: Pick<ImportJob, 'failedCount' | 'skippedCount'>) {
     finish(importId, {
         phase: result.cancelled ? 'cancelled' : 'completed',
         result,
         processed: result.processed ?? result.total,
         created: result.created,
-        failedCount: result.failed.length,
-        duplicatesSkipped: result.skipped?.length ?? 0,
+        failedCount: Math.max(result.failed.length, counts?.failedCount ?? 0),
+        duplicatesSkipped: Math.max(result.skipped?.length ?? 0, counts?.skippedCount ?? 0),
         cancelling: false,
     });
 }

@@ -375,6 +375,7 @@ function setup(
     const audits: AuditEntry[] = [];
     const origins: (string | undefined)[] = [];
     const granted: string[][] = [];
+    const runs: { id: string; rows: number; created: number; failed: number; fileName?: string | null; user: { id: number; username: string } }[] = [];
     const store = opts.store ?? new Map<string, StoredRow>();
     const keyOf = (k: UserImportRowKey) => `${k.importId}:${k.rowNumber}`;
     let clock = 0;
@@ -455,10 +456,13 @@ function setup(
         noteAdminGrants: async (_actor, users) => {
             granted.push(users.map((u) => u.username));
         },
+        recordRun: async (batch) => {
+            runs.push({ id: batch.id, rows: batch.rows, created: batch.created, failed: batch.failed, fileName: batch.fileName, user: batch.user });
+        },
         origin: () => ({ requestId: 'req-1', source: 'UI' }),
         now: () => clock,
     });
-    return { service, created, calls, audits, origins, store, granted };
+    return { service, created, calls, audits, origins, store, granted, runs };
 }
 
 const body = (rows: UserImportRow[], extra: Partial<UserImportBody> = {}): UserImportBody => ({ rows, allowOtherDomain: false, dryRun: false, ...extra });
@@ -499,6 +503,20 @@ describe('userImportService.import', () => {
         ]);
         assert.equal('created' in result && result.created, 2);
         assert.equal(result.rows[0].userId, 101);
+    });
+
+    it('adds each batch to the import history run (DAT-04); a batch sent again counts only what it added', async () => {
+        const store = new Map<string, StoredRow>();
+        const first = setup({ store });
+        await first.service.import(HR, body([person('Asha', 'Rao', {}, 2), person('Raj', 'Rao', { role: 'Wizard' }, 3)], { importId: IMPORT_ID, fileName: 'people.xlsx' }));
+        assert.deepEqual(first.runs, [{ id: IMPORT_ID, rows: 2, created: 1, failed: 1, fileName: 'people.xlsx', user: { id: HR.id, username: 'hr' } }]);
+        const again = setup({ store });
+        await again.service.import(HR, body([person('Asha', 'Rao', {}, 2), person('Uma', 'Rao', {}, 4)], { importId: IMPORT_ID }));
+        assert.deepEqual(again.runs.map((r) => [r.rows, r.created, r.failed]), [[1, 1, 0]]);
+        // A dry run is not an import.
+        const dry = setup();
+        await dry.service.import(HR, body([person('Asha', 'Rao', {}, 2)], { dryRun: true }));
+        assert.deepEqual(dry.runs, []);
     });
 
     it('tells the security alerts once per request about the users it added (SEC-12), never about replayed rows', async () => {

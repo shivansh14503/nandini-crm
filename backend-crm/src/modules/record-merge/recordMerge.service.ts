@@ -189,8 +189,9 @@ export function toRecordMergeDto(run: RecordMergeRow, names: Map<string, string>
     };
 }
 
-const encodeCursor = (run: Pick<RecordMergeRow, 'createdAt' | 'id'>) => Buffer.from(`${run.createdAt.toISOString()}|${run.id}`).toString('base64url');
-function decodeCursor(cursor: string | undefined): { createdAt: Date; id: string } | null {
+/** History paging cursor `createdAt|id` (base64url), newest first with ties by id; Import history (DAT-04) uses it too. */
+export const encodeCursor = (run: Pick<RecordMergeRow, 'createdAt' | 'id'>) => Buffer.from(`${run.createdAt.toISOString()}|${run.id}`).toString('base64url');
+export function decodeCursor(cursor: string | undefined): { createdAt: Date; id: string } | null {
     if (!cursor) return null;
     const [at, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
     const createdAt = new Date(at ?? '');

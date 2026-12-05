@@ -23,6 +23,7 @@ import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { applyFollowUpPlan, assertDocumentation, assertPayeeBank, clearedKeys, createOpportunityRecord } from '../opportunities/opportunity.service.js';
 import { loadResponseRules, planOpportunityFollowUp, type ResponseRules } from '../opportunities/opportunity.followUp.js';
 import { buildImportPayload, splitDateTime } from './importValues.js';
+import { importRunDetails, importRunStore, runProgressWriter } from './importRun.store.js';
 import { BulkFallback, isRowDataError, LOCK_ERROR_CODES, type BulkWriter } from './bulkSave.js';
 import { bulkCreateOrganizations } from '../organizations/organization.import.js';
 import { bulkCreateContacts } from '../contacts/contact.import.js';
@@ -99,11 +100,22 @@ export interface ImportJobData {
     origin?: AuditOrigin;
     /** Missing on jobs queued before DAT-01 PR B: `skip`. */
     duplicates?: ImportDuplicateOptions;
+    /** The wizard's column mapping `{ fieldKey: header }` (DAT-04), kept on the ImportRun as a snapshot. */
+    mapping?: Record<string, string>;
+    /** sha256 of the file's normalised headers (`headersKeyOf`), to recall the mapping for the same headers (DAT-04 PR E). */
+    headersKey?: string;
+    /** The saved mapping the wizard applied (DAT-04 PR E). */
+    mappingId?: string;
 }
 
 export interface ImportRowFailure {
     rowNumber: number;
     errors: string[];
+    /**
+     * A row refused by a duplicate rule (Block, DAT-01): what it matched, as the importer saw it. `errors` name the
+     * record for the importer; the ImportRun keeps these matches without the record instead (DAT-04, `importRunDetails`).
+     */
+    matches?: DuplicateMatchDto[];
 }
 
 /** A row not imported because it looks like an existing record (a Warn rule, with "Skip the row"). */
@@ -128,8 +140,16 @@ export interface ImportResult {
     skipped: ImportRowSkip[];
     /** Of `created`, the rows created anyway despite possible duplicates ("Create it anyway"; audited). */
     warnedCreated: number;
+    /** Rows that changed an existing record / matched one but changed nothing (DAT-04 update mode; 0 until PR B). */
+    updated: number;
+    unchanged: number;
     /** True when the owner cancelled it part-way; rows written before that stay. */
     cancelled: boolean;
+    /**
+     * Set on a result read back from the ImportRun (DAT-04) when `failed` / `skipped` list fewer rows than the import
+     * had: the run keeps the first 500 rows only. The job status's `failedCount` / `skippedCount` are the totals.
+     */
+    listTruncated?: boolean;
 }
 
 /** Live progress of a running import (BullMQ job progress), read by GET /api/import/jobs/:importId. */
@@ -140,6 +160,9 @@ export interface ImportProgress {
     failed: number;
     /** Rows skipped as possible duplicates. */
     skipped: number;
+    /** Rows that updated / matched without changing an existing record (DAT-04 update mode; 0 until PR B). */
+    updated?: number;
+    unchanged?: number;
     /** 0–100: processed / total. */
     percent: number;
 }
@@ -496,15 +519,35 @@ export function describeError(err: unknown): string[] {
  * Shared by the BullMQ import worker and the synchronous fallback used when Redis is unavailable.
  * Every audit entry it writes (one CREATE per row, then the IMPORT summary) is tagged source IMPORT with the import
  * id as its request id, plus the upload request's IP / browser / screen.
+ * The import's `ImportRun` (DAT-04, made by the caller: `importService.start` or the worker's `ensureRun`) is marked
+ * running, gets the live counts and heartbeat at most every 2 s, and the outcome at the end; a failure to write it is
+ * logged and never stops the import. A thrown error is left to the caller, which marks the run failed.
  */
-export function processImport(data: ImportJobData, hooks: ImportHooks = {}): Promise<ImportResult> {
-    return runWithAuditOrigin(
+export async function processImport(data: ImportJobData, hooks: ImportHooks = {}): Promise<ImportResult> {
+    await quietRun(data.importId, 'start', () => importRunStore.start(data.importId));
+    const writeRunProgress = runProgressWriter((progress) => quietRun(data.importId, 'progress', () => importRunStore.progress(data.importId, progress)));
+    const onProgress = async (progress: ImportProgress) => {
+        await hooks.onProgress?.(progress);
+        await writeRunProgress(progress);
+    };
+    const result = await runWithAuditOrigin(
         { ...data.origin, source: 'IMPORT', requestId: data.importId, actorId: data.user.id, actorRole: data.user.role },
         // Duplicate rules (DAT-01): a row matching a Warn rule is skipped (`skip`, the default) or created anyway with
         // the matches on its CREATE entry (`create`: the policy accepts them); a Block rule fails the row. The import
         // carries no request, so no confirmation token applies.
-        () => runInImportScope(() => runWithDuplicatePolicy({ onWarn: data.duplicates?.onWarn === 'create' ? 'accept' : 'refuse' }, () => importRows(data, hooks))),
+        () => runInImportScope(() => runWithDuplicatePolicy({ onWarn: data.duplicates?.onWarn === 'create' ? 'accept' : 'refuse' }, () => importRows(data, { ...hooks, onProgress }))),
     );
+    await quietRun(data.importId, 'finish', () => importRunStore.finish(data.importId, result, importRunDetails(result)));
+    return result;
+}
+
+/** An ImportRun write that must not fail the import (the rows are what matters; the history is best effort). */
+async function quietRun(importId: string, step: string, write: () => Promise<unknown>): Promise<void> {
+    try {
+        await write();
+    } catch (err) {
+        logger.warn({ importId, err: (err as Error).message }, `Import run ${step} could not be saved`);
+    }
 }
 
 /** Most rows written in one transaction. */
@@ -645,7 +688,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         const now = Date.now();
         if (!force && now - lastReport < PROGRESS_MIN_INTERVAL_MS) return;
         lastReport = now;
-        await onProgress({ processed, total, created, failed: failed.length, skipped: skipped.length, percent: total ? Math.floor((processed / total) * 100) : 100 });
+        await onProgress({ processed, total, created, failed: failed.length, skipped: skipped.length, updated: 0, unchanged: 0, percent: total ? Math.floor((processed / total) * 100) : 100 });
     };
     let lastCancelCheck = -Infinity;
     const cancelRequested = async () => {
@@ -668,7 +711,8 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
         if (failedRowOutcome(err) === 'skipped_duplicate' && isDuplicateError(err)) {
             skipped.push({ rowNumber: row.rowNumber, matches: err.duplicates?.matches ?? [] });
         } else {
-            failed.push({ rowNumber: row.rowNumber, errors: describeError(err) });
+            const matches = err instanceof HttpError && err.duplicates ? err.duplicates.matches : undefined;
+            failed.push({ rowNumber: row.rowNumber, errors: describeError(err), ...(matches ? { matches } : {}) });
         }
         processed++;
     };
@@ -731,7 +775,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
     // Reminders and calendar push of the imported activities / records' follow-up activities (notify: false, so nobody
     // is told about each row); also invalidates the activity caches.
     await afterFollowUpCommit(followUpRows, data.user);
-    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, skipped, warnedCreated, cancelled };
+    const result: ImportResult = { importId: data.importId, entity: data.entity, total, processed, created, failed, skipped, warnedCreated, updated: 0, unchanged: 0, cancelled };
     const onWarn: ImportOnWarn = data.duplicates?.onWarn ?? 'skip';
     await auditService.enqueue({
         entityType: 'Import',
@@ -748,6 +792,10 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
             skipped: skipped.length,
             warnedCreated,
             duplicates: onWarn,
+            // DAT-04: the import's mode ('add' until update mode, PR B) and the rows it updated / left unchanged.
+            mode: 'add',
+            updated: 0,
+            unchanged: 0,
             ...(cancelled ? { cancelled } : {}),
         },
     });

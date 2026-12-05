@@ -25,6 +25,21 @@ export function importProblemRows(item: TrackedImport): { rowNumber: number; err
     return [...failed, ...item.skipped].sort((a, b) => a.rowNumber - b.rowNumber);
 }
 
+/**
+ * Failed or skipped rows the server counted but doesn't list: a result read back from the import's history (DAT-04,
+ * the job was gone) keeps the first 500 rows only (`result.listTruncated`). 0 otherwise.
+ */
+export function importRowsNotListed(item: TrackedImport): number {
+    if (!item.result) return 0;
+    const failed = Math.max(0, item.failedCount - item.result.failed.length);
+    const skipped = Math.max(0, item.duplicatesSkipped - (item.result.skipped?.length ?? 0));
+    return failed + skipped;
+}
+
+/** The line shown (and added to the downloaded file) when some rows aren't listed. */
+export const notListedText = (count: number) =>
+    `${count.toLocaleString()} more ${count === 1 ? 'row is' : 'rows are'} counted but not listed (the first 500 failed or skipped rows are kept).`;
+
 /** Rows the server skipped because they look like existing records (duplicate rules set to Warn), in file order. */
 export function importDuplicateRows(item: TrackedImport): ImportSkippedRow[] {
     return [...(item.result?.skipped ?? [])].sort((a, b) => a.rowNumber - b.rowNumber);
@@ -32,11 +47,17 @@ export function importDuplicateRows(item: TrackedImport): ImportSkippedRow[] {
 
 /**
  * One match as a sentence, e.g. "Mobile +919811234567 is already on contact CON-12 · Ravi Kumar (Acme), in Office
- * phone". A record the user can't open is never described: "… is already on a record you can't open".
+ * phone". A record the user can't open is never described: "… is already on a record you can't open". A match read
+ * back from an import's history (`redacted`) names only the module: "… is already on a lead".
  */
 export function importDuplicateMatchText(match: DuplicateMatch): string {
     const what = `${match.fieldLabel} ${match.value}`;
     const verb = match.matchKind === 'fuzzy' ? 'is similar to' : 'is already on';
+    // From an import's history: the record is left unnamed for everyone, so don't say the reader can't open it.
+    if (match.redacted) {
+        const { noun, article } = MODULE_NOUNS[match.module];
+        return `${what} ${verb} ${article} ${noun}`;
+    }
     if (!match.visible || !match.name) return `${what} ${verb} a record you can't open`;
     const who = [match.code, match.name].filter(Boolean).join(' · ');
     const org = match.organizationName ? ` (${match.organizationName})` : '';
@@ -56,6 +77,8 @@ interface SheetSpec {
     reasonHeader: string;
     colors: typeof ERROR_COLORS;
     rows: { rowNumber: number; reason: string }[];
+    /** A closing line under the rows (e.g. that only the first 500 are listed). */
+    note?: string;
 }
 
 /** One sheet: the file's own columns (or a Row number column without the file) plus the colored reasons column. */
@@ -70,6 +93,10 @@ function addSheet(workbook: Workbook, item: TrackedImport, spec: SheetSpec) {
     const sheet = workbook.addWorksheet(spec.name, { views: [{ state: 'frozen', ySplit: 1 }] });
     sheet.addRow([...headers, spec.reasonHeader]);
     data.forEach((row) => sheet.addRow(row));
+    if (spec.note) {
+        sheet.addRow([]);
+        sheet.addRow([spec.note]).font = { italic: true };
+    }
 
     const reasonCol = headers.length + 1;
     const header = sheet.getRow(1);
@@ -123,6 +150,8 @@ export async function downloadImportErrors(item: TrackedImport, first: 'notImpor
         else sheets.push(skippedSheet);
     }
     if (sheets.length === 0) return;
+    const notListed = importRowsNotListed(item);
+    if (notListed) sheets[0].note = notListedText(notListed);
 
     // Loaded lazily so the spreadsheet library is only fetched when someone downloads.
     const { default: ExcelJS } = await import('exceljs');
