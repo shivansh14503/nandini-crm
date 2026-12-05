@@ -2,6 +2,7 @@ import { Worker, type Job } from 'bullmq';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { processRecordEvents, purgeRecordEvents, RECORD_EVENT_BATCH, workerIdentity } from '../../modules/record-events/recordEvents.service.js';
+import { ruleRunsService } from '../../modules/auto-assignment/ruleRuns.service.js';
 import { createQueueConnection, isQueueAvailable, QUEUE_NAMES, recordEventsQueue } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
 
@@ -37,7 +38,9 @@ export function startRecordEventsWorker(): Worker {
     const workerId = workerIdentity();
     const worker = new Worker(
         QUEUE_NAMES.recordEvents,
-        async (job: Job) => (job.name === 'purge' ? { purged: await purgeRecordEvents() } : drainRecordEvents(workerId)),
+        async (job: Job) =>
+            // The nightly purge also drops rule runs past their 180 days (F-05 run log).
+            job.name === 'purge' ? { purged: await purgeRecordEvents(), ruleRunsPurged: await ruleRunsService.purgeOld() } : drainRecordEvents(workerId),
         { connection: createQueueConnection(), concurrency: 1 },
     );
     const warn = throttledLogger();

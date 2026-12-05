@@ -15,6 +15,7 @@ import { contactInputSchema } from '../contacts/contact.validator.js';
 import { assertStatusTransition, createLeadRecord } from '../leads/lead.service.js';
 import { loadRatingConfig, newLeadRatingColumns, type RatingConfig } from '../leads/lead.followUp.js';
 import { leadInputSchema } from '../leads/lead.validator.js';
+import { AUTO_ASSIGN, loadAutoAssignment } from '../auto-assignment/autoAssign.setting.js';
 import { assertLeadSourceDetails } from '../shared/leadSource.js';
 import { createOrganizationRecord } from '../organizations/organization.service.js';
 import { organizationInputSchema } from '../organizations/organization.validator.js';
@@ -266,6 +267,8 @@ interface ImportContext {
     lookups: PrefetchedLookups;
     /** Lead imports: the Rating rules new leads are rated by. */
     ratingConfig?: RatingConfig;
+    /** Lead imports: auto-assignment is on, so a row without Assigned To gets its owner from the rules (AUT-02). */
+    autoAssign?: boolean;
     /**
      * Lead / opportunity imports: what their follow-up activities need (Calendar Phase 2 P2-4), loaded once here, never
      * inside a row's transaction.
@@ -295,6 +298,7 @@ async function loadImportContext(data: ImportJobData): Promise<ImportContext> {
         ? await prefetchOrganizationsByName(prisma, data.rows.map((row) => row.values.organizationName))
         : undefined;
     const ratingConfig = data.entity === 'leads' ? await loadRatingConfig(prisma) : undefined;
+    const autoAssign = data.entity === 'leads' ? (await loadAutoAssignment()).leads.enabled : false;
     const followUp = data.entity === 'leads' || data.entity === 'opportunities' ? await loadFollowUpContext() : undefined;
     const responseRules = data.entity === 'opportunities' ? await loadResponseRules(prisma) : undefined;
     const quotationDefaults = data.entity === 'quotations' ? await loadQuotationDropdownDefaults() : undefined;
@@ -302,7 +306,7 @@ async function loadImportContext(data: ImportJobData): Promise<ImportContext> {
     const activityConfig = data.entity === 'activities' ? await loadActivityConfig() : undefined;
     // The importing person's assignment rules (SEC-07), once for every row.
     const assignScope = await loadAssignScope(data.user);
-    return { fieldConfig, lookups: { activeUsernames, organizationsByName, assignScope }, ratingConfig, followUp, responseRules, quotationDefaults, contractDefaults, activityConfig };
+    return { fieldConfig, lookups: { activeUsernames, organizationsByName, assignScope }, ratingConfig, autoAssign, followUp, responseRules, quotationDefaults, contractDefaults, activityConfig };
 }
 
 /**
@@ -367,7 +371,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             followupType: orDefault(payload.followupType, LEAD_IMPORT_DEFAULTS.followupType),
             nextFollowupDate: followUp.date ?? businessToday(),
             nextFollowupTime: followUp.time,
-            assignedTo: orDefault(payload.assignedTo, user.username),
+            assignedTo: orDefault(payload.assignedTo, ctx.autoAssign ? AUTO_ASSIGN : user.username),
             customFields,
         };
         const input = leadInputSchema.parse(raw);

@@ -60,6 +60,8 @@ export type AuditEntityType =
     | 'ImportMapping'
     /** An export field set of the server-built list exports (Admin › Data › Export fields, DAT-05 PR B). */
     | 'ExportFieldSet'
+    /** An auto-assignment rule (Admin › Automation › Auto-assignment, AUT-02). */
+    | 'AssignmentRule'
     | 'City'
     /** A provider's company set-up on Admin › API Integrations (Google, Microsoft 365, Zoom); id = provider key. */
     | 'IntegrationProvider'
@@ -287,6 +289,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     Holiday: 'holidays',
     ImportMapping: 'imports',
     ExportFieldSet: 'exports',
+    AssignmentRule: 'auto-assignment',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
     EmailSettings: 'admin-email',
@@ -328,6 +331,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'Holiday',
     'ImportMapping',
     'ExportFieldSet',
+    'AssignmentRule',
     'City',
     'IntegrationProvider',
     'EmailSettings',
@@ -553,6 +557,7 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('occasion');
         case 'ImportMapping':
         case 'ExportFieldSet':
+        case 'AssignmentRule':
             return pick('name');
         case 'IntegrationProvider':
             return INTEGRATION_PROVIDER_LABELS[entityId] ?? entityId;

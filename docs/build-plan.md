@@ -943,7 +943,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | F-02 | Condition engine: one pure TypeScript core shared by API and app (contract-tested like the display formats core), the Filter dialog's condition model, AND / OR groups | L | Must | P0 |
 | F-03 | Record events: a `RecordEvent` outbox row in the same transaction as the audit entry, and a `crm-events` worker that hands each event to the engines (claimed rows, replay, 30-day retention) | M | Must | P0 |
 | F-04 | Merge fields: one catalog per module from Form Builder, formatted with Company Formats, and one renderer for email, WhatsApp, SMS, notification and workflow texts | M | Must | P0 |
-| F-05 | Rule run log and test mode: a run row per rule and record, "Why did this happen?", "Test on a record" | M | Should | P2 |
+| F-05 | Rule run log and test mode: a run row per rule and record, "Why did this happen?", "Test on a record" (built with AUT-02, P3) | M | Should | P2 |
 | F-06 | Admin home and admin areas: nine sections, search over pages and settings, recently opened pages, no "Coming soon" cards; each page belongs to an admin area | M | Must | P0 |
 
 #### Sub-phases
@@ -1075,7 +1075,11 @@ changes for users until an admin turns them on.
 
 **Automation and process (AUT)**
 - [ ] AUT-01 Workflow rules — XL, Should, P8
-- [ ] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets)
+- [ ] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). Leads, with F-05 built
+      in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
+      create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;
+      api-plan §2.15, system-design §8.22); PR B the Admin › Automation › Auto-assignment page with "Test on a record"
+      and the run log; PR C "Why was this assigned?" on the lead and a blank Assigned To on the lead form.
 - [ ] AUT-03 Approvals (off by default) — L, Should, P9
 - [ ] AUT-04 SLA policies and escalation — XL, Should, P10
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14
