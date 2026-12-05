@@ -27,16 +27,28 @@ export const importController = {
     async start(req: Request, res: Response): Promise<void> {
         const entity = req.params.entity as ImportEntity;
         const user = requireUser(req);
-        // Admin › Roles: the module's Import permission (and Create: an import adds records).
-        assertPermission(user, IMPORT_PERMISSION_MODULE[entity], 'import');
-        assertPermission(user, IMPORT_PERMISSION_MODULE[entity], 'create');
-        const outcome = await importService.start(entity, req.body as z.infer<typeof importBodySchema>, user);
+        const body = req.body as z.infer<typeof importBodySchema>;
+        const module = IMPORT_PERMISSION_MODULE[entity];
+        // Admin › Roles: the module's Import permission; Create when rows may add records (every add import, and an
+        // update import with "Also add rows that match no record"); Edit for an update import (DAT-04 PR B; each
+        // matched record's own edit access is checked by the matching and the module's service).
+        assertPermission(user, module, 'import');
+        if (!body.match || body.match.addUnmatched) assertPermission(user, module, 'create');
+        if (body.match) assertPermission(user, module, 'edit');
+        const outcome = await importService.start(entity, body, user);
         if (outcome.status === 'queued') {
             sendSuccess(res, outcome, `Import of ${outcome.total} rows queued`, StatusCodes.ACCEPTED);
         } else {
-            const { created, failed, skipped } = outcome.result;
-            const notes = [failed.length ? `${failed.length} failed` : '', skipped.length ? `${skipped.length} skipped as possible duplicates` : ''].filter(Boolean);
-            sendSuccess(res, outcome, `Imported ${created} of ${outcome.result.total} rows${notes.length ? ` (${notes.join(', ')})` : ''}`);
+            const { created, updated, unchanged, failed, skipped } = outcome.result;
+            const unmatched = skipped.filter((s) => s.kind === 'unmatched').length;
+            const duplicates = skipped.length - unmatched;
+            const notes = [
+                failed.length ? `${failed.length} failed` : '',
+                duplicates ? `${duplicates} skipped as possible duplicates` : '',
+                unmatched ? `${unmatched} skipped with no matching record` : '',
+            ].filter(Boolean);
+            const done = body.match ? `Updated ${updated}${unchanged ? ` (${unchanged} unchanged)` : ''}${created ? ` and added ${created}` : ''}` : `Imported ${created}`;
+            sendSuccess(res, outcome, `${done} of ${outcome.result.total} rows${notes.length ? ` (${notes.join(', ')})` : ''}`);
         }
     },
 

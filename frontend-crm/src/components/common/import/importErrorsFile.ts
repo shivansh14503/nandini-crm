@@ -45,6 +45,12 @@ export function importDuplicateRows(item: TrackedImport): ImportSkippedRow[] {
     return [...(item.result?.skipped ?? [])].sort((a, b) => a.rowNumber - b.rowNumber);
 }
 
+/** Why the server skipped a row: its unmatched reason (update mode, DAT-04), else its possible-duplicate matches. */
+export function importSkipReasons(row: ImportSkippedRow): string[] {
+    if (row.kind === 'unmatched') return row.reasons?.length ? row.reasons : ['No record matched this row'];
+    return row.matches.length ? row.matches.map(importDuplicateMatchText) : ['Looks like an existing record'];
+}
+
 /**
  * One match as a sentence, e.g. "Mobile +919811234567 is already on contact CON-12 · Ravi Kumar (Acme), in Office
  * phone". A record the user can't open is never described: "… is already on a record you can't open". A match read
@@ -141,10 +147,7 @@ export async function downloadImportErrors(item: TrackedImport, first: 'notImpor
             name: 'Skipped',
             reasonHeader: IMPORT_DUPLICATES_HEADER,
             colors: DUPLICATE_COLORS,
-            rows: duplicates.map(({ rowNumber, matches }) => ({
-                rowNumber,
-                reason: matches.length ? matches.map(importDuplicateMatchText).join('\n') : 'Looks like an existing record',
-            })),
+            rows: duplicates.map((row) => ({ rowNumber: row.rowNumber, reason: importSkipReasons(row).join('\n') })),
         };
         if (first === 'skipped') sheets.unshift(skippedSheet);
         else sheets.push(skippedSheet);

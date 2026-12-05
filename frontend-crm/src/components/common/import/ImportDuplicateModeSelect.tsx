@@ -17,7 +17,7 @@ const HELP_ID = 'import-duplicate-mode-help';
  * looks like an existing record (listed with its matches after the import) or create it anyway, the matches recorded
  * in the audit log. A row that hits a Block rule always fails.
  */
-export function ImportDuplicateModeSelect({ value, onChange }: { value: ImportDuplicateMode; onChange: (mode: ImportDuplicateMode) => void }) {
+export function ImportDuplicateModeSelect({ value, onChange, embedded = false }: { value: ImportDuplicateMode; onChange: (mode: ImportDuplicateMode) => void; embedded?: boolean }) {
     return (
         <Box
             sx={{
@@ -25,12 +25,17 @@ export function ImportDuplicateModeSelect({ value, onChange }: { value: ImportDu
                 flexDirection: { xs: 'column', sm: 'row' },
                 alignItems: { xs: 'stretch', sm: 'center' },
                 gap: { xs: 0.75, sm: 2 },
-                px: 2,
-                py: 1.25,
-                mb: 2,
-                border: '1px solid var(--mui-palette-border-main)',
-                borderRadius: '10px',
-                backgroundColor: 'var(--mui-palette-background-subtle)',
+                // Inside the import's mode panel (DAT-04) it drops its own band.
+                ...(embedded
+                    ? {}
+                    : {
+                          px: 2,
+                          py: 1.25,
+                          mb: 2,
+                          border: '1px solid var(--mui-palette-border-main)',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--mui-palette-background-subtle)',
+                      }),
             }}
         >
             <Box sx={{ flex: 1, minWidth: 0 }}>

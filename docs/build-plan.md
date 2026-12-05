@@ -1186,7 +1186,24 @@ changes for users until an admin turns them on.
       cards and details, `ImportUndoDialog` (plan in plain counts with the records named, "Also delete" choice, red
       confirm, progress + Stop undo, result) and `ImportUndoWatcher` (refreshes the touched lists when it ends), and
       Undo this import… on the import's Audit Log entry (system-design §5.11, §8.18, api-plan §2.11, database-design
-      §4.40). Next: PR B Update existing records, PR C server preview, PR E saved column mappings.
+      §4.40).
+      **PR B, Update existing records** (2026-12-05, CRM-261): `POST /api/import/:entity` takes `match: { by, addUnmatched }`
+      (`by` = number | email | mobile | name per module, `IMPORT_MATCH_KEYS`; quotations and activities stay create-only:
+      400 `IMPORT_MATCH_UNSUPPORTED`; `duplicates.onWarn: 'create'` with a match is 400 `IMPORT_MATCH_MODE`); needs
+      Import + Edit (+ Create with "Also add rows that match no record"). `imports/importMatch.ts` finds each row's one
+      live record a chunk (25 rows) at a time, just before it is written: record numbers in any case (a deleted or
+      merged record is named in the reason, never followed), emails through `EntityEmail`, mobiles in every stored form;
+      converted leads, several matches, records the importer can't open or edit, and a key or record an earlier row of
+      the file used fail the row; no match is skipped (`skipped[].kind = 'unmatched'`) or added. `imports/updateRow.ts`
+      sends only the filled cells (no defaults, the match field left out, custom fields laid over the record's own,
+      lead status kept, Customer Response and Converted refused) through the module's service with notifications quiet
+      and the duplicate rules on changed match fields only; "unchanged" is read from the record before and after the
+      save. `withLeadStatus` and the custom field merge moved to `mass-actions/massUpdatePatch.ts` (shared with Mass
+      Update, no behaviour change there). Frontend: `ImportModePanel` (Add new records / Update existing records, Find
+      each record by, "Also add rows that match no record"; Edit / Create rights from the role), `importMode.ts`
+      (`updateModeConfig`: a record number column, only the key required, "Blank keeps the current value"), Updated /
+      No change counts in the results, the toast and the tracker (system-design §5 *Import flow*, api-plan §2.6).
+      Next: PR C server preview, PR E saved column mappings.
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
       (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409

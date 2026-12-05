@@ -51,7 +51,7 @@ export type ImportRunMatch = Omit<DuplicateMatchDto, 'score' | 'code' | 'name' |
 /** One row of `detailsJson`: a failed or skipped row (PR B adds updated rows while under the cap). */
 export interface ImportRunDetail {
     rowNumber: number;
-    /** failed | skipped_duplicate (PR B: skipped_unmatched | updated | unchanged) */
+    /** failed | skipped_duplicate | skipped_unmatched (update mode: the row matched no record) */
     outcome: string;
     /** Why, in words that name no other record (duplicate matches: `Possible duplicate of an existing record (Mobile)`). */
     reasons: string[];
@@ -85,8 +85,10 @@ export function runFromJob(data: ImportJobData): NewImportRun {
         id: data.importId,
         entity: data.entity,
         fileName: data.fileName ?? null,
-        mode: 'add',
+        mode: data.match ? 'update' : 'add',
         onWarn: data.duplicates?.onWarn ?? 'skip',
+        matchBy: data.match?.by ?? null,
+        addUnmatched: data.match?.addUnmatched ?? false,
         mappingId: data.mappingId ?? null,
         mapping: data.mapping ?? null,
         headersKey: data.headersKey ?? null,
@@ -154,7 +156,10 @@ export function importRunDetails(result: Pick<ImportResult, 'failed' | 'skipped'
                 : { rowNumber: f.rowNumber, outcome: 'failed', reasons: f.errors },
         ),
         ...(result.skipped ?? []).map(
-            (s): ImportRunDetail => ({ rowNumber: s.rowNumber, outcome: 'skipped_duplicate', reasons: neutralDuplicateReasons(s.matches, 'skipped'), matches: s.matches.map(runMatch) }),
+            (s): ImportRunDetail =>
+                s.kind === 'unmatched'
+                    ? { rowNumber: s.rowNumber, outcome: 'skipped_unmatched', reasons: s.reasons ?? ['No record matched this row.'] }
+                    : { rowNumber: s.rowNumber, outcome: 'skipped_duplicate', reasons: neutralDuplicateReasons(s.matches, 'skipped'), matches: s.matches.map(runMatch) },
         ),
     ];
     return rows.sort((a, b) => a.rowNumber - b.rowNumber).slice(0, IMPORT_RUN_DETAILS_MAX);

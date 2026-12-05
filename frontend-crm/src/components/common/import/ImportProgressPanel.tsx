@@ -8,7 +8,7 @@ import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { importTracker, isImportFinished, type TrackedImport } from '@/services/importTracker';
-import { downloadImportErrors, importDuplicateMatchText, importDuplicateRows, importProblemRows, importRowsNotListed, notListedText } from './importErrorsFile';
+import { downloadImportErrors, importSkipReasons, importDuplicateRows, importProblemRows, importRowsNotListed, notListedText } from './importErrorsFile';
 
 const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -105,7 +105,11 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
     const noun = item.plural.toLowerCase();
     const skipped = item.skipped.length;
     const duplicates = item.duplicatesSkipped;
-    const duplicatesText = `${duplicates} skipped as possible duplicate${duplicates === 1 ? '' : 's'}`;
+    // Update imports (DAT-04) also skip rows that match no record, counted with the possible duplicates.
+    const updating = Boolean(item.updating) || item.updated > 0 || item.unchanged > 0;
+    const duplicatesText = updating
+        ? `${duplicates} skipped (no matching record or a possible duplicate)`
+        : `${duplicates} skipped as possible duplicate${duplicates === 1 ? '' : 's'}`;
 
     if (!finished) {
         const percent = item.total ? Math.floor((item.processed / item.total) * 100) : 0;
@@ -121,12 +125,15 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
               ? 'Waiting for the import to start…'
               : preparing
                 ? `Preparing to import ${pluralize(item.total, 'row')}…`
-                : `Importing ${noun}…`;
+                : updating
+                  ? `Updating ${noun}…`
+                  : `Importing ${noun}…`;
         const statusLine = queued || preparing
             ? `${pluralize(item.total, 'row')} to import${skipped ? ` · ${skipped} skipped in the preview` : ''}`
             : [
                   `Processing row ${Math.min(item.processed + 1, item.total)} of ${item.total}`,
-                  `${item.created} created`,
+                  ...(updating ? [`${item.updated} updated`, `${item.unchanged} unchanged`] : []),
+                  ...(!updating || item.created ? [`${item.created} created`] : []),
                   `${item.failedCount} failed`,
                   ...(duplicates ? [duplicatesText] : []),
                   ...(skipped ? [`${skipped} skipped`] : []),
@@ -190,7 +197,10 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
         else if (duplicates > 0) severity = 'warning';
         // From the counts, not the listed rows: a result read back from the import's history lists 500 rows at most.
         const notImported = item.failedCount + skipped;
-        summary = `Imported ${created} of ${item.total + skipped} ${noun}.${notImported ? ` ${pluralize(notImported, 'row')} could not be imported.` : ''}`;
+        if (updating && item.updated + item.unchanged + created === 0 && !notImported && duplicates > 0) severity = 'warning';
+        summary = updating
+            ? `Updated ${item.updated} of ${item.total + skipped} ${noun}${item.unchanged ? ` (${item.unchanged} already up to date)` : ''}${created ? ` and added ${created}` : ''}.${notImported ? ` ${pluralize(notImported, 'row')} could not be imported.` : ''}`
+            : `Imported ${created} of ${item.total + skipped} ${noun}.${notImported ? ` ${pluralize(notImported, 'row')} could not be imported.` : ''}`;
     }
     // Rows that looked like existing records: skipped (listed below), or created anyway and audited.
     const duplicateNotes = [
@@ -206,10 +216,12 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
             </Alert>
             {(item.phase === 'completed' || item.phase === 'cancelled') && (
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length || canOpenHistory || notListed ? 1.5 : 0 }}>
-                    <Stat label="Created" value={created} color="var(--mui-palette-success-main)" />
+                    {updating && <Stat label="Updated" value={item.updated} color="var(--mui-palette-success-main)" />}
+                    {updating && <Stat label="No change" value={item.unchanged} color="var(--crm-slate-900)" />}
+                    {(!updating || created > 0) && <Stat label="Created" value={created} color="var(--mui-palette-success-main)" />}
                     <Stat label="Failed" value={item.failedCount} color={item.failedCount ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-900)'} />
                     <Stat label="Skipped" value={skipped} color="var(--crm-slate-900)" />
-                    {duplicates > 0 && <Stat label="Possible duplicates" value={duplicates} color="var(--mui-palette-warning-main)" />}
+                    {duplicates > 0 && <Stat label={updating ? 'Skipped by server' : 'Possible duplicates'} value={duplicates} color="var(--mui-palette-warning-main)" />}
                     {item.phase === 'cancelled' && <Stat label="Not run" value={item.total - item.processed} color="var(--crm-slate-900)" />}
                 </Box>
             )}
@@ -262,7 +274,9 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                 <>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1 }}>
                         <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                            {duplicateRows.length} skipped as possible duplicate{duplicateRows.length === 1 ? '' : 's'}
+                            {updating
+                                ? `${duplicateRows.length} skipped by the server`
+                                : `${duplicateRows.length} skipped as possible duplicate${duplicateRows.length === 1 ? '' : 's'}`}
                         </Typography>
                         <Button
                             size="small"
@@ -278,18 +292,11 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                             <Box key={row.rowNumber} sx={rowSx}>
                                 <Typography sx={rowNumberSx}>Row {row.rowNumber}</Typography>
                                 <Box sx={{ minWidth: 0 }}>
-                                    {row.matches.length === 0 ? (
-                                        <Typography sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)' }}>Looks like an existing record</Typography>
-                                    ) : (
-                                        row.matches.map((match, i) => (
-                                            <Typography
-                                                key={match.ref || i}
-                                                sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)', minWidth: 0, overflowWrap: 'anywhere' }}
-                                            >
-                                                {importDuplicateMatchText(match)}
-                                            </Typography>
-                                        ))
-                                    )}
+                                    {importSkipReasons(row).map((reason, i) => (
+                                        <Typography key={i} sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                            {reason}
+                                        </Typography>
+                                    ))}
                                 </Box>
                             </Box>
                         ))}

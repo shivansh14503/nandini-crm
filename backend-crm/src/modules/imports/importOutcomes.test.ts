@@ -69,3 +69,16 @@ describe('import row outcomes (DAT-01 PR B)', () => {
         assert.equal(importBodySchema.safeParse({ rows, duplicates: { onWarn: 'update' } }).success, false);
     });
 });
+
+describe('update import body (DAT-04 PR B)', () => {
+    it('takes a match key, defaults addUnmatched to off, and refuses keys a module lacks or "Add it anyway"', async () => {
+        const { assertImportMatch } = await import('./import.service.js');
+        const body = importBodySchema.parse({ rows: [{ rowNumber: 2, values: { recordNumber: 'LD-1' } }], match: { by: 'number' } });
+        assert.deepEqual(body.match, { by: 'number', addUnmatched: false });
+        assert.doesNotThrow(() => assertImportMatch('leads', body));
+        assert.throws(() => assertImportMatch('quotations', body), (err: unknown) => err instanceof HttpError && err.code === 'IMPORT_MATCH_UNSUPPORTED');
+        assert.throws(() => assertImportMatch('products', { ...body, match: { by: 'email', addUnmatched: false } }), (err: unknown) => err instanceof HttpError && err.code === 'IMPORT_MATCH_UNSUPPORTED');
+        assert.throws(() => assertImportMatch('leads', { ...body, duplicates: { onWarn: 'create' } }), (err: unknown) => err instanceof HttpError && err.code === 'IMPORT_MATCH_MODE');
+        assert.throws(() => importBodySchema.parse({ rows: [{ rowNumber: 2, values: {} }], match: { by: 'gst' } }));
+    });
+});

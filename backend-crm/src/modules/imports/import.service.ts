@@ -21,6 +21,7 @@ import {
     type ImportRowFailure,
     type ImportRowSkip,
 } from './import.processor.js';
+import { IMPORT_MATCH_BY, IMPORT_MATCH_KEYS, matchKeysText } from './importMatch.js';
 import { headersKeyOf, importRunStore, parseRunDetails, runFromJob, servedRunDetails, type ImportRunRow, type ImportRunStore } from './importRun.store.js';
 
 export const MAX_IMPORT_ROWS = 5_000;
@@ -67,6 +68,12 @@ export const importBodySchema = z.object({
         .refine((m) => Object.keys(m).length <= MAX_IMPORT_MAPPING_KEYS, { message: `At most ${MAX_IMPORT_MAPPING_KEYS} fields can be mapped.` })
         .optional(),
     mappingId: z.string().trim().min(1).max(50).optional(),
+    match: z
+        .object({
+            by: z.enum(IMPORT_MATCH_BY, { error: `match.by must be one of: ${IMPORT_MATCH_BY.join(', ')}.` }),
+            addUnmatched: z.boolean().default(false),
+        })
+        .optional(),
 });
 
 export const importIdParamSchema = z.object({ importId: z.uuid({ error: 'Invalid import id.' }) });
@@ -165,7 +172,13 @@ export function statusFromRun(run: ImportRunRow, cancelRequested = false): Impor
     }
     const details = servedRunDetails(parseRunDetails(run.detailsJson));
     const failed: ImportRowFailure[] = details.filter((d) => d.outcome === 'failed').map((d) => ({ rowNumber: d.rowNumber, errors: d.reasons ?? [] }));
-    const skipped: ImportRowSkip[] = details.filter((d) => d.outcome === 'skipped_duplicate').map((d) => ({ rowNumber: d.rowNumber, matches: d.matches ?? [] }));
+    const skipped: ImportRowSkip[] = details
+        .filter((d) => d.outcome === 'skipped_duplicate' || d.outcome === 'skipped_unmatched')
+        .map((d) =>
+            d.outcome === 'skipped_unmatched'
+                ? { rowNumber: d.rowNumber, matches: [], kind: 'unmatched' as const, reasons: d.reasons }
+                : { rowNumber: d.rowNumber, matches: d.matches ?? [], kind: 'duplicate' as const },
+        );
     const result: ImportResult = {
         importId: run.id,
         entity,
@@ -181,6 +194,26 @@ export function statusFromRun(run: ImportRunRow, cancelRequested = false): Impor
         ...(failed.length < run.failed || skipped.length < run.skipped ? { listTruncated: true } : {}),
     };
     return { ...base, state: 'completed', progress: 100, result };
+}
+
+/** "Leads" for messages. */
+const pluralLabel = (entity: ImportEntity) => {
+    const words = entity.replace('-', ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * Update mode's body rules (DAT-04 PR B): the module must offer the key (quotations and activities can only be
+ * added), and rows added in update mode always skip possible duplicates (`duplicates.onWarn: 'create'` is refused).
+ */
+export function assertImportMatch(entity: ImportEntity, body: Pick<z.infer<typeof importBodySchema>, 'match' | 'duplicates'>): void {
+    if (!body.match) return;
+    if (!IMPORT_MATCH_KEYS[entity].includes(body.match.by)) {
+        throw new HttpError(matchKeysText(entity, pluralLabel(entity)), StatusCodes.BAD_REQUEST, { code: 'IMPORT_MATCH_UNSUPPORTED' });
+    }
+    if (body.duplicates?.onWarn === 'create') {
+        throw new HttpError('An update import skips rows that look like existing records: "Add it anyway" is only for adding records.', StatusCodes.BAD_REQUEST, { code: 'IMPORT_MATCH_MODE' });
+    }
 }
 
 /** Logs instead of throwing: the run is the history, never a reason to fail the import or its answer. */
@@ -291,6 +324,7 @@ export function createImportService(deps: ImportServiceDeps) {
     const service = {
         /** Queues the import (202) or, when Redis is down and the file is small enough, runs it now (200). */
         async start(entity: ImportEntity, body: z.infer<typeof importBodySchema>, user: AuthUser): Promise<ImportStartResult> {
+            assertImportMatch(entity, body);
             const importId = randomUUID();
             const data: ImportJobData = {
                 importId,
@@ -300,6 +334,7 @@ export function createImportService(deps: ImportServiceDeps) {
                 fileName: body.fileName,
                 origin: currentAuditOrigin(),
                 duplicates: body.duplicates,
+                ...(body.match ? { match: { by: body.match.by, addUnmatched: body.match.addUnmatched } } : {}),
                 ...(body.mapping ? { mapping: body.mapping } : {}),
                 ...(body.headers?.length ? { headersKey: headersKeyOf(body.headers) } : {}),
                 ...(body.mappingId ? { mappingId: body.mappingId } : {}),
