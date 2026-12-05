@@ -1444,6 +1444,24 @@ Export permission:
 | GET | `/api/<module>/export/field-sets` | → `{ id, name, isDefault }[]`: the module's export field sets for the Export dialog |
 | POST | `/api/<module>/export/file` | The export body (`ListBody` + `ids?`) plus `format: 'csv' \| 'xlsx'` (default csv), `fieldSetId?` (a set of the module; absent = the module's default set) and `allFields?` (every column even with a default set) → the file (`Content-Disposition: attachment; filename="<module>-YYYY-MM-DD.<ext>"`, `Cache-Control: no-store`), with headers `X-Export-Rows` (rows written), `X-Export-Total` (records that matched) and `X-Export-Limited-By` (`role` / `system`, only when cut short). Up to the role's export limit and 100,000 rows (`MAX_FILE_EXPORT_ROWS`); a selection is still at most 10,000 ids. Columns: the field set's keys in order (unknown ones skipped), else every column of `/field-sets/columns`; cells in one fixed format (dates `28-Nov-2026`, instants on the business clock, plain numbers, option labels, user display names, country names, lists joined with `; `). Audited `EXPORT` on `ListExport` like `/export`, with `format` and `fieldSet` |
 
+### 2.13 Recycle bin (DAT-06, Jira CRM-263) 🔐
+
+`/api/admin/recycle-bin` (`modules/recycle-bin/recycleBin.routes.ts`; `authenticate`, Data admin area, `Cache-Control:
+no-store`), as of 2026-12-05. Nothing new is stored: the bin reads the soft-deleted rows (`isDeleted = 1`) of the 11
+CRM modules with records (leads, opportunities, quotations, organizations, contacts, products, tickets, contracts,
+activities, partner companies, referrals). A lead, contact or organization merged away (`mergedIntoId` set) is never
+listed: only the merge's undo brings it back.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/` | `?module=` (required, one of the 11 keys) `&search=&deletedBy=&page=&limit=` (≤ 100, default 25; `search` matches the record number, name and second line) → `{ items: [{ id, module, code, name, secondary, owner, deletedAt, deletedBy, purgeAt }], total, page, limit, purgeAfterDays }`, latest delete first. `deletedBy` is the user who deleted it (the row's `updatedBy`); `purgeAt` = `deletedAt` + the keep setting, null while it is Never |
+| GET | `/counts` | → `{ [module]: number }`: records in the bin per module |
+| POST | `/restore` | `{ module, ids (1–100) }` → `{ restored, failed: [{ id, message, code }] }`. Each record goes through the module's own restore (the Audit Log's Restore: app lock, duplicate re-check, `RESTORE` audit entry), so one refused record (409 `RECORD_MERGED_USE_UNDO`, a duplicate, 404 after a purge) doesn't stop the others |
+
+**Keep setting.** `data.recycleBin` in the settings registry (`GET / PUT /api/admin/settings/data.recycleBin`):
+`{ purgeAfterDays: number | null }`, 7 to 3,650 days, default null (Never). While it holds a number, the purge job
+deletes records for good that many days after their delete (system-design §8.20), each with a `PURGE` audit entry.
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

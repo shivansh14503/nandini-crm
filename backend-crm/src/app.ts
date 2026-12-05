@@ -46,6 +46,8 @@ import { startMassActionResume, stopMassActionResume } from './modules/mass-acti
 import { startRecordMergeResume, stopRecordMergeResume } from './modules/record-merge/recordMerge.runner.js';
 import importHistoryRouter from './modules/imports/importHistory.routes.js';
 import exportHistoryRouter from './modules/exports/exportHistory.routes.js';
+import recycleBinRouter from './modules/recycle-bin/recycleBin.routes.js';
+import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
 import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
@@ -187,6 +189,7 @@ app.use('/api/admin/mass-actions', massActionRouter);
 // Admin › Data › Import history (DAT-04): every bulk import, with its options, counts and failed / skipped rows.
 app.use('/api/admin/imports', importHistoryRouter);
 app.use('/api/admin/exports', exportHistoryRouter);
+app.use('/api/admin/recycle-bin', recycleBinRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);
 app.use('/api/record-merge', recordMergeRouter);
@@ -263,6 +266,9 @@ async function start(): Promise<Server> {
     // Storage and backup warnings (DAT-07 / DAT-08): checked every hour from 2 minutes after start-up (one process at
     // a time with Redis).
     startSystemHealthCheck();
+    // Recycle bin (DAT-06): records deleted longer ago than the setting's days are deleted for good, every 6 hours
+    // (one process at a time with Redis; nothing when the setting is Never).
+    startRecycleBinPurge();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }

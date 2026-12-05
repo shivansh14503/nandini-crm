@@ -1232,9 +1232,11 @@ changes for users until an admin turns them on.
       on every list with a form builds a CSV or Excel file on the server (`POST /<module>/export/file`, up to 100,000
       rows or the role's limit) from the module's Form Builder fields; Admin › Data › **Export fields** keeps named
       field sets per module (`ExportFieldSet`, migration `20270128090000_export_field_sets`, one default per module).
-- [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
-      (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409
-      `RECORD_MERGED_USE_UNDO`).
+- [x] DAT-06 Recycle bin — S, Should, P2 (2026-12-05, CRM-263). Admin › Data › **Recycle bin**: the deleted records
+      of the 11 modules with records (`isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away comes back
+      only through the merge's undo), search, Restore one or many through each module's own restore; "How long to
+      keep" (`data.recycleBin`, Never by default, or 7 to 3,650 days) drives a purge job every 6 hours that deletes
+      for good with a `PURGE` audit entry (api-plan §2.13, system-design §8.20).
 - [x] DAT-07 Storage watch (SQL Server Express cap) — S, Must, P2 (2026-12-04, CRM-255): Admin › Storage &
       Backups (`/admin/system-health`, Monitoring area), Storage tab: data in use against the Express cap (the log
       doesn't count), files, the 15 biggest tables, the audit log's size and growth per month, a 90-day size history
