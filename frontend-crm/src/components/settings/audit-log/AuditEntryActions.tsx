@@ -6,6 +6,11 @@ import { Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, 
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import MergeTypeRoundedIcon from '@mui/icons-material/MergeTypeRounded';
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
+import { ImportUndoDialog } from '@/components/settings/import-history/ImportUndoDialog';
+import { ImportUndoWatcher } from '@/components/settings/import-history/ImportUndoWatcher';
+import { undoCountsSummary } from '@/components/settings/import-history/importHistoryUi';
+import type { ImportRunDetailsDto } from '@/types/importHistory.types';
 import { MergeDetailsDialog } from '@/components/record-merge/MergeDetailsDialog';
 import { MergeUndoDialog } from '@/components/record-merge/MergeUndoDialog';
 import { MergeUndoWatcher } from '@/components/record-merge/MergeUndoWatcher';
@@ -284,7 +289,8 @@ function mergeIdOf(changes: unknown): string | null {
 /**
  * Undo (a field or status change) and Restore (a delete) for one entry, when it offers them. A merge (DAT-02): Undo
  * merge on the kept record's MERGE entry, View merge on it and on the merged-away record's MERGED_INTO entry (never
- * Restore: a merged record comes back only through Undo merge).
+ * Restore: a merged record comes back only through Undo merge). An import's summary entry (DAT-04 PR D): Undo this
+ * import, through the same dialog and background watcher as Admin › Data › Import history.
  */
 export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps) {
     const queryClient = useQueryClient();
@@ -292,7 +298,9 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
     // The merge routes (details, undo) need the Data admin area; the Audit Log needs Monitoring (DAT-02).
     const canMerge = hasAdminArea(user, 'data');
     const { entry, actions, reversedBy } = data;
-    const [dialog, setDialog] = useState<'undo' | 'restore' | 'undoMerge' | 'viewMerge' | null>(null);
+    const [dialog, setDialog] = useState<'undo' | 'restore' | 'undoMerge' | 'viewMerge' | 'undoImport' | null>(null);
+    // "Undo this import" (DAT-04 PR D): running in the background (followed by an ImportUndoWatcher), then its outcome.
+    const [importUndo, setImportUndo] = useState<'undoing' | ImportRunDetailsDto | null>(null);
     // `undoing`: a background undo is running (followed by a MergeUndoWatcher, also once its dialog is closed).
     const [mergeUndone, setMergeUndone] = useState<'undoing' | 'undone' | 'undo_failed' | null>(null);
     const [undoResult, setUndoResult] = useState<UndoResult | null>(null);
@@ -382,6 +390,68 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
                         onSettled={(status) => {
                             setMergeUndone(status);
                             afterChange();
+                        }}
+                    />
+                )}
+            </>
+        );
+    }
+
+    const undoImport = actions.undoImport ?? null;
+    if (undoImport) {
+        const settledRun = importUndo && importUndo !== 'undoing' ? importUndo : null;
+        return (
+            <>
+                <ActionBand
+                    icon={<FileUploadOutlinedIcon />}
+                    text={
+                        !canMerge
+                            ? 'This entry sums up a bulk import. Imports are undone in Admin › Data › Import history, which needs the Data admin area.'
+                            : undoImport.available
+                            ? 'This entry sums up a bulk import. Undo this import deletes the records it added and puts back the values it changed; records worked on since are kept.'
+                            : undoImport.reason || 'This import can’t be undone.'
+                    }
+                    action={
+                        canMerge && undoImport.available && !importUndo ? (
+                            <Button size="small" variant="outlined" sx={secondaryButtonSx} startIcon={<UndoRoundedIcon />} onClick={() => setDialog('undoImport')}>
+                                Undo this import…
+                            </Button>
+                        ) : undefined
+                    }
+                >
+                    {importUndo === 'undoing' && (
+                        <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
+                            Undoing the import in the background. Import history shows its progress; this entry updates when it is done.
+                        </Alert>
+                    )}
+                    {settledRun && (
+                        <Alert
+                            severity={settledRun.undoStatus === 'undone' ? 'success' : settledRun.undoStatus === 'undo_failed' ? 'error' : 'warning'}
+                            sx={{ fontSize: '0.8rem' }}
+                        >
+                            {settledRun.undoStatus === 'undone' ? 'Import undone' : settledRun.undoStatus === 'undo_failed' ? 'The undo failed' : 'Import partly undone'}
+                            {settledRun.undoCounts ? `: ${undoCountsSummary(settledRun.undoCounts)}.` : '.'}
+                        </Alert>
+                    )}
+                </ActionBand>
+                {dialog === 'undoImport' && (
+                    <ImportUndoDialog
+                        importId={undoImport.importId}
+                        onClose={() => setDialog(null)}
+                        onStarted={() => {
+                            setImportUndo('undoing');
+                            // The entry stops offering Undo this import… while the undo runs.
+                            void queryClient.invalidateQueries({ queryKey: AUDIT_LOG_KEY });
+                        }}
+                    />
+                )}
+                {importUndo === 'undoing' && (
+                    <ImportUndoWatcher
+                        importId={undoImport.importId}
+                        onSettled={(run) => {
+                            setImportUndo(run);
+                            // The watcher refreshed the module lists; the log gains the undo's entries.
+                            void queryClient.invalidateQueries({ queryKey: AUDIT_LOG_KEY });
                         }}
                     />
                 )}

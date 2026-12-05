@@ -161,6 +161,7 @@ const ACTION_TITLES: Record<string, { title: string; tag: string }> = {
     DELETE: { title: 'Record deleted', tag: 'Deleted' },
     CONVERT: { title: 'Lead converted', tag: 'Converted' },
     IMPORT: { title: 'Imported', tag: 'Imported' },
+    IMPORT_UNDO: { title: 'Import undone', tag: 'Imported' },
     LOGIN: { title: 'Signed in', tag: 'Login' },
     LOGIN_FAILED: { title: 'Failed sign-in attempt', tag: 'Security' },
     LOGOUT: { title: 'Signed out', tag: 'Logout' },

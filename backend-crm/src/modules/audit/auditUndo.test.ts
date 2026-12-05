@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { REDACTED } from '../../services/auditCatalog.js';
-import { buildUndoPatch, CALENDAR_CHANGE_REASON, entryActions, fieldValue, FOLLOW_UP_LOCK_REASON, planUndo, sameValue, undoBlockFor } from './auditUndo.js';
+import { buildUndoPatch, CALENDAR_CHANGE_REASON, entryActions, fieldValue, FOLLOW_UP_LOCK_REASON, isImportHistoryEntry, planUndo, sameValue, undoBlockFor } from './auditUndo.js';
 
 describe('sameValue', () => {
     it('treats every blank spelling alike', () => {
@@ -117,16 +117,16 @@ describe('entryActions', () => {
     const diff = { status: { from: 'Open', to: 'Won' } };
 
     it('offers restore on the delete of a deleted CRM record, once', () => {
-        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null });
+        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null, undoImport: null });
         assert.equal(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'deleted', true).restore?.available, false);
         assert.equal(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'live', false).restore?.available, false);
         assert.equal(entryActions({ action: 'DELETE', entityType: 'Lead' }, null, 'missing', false).restore?.available, false);
-        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Contract' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null });
-        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Activity' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null });
+        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Contract' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null, undoImport: null });
+        assert.deepEqual(entryActions({ action: 'DELETE', entityType: 'Activity' }, null, 'deleted', false), { undo: null, restore: { available: true }, undoMerge: null, undoImport: null });
     });
 
     it('offers undo on field and status changes of a live CRM record, once', () => {
-        assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'Contact' }, diff, 'live', false), { undo: { available: true }, restore: null, undoMerge: null });
+        assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'Contact' }, diff, 'live', false), { undo: { available: true }, restore: null, undoMerge: null, undoImport: null });
         assert.equal(entryActions({ action: 'STATUS_CHANGE', entityType: 'Organization' }, diff, 'live', false).undo?.available, true);
         assert.equal(entryActions({ action: 'UPDATE', entityType: 'Activity' }, diff, 'live', false).undo?.available, true);
         assert.equal(entryActions({ action: 'UPDATE', entityType: 'Contact' }, diff, 'live', true).undo?.available, false);
@@ -135,7 +135,7 @@ describe('entryActions', () => {
     });
 
     it('offers nothing for conversions, imports, follow-ups, settings and sign-ins', () => {
-        const none = { undo: null, restore: null, undoMerge: null };
+        const none = { undo: null, restore: null, undoMerge: null, undoImport: null };
         assert.deepEqual(entryActions({ action: 'CONVERT', entityType: 'Lead' }, diff, 'live', false), none);
         assert.deepEqual(entryActions({ action: 'FOLLOW_UP', entityType: 'Lead' }, diff, 'live', false), none);
         // A colleague's reply: the update path can't set it back.
@@ -147,7 +147,7 @@ describe('entryActions', () => {
     });
 
     it('offers Undo merge on a MERGE entry by its merge status (DAT-02), never Restore on a MERGED_INTO', () => {
-        const none = { undo: null, restore: null, undoMerge: null };
+        const none = { undo: null, restore: null, undoMerge: null, undoImport: null };
         const merge = { mobile: { from: '', to: '+919811234567' }, _merge: { mergeId: 'm1', role: 'survivor' } };
         assert.deepEqual(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'done'), { ...none, undoMerge: { mergeId: 'm1', available: true } });
         assert.equal(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'failed').undoMerge?.available, true);
@@ -159,6 +159,22 @@ describe('entryActions', () => {
         assert.equal(entryActions({ action: 'MERGE', entityType: 'Lead' }, merge, 'live', false, 'done').undo, null);
         const into = { _merge: { mergeId: 'm1', role: 'loser', survivor: { id: 's', code: 'LD-7', label: 'Asha' } } };
         assert.deepEqual(entryActions({ action: 'MERGED_INTO', entityType: 'Lead' }, into, 'deleted', false), none);
+    });
+
+    it('offers Undo import on an IMPORT entry as its caller worked it out (DAT-04), nothing else', () => {
+        const none = { undo: null, restore: null, undoMerge: null, undoImport: null };
+        const available = { importId: 'imp-1', available: true };
+        assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, { entity: 'leads' }, null, false, null, available), { ...none, undoImport: available });
+        const refused = { importId: 'imp-1', available: false, reason: 'This import was already undone.' };
+        assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, { entity: 'contacts' }, null, false, null, refused).undoImport, refused);
+        assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, { entity: 'users' }, null, false, null, refused).undoImport, refused);
+        // Holiday imports aren't in Import history: nothing to offer, whatever the caller passed.
+        assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, { entity: 'holidays' }, null, false, null, refused), none);
+        assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, null, null, false, null, refused).undoImport, null);
+        assert.equal(isImportHistoryEntry({ entity: 'holidays' }), false);
+        assert.equal(isImportHistoryEntry({ entity: 'partner-companies' }), true);
+        assert.deepEqual(entryActions({ action: 'IMPORT_UNDO', entityType: 'Import' }, null, null, false, null, available), none);
+        assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'Lead' }, diff, 'live', false, null, available).undoImport, null);
     });
 });
 

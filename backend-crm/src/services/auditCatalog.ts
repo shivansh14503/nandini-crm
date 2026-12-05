@@ -146,6 +146,12 @@ export type AuditAction =
      */
     | 'SEND_INVITES'
     | 'IMPORT'
+    /**
+     * "Undo this import" ended (DAT-04 PR D, entity `Import`, id = the import id): `{ entity, fileName, outcome, deleted,
+     * reverted, partial, kept, already, failed, deleteChanged }`. The record changes are their own DELETE entries and
+     * REVERT entries (pointing at the import's UPDATE entries), all under the undo's request id. NOTICE.
+     */
+    | 'IMPORT_UNDO'
     | 'LOGIN'
     | 'LOGIN_FAILED'
     | 'LOGOUT'
@@ -386,7 +392,7 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
 }
 
 /**
- * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports, mass updates, "Not
+ * INFO: everyday creates, edits, sign-ins. NOTICE: deletes, restores, undo, conversions, imports (and their undo), mass updates, "Not
  * duplicates" marks and record merges (DAT-02), any admin setting,
  * password changes, set-password links sent and used, and sessions signed out from My Profile.
  * WARNING: failed sign-ins, accounts locked by wrong passwords, refused access, an admin signing in as someone else, and a
@@ -396,7 +402,7 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
     if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START' || action === 'SECURITY_ALERT') return 'WARNING';
-    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE', 'DUPLICATE_DISMISS', 'DUPLICATE_UNDISMISS', 'MERGE', 'MERGED_INTO'].includes(action) || category === 'CONFIG') {
+    if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'IMPORT_UNDO', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE', 'DUPLICATE_DISMISS', 'DUPLICATE_UNDISMISS', 'MERGE', 'MERGED_INTO'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
     }
     return 'INFO';

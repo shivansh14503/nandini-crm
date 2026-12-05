@@ -44,7 +44,8 @@ import {
     type IdBounds,
     type TimeRange,
 } from './auditAdmin.query.js';
-import { entryActions, mergeIdOf } from './auditUndo.js';
+import { entryActions, isImportHistoryEntry, mergeIdOf } from './auditUndo.js';
+import { IMPORT_UNDO_STALE_MS, importUndoAvailability } from '../imports/importUndo.items.js';
 import { activityUsernames, buildUserActivity, type UserLastRow, type UserRangeRow } from './auditUsers.js';
 import { propLabel, propValue } from './formConfigAudit.service.js';
 
@@ -313,6 +314,23 @@ async function lastActivity(usernames: string[]): Promise<UserLastRow[]> {
     return rows;
 }
 
+/**
+ * "Undo import" on an import's summary entry, from its ImportRun's state (DAT-04 PR D). A queued undo never claimed is
+ * waiting its turn (not abandoned) while another undo is running, so that is looked up only for one.
+ */
+async function importUndoOf(importId: string) {
+    const run = await prisma.importRun.findUnique({
+        where: { id: importId },
+        select: { entity: true, status: true, createdAt: true, finishedAt: true, undoStatus: true, undoHeartbeatAt: true, undoRequestedAt: true },
+    });
+    const now = new Date();
+    const waiting = run?.undoStatus === 'queued' && !run.undoHeartbeatAt;
+    const queueBusy = waiting
+        ? Boolean(await prisma.importRun.findFirst({ where: { undoStatus: 'running', undoHeartbeatAt: { gte: new Date(now.getTime() - IMPORT_UNDO_STALE_MS) } }, select: { id: true } }))
+        : false;
+    return importUndoAvailability(importId, run, now, queueBusy);
+}
+
 export const auditAdminService = {
     /** Newest first, `limit` per page; `nextCursor` (an id) fetches the next page, null on the last one. */
     async list(query: unknown) {
@@ -368,6 +386,12 @@ export const auditAdminService = {
         // A MERGE entry's undo depends on its merge's status (DAT-02).
         const mergeId = row.action === 'MERGE' ? mergeIdOf(changes) : null;
         const mergeStatus = mergeId ? ((await prisma.recordMerge.findUnique({ where: { id: mergeId }, select: { status: true } }))?.status ?? null) : null;
+        // An import's summary entry offers "Undo import" by its ImportRun's state (DAT-04 PR D).
+        // Holiday imports write the same entry but aren't in Import history: nothing to offer (`isImportHistoryEntry`).
+        const importUndo =
+            row.entityType === 'Import' && row.action === 'IMPORT' && isImportHistoryEntry(changes)
+                ? await importUndoOf(row.entityId)
+                : null;
         return {
             entry: toEntryDetail(row, ctx, changes),
             changes,
@@ -375,7 +399,7 @@ export const auditAdminService = {
             details: detailRows(row.action, row.module, changes, ctx.labeler),
             related: related.map((other) => toListItem(other, ctx)),
             relatedCount,
-            actions: entryActions(row, changes, ctx.recordStatus(row.entityType, row.entityId), reversedBy !== null, mergeStatus),
+            actions: entryActions(row, changes, ctx.recordStatus(row.entityType, row.entityId), reversedBy !== null, mergeStatus, importUndo),
             reversedBy: reversedBy ? toListItem(reversedBy, ctx) : null,
             reverses: reverses ? toListItem(reverses, ctx) : null,
         };

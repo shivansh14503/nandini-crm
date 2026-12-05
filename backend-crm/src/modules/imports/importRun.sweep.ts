@@ -1,6 +1,7 @@
 import { logger } from '../../config/logger.js';
 import { importQueue, isQueueAvailable } from '../../jobs/queues.js';
 import type { ImportResult } from './import.processor.js';
+import { resumeStaleUndos } from './importUndo.runner.js';
 import { IMPORT_RUN_STALE_MS, importRunDetails, importRunStore, type ImportRunRow, type ImportRunStore } from './importRun.store.js';
 
 /**
@@ -11,6 +12,9 @@ import { IMPORT_RUN_STALE_MS, importRunDetails, importRunStore, type ImportRunRo
  *
  * Runs in the API and the standalone worker, now and every minute, Redis or not; the store's writes are conditional on
  * the run still being active and stale, so two processes sweeping at once mark a run once.
+ *
+ * The same timer resumes "Undo this import" runs nobody works on any more (DAT-04 PR D, `resumeStaleUndos`): unlike
+ * imports, undos are resumable (every item is re-checked and idempotent).
  */
 
 const SWEEP_MS = 60_000;
@@ -94,8 +98,10 @@ export async function sweepImportRuns(deps: ImportRunSweepDeps = defaultDeps): P
 
 let timer: NodeJS.Timeout | undefined;
 
-const sweepQuietly = () =>
+const sweepQuietly = () => {
     void sweepImportRuns().catch((err: Error) => logger.warn({ err: err.message }, 'Import run sweep failed'));
+    void resumeStaleUndos().catch((err: Error) => logger.warn({ err: err.message }, 'Import undo resume failed'));
+};
 
 /** In the API and the standalone worker, from start-up: now and every minute. */
 export function startImportRunSweep(): void {

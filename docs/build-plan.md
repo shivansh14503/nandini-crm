@@ -1174,8 +1174,19 @@ changes for users until an admin turns them on.
       run; `/api/admin/imports` list + details (Data area; user imports also need the Users area); the wizard sends
       `headers` / `mapping`; Admin › Data › Import history page with details and Audit log links, "Open in Import
       history" from the import results (system-design §5 *Import flow*, §5.10, §8.18; api-plan §2.6, §2.11;
-      database-design §4.40). Next: PR D Undo this import, PR B Update existing records, PR C server preview, PR E
-      saved column mappings.
+      database-design §4.40).
+      **PR D, Undo this import** (2026-12-05, CRM-261): `GET|POST /api/admin/imports/:id/undo` and `/undo/cancel` (Data
+      area + module Delete for created rows / Edit for updated rows, 30 days from the finish); items read back from the
+      audit log by the import's request id (updates put back newest first, then created records deleted), frozen on the
+      `ImportRun`, run by `crm-import-undo` (concurrency 1, in process without Redis) with claim + heartbeat and resumed
+      by the import run sweep; every item re-checked just before it acts: updates through the Audit Log's Undo
+      (`revertEntry`, extracted from `auditActionsService.undo`; fields changed since never overwritten), records linked
+      since / merged / converted always kept, records changed since kept unless "Also delete" is ticked; `IMPORT_UNDO`
+      audit entry and `actions.undoImport` on IMPORT entries. Frontend: Undo… / Undo the rest… on Import history rows,
+      cards and details, `ImportUndoDialog` (plan in plain counts with the records named, "Also delete" choice, red
+      confirm, progress + Stop undo, result) and `ImportUndoWatcher` (refreshes the touched lists when it ends), and
+      Undo this import… on the import's Audit Log entry (system-design §5.11, §8.18, api-plan §2.11, database-design
+      §4.40). Next: PR B Update existing records, PR C server preview, PR E saved column mappings.
 - [ ] DAT-05 Export governance — M, Should, P2
 - [ ] DAT-06 Recycle bin — S, Should, P2. List `isDeleted = 1 AND mergedIntoId IS NULL` only: a record merged away
       (DAT-02) is deleted too but comes back only through the merge's undo (its restore answers 409
