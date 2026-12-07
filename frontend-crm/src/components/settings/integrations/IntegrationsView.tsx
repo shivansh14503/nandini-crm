@@ -8,8 +8,7 @@ import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
 import { AllIntegrationsView } from './AllIntegrationsView';
-import { PillTabs } from '@/components/settings/form-customization/builderUi';
-import { cardSx } from './integrationUi';
+import { PillTabs, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { CalendarAndPeopleView } from './CalendarAndPeopleView';
 
 export type IntegrationsTab = 'overview' | 'calendar' | 'people';
@@ -57,7 +56,7 @@ export function IntegrationsView() {
             <Suspense fallback={null}>
                 <TabListener onTab={show} />
             </Suspense>
-            <Box sx={{ ...cardSx, p: { xs: 2, md: 2.5 }, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
                 <Box
                     sx={{
                         width: 40,

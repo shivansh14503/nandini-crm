@@ -2,11 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Switch, TextField, Typography } from '@mui/material';
-import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useSaveCalendarSettings } from '@/hooks/queries/useIntegrationsAdmin';
 import { ACTIVITY_REMINDERS, type ActivityReminder } from '@/types/activity.types';
 import { BACKFILL_DAY_CHOICES, MAX_COMPANY_DOMAINS, type BackfillDays, type CalendarSyncSettings, type SyncType } from '@/types/integration.types';
-import { cardHeaderSx, cardSx, fieldErrorsOf, fieldLabelSx, hintSx } from './integrationUi';
+import { fieldErrorsOf, fieldLabelSx, hintSx } from './integrationUi';
 
 /** The fields this card edits (meeting import: P2-8). */
 type EditedSettings = Pick<
@@ -139,8 +139,8 @@ export function CalendarSyncSettingsCard({
     const domainsError = domainError || errors.companyDomains || Object.entries(errors).find(([k]) => k.startsWith('companyDomains.'))?.[1] || '';
 
     return (
-        <Box component="section" aria-labelledby="calendar-sync-settings-title" sx={{ ...cardSx, overflow: 'hidden', minWidth: 0 }}>
-            <Box sx={cardHeaderSx}>
+        <Box component="section" aria-labelledby="calendar-sync-settings-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
+            <Box sx={panelHeaderSx}>
                 <Typography id="calendar-sync-settings-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Calendar sync settings
                 </Typography>
