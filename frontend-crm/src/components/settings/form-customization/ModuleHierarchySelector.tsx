@@ -64,8 +64,15 @@ const entriesOf = (group: (typeof CRM_MODULE_GROUPS)[number]): Entry[] =>
         return m.key === 'leads' ? [entry, { id: CONVERT_ID, label: 'Convert Lead' }] : [entry];
     });
 
-/** Every form in navbar order: the arrow keys walk this list across groups. */
-const ORDER: EntryId[] = CRM_MODULE_GROUPS.flatMap((g) => entriesOf(g).map((e) => e.id));
+/**
+ * The groups and their forms to show. `only` limits them to those forms (no Convert Lead), dropping empty groups: the
+ * Rating & Response Rules link shows just the forms that have rules.
+ */
+const shownGroups = (only?: readonly CrmModuleKey[]) =>
+    CRM_MODULE_GROUPS.map((group) => ({
+        group,
+        entries: only ? entriesOf(group).filter((e) => e.id !== CONVERT_ID && only.includes(e.id as CrmModuleKey)) : entriesOf(group),
+    })).filter((g) => g.entries.length > 0);
 
 /**
  * The forms grouped like the top navbar (Sales, Support, Inventory, All). Each form shows its icon, its number
@@ -79,6 +86,7 @@ export function ModuleHierarchySelector({
     fieldCounts,
     unsaved,
     convert,
+    only,
 }: {
     /** The open form, or null while none has been picked yet. While Convert Lead is open, the record it shows. */
     value: CrmModuleKey | null;
@@ -89,18 +97,23 @@ export function ModuleHierarchySelector({
     unsaved: Set<CrmModuleKey>;
     /** The Convert Lead entry: whether it is open, how to open it, its field count and whether it has unsaved changes. */
     convert: { active: boolean; onSelect: () => void; fieldCount?: number; hasUnsaved: boolean };
+    /** Show only these forms (in navbar order, without Convert Lead); every form when left out. */
+    only?: readonly CrmModuleKey[];
 }) {
     const tabRefs = useRef(new Map<EntryId, HTMLElement>());
+    const groups = shownGroups(only);
+    /** Every shown form in navbar order: the arrow keys walk this list across groups. */
+    const order: EntryId[] = groups.flatMap((g) => g.entries.map((e) => e.id));
 
     const focusAt = (index: number) => {
-        const key = ORDER[(index + ORDER.length) % ORDER.length];
+        const key = order[(index + order.length) % order.length];
         tabRefs.current.get(key)?.focus();
     };
 
     const open = (id: EntryId) => (id === CONVERT_ID ? convert.onSelect() : onChange(id));
 
     const onKeyDown = (module: EntryId) => (e: React.KeyboardEvent) => {
-        const index = ORDER.indexOf(module);
+        const index = order.indexOf(module);
         switch (e.key) {
             case 'ArrowRight':
             case 'ArrowDown':
@@ -118,7 +131,7 @@ export function ModuleHierarchySelector({
                 break;
             case 'End':
                 e.preventDefault();
-                focusAt(ORDER.length - 1);
+                focusAt(order.length - 1);
                 break;
             case 'Enter':
             case ' ':
@@ -130,8 +143,7 @@ export function ModuleHierarchySelector({
 
     return (
         <Box role="tablist" aria-label="CRM forms" aria-orientation="horizontal" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'stretch' }}>
-            {CRM_MODULE_GROUPS.map((group) => {
-                const entries = entriesOf(group);
+            {groups.map(({ group, entries }) => {
                 const groupActive = entries.some((m) => (m.id === CONVERT_ID ? convert.active : !convert.active && m.id === value));
                 const headingId = `form-group-${group.key}`;
                 return (
@@ -183,7 +195,7 @@ export function ModuleHierarchySelector({
                                         aria-selected={active}
                                         aria-label={`${m.label}${count !== undefined ? `, ${count} active fields` : ''}${hasUnsaved ? ', unsaved changes' : ''}`}
                                         // With nothing selected yet, the first form keeps the tablist reachable by keyboard.
-                                        tabIndex={active || (value === null && !convert.active && m.id === ORDER[0]) ? 0 : -1}
+                                        tabIndex={active || (value === null && !convert.active && m.id === order[0]) ? 0 : -1}
                                         onClick={() => open(m.id)}
                                         onKeyDown={onKeyDown(m.id)}
                                         sx={{
