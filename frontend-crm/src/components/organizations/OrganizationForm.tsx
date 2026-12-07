@@ -567,7 +567,8 @@ export default function OrganizationForm({
             <FormConfigProvider module="organizations">
                 <CommonFormLayout
                     loading={load.loading}
-                    isDirty={isDirty}
+                    // Fields written straight to the form (custom fields, selects) count as edits too.
+                    isDirty={isDirty || methods.formState.isDirty}
                     onDiscard={handleGuardDiscard}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={ORGANIZATION_FORM_TABS}

@@ -314,6 +314,9 @@ export function UserFormDrawer({
     // Security group picks not saved yet ("Save groups") are unsaved work too.
     const [groupsDirty, setGroupsDirty] = useState(false);
     const hasUnsaved = isDirty || groupsDirty;
+    // A saved user that still misses a required field (e.g. one imported without it): Save stays on, and clicking it
+    // shows the missing fields like any incomplete save, instead of "nothing to update" (CRM-273).
+    const savedIncomplete = mode === 'edit' && !isDirty && !schema.safeParse(methods.getValues()).success;
     useLeaveGuard(open && hasUnsaved && !saving, LEAVE_MESSAGE);
     // The leave prompt is off while saving, but the draft still counts as unsaved work until the save lands: a Save
     // answered 401 (the session ended) then opens the sign-in dialog over the drawer instead of unmounting it.
@@ -853,7 +856,7 @@ export function UserFormDrawer({
                             <Button
                                 type="submit"
                                 variant="contained"
-                                disabled={saving || (mode === 'edit' && !isDirty)}
+                                disabled={saving || (mode === 'edit' && !isDirty && !savedIncomplete)}
                                 startIcon={saving ? <CircularProgress size={14} sx={{ color: 'inherit' }} /> : undefined}
                                 sx={solidButtonSx}
                             >

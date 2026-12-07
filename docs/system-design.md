@@ -4116,3 +4116,16 @@ and a gap between cards. Full width on phones; the body padding shrinks on small
 - Print / PDF views are unchanged. New form sections must use `FormSection`, never a heading plus `<Divider>`.
 - The gap between stacked cards uses the sibling selector `AFTER_SIBLING_SELECTOR` (`* + &`), never
   `:first-child` / `:nth-child`, which Emotion reports as unsafe for server-side rendering (CRM-269).
+
+### 8.24 Update stays on for a saved record that misses a required field (CRM-273)
+
+An edit form's Update / Save is off while nothing has changed ("No changes to update"), except when the saved record
+already fails the form's required-field checks (a record made by Convert Lead or an import with fields left empty).
+Then Update stays on, and clicking it runs the normal incomplete-save path: inline required errors, the error toast,
+the tab of the first missing field opens and that field takes focus; nothing is sent until every required field is in.
+The check lives once in `CommonFormLayout` (`stepwise.issues()` on an unchanged edit), so every module's edit form
+(Leads, Organizations, Contacts, Opportunities, Quotations, Products, Tickets, Contracts, Partner Companies,
+Referrals, Activities, Convert Lead) follows it. Admin › Users' edit drawer does the same with its own schema. Save is
+otherwise disabled only while a save is in flight or the record itself hasn't loaded yet (`recordSaveGate`).
+Create forms are unchanged. The Organization form counts edits made straight on the form (custom fields, selects)
+as changes too.
