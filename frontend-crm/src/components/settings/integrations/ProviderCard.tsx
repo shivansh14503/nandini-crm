@@ -6,11 +6,11 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import { ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { ConfirmDeleteDialog, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useClearProviderSecret, usePeople, useSaveProvider, useTestProvider } from '@/hooks/queries/useIntegrationsAdmin';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { SERVICE_ACCOUNT_KEY_MAX_BYTES, type Person, type ProviderAdmin, type ProviderWebhook, type SaveProviderPayload, type TestConnectionResult } from '@/types/integration.types';
-import { CopyField, PROVIDER_WEBHOOK_LABELS, ProviderMark, StatusChip, fieldErrorsOf, fieldLabelSx, formatDateTime, formatDay, hintSx, webhooksOffSentence, type ChipTone } from './integrationUi';
+import { cardHeaderSx, cardSx, type ChipTone, CopyField, fieldErrorsOf, fieldLabelSx, formatDateTime, formatDay, hintSx, PROVIDER_WEBHOOK_LABELS, ProviderMark, StatusChip, webhooksOffSentence } from './integrationUi';
 
 /**
  * One provider on Admin › Integrations (Calendar Phase 2, P2-2b: admin-managed calendar sync).
@@ -439,9 +439,9 @@ export function ProviderCard({ provider, keyReady, companyDomains, takenBy, onDi
     const counts = p.counts;
 
     return (
-        <Box component="section" aria-label={p.label} sx={{ ...surfaceSx, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
+        <Box component="section" aria-label={p.label} sx={{ ...cardSx, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
             {/* Header: mark, name, status, switch */}
-            <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
+            <Box sx={{ ...cardHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
                 <Box
                     sx={{
                         width: 34,

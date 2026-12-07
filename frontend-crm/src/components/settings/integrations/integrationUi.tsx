@@ -4,11 +4,18 @@ import React, { useState } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import { panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ApiClientError } from '@/services/apiClient';
 import type { IntegrationProviderKey, NotSyncedReason, PersonWebhookStatus, ProviderWebhookStatus, WebhooksOffReason } from '@/types/integration.types';
 import { fmtDay, fmtInstant, fmtInstantDay } from '@/utils/formats';
 
-/** Shared pieces of Admin › Integrations: status chips, copyable read-only values, provider marks. */
+/** Shared pieces of Admin › Integrations: card styles, status chips, copyable read-only values, provider marks. */
+
+/** An Integrations card: lifted off the page with a soft shadow, so it never reads as part of the page background. */
+export const cardSx = { ...surfaceSx, boxShadow: '0 1px 2px rgb(15 23 42 / 0.06), 0 4px 14px -4px rgb(15 23 42 / 0.1)' } as const;
+
+/** A card's header band: a shade darker than the page (background-subtle) in both modes, so the header stands apart. */
+export const cardHeaderSx = { ...panelHeaderSx, backgroundColor: 'var(--mui-palette-background-hover)' } as const;
 
 export type ChipTone = 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'brand';
 

@@ -3831,7 +3831,9 @@ One page, `/admin/integrations` (`components/settings/integrations/IntegrationsV
 integrations** (`AllIntegrationsView.tsx`, the default), **Calendar & email** and **People** (`CalendarAndPeopleView.tsx`,
 §8.5). `?tab=calendar|people` opens a tab (admin home links, the calendar problem notification's
 `?tab=people&issue=calendar_problem`); switching tabs replaces the URL. The calendar tabs load on first visit and then stay
-mounted, so switching tabs keeps unsaved edits. One admin home entry (Channels: Integrations, hub icon).
+mounted, so switching tabs keeps unsaved edits. One admin home entry (Channels: Integrations, hub icon). Every card on the
+page uses `cardSx` / `cardHeaderSx` (`integrationUi.tsx`, CRM-276): a soft shadow lifts it off the page and its header
+band is `background-hover`, a shade darker than the page's `background-subtle` in both modes.
 
 `modules/integrations/connector.catalog.ts` lists every outside service: Google Workspace, Microsoft 365 and Zoom (set
 up on Calendar & email, `IntegrationProvider`, `managedOn: calendar`), QuickEmailVerification (set up on All

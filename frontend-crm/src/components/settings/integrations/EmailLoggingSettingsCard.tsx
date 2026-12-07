@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, MenuItem, Skeleton, Switch, TextField, Typography } from '@mui/material';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useEmailLoggingOverview, useSaveEmailLoggingSettings } from '@/hooks/queries/useEmailLogs';
 import {
     EMAIL_VISIBILITIES,
@@ -14,7 +14,7 @@ import {
     type RetentionMonths,
     type EmailVisibility,
 } from '@/types/emailLog.types';
-import { CopyField, ProviderMark, StatusChip, formatDateTime, hintSx } from './integrationUi';
+import { cardHeaderSx, cardSx, CopyField, formatDateTime, hintSx, ProviderMark, StatusChip } from './integrationUi';
 
 /**
  * Admin › Integrations › Email logging (Calendar Phase 4; docs/system-design.md › Email logging). The company
@@ -89,8 +89,8 @@ export function EmailLoggingSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
     const data = query.data;
 
     return (
-        <Box component="section" aria-labelledby="email-logging-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-            <Box sx={panelHeaderSx}>
+        <Box component="section" aria-labelledby="email-logging-title" sx={{ ...cardSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={cardHeaderSx}>
                 <Typography id="email-logging-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Email logging
                 </Typography>
