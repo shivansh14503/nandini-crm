@@ -6,6 +6,8 @@ import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/com
 import { getStateOptionLabelsForCountry } from '@/data/addressMaster';
 import { useCreateCompany, useUpdateCompany } from '@/hooks/queries/useCompanySettings';
 import { ApiClientError } from '@/services/apiClient';
+import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
+import { phoneIssue } from '@/utils/phone';
 import type { Company, CompanyKind, SaveCompanyPayload } from '@/types/companySettings.types';
 
 /** Column widths of the Company table (backend-crm/prisma/schema.prisma; FIELD_MAX_LENGTH). */
@@ -17,12 +19,14 @@ const EMPTY: SaveCompanyPayload = { companyName: '', gstin: '', pan: '', phone: 
 type Field = keyof SaveCompanyPayload;
 type Errors = Partial<Record<Field, string>>;
 
-/** The form's own checks (the server checks the same and more: phone, email, State). */
+/** The form's own checks (the server checks the same and more: email, State). */
 function validate(values: SaveCompanyPayload, kind: CompanyKind): Errors {
     const errors: Errors = {};
     if (!values.companyName.trim()) errors.companyName = 'Company Name is required.';
     if (values.gstin.trim() && !GSTIN_REGEX.test(values.gstin.trim().toUpperCase())) errors.gstin = 'Must be a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).';
     if (values.pan.trim() && !PAN_REGEX.test(values.pan.trim().toUpperCase())) errors.pan = 'Must be a valid 10-character Indian PAN (e.g. ABCDE1234F).';
+    const phoneError = values.phone ? phoneIssue(values.phone) : null;
+    if (phoneError) errors.phone = phoneError;
     if (values.postalCode.trim() && !/^\d{6}$/.test(values.postalCode.trim())) errors.postalCode = 'Must be a valid 6-digit PIN code.';
     if (kind === 'principal' && !values.state.trim()) errors.state = 'State is required for the principal company: it decides how GST is charged.';
     return errors;
@@ -146,7 +150,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                     </Box>
                     {text('gstin', 'GSTIN', { placeholder: '07AAAAA0000A1Z5', slotProps: { htmlInput: { maxLength: MAX.gstin, style: { textTransform: 'uppercase' } } } })}
                     {text('pan', 'PAN', { placeholder: 'ABCDE1234F', slotProps: { htmlInput: { maxLength: MAX.pan, style: { textTransform: 'uppercase' } } } })}
-                    {text('phone', 'Phone', { placeholder: '+91 98110 12345', type: 'tel' })}
+                    <PhoneInput name="phone" label="Phone" value={values.phone} onChange={(phone) => set('phone', phone)} error={errors.phone} />
                     {text('email', 'Email', { type: 'email' })}
                     <Box sx={{ gridColumn: '1 / -1' }}>{text('website', 'Website', { placeholder: 'www.example.com' })}</Box>
                     <Box sx={{ gridColumn: '1 / -1' }}>{text('address', 'Address', { multiline: true, minRows: 2, maxRows: 4, placeholder: 'Building, street, area' })}</Box>
