@@ -7,8 +7,8 @@ import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRound
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import {
+    builtInSubmodules,
     orderedSubmodules,
-    SUBMODULES_OF,
     SUBMODULES_SETTING,
     type CrmEntityType,
     type SubmoduleSettingEntry,
@@ -50,7 +50,8 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
     const draft = useConfigDraftActions();
     const items = useMemo(() => orderedSubmodules(entityType, configs), [entityType, configs]);
     const shownCount = items.filter((i) => i.shown).length;
-    const isBuiltIn = items.every((item, i) => item.shown && item.id === SUBMODULES_OF[entityType][i]?.id);
+    const builtIn = useMemo(() => builtInSubmodules(entityType), [entityType]);
+    const isBuiltIn = items.every((item, i) => item.id === builtIn[i]?.id && item.shown === builtIn[i]?.shown);
 
     const save = (next: SubmoduleSettingEntry[], summary: string) => {
         try {
@@ -72,10 +73,7 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
         save(next, `${items[index].label} submodule moved ${by < 0 ? 'up' : 'down'}`);
     };
     const reset = () =>
-        save(
-            SUBMODULES_OF[entityType].map(({ id }) => ({ id, shown: true })),
-            'detail view submodules reset to the built-in list',
-        );
+        save(builtIn, 'detail view submodules reset to the built-in list');
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -83,8 +81,9 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                 <InfoOutlinedIcon sx={{ fontSize: 18, mt: 0.15, color: 'var(--mui-palette-text-muted)' }} />
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     The sidebar of a {moduleNavLabel(module).toLowerCase()} record&apos;s detail view lists these submodules with a count of its
-                    related records. A submodule that is on always shows, with <strong>0</strong> and an empty table when the record has none. A
-                    submodule that is off is hidden. Users only see the records their role can view.
+                    related records. Every submodule of the CRM is listed here; the ones this form didn&apos;t show before start off. A submodule
+                    that is on always shows, with <strong>0</strong> and an empty table when the record has none. A submodule that is off is
+                    hidden. Users only see the records their role can view.
                 </Typography>
             </Box>
 

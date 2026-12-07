@@ -127,7 +127,7 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     /** Company email-logging settings: switch, default for people, visibility, retention (email-log/emailLog.settings.ts). */
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: emailLoggingSettingsSchema,
     /** Form Builder › Submodules: which submodules each form's detail view sidebar lists (submodules.setting.ts). */
-    ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchema(m)])),
+    ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchema])),
 };
 
 /**
