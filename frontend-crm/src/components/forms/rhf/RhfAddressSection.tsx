@@ -7,7 +7,7 @@ import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch, type FieldValues, type Path } from 'react-hook-form';
 
-import { FormSection, SECTION_CARD_GAP } from '../SectionCard';
+import { AFTER_SIBLING_SELECTOR, FormSection, SECTION_CARD_GAP } from '../SectionCard';
 import { ReadOnlyField } from '../ReadOnlyField';
 import { lockedInputSx } from '../LockedInputs';
 import { FormGrid, FormGridItem } from '../FormGrid';
@@ -54,7 +54,7 @@ const addressGridSx = {
     display: 'grid',
     gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
     gap: SECTION_CARD_GAP,
-    '&:not(:first-child)': { mt: SECTION_CARD_GAP },
+    [AFTER_SIBLING_SELECTOR]: { mt: SECTION_CARD_GAP },
 } as const;
 /** Header strip of each address card. Same minimum height on both sides (the shipping one holds a checkbox), so the fields below line up. */
 const headerRowSx = { minHeight: 58 } as const;

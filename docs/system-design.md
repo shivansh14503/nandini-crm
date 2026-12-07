@@ -4114,3 +4114,5 @@ and a gap between cards. Full width on phones; the body padding shrinks on small
 - Convert Lead: the three steps are cards; the record's own sections inside a step are sub-sections split by a
   dashed rule (no nested cards).
 - Print / PDF views are unchanged. New form sections must use `FormSection`, never a heading plus `<Divider>`.
+- The gap between stacked cards uses the sibling selector `AFTER_SIBLING_SELECTOR` (`* + &`), never
+  `:first-child` / `:nth-child`, which Emotion reports as unsafe for server-side rendering (CRM-269).

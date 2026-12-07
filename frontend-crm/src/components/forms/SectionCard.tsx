@@ -14,6 +14,13 @@ export const SECTION_CARD_RADIUS = '12px';
 /** Gap between two section cards that follow each other (theme spacing units). */
 export const SECTION_CARD_GAP = { xs: 2, md: 2.5 } as const;
 
+/**
+ * Selector for "this element has an element before it in the same column" (same match as `:not(:first-child)`).
+ * Emotion flags `:first-child` / `:nth-child` as unsafe for server-side rendering, so the gap rules use this
+ * adjacent-sibling selector instead.
+ */
+export const AFTER_SIBLING_SELECTOR = '* + &';
+
 export const sectionCardSx = {
     minWidth: 0,
     borderRadius: SECTION_CARD_RADIUS,
@@ -21,7 +28,7 @@ export const sectionCardSx = {
     backgroundColor: 'var(--mui-palette-background-paper)',
     boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
     // A card that follows another element in the same column keeps a clear gap from it.
-    '&:not(:first-child)': { mt: SECTION_CARD_GAP },
+    [AFTER_SIBLING_SELECTOR]: { mt: SECTION_CARD_GAP },
 } as const;
 
 export const sectionCardHeaderSx = {
@@ -90,7 +97,7 @@ export interface SectionCardProps {
 export function SectionCard({ label, icon, action, children, sx, headerSx, contentSx, noGap }: SectionCardProps) {
     const hasHeader = Boolean(label || icon || action);
     return (
-        <Box component="section" className="crm-section-card" sx={[sectionCardSx, noGap === true && { '&:not(:first-child)': { mt: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}>
+        <Box component="section" className="crm-section-card" sx={[sectionCardSx, noGap === true && { [AFTER_SIBLING_SELECTOR]: { mt: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}>
             {hasHeader && (
                 <Box className="crm-section-card-header" sx={[sectionCardHeaderSx, ...(Array.isArray(headerSx) ? headerSx : [headerSx])]}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flex: '1 1 auto', minWidth: 0 }}>
