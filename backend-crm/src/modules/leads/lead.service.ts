@@ -11,6 +11,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { NOT_REQUIRED_ON_CREATE } from '../form-configs/formConfig.defaults.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
@@ -228,7 +229,8 @@ export const leadService = {
         // Assigned To left blank while auto-assignment is on: the rules pick the owner in createLeadRecord (AUT-02).
         const body = await withAutoAssignMarker('leads', rawBody);
         const input = leadInputSchema.parse(body);
-        input.customFields = await validateModulePayload('leads', asPayload(body), input.customFields);
+        // A new lead has no follow-up to report on yet: Customer Response is never required here.
+        input.customFields = await validateModulePayload('leads', asPayload(body), input.customFields, { notRequired: NOT_REQUIRED_ON_CREATE.leads });
         assertLeadSourceDetails(input);
         // Task and Note are Followup Types of Activities only.
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));

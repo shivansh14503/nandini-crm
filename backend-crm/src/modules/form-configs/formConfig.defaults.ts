@@ -1288,6 +1288,17 @@ export const NEVER_REQUIRED_FIELDS: Readonly<Partial<Record<CrmModuleKey, Readon
     activities: new Set(['videoMeeting']),
 };
 
+/**
+ * Built-in fields a new record never asks for, whatever the Form Builder's Required says. Customer Response reports
+ * on a follow-up, and a new lead or opportunity has none yet: their create forms don't show it, so making it Required
+ * applies to edits (follow-ups) only. Holds for the API and imports too. Mirrors NOT_REQUIRED_ON_CREATE in
+ * frontend-crm/src/utils/formConfig.ts.
+ */
+export const NOT_REQUIRED_ON_CREATE: Readonly<Partial<Record<CrmModuleKey, ReadonlySet<string>>>> = {
+    leads: new Set(['customerResponse']),
+    opportunities: new Set(['customerResponse']),
+};
+
 /** The records a lead conversion creates: their fields can be shown on the Convert Lead form. */
 export const CONVERT_MODULES = ['contacts', 'organizations', 'opportunities'] as const;
 export type ConvertModuleKey = (typeof CONVERT_MODULES)[number];

@@ -38,6 +38,7 @@ import {
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
 
 export type LeadTabKey = 'overview' | 'address';
 
@@ -197,8 +198,9 @@ export default function LeadForm({
                       if (isClosing) return ['nextFollowupDate', 'nextFollowupTime'];
                       return response ? [] : ['remarks', 'customerResponse'];
                   }
-                : autoAssign
-                  ? () => ['assignedTo']
+                : mode === 'create'
+                  ? // Not on a new lead's form (no follow-up to report on yet); with auto-assignment, Assigned To may stay blank.
+                    () => [...(NOT_REQUIRED_ON_CREATE.leads ?? []), ...(autoAssign ? ['assignedTo'] : [])]
                   : undefined,
         module: 'leads',
         defaultValues: { ...DEFAULT_FORM, ...initialData },

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { buildModuleFieldConfig, checkModulePayload, configuredRequiredIssues, runWithChangedCustomFieldsRequired, type ModuleFieldConfig } from './customFieldValidator.js';
 import { opportunityNotApplicableKeys } from '../opportunities/opportunity.validator.js';
+import { NOT_REQUIRED_ON_CREATE } from './formConfig.defaults.js';
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.service.js';
 
 function field(overrides: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefinitionDto, 'fieldKey'>): FormFieldDefinitionDto {
@@ -331,5 +332,23 @@ describe('opportunity Document No made required in the Form Builder', () => {
     it('is asked for once Add Document is Yes', () => {
         assert.throws(() => check({ addDocument: 'Yes' }), HttpError);
         assert.doesNotThrow(() => check({ addDocument: 'Yes', documentNo: 'PO-1' }));
+    });
+});
+
+describe('Customer Response on a new record (CRM-270)', () => {
+    const leadConfig: ModuleFieldConfig = {
+        module: 'leads',
+        fields: [field({ fieldKey: 'customerResponse', module: 'leads', label: 'Customer Response', fieldType: 'select', isSystem: true, isRequired: true })],
+        activeOptions: new Map(),
+    };
+
+    it('is not required when a lead or opportunity is created, even when the Form Builder makes it Required', () => {
+        assert.deepEqual(NOT_REQUIRED_ON_CREATE.leads, new Set(['customerResponse']));
+        assert.deepEqual(NOT_REQUIRED_ON_CREATE.opportunities, new Set(['customerResponse']));
+        assert.doesNotThrow(() => checkModulePayload(leadConfig, {}, undefined, { notRequired: NOT_REQUIRED_ON_CREATE.leads }));
+    });
+
+    it('stays required on an edit that sends it empty', () => {
+        assert.throws(() => checkModulePayload(leadConfig, { customerResponse: '' }, undefined, { submittedKeys: new Set(['customerResponse']) }), HttpError);
     });
 });

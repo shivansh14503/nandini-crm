@@ -72,6 +72,16 @@ export const FOLLOWUP_TYPE_CATEGORY_KEY = 'shared_followup_type';
 export const NEVER_REQUIRED_FIELDS: Readonly<Partial<Record<string, readonly string[]>>> = {
     activities: ['videoMeeting'],
 };
+/**
+ * Built-in fields a new record never asks for, whatever the Form Builder's Required says (backend formConfig.defaults.ts
+ * NOT_REQUIRED_ON_CREATE): Customer Response reports on a follow-up, and a new lead or opportunity has none yet, so its
+ * create form doesn't show it. Required applies to edits (follow-ups) only.
+ */
+export const NOT_REQUIRED_ON_CREATE: Readonly<Partial<Record<string, readonly string[]>>> = {
+    leads: ['customerResponse'],
+    opportunities: ['customerResponse'],
+};
+
 export const isNeverRequiredField = (module: string, fieldKey: string): boolean => NEVER_REQUIRED_FIELDS[module]?.includes(fieldKey) ?? false;
 
 /**
