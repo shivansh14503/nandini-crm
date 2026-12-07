@@ -3,11 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, MenuItem, Skeleton, Switch, TextField, Typography } from '@mui/material';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useBookingSettings, useSaveBookingSettings } from '@/hooks/queries/useBookingLinks';
 import { ROUTES } from '@/config/constants';
 import { BOOKING_CREATOR_SCOPES, BOOKING_CREATOR_SCOPE_LABELS, type BookingSettings } from '@/types/bookingLink.types';
-import { hintSx } from './integrationUi';
+import { cardHeaderSx, cardSx, hintSx } from './integrationUi';
 
 /**
  * Admin › Integrations › Booking links (Calendar Phase 4): the company switch (default off) and who may create
@@ -36,8 +36,8 @@ export function BookingLinksSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
     };
 
     return (
-        <Box component="section" aria-labelledby="booking-links-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-            <Box sx={panelHeaderSx}>
+        <Box component="section" aria-labelledby="booking-links-title" sx={{ ...cardSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={cardHeaderSx}>
                 <Typography id="booking-links-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Booking links
                 </Typography>

@@ -13,7 +13,8 @@ import PhoneInTalkOutlinedIcon from '@mui/icons-material/PhoneInTalkOutlined';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import { AppToast } from '@/components/common/AppToast';
-import { errorMessage, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { cardHeaderSx, cardSx } from './integrationUi';
 import { ROUTES } from '@/config/constants';
 import { useIntegrationsOverview, useQevMutations } from '@/hooks/queries/useIntegrationsAdmin';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, type Connector, type ConnectorHealth } from '@/types/integration.types';
@@ -208,11 +209,13 @@ export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: ()
                         const items = list.filter((c) => c.category === category);
                         if (!items.length) return null;
                         return (
-                            <Box key={category} component="section" sx={{ ...surfaceSx, p: { xs: 1.5, md: 2 }, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
-                                <Typography component="h2" sx={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                                    {CONNECTOR_CATEGORY_LABELS[category]}
-                                </Typography>
-                                <Box component="ul" sx={{ m: 0, p: 0, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' } }}>
+                            <Box key={category} component="section" sx={{ ...cardSx, overflow: 'hidden', minWidth: 0 }}>
+                                <Box sx={cardHeaderSx}>
+                                    <Typography component="h2" sx={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                                        {CONNECTOR_CATEGORY_LABELS[category]}
+                                    </Typography>
+                                </Box>
+                                <Box component="ul" sx={{ m: 0, p: { xs: 1.5, md: 2 }, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' } }}>
                                     {items.map((c) => (
                                         <ConnectorCard key={c.key} connector={c} onSetUp={() => setSetUp(c)} onManage={onManageCalendar} onToggle={(on) => toggle(c, on)} toggling={save.isPending} />
                                     ))}
