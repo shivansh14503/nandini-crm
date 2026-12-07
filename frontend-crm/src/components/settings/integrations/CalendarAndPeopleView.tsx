@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import { useSearchParams } from 'next/navigation';
 import { Alert, AlertTitle, Box, Button, Skeleton, Typography } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
-import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useIntegrationsAdmin } from '@/hooks/queries/useIntegrationsAdmin';
 import type { IntegrationsAdmin } from '@/types/integration.types';
@@ -14,7 +14,7 @@ import { CalendarSyncSettingsCard } from './CalendarSyncSettingsCard';
 import { PeopleTable, isPeopleFilter, type PeopleFilter } from './PeopleTable';
 import { ProviderCard } from './ProviderCard';
 import { SyncTypesCard } from './SyncTypesCard';
-import { cardSx, CopyField, formatDateTime, hintSx, StatusChip, WEBHOOKS_OFF_LABELS, webhooksOffSentence } from './integrationUi';
+import { CopyField, formatDateTime, hintSx, StatusChip, WEBHOOKS_OFF_LABELS, webhooksOffSentence } from './integrationUi';
 
 /** The command the owner runs once to make the key (also in backend-crm/.env.example). */
 export const KEY_GENERATE_COMMAND = `node -e "console.log('k1:'+require('crypto').randomBytes(32).toString('base64'))"`;
@@ -140,7 +140,7 @@ function ServerFacts({ data }: { data: IntegrationsAdmin }) {
     return (
         <Box
             sx={{
-                ...cardSx,
+                ...surfaceSx,
                 p: { xs: 1.75, sm: 2 },
                 display: 'grid',
                 gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'minmax(0,2fr) repeat(3, minmax(0,1fr))' },

@@ -22,12 +22,12 @@ import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { TableSkeleton } from '@/components/common/skeletons';
-import { EmptyState, errorMessage, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { EmptyState, errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { usePeople } from '@/hooks/queries/useIntegrationsAdmin';
 import type { Person, PersonCalendar, PersonWebhook, ProviderAdmin, UserEmailIssue } from '@/types/integration.types';
 import { CalendarChoiceDialog } from './CalendarChoiceDialog';
 import { CompanyEmailDialog } from './CompanyEmailDialog';
-import { CALENDAR_PROVIDER_LABELS, cardHeaderSx, cardSx, type ChipTone, formatDateTime, hintSx, NOT_SYNCED_LABELS, PERSON_WEBHOOK_LABELS, StatusChip } from './integrationUi';
+import { CALENDAR_PROVIDER_LABELS, type ChipTone, formatDateTime, hintSx, NOT_SYNCED_LABELS, PERSON_WEBHOOK_LABELS, StatusChip } from './integrationUi';
 
 /** People filters: `calendar_problem` is also what the admins' daily digest opens (`?tab=people&issue=calendar_problem`). */
 export type PeopleFilter = 'all' | 'calendar_problem' | 'not_synced' | 'issues' | UserEmailIssue;
@@ -197,8 +197,8 @@ export function PeopleTable({
     const choosingPerson = choosing ? (all.find((p) => p.username === choosing) ?? null) : null;
 
     return (
-        <Box component="section" id="people" aria-labelledby="people-title" sx={{ ...cardSx, overflow: 'hidden', minWidth: 0, scrollMarginTop: 80 }}>
-            <Box sx={{ ...cardHeaderSx, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+        <Box component="section" id="people" aria-labelledby="people-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, scrollMarginTop: 80 }}>
+            <Box sx={{ ...panelHeaderSx, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, flexWrap: 'wrap' }}>
                     <Box sx={{ flex: 1, minWidth: 200 }}>
                         <Typography id="people-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>

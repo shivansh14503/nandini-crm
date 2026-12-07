@@ -7,17 +7,19 @@ import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 
 /** Shared surface / control styling for the Form & Dropdown Customization screens (Nandini CRM tokens). */
 
+/** An admin card: lifted off the page (background-subtle) with a soft shadow, so it never reads as part of the page. */
 export const surfaceSx = {
     borderRadius: '12px',
     border: '1px solid var(--mui-palette-border-main)',
     backgroundColor: 'var(--mui-palette-background-paper)',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+    boxShadow: '0 1px 2px rgb(15 23 42 / 0.06), 0 4px 14px -4px rgb(15 23 42 / 0.1)',
 } as const;
 
+/** An admin card's header band: background-hover, a shade darker than the page in both modes, so the header stands apart. */
 export const panelHeaderSx = {
     px: 2,
     py: 1.25,
-    backgroundColor: 'var(--mui-palette-background-subtle)',
+    backgroundColor: 'var(--mui-palette-background-hover)',
     borderBottom: '1px solid var(--mui-palette-border-main)',
 } as const;
 

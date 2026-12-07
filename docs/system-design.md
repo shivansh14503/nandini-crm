@@ -3831,9 +3831,7 @@ One page, `/admin/integrations` (`components/settings/integrations/IntegrationsV
 integrations** (`AllIntegrationsView.tsx`, the default), **Calendar & email** and **People** (`CalendarAndPeopleView.tsx`,
 §8.5). `?tab=calendar|people` opens a tab (admin home links, the calendar problem notification's
 `?tab=people&issue=calendar_problem`); switching tabs replaces the URL. The calendar tabs load on first visit and then stay
-mounted, so switching tabs keeps unsaved edits. One admin home entry (Channels: Integrations, hub icon). Every card on the
-page uses `cardSx` / `cardHeaderSx` (`integrationUi.tsx`, CRM-276): a soft shadow lifts it off the page and its header
-band is `background-hover`, a shade darker than the page's `background-subtle` in both modes.
+mounted, so switching tabs keeps unsaved edits. One admin home entry (Channels: Integrations, hub icon).
 
 `modules/integrations/connector.catalog.ts` lists every outside service: Google Workspace, Microsoft 365 and Zoom (set
 up on Calendar & email, `IntegrationProvider`, `managedOn: calendar`), QuickEmailVerification (set up on All
@@ -4153,6 +4151,11 @@ and a gap between cards. Full width on phones; the body padding shrinks on small
 - The gap between stacked cards uses the sibling selector `AFTER_SIBLING_SELECTOR` (`* + &`), never
   `:first-child` / `:nth-child`, which Emotion reports as unsafe for server-side rendering (CRM-269).
 
+
+**Admin cards** (CRM-276 / CRM-277): admin pages sit on `background-subtle`, so their cards use the shared
+`surfaceSx` (paper, `border-main`, a soft two-layer shadow that lifts the card off the page) and `panelHeaderSx`
+(header band in `background-hover`, a shade darker than the page in light and dark mode) from
+`components/settings/form-customization/builderUi.tsx`. Change them there, never with a per-page copy.
 ### 8.24 Update stays on for a saved record that misses a required field (CRM-273)
 
 An edit form's Update / Save is off while nothing has changed ("No changes to update"), except when the saved record
