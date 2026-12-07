@@ -82,6 +82,8 @@ import { PERSON_WEBHOOK_STATUSES } from '../modules/calendar-sync/connection.que
 import { PROVIDER_WEBHOOK_STATUSES } from '../modules/integrations/integration.service.js';
 import { WEBHOOKS_OFF_REASONS } from '../config/env.js';
 import { NOTIFICATION_KINDS } from '../modules/notifications/notification.producer.js';
+import { JOB_STATES } from '../modules/jobs/jobs.rules.js';
+import { JOBS_PAGE } from '../modules/jobs/jobsLinks.js';
 import { AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../modules/security-alerts/alertLinks.js';
 import { ALERT_RULE_LIMITS, ALERT_RULES_SETTING } from '../modules/security-alerts/alertRules.setting.js';
 import { SECURITY_ALERT_RULE_LABELS, SECURITY_ALERT_RULES, SECURITY_ALERT_STATUSES } from '../modules/security-alerts/rules.js';
@@ -644,6 +646,15 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual([...frontend.NOT_SYNCED_REASONS], [...NOT_SYNCED_REASONS]);
         assert.deepEqual(Object.keys(frontend.NOT_SYNCED_REASON_MESSAGES).sort(), [...NOT_SYNCED_REASONS].sort(), 'every reason has a sentence');
         assert.deepEqual([...frontend.PULL_REQUEST_STATUSES], [...PULL_REQUEST_STATUSES]);
+    });
+
+    it('Jobs Monitor: frontend job lists, route and page match the jobs module', async () => {
+        const frontend = await loadFrontend<{ JOB_STATES: readonly string[]; JOB_STATE_LABELS: Record<string, string> }>('types/jobs.types.ts');
+        assert.deepEqual([...frontend.JOB_STATES], [...JOB_STATES]);
+        assert.deepEqual(Object.keys(frontend.JOB_STATE_LABELS).sort(), [...JOB_STATES].sort(), 'every list has a label');
+        const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');
+        assert.ok(constants.includes(`ADMIN_JOBS: '${JOBS_PAGE}'`), 'ROUTES.ADMIN_JOBS');
+        assert.ok(existsSync(path.join(FRONTEND_SRC, `app${JOBS_PAGE}/page.tsx`)), 'the Jobs Monitor page exists');
     });
 
     it('frontend notification kinds, the Connected accounts route and the admin page match', async () => {

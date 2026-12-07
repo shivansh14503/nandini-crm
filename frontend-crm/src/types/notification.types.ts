@@ -16,6 +16,7 @@ export const NOTIFICATION_KINDS = [
     'records_transferred',
     'security_alert',
     'system_health',
+    'workers_down',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -25,9 +26,10 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Integrations. calendar_sync_error / calendar_invites_held are about an activity (`activities`). `audit-log`:
  * security_alert (Monitoring admins only), the entity id is the alert's id; opens Admin › Audit Log on the alert.
  * `system-health`: system_health (Monitoring admins only, DAT-07 / DAT-08), the entity id is the tab (`storage` or
- * `backups`); opens Admin › Storage & Backups on that tab.
+ * `backups`); opens Admin › Storage & Backups on that tab. `jobs`: workers_down (Monitoring admins only, SYS-02), no
+ * entity id; opens Admin › Jobs Monitor.
  */
-export type NotificationEntityModule = 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' | 'system-health' | '';
+export type NotificationEntityModule = 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' | 'system-health' | 'jobs' | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */
 export interface CrmNotification {

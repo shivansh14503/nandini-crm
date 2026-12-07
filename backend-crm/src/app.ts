@@ -90,6 +90,8 @@ import calendarWebhookRouter from './modules/calendar-sync/webhook.routes.js';
 import bookingLinkRouter from './modules/booking-links/bookingLink.routes.js';
 import publicBookingRouter from './modules/booking-links/bookingLink.public.routes.js';
 import webFormRouter from './modules/web-forms/webForm.routes.js';
+import jobsRouter from './modules/jobs/jobs.routes.js';
+import { startWorkersWatch, stopWorkersWatch } from './modules/jobs/jobs.watch.js';
 import publicWebFormRouter from './modules/web-forms/webForm.public.routes.js';
 import emailLogRouter from './modules/email-log/emailLog.routes.js';
 import emailLogAdminRouter from './modules/email-log/emailLogAdmin.routes.js';
@@ -217,6 +219,7 @@ app.use('/api/me', profileRouter);
 app.use('/api/user-photos', userPhotoRouter);
 app.use('/api/admin/integrations', integrationRouter);
 app.use('/api/admin/web-forms', webFormRouter);
+app.use('/api/admin/jobs', jobsRouter);
 app.use('/api/admin/users', userAdminRouter);
 app.use('/api/admin/sessions', sessionsAdminRouter);
 app.use('/api/admin/roles', roleRouter);
@@ -284,6 +287,9 @@ async function start(): Promise<Server> {
     startRecycleBinPurge();
     // IndiaMART (INT-01): checks every minute whether a pull is due (one pull at a time across processes).
     startIndiamartPulls();
+    // Jobs monitor (SYS-02): no worker heartbeat for 3 minutes rings the Monitoring admins' bell (checked every minute
+    // from 2 minutes after start-up, once per outage across processes).
+    startWorkersWatch();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
@@ -320,6 +326,7 @@ function registerShutdown(server: Server): void {
             stopSecurityAlertSweep();
             stopSystemHealthCheck();
             stopIndiamartPulls();
+            stopWorkersWatch();
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();

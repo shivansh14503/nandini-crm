@@ -22,6 +22,7 @@ import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined
 import AltRouteOutlinedIcon from '@mui/icons-material/AltRouteOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
+import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
@@ -411,6 +412,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Backup status', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=backups`, keywords: ['backup', 'restore drill', 'last backup', 'msdb'] },
             { label: 'Database size', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=storage`, keywords: ['storage', 'disk', 'database size', 'biggest tables', 'audit log size'] },
         ],
+    },
+    {
+        key: 'jobs',
+        area: 'monitoring',
+        title: 'Jobs Monitor',
+        description: 'Background queues (imports, emails, reminders, automation, calendar sync) with what is waiting, running and failed, their schedules, the worker processes, and Retry for failed jobs.',
+        icon: <EngineeringOutlinedIcon />,
+        href: ROUTES.ADMIN_JOBS,
+        highlights: ['Queues', 'Failed jobs', 'Schedules', 'Workers'],
+        keywords: ['jobs', 'queue', 'background', 'worker', 'scheduler', 'bullmq', 'redis', 'failed jobs', 'retry', 'pause'],
     },
 ];
 

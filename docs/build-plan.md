@@ -1293,7 +1293,13 @@ changes for users until an admin turns them on.
 
 **Monitoring and system (SYS)**
 - [ ] SYS-01 Job schedule settings — S, Should, P8
-- [ ] SYS-02 Jobs monitor — M, Must, P3
+- [x] SYS-02 Jobs monitor — M, Must, P3. Jira CRM-288 (2026-12-07): Admin › Jobs Monitor (`/admin/jobs`, Monitoring
+  area): every BullMQ queue with waiting / running / scheduled / failed / finished counts, its job schedulers and last
+  run, Pause / Resume; each list's jobs (no job data) with the error and stack head of a failed one, Retry and Remove;
+  worker processes from a Redis heartbeat (`jobs:workers`), a "no worker running" banner, and a `workers_down` bell
+  alert to Monitoring admins after 3 minutes without a beat (once per outage). Backend `modules/jobs`, API §2.18,
+  system design §3.6c. In-process timers (security alert sweep, storage check, IndiaMART pulls) are not queues and
+  aren't listed.
 - [ ] SYS-03 Health and diagnostics — M, Should, P8
 
 **Reports and dashboards (RPT)**
