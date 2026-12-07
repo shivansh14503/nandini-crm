@@ -3542,7 +3542,10 @@ rename one. The home, its search and "Recently opened" show only pages of the ar
 (`adminPagesForAreas`); someone with no area sees a notice instead. Each page's `AdminPageShell` takes its `area`
 (Form Customization: customization or automation, where an automation-only admin edits only the Rating and Response
 rules), and the menu's Admin Panel link shows for any area. A new admin page is added to `ADMIN_PAGES` in the same change. Form Customization opens a form and view
-from `?module=<key>&view=dropdowns|fields|rules|preview|drawer` (`ROUTES.FORM_CUSTOMIZATION_FOR`). The Audit Log card
+from `?module=<key>&view=dropdowns|fields|rules|preview|drawer` (`ROUTES.FORM_CUSTOMIZATION_FOR`). The Rating & Response Rules
+card links with `&scope=rules` (`ROUTES.RATING_RULES_FOR`): the form selector then lists only the forms that have rules
+(`RULES_MODULES`: Leads Rating Rules, Opportunities Response Rules) with a "Show all forms" button; other forms are
+reached through Form Customization itself. The Audit Log card
 (Monitoring) is also found by "security alerts" and "alert rules", and search opens its Alerts tab
 (`/admin/audit-log?tab=alerts`, SEC-12).
 

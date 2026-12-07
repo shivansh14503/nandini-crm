@@ -52,15 +52,23 @@ const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', '
  * first. `rulesOnly`: the admin may change only the rules (Automation without Customization), so a plain link opens
  * the Leads Rating Rules.
  */
-function initialSelection(params: URLSearchParams | null, rulesOnly = false): { module: CrmModuleKey | null; view: BuilderView } {
+function initialSelection(params: URLSearchParams | null, rulesOnly = false): { module: CrmModuleKey | null; view: BuilderView; rulesScope: boolean } {
     const moduleKey = params?.get('module') ?? '';
     const view = params?.get('view') ?? '';
-    if (rulesOnly && !moduleKey && !view) return { module: 'leads', view: 'rules' };
-    return {
-        module: (CRM_MODULE_KEYS as readonly string[]).includes(moduleKey) ? (moduleKey as CrmModuleKey) : null,
-        view: (BUILDER_VIEWS as readonly string[]).includes(view) ? (view as BuilderView) : 'dropdowns',
-    };
+    const rulesScope = params?.get('scope') === 'rules';
+    if (rulesOnly && !moduleKey && !view) return { module: 'leads', view: 'rules', rulesScope };
+    const picked = (CRM_MODULE_KEYS as readonly string[]).includes(moduleKey) ? (moduleKey as CrmModuleKey) : null;
+    // The rules scope lists only the forms with rules: a link naming another form opens the Leads Rating Rules.
+    if (rulesScope && !(picked && RULES_MODULES.includes(picked))) return { module: 'leads', view: 'rules', rulesScope };
+    return { module: picked, view: (BUILDER_VIEWS as readonly string[]).includes(view) ? (view as BuilderView) : 'dropdowns', rulesScope };
 }
+
+/**
+ * The forms that have rating / response rules: Leads (Rating Rules: Hot / Warm / Cold from Customer Response and Status)
+ * and Opportunities (Response Rules: which Customer Responses each Sales Stage offers). Admin › Rating & Response Rules
+ * (`?scope=rules`, ROUTES.RATING_RULES_FOR) lists only these.
+ */
+export const RULES_MODULES: readonly CrmModuleKey[] = ['leads', 'opportunities'];
 
 /** Forms whose record side drawer an admin can lay out (Drawer Layout tab). */
 const isDrawerLayoutModule = (m: CrmModuleKey | null): m is DrawerLayoutModule => Boolean(m && (DRAWER_LAYOUT_MODULES as readonly string[]).includes(m));
@@ -110,6 +118,8 @@ export function FormCustomizationView() {
      */
     const [convert, setConvert] = useState(false);
     const [selectedView, setView] = useState<BuilderView>(initial.view);
+    /** Opened from Rating & Response Rules: the selector lists only the forms with rules, until the admin asks for all. */
+    const [rulesScope, setRulesScope] = useState(initial.rulesScope);
     /** Placeholders / hints the selected module's form codes for its built-in fields (prefill the field editor). */
     const [coded, setCoded] = useState<{ module: CrmModuleKey | null; defaults: CodedFieldDefaultsMap }>({ module: null, defaults: NO_CODED_DEFAULTS });
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
@@ -184,7 +194,7 @@ export function FormCustomizationView() {
         if (!isConvertModule(module)) setModule(CONVERT_RECORDS[0].module);
     };
     const fieldsCountOf = (m: CrmModuleKey) => (convert && isConvertModule(m) ? convertCounts[m] : fieldCounts[m]);
-    const showRules = (module === 'leads' || module === 'opportunities') && !convert;
+    const showRules = Boolean(module && RULES_MODULES.includes(module)) && !convert;
     const rulesLabel = module === 'opportunities' ? 'Response Rules' : 'Rating Rules';
     // Rules edits: the meta of the options the tab sets (leads: Customer Response / Status, plus the new-lead limits;
     // opportunities: Customer Response).
@@ -276,7 +286,23 @@ export function FormCustomizationView() {
                         fieldCounts={configs ? fieldCounts : {}}
                         unsaved={unsavedModules}
                         convert={{ active: convert, onSelect: openConvert, fieldCount: configs ? convertTotal : undefined, hasUnsaved: convertUnsaved }}
+                        only={rulesScope ? RULES_MODULES : undefined}
                     />
+                    {rulesScope && (
+                        <Box sx={{ mt: 1.25, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                            <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', minWidth: 0, flex: '1 1 240px' }}>
+                                Showing only the forms with rating and response rules. Every other form is in the Form Builder.
+                            </Typography>
+                            <Button
+                                variant="outlined"
+                                size="small"
+                                onClick={() => setRulesScope(false)}
+                                sx={{ ...secondaryButtonSx, flexShrink: 0, whiteSpace: 'nowrap', minHeight: 32 }}
+                            >
+                                Show all forms
+                            </Button>
+                        </Box>
+                    )}
                 </Box>
             </Box>
 

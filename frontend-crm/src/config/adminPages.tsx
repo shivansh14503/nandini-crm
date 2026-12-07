@@ -249,12 +249,12 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         title: 'Rating & Response Rules',
         description: 'How a lead’s Rating (Hot, Warm, Cold) is worked out from its Customer Response and Status, and which Customer Responses each opportunity Sales Stage offers.',
         icon: <LocalFireDepartmentOutlinedIcon />,
-        href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'rules'),
+        href: ROUTES.RATING_RULES_FOR('leads'),
         highlights: ['Lead rating', 'Hot / Warm / Cold', 'Response rules'],
         keywords: ['lead scoring', 'rating rules', 'response rules', 'customer response', 'sales stage'],
         settings: [
-            { label: 'Lead rating rules', href: ROUTES.FORM_CUSTOMIZATION_FOR('leads', 'rules'), keywords: ['hot', 'warm', 'cold'] },
-            { label: 'Opportunity response rules', href: ROUTES.FORM_CUSTOMIZATION_FOR('opportunities', 'rules'), keywords: ['customer response', 'sales stage'] },
+            { label: 'Lead rating rules', href: ROUTES.RATING_RULES_FOR('leads'), keywords: ['hot', 'warm', 'cold'] },
+            { label: 'Opportunity response rules', href: ROUTES.RATING_RULES_FOR('opportunities'), keywords: ['customer response', 'sales stage'] },
         ],
     },
     // Channels and integrations
