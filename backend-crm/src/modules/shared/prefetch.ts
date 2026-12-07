@@ -14,6 +14,11 @@ export interface PrefetchedLookups {
     assignScope?: AssignScope;
     /** An assignee copied from a related record (Convert Lead), exempt from the assignment rules. */
     inheritedAssignee?: string | null;
+    /**
+     * A channel's owner (IndiaMART's "Leads go to"): gets a lead that auto-assignment would leave with its creator (the
+     * channel's service user is no person).
+     */
+    channelOwner?: string;
 }
 
 export interface OrganizationRef {

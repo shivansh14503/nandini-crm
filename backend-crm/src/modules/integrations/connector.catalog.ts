@@ -79,9 +79,9 @@ export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
         label: 'IndiaMART',
         category: 'leads',
         description: 'IndiaMART buyer enquiries become leads within minutes, de-duplicated and auto-assigned.',
-        availability: 'coming_soon',
+        availability: 'live',
         planItem: 'INT-01',
-        managedOn: null,
+        managedOn: 'overview',
     },
     {
         key: 'whatsapp',
@@ -115,7 +115,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
 export const CONNECTOR_KEYS = CONNECTOR_CATALOG.map((c) => c.key);
 
 /** Connectors whose secrets live in the Connector table (set up on the All integrations tab). */
-export const HUB_CONNECTORS = ['quickemailverification'] as const;
+export const HUB_CONNECTORS = ['quickemailverification', 'indiamart'] as const;
 export type HubConnectorKey = (typeof HUB_CONNECTORS)[number];
 export const isHubConnector = (value: unknown): value is HubConnectorKey => typeof value === 'string' && (HUB_CONNECTORS as readonly string[]).includes(value);
 
@@ -129,3 +129,19 @@ export const last4 = (secret: string): string | null => (secret.length >= 8 ? se
 
 /** The AAD a connector's sealed secrets are bound to. */
 export const connectorSecretsAad = (key: string): string => `Connector:${key}:secrets`;
+
+/** A saved secret's hint (Connector.secretHintsJson): never the secret. */
+export interface SecretHint {
+    last4: string | null;
+    updatedAt: string;
+    updatedBy: string;
+}
+
+export function parseHints(json: string | null): Record<string, SecretHint> {
+    if (!json) return {};
+    try {
+        return JSON.parse(json) as Record<string, SecretHint>;
+    } catch {
+        return {};
+    }
+}

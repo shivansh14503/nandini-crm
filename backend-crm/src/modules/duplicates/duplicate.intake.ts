@@ -11,10 +11,11 @@ import { runWithDuplicatePolicy } from './duplicatePolicy.js';
 
 /**
  * Duplicate rules (DAT-01): the one entry point for channels that create records without a person at a form:
- * IndiaMART (INT-01), web-to-lead (SAL-05) and the public API (INT-03). No caller yet. The channel decides what a
- * match does instead of asking: on a warn match `link` to the existing record, `create` anyway (audited) or `skip`;
- * on a block `link`, `skip` or `fail`. It needs an `AuthUser` (the channel's service user, decided by INT-01 /
- * SAL-05): visibility and the default Assigned To depend on it.
+ * IndiaMART (INT-01, modules/integrations/indiamart.intake.ts), web-to-lead (SAL-05) and the public API (INT-03). The
+ * channel decides what a match does instead of asking: on a warn match `link` to the existing record, `create` anyway
+ * (audited), `linkElseCreate` (link to an exact match, else create anyway) or `skip`; on a block `link`, `skip` or
+ * `fail`. A link goes only to an exact match the channel's user may open and that isn't deleted. It needs an
+ * `AuthUser` (the channel's service user): visibility and the default Assigned To depend on it.
  */
 
 export type IntakeSource = 'indiamart' | 'webForm' | 'api';
@@ -23,7 +24,7 @@ export interface IntakeArgs {
     module: DupModule;
     source: IntakeSource;
     user: AuthUser;
-    onWarn: 'link' | 'create' | 'skip';
+    onWarn: 'link' | 'create' | 'linkElseCreate' | 'skip';
     onBlock: 'link' | 'skip' | 'fail';
     /** Creates the record in the transaction, e.g. `tx => createLeadRecord(tx, input, user, rating, lookups)`. Leads also return their follow-up rows. */
     create: (tx: TransactionClient) => Promise<{ id: string; followUpRows?: ActivityCommitRow[] }>;
@@ -74,10 +75,12 @@ export async function intakeRecord(args: IntakeArgs, deps: IntakeDeps = defaultD
         const blocked = err.code === 'DUPLICATE_RECORD';
         const choice = blocked ? args.onBlock : args.onWarn;
         if (choice === 'fail') throw err;
-        if (choice === 'link') {
-            const exact = matches.find((m) => m.visible && m.matchKind === 'exact' && m.id);
+        if (choice === 'link' || choice === 'linkElseCreate') {
+            const exact = matches.find((m) => m.visible && !m.deleted && m.matchKind === 'exact' && m.id);
             if (exact?.id) return { outcome: 'linked', record: { module: exact.module, id: exact.id }, matches };
         }
+        // Warn matches only, none to link to: saved anyway (the acknowledged matches are audited with the record).
+        if (choice === 'linkElseCreate') return { ...(await intakeRecord({ ...args, onWarn: 'create' }, deps)), matches };
         return { outcome: 'skipped', record: null, matches };
     }
 }

@@ -129,6 +129,8 @@ export interface AutoAssignInput {
     rules?: AssignmentRuleDef[];
     /** Test mode of one rule: no fallback owner. */
     noFallback?: boolean;
+    /** Gets the record when neither a rule nor the fallback owner does; default the actor (a channel names its owner). */
+    creator?: string;
 }
 
 /** Runs the module's rules for a record. With `dryRun` false the round-robin turn is taken (locked, then stored). */
@@ -155,7 +157,7 @@ export async function runAutoAssignment(db: Db, input: AutoAssignInput): Promise
             return (await db.assignmentCursor.findUnique({ where: { ruleId: rule.id }, select: { lastUsername: true } }))?.lastUsername ?? null;
         },
         fallback,
-        creator: input.actor.username,
+        creator: input.creator ?? input.actor.username,
     });
     if (!input.dryRun && decision.cursor) {
         const { ruleId, username } = decision.cursor;

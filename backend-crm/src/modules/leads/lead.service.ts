@@ -134,7 +134,8 @@ export async function createLeadRecord(
     Object.assign(input, await resolveReferredBy(tx, input));
     // Assigned To left blank with auto-assignment on (AUT-02): the rules pick the owner (system-picked, so the person's
     // own assignment rules, SEC-07, don't apply); the run is logged once the lead has its id.
-    const autoAssigned = input.assignedTo === AUTO_ASSIGN ? await runAutoAssignment(tx, { module: 'leads', record: { ...input, assignedTo: null }, actor: user }) : null;
+    const autoAssigned =
+        input.assignedTo === AUTO_ASSIGN ? await runAutoAssignment(tx, { module: 'leads', record: { ...input, assignedTo: null }, actor: user, creator: lookups.channelOwner }) : null;
     const assignedTo =
         autoAssigned?.username ??
         (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ??

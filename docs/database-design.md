@@ -1698,18 +1698,18 @@ Indexes: `(entityType, entityId, id)` ("Why was this assigned?"), `(ruleId, id)`
 
 ### 4.45 `Connector`, `ConnectorUsage` (Admin › Integrations › All integrations, INT-07)
 
-`Connector`: one row per connector set up on the All integrations tab (`modules/integrations/connector.catalog.ts` HUB_CONNECTORS; QuickEmailVerification
-now, IndiaMART with INT-01). Google, Microsoft and Zoom stay in `IntegrationProvider`. Also created by the first usage
+`Connector`: one row per connector set up on the All integrations tab (`modules/integrations/connector.catalog.ts` HUB_CONNECTORS;
+QuickEmailVerification and IndiaMART). Google, Microsoft and Zoom stay in `IntegrationProvider`. Also created by the first usage
 flush of a connector still on a server key (then it holds only run facts). Migration `20270130090000_connectors`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `key` | NVARCHAR(40) PK | `quickemailverification` |
-| `enabled` | BIT, default 1 | Off: the connector makes no calls (QEV: only the free checks run) |
+| `key` | NVARCHAR(40) PK | `quickemailverification`, `indiamart` |
+| `enabled` | BIT, default 1 | Off: the connector makes no calls (QEV: only the free checks run; IndiaMART: no pulls). IndiaMART's row is created off and switched on by the first key save |
 | `secretsEnc` | NVARCHAR(MAX) NULL | secretBox-sealed JSON (AAD `Connector:<key>:secrets`), e.g. `{ apiKey }`; never returned |
 | `keyId` | NVARCHAR(8) NULL | Key id of `secretsEnc` (rotation) |
 | `secretHintsJson` | NVARCHAR(MAX) NULL | `{ apiKey: { last4, updatedAt, updatedBy } }` |
-| `settingsJson` | NVARCHAR(MAX) NULL | Non-secret settings (none yet) |
+| `settingsJson` | NVARCHAR(MAX) NULL | Non-secret settings. IndiaMART: `{ pullMinutes (5–60), owner, queryTypes (W \| B \| P \| WA \| BIZ), productMap: [{ text, category }] }` (`indiamart.settings.ts`; unreadable → defaults) |
 | `lastRunAt`, `lastOkAt`, `lastErrorAt` | DATETIME2 NULL | Written by the once-a-minute usage flush |
 | `lastError` | NVARCHAR(300) NULL | Fixed code + short provider text, key masked |
 | `updatedBy`, `createdAt`, `updatedAt` | | |
@@ -1717,6 +1717,28 @@ flush of a connector still on a server key (then it holds only run facts). Migra
 `ConnectorUsage`: calls per connector per UTC day, PK `(connector, day)`; `calls`, `errors` INT. Counted in memory and
 upserted once a minute; the hub sums the last 30 days. Rows older than 400 days are deleted by the nightly `crm-events`
 purge.
+
+### 4.46 `ConnectorRun`, `ConnectorItem` (IndiaMART pulls, INT-01)
+
+Migration `20270201090000_indiamart_leads` (also adds the system option `IndiaMART` to `shared_lead_source`).
+
+`ConnectorRun`: one call to a lead-source connector (`modules/integrations/indiamart.pull.ts`): `id` uuid, `connector`
+NVARCHAR(40), `trigger` (`schedule` \| `manual` = Pull now \| `test` = a key test, nothing added), `triggeredBy` NULL
+(the admin), `status` (`running` \| `ok` \| `failed` \| `interrupted`), `windowStart` / `windowEnd` (the window asked
+for), `startedAt`, `finishedAt` NULL, counts `fetched`, `created`, `linked`, `skipped`, `failed` INT, `error`
+NVARCHAR(300) NULL (fixed code + text, never the key). Indexes `(connector, startedAt)`, `(connector, status,
+windowEnd)`. Every call is claimed under one application lock, so the next window starts from the latest `ok` pull and
+the 5-minute gap holds across processes. A `running` row older than 15 minutes becomes `interrupted`. Runs older than
+90 days with no items left are deleted by the nightly purge.
+
+`ConnectorItem`: one enquiry by the provider's id, unique `(connector, externalId)` (IndiaMART `UNIQUE_QUERY_ID`), so
+it is handled once however often windows overlap: written in the same transaction as the lead or note it made.
+`runId` (FK, cascade; the run that last handled it), `receivedAt` (QUERY_TIME), `kind` (QUERY_TYPE), `senderName`,
+`summary` (product or subject), `outcome` (`created` \| `linked` = a note on a matching record \| `skipped` \|
+`failed`), `recordModule` / `recordId` NULL, `error` NVARCHAR(300) NULL, `attempts` INT (failed enquiries are retried
+by the next pulls up to 5 times; "Retry" resets it), `payloadJson` NVARCHAR(MAX) NULL (the enquiry, kept only while
+it failed), `createdAt`, `updatedAt`. Indexes `(runId)`, `(connector, outcome, attempts)`, `(createdAt)`. Deleted 400
+days after their last update (IndiaMART serves 365).
 
 ## 5. Index strategy
 

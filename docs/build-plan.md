@@ -1118,7 +1118,11 @@ changes for users until an admin turns them on.
 - [ ] COM-06 BCC logging address — S, Later, P14
 
 **Integrations and developer (INT)**
-- [ ] INT-01 IndiaMART — M, Must, P3. Creates leads through DAT-01's `intakeRecord` (`modules/duplicates/duplicate.intake.ts`: link / create / skip on a match).
+- [x] INT-01 IndiaMART — M, Must, P3. Jira CRM-282 (2026-12-07): sealed Pull API key on the IndiaMART card, pulls every
+      5–60 minutes within IndiaMART's limits with catch-up after downtime, de-duplicated by query id (`ConnectorItem`),
+      mapped to a lead (Lead Source IndiaMART, Product Category rules, City master, the message in the Description)
+      through DAT-01's `intakeRecord` (new lead, or a note on the matching record), owner by auto-assignment or the
+      card's person, Pull now, key test and run log with retries (system-design §8.25, api-plan §2.16, database §4.46).
 - [ ] INT-02 More lead sources — M each, Later, P14
 - [ ] INT-03 API keys and public API — L, Later, P14. Record creates go through DAT-01's `intakeRecord`.
 - [ ] INT-04 Outgoing webhooks — M, Later, P14

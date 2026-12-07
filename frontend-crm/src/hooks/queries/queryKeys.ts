@@ -74,6 +74,10 @@ export const queryKeys = {
         admin: () => ['integrations', 'admin'] as const,
         people: () => ['integrations', 'people'] as const,
         overview: () => ['integrations', 'overview'] as const,
+        /** IndiaMART run log (INT-01): runs, one run's enquiries, enquiries by outcome. */
+        indiamartRuns: () => ['integrations', 'indiamart', 'runs'] as const,
+        indiamartRunItems: (runId: string) => ['integrations', 'indiamart', 'run-items', runId] as const,
+        indiamartItems: (outcome: string) => ['integrations', 'indiamart', 'items', outcome] as const,
     },
     /** The signed-in user's own calendar connections (`/api/calendar-connections`); `notifyCrmUpdate` on that path refreshes them. */
     calendarConnections: {

@@ -1510,9 +1510,10 @@ off, a blank Assigned To still answers 400 "Assigned Representative is required.
 | GET | `/status` | → `{ leads: { enabled } }`: whether a new lead's Assigned To may be left blank |
 | GET | `/why/:module/:id` | → the record's latest assignment run (as in `/runs`) or null ("Why was this assigned?"); 404 / 403 like opening the record |
 
-### 2.16 Integrations › All integrations (INT-07, Jira CRM-274 / CRM-275) 🔐
+### 2.16 Integrations › All integrations (INT-07, Jira CRM-274 / CRM-275; IndiaMART INT-01, CRM-282) 🔐
 
-Part of `/api/admin/integrations` (`modules/integrations/integration.routes.ts`, served by `connector.service.ts`;
+Part of `/api/admin/integrations` (`modules/integrations/integration.routes.ts`, served by `connector.service.ts` and
+`indiamart.service.ts`;
 `authenticate`, Channels and integrations admin area, `Cache-Control: no-store` on reads and tests). Secrets are write-only.
 
 | Method | Path | Notes |
@@ -1521,6 +1522,14 @@ Part of `/api/admin/integrations` (`modules/integrations/integration.routes.ts`,
 | PUT | `/quickemailverification` | `{ enabled?, apiKey? (8–200, sealed) }` → the connector. 503 `INTEGRATIONS_NOT_READY` (no `INTEGRATIONS_ENCRYPTION_KEY`) when a key is sent. Audited CONFIG on `Connector` (`apiKey: added \| replaced`, never the key) |
 | DELETE | `/quickemailverification/key` | → the connector; the server's `QUICKEMAILVERIFICATION_API_KEY`, if any, is used again. Audited (`apiKey: removed`) |
 | POST | `/quickemailverification/test` | `{ apiKey? }` (a typed key, else the key in use) → `{ ok, code: ok \| invalid_key \| out_of_credits \| rate_limited \| unreachable \| provider_error, message, remainingCredits, testedAt, keySource }`. One credit (checks `test@example.com`). 6 / min per admin (shared with the calendar tests); 409 `CONNECTOR_NOT_CONFIGURED` without a key |
+| PUT | `/indiamart` | INT-01. `{ enabled?, apiKey? (20–200, sealed), settings? { pullMinutes 5–60, owner (active user, not a group login) \| null, queryTypes (W \| B \| P \| WA \| BIZ, ≥ 1), productMap: [{ text (2–100), category (active Product Category) }] ≤ 100 } }` → the connector (with `indiamart: { savedKey, encryptionReady, unreadable, settings, autoAssign, lastPull, running, nextPullAt, behind, retrying, givenUp }`). Switching on needs a saved key (409 `CONNECTOR_NOT_CONFIGURED`); the first key save switches it on. 400 on an inactive owner or category. Audited on `Connector` (`apiKey`, `enabled`, each changed setting) |
+| DELETE | `/indiamart/key` | → the connector; the key is removed and IndiaMART switched off. Audited |
+| POST | `/indiamart/test` | `{ apiKey? }` (typed, else the saved key) → `{ ok, code: ok \| invalid_key \| expired_key \| rate_limited \| bad_request \| provider_error \| unreachable, message, testedAt }`. One call for the last 10 minutes, nothing added; recorded as a `test` run. 409 `INDIAMART_TOO_SOON` inside IndiaMART's 5-minute gap ("Try again in N minutes"), 409 `INDIAMART_BUSY` while a pull runs; 6 / min per admin |
+| POST | `/indiamart/pull` | Pull now → 202 + the `ConnectorRun` (it carries on in the background). 409 `CONNECTOR_NOT_CONFIGURED`, `CONNECTOR_OFF`, `INDIAMART_TOO_SOON`, `INDIAMART_BUSY` |
+| GET | `/indiamart/runs` | `?before` (ISO `startedAt`, for the next page)`&limit` (≤ 100, default 25) → `[{ id, trigger: schedule \| manual \| test, triggeredBy, status: running \| ok \| failed \| interrupted, windowStart, windowEnd, startedAt, finishedAt, fetched, created, linked, skipped, failed, error }]` newest first |
+| GET | `/indiamart/runs/:id/items` | → `[{ id, externalId, receivedAt, kind, senderName, summary, outcome: created \| linked \| skipped \| failed, recordModule, recordId, recordLabel (code + name while the record exists), error, attempts, givenUp, updatedAt }]` the enquiries the run last handled; 404 |
+| GET | `/indiamart/items` | `?outcome` → the same rows, newest first (≤ 200): the run log's "could not be added" list |
+| POST | `/indiamart/items/:id/retry` | → the item: a failed enquiry the pulls gave up on (5 tries) is retried by the next pull. 409 when it isn't failed. Audited |
 
 ## 3. Rate limits
 
