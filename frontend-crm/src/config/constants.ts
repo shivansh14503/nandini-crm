@@ -33,8 +33,8 @@ export const ROUTES = {
     QUOTATIONS: '/quotations',
     QUOTATION_DETAIL: (id: string | number) => `/quotations/${id}`,
     QUOTATION_EDIT: (id: string | number) => `/quotations/${id}/edit`,
-    /** "Revise Quotation" (CRM-235); `fromOpportunity` takes the line items and Product Category from the opportunity. */
-    QUOTATION_REVISE: (id: string | number, fromOpportunity = false) => `/quotations/${id}/revise${fromOpportunity ? '?from=opportunity' : ''}`,
+    /** "Revise Quotation" (CRM-235). */
+    QUOTATION_REVISE: (id: string | number) => `/quotations/${id}/revise`,
     QUOTATION_PRINT: (id: string | number, templateId?: string) =>
         `/quotations/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     PRODUCTS: '/products',

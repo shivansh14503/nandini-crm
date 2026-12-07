@@ -50,7 +50,6 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { toLineItem, toRoundOff, totalsOf } from '@/lib/line-items';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { useQuotationRevisionRules } from './quotationRevisions';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
@@ -59,11 +58,6 @@ export interface CreateQuoteFormProps {
     /** `revise`: a new version of quotation `quotationId` (Jira CRM-235), saved as `<original>-R<n>`. */
     mode?: 'create' | 'edit' | 'view' | 'revise';
     quotationId?: string;
-    /**
-     * Revise from the opportunity drawer (CRM-250): the new version takes the opportunity's current line items and
-     * Product Category instead of the quotation's.
-     */
-    reviseFromOpportunity?: boolean;
     opportunityId?: string;
     initialData?: Partial<QuotationFormData>;
     breadcrumbItems?: BreadcrumbItem[];
@@ -297,7 +291,6 @@ export function CreateQuoteForm({
     opportunityId,
     initialData,
     breadcrumbItems,
-    reviseFromOpportunity = false,
 }: CreateQuoteFormProps) {
     const router = useRouter();
     const username = useAuth().user?.username;
@@ -363,37 +356,6 @@ export function CreateQuoteForm({
     }, [quotationMissing, quotationLoadError, router, showToast]);
 
     const queryClient = useQueryClient();
-
-    // Revise from the opportunity drawer (CRM-250): once the quotation has loaded, its lines and Product Category
-    // follow the opportunity as it is now (an edit of the opportunity is why the drawer offered Revise Quote).
-    const revisedOpportunityId = isRevise && reviseFromOpportunity && load.complete ? quotation?.opportunityId : undefined;
-    const [opportunityApplied, setOpportunityApplied] = useState(false);
-    useEffect(() => {
-        if (!revisedOpportunityId || opportunityApplied) return;
-        let active = true;
-        queryClient
-            .fetchQuery(opportunityDetailQuery(revisedOpportunityId))
-            .then((found) => {
-                if (!active || !found) return;
-                const lineItems = (found.lineItems ?? []).map((item) => toLineItem({ ...item }));
-                const options = { lumpSumDiscount: found.lumpSumDiscount || 0, roundOff: toRoundOff(found.roundOff), gstType: methods.getValues('gstType') };
-                const dirty = { shouldDirty: true } as const;
-                methods.setValue('productCategory', found.productCategory ?? [], dirty);
-                methods.setValue('lineItems', lineItems, dirty);
-                methods.setValue('lumpSumDiscount', options.lumpSumDiscount, dirty);
-                methods.setValue('roundOff', options.roundOff, dirty);
-                for (const [key, value] of Object.entries(totalsOf(lineItems, options))) {
-                    methods.setValue(key as Path<QuotationFormData>, value as never, dirty);
-                }
-                setOpportunityApplied(true);
-            })
-            .catch((err) => {
-                if (active) showToast(err instanceof Error ? err.message : 'Failed to load the opportunity.', 'error');
-            });
-        return () => {
-            active = false;
-        };
-    }, [revisedOpportunityId, opportunityApplied, queryClient, methods, showToast]);
 
     useEffect(() => {
         if (isEdit) return;
@@ -565,7 +527,7 @@ export function CreateQuoteForm({
     const handleSave = handleSubmit(onValidSubmit, onInvalidSubmit);
 
     const handleDiscard = () => {
-        router.push(isRevise && reviseFromOpportunity ? ROUTES.OPPORTUNITIES : mode === 'view' || isEdit ? ROUTES.QUOTATIONS : ROUTES.OPPORTUNITIES);
+        router.push(mode === 'view' || isEdit ? ROUTES.QUOTATIONS : ROUTES.OPPORTUNITIES);
     };
 
     if (loading) {
@@ -595,7 +557,7 @@ export function CreateQuoteForm({
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
                     // A revision is a new quotation: saving it needs no change from the version it copies.
                     mode={isRevise ? 'create' : mode}
-                    banner={isRevise && quotation ? <RevisionBanner quotation={quotation} fromOpportunity={reviseFromOpportunity} /> : undefined}
+                    banner={isRevise && quotation ? <RevisionBanner quotation={quotation} /> : undefined}
                     headerExtra={
                         mode === 'view' && quotationId ? (
                             <>
