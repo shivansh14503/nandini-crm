@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (142 migrations,
-> latest `20270128090000_export_field_sets` (export field sets, DAT-05 PR B / Jira CRM-262: new `ExportFieldSet` table,
+> latest `20270131090000_retire_quotation_other_ref_remarks` (Jira CRM-285: quotation Other Ref. and Remarks leave the
+> Form Builder, columns kept), as of 2026-12-07; before it `20270128090000_export_field_sets` (export field sets, DAT-05 PR B / Jira CRM-262: new `ExportFieldSet` table,
 > §4.42), as of 2026-12-05; before it `20270127090000_role_export_limit` (export limit per role, DAT-05 PR A:
 > `Roles.exportRowLimit`, §4.1c); before it `20270126090000_import_mappings` (saved column mappings, DAT-04 PR E: new
 > `ImportMapping` table, §4.41); before that `20270125090000_import_runs` (Admin › Data › Import history, DAT-04 PR A: new
@@ -460,8 +461,11 @@ original; no FK, soft deletes), `revisionRootId` (the chain's original; NULL on 
 `Quotation_revisionOfId_idx` and `Quotation_revisionRootId_idx`; `opportunitySyncedAt` (DATETIME2 NULL, CRM-250: the
 linked opportunity's `updatedAt` right after the quotation was saved from it; an opportunity saved later offers
 "Revise Quote"; NULL on quotations saved before, which compare with `createdAt`), `quotationTitle` / `opportunity` (nullable, retired by CRM-105: no longer on the form, lists, search or PDFs; old values kept, new quotations leave them NULL; the opportunity link is `opportunityId`), `quoteStage` (default `Draft`; set only by `quotation.stageRules.ts`, CRM-102 / CRM-246, never by a user: `Revised` when a newer quotation is made for the same opportunity, Negotiation / On Hold / Confirmed / Closed Lost when the opportunity moves to Negotiation / On Hold / Closed Won / Closed Lost; `quote_stage` has six built-in options, Draft / Negotiation / Confirmed / On Hold / Closed Lost / Revised, no longer system options since CRM-239 (migration `20270117090000_quote_stage_unlocked`): an admin may rename / delete / add them, and each built-in option's `metaJson.quoteStageRule` (`draft` … `revised`) is what the rules match, so a renamed option keeps its rule; migration `20270113090000_quote_stage_auto_options` renamed `Revised Quote` to `Revised` and moved quotations on removed stages (Delivered, Closed Accepted, Closed Dead) to their opportunity's stage, else Confirmed / Closed Lost / Draft), `quotationDate`,
-`validUntil`, `validationPeriod`, `remarks`, terms (`termsAndCondition`, `termsAndConditionDescription`),
-payment terms, `assignedTo`, `opportunityId` → `Opportunity`, `company`, `otherRef`,
+`validUntil` (worked out from the date and `validationPeriod`; locked on the form, CRM-285), `validationPeriod`,
+`remarks` / `otherRef` (retired from the form, Form Builder and imports by CRM-285: migration
+`20270131090000_retire_quotation_other_ref_remarks` removed their Form Builder rows; old values kept and still shown
+and printed, new quotations leave them NULL), terms (`termsAndCondition`, `termsAndConditionDescription`),
+payment terms, `assignedTo`, `opportunityId` → `Opportunity`, `company`,
 `preparedFor` (a CRM user's full name, picked from an autocomplete of users; older rows may hold free text such as
 `Customer`; migration `20270106090000_quotation_prepared_for_user_lookup` made its Form Builder row a lookup, Jira
 CRM-96), `productCategoryJson` (string[] as JSON: starts as the linked opportunity's Product Category and is edited on the

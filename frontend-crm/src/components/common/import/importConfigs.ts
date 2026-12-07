@@ -153,8 +153,6 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
             { key: 'validationPeriod', label: 'Validation Period', required: false, aliases: ['validity', 'validity period'], sample: ['30 Days', '15 Days'] },
             { key: 'validUntil', label: 'Valid Until', required: false, aliases: ['valid till', 'expiry date', 'valid until date'], sample: ['', ''] },
             { key: 'preparedFor', label: 'Prepared For', required: false, aliases: [], sample: ['Customer', ''] },
-            { key: 'otherRef', label: 'Other Ref.', required: false, aliases: ['other ref', 'reference', 'po number', 'ref'], sample: ['PO-4512', ''] },
-            { key: 'remarks', label: 'Remarks', required: false, aliases: ['notes', 'comments'], sample: ['Price valid for 5 users', ''] },
             { key: 'organizationName', label: 'Organization Name', required: false, aliases: ['organization', 'company name', 'account', 'customer'], sample: ['', ''] },
             { key: 'contact', label: 'Contact', required: false, aliases: ['contact name', 'contact person'], sample: ['', ''] },
             { key: 'lineProduct', label: 'Product', required: false, importOnly: true, aliases: ['product name', 'item', 'item name', 'product code'], sample: ['TallyPrime Silver', 'Cloud hosting'], section: 'Line Item', hint: 'Product code or Product Catalog name (any other name is a typed product) · Blank → the opportunity\'s line items' },
