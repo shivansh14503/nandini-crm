@@ -80,6 +80,11 @@ export type AuditEntityType =
     /** A web-to-lead form (Admin › Web Forms, SAL-05): CREATE / UPDATE / DELETE; a submission retried is an UPDATE `{ retrySubmission }`. */
     | 'WebForm'
     /**
+     * A background job queue on Admin › Jobs Monitor (SYS-02); id = the queue key (`import`, `mail`, …), `changes._meta.label`
+     * its name. UPDATE only: `{ paused: { from, to } }`, `{ retryJob: { id, name } }` or `{ removeJob: { id, name, state } }`.
+     */
+    | 'JobQueue'
+    /**
      * One employee's email logging (Calendar Phase 4, Admin › Integrations › People): the admin's switch (CREATE /
      * UPDATE `{ username, mode: { from, to } }`) and purges of their logged emails (PURGE `{ username, copies, emails }`).
      */
@@ -303,6 +308,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     CalendarSyncUser: 'admin-integrations',
     BookingLink: 'booking-links',
     WebForm: 'web-forms',
+    JobQueue: 'jobs',
     LoggedEmailMailbox: 'admin-integrations',
     Setting: 'admin-settings',
     AuditExport: 'audit-log',
@@ -350,6 +356,8 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     // Admin › Storage & Backups (DAT-07 / DAT-08): operations work, not CRM data.
     'SystemHealthWarning',
     'RestoreDrill',
+    // Admin › Jobs Monitor (SYS-02): pausing a queue, retrying or removing a job.
+    'JobQueue',
 ]);
 
 const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
@@ -586,6 +594,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('title');
         case 'WebForm':
             return pick('name');
+        case 'JobQueue':
+            return text(meta.label) ?? entityId;
         case 'Import':
         case 'RecordFile':
         case 'PdfAsset':

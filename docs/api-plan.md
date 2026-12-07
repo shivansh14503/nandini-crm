@@ -1555,6 +1555,24 @@ switched-off form.
 | GET | `/:slug` | → `{ slug, title, intro, submitLabel, consentText, fields: [{ key, label, type, required, placeholder, hint, options }], token }` (`token`: signed load time, sent back with the submission) |
 | POST | `/:slug/submit` | `{ token, website (honeypot), values: { <key>: value }, consent?, pageUrl?, referrer?, utm?: { source, medium, campaign, term, content } }` → `{ message }`. 400 `VALIDATION_ERROR` (errors on `['values', key]` or `['consent']`), 400 `FORM_EXPIRED` (token malformed or over 24 h old). A filled honeypot or a send under 3 s after loading gets the usual `{ message }` and nothing is stored. A lead that can't be added (no owner, a refused value on the server side) is kept as `failed` for Retry; the visitor is thanked either way |
 
+### 2.18 Jobs monitor (SYS-02, Jira CRM-288) 🔐
+
+`/api/admin/jobs` (`modules/jobs/jobs.routes.ts`; `authenticate`, Monitoring admin area, `Cache-Control: no-store`).
+`:queue` is a queue key of `src/jobs/queues.ts` (`import`, `audit`, `leadRating`, `auditExport`, `auditLedger`,
+`reminders`, `mail`, `calendarSync`, `recordEvents`, `massAction`, `recordMerge`, `importUndo`); any other → 404
+`QUEUE_NOT_FOUND`. Job data is never returned (it can hold people's details). Changes are audited CONFIG on `JobQueue`
+(id = the queue key, `_meta.label` its name). Each Redis call gives up after 5 s.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/overview` | → `{ available, checkedAt, workers: [{ host, pid, startedAt, lastBeatAt, live, queues }], downSince, queues: [{ key, label, description, paused, counts: { waiting, active, delayed, failed, completed }, schedules: [{ name, repeat, nextRunAt }], lastRun: { name, outcome: completed \| failed, at } \| null, error }] }`. `available: false` while Redis is down (no counts). `workers`: every process seen in the last day, live ones first (live = a beat within 90 s). `downSince`: with no live worker, when the last one was seen (`''` when none was). A queue that can't be read has `error` set; the rest still loads |
+| GET | `/queues/:queue/jobs` | `?state=failed \| waiting \| active \| delayed \| completed (default failed)&page` → `{ items: [{ id, name, state, addedAt, runAt, startedAt, finishedAt, attempts, maxAttempts, error, stack }], total, page, pageSize: 20 }`. Failed and finished newest first; waiting (prioritized, then the wait list), running and scheduled next first. `stack`: failed jobs only, the last attempt's first 8 lines |
+| POST | `/queues/:queue/jobs/:id/retry` | runs a failed job again → `null`. 409 `JOB_NOT_FAILED`. Audited `{ retryJob: { id, name } }` |
+| DELETE | `/queues/:queue/jobs/:id` | deletes a job that isn't running → `null`. 409 `JOB_RUNNING`. Audited `{ removeJob: { id, name, state } }` |
+| POST | `/queues/:queue/pause` / `/resume` | pauses / resumes the queue for every worker (running jobs finish; waiting ones stay) → the queue as in `/overview`. Audited `{ paused: { from, to } }` when it changed |
+
+404 `JOB_NOT_FOUND` when the job is gone; 503 `JOBS_UNAVAILABLE` on every route but `/overview` while Redis is down.
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
@@ -1665,6 +1683,8 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 400 | `MASS_ACTION_CONFIRM` | Mass update delete: `confirmCount` isn't the number of records that match now (`errors[].path` `confirmCount`) |
 | 409 | `MASS_ACTION_RUNNING` | Mass update: another run is queued or running (one at a time across the app) |
 | 409 | `MASS_ACTION_FINISHED` | Mass update: cancelling a run that has already ended |
+| 404 | `QUEUE_NOT_FOUND`, `JOB_NOT_FOUND` | Jobs monitor (§2.18): no such queue key, or the job was removed / cleared |
+| 409 | `JOB_NOT_FAILED`, `JOB_RUNNING` | Jobs monitor: Retry of a job that isn't failed; Remove of a running job |
 | 410 | `EXPORT_EXPIRED` | Audit log export older than 24 h |
 | 413 | – | Body over its limit |
 | 429 | `RATE_LIMITED` | See §3 |
@@ -1673,6 +1693,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 503 | `CALENDAR_UNAVAILABLE` | Public booking: the owner's company calendar can't be read now, so no times are offered and nothing is booked |
 | 503 | `IMPORT_QUEUE_UNAVAILABLE` | Large import or cancel without Redis; status poll without Redis for an import with no `ImportRun` |
 | 503 | `SESSIONS_UNAVAILABLE` | Signing out one session while Redis is down |
+| 503 | `JOBS_UNAVAILABLE` | Jobs monitor job lists and changes while Redis is down |
 | 503 | `SERVICE_UNAVAILABLE` | Admin › Users › Sign in as (SEC-11c) while Redis is down, or from a session opened while it was (the admin's own session can't be checked) |
 | 503 | `PDF_RENDERER_UNAVAILABLE`, `SHUTTING_DOWN` | Chromium can't start; server stopping |
 | 500 | – | Unhandled; message hidden in production |

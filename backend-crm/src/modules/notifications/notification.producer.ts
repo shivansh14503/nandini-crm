@@ -53,6 +53,11 @@ import { withoutMutedRecipients } from './notification.preferences.js';
  * admin of the Monitoring area (entityModule `system-health`, entityId the tab `storage` | `backups`: opens Admin ›
  * Storage & Backups on it); dedupe key per warning and admin. A system kind: no preference switch, always delivered.
  */
+/**
+ * `workers_down` (SYS-02 jobs monitor, jobs/jobs.watch.ts): no background worker has beaten for 3 minutes while Redis is
+ * up. Sent to every active, non-group admin of the Monitoring area (entityModule `jobs`, no entity id: opens Admin ›
+ * Jobs Monitor); dedupe key per outage and admin. A system kind: no preference switch, always delivered.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -66,6 +71,7 @@ export const NOTIFICATION_KINDS = [
     'records_transferred',
     'security_alert',
     'system_health',
+    'workers_down',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -75,7 +81,7 @@ export interface NotificationInput {
     kind: NotificationKind;
     title: string;
     body?: string | null;
-    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations` / `audit-log` / `system-health`, and its id. */
+    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations` / `audit-log` / `system-health` / `jobs`, and its id. */
     entityModule?: string | null;
     entityId?: string | null;
     /** The moment it is about (activity start, renewal reminder). */

@@ -9,6 +9,7 @@ import { formatNotificationCursor, notificationListQuerySchema } from './notific
 import { ADMIN_INTEGRATIONS_ENTITY_MODULE, ADMIN_INTEGRATIONS_PAGE, PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID } from '../calendar-sync/connection.constants.js';
 import { alertPath, AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../security-alerts/alertLinks.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, systemHealthPath } from '../system-health/systemHealthLinks.js';
+import { JOBS_ENTITY_MODULE, JOBS_PAGE } from '../jobs/jobsLinks.js';
 
 /**
  * The signed-in user's notifications (navbar bell). Personal rows: every query is limited to `username =` the caller,
@@ -31,12 +32,12 @@ export interface NotificationDto {
     /**
      * activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue |
      * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created | records_transferred |
-     * security_alert | system_health (notification.producer.ts)
+     * security_alert | system_health | workers_down (notification.producer.ts)
      */
     kind: string;
     title: string;
     body: string;
-    /** activities | contracts | admin-integrations | audit-log | system-health, '' when none. */
+    /** activities | contracts | admin-integrations | audit-log | system-health | jobs, '' when none. */
     entityModule: string;
     entityId: string;
     /** ISO instant the notification is about (activity start, renewal reminder), '' when none. */
@@ -61,7 +62,8 @@ export interface NotificationPage {
  * App route of the record a notification is about: activities open in the calendar's drawer. Page-level targets come
  * first: `admin-integrations` → Admin › Integrations › Calendar & email (calendar_sync_issue, integration_secret_expiring; the People tab filtered to calendar
  * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert);
- * `system-health` → Admin › Storage & Backups on the warning's tab (system_health; entityId `storage` | `backups`).
+ * `system-health` → Admin › Storage & Backups on the warning's tab (system_health; entityId `storage` | `backups`);
+ * `jobs` → Admin › Jobs Monitor (workers_down).
  */
 export function notificationHref(entityModule: string | null, entityId: string | null): string {
     if (entityModule === ADMIN_INTEGRATIONS_ENTITY_MODULE) {
@@ -69,6 +71,7 @@ export function notificationHref(entityModule: string | null, entityId: string |
     }
     if (entityModule === AUDIT_LOG_ENTITY_MODULE) return entityId ? alertPath(entityId) : `${AUDIT_LOG_PAGE}?tab=alerts`;
     if (entityModule === SYSTEM_HEALTH_ENTITY_MODULE) return systemHealthPath(entityId);
+    if (entityModule === JOBS_ENTITY_MODULE) return JOBS_PAGE;
     if (!entityId) return '';
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;

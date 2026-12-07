@@ -125,6 +125,8 @@ export const ROUTES = {
      * last backups and restore drills (`?tab=storage|backups`). `system_health` notifications land here.
      */
     ADMIN_SYSTEM_HEALTH: '/admin/system-health',
+    /** Admin › Jobs Monitor (SYS-02): background queues, failed jobs and workers. `workers_down` notifications land here. */
+    ADMIN_JOBS: '/admin/jobs',
     LIST_SCORECARDS: '/admin/scorecards',
     /** List Scorecards with a module's settings open. */
     LIST_SCORECARDS_FOR: (module: string) => `/admin/scorecards?module=${encodeURIComponent(module)}`,
