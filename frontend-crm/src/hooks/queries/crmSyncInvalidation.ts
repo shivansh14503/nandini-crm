@@ -32,7 +32,12 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     const invalidate = (queryKey: readonly unknown[], refetchType?: 'all' | 'none') => void queryClient.invalidateQueries({ queryKey, refetchType });
 
     // Admin form / dropdown changes only affect the configuration queries.
-    if (entity === FORM_CONFIG_SYNC_ENTITY) return invalidate(FORM_CONFIGS_QUERY_KEY);
+    if (entity === FORM_CONFIG_SYNC_ENTITY) {
+        invalidate(FORM_CONFIGS_QUERY_KEY);
+        // Create Quote asks for the opportunity's required fields (CRM-279).
+        invalidate(QUOTE_READINESS_KEY);
+        return;
+    }
     if (entity === DRAWER_LAYOUT_SYNC_ENTITY) return invalidate(DRAWER_LAYOUTS_QUERY_KEY);
     // Admin › Company formats: refetch even where nothing observes the query, so the display store updates.
     if (entity === COMPANY_FORMATS_SYNC_ENTITY) return invalidate(COMPANY_FORMATS_QUERY_KEY, 'all');
@@ -120,6 +125,8 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     }
     // The Contacts list rows carry Location (worked out on the server from the contact's organization).
     if (key === 'organizations') invalidate(queryKeys.contacts.lists());
+    // Create Quote needs the organization's complete address (CRM-279).
+    if (key === 'organizations') invalidate(QUOTE_READINESS_KEY);
     // Lead / opportunity saves write their follow-up activity (Calendar Phase 2 P2-4): every activity query (lists,
     // Activities tabs, calendar) follows them. The calendar also shows contract renewals.
     if (key === 'leads' || key === 'opportunities') invalidate(queryKeys.activities.all);
@@ -128,6 +135,9 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     if (key === 'calendarConnections') invalidate(queryKeys.integrations.all);
     if (key === 'integrations') invalidate(queryKeys.calendarConnections.all);
 }
+
+/** Every opportunity's Create Quote prerequisites (`queryKeys.opportunities.quoteReadiness`). */
+const QUOTE_READINESS_KEY = [...queryKeys.opportunities.all, 'quote-readiness'] as const;
 
 /** `notifyCrmUpdate` entity of a lead conversion (leadConversion.service). */
 export const LEAD_CONVERSION_SYNC_ENTITY = 'leadConversion';

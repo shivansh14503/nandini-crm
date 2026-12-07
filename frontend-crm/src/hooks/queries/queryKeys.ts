@@ -32,7 +32,11 @@ export const queryKeys = {
     },
     documents: createEntityKeys('documents'),
     leads: createEntityKeys('leads'),
-    opportunities: createEntityKeys('opportunities'),
+    opportunities: {
+        ...createEntityKeys('opportunities'),
+        /** Create Quote prerequisites (GET /api/opportunities/:id/quote-readiness): refreshed by every CRM write. */
+        quoteReadiness: (id: string) => ['opportunities', 'quote-readiness', id] as const,
+    },
     quotations: createEntityKeys('quotations'),
     products: createEntityKeys('products'),
     partnerCompanies: createEntityKeys('partner-companies'),

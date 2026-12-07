@@ -297,12 +297,9 @@ export function checkModulePayload(
             !(!isCustom && notRequired?.has(field.fieldKey)) &&
             !(isCustom && changedCustomOnly && sameValue(value, previousCustomFields?.[field.fieldKey]));
 
-        if (field.isRequired && requiredApplies) {
-            const isCheckbox = field.fieldType === 'checkbox';
-            if (isCheckbox ? value !== true : isEmptyValue(value)) {
-                issues.push({ path, message: isCheckbox ? `${field.label} must be checked.` : `${field.label} is required.` });
-                continue;
-            }
+        if (field.isRequired && requiredApplies && isMissingRequired(field, value)) {
+            issues.push({ path, message: field.fieldType === 'checkbox' ? `${field.label} must be checked.` : `${field.label} is required.` });
+            continue;
         }
         if (isEmptyValue(value)) continue;
         // Values the write doesn't change were accepted when stored; re-checking them would block unrelated edits.
@@ -332,6 +329,30 @@ export function checkModulePayload(
         sanitized[key] = field.isActive ? normalizeValue(field, value) : value;
     }
     return sanitized;
+}
+
+/** A required field left empty: blank, or an unchecked checkbox. */
+function isMissingRequired(field: FormFieldDefinitionDto, value: unknown): boolean {
+    return field.fieldType === 'checkbox' ? value !== true : isEmptyValue(value);
+}
+
+/**
+ * The required fields (active, visible, `isRequired`, built-in and custom) a stored record leaves empty, in form
+ * configuration order: the `isRequired` part of `checkModulePayload`, without throwing. `notRequired` / `notApplicableKeys` are
+ * built-in keys left out, as there. Used where a record must be complete before something is made from it (an
+ * opportunity's Create Quote, CRM-279).
+ */
+export function missingRequiredFields(
+    config: ModuleFieldConfig,
+    payload: Record<string, unknown>,
+    customFields: Record<string, unknown> | undefined,
+    options: Pick<PayloadCheckOptions, 'notRequired' | 'notApplicableKeys'> = {},
+): FormFieldDefinitionDto[] {
+    return config.fields.filter((field) => {
+        if (!field.isRequired || !field.isActive || !field.isVisibleInForm) return false;
+        if (field.isSystem && (options.notRequired?.has(field.fieldKey) || options.notApplicableKeys?.has(field.fieldKey))) return false;
+        return isMissingRequired(field, field.isSystem ? payload[field.fieldKey] : customFields?.[field.fieldKey]);
+    });
 }
 
 /**

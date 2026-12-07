@@ -4,6 +4,12 @@ import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { opportunityController } from './opportunity.controller.js';
 import { opportunityListQueries } from './opportunity.listQuery.js';
+import { loadQuoteReadiness } from './opportunity.quoteReadiness.js';
+import { requirePermission } from '../../middlewares/authMiddleware.js';
+import { validateRequest } from '../../middlewares/validateRequest.js';
+import { idParamSchema } from '../../validators/common.js';
+import { sendSuccess } from '../../utils/apiResponse.js';
+import { requireUser } from '../../utils/requestContext.js';
 
 /**
  * /api/opportunities
@@ -18,6 +24,8 @@ import { opportunityListQueries } from './opportunity.listQuery.js';
  *   POST   /ids          list body → { ids, total, truncated }   ("Select all matching")
  *                         Pills: open | followup_today | high_value | my_deals.
  *   GET    /:id
+ *   GET    /:id/quote-readiness  { ready, missing[] }: what the opportunity still needs before Create Quote (address,
+ *                         a line item, required fields; opportunity.quoteReadiness.ts, CRM-279)
  *   POST   /             (line-item totals are computed server-side)
  *   PUT    /:id          (partial; PATCH is an alias; line items replaced only when sent)
  *   DELETE /:id          (soft delete)
@@ -30,6 +38,9 @@ const router = Router();
 router.use(authenticate);
 // Before the CRUD routes, so `/:id` doesn't capture them.
 registerListQueryRoutes(router, 'opportunities', opportunityListQueries);
+router.get('/:id/quote-readiness', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
+    sendSuccess(res, await loadQuoteReadiness(String(req.params.id), requireUser(req)));
+});
 registerCrudRoutes(router, opportunityController, 'opportunities');
 
 export default router;

@@ -163,3 +163,12 @@ export const OPPORTUNITY_DOCUMENT_OPTIONS: string[] = [
     'No',
     'Yes',
 ];
+
+/**
+ * What an opportunity still needs before Create Quote (GET /api/opportunities/:id/quote-readiness, CRM-279): the
+ * organization's complete address, a line item and every required field. Empty `missing` = ready.
+ */
+export interface OpportunityQuoteReadiness {
+    ready: boolean;
+    missing: string[];
+}

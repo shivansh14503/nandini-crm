@@ -16,11 +16,11 @@ import type { Opportunity } from '@/types/opportunity.types';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { AppToast } from '@/components/common/AppToast';
-import { useOpportunity, useOrganization, usePaginatedQuotations } from '@/hooks/queries';
-import { useResolvedLookupRecord } from '@/hooks/queries/useRecordLookups';
+import { useOpportunity, useOpportunityQuoteReadiness, usePaginatedQuotations } from '@/hooks/queries';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 import { useQuotationRevisionRules } from '@/components/quotations/quotationRevisions';
 import { opportunityChangedSinceQuote } from './opportunityQuoteRevision';
+import { QuoteReadinessList, quoteReadinessMessage } from './QuoteReadinessList';
 
 export interface OpportunityDetailDrawerProps {
     opportunity: Opportunity | null;
@@ -46,13 +46,9 @@ export function OpportunityDetailDrawer({
     // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.
     const view = useLayoutDrawerProps('opportunities', opp, OPPORTUNITY_FORM_TABS, { failed: freshOpp === null || (isError && !freshOpp), retry: () => void refetch() });
 
-    const { data: linkedOrgById } = useOrganization(
-        open && opp?.organizationId ? opp.organizationId : undefined
-    );
-    // Not linked by id: the organization of that exact name (POST /organizations/resolve, CRM-153).
-    const { data: orgByName } = useResolvedLookupRecord('organization', opp?.organizationName, {
-        enabled: Boolean(open && opp && !opp.organizationId),
-    });
+    // What the opportunity still needs before Create Quote (CRM-279): its organization's address, a line item and
+    // every required field. The same list the API enforces.
+    const { data: readiness } = useOpportunityQuoteReadiness(opp?.id, { enabled: open });
     // Whether a quotation exists, and its latest one: one row of the opportunity's quotations, newest first (total =
     // how many).
     const { data: linkedQuotes, isPlaceholderData: quotesLoading } = usePaginatedQuotations(
@@ -81,21 +77,10 @@ export function OpportunityDetailDrawer({
         onShowToast?.(message, severity);
     };
 
-    // Check whether the linked Organization has a complete address
-    const linkedOrg =
-        linkedOrgById ??
-        (orgByName && orgByName.organizationName.trim().toLowerCase() === (opp.organizationName ?? '').trim().toLowerCase()
-            ? orgByName
-            : undefined);
-
-    const billingStreet = (linkedOrg?.billingStreet || linkedOrg?.billingAddress || '').trim();
-    const billingCity = (linkedOrg?.billingCity || '').trim();
-    const billingState = (linkedOrg?.billingState || '').trim();
-    const billingPostalCode = (linkedOrg?.billingPostalCode || '').trim();
-
-    const hasAddress = Boolean(
-        billingStreet && billingCity && billingState && billingPostalCode
-    );
+    // Red until nothing is missing; while the answer loads the button stays as it was (the Create Quote page and the
+    // API check again).
+    const quoteMissing = readiness?.missing ?? [];
+    const quoteReady = quoteMissing.length === 0;
 
     // While another opportunity's answer is still on screen, don't claim a quote exists.
     const isQuoteCreated = !quotesLoading && (linkedQuotes?.total ?? linkedQuotes?.data?.length ?? 0) > 0;
@@ -110,11 +95,8 @@ export function OpportunityDetailDrawer({
             router.push(ROUTES.QUOTATION_REVISE(latestQuote.id, true));
             return;
         }
-        if (!hasAddress) {
-            triggerToast(
-                'Address is required before creating a quotation. Please update the address details first.',
-                'error'
-            );
+        if (!quoteReady) {
+            triggerToast(quoteReadinessMessage(quoteMissing), 'error');
             return;
         }
 
@@ -172,8 +154,8 @@ export function OpportunityDetailDrawer({
                 ),
                 onClick: handleCreateQuote,
                 variant: 'outlined',
-                tooltip: !hasAddress
-                    ? 'Complete Address is required to create a quotation'
+                tooltip: !quoteReady
+                    ? <QuoteReadinessList missing={quoteMissing} />
                     : isQuoteCreated
                     ? 'Quotation already created for this opportunity'
                     : 'Create Quotation from Opportunity details',
@@ -184,12 +166,12 @@ export function OpportunityDetailDrawer({
                     height: 36,
                     px: 1.8,
                     borderRadius: '6px',
-                    color: isQuoteCreated ? 'var(--crm-emerald-700)' : hasAddress ? 'var(--crm-emerald-700)' : 'var(--mui-palette-error-main)',
-                    borderColor: isQuoteCreated ? 'var(--mui-palette-success-softBorder)' : hasAddress ? 'var(--mui-palette-success-softBorder)' : 'var(--crm-red-300)',
-                    backgroundColor: isQuoteCreated ? 'var(--mui-palette-success-soft)' : hasAddress ? 'var(--mui-palette-success-soft)' : 'var(--mui-palette-error-soft)',
+                    color: isQuoteCreated ? 'var(--crm-emerald-700)' : quoteReady ? 'var(--crm-emerald-700)' : 'var(--mui-palette-error-main)',
+                    borderColor: isQuoteCreated ? 'var(--mui-palette-success-softBorder)' : quoteReady ? 'var(--mui-palette-success-softBorder)' : 'var(--crm-red-300)',
+                    backgroundColor: isQuoteCreated ? 'var(--mui-palette-success-soft)' : quoteReady ? 'var(--mui-palette-success-soft)' : 'var(--mui-palette-error-soft)',
                     '&:hover': {
-                        borderColor: isQuoteCreated ? 'var(--crm-emerald-700)' : hasAddress ? 'var(--crm-emerald-600)' : 'var(--crm-red-500)',
-                        backgroundColor: isQuoteCreated ? 'var(--crm-emerald-100)' : hasAddress ? 'var(--crm-emerald-100)' : 'var(--crm-red-100)',
+                        borderColor: isQuoteCreated ? 'var(--crm-emerald-700)' : quoteReady ? 'var(--crm-emerald-600)' : 'var(--crm-red-500)',
+                        backgroundColor: isQuoteCreated ? 'var(--crm-emerald-100)' : quoteReady ? 'var(--crm-emerald-100)' : 'var(--crm-red-100)',
                     },
                 },
             }}

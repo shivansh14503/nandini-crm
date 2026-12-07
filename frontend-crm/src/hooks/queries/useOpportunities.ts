@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { opportunityService, type OpportunityListQuery, type OpportunityListSummaryQuery } from '@/services/opportunity.service';
 import { createEntityHooks } from './createEntityHooks';
 import { queryKeys } from './queryKeys';
@@ -25,4 +26,18 @@ export function useOpportunityListPage(body: OpportunityListQuery, options: { en
 /** Pill and card counts of the Opportunities list. */
 export function useOpportunityListSummary(body: OpportunityListSummaryQuery, options: { enabled?: boolean } = {}) {
     return useServerListSummary(queryKeys.opportunities.lists(), opportunityService, body, options);
+}
+
+/**
+ * What opportunity `id` still needs before Create Quote (CRM-279): the drawer's button and the Create Quote page read
+ * it; POST /api/quotations enforces the same list. Asked afresh each time it is shown (an organization's address or
+ * an admin's required fields may have changed since).
+ */
+export function useOpportunityQuoteReadiness(id: string | undefined, options: { enabled?: boolean } = {}) {
+    return useQuery({
+        queryKey: queryKeys.opportunities.quoteReadiness(id ?? ''),
+        queryFn: () => opportunityService.quoteReadiness(id!),
+        enabled: Boolean(id) && (options.enabled ?? true),
+        staleTime: 0,
+    });
 }
