@@ -40,7 +40,7 @@ type OwnerDb = Pick<TransactionClient, 'calendarConnection' | 'integrationProvid
  */
 
 export const VIDEO_NOT_PLANNED_MESSAGE = 'A video meeting can only be added to a planned activity.';
-export const videoTypeNotOfferedMessage = (type: string) => `Video meetings aren't offered for ${type || 'this type'}. An admin can switch them on in Admin › API Integrations › What goes to calendars.`;
+export const videoTypeNotOfferedMessage = (type: string) => `Video meetings aren't offered for ${type || 'this type'}. An admin can switch them on in Admin › Integrations › Calendar & email.`;
 export const NOTHING_TO_RETRY_MESSAGE = 'This activity has no video link to retry.';
 
 /** The conference columns an activity write sets. */

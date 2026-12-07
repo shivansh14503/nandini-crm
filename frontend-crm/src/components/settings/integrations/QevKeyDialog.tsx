@@ -6,9 +6,9 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { phoneDialogPaperSx } from '@/components/profile/profileUi';
 import { ConfirmDeleteDialog, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { useQevMutations } from '@/hooks/queries/useConnectors';
+import { useQevMutations } from '@/hooks/queries/useIntegrationsAdmin';
 import { findCrmUser } from '@/services/masterData.store';
-import type { Connector, QevKeyTest } from '@/types/connector.types';
+import type { Connector, QevKeyTest } from '@/types/integration.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 
 const smallText = { fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
@@ -102,7 +102,7 @@ export function QevKeyDialog({ connector, onClose, onSaved }: { connector: Conne
 
                 {setup && !setup.encryptionReady ? (
                     <Alert severity="warning" sx={{ overflowWrap: 'anywhere' }}>
-                        The server has no encryption key (INTEGRATIONS_ENCRYPTION_KEY), so a key can&apos;t be saved here yet. See Admin › API Integrations for how to set it.
+                        The server has no encryption key (INTEGRATIONS_ENCRYPTION_KEY), so a key can&apos;t be saved here yet. The Calendar &amp; email tab shows how to set it.
                     </Alert>
                 ) : (
                     <TextField

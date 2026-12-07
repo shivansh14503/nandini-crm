@@ -19,7 +19,6 @@ import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import AltRouteOutlinedIcon from '@mui/icons-material/AltRouteOutlined';
-import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
@@ -275,26 +274,19 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         ],
     },
     {
-        key: 'integrations-hub',
+        key: 'integrations',
         area: 'channels',
         title: 'Integrations',
-        description: 'Every outside service the CRM connects to (Google, Microsoft 365, QuickEmailVerification, IndiaMART, WhatsApp, SMS, telephony) with whether it is on and working, its last run, last error and usage.',
-        icon: <AppsOutlinedIcon />,
-        href: ROUTES.ADMIN_CONNECTORS,
-        highlights: ['All connectors', 'Health', 'Last error', 'Usage'],
-        keywords: ['connectors', 'integrations hub', 'quickemailverification', 'email verification key', 'api key', 'indiamart', 'whatsapp', 'sms', 'telephony', 'health'],
-        settings: [{ label: 'QuickEmailVerification key', href: ROUTES.ADMIN_CONNECTORS, keywords: ['qev', 'mailbox check', 'credits'] }],
-    },
-    {
-        key: 'api-integrations',
-        area: 'channels',
-        title: 'API Integrations',
-        description: 'Connect the CRM to Google Workspace and Microsoft 365 for calendar sync: app credentials, which activities go to calendars, company email domains, and who is connected.',
+        description: 'Every outside service the CRM connects to (Google Workspace, Microsoft 365, QuickEmailVerification, and soon IndiaMART, WhatsApp, SMS, telephony) with its health, last run, last error and usage; calendar sync set-up and who is connected.',
         icon: <HubOutlinedIcon />,
-        href: ROUTES.API_INTEGRATIONS,
-        highlights: ['Google', 'Microsoft 365', 'Zoom', 'Who is connected'],
-        keywords: ['google workspace', 'microsoft', 'outlook', 'zoom', 'teams', 'meet', 'calendar sync', 'service account', 'connectors'],
-        settings: [{ label: 'People and calendars', href: `${ROUTES.API_INTEGRATIONS}?tab=people`, keywords: ['who is connected', 'calendar problems'] }],
+        href: ROUTES.ADMIN_INTEGRATIONS,
+        highlights: ['All integrations', 'Google', 'Microsoft 365', 'Who is connected'],
+        keywords: ['api integrations', 'connectors', 'integrations hub', 'google workspace', 'microsoft', 'outlook', 'zoom', 'teams', 'meet', 'calendar sync', 'service account', 'quickemailverification', 'email verification key', 'api key', 'indiamart', 'whatsapp', 'sms', 'telephony', 'health'],
+        settings: [
+            { label: 'Calendar & email', href: `${ROUTES.ADMIN_INTEGRATIONS}?tab=calendar`, keywords: ['google', 'microsoft', 'company domains', 'sync types', 'email logging', 'booking links'] },
+            { label: 'People and calendars', href: `${ROUTES.ADMIN_INTEGRATIONS}?tab=people`, keywords: ['who is connected', 'calendar problems'] },
+            { label: 'QuickEmailVerification key', href: ROUTES.ADMIN_INTEGRATIONS, keywords: ['qev', 'mailbox check', 'credits'] },
+        ],
     },
     // Data
     {

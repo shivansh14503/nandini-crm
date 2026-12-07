@@ -3,7 +3,7 @@ import { prisma } from '../../config/prisma.js';
 import { LIVE_CONNECTION_STATUSES } from './connection.constants.js';
 
 /**
- * Read-only views of calendar sync rows for Admin › API Integrations (People rows, provider card counts). Prisma only
+ * Read-only views of calendar sync rows for Admin › Integrations (People rows, provider card counts). Prisma only
  * (no adapters), so integrations can import it without a cycle. No cursor or lease column is ever selected.
  */
 
@@ -141,7 +141,7 @@ export async function connectionCountsByProvider(providerOf: ExcludedProviderOf)
 }
 
 /**
- * Webhook channel state of `ok` rows (P2-7, Admin › API Integrations): an active channel that hasn't expired (the
+ * Webhook channel state of `ok` rows (P2-7, Admin › Integrations): an active channel that hasn't expired (the
  * latest expiry), else a refused last try, else waiting. One read of the active / failed channels (`[connectionId,
  * status]`), only while webhooks are live.
  */

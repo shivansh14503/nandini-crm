@@ -2,17 +2,17 @@
 
 import { ROUTES } from '@/config/constants';
 import { AdminPageShell } from '@/components/pdf/admin/AdminPageShell';
-import { ApiIntegrationsView } from '@/components/settings/integrations/ApiIntegrationsView';
+import { IntegrationsView } from '@/components/settings/integrations/IntegrationsView';
 
-export default function ApiIntegrationsPage() {
+export default function IntegrationsPage() {
     return (
         <AdminPageShell
             area="channels"
-            loadingMessage="Loading API integrations..."
-            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Integrations', href: ROUTES.ADMIN_CONNECTORS }, { label: 'API Integrations' }]}
-            deniedMessage="Only administrators can manage API integrations. Ask an Admin or Super Admin for access."
+            loadingMessage="Loading integrations..."
+            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Integrations' }]}
+            deniedMessage="Only administrators with the Channels and integrations area can manage integrations. Ask an Admin or Super Admin for access."
         >
-            <ApiIntegrationsView />
+            <IntegrationsView />
         </AdminPageShell>
     );
 }

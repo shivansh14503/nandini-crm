@@ -141,7 +141,7 @@ export const NIGHTLY_PATTERN = '25 0 * * *';
 export const POLL_SCHEDULER = 'calendar-poll';
 export const NIGHTLY_SCHEDULER = 'calendar-nightly';
 
-/** Redis key of the worker heartbeat (`SET … EX 120` every minute): Admin › API Integrations "Sync worker". */
+/** Redis key of the worker heartbeat (`SET … EX 120` every minute): Admin › Integrations "Sync worker". */
 export const WORKER_HEARTBEAT_KEY = 'calendar:worker:heartbeat';
 export const WORKER_HEARTBEAT_TTL_SECONDS = 120;
 export const WORKER_HEARTBEAT_EVERY_MS = 60_000;

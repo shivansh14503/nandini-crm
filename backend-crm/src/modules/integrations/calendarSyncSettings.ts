@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ACTIVITY_REMINDERS } from '../activities/activity.schedule.js';
 
 /**
- * Company calendar-sync settings (Admin › API Integrations › settings card), stored as the module setting
+ * Company calendar-sync settings (Admin › Integrations › settings card), stored as the module setting
  * `ModuleSetting (module='activities', key='calendarSync')` and written through `formConfigService.updateModuleSetting`
  * (validated with `calendarSyncSettingsSchema`, audited, form-config cache dropped). A missing row or a malformed
  * value reads as the defaults, field by field. Pure (no database): formConfig.validator.ts registers the schema.

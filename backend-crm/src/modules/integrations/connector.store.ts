@@ -18,7 +18,7 @@ export interface ConnectorSnapshot {
     enabled: boolean;
     /** Opened secrets; empty when none are saved or they can't be opened (key missing / rotated away). */
     secrets: Record<string, string>;
-    /** Why secrets couldn't be opened, for the hub's health. */
+    /** Why secrets couldn't be opened, for the All integrations health. */
     unreadable: boolean;
 }
 

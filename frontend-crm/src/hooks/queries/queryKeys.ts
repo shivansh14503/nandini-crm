@@ -64,11 +64,12 @@ export const queryKeys = {
         adminMeta: () => ['users', 'admin', 'meta'] as const,
         adminDetail: (id: number) => ['users', 'admin', 'detail', id] as const,
     },
-    /** Admin › API Integrations (`/api/admin/integrations`); `notifyCrmUpdate('/api/admin/integrations')` refreshes it. */
+    /** Admin › Integrations (`/api/admin/integrations`); `notifyCrmUpdate('/api/admin/integrations')` refreshes it. */
     integrations: {
         all: ['integrations'] as const,
         admin: () => ['integrations', 'admin'] as const,
         people: () => ['integrations', 'people'] as const,
+        overview: () => ['integrations', 'overview'] as const,
     },
     /** The signed-in user's own calendar connections (`/api/calendar-connections`); `notifyCrmUpdate` on that path refreshes them. */
     calendarConnections: {

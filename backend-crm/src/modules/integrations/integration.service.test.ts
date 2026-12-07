@@ -25,7 +25,7 @@ import { expiresSoon, integrationService, loadProviderCredentials, peopleFrom } 
 import { loadCalendarSettings, saveCalendarSettings } from './integration.settings.js';
 
 /**
- * integration.service (Admin › API Integrations) against the in-memory calendar double (calendar-sync/testing): the
+ * integration.service (Admin › Integrations) against the in-memory calendar double (calendar-sync/testing): the
  * secret box runs for real on a random test key; Google / Microsoft answers come from fakeFetch.
  */
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BOOKING_CREATOR_SCOPES, type BookingCreatorScope } from './bookingLink.constants.js';
 
 /**
- * Company booking-link settings (Admin › API Integrations › Booking links card), stored as the module setting
+ * Company booking-link settings (Admin › Integrations › Booking links card), stored as the module setting
  * `ModuleSetting (module='activities', key='bookingLinks')` and written through `formConfigService.updateModuleSetting`
  * (validated with `bookingSettingsSchema`, registered in formConfig.validator.ts; audited; form-config cache dropped).
  * A missing row or a malformed value reads as the defaults (switched off). The loaders live in bookingLink.service.ts.

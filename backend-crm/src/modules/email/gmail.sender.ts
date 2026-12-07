@@ -6,7 +6,7 @@ import { GMAIL_SEND_SCOPE } from './email.settings.js';
 /**
  * Sends one message through the Gmail API as the configured sender mailbox (docs/system-design.md › Email):
  *   1. an access token for `sub = sender` with scope gmail.send only, minted from the Google Workspace service account
- *      key of Admin › API Integrations by the shared token source (domain-wide delegation; cached in memory, never
+ *      key of Admin › Integrations by the shared token source (domain-wide delegation; cached in memory, never
  *      stored);
  *   2. the MIME message built by nodemailer's stream transport (UTF-8 subject, multipart text + HTML);
  *   3. POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send { raw: base64url(MIME) }.
@@ -72,11 +72,11 @@ export function gmailTokenErrorMessage(err: TokenError, sender: string, clientId
         case 'user_unavailable':
             return new MailSendError(err.code, `Google has no active mailbox for the sender address ${sender}. Check the address, or that the mailbox has a Workspace licence.`, false);
         case 'key_invalid':
-            return new MailSendError(err.code, 'Google rejected the service account key (deleted, disabled or wrong). Upload a new key on Admin › API Integrations.', false);
+            return new MailSendError(err.code, 'Google rejected the service account key (deleted, disabled or wrong). Upload a new key on Admin › Integrations.', false);
         case 'clock_skew':
             return new MailSendError(err.code, 'The server clock is off, so Google refused the sign-in. Fix the time on the server.', true);
         case 'not_configured':
-            return new MailSendError(err.code, 'No Google Workspace service account key is uploaded yet (Admin › API Integrations).', false);
+            return new MailSendError(err.code, 'No Google Workspace service account key is uploaded yet (Admin › Integrations).', false);
         case 'rate_limited':
             return new MailSendError(err.code, 'Google asked the CRM to slow down. The email is retried automatically.', true);
         case 'provider_unavailable':

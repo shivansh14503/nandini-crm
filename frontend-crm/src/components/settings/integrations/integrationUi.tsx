@@ -8,7 +8,7 @@ import { ApiClientError } from '@/services/apiClient';
 import type { IntegrationProviderKey, NotSyncedReason, PersonWebhookStatus, ProviderWebhookStatus, WebhooksOffReason } from '@/types/integration.types';
 import { fmtDay, fmtInstant, fmtInstantDay } from '@/utils/formats';
 
-/** Shared pieces of Admin › API Integrations: status chips, copyable read-only values, provider marks. */
+/** Shared pieces of Admin › Integrations: status chips, copyable read-only values, provider marks. */
 
 export type ChipTone = 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'brand';
 

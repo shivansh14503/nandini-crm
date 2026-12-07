@@ -110,12 +110,11 @@ export const ROUTES = {
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',
     /**
-     * Admin › API Integrations: Google / Microsoft 365 / Zoom set-up, calendar sync settings, People. `calendar_sync_issue`
+     * Admin › Integrations: Google / Microsoft 365 / Zoom set-up, calendar sync settings, People. `calendar_sync_issue`
      * notifications land here (backend ADMIN_INTEGRATIONS_PAGE, contract-tested); `?tab=people&issue=calendar_problem`.
      */
-    API_INTEGRATIONS: '/admin/integrations',
-    /** Integrations hub (INT-07): every connector with its health. */
-    ADMIN_CONNECTORS: '/admin/connectors',
+    /** Admin › Integrations (all connectors, Calendar & email, People; `?tab=calendar|people`). */
+    ADMIN_INTEGRATIONS: '/admin/integrations',
     AUDIT_LOG: '/admin/audit-log',
     /**
      * Admin › Storage & Backups (DAT-07 / DAT-08): database size against the SQL Server Express limit, biggest tables,

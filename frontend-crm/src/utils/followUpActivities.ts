@@ -5,7 +5,7 @@ import type { FormConfigsPayload } from '@/types/formConfig.types';
 /**
  * Lead / opportunity follow-ups as activities (Calendar Phase 2 P2-4). Saving a next follow-up on a lead or an
  * opportunity also creates (or moves) one Planned activity of its owner, unless an admin turned the company switch
- * off (Admin › API Integrations › Calendar sync settings › "Follow-ups create activities"; backend
+ * off (Admin › Integrations › Calendar sync settings › "Follow-ups create activities"; backend
  * `CalendarSyncSettings.followUpActivities`, stored as the `activities` / `calendarSync` module setting).
  */
 

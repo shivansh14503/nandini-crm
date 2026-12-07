@@ -143,7 +143,7 @@ export interface AdminUserDto {
     createdBy: string | null;
     deactivatedAt: string | null;
     /**
-     * The company email rule's verdict (as Admin › API Integrations › People). Only for users who hold an address
+     * The company email rule's verdict (as Admin › Integrations › People). Only for users who hold an address
      * (active, not a group login); null for the others and when the address is fine.
      */
     emailIssue: UserEmailIssue | null;

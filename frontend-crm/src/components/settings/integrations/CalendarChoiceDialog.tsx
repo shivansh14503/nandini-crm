@@ -20,7 +20,7 @@ const CHECK_MESSAGES: Record<CalendarCheckOutcome, { severity: 'success' | 'erro
 };
 
 /**
- * One person's calendar choice (Admin › API Integrations › People): the provider (by email domain, or an override),
+ * One person's calendar choice (Admin › Integrations › People): the provider (by email domain, or an override),
  * leaving them out of calendar sync with a note, "Import customer meetings" (P2-8: their meetings with CRM contacts
  * become activities and their replies go both ways; only while the company switch is on), "Check now", and "Sync now"
  * (their calendar changes come back now, P2-5). Saved at once and audited; the person is re-enrolled right after.

@@ -11,14 +11,14 @@ import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { assertMayManageUser } from '../user-admin/manageGuard.js';
 
 /**
- * Company email of a CRM user: the one backend rule for `Users.email`, shared by Admin › API Integrations › People
+ * Company email of a CRM user: the one backend rule for `Users.email`, shared by Admin › Integrations › People
  * (PUT /api/admin/integrations/people/:username/email) and Admin › Users (user-admin/userAdmin.service.ts, through
  * `assertCompanyEmailAllowed` + `assertUserEmailFree` inside its own transaction).
  *
  * Rule (database-design §4.1): stored trimmed and lower-cased, blank = none (NULL); unique among **active, non-group**
  * users (`isActive = 1 AND isGroupUser = 0`). Group (shared) logins aren't calendar identities, so they may share an
  * address with a real user; inactive users don't hold an address either. A company domain is expected
- * (`companyDomains`, Admin › API Integrations settings) unless the admin explicitly allows another one.
+ * (`companyDomains`, Admin › Integrations settings) unless the admin explicitly allows another one.
  * The hand-written filtered unique index `UX_Users_email` (migration 20261127090000_calendar_connections) enforces the
  * same rule in the database; writes for one address also serialize on an application lock (`user-email:<address>`),
  * so a clash is answered with a clear 409 instead of a unique-index error.
@@ -132,7 +132,7 @@ export function assertCompanyEmailAllowed(email: string | null, allowOtherDomain
 export const userEmailLockKey = (email: string) => `user-email:${email}`;
 
 export interface SetUserEmailOptions {
-    /** Company domains (Admin › API Integrations settings): an address elsewhere needs `allowOtherDomain`. */
+    /** Company domains (Admin › Integrations settings): an address elsewhere needs `allowOtherDomain`. */
     companyDomains: readonly string[];
     actor: AuthUser;
 }

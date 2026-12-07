@@ -15,8 +15,8 @@ import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { errorMessage, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
-import { useConnectors, useQevMutations } from '@/hooks/queries/useConnectors';
-import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, type Connector, type ConnectorHealth } from '@/types/connector.types';
+import { useIntegrationsOverview, useQevMutations } from '@/hooks/queries/useIntegrationsAdmin';
+import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, type Connector, type ConnectorHealth } from '@/types/integration.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { QevKeyDialog } from './QevKeyDialog';
 
@@ -51,7 +51,19 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
-function ConnectorCard({ connector, onSetUp, onToggle, toggling }: { connector: Connector; onSetUp: () => void; onToggle: (on: boolean) => void; toggling: boolean }) {
+function ConnectorCard({
+    connector,
+    onSetUp,
+    onManage,
+    onToggle,
+    toggling,
+}: {
+    connector: Connector;
+    onSetUp: () => void;
+    onManage: () => void;
+    onToggle: (on: boolean) => void;
+    toggling: boolean;
+}) {
     const health = connector.availability === 'live' ? HEALTH[connector.health] : { ...HEALTH.unavailable, label: connector.availability === 'planned' ? 'Planned' : 'Coming soon' };
     const live = connector.availability === 'live';
     const errorIsLatest = Boolean(connector.lastErrorAt && (!connector.lastOkAt || connector.lastErrorAt > connector.lastOkAt));
@@ -97,7 +109,7 @@ function ConnectorCard({ connector, onSetUp, onToggle, toggling }: { connector: 
                     </Box>
                     <Typography sx={{ ...smallText, mt: 0.25 }}>{connector.description}</Typography>
                 </Box>
-                {live && connector.managedOn === 'hub' && connector.enabled !== null && (
+                {live && connector.managedOn === 'overview' && connector.enabled !== null && (
                     <Tooltip title={connector.enabled ? 'Switch off' : 'Switch on'}>
                         <Switch
                             checked={connector.enabled}
@@ -126,10 +138,10 @@ function ConnectorCard({ connector, onSetUp, onToggle, toggling }: { connector: 
                     )}
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 'auto' }}>
                         {connector.managedOn === 'calendar' ? (
-                            <Button component={Link} href={ROUTES.API_INTEGRATIONS} variant="outlined" endIcon={<ArrowForwardRoundedIcon />} sx={{ ...secondaryButtonSx, minHeight: 40 }}>
+                            <Button variant="outlined" endIcon={<ArrowForwardRoundedIcon />} sx={{ ...secondaryButtonSx, minHeight: 40 }} onClick={onManage}>
                                 Manage
                             </Button>
-                        ) : connector.managedOn === 'hub' ? (
+                        ) : connector.managedOn === 'overview' ? (
                             <>
                                 <Button variant="contained" startIcon={<KeyOutlinedIcon />} sx={{ ...primaryButtonSx, minHeight: 40 }} onClick={onSetUp}>
                                     {connector.setup?.savedKey ? 'Change key' : 'Set up key'}
@@ -151,18 +163,18 @@ function ConnectorCard({ connector, onSetUp, onToggle, toggling }: { connector: 
 }
 
 /**
- * Admin › Integrations (INT-07, Jira CRM-274): every outside service the CRM uses or will use, grouped by what it does,
- * each with on / off, health, last run, last error and usage. Google and Microsoft are managed on API Integrations;
+ * Admin › Integrations › All integrations (INT-07, Jira CRM-274): every outside service the CRM uses or will use, grouped by what it does,
+ * each with on / off, health, last run, last error and usage. Google and Microsoft are managed on the Calendar & email tab;
  * QuickEmailVerification's key is set here (sealed on the server).
  */
-export function ConnectorsHubView() {
-    const connectors = useConnectors();
+export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: () => void }) {
+    const overview = useIntegrationsOverview();
     const { save } = useQevMutations();
     const [setUp, setSetUp] = useState<Connector | null>(null);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
     const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
 
-    const list = connectors.data ?? [];
+    const list = overview.data ?? [];
     const live = list.filter((c) => c.availability === 'live');
     const failing = live.filter((c) => c.health === 'error').length;
 
@@ -177,23 +189,14 @@ export function ConnectorsHubView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box>
-                <Typography component="h1" sx={{ fontSize: { xs: '1.15rem', md: '1.3rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>
-                    Integrations
-                </Typography>
-                <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820 }}>
-                    The outside services the CRM connects to: whether each is on and working, when it last ran, its last error and how much it is used.
-                </Typography>
-            </Box>
-
-            {connectors.isLoading ? (
+            {overview.isLoading ? (
                 <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' } }}>
                     {[0, 1, 2, 3].map((i) => (
                         <Skeleton key={i} variant="rounded" height={180} />
                     ))}
                 </Box>
-            ) : connectors.isError ? (
-                <Alert severity="error">{errorMessage(connectors.error, 'Could not load the integrations.')}</Alert>
+            ) : overview.isError ? (
+                <Alert severity="error">{errorMessage(overview.error, 'Could not load the integrations.')}</Alert>
             ) : (
                 <>
                     {failing > 0 && (
@@ -211,7 +214,7 @@ export function ConnectorsHubView() {
                                 </Typography>
                                 <Box component="ul" sx={{ m: 0, p: 0, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' } }}>
                                     {items.map((c) => (
-                                        <ConnectorCard key={c.key} connector={c} onSetUp={() => setSetUp(c)} onToggle={(on) => toggle(c, on)} toggling={save.isPending} />
+                                        <ConnectorCard key={c.key} connector={c} onSetUp={() => setSetUp(c)} onManage={onManageCalendar} onToggle={(on) => toggle(c, on)} toggling={save.isPending} />
                                     ))}
                                 </Box>
                             </Box>

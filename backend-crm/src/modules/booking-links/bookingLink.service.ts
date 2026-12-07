@@ -368,7 +368,7 @@ const linkLockKey = (id: string) => `booking:link:${id}`;
 
 function assertEnabled(settings: BookingSettings): void {
     if (!settings.enabled) {
-        throw new HttpError('Booking links are turned off for the company. An admin can turn them on in Admin › API Integrations.', StatusCodes.CONFLICT, {
+        throw new HttpError('Booking links are turned off for the company. An admin can turn them on in Admin › Integrations.', StatusCodes.CONFLICT, {
             code: BOOKING_ERROR_CODES.off,
         });
     }

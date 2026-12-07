@@ -5,7 +5,7 @@ import { processRecordEvents, purgeRecordEvents, RECORD_EVENT_BATCH, workerIdent
 import { ruleRunsService } from '../../modules/auto-assignment/ruleRuns.service.js';
 import { createQueueConnection, isQueueAvailable, QUEUE_NAMES, recordEventsQueue } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
-import { purgeConnectorUsage } from '../../modules/connectors/connector.store.js';
+import { purgeConnectorUsage } from '../../modules/integrations/connector.store.js';
 
 const DRAIN_SCHEDULER = 'record-events-drain';
 const PURGE_SCHEDULER = 'record-events-purge';

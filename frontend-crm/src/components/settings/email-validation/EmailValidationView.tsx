@@ -427,7 +427,7 @@ export function EmailValidationView() {
                 <Alert severity="info">
                     No verification provider key is set, so checks only run the free tests (format, typos, disposable providers, whether the domain takes email). Mailboxes
                     themselves aren&apos;t confirmed. Add a QuickEmailVerification key under{' '}
-                    <Link href={ROUTES.ADMIN_CONNECTORS} style={{ color: 'var(--crm-text-blue-700)', fontWeight: 600 }}>
+                    <Link href={ROUTES.ADMIN_INTEGRATIONS} style={{ color: 'var(--crm-text-blue-700)', fontWeight: 600 }}>
                         Admin › Integrations
                     </Link>
                     .

@@ -56,7 +56,7 @@ import { throttledLogger } from './throttledLogger.js';
  * itself back without spending an attempt. Every Redis `ready` upserts the schedulers and runs one outbox sweep. While
  * Redis is down a one-minute tick runs due checks, pushes due links and pulls due people in-process inside the sync
  * hours only. A
- * heartbeat key (`calendar:worker:heartbeat`, 2 min TTL, Redis only) tells Admin › API Integrations the worker is
+ * heartbeat key (`calendar:worker:heartbeat`, 2 min TTL, Redis only) tells Admin › Integrations the worker is
  * alive. CALENDAR_SYNC_ENABLED=false skips push / enrolled / the sweep; checks and the nightly connection steps run.
  */
 

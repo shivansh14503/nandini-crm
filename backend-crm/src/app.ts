@@ -76,8 +76,7 @@ import { closeQueues } from './jobs/queues.js';
 import { startWorkers, stopWorkers } from './jobs/workers/index.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import integrationRouter from './modules/integrations/integration.routes.js';
-import connectorRouter from './modules/connectors/connector.routes.js';
-import { startConnectorRefresh, stopConnectorRefresh } from './modules/connectors/connector.store.js';
+import { startConnectorRefresh, stopConnectorRefresh } from './modules/integrations/connector.store.js';
 import userAdminRouter from './modules/user-admin/userAdmin.routes.js';
 import sessionsAdminRouter from './modules/sessions-admin/sessionsAdmin.routes.js';
 import roleRouter from './modules/roles/role.routes.js';
@@ -212,7 +211,6 @@ app.use('/api/notifications', notificationRouter);
 app.use('/api/me', profileRouter);
 app.use('/api/user-photos', userPhotoRouter);
 app.use('/api/admin/integrations', integrationRouter);
-app.use('/api/admin/connectors', connectorRouter);
 app.use('/api/admin/users', userAdminRouter);
 app.use('/api/admin/sessions', sessionsAdminRouter);
 app.use('/api/admin/roles', roleRouter);
@@ -282,11 +280,11 @@ async function start(): Promise<Server> {
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
 
-/** One start-up line on Admin › API Integrations readiness (the admin page shows the same). */
+/** One start-up line on Admin › Integrations readiness (the admin page shows the same). */
 function logIntegrationsReadiness(): void {
     const { READY_REASON, PUBLIC_API_URL } = ENV.INTEGRATIONS;
     if (READY_REASON === 'key_missing') {
-        logger.info('INTEGRATIONS_ENCRYPTION_KEY is not set: Admin › API Integrations can\'t store secrets yet');
+        logger.info('INTEGRATIONS_ENCRYPTION_KEY is not set: Admin › Integrations can\'t store secrets yet');
     }
     if (ENV.INTEGRATIONS.FAKE_PROVIDER_IGNORED) {
         logger.warn('CALENDAR_FAKE_PROVIDER is ignored in production: the test calendar provider is off');

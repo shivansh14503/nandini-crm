@@ -45,7 +45,7 @@ function fieldErrorsOf(err: unknown): Record<string, string> {
 
 /**
  * Outbound Email: how the CRM sends email. Gmail API = the sender mailbox through the Google Workspace service account
- * already uploaded on API Integrations (domain-wide delegation with the gmail.send scope); SMTP = the server entered
+ * already uploaded on Integrations › Calendar & email (domain-wide delegation with the gmail.send scope); SMTP = the server entered
  * here (Gmail, Outlook / Microsoft 365 or any other; the password is stored encrypted and never shown again), else the
  * server's own SMTP settings.
  */
@@ -335,8 +335,8 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                             ) : (
                                 <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
                                     The same key that calendar sync uses. Upload it on{' '}
-                                    <Box component={NextLink} href={ROUTES.API_INTEGRATIONS} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600, '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
-                                        API Integrations
+                                    <Box component={NextLink} href={`${ROUTES.ADMIN_INTEGRATIONS}?tab=calendar`} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600, '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                                        Integrations › Calendar &amp; email
                                     </Box>
                                     ; it is stored encrypted and never shown again.
                                 </Typography>

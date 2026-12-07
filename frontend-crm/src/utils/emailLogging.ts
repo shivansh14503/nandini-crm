@@ -5,7 +5,7 @@ import { EMAIL_LOGGING_SETTING_KEY } from '@/types/emailLog.types';
 
 /**
  * Email logging (Calendar Phase 4). The company switch lives in the `activities` / `emailLogging` module setting
- * (Admin › API Integrations › Email logging), which every signed-in user receives with the form configs, so the
+ * (Admin › Integrations › Email logging), which every signed-in user receives with the form configs, so the
  * record drawers can show or hide their Emails tab without another request.
  */
 export function emailLoggingOn(configs: FormConfigsPayload | null | undefined): boolean {

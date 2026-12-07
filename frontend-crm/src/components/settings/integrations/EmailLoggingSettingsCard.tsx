@@ -17,7 +17,7 @@ import {
 import { CopyField, ProviderMark, StatusChip, formatDateTime, hintSx } from './integrationUi';
 
 /**
- * Admin › API Integrations › Email logging (Calendar Phase 4; docs/system-design.md › Email logging). The company
+ * Admin › Integrations › Email logging (Calendar Phase 4; docs/system-design.md › Email logging). The company
  * switch (default off), who is logged by default, who sees logged emails, retention and snippets, plus the scopes the
  * owner adds to the existing Google / Microsoft connections and each provider's mail health. Saved as the form-config
  * module setting activities/emailLogging (PUT /api/admin/email-logging/settings, audited).

@@ -59,13 +59,13 @@ export interface NotificationPage {
 
 /**
  * App route of the record a notification is about: activities open in the calendar's drawer. Page-level targets come
- * first: `admin-integrations` → Admin › API Integrations (calendar_sync_issue; the People tab filtered to calendar
+ * first: `admin-integrations` → Admin › Integrations › Calendar & email (calendar_sync_issue, integration_secret_expiring; the People tab filtered to calendar
  * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert);
  * `system-health` → Admin › Storage & Backups on the warning's tab (system_health; entityId `storage` | `backups`).
  */
 export function notificationHref(entityModule: string | null, entityId: string | null): string {
     if (entityModule === ADMIN_INTEGRATIONS_ENTITY_MODULE) {
-        return entityId === PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID ? `${ADMIN_INTEGRATIONS_PAGE}?tab=people&issue=calendar_problem` : ADMIN_INTEGRATIONS_PAGE;
+        return entityId === PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID ? `${ADMIN_INTEGRATIONS_PAGE}?tab=people&issue=calendar_problem` : `${ADMIN_INTEGRATIONS_PAGE}?tab=calendar`;
     }
     if (entityModule === AUDIT_LOG_ENTITY_MODULE) return entityId ? alertPath(entityId) : `${AUDIT_LOG_PAGE}?tab=alerts`;
     if (entityModule === SYSTEM_HEALTH_ENTITY_MODULE) return systemHealthPath(entityId);

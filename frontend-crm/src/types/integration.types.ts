@@ -1,5 +1,5 @@
 /**
- * Admin › API Integrations. Mirrors backend-crm/src/modules/integrations (integration.service.ts DTOs,
+ * Admin › Integrations. Mirrors backend-crm/src/modules/integrations (integration.service.ts DTOs,
  * calendarSyncSettings.ts, integration.constants.ts, integration.validator.ts) and users/userEmail.service.ts;
  * contractSync.test.ts checks the constants below against the backend.
  *
@@ -295,3 +295,68 @@ export interface PersonCalendarPayload {
 }
 
 export type CalendarCheckOutcome = 'ok' | 'user_error' | 'provider_unhealthy' | 'transient' | 'skipped';
+
+/* All integrations tab (INT-07, CRM-274 / CRM-275): mirrors backend modules/integrations/connector.catalog.ts and
+ * connector.service.ts (contractSync.test.ts checks the catalog keys, categories and hub connectors). */
+
+export const CONNECTOR_CATEGORIES = ['calendar', 'video', 'email', 'leads', 'messaging', 'telephony'] as const;
+export type ConnectorCategory = (typeof CONNECTOR_CATEGORIES)[number];
+
+export const CONNECTOR_CATEGORY_LABELS: Readonly<Record<ConnectorCategory, string>> = {
+    calendar: 'Calendar and email',
+    video: 'Video meetings',
+    email: 'Email checking',
+    leads: 'Lead sources',
+    messaging: 'Messaging',
+    telephony: 'Phone calls',
+};
+
+export const HUB_CONNECTORS = ['quickemailverification'] as const;
+export type HubConnectorKey = (typeof HUB_CONNECTORS)[number];
+
+export type ConnectorAvailability = 'live' | 'coming_soon' | 'planned';
+export type ConnectorHealth = 'ok' | 'warning' | 'error' | 'off' | 'not_configured' | 'unavailable';
+export type QevKeySource = 'page' | 'server' | null;
+
+export interface SecretHint {
+    last4: string | null;
+    updatedAt: string;
+    updatedBy: string;
+}
+
+export interface QevSetup {
+    keySource: QevKeySource;
+    savedKey: SecretHint | null;
+    serverKey: boolean;
+    encryptionReady: boolean;
+    serverEnabled: boolean;
+    paused: boolean;
+}
+
+export interface Connector {
+    key: string;
+    label: string;
+    category: ConnectorCategory;
+    description: string;
+    availability: ConnectorAvailability;
+    planItem: string;
+    managedOn: 'calendar' | 'overview' | null;
+    enabled: boolean | null;
+    health: ConnectorHealth;
+    healthText: string;
+    lastRunAt: string | null;
+    lastOkAt: string | null;
+    lastErrorAt: string | null;
+    lastError: string | null;
+    usage: { value: number; label: string } | null;
+    setup?: QevSetup;
+}
+
+export interface QevKeyTest {
+    ok: boolean;
+    code: 'ok' | 'invalid_key' | 'out_of_credits' | 'rate_limited' | 'unreachable' | 'provider_error';
+    message: string;
+    remainingCredits: number | null;
+    testedAt: string;
+    keySource: QevKeySource | 'typed';
+}

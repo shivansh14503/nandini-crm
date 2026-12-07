@@ -324,7 +324,7 @@ Video meeting can't be made Required in the Form Builder (`400` on `isRequired: 
 A `PUT` / `PATCH` that **changes** one of them is `409 FOLLOW_UP_ACTIVITY_LOCKED` ("This is the lead's next
 follow-up. Change it on the lead (LD-0012): Record a follow-up.", `errors[]` one per field; resending an unchanged
 value passes); subject, location, attendees, reminder, response, remarks and custom fields stay editable. Deleting
-one is refused (`409 FOLLOW_UP_ACTIVITY_LOCKED`), and `bulk-delete` skips it. Switch: Admin › API Integrations ›
+one is refused (`409 FOLLOW_UP_ACTIVITY_LOCKED`), and `bulk-delete` skips it. Switch: Admin › Integrations ›
 Calendar sync settings › "Follow-ups create activities" (`followUpActivities`, default on); off = no follow-up
 activity is written (existing ones stay), the nightly backfill re-aligns every record once it is back on.
 
@@ -806,7 +806,7 @@ its options are system options); quotation PDFs print the issuing company's deta
 | POST | `/bulk` 🔐 | `{ action: activate \| deactivate \| delete, ids (≤ 500) }` → `{ affected }` (holidays already in that status are left alone) |
 | POST | `/import` 🔐 | `{ rows: [{ rowNumber, values: { occasion, holidayDate, repeatsYearly, status } }] (≤ 1,000), fileName?, dryRun? }` → `{ dryRun, total, created, duplicates, failed, rows: [{ rowNumber, outcome: new \| duplicate \| error, occasion, holidayDate, repeatsYearly, status, messages }] }`. Dates are read day first: `15/08/2026`, `15-08-26`, `15 Aug 2026`, `Aug 15, 2026` or `2026-08-15`; a date without a year (`26/01`, `26 Jan`, `Jan 26`) makes a yearly holiday, as does Repeats Every Year = Yes (a row saying No needs a year). A row repeating a saved holiday or an earlier row is a duplicate and is skipped. `dryRun: true` only checks (the wizard's preview); otherwise the new rows are added in one transaction, each audited `CREATE` (source IMPORT) plus an `IMPORT` summary (`entity: holidays`). 409 `DUPLICATE_HOLIDAY` if someone added one of them meanwhile |
 
-**API Integrations** — `/admin/integrations` 🔐 (Admin › API Integrations, Calendar Phase 2 P2-1, admin-managed
+**Integrations** — `/admin/integrations` 🔐 (Admin › Integrations, Calendar Phase 2 P2-1, admin-managed
 calendar connections since P2-2b, as of 2026-11-26; `backend-crm/src/modules/integrations/integration.routes.ts`, route
 header comment = source of truth). Admin roles only. Secrets (the Google service account key, the Microsoft / Zoom client
 secret) are **write-only**: stored only sealed by `secretBox`, never in a response, a log or an audit entry. Responses
@@ -886,7 +886,7 @@ longestSessionHours 1–168 }`).
 
 **Calendar connections** — `/calendar-connections` (any signed-in user, own status only, read-only; Calendar Phase 2
 P2-2b, admin-managed, as of 2026-11-26; `backend-crm/src/modules/calendar-sync/connection.routes.ts`, route header
-comment = source of truth). Admins connect the company once on Admin › API Integrations; every active, non-group user
+comment = source of truth). Admins connect the company once on Admin › Integrations; every active, non-group user
 with a company email on a provider's domains is enrolled automatically. There is nothing to connect or disconnect.
 
 | Method | Path | Description |
@@ -1510,14 +1510,14 @@ off, a blank Assigned To still answers 400 "Assigned Representative is required.
 | GET | `/status` | → `{ leads: { enabled } }`: whether a new lead's Assigned To may be left blank |
 | GET | `/why/:module/:id` | → the record's latest assignment run (as in `/runs`) or null ("Why was this assigned?"); 404 / 403 like opening the record |
 
-### 2.16 Integrations hub (INT-07, Jira CRM-274) 🔐
+### 2.16 Integrations › All integrations (INT-07, Jira CRM-274 / CRM-275) 🔐
 
-`/api/admin/connectors` (`modules/connectors/connector.routes.ts`; `authenticate`, Channels and integrations admin area,
-`Cache-Control: no-store`). Secrets are write-only.
+Part of `/api/admin/integrations` (`modules/integrations/integration.routes.ts`, served by `connector.service.ts`;
+`authenticate`, Channels and integrations admin area, `Cache-Control: no-store` on reads and tests). Secrets are write-only.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/` | → `[{ key, label, category (calendar \| video \| email \| leads \| messaging \| telephony), description, availability (live \| coming_soon \| planned), planItem, managedOn (calendar \| hub \| null), enabled (null when not built), health (ok \| warning \| error \| off \| not_configured \| unavailable), healthText, lastRunAt, lastOkAt, lastErrorAt, lastError, usage: { value, label } \| null, setup? }]` in catalog order. Google / Microsoft from `IntegrationProvider` and the people they sync (usage = people syncing); QuickEmailVerification from `Connector` (usage = calls in the last 30 days) with `setup: { keySource: page \| server \| null, savedKey: { last4, updatedAt, updatedBy } \| null, serverKey, encryptionReady, serverEnabled, paused }` |
+| GET | `/overview` | → `[{ key, label, category (calendar \| video \| email \| leads \| messaging \| telephony), description, availability (live \| coming_soon \| planned), planItem, managedOn (calendar \| overview \| null), enabled (null when not built), health (ok \| warning \| error \| off \| not_configured \| unavailable), healthText, lastRunAt, lastOkAt, lastErrorAt, lastError, usage: { value, label } \| null, setup? }]` in catalog order. Google / Microsoft from `IntegrationProvider` and the people they sync (usage = people syncing); QuickEmailVerification from `Connector` (usage = calls in the last 30 days) with `setup: { keySource: page \| server \| null, savedKey: { last4, updatedAt, updatedBy } \| null, serverKey, encryptionReady, serverEnabled, paused }` |
 | PUT | `/quickemailverification` | `{ enabled?, apiKey? (8–200, sealed) }` → the connector. 503 `INTEGRATIONS_NOT_READY` (no `INTEGRATIONS_ENCRYPTION_KEY`) when a key is sent. Audited CONFIG on `Connector` (`apiKey: added \| replaced`, never the key) |
 | DELETE | `/quickemailverification/key` | → the connector; the server's `QUICKEMAILVERIFICATION_API_KEY`, if any, is used again. Audited (`apiKey: removed`) |
 | POST | `/quickemailverification/test` | `{ apiKey? }` (a typed key, else the key in use) → `{ ok, code: ok \| invalid_key \| out_of_credits \| rate_limited \| unreachable \| provider_error, message, remainingCredits, testedAt, keySource }`. One credit (checks `test@example.com`). 6 / min per admin (shared with the calendar tests); 409 `CONNECTOR_NOT_CONFIGURED` without a key |
@@ -1605,13 +1605,13 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 409 | `VERSION_CONFLICT` | Stale PDF template version |
 | 409 | `CITY_IN_USE` | Deleting a city still used by records |
 | 409 | `DUPLICATE_HOLIDAY` | Holidays: that occasion is already a holiday on that date |
-| 409 | `INTEGRATION_NOT_CONFIGURED` | API Integrations: switching a provider on without complete credentials (Google: a readable key; Microsoft: client id, readable secret, tenant) |
-| 409 | `INTEGRATION_NOT_TESTED` | API Integrations: switching a provider on without a passing app-level Test connection since its credentials last changed |
-| 409 | `DOMAIN_IN_USE` | API Integrations: a domain already served by the other calendar provider, or removing a company domain a provider still serves |
-| 409 | `CALENDAR_NOT_SYNCED` | API Integrations › People: "Check now" for a person without a live calendar row |
-| 409 | `INTEGRATION_NOT_AVAILABLE` | API Integrations: Zoom before video meetings ship (Phase 3) |
+| 409 | `INTEGRATION_NOT_CONFIGURED` | Integrations: switching a provider on without complete credentials (Google: a readable key; Microsoft: client id, readable secret, tenant) |
+| 409 | `INTEGRATION_NOT_TESTED` | Integrations: switching a provider on without a passing app-level Test connection since its credentials last changed |
+| 409 | `DOMAIN_IN_USE` | Integrations: a domain already served by the other calendar provider, or removing a company domain a provider still serves |
+| 409 | `CALENDAR_NOT_SYNCED` | Integrations › People: "Check now" for a person without a live calendar row |
+| 409 | `INTEGRATION_NOT_AVAILABLE` | Integrations: Zoom before video meetings ship (Phase 3) |
 | 409 | `EXTERNAL_EVENT_LOCKED` | Activities: changing the subject, times, all-day, location, attendees or owner of a meeting a customer organized in their calendar (P2-8, as of 2026-11-26) |
-| 409 | `MEETING_IMPORT_OFF` | API Integrations › People: turning "Import customer meetings" on for a person while the company switch is off (P2-8) |
+| 409 | `MEETING_IMPORT_OFF` | Integrations › People: turning "Import customer meetings" on for a person while the company switch is off (P2-8) |
 | 409 | `FOLLOW_UP_ACTIVITY_LOCKED` | Activities: changing the type, times, status, owner or related record of a lead / opportunity follow-up activity, or deleting one (change it on the record) |
 | 409 | `VIDEO_PROVIDER_NOT_CONNECTED` | Activities: a new Video meeting choice the (new) owner's company calendar can't make (no live calendar, the other provider, or Zoom for now) (`errors[].path` `videoMeeting`; P3-1). An owner change alone is never refused: the link shows `failed provider_unavailable` instead |
 | 409 | `VIDEO_MEETING_LOCKED` | Activities: the owner removing or changing a ready Microsoft Teams link ("Cancel and create a new meeting to remove the Teams link."; P3-1); a new owner may |
@@ -1634,7 +1634,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 413 | – | Body over its limit |
 | 429 | `RATE_LIMITED` | See §3 |
 | 503 | `SERVER_BUSY` | Lock timeout / DB couldn't start a transaction (`Retry-After: 2`) |
-| 503 | `INTEGRATIONS_NOT_READY` | API Integrations: storing a secret or key while `INTEGRATIONS_ENCRYPTION_KEY` is not set |
+| 503 | `INTEGRATIONS_NOT_READY` | Integrations: storing a secret or key while `INTEGRATIONS_ENCRYPTION_KEY` is not set |
 | 503 | `CALENDAR_UNAVAILABLE` | Public booking: the owner's company calendar can't be read now, so no times are offered and nothing is booked |
 | 503 | `IMPORT_QUEUE_UNAVAILABLE` | Large import or cancel without Redis; status poll without Redis for an import with no `ImportRun` |
 | 503 | `SESSIONS_UNAVAILABLE` | Signing out one session while Redis is down |
@@ -1664,7 +1664,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
   `calendarConnections.service.ts` (`getOwn` only), `useCalendarConnections.ts` (`useOwnCalendarSync`, query key
   `calendarConnections`), `calendarConnections.types.ts` (contract-tested against the API constants),
   `CalendarConnectionsCard.tsx` (status only; its props are kept for compatibility and ignored) and
-  `CalendarSyncStatusAlert.tsx` (Calendar page notice while the status is error / paused). Admin › API Integrations
+  `CalendarSyncStatusAlert.tsx` (Calendar page notice while the status is error / paused). Admin › Integrations
   writes broadcast `notifyCrmUpdate('/api/admin/integrations')`; QueryProvider also refreshes the `calendarConnections`
   keys on them.
 

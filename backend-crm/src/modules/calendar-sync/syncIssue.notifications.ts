@@ -10,7 +10,7 @@ import { ADMIN_ERROR_MESSAGES, type TokenErrorCode } from './syncErrors.js';
  * `calendar_sync_issue` (addendum AC9, §4.4): calendar sync problems go to **admins** (roles holding the Channels and
  * integrations admin area, SEC-10), never to the employee, who can't fix anything themselves. A system kind: always delivers (no UserPreference column).
  *   - app-level (a provider can't be used): one per provider + code + business day,
- *     dedupe `calendar_sync_issue:<provider>:<code>:<business date>:<admin>`; opens Admin › API Integrations.
+ *     dedupe `calendar_sync_issue:<provider>:<code>:<business date>:<admin>`; opens Admin › Integrations.
  *   - user-level digest (written by the nightly run when ≥ 1 row went to `error` that business day): one per day,
  *     dedupe `calendar_sync_issue:users:<business date>:<admin>`; opens the People tab filtered to calendar problems.
  */
@@ -20,7 +20,7 @@ export function businessDateOf(now: Date): string {
     return new Intl.DateTimeFormat('en-CA', { timeZone: ENV.BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
-/** Active logins of the Channels and integrations admin area (the recipients: they can fix API Integrations; SEC-10). */
+/** Active logins of the Channels and integrations admin area (the recipients: they can fix Integrations; SEC-10). */
 export async function adminRecipients(): Promise<string[]> {
     await ensureFresh();
     const rows = await prisma.user.findMany({ where: { isActive: true, role: { in: adminRoleNames('channels') } }, select: { username: true } });
@@ -51,7 +51,7 @@ export function userIssuesDigest(admins: readonly string[], count: number, now: 
         username,
         kind: 'calendar_sync_issue',
         title: count === 1 ? "1 person's calendar isn't syncing" : `${count} people's calendars aren't syncing`,
-        body: 'Open Admin › API Integrations › People to see why.',
+        body: 'Open Admin › Integrations › People to see why.',
         entityModule: ADMIN_INTEGRATIONS_ENTITY_MODULE,
         entityId: PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID,
         actor: 'system',

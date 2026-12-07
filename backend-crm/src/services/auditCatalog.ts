@@ -63,7 +63,7 @@ export type AuditEntityType =
     /** An auto-assignment rule (Admin › Automation › Auto-assignment, AUT-02). */
     | 'AssignmentRule'
     | 'City'
-    /** A provider's company set-up on Admin › API Integrations (Google, Microsoft 365, Zoom); id = provider key. */
+    /** A provider's company set-up on Admin › Integrations (Google, Microsoft 365, Zoom); id = provider key. */
     | 'IntegrationProvider'
     /** A hub connector's set-up on Admin › Integrations (QuickEmailVerification, …; INT-07); id = connector key. Keys never appear. */
     | 'Connector'
@@ -73,12 +73,12 @@ export type AuditEntityType =
     | 'EmailTemplate'
     /** An employee's company calendar sync row (Calendar Phase 2 P2-2b): ENROL / STOP (P2-2's CONNECT / DISCONNECT remain in history). */
     | 'CalendarConnection'
-    /** An admin's calendar choice for one person (Admin › API Integrations › People): provider override, exclusion. */
+    /** An admin's calendar choice for one person (Admin › Integrations › People): provider override, exclusion. */
     | 'CalendarSyncUser'
     /** A public booking page of one employee (Calendar Phase 4, booking-links); CREATE / UPDATE (turned off = UPDATE). */
     | 'BookingLink'
     /**
-     * One employee's email logging (Calendar Phase 4, Admin › API Integrations › People): the admin's switch (CREATE /
+     * One employee's email logging (Calendar Phase 4, Admin › Integrations › People): the admin's switch (CREATE /
      * UPDATE `{ username, mode: { from, to } }`) and purges of their logged emails (PURGE `{ username, copies, emails }`).
      */
     | 'LoggedEmailMailbox'
@@ -484,9 +484,9 @@ export function moduleTitle(key: string | undefined | null): string | undefined 
         .join(' ');
 }
 
-/** Names of the providers on Admin › API Integrations (integration.constants.ts has the same list). */
+/** Names of the providers on Admin › Integrations (integration.constants.ts has the same list). */
 const INTEGRATION_PROVIDER_LABELS: Record<string, string> = { google: 'Google Workspace', microsoft: 'Microsoft 365', zoom: 'Zoom' };
-/** Hub connectors (modules/connectors/connector.catalog.ts HUB_CONNECTORS). */
+/** Hub connectors (modules/integrations/connector.catalog.ts HUB_CONNECTORS). */
 const CONNECTOR_LABELS: Record<string, string> = { quickemailverification: 'QuickEmailVerification', indiamart: 'IndiaMART' };
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);

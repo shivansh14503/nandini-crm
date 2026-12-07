@@ -78,7 +78,7 @@ export function secretExpiringNotifications(admins: readonly string[], input: { 
         username: admin,
         kind: 'integration_secret_expiring',
         title: `${name} client secret expires on ${input.expiresOn}`,
-        body: 'Create a new client secret and paste it in Admin › API Integrations before then, or calendar sync stops.',
+        body: 'Create a new client secret and paste it in Admin › Integrations before then, or calendar sync stops.',
         entityModule: ADMIN_INTEGRATIONS_ENTITY_MODULE,
         entityId: input.provider,
         actor: 'system',

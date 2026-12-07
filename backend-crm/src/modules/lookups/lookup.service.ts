@@ -27,7 +27,7 @@ import { isListed, loadAssignScope, mayAssign } from '../assignment/assignmentPo
  * column) and stay open to every signed-in user, as before. Lists that CRM writes change
  * (organizations, contacts, products, partner companies and their contacts, cities) are dropped by those writes
  * (`cache:lookups:<entity>*`, `cache:address-master:cities:*`) and read with `getOrSetGuarded`, so a list read while
- * a write commits is never cached; so does the user directory (company emails are edited on Admin › API Integrations).
+ * a write commits is never cached; so does the user directory (company emails are edited on Admin › Integrations).
  * Lists the CRM never writes (nature of calls, countries and states) only expire by TTL and use plain `getOrSet`.
  */
 

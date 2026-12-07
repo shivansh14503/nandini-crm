@@ -207,7 +207,7 @@ describe('redact', () => {
 });
 
 describe('integration audit entities', () => {
-    it('files provider set-ups under API Integrations as CONFIG, connections under the calendar', () => {
+    it('files provider set-ups under Integrations as CONFIG, connections under the calendar', () => {
         assert.equal(moduleFor('IntegrationProvider'), 'admin-integrations');
         assert.equal(categoryFor('IntegrationProvider', 'UPDATE'), 'CONFIG');
         assert.equal(severityFor('UPDATE', categoryFor('IntegrationProvider', 'UPDATE')), 'NOTICE');

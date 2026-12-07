@@ -21,7 +21,7 @@ describe('removed per-user OAuth routes', () => {
         assert.deepEqual(routesOf(connectionRouter), ['GET /', 'POST /sync']);
     });
 
-    it('Admin › API Integrations has no connection list or disconnect, and has the People calendar routes', () => {
+    it('Admin › Integrations has no connection list or disconnect, and has the People calendar routes', () => {
         const routes = routesOf(integrationRouter);
         assert.ok(!routes.some((r) => r.includes('/connections')), routes.join(', '));
         assert.ok(routes.includes('PUT /people/:username/calendar'));

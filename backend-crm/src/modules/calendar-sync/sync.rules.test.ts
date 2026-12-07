@@ -145,7 +145,7 @@ describe('push notifications (§4.7)', () => {
         assert.equal(series.dedupeKey, 'calendar_invites_held:series:s1:2026-11-26:palak');
     });
 
-    it('integration_secret_expiring: one per admin and ISO week, opens Admin › API Integrations', () => {
+    it('integration_secret_expiring: one per admin and ISO week, opens Admin › Integrations', () => {
         const rows = secretExpiringNotifications(['admin', 'Ravi'], { provider: 'microsoft', expiresOn: '2026-12-10', now });
         assert.deepEqual(
             rows.map((r) => r.dedupeKey),

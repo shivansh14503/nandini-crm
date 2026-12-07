@@ -86,7 +86,7 @@ import {
 } from './integration.validator.js';
 
 /**
- * Admin › API Integrations (Calendar Phase 2, P2-1; admin-managed calendar connections P2-2b): the company's
+ * Admin › Integrations (Calendar Phase 2, P2-1; admin-managed calendar connections P2-2b): the company's
  * credentials for Google Workspace (a service account key with domain-wide delegation), Microsoft 365 (an Entra app with
  * application permissions) and Zoom (sealed secrets, settings, the two-step "Test connection"), the email domains each
  * calendar provider serves, the calendar-sync settings, which Followup Types go to calendars, and the People list with
@@ -1038,7 +1038,7 @@ export const integrationService = {
         if (!target) throw HttpError.notFound(`User '${username}' not found.`);
         const owner = target.username;
         if (input.importMeetings === true) {
-            // P2-8: the per-person switch needs the company switch (Admin › API Integrations › Calendar sync settings).
+            // P2-8: the per-person switch needs the company switch (Admin › Integrations › Calendar sync settings).
             if (!(await loadCalendarSettings()).allowMeetingImport) {
                 throw conflict('Turn on "Bring in meetings with customers" in the calendar sync settings first.', 'MEETING_IMPORT_OFF', ['importMeetings']);
             }

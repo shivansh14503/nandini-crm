@@ -1,9 +1,9 @@
 /**
  * The connectors of Admin › Integrations (admin plan INT-07, Jira CRM-274): every outside service the CRM talks to or
- * will talk to, in the order the hub shows them. Pure. Mirrored by frontend-crm/src/types/connector.types.ts
+ * will talk to, in the order the All integrations tab shows them. Pure. Mirrored by frontend-crm/src/types/integration.types.ts
  * (contractSync.test.ts checks it).
  *
- * - live: built; the hub shows on / off, health, last run, last error and usage.
+ * - live: built; the All integrations tab shows on / off, health, last run, last error and usage.
  * - coming_soon: the next plan item builds it (named in `planItem`).
  * - planned: a later phase.
  */
@@ -31,10 +31,10 @@ export interface ConnectorDef {
     /** Admin plan item that builds or built it. */
     planItem: string;
     /**
-     * Where it is set up: `calendar` = Admin › API Integrations (Google, Microsoft, Zoom: IntegrationProvider), `hub` =
-     * on the hub itself (Connector row). Null until it is built.
+     * Where it is set up: `calendar` = the Calendar & email tab (Google, Microsoft, Zoom: IntegrationProvider),
+     * `overview` = the All integrations tab itself (Connector row). Null until it is built.
      */
-    managedOn: 'calendar' | 'hub' | null;
+    managedOn: 'calendar' | 'overview' | null;
 }
 
 export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
@@ -72,7 +72,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
         description: 'Checks that an email address has a real mailbox when it is saved, and in bulk from Admin › Email Validation.',
         availability: 'live',
         planItem: 'INT-07',
-        managedOn: 'hub',
+        managedOn: 'overview',
     },
     {
         key: 'indiamart',
@@ -114,12 +114,12 @@ export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
 
 export const CONNECTOR_KEYS = CONNECTOR_CATALOG.map((c) => c.key);
 
-/** Connectors whose secrets live in the Connector table (set up on the hub). */
+/** Connectors whose secrets live in the Connector table (set up on the All integrations tab). */
 export const HUB_CONNECTORS = ['quickemailverification'] as const;
 export type HubConnectorKey = (typeof HUB_CONNECTORS)[number];
 export const isHubConnector = (value: unknown): value is HubConnectorKey => typeof value === 'string' && (HUB_CONNECTORS as readonly string[]).includes(value);
 
-/** Days of usage the hub sums. */
+/** Days of usage the All integrations tab sums. */
 export const USAGE_DAYS = 30;
 /** Usage rows older than this are deleted by the nightly purge. */
 export const USAGE_KEEP_DAYS = 400;

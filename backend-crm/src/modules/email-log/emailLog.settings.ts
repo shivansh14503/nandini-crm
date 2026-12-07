@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { EMAIL_VISIBILITIES, MAILBOX_MODES, RETENTION_MONTH_CHOICES, type EmailVisibility, type MailboxMode, type RetentionMonths } from './emailLog.constants.js';
 
 /**
- * Company email-logging settings (Admin › API Integrations › Email logging card), stored as the module setting
+ * Company email-logging settings (Admin › Integrations › Email logging card), stored as the module setting
  * `ModuleSetting (module='activities', key='emailLogging')` and written through `formConfigService.updateModuleSetting`
  * (validated with `emailLoggingSettingsSchema`, registered in formConfig.validator.ts; audited ModuleSetting UPDATE).
  * A missing row or a malformed value reads as the defaults (switched off). Pure.

@@ -195,7 +195,7 @@ const MODULE_LABELS: Record<string, string> = {
     'company-formats': 'Company Formats',
     'list-scorecards': 'List Scorecards',
     'audit-log': 'Audit Log',
-    'admin-integrations': 'API Integrations',
+    'admin-integrations': 'Integrations',
     'admin-settings': 'Admin Settings',
     'security-groups': 'Security Groups',
     'mass-update': 'Mass Update',

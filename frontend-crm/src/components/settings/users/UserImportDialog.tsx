@@ -627,7 +627,7 @@ function UserImportWizard({ open, onClose }: UserImportDialogProps) {
                                     />
                                     <Typography sx={{ ...noteSx, fontSize: '0.72rem', overflowWrap: 'anywhere' }}>
                                         {outsideDomain > 0 ? `${plural(outsideDomain, 'row uses', 'rows use')} another domain. ` : ''}
-                                        Company domains: {companyDomains.join(', ') || 'none set (Admin › API Integrations)'}.
+                                        Company domains: {companyDomains.join(', ') || 'none set (Admin › Integrations)'}.
                                     </Typography>
                                 </Box>
                             )}

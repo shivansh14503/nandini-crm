@@ -20,7 +20,7 @@ import { withoutMutedRecipients } from './notification.preferences.js';
 /**
  * `calendar_sync_issue` (Calendar Phase 2 P2-2b): admins only. A calendar provider can't be used (entityModule
  * `admin-integrations`, entityId the provider), or the nightly digest of people whose calendar isn't syncing (entityId
- * `people:calendar_problem`). It opens Admin › API Integrations. P2-2's `calendar_reconnect` is retired (its rows were
+ * `people:calendar_problem`). It opens Admin › Integrations. P2-2's `calendar_reconnect` is retired (its rows were
  * deleted by migration 20261128090000_calendar_admin_connect).
  *
  * P2-3b (the push engine, calendar-sync/sync.notifications.ts), system kinds that always deliver:
