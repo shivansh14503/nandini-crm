@@ -53,7 +53,8 @@ export interface DrawerActionButtonProps {
     icon?: React.ReactNode;
     variant?: 'text' | 'outlined' | 'contained';
     disabled?: boolean;
-    tooltip?: string;
+    /** Text or content (e.g. a list of what is missing) shown on hover. */
+    tooltip?: React.ReactNode;
     sx?: SxProps<Theme>;
 }
 

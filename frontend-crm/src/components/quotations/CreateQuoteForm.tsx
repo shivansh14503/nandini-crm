@@ -6,7 +6,7 @@ import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, type FieldErrors, type Path } from 'react-hook-form';
 import { focusFormField } from '@/utils/formFocus';
-import { Box, Alert } from '@mui/material';
+import { Box, Alert, Button } from '@mui/material';
 
 // Icons
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -23,7 +23,8 @@ import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, us
 import { LineItemsPending } from '@/components/forms/LineItemsPending';
 import { useQueryClient } from '@tanstack/react-query';
 import { useQuotation } from '@/hooks/queries/useQuotations';
-import { opportunityDetailQuery } from '@/hooks/queries/useOpportunities';
+import { opportunityDetailQuery, useOpportunityQuoteReadiness } from '@/hooks/queries/useOpportunities';
+import { QuoteReadinessList } from '@/components/opportunities/QuoteReadinessList';
 import { organizationDetailQuery } from '@/hooks/queries/useOrganizations';
 import { contactDetailQuery } from '@/hooks/queries/useContacts';
 import { useAuth } from '@/context/AuthContext';
@@ -315,6 +316,10 @@ export function CreateQuoteForm({
     const [creatingFromOpportunity, setCreatingFromOpportunity] = useState<boolean>(() => mode === 'create' && Boolean(opportunityId));
     const [activeTab, setActiveTab] = useResetTab<QuotationTabKey>('overview');
     const [addressPrepopulated, setAddressPrepopulated] = useState(true);
+    // A new quotation needs a complete opportunity (CRM-279): reached by its URL, the page says what is missing (Save
+    // is refused by the API until then).
+    const { data: readiness } = useOpportunityQuoteReadiness(opportunityId, { enabled: mode === 'create' });
+    const quoteMissing = mode === 'create' ? (readiness?.missing ?? []) : [];
 
     const { methods, toast, showToast, closeToast, stepwise } =
         useRhfForm<QuotationFormData>({
@@ -627,6 +632,21 @@ export function CreateQuoteForm({
                         <Box sx={{ p: 2.5, pb: 0 }}>
                             <Alert severity="info">
                                 This version has been revised. It stays as it was sent and can&apos;t be edited; open its latest version to make changes.
+                            </Alert>
+                        </Box>
+                    )}
+                    {quoteMissing.length > 0 && opportunityId && (
+                        <Box sx={{ p: 2.5, pb: 0 }}>
+                            <Alert
+                                severity="error"
+                                sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { minWidth: 0 } }}
+                                action={
+                                    <Button color="inherit" size="small" onClick={() => router.push(ROUTES.OPPORTUNITY_EDIT(opportunityId))}>
+                                        Edit Opportunity
+                                    </Button>
+                                }
+                            >
+                                <QuoteReadinessList missing={quoteMissing} />
                             </Alert>
                         </Box>
                     )}

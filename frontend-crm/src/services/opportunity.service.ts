@@ -1,4 +1,6 @@
-import type { Opportunity, OpportunityFormData } from '../types/opportunity.types';
+import type { Opportunity, OpportunityFormData, OpportunityQuoteReadiness } from '../types/opportunity.types';
+import type { ApiResponse } from '../types/api.types';
+import { apiClient } from './apiClient';
 import { createCrudService } from './base.service';
 import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 
@@ -18,4 +20,7 @@ export const opportunityService = {
     ...createListQueryApi<Opportunity, OpportunityListPill, OpportunityListBucket>('/api/opportunities'),
     /** The opportunities whose label (`opportunityLabel`) is exactly the text (POST /resolve). */
     ...createResolveApi<Opportunity>('/api/opportunities'),
+    /** What the opportunity still needs before Create Quote (GET /:id/quote-readiness, CRM-279). */
+    quoteReadiness: async (id: string): Promise<OpportunityQuoteReadiness> =>
+        (await apiClient.get<ApiResponse<OpportunityQuoteReadiness>>(`/api/opportunities/${encodeURIComponent(id)}/quote-readiness`)).data,
 };

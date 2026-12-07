@@ -41,6 +41,7 @@ import {
     type QuotationInput,
 } from './quotation.validator.js';
 import { loadQuoteStageConfig, markQuotationRevised, opportunityHasQuotations, quotationSuperseded, reviseEarlierQuotations, startingQuoteStage } from './quotation.stageRules.js';
+import { assertOpportunityQuoteReady } from '../opportunities/opportunity.quoteReadiness.js';
 
 /**
  * A new version made by "Revise Quotation" (quotation.revisions.ts, Jira CRM-235 / 236 / 237): its number
@@ -413,6 +414,8 @@ export const quotationService = {
 
     async create(body: unknown, user: AuthUser): Promise<QuotationDto> {
         const input = quotationInputSchema.parse(body);
+        // Create Quote needs a complete opportunity: address, a line item, its required fields (CRM-279).
+        if (input.opportunityId) await assertOpportunityQuoteReady(input.opportunityId);
         const fieldConfig = await loadModuleFieldConfig('quotations');
         input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
         assertNotInPast(quotationPastChecks(input));
