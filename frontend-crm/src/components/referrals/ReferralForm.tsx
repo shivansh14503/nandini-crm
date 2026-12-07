@@ -27,7 +27,7 @@ import {
     RhfPhoneField,
     RhfSelect,
     RhfTextField,
-    SectionLabel,
+    FormSection,
     useRhfForm,
 } from '@/components/forms';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
@@ -77,34 +77,35 @@ const STATUS_OPTIONS = [...REFERRAL_STATUSES];
 export function ReferralFormFields() {
     return (
         <>
-            <SectionLabel icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Referral Details" />
-            <FormGrid columns={3}>
-                <RhfTextField<ReferralFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" />
-                <RhfPhoneField<ReferralFormData> name="mobile" label="Mobile" required hint="Primary mobile" placeholder="e.g. 9876543210" />
-                <RhfPhoneField<ReferralFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" />
-                {/* Plain text, not an organization picker. */}
-                <RhfTextField<ReferralFormData>
-                    name="companyName"
-                    label="Company Name"
-                    uppercase
-                    maxLength={FIELD_MAX_LENGTH.organizationName}
-                    placeholder="e.g. KHANNA & ASSOCIATES"
-                />
-                <RhfSelect<ReferralFormData>
-                    name="status"
-                    label="Status"
-                    required
-                    hint="Only Active referrals can be picked as Referred By"
-                    options={STATUS_OPTIONS}
-                    placeholder="Select Status"
-                />
-                {/* Required by default; the form builder can relax it. */}
-                <RhfEmailList name="emailAddress" />
-                <RhfSelect<ReferralFormData> name="designation" label="Designation" options={CONTACT_DESIGNATIONS} placeholder="Select Designation" />
-                <RhfSelect<ReferralFormData> name="department" label="Department" options={CONTACT_DEPARTMENTS} placeholder="Select Department" />
-                <RhfLookup<ReferralFormData> name="assignedTo" label="Assigned to" lookupType="user" required placeholder="Select assigned sales rep" />
-            </FormGrid>
-            <DynamicModuleCustomFields module="referrals" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+            <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Referral Details">
+                <FormGrid columns={3}>
+                    <RhfTextField<ReferralFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" />
+                    <RhfPhoneField<ReferralFormData> name="mobile" label="Mobile" required hint="Primary mobile" placeholder="e.g. 9876543210" />
+                    <RhfPhoneField<ReferralFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" />
+                    {/* Plain text, not an organization picker. */}
+                    <RhfTextField<ReferralFormData>
+                        name="companyName"
+                        label="Company Name"
+                        uppercase
+                        maxLength={FIELD_MAX_LENGTH.organizationName}
+                        placeholder="e.g. KHANNA & ASSOCIATES"
+                    />
+                    <RhfSelect<ReferralFormData>
+                        name="status"
+                        label="Status"
+                        required
+                        hint="Only Active referrals can be picked as Referred By"
+                        options={STATUS_OPTIONS}
+                        placeholder="Select Status"
+                    />
+                    {/* Required by default; the form builder can relax it. */}
+                    <RhfEmailList name="emailAddress" />
+                    <RhfSelect<ReferralFormData> name="designation" label="Designation" options={CONTACT_DESIGNATIONS} placeholder="Select Designation" />
+                    <RhfSelect<ReferralFormData> name="department" label="Department" options={CONTACT_DEPARTMENTS} placeholder="Select Department" />
+                    <RhfLookup<ReferralFormData> name="assignedTo" label="Assigned to" lookupType="user" required placeholder="Select assigned sales rep" />
+                </FormGrid>
+            </FormSection>
+            <DynamicModuleCustomFields module="referrals" tabKey="overview" sx={{ px: 0, pb: 0 }} />
         </>
     );
 }

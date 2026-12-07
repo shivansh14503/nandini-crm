@@ -15,7 +15,8 @@ import {
     FormGrid,
     FormGridItem,
     ReadOnlyField,
-    SectionLabel,
+    FormSection,
+    SECTION_CARD_GAP,
     fieldSx,
     CountrySelectField,
     StateRegionField,
@@ -39,15 +40,8 @@ type Side = 'billing' | 'shipping';
 
 /** Country + State, City + PIN side by side within each address column; one column on phones. */
 const ADDRESS_GRID_COLUMNS = { sm: 2 };
-/** Heading row of each address column. Same fixed height on both sides, so the fields below line up. */
-const headerRowSx = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 1,
-    minHeight: 32,
-} as const;
+/** Same minimum header height on both address cards (the shipping one holds a checkbox), so the fields below line up. */
+const headerRowSx = { minHeight: 58 } as const;
 
 /** Field keys per column; street is stored in both `*Street` and `*Address`, which the form keeps in sync. */
 const KEYS = {
@@ -171,18 +165,16 @@ export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabPro
         const billing = line('billing');
         const shipping = line('shipping');
         return (
-            <Box sx={{ p: { xs: 2.5, md: 3.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3.5 }}>
+            <Box sx={{ p: { xs: 2.5, md: 3.5 }, display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: SECTION_CARD_GAP }}>
                 {billing && (
-                    <Box>
-                        <SectionLabel icon={<PlaceOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Address" />
+                    <FormSection noGap icon={<PlaceOutlinedIcon />} label="Billing Address">
                         <ReadOnlyField label="Address" value={billing} copyable />
-                    </Box>
+                    </FormSection>
                 )}
                 {shipping && (
-                    <Box>
-                        <SectionLabel icon={<LocalShippingOutlinedIcon sx={{ fontSize: 18 }} />} label="Shipping Address" />
+                    <FormSection noGap icon={<LocalShippingOutlinedIcon />} label="Shipping Address">
                         <ReadOnlyField label="Address" value={shipping} copyable />
-                    </Box>
+                    </FormSection>
                 )}
             </Box>
         );
@@ -193,23 +185,23 @@ export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabPro
             <Box
                 sx={{
                     display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                    gap: 3.5,
+                    gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
+                    gap: SECTION_CARD_GAP,
                 }}
             >
                 {/* ── LEFT COLUMN: Billing Address ─────────────────── */}
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                    <Box sx={headerRowSx}>
-                        <SectionLabel icon={<PlaceOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Address" sx={{ mb: 0 }} />
-                    </Box>
+                <FormSection noGap icon={<PlaceOutlinedIcon />} label="Billing Address" headerSx={headerRowSx}>
                     {renderColumn('billing')}
-                </Box>
+                </FormSection>
 
                 {/* ── RIGHT COLUMN: Shipping Address ────────────────── */}
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                    <Box sx={headerRowSx}>
-                        <SectionLabel icon={<LocalShippingOutlinedIcon sx={{ fontSize: 18 }} />} label="Shipping Address" sx={{ mb: 0 }} />
-                        {!isView && (
+                <FormSection
+                    noGap
+                    icon={<LocalShippingOutlinedIcon />}
+                    label="Shipping Address"
+                    headerSx={headerRowSx}
+                    action={
+                        !isView && (
                             <FormControlLabel
                                 control={
                                     <Checkbox
@@ -226,10 +218,11 @@ export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabPro
                                 }
                                 sx={{ m: 0 }}
                             />
-                        )}
-                    </Box>
+                        )
+                    }
+                >
                     {renderColumn('shipping')}
-                </Box>
+                </FormSection>
             </Box>
         </Box>
     );

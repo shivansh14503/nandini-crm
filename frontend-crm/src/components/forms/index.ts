@@ -6,6 +6,7 @@ export * from './FormHeader';
 export * from './FormStickyFooter';
 export * from './StyledSelect';
 export * from './SectionLabel';
+export * from './SectionCard';
 export * from './EmailRow';
 export * from './FieldNotice';
 export * from './ExistingRecordMatches';

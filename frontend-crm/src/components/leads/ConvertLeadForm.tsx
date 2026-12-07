@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { leadDetailQuery } from '@/hooks/queries/useLeads';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
-import { Box, Divider } from '@mui/material';
+import { Box } from '@mui/material';
 
 // Icons
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
@@ -19,7 +19,7 @@ import { AppToast } from '../common/AppToast';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton } from '../common/skeletons';
-import { RhfCheckbox, SectionLabel, useDuplicateConfirm, useRhfForm } from '@/components/forms';
+import { RhfCheckbox, FormSection, useDuplicateConfirm, useRhfForm } from '@/components/forms';
 import { ROUTES } from '@/config/constants';
 import type { Lead } from '@/types/lead.types';
 import {
@@ -75,8 +75,6 @@ const convertButtonSx = {
         boxShadow: 'none',
     },
 } as const;
-
-const sectionDividerSx = { my: 3.5, borderColor: 'var(--mui-palette-border-light)' } as const;
 
 /**
  * Editable inputs get a darker outline and the locked ones (values from the lead, see LeadLocked) a soft fill, so the
@@ -322,32 +320,26 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
                         }
                     >
                         <Box sx={inputStatesSx}>
-                            <SectionLabel
-                                icon={<PersonOutlineOutlinedIcon sx={{ fontSize: 18 }} />}
-                                label="1. Create Contact OR Select Contact"
-                            />
-                            <ConvertContactSection />
+                            <FormSection icon={<PersonOutlineOutlinedIcon />} label="1. Create Contact OR Select Contact">
+                                <ConvertContactSection />
+                            </FormSection>
 
-                            <Divider sx={sectionDividerSx} />
+                            <FormSection icon={<BusinessOutlinedIcon />} label="2. Create Organization OR Select Organization">
+                                <ConvertOrganizationSection />
+                            </FormSection>
 
-                            <SectionLabel
-                                icon={<BusinessOutlinedIcon sx={{ fontSize: 18 }} />}
-                                label="2. Create Organization OR Select Organization"
-                            />
-                            <ConvertOrganizationSection />
-
-                            <Divider sx={sectionDividerSx} />
-
-                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 1 }}>
-                                <SectionLabel
-                                    icon={<MonetizationOnOutlinedIcon sx={{ fontSize: 18 }} />}
-                                    label="3. Create Opportunity"
-                                    sx={{ mb: 0 }}
-                                />
-                                {/* Off when the deal already has an opportunity: the lead converts without creating another. */}
-                                <RhfCheckbox<ConvertLeadFormValues> name="createOpportunity" label="Create a new opportunity" />
-                            </Box>
-                            <ConvertOpportunitySection />
+                            <FormSection
+                                icon={<MonetizationOnOutlinedIcon />}
+                                label="3. Create Opportunity"
+                                action={
+                                    /* Off when the deal already has an opportunity: the lead converts without creating another. */
+                                    <Box sx={{ display: 'flex', alignItems: 'center', '& .MuiFormControlLabel-root': { mb: 0 } }}>
+                                        <RhfCheckbox<ConvertLeadFormValues> name="createOpportunity" label="Create a new opportunity" />
+                                    </Box>
+                                }
+                            >
+                                <ConvertOpportunitySection />
+                            </FormSection>
                         </Box>
                     </CommonFormLayout>
                     {duplicateDialog}

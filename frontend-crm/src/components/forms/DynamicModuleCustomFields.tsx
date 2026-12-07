@@ -10,7 +10,7 @@ import type { CrmModuleKey } from '@/types/formConfig.types';
 import { CUSTOM_FIELDS_KEY, groupSections, isEmptyValue } from '@/utils/formConfig';
 import { DynamicFormField } from './DynamicFormField';
 import { FormGrid } from './FormGrid';
-import { SectionLabel } from './SectionLabel';
+import { FormSection, SECTION_CARD_GAP } from './SectionCard';
 import { MovedFieldSlot, useMovedFields } from './useConfiguredChildren';
 
 export { useConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
@@ -89,10 +89,14 @@ export function DynamicModuleCustomFields({ module, tabKey, sx }: DynamicModuleC
     if (sections.length === 0) return null;
 
     return (
-        <Box sx={[{ px: { xs: 2.5, md: 3.5 }, pb: 3.5, display: 'flex', flexDirection: 'column', gap: 3.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+        <Box
+            sx={[
+                { px: { xs: 2.5, md: 3.5 }, pb: 3.5, display: 'flex', flexDirection: 'column', '&:not(:first-child)': { mt: SECTION_CARD_GAP } },
+                ...(Array.isArray(sx) ? sx : [sx]),
+            ]}
+        >
             {sections.map((section) => (
-                <Box key={`${section.tabKey}:${section.sectionKey}`}>
-                    <SectionLabel label={section.sectionLabel} sx={{ mb: 2 }} />
+                <FormSection key={`${section.tabKey}:${section.sectionKey}`} label={section.sectionLabel}>
                     <FormGrid columns={3}>
                         {section.fields.map((field) => {
                             const movedNode = field.isSystem ? nodeOf.get(field.fieldKey) : undefined;
@@ -103,7 +107,7 @@ export function DynamicModuleCustomFields({ module, tabKey, sx }: DynamicModuleC
                             );
                         })}
                     </FormGrid>
-                </Box>
+                </FormSection>
             ))}
         </Box>
     );

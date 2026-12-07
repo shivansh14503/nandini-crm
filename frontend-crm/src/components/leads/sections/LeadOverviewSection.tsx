@@ -12,7 +12,7 @@ import {
     fieldSx,
     FormGrid,
     FormGridItem,
-    SectionLabel,
+    FormSection,
     FIELD_MAX_LENGTH,
     RhfTextField,
     RhfUppercaseField,
@@ -55,8 +55,10 @@ import { useLeadRatingConfig } from '@/utils/leadRating';
 import { activeOptionValues } from '@/utils/formConfig';
 import { Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
+import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
 
-const groupLabelSx = { mb: 2 } as const;
 /** Set only by the Convert Lead flow, never picked by hand. */
 const CONVERT_ONLY_STATUSES = ['Converted'];
 
@@ -205,10 +207,9 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
     }, [organizationName, getFieldState, getValues, setValue]);
 
     return (
-        <Box sx={{ p: { xs: 2.5, md: 3.5 }, display: 'flex', flexDirection: 'column', gap: 3.5 }}>
+        <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
             {/* ── Contact person ── */}
-            <Box>
-                <SectionLabel label="CONTACT PERSON" sx={groupLabelSx} />
+            <FormSection icon={<PersonOutlineOutlinedIcon />} label="CONTACT PERSON">
                 <FormGrid columns={3}>
                     <RhfTextField<LeadFormData> name="name" label="Name" required personName hint="Contact person name" placeholder="Enter contact person name" />
                     <RhfPhoneField<LeadFormData> name="mobile" label="Mobile" required hint="Primary number" notice={mobileNotice} />
@@ -217,11 +218,10 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                     <RhfSelect<LeadFormData> name="department" label="Department" options={LEAD_DEPARTMENTS} placeholder="Select Department" />
                     <RhfEmailList name="emailAddress" emailNotices={emailNotices} />
                 </FormGrid>
-            </Box>
+            </FormSection>
 
             {/* ── Organization ── */}
-            <Box>
-                <SectionLabel label="ORGANIZATION" sx={groupLabelSx} />
+            <FormSection icon={<BusinessOutlinedIcon />} label="ORGANIZATION">
                 <FormGrid columns={3}>
                     <FormField name="organizationName" label="Organization Name" hint="Company the lead belongs to">
                         <OrganizationNameAutocomplete
@@ -270,11 +270,10 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                     <RhfSelect<LeadFormData> name="turnover" label="Turnover" hint="Annual bracket" options={turnoverOptions} placeholder="Select Turnover" />
                     <RhfSelect<LeadFormData> name="noOfEmployee" label="No of Employee" options={employeeOptions} placeholder="Select Employee Bracket" />
                 </FormGrid>
-            </Box>
+            </FormSection>
 
             {/* ── Pipeline & follow-up ── */}
-            <Box>
-                <SectionLabel label="PIPELINE & FOLLOW-UP" sx={groupLabelSx} />
+            <FormSection icon={<TimelineOutlinedIcon />} label="PIPELINE & FOLLOW-UP">
                 <FormGrid columns={3}>
                     <RhfSelect<LeadFormData> name="leadSource" label="Lead Source" required options={leadSourceOptions} placeholder="Select Lead Source" />
                     <RhfSelect<LeadFormData> name="leadType" label="Lead Type" required options={LEAD_TYPES} placeholder="Select Lead Type" />
@@ -343,17 +342,17 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                     />
                     <RhfMultiAutocomplete<LeadFormData> name="productCategory" label="Product Category" required options={PRODUCT_CATEGORIES} placeholder="Search and select products..." />
                 </FormGrid>
-            </Box>
+
+                {/* ── Notes: full width ── */}
+                <FormGrid columns={1} sx={{ mt: 2.5 }}>
+                    <FormGridItem>
+                        {/* Remarks go with a recorded follow-up, so a details-only edit doesn't ask for them. */}
+                        <RhfTextField<LeadFormData> name="remarks" label="Remarks" required={!isEdit || Boolean(response.trim())} hint="Action items / requirement brief" multiline placeholder="Enter specific followup requirement, client demand, or notes..." />
+                    </FormGridItem>
+                </FormGrid>
+            </FormSection>
 
             {followUpPopper}
-
-            {/* ── Notes: full width ── */}
-            <FormGrid columns={1}>
-                <FormGridItem>
-                    {/* Remarks go with a recorded follow-up, so a details-only edit doesn't ask for them. */}
-                    <RhfTextField<LeadFormData> name="remarks" label="Remarks" required={!isEdit || Boolean(response.trim())} hint="Action items / requirement brief" multiline placeholder="Enter specific followup requirement, client demand, or notes..." />
-                </FormGridItem>
-            </FormGrid>
         </Box>
     );
 }

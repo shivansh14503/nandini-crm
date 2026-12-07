@@ -666,14 +666,17 @@ export function SectionBlock({
                 {...headerProps}
                 onPointerDown={sectionDragDisabled ? undefined : onSectionPointerDown}
                 sx={{
+                    // Tinted header strip, as on the section cards of the forms, so each section stands apart.
                     px: 2,
-                    pt: 2,
-                    pb: 0.5,
+                    py: 1,
+                    mb: 0.5,
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: 1,
                     borderTop: first ? 'none' : '1px solid var(--mui-palette-border-main)',
-                    backgroundColor: 'var(--mui-palette-background-paper)',
+                    borderBottom: '1px solid var(--mui-palette-border-light)',
+                    backgroundColor: 'var(--mui-palette-background-subtle)',
                     cursor: sectionDragDisabled ? undefined : 'grab',
                 }}
             >

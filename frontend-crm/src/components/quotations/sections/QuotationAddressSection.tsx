@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Divider, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
@@ -11,7 +12,7 @@ import {
     LockedInputs,
     PICKED_CONTACT_HINT,
     usePickedContactLocks,
-    SectionLabel,
+    FormSection,
     RhfLookup,
     RhfAddressSection,
     RhfPhoneField,
@@ -203,82 +204,80 @@ export function QuotationAddressSection() {
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
             {/* ── Top Section: Organization & Contact Header Grid ── */}
-            <SectionLabel label="ACCOUNT & CONTACT CONTEXT" sx={{ mb: 3 }} />
-
-            <FormGrid columns={3} sx={{ mb: 4 }}>
-                {/* ── Account ── */}
-                <LockedInputs locked={contactLocks.organization}>
-                    <RhfLookup<QuotationFormData, 'organization'>
-                        name="organizationName"
-                        label="Organization Name"
-                        options={orgOptions}
-                        lookupType="organization"
-                        placeholder="Search or select organization..."
-                        hint={contactLocks.organization ? PICKED_CONTACT_HINT : 'Linked client organization'}
-                        maxLength={FIELD_MAX_LENGTH.organizationName}
+            <FormSection icon={<BusinessOutlinedIcon />} label="ACCOUNT & CONTACT CONTEXT">
+                <FormGrid columns={3}>
+                    {/* ── Account ── */}
+                    <LockedInputs locked={contactLocks.organization}>
+                        <RhfLookup<QuotationFormData, 'organization'>
+                            name="organizationName"
+                            label="Organization Name"
+                            options={orgOptions}
+                            lookupType="organization"
+                            placeholder="Search or select organization..."
+                            hint={contactLocks.organization ? PICKED_CONTACT_HINT : 'Linked client organization'}
+                            maxLength={FIELD_MAX_LENGTH.organizationName}
+                        />
+                    </LockedInputs>
+                    {/* Organization, Trade and Mailing Name on one row (CRM-242); Trade Name follows the organization. */}
+                    <LockedField
+                        name="tradeName"
+                        label="Trade Name"
+                        value={tradeName}
+                        placeholder="Not set"
+                        hint="From the organization"
                     />
-                </LockedInputs>
-                {/* Organization, Trade and Mailing Name on one row (CRM-242); Trade Name follows the organization. */}
-                <LockedField
-                    name="tradeName"
-                    label="Trade Name"
-                    value={tradeName}
-                    placeholder="Not set"
-                    hint="From the organization"
-                />
-                <LockedField
-                    name="mailingName"
-                    label="Mailing Name"
-                    value={organizationName ?? ''}
-                    hint="As on billing documents • follows Organization"
-                />
-                {/* Read-only (CRM-207): follows the organization's GSTIN, blank when it is unregistered. */}
-                <LockedField
-                    name="gstNumber"
-                    label="GST Number"
-                    value={gstNumber ?? ''}
-                    placeholder="Unregistered"
-                    hint="From the organization"
-                />
-
-                {/* ── Recipient ── */}
-                <RhfLookup<QuotationFormData, 'contact'>
-                    name="contact"
-                    label="Contact"
-                    required
-                    options={contactOptions}
-                    lookupType="contact"
-                    lockedLookupFilters={organizationContactLookupFilters(organizationName)}
-                    onSelectRecord={handleContactPicked}
-                    onClearRecord={handleContactCleared}
-                    placeholder="Search or select contact..."
-                    hint="Signatory / quote recipient"
-                    fieldSize="md"
-                    maxLength={FIELD_MAX_LENGTH.personName}
-                />
-                <LockedInputs locked={contactLocks.number}>
-                    <RhfPhoneField<QuotationFormData>
-                        name="contactNumber"
-                        label="Contact Number"
-                        placeholder="e.g. 9800000000"
-                        hint={contactLocks.number ? PICKED_CONTACT_HINT : 'Direct phone / WhatsApp'}
+                    <LockedField
+                        name="mailingName"
+                        label="Mailing Name"
+                        value={organizationName ?? ''}
+                        hint="As on billing documents • follows Organization"
                     />
-                </LockedInputs>
-                <LockedInputs locked={contactLocks.email}>
-                    <RhfEmailField<QuotationFormData>
-                        name="contactEmail"
-                        label="Contact Email"
-                        placeholder="contact@company.com"
-                        hint={contactLocks.email ? PICKED_CONTACT_HINT : 'Receives the quotation PDF'}
+                    {/* Read-only (CRM-207): follows the organization's GSTIN, blank when it is unregistered. */}
+                    <LockedField
+                        name="gstNumber"
+                        label="GST Number"
+                        value={gstNumber ?? ''}
+                        placeholder="Unregistered"
+                        hint="From the organization"
                     />
-                </LockedInputs>
-            </FormGrid>
 
-            <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
+                    {/* ── Recipient ── */}
+                    <RhfLookup<QuotationFormData, 'contact'>
+                        name="contact"
+                        label="Contact"
+                        required
+                        options={contactOptions}
+                        lookupType="contact"
+                        lockedLookupFilters={organizationContactLookupFilters(organizationName)}
+                        onSelectRecord={handleContactPicked}
+                        onClearRecord={handleContactCleared}
+                        placeholder="Search or select contact..."
+                        hint="Signatory / quote recipient"
+                        fieldSize="md"
+                        maxLength={FIELD_MAX_LENGTH.personName}
+                    />
+                    <LockedInputs locked={contactLocks.number}>
+                        <RhfPhoneField<QuotationFormData>
+                            name="contactNumber"
+                            label="Contact Number"
+                            placeholder="e.g. 9800000000"
+                            hint={contactLocks.number ? PICKED_CONTACT_HINT : 'Direct phone / WhatsApp'}
+                        />
+                    </LockedInputs>
+                    <LockedInputs locked={contactLocks.email}>
+                        <RhfEmailField<QuotationFormData>
+                            name="contactEmail"
+                            label="Contact Email"
+                            placeholder="contact@company.com"
+                            hint={contactLocks.email ? PICKED_CONTACT_HINT : 'Receives the quotation PDF'}
+                        />
+                    </LockedInputs>
+                </FormGrid>
+            </FormSection>
 
             {/* ── Bottom Section: Reusable Billing & Shipping Address Grid ── */}
             {organizationId && orgAddressIncomplete && !addressLocked && (
-                <Typography sx={{ mb: 2, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
+                <Typography sx={{ mt: 2.5, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     The organization has no complete address on file, so enter it here (or complete it on the organization).
                 </Typography>
             )}

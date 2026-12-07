@@ -5,7 +5,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
-import { Divider } from '@mui/material';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -40,7 +39,7 @@ import {
     FIELD_MAX_LENGTH,
     FormGrid,
     FormGridItem,
-    SectionLabel,
+    FormSection,
     RhfTextField,
     RhfSelect,
     RhfLookup,
@@ -370,125 +369,124 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
                     {/* ── Contract Details ── */}
-                    <SectionLabel icon={<HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />} label="Contract Details" />
-                    <FormGrid columns={3} sx={{ mt: 1 }}>
-                        <RhfSelect<ContractFormData>
-                            name="contractTitle"
-                            label="Contract Title"
-                            required
-                            options={CONTRACT_TITLES}
-                            placeholder="Select Contract Title"
-                        />
-                        <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
-                        <RhfAmountField<ContractFormData> name="contractValue" label="Contract Value" hint="Total contract amount (₹)" />
-                        <RhfAssignedUserCard<ContractFormData> name="assignedTo" label="Contract Manager" required roleBadge="" />
-                        <RhfLookup<ContractFormData, 'organization'>
-                            name="organizationName"
-                            label="Organization Name"
-                            required
-                            options={organizationNames}
-                            lookupType="organization"
-                            onSelectRecord={handleOrganizationPicked}
-                            onClearRecord={handleOrganizationCleared}
-                            placeholder="Search or select organization..."
-                        />
-                        <RhfLookup<ContractFormData, 'contact'>
-                            name="contact"
-                            label="Contact Person"
-                            required
-                            options={contactNames}
-                            lookupType="contact"
-                            lockedLookupFilters={organizationContactLookupFilters(organizationName)}
-                            onSelectRecord={handleContactPicked}
-                            onClearRecord={() => setValue('contactId', '', dirty)}
-                            placeholder="Search or select contact..."
-                        />
-                        <RhfLookup<ContractFormData, 'opportunity'>
-                            name="opportunity"
-                            label="Opportunity"
-                            lookupType="opportunity"
-                            lookupFilters={opportunityFilters}
-                            onSelectRecord={handleOpportunityPicked}
-                            onClearRecord={() => setValue('opportunityId', '', dirty)}
-                            hint="Fills the organization and contact"
-                            placeholder="Search or select opportunity..."
-                        />
-                        <RhfTextField<ContractFormData>
-                            name="tallySerialNo"
-                            label="Tally Serial Number"
-                            hint="9 digits, starts with 7"
-                            placeholder="e.g. 765432109"
-                            numericOnly
-                            maxLength={FIELD_MAX_LENGTH.tallySerialNo}
-                            fieldSize="sm"
-                        />
-                    </FormGrid>
-
-                    <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
+                    <FormSection icon={<HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />} label="Contract Details">
+                        <FormGrid columns={3}>
+                            <RhfSelect<ContractFormData>
+                                name="contractTitle"
+                                label="Contract Title"
+                                required
+                                options={CONTRACT_TITLES}
+                                placeholder="Select Contract Title"
+                            />
+                            <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
+                            <RhfAmountField<ContractFormData> name="contractValue" label="Contract Value" hint="Total contract amount (₹)" />
+                            <RhfAssignedUserCard<ContractFormData> name="assignedTo" label="Contract Manager" required roleBadge="" />
+                            <RhfLookup<ContractFormData, 'organization'>
+                                name="organizationName"
+                                label="Organization Name"
+                                required
+                                options={organizationNames}
+                                lookupType="organization"
+                                onSelectRecord={handleOrganizationPicked}
+                                onClearRecord={handleOrganizationCleared}
+                                placeholder="Search or select organization..."
+                            />
+                            <RhfLookup<ContractFormData, 'contact'>
+                                name="contact"
+                                label="Contact Person"
+                                required
+                                options={contactNames}
+                                lookupType="contact"
+                                lockedLookupFilters={organizationContactLookupFilters(organizationName)}
+                                onSelectRecord={handleContactPicked}
+                                onClearRecord={() => setValue('contactId', '', dirty)}
+                                placeholder="Search or select contact..."
+                            />
+                            <RhfLookup<ContractFormData, 'opportunity'>
+                                name="opportunity"
+                                label="Opportunity"
+                                lookupType="opportunity"
+                                lookupFilters={opportunityFilters}
+                                onSelectRecord={handleOpportunityPicked}
+                                onClearRecord={() => setValue('opportunityId', '', dirty)}
+                                hint="Fills the organization and contact"
+                                placeholder="Search or select opportunity..."
+                            />
+                            <RhfTextField<ContractFormData>
+                                name="tallySerialNo"
+                                label="Tally Serial Number"
+                                hint="9 digits, starts with 7"
+                                placeholder="e.g. 765432109"
+                                numericOnly
+                                maxLength={FIELD_MAX_LENGTH.tallySerialNo}
+                                fieldSize="sm"
+                            />
+                        </FormGrid>
+                    </FormSection>
 
                     {/* ── Term & Renewal ── */}
-                    <SectionLabel icon={<EventRepeatOutlinedIcon sx={{ fontSize: 18 }} />} label="Term & Renewal" />
-                    <FormGrid columns={3} sx={{ mt: 1 }}>
-                        <RhfTextField<ContractFormData>
-                            name="startDate"
-                            label="Contract Start Date"
-                            type="date"
-                            onChange={(e) => handleStartDateChange(e.target.value)}
-                        />
-                        <RhfTextField<ContractFormData>
-                            name="endDate"
-                            label="Contract End Date"
-                            type="date"
-                            hint="Start Date + Contract Period"
-                            onChange={(e) => followEndDate(e.target.value)}
-                        />
-                        <RhfSelect<ContractFormData>
-                            name="contractPeriod"
-                            label="Contract Period"
-                            options={CONTRACT_PERIODS}
-                            placeholder="Select Period"
-                            hint="Sets the End Date"
-                            onValueChange={handlePeriodChange}
-                        />
-                        <RhfDateTimeField<ContractFormData>
-                            dateName="renewalReminderDate"
-                            label="Renewal Reminder Date"
-                            combined
-                            hint="15 days before the End Date"
-                        />
-                        <RhfMultiAutocomplete<ContractFormData>
-                            name="contractType"
-                            label="Contract Type"
-                            options={CONTRACT_TYPES}
-                            placeholder="Select contract types..."
-                            size="lg"
-                        />
-                    </FormGrid>
-
-                    <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
+                    <FormSection icon={<EventRepeatOutlinedIcon sx={{ fontSize: 18 }} />} label="Term & Renewal">
+                        <FormGrid columns={3}>
+                            <RhfTextField<ContractFormData>
+                                name="startDate"
+                                label="Contract Start Date"
+                                type="date"
+                                onChange={(e) => handleStartDateChange(e.target.value)}
+                            />
+                            <RhfTextField<ContractFormData>
+                                name="endDate"
+                                label="Contract End Date"
+                                type="date"
+                                hint="Start Date + Contract Period"
+                                onChange={(e) => followEndDate(e.target.value)}
+                            />
+                            <RhfSelect<ContractFormData>
+                                name="contractPeriod"
+                                label="Contract Period"
+                                options={CONTRACT_PERIODS}
+                                placeholder="Select Period"
+                                hint="Sets the End Date"
+                                onValueChange={handlePeriodChange}
+                            />
+                            <RhfDateTimeField<ContractFormData>
+                                dateName="renewalReminderDate"
+                                label="Renewal Reminder Date"
+                                combined
+                                hint="15 days before the End Date"
+                            />
+                            <RhfMultiAutocomplete<ContractFormData>
+                                name="contractType"
+                                label="Contract Type"
+                                options={CONTRACT_TYPES}
+                                placeholder="Select contract types..."
+                                size="lg"
+                            />
+                        </FormGrid>
+                    </FormSection>
 
                     {/* ── Billing ── */}
-                    <SectionLabel icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing" />
-                    <FormGrid columns={3} sx={{ mt: 1 }}>
-                        <RhfTextField<ContractFormData>
-                            name="billNumber"
-                            label="Bill Number"
-                            placeholder="e.g. INV-2026-0982"
-                            maxLength={FIELD_MAX_LENGTH.shortCode}
-                            fieldSize="sm"
-                        />
-                        <RhfTextField<ContractFormData> name="billDate" label="Bill Date" type="date" />
-                        <RhfAmountField<ContractFormData> name="billAmount" label="Bill Amount" />
-                        <FormGridItem span="full">
+                    <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing">
+                        <FormGrid columns={3}>
                             <RhfTextField<ContractFormData>
-                                name="description"
-                                label="Description"
-                                multiline
-                                placeholder="Scope, visits included, special terms..."
+                                name="billNumber"
+                                label="Bill Number"
+                                placeholder="e.g. INV-2026-0982"
+                                maxLength={FIELD_MAX_LENGTH.shortCode}
+                                fieldSize="sm"
                             />
-                        </FormGridItem>
-                    </FormGrid>
-                    <DynamicModuleCustomFields module="contracts" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                            <RhfTextField<ContractFormData> name="billDate" label="Bill Date" type="date" />
+                            <RhfAmountField<ContractFormData> name="billAmount" label="Bill Amount" />
+                            <FormGridItem span="full">
+                                <RhfTextField<ContractFormData>
+                                    name="description"
+                                    label="Description"
+                                    multiline
+                                    placeholder="Scope, visits included, special terms..."
+                                />
+                            </FormGridItem>
+                        </FormGrid>
+                    </FormSection>
+                    <DynamicModuleCustomFields module="contracts" tabKey="overview" sx={{ px: 0, pb: 0 }} />
                 </CommonFormLayout>
             </FormConfigProvider>
         </FormProvider>
