@@ -213,8 +213,6 @@ export function CommonFormLayout({
         },
     });
     const handleCancel = () => (mode === 'view' ? onCancel() : confirmDiscard(onCancel));
-    // An edit with nothing changed has nothing to update: the save action stays disabled until the form is dirty.
-    const nothingToUpdate = mode === 'edit' && !formDirty;
 
     // ── Admin-created (custom) tabs ──
     // Inside a FormConfigProvider, custom tabs of the module that hold visible fields are added after the form's
@@ -278,6 +276,10 @@ export function CommonFormLayout({
     const orderedIssues = () => (stepwise ? orderIssues(stepwise.issues(), tabRankOf) : []);
     const stepwiseActive = Boolean(stepwise) && mode !== 'view' && !isHarvestCopy;
     const nextEnabled = stepwiseActive && mode === 'create' && stepTabIds.length > 1;
+    // An edit with nothing changed has nothing to update: the save action stays disabled until the form is dirty,
+    // unless the saved record still misses something the form requires (a record made by Convert Lead or an import):
+    // then Update stays on, and clicking it reports the first missing field like any incomplete save (CRM-273).
+    const nothingToUpdate = mode === 'edit' && !formDirty && !(stepwiseActive && (stepwise?.issues().length ?? 0) > 0);
 
     // Focus to run once a step's tab has rendered (the tab switch re-renders the form first).
     const pendingStepFocus = useRef<(() => void) | null>(null);
