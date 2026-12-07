@@ -12,12 +12,17 @@ import SmsOutlinedIcon from '@mui/icons-material/SmsOutlined';
 import PhoneInTalkOutlinedIcon from '@mui/icons-material/PhoneInTalkOutlined';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import { AppToast } from '@/components/common/AppToast';
+import { personName } from '@/components/common/AssignmentExplanation';
 import { errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
-import { useIntegrationsOverview, useQevMutations } from '@/hooks/queries/useIntegrationsAdmin';
+import { useIndiamartMutations, useIntegrationsOverview, useQevMutations } from '@/hooks/queries/useIntegrationsAdmin';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, type Connector, type ConnectorHealth } from '@/types/integration.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
+import { IndiamartDialog, type IndiamartTab } from './IndiamartDialog';
 import { QevKeyDialog } from './QevKeyDialog';
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -51,19 +56,39 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
+/** IndiaMART's pull facts: running now, next pull, catching up. */
+function IndiamartPullFacts({ connector }: { connector: Connector }) {
+    const setup = connector.indiamart;
+    if (!setup?.savedKey || !connector.enabled) return null;
+    return (
+        <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr) minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' } }}>
+            <Fact label="Next pull">{setup.running ? 'Running now' : setup.nextPullAt ? fmtInstant(setup.nextPullAt) : '—'}</Fact>
+            <Fact label="Leads go to">{setup.settings.owner ? personName(setup.settings.owner) : setup.autoAssign ? 'Auto-assignment rules' : 'Nobody picked'}</Fact>
+            <Fact label="Retrying">{setup.retrying ? `${fmtCount(setup.retrying)} ${setup.retrying === 1 ? 'enquiry' : 'enquiries'}` : 'None'}</Fact>
+        </Box>
+    );
+}
+
 function ConnectorCard({
     connector,
     onSetUp,
     onManage,
     onToggle,
     toggling,
+    onRunLog,
+    onPullNow,
+    pulling,
 }: {
     connector: Connector;
     onSetUp: () => void;
     onManage: () => void;
     onToggle: (on: boolean) => void;
     toggling: boolean;
+    onRunLog: () => void;
+    onPullNow: () => void;
+    pulling: boolean;
 }) {
+    const indiamart = connector.key === 'indiamart' ? connector.indiamart : undefined;
     const health = connector.availability === 'live' ? HEALTH[connector.health] : { ...HEALTH.unavailable, label: connector.availability === 'planned' ? 'Planned' : 'Coming soon' };
     const live = connector.availability === 'live';
     const errorIsLatest = Boolean(connector.lastErrorAt && (!connector.lastOkAt || connector.lastErrorAt > connector.lastOkAt));
@@ -113,7 +138,7 @@ function ConnectorCard({
                     <Tooltip title={connector.enabled ? 'Switch off' : 'Switch on'}>
                         <Switch
                             checked={connector.enabled}
-                            disabled={toggling || connector.setup?.serverEnabled === false}
+                            disabled={toggling || connector.setup?.serverEnabled === false || (connector.key === 'indiamart' && !indiamart?.savedKey)}
                             onChange={(e) => onToggle(e.target.checked)}
                             slotProps={{ input: { 'aria-label': `${connector.label} on` } }}
                         />
@@ -131,6 +156,7 @@ function ConnectorCard({
                         <Fact label="Usage">{connector.usage ? `${fmtCount(connector.usage.value)} ${connector.usage.label}` : '—'}</Fact>
                         <Fact label="Last error">{connector.lastErrorAt ? fmtInstant(connector.lastErrorAt) : 'None'}</Fact>
                     </Box>
+                    {indiamart && <IndiamartPullFacts connector={connector} />}
                     {connector.lastError && errorIsLatest && (
                         <Box sx={{ p: 1, borderRadius: '8px', backgroundColor: 'var(--mui-palette-error-soft)', border: '1px solid var(--mui-palette-error-softBorder)' }}>
                             <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', overflowWrap: 'anywhere' }}>{connector.lastError}</Typography>
@@ -141,6 +167,20 @@ function ConnectorCard({
                             <Button variant="outlined" endIcon={<ArrowForwardRoundedIcon />} sx={{ ...secondaryButtonSx, minHeight: 40 }} onClick={onManage}>
                                 Manage
                             </Button>
+                        ) : indiamart ? (
+                            <>
+                                <Button variant="contained" startIcon={indiamart.savedKey ? <TuneRoundedIcon /> : <KeyOutlinedIcon />} sx={{ ...primaryButtonSx, minHeight: 40 }} onClick={onSetUp}>
+                                    {indiamart.savedKey ? 'Settings' : 'Set up'}
+                                </Button>
+                                {indiamart.savedKey && connector.enabled && (
+                                    <Button variant="outlined" startIcon={<SyncRoundedIcon />} sx={{ ...secondaryButtonSx, minHeight: 40 }} disabled={pulling || Boolean(indiamart.running)} onClick={onPullNow}>
+                                        {indiamart.running ? 'Pulling…' : 'Pull now'}
+                                    </Button>
+                                )}
+                                <Button variant="outlined" startIcon={<HistoryRoundedIcon />} sx={{ ...secondaryButtonSx, minHeight: 40 }} onClick={onRunLog}>
+                                    Run log
+                                </Button>
+                            </>
                         ) : connector.managedOn === 'overview' ? (
                             <>
                                 <Button variant="contained" startIcon={<KeyOutlinedIcon />} sx={{ ...primaryButtonSx, minHeight: 40 }} onClick={onSetUp}>
@@ -165,12 +205,15 @@ function ConnectorCard({
 /**
  * Admin › Integrations › All integrations (INT-07, Jira CRM-274): every outside service the CRM uses or will use, grouped by what it does,
  * each with on / off, health, last run, last error and usage. Google and Microsoft are managed on the Calendar & email tab;
- * QuickEmailVerification's key is set here (sealed on the server).
+ * QuickEmailVerification's key is set here (sealed on the server), and IndiaMART's key, settings, Pull now and run log
+ * (INT-01).
  */
 export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: () => void }) {
     const overview = useIntegrationsOverview();
     const { save } = useQevMutations();
+    const indiamart = useIndiamartMutations();
     const [setUp, setSetUp] = useState<Connector | null>(null);
+    const [indiamartTab, setIndiamartTab] = useState<IndiamartTab | null>(null);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
     const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
 
@@ -179,13 +222,20 @@ export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: ()
     const failing = live.filter((c) => c.health === 'error').length;
 
     const toggle = (connector: Connector, on: boolean) =>
-        save.mutate(
+        (connector.key === 'indiamart' ? indiamart.save : save).mutate(
             { enabled: on },
             {
                 onSuccess: () => notify(on ? `${connector.label} is on.` : `${connector.label} is off.`),
                 onError: (err) => notify(errorMessage(err, 'Could not change it.'), 'error'),
             },
         );
+
+    const pullNow = () =>
+        indiamart.pull.mutate(undefined, {
+            onSuccess: () => notify('Pulling from IndiaMART. The run log shows what it added.'),
+            onError: (err) => notify(errorMessage(err, 'Could not start the pull.'), 'error'),
+        });
+    const indiamartConnector = list.find((c) => c.key === 'indiamart');
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -216,7 +266,17 @@ export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: ()
                                 </Box>
                                 <Box component="ul" sx={{ m: 0, p: { xs: 1.5, md: 2 }, display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' } }}>
                                     {items.map((c) => (
-                                        <ConnectorCard key={c.key} connector={c} onSetUp={() => setSetUp(c)} onManage={onManageCalendar} onToggle={(on) => toggle(c, on)} toggling={save.isPending} />
+                                        <ConnectorCard
+                                            key={c.key}
+                                            connector={c}
+                                            onSetUp={() => (c.key === 'indiamart' ? setIndiamartTab('setup') : setSetUp(c))}
+                                            onManage={onManageCalendar}
+                                            onToggle={(on) => toggle(c, on)}
+                                            toggling={save.isPending || indiamart.save.isPending}
+                                            onRunLog={() => setIndiamartTab('log')}
+                                            onPullNow={pullNow}
+                                            pulling={indiamart.pull.isPending}
+                                        />
                                     ))}
                                 </Box>
                             </Box>
@@ -225,6 +285,9 @@ export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: ()
                 </>
             )}
 
+            {indiamartTab && indiamartConnector && (
+                <IndiamartDialog connector={indiamartConnector} initialTab={indiamartTab} onClose={() => setIndiamartTab(null)} onSaved={(m) => notify(m)} />
+            )}
             {setUp && <QevKeyDialog connector={list.find((c) => c.key === setUp.key) ?? setUp} onClose={() => setSetUp(null)} onSaved={(m) => notify(m)} />}
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>

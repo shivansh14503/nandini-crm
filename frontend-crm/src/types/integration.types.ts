@@ -311,7 +311,7 @@ export const CONNECTOR_CATEGORY_LABELS: Readonly<Record<ConnectorCategory, strin
     telephony: 'Phone calls',
 };
 
-export const HUB_CONNECTORS = ['quickemailverification'] as const;
+export const HUB_CONNECTORS = ['quickemailverification', 'indiamart'] as const;
 export type HubConnectorKey = (typeof HUB_CONNECTORS)[number];
 
 export type ConnectorAvailability = 'live' | 'coming_soon' | 'planned';
@@ -350,6 +350,8 @@ export interface Connector {
     lastError: string | null;
     usage: { value: number; label: string } | null;
     setup?: QevSetup;
+    /** IndiaMART only (INT-01). */
+    indiamart?: IndiamartSetup;
 }
 
 export interface QevKeyTest {
@@ -359,4 +361,102 @@ export interface QevKeyTest {
     remainingCredits: number | null;
     testedAt: string;
     keySource: QevKeySource | 'typed';
+}
+
+// ── IndiaMART (INT-01) ───────────────────────────────────────────────────────────────────────────────────────
+/** Mirrors backend-crm/src/modules/integrations/indiamart.settings.ts and indiamart.service.ts (contractSync.test.ts). */
+
+export const INDIAMART_QUERY_TYPES = ['W', 'B', 'P', 'WA', 'BIZ'] as const;
+export type IndiamartQueryType = (typeof INDIAMART_QUERY_TYPES)[number];
+
+export const INDIAMART_QUERY_TYPE_LABELS: Readonly<Record<IndiamartQueryType, string>> = {
+    W: 'Direct enquiries',
+    B: 'Buy-leads',
+    P: 'Phone calls (PNS)',
+    WA: 'WhatsApp enquiries',
+    BIZ: 'Catalog views',
+};
+
+export const PULL_MINUTES_MIN = 5;
+export const PULL_MINUTES_MAX = 60;
+export const PRODUCT_MAP_MAX = 100;
+
+export interface ProductMapping {
+    text: string;
+    category: string;
+}
+
+export interface IndiamartSettings {
+    pullMinutes: number;
+    owner: string | null;
+    queryTypes: IndiamartQueryType[];
+    productMap: ProductMapping[];
+}
+
+export const defaultIndiamartSettings = (): IndiamartSettings => ({ pullMinutes: 10, owner: null, queryTypes: ['W', 'B', 'P', 'WA'], productMap: [] });
+
+export type ConnectorRunTrigger = 'schedule' | 'manual' | 'test';
+export type ConnectorRunStatus = 'running' | 'ok' | 'failed' | 'interrupted';
+
+export interface ConnectorRun {
+    id: string;
+    trigger: ConnectorRunTrigger;
+    triggeredBy: string | null;
+    status: ConnectorRunStatus;
+    windowStart: string;
+    windowEnd: string;
+    startedAt: string;
+    finishedAt: string | null;
+    fetched: number;
+    created: number;
+    linked: number;
+    skipped: number;
+    failed: number;
+    error: string | null;
+}
+
+export type ConnectorItemOutcome = 'created' | 'linked' | 'skipped' | 'failed';
+
+export interface ConnectorItem {
+    id: string;
+    externalId: string;
+    receivedAt: string;
+    kind: string | null;
+    senderName: string | null;
+    summary: string | null;
+    outcome: ConnectorItemOutcome;
+    recordModule: string | null;
+    recordId: string | null;
+    recordLabel: string | null;
+    error: string | null;
+    attempts: number;
+    givenUp: boolean;
+    updatedAt: string;
+}
+
+export interface IndiamartSetup {
+    savedKey: SecretHint | null;
+    encryptionReady: boolean;
+    unreadable: boolean;
+    settings: IndiamartSettings;
+    autoAssign: boolean;
+    lastPull: ConnectorRun | null;
+    running: ConnectorRun | null;
+    nextPullAt: string | null;
+    behind: boolean;
+    retrying: number;
+    givenUp: number;
+}
+
+export interface IndiamartSavePayload {
+    enabled?: boolean;
+    apiKey?: string;
+    settings?: IndiamartSettings;
+}
+
+export interface IndiamartKeyTest {
+    ok: boolean;
+    code: 'ok' | 'invalid_key' | 'expired_key' | 'rate_limited' | 'bad_request' | 'provider_error' | 'unreachable';
+    message: string;
+    testedAt: string;
 }

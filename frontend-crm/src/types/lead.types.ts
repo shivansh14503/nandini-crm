@@ -89,6 +89,8 @@ export const LEAD_SOURCES: string[] = [
     'CA',
     'Reference',
     'Partner',
+    // The leads IndiaMART enquiries create (INT-01).
+    'IndiaMART',
 ];
 
 export const PRODUCT_CATEGORIES: string[] = [

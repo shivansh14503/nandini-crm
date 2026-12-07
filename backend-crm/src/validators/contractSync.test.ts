@@ -100,6 +100,14 @@ import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessH
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, HUB_CONNECTORS } from '../modules/integrations/connector.catalog.js';
+import {
+    INDIAMART_QUERY_TYPES,
+    INDIAMART_QUERY_TYPE_LABELS,
+    PRODUCT_MAP_MAX,
+    PULL_MINUTES_MAX,
+    PULL_MINUTES_MIN,
+    defaultIndiamartSettings,
+} from '../modules/integrations/indiamart.settings.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
@@ -976,9 +984,20 @@ describe('backend ↔ frontend contract', { skip }, () => {
             CONNECTOR_CATEGORIES: readonly string[];
             CONNECTOR_CATEGORY_LABELS: Record<string, string>;
             HUB_CONNECTORS: readonly string[];
+            INDIAMART_QUERY_TYPES: readonly string[];
+            INDIAMART_QUERY_TYPE_LABELS: Record<string, string>;
+            PULL_MINUTES_MIN: number;
+            PULL_MINUTES_MAX: number;
+            PRODUCT_MAP_MAX: number;
+            defaultIndiamartSettings: () => unknown;
         }>('types/integration.types.ts');
         assert.deepEqual([...frontend.CONNECTOR_CATEGORIES], [...CONNECTOR_CATEGORIES]);
         assert.deepEqual(frontend.CONNECTOR_CATEGORY_LABELS, CONNECTOR_CATEGORY_LABELS);
         assert.deepEqual([...frontend.HUB_CONNECTORS], [...HUB_CONNECTORS]);
+        // IndiaMART settings (INT-01).
+        assert.deepEqual([...frontend.INDIAMART_QUERY_TYPES], [...INDIAMART_QUERY_TYPES]);
+        assert.deepEqual(frontend.INDIAMART_QUERY_TYPE_LABELS, INDIAMART_QUERY_TYPE_LABELS);
+        assert.deepEqual([frontend.PULL_MINUTES_MIN, frontend.PULL_MINUTES_MAX, frontend.PRODUCT_MAP_MAX], [PULL_MINUTES_MIN, PULL_MINUTES_MAX, PRODUCT_MAP_MAX]);
+        assert.deepEqual(frontend.defaultIndiamartSettings(), defaultIndiamartSettings());
     });
 });

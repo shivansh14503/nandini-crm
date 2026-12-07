@@ -4,6 +4,11 @@ import type { ApiResponse } from '../types/api.types';
 import type {
     CalendarSyncSettings,
     Connector,
+    ConnectorItem,
+    ConnectorItemOutcome,
+    ConnectorRun,
+    IndiamartKeyTest,
+    IndiamartSavePayload,
     IntegrationProviderKey,
     IntegrationsAdmin,
     CalendarCheckOutcome,
@@ -108,5 +113,32 @@ export const integrationsAdminService = {
     },
     async testQev(apiKey?: string): Promise<QevKeyTest> {
         return (await apiClient.post<ApiResponse<QevKeyTest>>(`${BASE}/quickemailverification/test`, apiKey ? { apiKey } : {})).data;
+    },
+    /** IndiaMART (INT-01): key (write-only), settings and on / off. */
+    async saveIndiamart(body: IndiamartSavePayload): Promise<Connector> {
+        return (await apiClient.put<ApiResponse<Connector>>(`${BASE}/indiamart`, body)).data;
+    },
+    async removeIndiamartKey(): Promise<Connector> {
+        return (await apiClient.delete<ApiResponse<Connector>>(`${BASE}/indiamart/key`)).data;
+    },
+    /** One call to IndiaMART for the last 10 minutes (nothing is added); keeps IndiaMART's 5-minute gap. */
+    async testIndiamart(apiKey?: string): Promise<IndiamartKeyTest> {
+        return (await apiClient.post<ApiResponse<IndiamartKeyTest>>(`${BASE}/indiamart/test`, apiKey ? { apiKey } : {})).data;
+    },
+    /** Pull now: the run that started (it carries on in the background). */
+    async pullIndiamart(): Promise<ConnectorRun> {
+        return (await apiClient.post<ApiResponse<ConnectorRun>>(`${BASE}/indiamart/pull`)).data;
+    },
+    async indiamartRuns(before?: string): Promise<ConnectorRun[]> {
+        return (await apiClient.get<ApiResponse<ConnectorRun[]>>(`${BASE}/indiamart/runs`, { params: before ? { before } : {} })).data;
+    },
+    async indiamartRunItems(runId: string): Promise<ConnectorItem[]> {
+        return (await apiClient.get<ApiResponse<ConnectorItem[]>>(`${BASE}/indiamart/runs/${enc(runId)}/items`)).data;
+    },
+    async indiamartItems(outcome?: ConnectorItemOutcome): Promise<ConnectorItem[]> {
+        return (await apiClient.get<ApiResponse<ConnectorItem[]>>(`${BASE}/indiamart/items`, { params: outcome ? { outcome } : {} })).data;
+    },
+    async retryIndiamartItem(id: string): Promise<ConnectorItem> {
+        return (await apiClient.post<ApiResponse<ConnectorItem>>(`${BASE}/indiamart/items/${enc(id)}/retry`)).data;
     },
 };

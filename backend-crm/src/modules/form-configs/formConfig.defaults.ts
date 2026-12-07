@@ -272,6 +272,8 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
             { value: 'CA', isSystem: true },
             { value: 'Reference', isSystem: true },
             { value: 'Partner', isSystem: true },
+            // System: the leads IndiaMART enquiries create (INT-01, modules/integrations/indiamart.mapper.ts).
+            { value: 'IndiaMART', isSystem: true },
         ],
     },
     {

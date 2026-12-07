@@ -94,4 +94,36 @@ describe('intakeRecord', () => {
         await assert.rejects(intakeRecord(args({ onBlock: 'fail', create: async () => Promise.reject(refusal('DUPLICATE_RECORD', [])) }), d), DuplicateError);
         await assert.rejects(intakeRecord(args({ create: async () => Promise.reject(new Error('boom')) }), d), /boom/);
     });
+
+    it('"linkElseCreate" links an exact match, else creates the record anyway (keeping the matches)', async () => {
+        const { d, after } = deps();
+        const linked = await intakeRecord(args({ onWarn: 'linkElseCreate', create: async () => Promise.reject(refusal('DUPLICATE_WARNING', [match({})])) }), d);
+        assert.deepEqual([linked.outcome, linked.record], ['linked', { module: 'contacts', id: 'c1' }]);
+
+        let calls = 0;
+        const policies: string[] = [];
+        const variant = [match({ matchKind: 'variant' })];
+        const created = await intakeRecord(
+            args({
+                onWarn: 'linkElseCreate',
+                create: async () => {
+                    calls += 1;
+                    policies.push(currentDuplicatePolicy().onWarn);
+                    if (calls === 1) throw refusal('DUPLICATE_WARNING', variant);
+                    return { id: 'l10' };
+                },
+            }),
+            d,
+        );
+        assert.deepEqual([created.outcome, created.record, created.matches.length], ['created', { module: 'leads', id: 'l10' }, 1]);
+        assert.deepEqual(policies, ['refuse', 'accept']);
+        assert.deepEqual(after, ['leads:l10']);
+    });
+
+    it('never links to a deleted record', async () => {
+        const { d } = deps();
+        const deleted = [match({ deleted: true })];
+        const result = await intakeRecord(args({ onBlock: 'link', create: async () => Promise.reject(refusal('DUPLICATE_RECORD', deleted)) }), d);
+        assert.deepEqual([result.outcome, result.record], ['skipped', null]);
+    });
 });

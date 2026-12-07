@@ -15,6 +15,7 @@ import { startRecycleBinPurge, stopRecycleBinPurge } from '../modules/recycle-bi
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from '../modules/email/email.settings.js';
 import { startConnectorRefresh, stopConnectorRefresh } from '../modules/integrations/connector.store.js';
+import { startIndiamartPulls, stopIndiamartPulls } from '../modules/integrations/indiamart.pull.js';
 import { closeMail } from '../services/mail.service.js';
 import { closeQueues } from './queues.js';
 import { startWorkers, stopWorkers } from './workers/index.js';
@@ -41,6 +42,8 @@ async function main(): Promise<void> {
     startSystemHealthCheck();
     // Recycle bin (DAT-06): the purge of records deleted longer ago than the setting's days (one process at a time).
     startRecycleBinPurge();
+    // IndiaMART (INT-01): the minute check whether a pull is due (one pull at a time across processes).
+    startIndiamartPulls();
 
     let stopping = false;
     const shutdown = async (signal: string) => {
@@ -53,6 +56,7 @@ async function main(): Promise<void> {
         stopSecurityAlertSweep();
         stopSystemHealthCheck();
         stopRecycleBinPurge();
+        stopIndiamartPulls();
         await stopWorkers();
         closeMail();
         stopMailConfigRefresh();

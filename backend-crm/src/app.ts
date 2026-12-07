@@ -77,6 +77,7 @@ import { startWorkers, stopWorkers } from './jobs/workers/index.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import integrationRouter from './modules/integrations/integration.routes.js';
 import { startConnectorRefresh, stopConnectorRefresh } from './modules/integrations/connector.store.js';
+import { startIndiamartPulls, stopIndiamartPulls } from './modules/integrations/indiamart.pull.js';
 import userAdminRouter from './modules/user-admin/userAdmin.routes.js';
 import sessionsAdminRouter from './modules/sessions-admin/sessionsAdmin.routes.js';
 import roleRouter from './modules/roles/role.routes.js';
@@ -276,6 +277,8 @@ async function start(): Promise<Server> {
     // Recycle bin (DAT-06): records deleted longer ago than the setting's days are deleted for good, every 6 hours
     // (one process at a time with Redis; nothing when the setting is Never).
     startRecycleBinPurge();
+    // IndiaMART (INT-01): checks every minute whether a pull is due (one pull at a time across processes).
+    startIndiamartPulls();
     if (ENV.RUN_WORKERS) startWorkers();
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
@@ -311,6 +314,7 @@ function registerShutdown(server: Server): void {
             stopImportRunSweep();
             stopSecurityAlertSweep();
             stopSystemHealthCheck();
+            stopIndiamartPulls();
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();

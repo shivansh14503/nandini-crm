@@ -7,6 +7,7 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { connectorService, qevSaveSchema, qevTestSchema } from './connector.service.js';
+import { indiamartSaveSchema, indiamartService, indiamartTestSchema, itemsQuerySchema, runParamSchema, runsQuerySchema } from './indiamart.service.js';
 import type { IntegrationProviderKey } from './integration.constants.js';
 import { integrationService } from './integration.service.js';
 import { saveCalendarSettings } from './integration.settings.js';
@@ -81,6 +82,24 @@ import {
  *   DELETE /quickemailverification/key → ConnectorDto (the server's key, if any, is used again). Audited.
  *   POST   /quickemailverification/test { apiKey? } → { ok, code, message, remainingCredits, testedAt, keySource } (one
  *                                        credit; same rate limit as tests; 409 CONNECTOR_NOT_CONFIGURED without a key)
+ *
+ * IndiaMART (INT-01, CRM-282; indiamart.service.ts, indiamart.pull.ts). Every call to IndiaMART (pulls and tests) keeps
+ * its 5-minute gap: 409 INDIAMART_TOO_SOON ("Try again in N minutes"), 409 INDIAMART_BUSY while a pull runs.
+ *   PUT    /indiamart                  { enabled?, apiKey? (write-only, sealed, ≥ 20 chars), settings? { pullMinutes 5–60,
+ *                                        owner (active user | null), queryTypes (W|B|P|WA|BIZ, ≥ 1), productMap
+ *                                        [{ text, category (active Product Category) }] ≤ 100 } } → ConnectorDto. Switching
+ *                                        on needs a saved key (409 CONNECTOR_NOT_CONFIGURED); the first key save switches it
+ *                                        on. Audited without the key.
+ *   DELETE /indiamart/key              → ConnectorDto (key removed, switched off). Audited.
+ *   POST   /indiamart/test             { apiKey? } → { ok, code, message, testedAt } (typed or saved key; one call for the last
+ *                                        10 minutes, nothing added; recorded in the run log; same rate limit as tests)
+ *   POST   /indiamart/pull             → ConnectorRunDto (Pull now: starts in the background; 409 CONNECTOR_NOT_CONFIGURED /
+ *                                        CONNECTOR_OFF)
+ *   GET    /indiamart/runs             ?before (ISO startedAt)&limit (≤ 100, default 25) → ConnectorRunDto[] newest first
+ *   GET    /indiamart/runs/:id/items   → ConnectorItemDto[] (the enquiries the run handled)
+ *   GET    /indiamart/items            ?outcome=created|linked|skipped|failed → ConnectorItemDto[] (≤ 200, newest first)
+ *   POST   /indiamart/items/:id/retry  → ConnectorItemDto (a failed enquiry the pulls gave up on: retried by the next pull).
+ *                                        Audited.
  *
  * Removed in P2-2b: GET /connections and POST /connections/:id/disconnect (the People tab covers both).
  */
@@ -192,6 +211,44 @@ router.delete('/quickemailverification/key', async (req: Request, res: Response)
 router.post('/quickemailverification/test', testLimiter, validateRequest({ body: qevTestSchema }), async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     sendSuccess(res, await connectorService.testQev(req.body));
+});
+
+router.put('/indiamart', validateRequest({ body: indiamartSaveSchema }), async (req: Request, res: Response) => {
+    await indiamartService.save(req.body, requireUser(req));
+    sendSuccess(res, await connectorService.get('indiamart'), 'Saved');
+});
+
+router.delete('/indiamart/key', async (req: Request, res: Response) => {
+    await indiamartService.removeKey(requireUser(req));
+    sendSuccess(res, await connectorService.get('indiamart'), 'Key removed');
+});
+
+router.post('/indiamart/test', testLimiter, validateRequest({ body: indiamartTestSchema }), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, await indiamartService.test(req.body, requireUser(req)));
+});
+
+router.post('/indiamart/pull', testLimiter, async (req: Request, res: Response) => {
+    sendSuccess(res, await indiamartService.pull(requireUser(req)), 'Pull started', StatusCodes.ACCEPTED);
+});
+
+router.get('/indiamart/runs', validateRequest({ query: runsQuerySchema }), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, await indiamartService.runs(req.query));
+});
+
+router.get('/indiamart/runs/:id/items', validateRequest({ params: runParamSchema }), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, await indiamartService.runItems(String(req.params.id)));
+});
+
+router.get('/indiamart/items', validateRequest({ query: itemsQuerySchema }), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, await indiamartService.items(req.query));
+});
+
+router.post('/indiamart/items/:id/retry', validateRequest({ params: runParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await indiamartService.retryItem(String(req.params.id), requireUser(req)), 'The next pull retries it');
 });
 
 export default router;

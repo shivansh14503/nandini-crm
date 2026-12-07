@@ -13,11 +13,14 @@ import {
     USAGE_DAYS,
     connectorSecretsAad,
     last4,
+    parseHints,
     type ConnectorAvailability,
     type ConnectorCategory,
     type HubConnectorKey,
+    type SecretHint,
 } from './connector.catalog.js';
 import { flushConnectorCalls, reloadConnectors } from './connector.store.js';
+import { indiamartStatus, type IndiamartSetupDto } from './indiamart.service.js';
 
 /**
  * Admin › Integrations › All integrations (INT-07, Jira CRM-274 / CRM-275): one card per connector with on / off, health, last run, last error
@@ -27,12 +30,6 @@ import { flushConnectorCalls, reloadConnectors } from './connector.store.js';
 
 /** ok: working; warning: works with a caveat; error: failing; off: switched off; not_configured: nothing set up; unavailable: not built yet. */
 export type ConnectorHealth = 'ok' | 'warning' | 'error' | 'off' | 'not_configured' | 'unavailable';
-
-export interface SecretHint {
-    last4: string | null;
-    updatedAt: string;
-    updatedBy: string;
-}
 
 export interface QevSetupDto {
     /** Which key the checks use now. */
@@ -70,19 +67,12 @@ export interface ConnectorDto {
     usage: { value: number; label: string } | null;
     /** QuickEmailVerification only. */
     setup?: QevSetupDto;
+    /** IndiaMART only (INT-01). */
+    indiamart?: IndiamartSetupDto;
 }
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 const latest = (...dates: (Date | null | undefined)[]): Date | null => dates.reduce<Date | null>((a, d) => (d && (!a || d > a) ? d : a), null);
-
-function parseHints(json: string | null): Record<string, SecretHint> {
-    if (!json) return {};
-    try {
-        return JSON.parse(json) as Record<string, SecretHint>;
-    } catch {
-        return {};
-    }
-}
 
 /** Google / Microsoft: from the provider row and the people it syncs. */
 async function calendarStatuses(): Promise<Map<string, Omit<ConnectorDto, keyof (typeof CONNECTOR_CATALOG)[number]>>> {
@@ -215,9 +205,9 @@ const QEV: HubConnectorKey = 'quickemailverification';
 export const connectorService = {
     async list(now: Date = new Date()): Promise<ConnectorDto[]> {
         await flushConnectorCalls();
-        const [calendar, qev] = await Promise.all([calendarStatuses(), qevStatus(now)]);
+        const [calendar, qev, indiamart] = await Promise.all([calendarStatuses(), qevStatus(now), indiamartStatus(now)]);
         return CONNECTOR_CATALOG.map((def) => {
-            const status = def.key === QEV ? qev : calendar.get(def.key) ?? UNAVAILABLE(def.availability);
+            const status = def.key === QEV ? qev : def.key === 'indiamart' ? indiamart : calendar.get(def.key) ?? UNAVAILABLE(def.availability);
             return { ...def, ...status };
         });
     },

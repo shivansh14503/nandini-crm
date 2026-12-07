@@ -27,7 +27,8 @@ const EMPTY: ConnectorSnapshot = { saved: false, enabled: true, secrets: {}, unr
 let snapshot: { byKey: Map<string, ConnectorSnapshot>; at: number } | null = null;
 let loading: Promise<void> | null = null;
 
-function openSecrets(key: string, row: { secretsEnc: string | null; keyId: string | null }): { secrets: Record<string, string>; unreadable: boolean } {
+/** A connector row's sealed secrets, opened. */
+export function openSecrets(key: string, row: { secretsEnc: string | null; keyId: string | null }): { secrets: Record<string, string>; unreadable: boolean } {
     if (!row.secretsEnc) return { secrets: {}, unreadable: false };
     if (!secretBox.ready() || !secretBox.hasKey(row.keyId)) return { secrets: {}, unreadable: true };
     try {
@@ -92,7 +93,7 @@ const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
  * Counts one provider call. `error` is a fixed code plus short provider text, never a secret (the caller masks it).
  * Written by the next flush.
  */
-export function recordConnectorCall(key: HubConnectorKey | 'indiamart', outcome: { ok: true } | { ok: false; error: string }, at: Date = new Date()): void {
+export function recordConnectorCall(key: HubConnectorKey, outcome: { ok: true } | { ok: false; error: string }, at: Date = new Date()): void {
     const days = pending.get(key) ?? new Map<string, Pending>();
     pending.set(key, days);
     const day = dayOf(at);
