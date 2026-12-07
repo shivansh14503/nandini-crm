@@ -19,6 +19,7 @@ import PasswordOutlinedIcon from '@mui/icons-material/PasswordOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import AltRouteOutlinedIcon from '@mui/icons-material/AltRouteOutlined';
+import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
@@ -272,6 +273,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Email templates', href: `${ROUTES.ADMIN_EMAIL}?tab=templates`, keywords: ['invite email', 'password reset email', 'merge fields'] },
             { label: 'Email queue', href: `${ROUTES.ADMIN_EMAIL}?tab=queue`, keywords: ['failed emails', 'retry', 'sent emails'] },
         ],
+    },
+    {
+        key: 'integrations-hub',
+        area: 'channels',
+        title: 'Integrations',
+        description: 'Every outside service the CRM connects to (Google, Microsoft 365, QuickEmailVerification, IndiaMART, WhatsApp, SMS, telephony) with whether it is on and working, its last run, last error and usage.',
+        icon: <AppsOutlinedIcon />,
+        href: ROUTES.ADMIN_CONNECTORS,
+        highlights: ['All connectors', 'Health', 'Last error', 'Usage'],
+        keywords: ['connectors', 'integrations hub', 'quickemailverification', 'email verification key', 'api key', 'indiamart', 'whatsapp', 'sms', 'telephony', 'health'],
+        settings: [{ label: 'QuickEmailVerification key', href: ROUTES.ADMIN_CONNECTORS, keywords: ['qev', 'mailbox check', 'credits'] }],
     },
     {
         key: 'api-integrations',

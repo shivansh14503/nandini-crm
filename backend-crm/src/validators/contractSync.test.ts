@@ -99,6 +99,7 @@ import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/re
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
+import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, HUB_CONNECTORS } from '../modules/connectors/connector.catalog.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
@@ -969,5 +970,15 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual([...frontend.ASSIGN_METHODS], [...ASSIGN_METHODS]);
         assert.deepEqual(frontend.ASSIGN_METHOD_LABELS, ASSIGN_METHOD_LABELS);
         assert.deepEqual(frontend.defaultAutoAssignment(), defaultAutoAssignment());
+    });
+    it('frontend types/connector.types.ts matches the connector catalog (INT-07)', async () => {
+        const frontend = await loadFrontend<{
+            CONNECTOR_CATEGORIES: readonly string[];
+            CONNECTOR_CATEGORY_LABELS: Record<string, string>;
+            HUB_CONNECTORS: readonly string[];
+        }>('types/connector.types.ts');
+        assert.deepEqual([...frontend.CONNECTOR_CATEGORIES], [...CONNECTOR_CATEGORIES]);
+        assert.deepEqual(frontend.CONNECTOR_CATEGORY_LABELS, CONNECTOR_CATEGORY_LABELS);
+        assert.deepEqual([...frontend.HUB_CONNECTORS], [...HUB_CONNECTORS]);
     });
 });
