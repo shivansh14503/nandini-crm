@@ -1744,7 +1744,7 @@ days after their last update (IndiaMART serves 365).
 
 ### 4.47 `WebForm`, `WebFormSubmission` (Admin › Web Forms, SAL-05)
 
-Migration `20270202090000_web_forms`.
+Migration `20270203090000_web_forms`.
 
 `WebForm`: a web-to-lead form (`modules/web-forms`): `id` uuid, `slug` NVARCHAR(60) unique (`<name>-<8 random>`,
 server-made, the page is `/web-forms/<slug>`), `name` (the admin's), `title` (the heading visitors see), `intro`

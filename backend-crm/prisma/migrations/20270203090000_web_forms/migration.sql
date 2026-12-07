@@ -5,7 +5,7 @@
 --
 -- Safe to run again: every statement is guarded.
 --
--- Must sort after every earlier migration (latest on main: 20270201090000_indiamart_leads).
+-- Must sort after every earlier migration (latest on main: 20270202090000_drop_quotation_opportunity_synced_at).
 BEGIN TRY
 
 BEGIN TRAN;
