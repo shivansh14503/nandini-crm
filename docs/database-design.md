@@ -663,6 +663,9 @@ and `contacts` / `organizations` / `opportunities` › `convertSections` = Conve
 sections made on Convert Lead (`custom`, keys prefixed `convert_`). No row = Convert Lead uses the form's sections. A
 field's place in them is its `convertSectionKey`; deleting a section moves its fields, never deletes them. Convert Lead
 shows a section only while one of its fields is on it.
+Each form with a detail page (`organizations`, `contacts`, `leads`, `opportunities`, `quotations`, `tickets`,
+`contracts`, `products`) › `submodules` = `[{ id, shown }]`: its detail view sidebar's submodules in the admin's order
+(Form Builder › Submodules, CRM-280). No row, or a submodule not listed, = shown in the built-in order.
 
 Record side drawer layouts (Form Customization › Drawer Layout, migration `20261123140000_drawer_layouts`):
 

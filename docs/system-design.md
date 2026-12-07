@@ -489,7 +489,7 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   (`/api/admin/settings`) are checked per key by the setting's own `area`, and a list returns only the caller's areas.
   Form configs mix areas: an option `PATCH` that changes nothing but the Rating / Response rules' meta keys is
   allowed to automation too (`formConfig.access.ts`), and module settings map by key (`leads:ratingNewLead` →
-  automation, `*:convertSections` → customization, the activities calendar sync / booking links / email logging
+  automation, `*:convertSections` and `*:submodules` → customization, the activities calendar sync / booking links / email logging
   keys → channels). Merge fields and the morning summary test send need any area (`requireAdmin`). Areas also stand
   in for "admin" inside other screens: users = never limited by the assignment rules; sales = change a product's
   status; data = edit an inactive organization; customization = list inactive PDF templates and read the PDF
@@ -4168,3 +4168,20 @@ Referrals, Activities, Convert Lead) follows it. Admin › Users' edit drawer do
 otherwise disabled only while a save is in flight or the record itself hasn't loaded yet (`recordSaveGate`).
 Create forms are unchanged. The Organization form counts edits made straight on the form (custom fields, selects)
 as changes too.
+
+### 8.26 Detail view submodules (Form Builder › Submodules, CRM-280)
+
+A record's detail page (`RecordWorkspace`) has a sidebar of related submodules (Activities, Contacts, Quotations,
+History…) with a count pill each. Form Builder has a **Submodules** tab on every form that has a detail page
+(Organizations, Contacts, Leads, Opportunities, Quotations, Tickets, Contracts, Products) where an admin with the
+Customization area switches each submodule on or off and moves it up or down. A submodule that is on is always listed,
+showing **0** and an empty table when the record has none (and 0 when the role can't view that module); one that is off
+is hidden. Edits go into the Form Builder draft and are saved with Save Changes, audited in the Form Builder trail.
+
+- Stored as `ModuleSetting (<form>, submodules)` = `[{ id, shown }]` in the admin's order. No row, or a submodule the
+  row doesn't name (added in a later release), is shown after the named ones in the built-in order, so nothing
+  changes until an admin saves the tab.
+- One catalog: `SUBMODULES_OF` in `frontend-crm/src/config/relatedModules.config.tsx` (ids, labels, icons, built-in
+  order) and `orderedSubmodules()` apply the setting for both the sidebar (`useRelatedModulesForEntity`) and the tab.
+  The backend mirror `SUBMODULES_OF` (`modules/form-configs/submodules.setting.ts`) validates the ids: each the form's
+  own, each once.

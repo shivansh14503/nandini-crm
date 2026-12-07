@@ -9,6 +9,7 @@ import { VIDEO_MEETING_META_KEY } from '../calendar-sync/conference.rules.js';
 import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '../quotations/quotation.stageOptions.js';
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
+import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchema } from './submodules.setting.js';
 
 /**
  * Request schemas for /api/form-configs. Rules that depend on the stored row (system options can't be renamed or
@@ -125,13 +126,15 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     [`activities:${BOOKING_SETTING_KEY}`]: bookingSettingsSchema,
     /** Company email-logging settings: switch, default for people, visibility, retention (email-log/emailLog.settings.ts). */
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: emailLoggingSettingsSchema,
+    /** Form Builder › Submodules: which submodules each form's detail view sidebar lists (submodules.setting.ts). */
+    ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchema(m)])),
 };
 
 /**
  * The admin area that may change each module setting (SEC-10), by the same `module:settingKey` keys as
  * MODULE_SETTING_SCHEMAS (formConfig.validator.test.ts checks): the new-lead Rating limits belong to Automation (the
  * Rating Rules page), Convert Lead sections to Customization, the company calendar / booking / email-logging switches
- * to Channels and integrations (Admin › Integrations).
+ * to Channels and integrations (Admin › Integrations), each form's Submodules to Customization.
  */
 export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     'leads:ratingNewLead': 'automation',
@@ -141,6 +144,7 @@ export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     [`activities:${CALENDAR_SYNC_SETTING_KEY}`]: 'channels',
     [`activities:${BOOKING_SETTING_KEY}`]: 'channels',
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: 'channels',
+    ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, 'customization' as const])),
 };
 
 /** The admin area a module setting needs; Customization for a key the table doesn't name (the save answers 404 then). */
