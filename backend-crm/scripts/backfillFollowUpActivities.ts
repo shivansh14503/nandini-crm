@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
  * in line), and cancels open follow-up activities whose record is closed, deleted or has no follow-up any more. Each
  * record is fixed in its own transaction under the record's lock, so it is safe next to users' saves and the nightly
  * step (00:20, reminders worker), and running it again changes nothing. Audited as `system` (origin
- * job:followup-backfill); nobody is notified. Nothing is written while Admin › API Integrations › "Follow-ups create
+ * job:followup-backfill); nobody is notified. Nothing is written while Admin › Integrations › Calendar & email › "Follow-ups create
  * activities" is off. Run it from backend-crm with the production .env (DATABASE_URL).
  */
 
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     try {
         const args = parseArgs(process.argv.slice(2));
         const report = await backfillFollowUpActivities(args);
-        if (report.switchedOff) console.log('"Follow-ups create activities" is off (Admin › API Integrations): nothing was written.');
+        if (report.switchedOff) console.log('"Follow-ups create activities" is off (Admin › Integrations): nothing was written.');
         for (const module of ['leads', 'opportunities'] as const) {
             const r = report[module];
             console.log(

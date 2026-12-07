@@ -13,7 +13,7 @@ import { SERVICE_ACCOUNT_KEY_MAX_BYTES, type Person, type ProviderAdmin, type Pr
 import { CopyField, PROVIDER_WEBHOOK_LABELS, ProviderMark, StatusChip, fieldErrorsOf, fieldLabelSx, formatDateTime, formatDay, hintSx, webhooksOffSentence, type ChipTone } from './integrationUi';
 
 /**
- * One provider on Admin › API Integrations (Calendar Phase 2, P2-2b: admin-managed calendar sync).
+ * One provider on Admin › Integrations (Calendar Phase 2, P2-2b: admin-managed calendar sync).
  *   - Google Workspace: upload or paste the service account key (.json); the client email, numeric client ID and the
  *     exact scopes string are shown read-only to copy into the Admin console's domain-wide delegation.
  *   - Microsoft 365: one Entra app with the application permission Calendars.ReadWrite: client ID, client secret,
@@ -267,7 +267,7 @@ function ProviderWebhookLine({ webhook }: { webhook: ProviderWebhook }) {
     );
 }
 
-/** One provider's credentials, domains, test and switch on Admin › API Integrations. */
+/** One provider's credentials, domains, test and switch on Admin › Integrations. */
 export function ProviderCard({ provider, keyReady, companyDomains, takenBy, onDirtyChange, onToast, onShowProblems, backfillDays }: ProviderCardProps) {
     const p = provider;
     const isGoogle = p.provider === 'google';

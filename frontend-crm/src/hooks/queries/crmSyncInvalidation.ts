@@ -124,7 +124,7 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
     // Activities tabs, calendar) follows them. The calendar also shows contract renewals.
     if (key === 'leads' || key === 'opportunities') invalidate(queryKeys.activities.all);
     else if (key === 'contracts') invalidate([...queryKeys.activities.all, 'calendar']);
-    // Calendar sync rows show on Admin › API Integrations › People, and admin changes (provider, People choice) change the user's own status.
+    // Calendar sync rows show on Admin › Integrations › People, and admin changes (provider, People choice) change the user's own status.
     if (key === 'calendarConnections') invalidate(queryKeys.integrations.all);
     if (key === 'integrations') invalidate(queryKeys.calendarConnections.all);
 }

@@ -9,7 +9,7 @@ import { pullRequestLimiter, requestPull } from './pull.requests.js';
 
 /**
  * /api/calendar-connections: the signed-in employee's own company calendar sync, read-only (Calendar Phase 2,
- * admin-managed: P2-2b; addendum §5.2). Admins connect the company once on Admin › API Integrations; every active,
+ * admin-managed: P2-2b; addendum §5.2). Admins connect the company once on Admin › Integrations; every active,
  * non-group user with a company email is enrolled automatically, so there is no connect or disconnect here.
  *
  *   GET /  → { ready, calendar: null | { provider, providerLabel, accountEmail, status: pending|ok|error|paused, since,

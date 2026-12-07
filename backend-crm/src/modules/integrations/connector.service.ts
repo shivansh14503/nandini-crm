@@ -20,9 +20,9 @@ import {
 import { flushConnectorCalls, reloadConnectors } from './connector.store.js';
 
 /**
- * Admin › Integrations hub (INT-07, Jira CRM-274): one card per connector with on / off, health, last run, last error
+ * Admin › Integrations › All integrations (INT-07, Jira CRM-274 / CRM-275): one card per connector with on / off, health, last run, last error
  * and usage, read from where each connector keeps them (IntegrationProvider + CalendarConnection for Google and
- * Microsoft, Connector + ConnectorUsage for the hub's own). Secrets are write-only: no DTO carries one.
+ * Microsoft, Connector + ConnectorUsage for the ones set up on that tab). Secrets are write-only: no DTO carries one.
  */
 
 /** ok: working; warning: works with a caveat; error: failing; off: switched off; not_configured: nothing set up; unavailable: not built yet. */
@@ -56,7 +56,7 @@ export interface ConnectorDto {
     description: string;
     availability: ConnectorAvailability;
     planItem: string;
-    managedOn: 'calendar' | 'hub' | null;
+    managedOn: 'calendar' | 'overview' | null;
     /** On / off; null when it can't be switched (not built). */
     enabled: boolean | null;
     health: ConnectorHealth;

@@ -10,7 +10,7 @@ import { BOOKING_CREATOR_SCOPES, BOOKING_CREATOR_SCOPE_LABELS, type BookingSetti
 import { hintSx } from './integrationUi';
 
 /**
- * Admin › API Integrations › Booking links (Calendar Phase 4): the company switch (default off) and who may create
+ * Admin › Integrations › Booking links (Calendar Phase 4): the company switch (default off) and who may create
  * public booking pages. Saved as the form-config module setting activities/bookingLinks (PUT /api/booking-links/settings).
  */
 export function BookingLinksSettingsCard({ onDirtyChange, onToast }: { onDirtyChange: (dirty: boolean) => void; onToast: (message: string, severity?: 'success' | 'error') => void }) {

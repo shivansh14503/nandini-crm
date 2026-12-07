@@ -86,8 +86,8 @@ describe('cached reads', () => {
             ['cache:lookups:form-configs:active', 'form-config writes', invalidateFormConfigCaches],
             ['cache:lookups:form-configs:all', 'form-config writes', invalidateFormConfigCaches],
             ['cache:search:all:1:…', 'any entity write', () => cacheService.invalidateEntityCaches('leads')],
-            ['cache:lookups:users:active', 'user email edits (Admin › API Integrations)', invalidateUserCaches],
-            ['cache:lookups:users:all', 'user email edits (Admin › API Integrations)', invalidateUserCaches],
+            ['cache:lookups:users:active', 'user email edits (Admin › Integrations)', invalidateUserCaches],
+            ['cache:lookups:users:all', 'user email edits (Admin › Integrations)', invalidateUserCaches],
         ];
         assert.deepEqual(
             reads.map((read) => [read.method, read.key.replace(/^(cache:search:all:1:)\S+$/, '$1…')]),

@@ -109,7 +109,7 @@ export function parseFromHeader(value: string): { name: string | null; email: st
 export const MAIL_OFF_REASONS = {
     switchedOff: 'Outgoing email is switched off on Admin › Email › Outbound Email.',
     noSender: 'No sender address is set on Admin › Email › Outbound Email.',
-    noGoogleKey: 'No Google Workspace service account key is uploaded yet (Admin › API Integrations › Google Workspace).',
+    noGoogleKey: 'No Google Workspace service account key is uploaded yet (Admin › Integrations › Calendar & email).',
     noEncryptionKey: 'INTEGRATIONS_ENCRYPTION_KEY is not set on the server, so the Google key cannot be read.',
     smtpOff: 'No SMTP server is set up: enter one on Admin › Email › Outbound Email (or set MAIL_ENABLED and SMTP_HOST on the server).',
     noEncryptionKeySmtp: 'INTEGRATIONS_ENCRYPTION_KEY is not set on the server, so the saved SMTP password cannot be read.',

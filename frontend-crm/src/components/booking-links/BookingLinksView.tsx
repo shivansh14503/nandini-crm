@@ -338,7 +338,7 @@ export function BookingLinksView() {
                 <>
                     {access && !access.enabled && (
                         <Alert severity="info">
-                            Booking links are turned off for the company. Existing pages don&apos;t take bookings. An admin can turn them on in Admin › API Integrations.
+                            Booking links are turned off for the company. Existing pages don&apos;t take bookings. An admin can turn them on in Admin › Integrations.
                         </Alert>
                     )}
                     {access && access.enabled && !access.canCreate && !access.isAdmin && (

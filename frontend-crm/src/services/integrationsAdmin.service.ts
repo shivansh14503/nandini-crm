@@ -3,6 +3,7 @@ import type { PullRequestResult } from '../components/integrations/calendarConne
 import type { ApiResponse } from '../types/api.types';
 import type {
     CalendarSyncSettings,
+    Connector,
     IntegrationProviderKey,
     IntegrationsAdmin,
     CalendarCheckOutcome,
@@ -10,6 +11,7 @@ import type {
     PersonCalendarPayload,
     PersonEmailPayload,
     ProviderAdmin,
+    QevKeyTest,
     SaveProviderPayload,
     SyncType,
     TestConnectionPayload,
@@ -93,5 +95,18 @@ export const integrationsAdminService = {
         const res = await apiClient.post<ApiResponse<Person & { sync: PullRequestResult }>>(`${BASE}/people/${enc(username)}/calendar/sync`);
         notifyCrmUpdate(BASE);
         return res.data;
+    },
+    /** All integrations tab: every connector's health in catalog order. */
+    async overview(): Promise<Connector[]> {
+        return (await apiClient.get<ApiResponse<Connector[]>>(`${BASE}/overview`)).data;
+    },
+    async saveQev(body: { enabled?: boolean; apiKey?: string }): Promise<Connector> {
+        return (await apiClient.put<ApiResponse<Connector>>(`${BASE}/quickemailverification`, body)).data;
+    },
+    async removeQevKey(): Promise<Connector> {
+        return (await apiClient.delete<ApiResponse<Connector>>(`${BASE}/quickemailverification/key`)).data;
+    },
+    async testQev(apiKey?: string): Promise<QevKeyTest> {
+        return (await apiClient.post<ApiResponse<QevKeyTest>>(`${BASE}/quickemailverification/test`, apiKey ? { apiKey } : {})).data;
     },
 };

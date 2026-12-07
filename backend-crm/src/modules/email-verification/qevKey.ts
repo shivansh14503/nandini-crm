@@ -1,5 +1,5 @@
 import { ENV } from '../../config/env.js';
-import { connectorSnapshot } from '../connectors/connector.store.js';
+import { connectorSnapshot } from '../integrations/connector.store.js';
 
 /**
  * Which QuickEmailVerification API key the checks use (INT-07): the key saved on Admin › Integrations (sealed in the

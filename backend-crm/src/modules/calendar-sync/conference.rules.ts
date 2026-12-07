@@ -48,7 +48,7 @@ export const ZOOM_LATER_MESSAGE = 'Zoom meetings are coming later.';
 /** Why an owner can't have a provider (409 VIDEO_PROVIDER_NOT_CONNECTED text, and the form's disabled option). */
 export function videoUnavailableMessage(provider: VideoProvider, ownerCalendar: CalendarVideoProvider | null): string {
     if (provider === 'zoom') return ZOOM_LATER_MESSAGE;
-    if (!ownerCalendar) return `${VIDEO_PROVIDER_LABELS[provider]} needs the owner's company calendar to be connected (Admin › API Integrations).`;
+    if (!ownerCalendar) return `${VIDEO_PROVIDER_LABELS[provider]} needs the owner's company calendar to be connected (Admin › Integrations).`;
     return `The owner's company calendar creates ${VIDEO_PROVIDER_LABELS[ownerCalendar]} links, not ${VIDEO_PROVIDER_LABELS[provider]}.`;
 }
 

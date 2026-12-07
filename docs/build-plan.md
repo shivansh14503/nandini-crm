@@ -1121,9 +1121,11 @@ changes for users until an admin turns them on.
 - [ ] INT-05 Tally — L, Later, P14
 - [ ] INT-06 GSTIN lookup — M, Later, P14
 - [x] INT-07 Integrations hub — M, Should, P3. Jira CRM-274: **PR A** (2026-12-07) the connector catalog and
-      `GET /api/admin/connectors` (on / off, health, last run, last error, usage), the `Connector` / `ConnectorUsage`
+      the connector health read (on / off, health, last run, last error, usage), the `Connector` / `ConnectorUsage`
       store and the QuickEmailVerification key as a sealed setting (api-plan §2.16, system-design §8.25); **PR B**
-      (2026-12-07) Admin › Integrations (`/admin/connectors`), a card per connector and the key dialog.
+      (2026-12-07) a card per connector and the key dialog. **CRM-275** (2026-12-07): API Integrations and the hub
+      became one Admin › Integrations page (`/admin/integrations`, tabs All integrations, Calendar & email, People;
+      the hub's API at `GET /api/admin/integrations/overview` and its code in `modules/integrations/`).
 
 **Data management (DAT)**
 - [x] DAT-01 Duplicate rules — L, Must, P2 (2026-12-04, Jira CRM-258): Admin › Data ›

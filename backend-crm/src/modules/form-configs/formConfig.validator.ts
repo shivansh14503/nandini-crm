@@ -119,7 +119,7 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     'contacts:convertSections': convertSectionsSchema,
     'organizations:convertSections': convertSectionsSchema,
     'opportunities:convertSections': convertSectionsSchema,
-    /** Admin › API Integrations company calendar-sync settings (integrations/calendarSyncSettings.ts). */
+    /** Admin › Integrations company calendar-sync settings (integrations/calendarSyncSettings.ts). */
     [`activities:${CALENDAR_SYNC_SETTING_KEY}`]: calendarSyncSettingsSchema,
     /** Company booking-link settings: switch and who may create links (booking-links/bookingLink.settings.ts). */
     [`activities:${BOOKING_SETTING_KEY}`]: bookingSettingsSchema,
@@ -131,7 +131,7 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
  * The admin area that may change each module setting (SEC-10), by the same `module:settingKey` keys as
  * MODULE_SETTING_SCHEMAS (formConfig.validator.test.ts checks): the new-lead Rating limits belong to Automation (the
  * Rating Rules page), Convert Lead sections to Customization, the company calendar / booking / email-logging switches
- * to Channels and integrations (the API Integrations page).
+ * to Channels and integrations (Admin › Integrations).
  */
 export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     'leads:ratingNewLead': 'automation',

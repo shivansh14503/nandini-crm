@@ -11,7 +11,7 @@ import { enqueuePull } from './sync.wake.js';
 
 /**
  * On-demand pulls (Calendar Phase 2 spec D24, §10.3; P2-5): the employee's own "Sync now", the silent pull when the
- * calendar page opens, and the admin's "Sync now" on Admin › API Integrations › People.
+ * calendar page opens, and the admin's "Sync now" on Admin › Integrations › People.
  *
  * - Only a live row in `ok` pulls. A pull no sooner than 30 s (Sync now) / 3 minutes (page) after the last one or the
  *   last request (in-process memory per connection, so repeated clicks don't queue repeated jobs).

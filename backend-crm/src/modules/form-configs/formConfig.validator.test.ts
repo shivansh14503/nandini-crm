@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MODULE_SETTING_SCHEMAS, updateOptionSchema } from './formConfig.validator.js';
 
-describe('option meta: calendarSync (Admin › API Integrations › What goes to calendars)', () => {
+describe('option meta: calendarSync (Admin › Integrations › Calendar & email)', () => {
     it('accepts on / off and leaves other meta keys alone', () => {
         assert.equal(updateOptionSchema.safeParse({ meta: { calendarSync: false, icon: 'call' } }).success, true);
         assert.equal(updateOptionSchema.safeParse({ meta: { calendarSync: true } }).success, true);

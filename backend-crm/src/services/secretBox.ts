@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
 /**
- * Encryption of integration secrets at rest (Admin › API Integrations client secrets now; calendar OAuth tokens from
+ * Encryption of integration secrets at rest (Admin › Integrations client secrets now; calendar OAuth tokens from
  * Calendar Phase 2 P2-2). AES-256-GCM with a key ring, so the key can be rotated without losing what was sealed
  * with the old one:
  *

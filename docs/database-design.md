@@ -54,7 +54,7 @@
 | Email checks | `EmailValidationRun` |
 | Data tools | `MassAction` (Admin › Data › Mass Update runs, §4.35) |
 | Storage & backups | `DbSizeSnapshot` (daily database size), `SystemHealthWarning` (storage / backup warnings raised), `RestoreDrill` (restore drills logged), Admin › Storage & Backups, §4.37 |
-| Integrations | `IntegrationProvider` (Admin › API Integrations), `CalendarConnection` (an employee's company calendar sync state, P2-2b), `CalendarSyncUser` (admin's per-person calendar choice, P2-2b), `CalendarWatchChannel` (a person's calendar webhook channel, P2-7) |
+| Integrations | `IntegrationProvider` (Admin › Integrations), `CalendarConnection` (an employee's company calendar sync state, P2-2b), `CalendarSyncUser` (admin's per-person calendar choice, P2-2b), `CalendarWatchChannel` (a person's calendar webhook channel, P2-7) |
 | Booking links | `BookingLink` (an employee's public scheduling page), `BookingLinkBooking` (one booking made on it), Calendar Phase 4 |
 
 ## 2. Design conventions
@@ -173,7 +173,7 @@ Pre-existing table kept for compatibility (columns `Id`, `Username`, `Password`,
 | `Username` | NVARCHAR(50) UNIQUE | Used everywhere as the owner/creator identifier |
 | `Password` | NVARCHAR(255) | bcrypt hash; legacy plain-text values are re-hashed on next login |
 | `Role` | NVARCHAR(50) | Default `Sales Executive`. The **name** of a row in `Roles` (§4.1c), matched by `normalizeRole` (case, spacing and dash style ignored). The role's permissions and admin panel switch decide what the user can do (`modules/roles`). Admin › Users picks one of the roles in the table (400 `VALIDATION_ERROR` on `role` for any other name). Renaming a role in Admin › Roles renames it here on every holder; deleting one moves its holders to the role the admin picks |
-| `email`, `department` (NVARCHAR(50)) | | `email` is unique in code only (SQL Server allows one NULL in a unique key). Since P2-1 the CRM writes it through `modules/users/userEmail.service.ts` (Admin › API Integrations › People, Admin › Users through its in-transaction checks `assertCompanyEmailAllowed` / `assertEmailKeepsConnection` / `assertUserEmailFree`, and the calendar connect auto-fill): trimmed and lower-cased, unique among **active non-group** users (writers serialise on an application lock), a company domain (`activities/calendarSync` `companyDomains`) unless the admin allows another, audited `User UPDATE`. As of 2026-11-26 (P2-2) the database enforces it too: filtered unique index `UX_Users_email` (`WHERE email IS NOT NULL AND isActive = 1 AND isGroupUser = 0`; the migration lower-cases stored emails first and stops on duplicates, pre-check `npm run calendar:check-emails`). While the user has a live calendar connection the address can't be changed or cleared (409 `EMAIL_CONNECTED`; every email writer also takes the user's `calendar-connection:user:<username>` lock, the one the connect takes, so the two can't both pass on stale data); an empty one is filled from the verified company account at connect. Both admin-managed (read-only on My Profile) |
+| `email`, `department` (NVARCHAR(50)) | | `email` is unique in code only (SQL Server allows one NULL in a unique key). Since P2-1 the CRM writes it through `modules/users/userEmail.service.ts` (Admin › Integrations › People, Admin › Users through its in-transaction checks `assertCompanyEmailAllowed` / `assertEmailKeepsConnection` / `assertUserEmailFree`, and the calendar connect auto-fill): trimmed and lower-cased, unique among **active non-group** users (writers serialise on an application lock), a company domain (`activities/calendarSync` `companyDomains`) unless the admin allows another, audited `User UPDATE`. As of 2026-11-26 (P2-2) the database enforces it too: filtered unique index `UX_Users_email` (`WHERE email IS NOT NULL AND isActive = 1 AND isGroupUser = 0`; the migration lower-cases stored emails first and stops on duplicates, pre-check `npm run calendar:check-emails`). While the user has a live calendar connection the address can't be changed or cleared (409 `EMAIL_CONNECTED`; every email writer also takes the user's `calendar-connection:user:<username>` lock, the one the connect takes, so the two can't both pass on stale data); an empty one is filled from the verified company account at connect. Both admin-managed (read-only on My Profile) |
 | `fullName` | NVARCHAR(100), default `''` | Display name read everywhere (lookups, audit log, quotation PDFs). A profile write that changes a name sets it to `trim(firstName + ' ' + lastName)` |
 | `firstName`, `lastName` | NVARCHAR(100) NULL | Edited on My Profile (name-cased like other person names; together ≤ 99 characters so `fullName` fits). NULL or stale for users created or renamed outside the app: the API then shows them split from `fullName` (`resolveNameParts`) |
 | `phone` | NVARCHAR(20) NULL | The **mobile** number (E.164); My Profile calls it Mobile, quotation PDFs print it as the sales person's phone |
@@ -871,7 +871,7 @@ request number `n`; a new choice, an owner change or Retry bumps it, and Google'
 job write the outcome with `updatedAt` kept (never a user edit) and compare-and-set on `conferenceProvider` +
 `conferenceRequest`. The same migration sets option meta `videoMeeting: true` on the seeded Followup Types `Meeting`
 and `Demo / Presentation` (`DropdownOption.metaJson` via `JSON_MODIFY`, only where the key is missing; admins switch it
-per type in Admin › API Integrations › What goes to calendars). Index `Activity_conferenceState_updatedAt_idx`
+per type in Admin › Integrations › What goes to calendars). Index `Activity_conferenceState_updatedAt_idx`
 (`conferenceState`, `updatedAt`): the nightly sweep that fails links still `requested` an hour after the last save.
 
 **Follow-up activities** (P2-4, `activities/activity.followUp.ts`): every open lead / opportunity with a next
@@ -1064,7 +1064,7 @@ each year asked for (29 Feb falls on 28 Feb in other years). A one-off holiday t
 already covers is refused as a duplicate; a yearly one may be added while one-off copies exist, and the calendar
 shows such a day once.
 
-### 4.28 `IntegrationProvider` (Admin › API Integrations)
+### 4.28 `IntegrationProvider` (Admin › Integrations)
 
 Migration `20261126220000_integrations` (new table only; Calendar Phase 2 P2-1); columns reshaped for admin-managed
 calendar connections by `20261128090000_calendar_admin_connect` (P2-2b, as of 2026-11-26). Module
@@ -1136,7 +1136,7 @@ transaction (D45): another live row on the same mailbox is found before the inse
 `calendar`) with actions `ENROL` (`{ username, provider, accountEmail, source, trigger, reactivated? }`) / `STOP`
 (`{ username, provider, accountEmail, reason, by }`); P2-2's `CONNECT` / `DISCONNECT` stay in history.
 
-**`CalendarSyncUser`** (new in P2-2b): the admin's choices for one employee (Admin › API Integrations › People). A row
+**`CalendarSyncUser`** (new in P2-2b): the admin's choices for one employee (Admin › Integrations › People). A row
 exists only while something differs from the default (provider by email domain, included, no import).
 
 | Column | Type | Notes |
@@ -1688,9 +1688,9 @@ the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule
 Indexes: `(entityType, entityId, id)` ("Why was this assigned?"), `(ruleId, id)` (a rule's runs), `(engine, module, id)`
 (the run log), `(createdAt)` (the purge).
 
-### 4.45 `Connector`, `ConnectorUsage` (Admin › Integrations hub, INT-07)
+### 4.45 `Connector`, `ConnectorUsage` (Admin › Integrations › All integrations, INT-07)
 
-`Connector`: one row per hub connector (`modules/connectors/connector.catalog.ts` HUB_CONNECTORS; QuickEmailVerification
+`Connector`: one row per connector set up on the All integrations tab (`modules/integrations/connector.catalog.ts` HUB_CONNECTORS; QuickEmailVerification
 now, IndiaMART with INT-01). Google, Microsoft and Zoom stay in `IntegrationProvider`. Also created by the first usage
 flush of a connector still on a server key (then it holds only run facts). Migration `20270130090000_connectors`.
 

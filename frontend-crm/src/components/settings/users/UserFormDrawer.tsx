@@ -559,7 +559,7 @@ export function UserFormDrawer({
                                                             sx={{ ml: 0, minHeight: 36 }}
                                                         />
                                                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                                            Company domains: {companyDomains.join(', ') || 'none set (Admin › API Integrations)'}.
+                                                            Company domains: {companyDomains.join(', ') || 'none set (Admin › Integrations)'}.
                                                         </Typography>
                                                     </Box>
                                                 )}

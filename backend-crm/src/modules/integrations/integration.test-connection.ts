@@ -7,7 +7,7 @@ import { adminMessageOf, classifyApiError, TokenError } from '../calendar-sync/s
 import { GOOGLE_DWD_SCOPES, GOOGLE_KEY_CHECK_SCOPE, MICROSOFT_APP_PERMISSION, type IntegrationProviderKey } from './integration.constants.js';
 
 /**
- * "Test connection" on Admin › API Integrations (addendum §4.3): two steps with the saved credentials.
+ * "Test connection" on Admin › Integrations (addendum §4.3): two steps with the saved credentials.
  *   1. app  — Google: mint a token for the service account itself (no `sub`) for `calendar.events.owned`: proves the
  *             key, not the delegation. Microsoft: the client-credentials token; its `roles` claim is reported
  *             ("Entra grants: …").

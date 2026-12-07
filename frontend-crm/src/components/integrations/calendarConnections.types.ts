@@ -1,7 +1,7 @@
 /**
  * An employee's own company calendar sync, read-only: the contract of `GET /api/calendar-connections`
  * (backend-crm/src/modules/calendar-sync/connection.routes.ts, docs/api-plan.md). Calendar sync is set up by admins
- * (Admin › API Integrations); there is nothing to connect or disconnect here. Dependency-free: the backend's contract
+ * (Admin › Integrations); there is nothing to connect or disconnect here. Dependency-free: the backend's contract
  * test (src/validators/contractSync.test.ts) loads this file and compares the constants with its own.
  */
 
@@ -102,7 +102,7 @@ export function pullRequestMessage(result: Pick<PullRequestResult, 'status' | 'c
             return { tone: 'warning', text: 'Calendar sync is switched off for the company.' };
         case 'not_synced':
         case 'not_ready':
-            return { tone: 'warning', text: "This calendar can't sync right now. Admins can see why on Admin › API Integrations." };
+            return { tone: 'warning', text: "This calendar can't sync right now. Admins can see why on Admin › Integrations." };
         default:
             return { tone: 'warning', text: "Couldn't reach the calendar just now. It syncs again on its own in a few minutes." };
     }

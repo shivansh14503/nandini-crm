@@ -1,5 +1,5 @@
 /**
- * The external providers of Admin › API Integrations and their fixed facts (Calendar Phase 2 spec §3.3; admin-managed
+ * The external providers of Admin › Integrations and their fixed facts (Calendar Phase 2 spec §3.3; admin-managed
  * calendar connections: addendum phase2-admin-connect AC1–AC4).
  * Provider endpoints are constants on purpose: no admin-entered URL is ever fetched (SSRF). Pure.
  * Mirrored by frontend-crm/src/types/integration.types.ts (INTEGRATION_PROVIDERS).

@@ -7,7 +7,7 @@ import type { BookingSettings } from './bookingLink.settings.js';
 
 /**
  * Booking admins: roles holding the Channels and integrations admin area (SEC-10; it owns the booking-links settings
- * card on API Integrations, as `requireAdminArea('channels')`). Full admins hold every area.
+ * card on Integrations, as `requireAdminArea('channels')`). Full admins hold every area.
  */
 export const isBookingAdmin = (user: Pick<AuthUser, 'role'>): boolean => hasAdminArea(user, 'channels');
 

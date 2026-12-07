@@ -136,7 +136,7 @@ const envSchema = z
         EMAIL_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(180),
 
         /**
-         * Integrations (Admin › API Integrations, calendar sync): the key ring that seals client secrets and OAuth
+         * Integrations (Admin › Integrations, calendar sync): the key ring that seals client secrets and OAuth
          * tokens in the database (src/services/secretBox.ts). One base64 32-byte key, or `kid:base64,…` (first =
          * active). Unset → the app runs and integrations are "not ready"; malformed → start-up fails.
          */
@@ -252,7 +252,7 @@ configureSecretBox(integrationsKeyRing);
 const publicApiUrl = (env.PUBLIC_API_URL ?? (env.NODE_ENV === 'production' ? undefined : `http://localhost:${env.PORT}`))?.replace(/\/+$/, '');
 
 /**
- * Why integrations can't be used yet (Admin › API Integrations shows it), or null when they can. Admin-managed calendar
+ * Why integrations can't be used yet (Admin › Integrations shows it), or null when they can. Admin-managed calendar
  * sync (P2-2b) needs no redirect URI, so PUBLIC_API_URL no longer gates readiness (webhooks, P2-7, still need it).
  */
 export type IntegrationsNotReadyReason = 'key_missing';
@@ -354,7 +354,7 @@ export const ENV = {
         /** BOOKING_SIGNING_KEY; null = derived from JWT_SECRET. */
         SIGNING_KEY: env.BOOKING_SIGNING_KEY ?? null,
     },
-    /** Admin › API Integrations and calendar sync (Calendar Phase 2). Client ids / secrets live in the database, sealed. */
+    /** Admin › Integrations and calendar sync (Calendar Phase 2). Client ids / secrets live in the database, sealed. */
     INTEGRATIONS: {
         /** Whether INTEGRATIONS_ENCRYPTION_KEY is set (the ring itself stays inside secretBox.ts). */
         KEY_CONFIGURED: integrationsKeyRing !== null,

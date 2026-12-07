@@ -10,7 +10,7 @@ import { emailLogService } from './emailLog.service.js';
 import { usernameParamSchema } from './emailLog.validator.js';
 
 /**
- * /api/admin/email-logging (Admin › API Integrations › Email logging and the People dialog; Channels and integrations admin area only).
+ * /api/admin/email-logging (Admin › Integrations › Email logging and the People dialog; Channels and integrations admin area only).
  *
  *   GET    /                              → { settings, serverEnabled, pollMinutes, scopes { google, googleAdminConsole,
  *                                            microsoft }, providers [{ provider, label, problem { code, message, at } | null,

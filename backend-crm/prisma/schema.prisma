@@ -2207,7 +2207,7 @@ model EmailLog {
 }
 
 /// Admin › Email › Outbound Email: one row (id 1). How the CRM sends email. The credentials are not here: Gmail sends
-/// with the Google Workspace service account key of Admin › API Integrations (sealed in IntegrationProvider), SMTP
+/// with the Google Workspace service account key of Admin › Integrations (sealed in IntegrationProvider), SMTP
 /// with the server's SMTP_* environment settings.
 model OutboundEmailSetting {
   id              Int       @id
@@ -2663,9 +2663,9 @@ model Holiday {
   @@index([status, holidayDate])
 }
 
-// ── Integrations (Admin › API Integrations) ────────────────────────────────────
+// ── Integrations (Admin › Integrations) ────────────────────────────────────
 
-/// Company-wide set-up of one external provider (Admin › API Integrations). One row per provider, created on first
+/// Company-wide set-up of one external provider (Admin › Integrations). One row per provider, created on first
 /// save. Secrets are AES-256-GCM sealed (src/services/secretBox.ts) and never returned by the API.
 model IntegrationProvider {
   /// 'google' | 'microsoft' | 'zoom' (INTEGRATION_PROVIDERS in integration.constants.ts)
@@ -2860,7 +2860,7 @@ model ActivityExternalLink {
   @@index([dirtyAt, nextAttemptAt])
 }
 
-/// Admin choices for one employee's calendar sync (Admin › API Integrations › People). A row exists only when something
+/// Admin choices for one employee's calendar sync (Admin › Integrations › People). A row exists only when something
 /// differs from the default (provider by email domain, included, no import). Audited (module admin-integrations).
 model CalendarSyncUser {
   username       String   @id @db.NVarChar(50)

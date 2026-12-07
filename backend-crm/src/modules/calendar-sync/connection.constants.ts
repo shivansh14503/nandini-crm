@@ -88,9 +88,9 @@ export const nextCheckDelayMs = (consecutiveFailures: number): number =>
  */
 export const CALENDAR_CONNECTIONS_PAGE = '/profile?tab=connected-accounts';
 
-/** Notification `entityModule` of `calendar_sync_issue` (admins; notificationHref maps it to Admin › API Integrations). */
+/** Notification `entityModule` of `calendar_sync_issue` (admins; notificationHref maps it to Admin › Integrations). */
 export const ADMIN_INTEGRATIONS_ENTITY_MODULE = 'admin-integrations';
-/** The admin page itself (frontend ROUTES.API_INTEGRATIONS). */
+/** The admin page itself (frontend ROUTES.ADMIN_INTEGRATIONS). */
 export const ADMIN_INTEGRATIONS_PAGE = '/admin/integrations';
 /** `entityId` of a user-level digest: opens the People tab filtered to calendar problems. */
 export const PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID = 'people:calendar_problem';

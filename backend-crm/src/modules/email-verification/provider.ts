@@ -1,6 +1,6 @@
 import { logger } from '../../config/logger.js';
 import type { EmailVerificationStatus } from './localChecks.js';
-import { recordConnectorCall } from '../connectors/connector.store.js';
+import { recordConnectorCall } from '../integrations/connector.store.js';
 import { qevApiKey } from './qevKey.js';
 
 /** Mailbox-level answer from the provider; `null` status = provider couldn't decide (not charged, retried later). */

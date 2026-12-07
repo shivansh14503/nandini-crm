@@ -3,7 +3,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Alert, AlertTitle, Box, Button, Skeleton, Typography } from '@mui/material';
-import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { errorMessage, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
@@ -20,7 +19,7 @@ import { CopyField, StatusChip, WEBHOOKS_OFF_LABELS, formatDateTime, hintSx, web
 /** The command the owner runs once to make the key (also in backend-crm/.env.example). */
 export const KEY_GENERATE_COMMAND = `node -e "console.log('k1:'+require('crypto').randomBytes(32).toString('base64'))"`;
 
-const LEAVE_MESSAGE = 'You have unsaved changes on API Integrations. Leave without saving?';
+const LEAVE_MESSAGE = 'You have unsaved changes on Integrations. Leave without saving?';
 
 function ReadinessAlerts({ data }: { data: IntegrationsAdmin }) {
     const notHttps = Boolean(data.publicApiUrl && data.publicApiUrl.startsWith('http://'));
@@ -206,12 +205,14 @@ const scrollToPeople = () => {
     document.getElementById('people')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
+export type CalendarAndPeoplePart = 'calendar' | 'people';
+
 /**
- * Admin › API Integrations: server readiness, the company's Google / Microsoft / Zoom connections (admin-managed: one
+ * Admin › Integrations › Calendar & email and People (CRM-275): server readiness, the company's Google / Microsoft / Zoom connections (admin-managed: one
  * service account or app for everyone), company calendar settings, which Followup Types go to calendars, and People
  * (company emails and each person's calendar).
  */
-export function ApiIntegrationsView() {
+export function CalendarAndPeopleView({ part, onOpenPeople }: { part: CalendarAndPeoplePart; onOpenPeople: () => void }) {
     const query = useIntegrationsAdmin();
     const data = query.data;
     const [dirtyParts, setDirtyParts] = useState<Record<string, boolean>>({});
@@ -244,7 +245,8 @@ export function ApiIntegrationsView() {
     const showProblems = useCallback(() => {
         setPeople((p) => ({ filter: 'calendar_problem', version: p.version + 1 }));
         setScrollRequest((n) => n + 1);
-    }, []);
+        onOpenPeople();
+    }, [onOpenPeople]);
 
     /** Domain → the label of the calendar provider that serves it (a domain goes to one provider only). */
     const domainOwners = useMemo(() => {
@@ -265,36 +267,6 @@ export function ApiIntegrationsView() {
             <Suspense fallback={null}>
                 <PeopleLinkListener onLink={applyPeopleLink} />
             </Suspense>
-            {/* Header */}
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                    }}
-                >
-                    <HubOutlinedIcon />
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        API Integrations
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
-                        Connect the company&apos;s Google Workspace or Microsoft 365 once, and everyone with a company email on its domains gets CRM meetings and
-                        follow-ups on their work calendar automatically. Employees have nothing to connect. Everything stays off until you test a provider and turn it
-                        on; People below shows who is synced and lets you leave someone out.
-                    </Typography>
-                </Box>
-            </Box>
-
             {query.isLoading ? (
                 <>
                     <Skeleton variant="rounded" height={90} sx={{ borderRadius: '12px' }} />
@@ -315,7 +287,7 @@ export function ApiIntegrationsView() {
                         </Button>
                     }
                 >
-                    {errorMessage(query.error, 'Could not load API Integrations.')}
+                    {errorMessage(query.error, 'Could not load the calendar and email settings.')}
                 </Alert>
             ) : (
                 <>
@@ -329,12 +301,14 @@ export function ApiIntegrationsView() {
                             }
                             sx={{ '& .MuiAlert-message': { minWidth: 0 }, flexWrap: 'wrap' }}
                         >
-                            {errorMessage(query.error, 'Could not refresh API Integrations.')} The values below may be out of date; unsaved edits are kept.
+                            {errorMessage(query.error, 'Could not refresh the calendar and email settings.')} The values below may be out of date; unsaved edits are kept.
                         </Alert>
                     )}
                     <ReadinessAlerts data={data} />
-                    <ServerFacts data={data} />
 
+                    {/* Both parts stay mounted (only hidden) so switching tabs keeps unsaved edits. */}
+                    <Box sx={{ display: part === 'calendar' ? 'flex' : 'none', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <ServerFacts data={data} />
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0,1fr))', xl: 'repeat(3, minmax(0,1fr))' }, gap: 2, alignItems: 'start' }}>
                         {data.providers.map((p) => (
                             <ProviderCard
@@ -359,7 +333,9 @@ export function ApiIntegrationsView() {
                     <BookingLinksSettingsCard onDirtyChange={onBookingDirty} onToast={showToast} />
 
                     <EmailLoggingSettingsCard onDirtyChange={onEmailLoggingDirty} onToast={showToast} />
+                    </Box>
 
+                    <Box sx={{ display: part === 'people' ? 'block' : 'none', minWidth: 0 }}>
                     <PeopleTable
                         key={people.version}
                         companyDomains={data.settings.companyDomains}
@@ -369,6 +345,7 @@ export function ApiIntegrationsView() {
                         initialFilter={people.filter}
                         onToast={showToast}
                     />
+                    </Box>
                 </>
             )}
 

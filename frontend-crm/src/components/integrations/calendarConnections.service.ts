@@ -4,7 +4,7 @@ import type { OwnCalendarSync, PullRequestResult } from './calendarConnections.t
 
 /**
  * `/api/calendar-connections`: the signed-in employee's own company calendar sync, read-only (admins set it up on
- * Admin › API Integrations; nobody connects or disconnects here). Also the sync entity:
+ * Admin › Integrations; nobody connects or disconnects here). Also the sync entity:
  * `notifyCrmUpdate(CALENDAR_CONNECTIONS_ENDPOINT)` maps to the `calendarConnections` query keys (QueryProvider).
  * Tokens never reach the browser.
  */

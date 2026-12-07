@@ -14,7 +14,7 @@ const setServerKey = (key: string | undefined) => {
 describe('connector catalog (INT-07)', () => {
     it('has unique keys and every hub connector in it', () => {
         assert.equal(new Set(CONNECTOR_KEYS).size, CONNECTOR_KEYS.length);
-        for (const key of HUB_CONNECTORS) assert.equal(CONNECTOR_CATALOG.find((c) => c.key === key)?.managedOn, 'hub');
+        for (const key of HUB_CONNECTORS) assert.equal(CONNECTOR_CATALOG.find((c) => c.key === key)?.managedOn, 'overview');
     });
     it('names the plan items of every connector not built yet', () => {
         for (const c of CONNECTOR_CATALOG) if (c.availability !== 'live') assert.ok(c.planItem);

@@ -6,6 +6,7 @@ import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
 import { requireUser } from '../../utils/requestContext.js';
+import { connectorService, qevSaveSchema, qevTestSchema } from './connector.service.js';
 import type { IntegrationProviderKey } from './integration.constants.js';
 import { integrationService } from './integration.service.js';
 import { saveCalendarSettings } from './integration.settings.js';
@@ -20,7 +21,7 @@ import {
 } from './integration.validator.js';
 
 /**
- * /api/admin/integrations (Admin › API Integrations; Channels and integrations admin area only). Secrets are write-only: no response carries
+ * /api/admin/integrations (Admin › Integrations; Channels and integrations admin area only). Secrets are write-only: no response carries
  * one. Errors: 409 INTEGRATION_NOT_CONFIGURED, 409 INTEGRATION_NOT_TESTED, 409 INTEGRATION_NOT_AVAILABLE (Zoom before
  * Phase 3), 409 DOMAIN_IN_USE, 409 CALENDAR_NOT_SYNCED, 503 INTEGRATIONS_NOT_READY (INTEGRATIONS_ENCRYPTION_KEY unset),
  * 409 DUPLICATE_RECORD (email), 429 RATE_LIMITED.
@@ -71,6 +72,15 @@ import {
  *   POST   /people/:username/calendar/sync  → person row + { sync: { status: queued|done|recent|busy|not_ready|failed|off,
  *                                        changed?, lastSyncedAt } } (P2-5 "Sync now": pull the person's calendar changes
  *                                        now; 409 CALENDAR_NOT_SYNCED without a live row; same rate limit as tests)
+ *
+ * All integrations tab (INT-07, CRM-274 / CRM-275; connector.service.ts):
+ *   GET    /overview                   → ConnectorDto[] in catalog order (key, label, category, description, availability,
+ *                                        planItem, managedOn, enabled, health, healthText, lastRunAt, lastOkAt, lastErrorAt,
+ *                                        lastError, usage, setup?)
+ *   PUT    /quickemailverification     { enabled?, apiKey? (write-only, sealed) } → ConnectorDto. Audited.
+ *   DELETE /quickemailverification/key → ConnectorDto (the server's key, if any, is used again). Audited.
+ *   POST   /quickemailverification/test { apiKey? } → { ok, code, message, remainingCredits, testedAt, keySource } (one
+ *                                        credit; same rate limit as tests; 409 CONNECTOR_NOT_CONFIGURED without a key)
  *
  * Removed in P2-2b: GET /connections and POST /connections/:id/disconnect (the People tab covers both).
  */
@@ -164,6 +174,24 @@ router.post('/people/:username/calendar/check', validateRequest({ params: userna
 
 router.post('/people/:username/calendar/sync', validateRequest({ params: usernameParamSchema }), testLimiter, async (req: Request, res: Response) => {
     sendSuccess(res, await integrationService.syncPersonCalendar(String(req.params.username)));
+});
+
+router.get('/overview', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, await connectorService.list());
+});
+
+router.put('/quickemailverification', validateRequest({ body: qevSaveSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await connectorService.saveQev(req.body, requireUser(req)), 'Saved');
+});
+
+router.delete('/quickemailverification/key', async (req: Request, res: Response) => {
+    sendSuccess(res, await connectorService.removeQevKey(requireUser(req)), 'Key removed');
+});
+
+router.post('/quickemailverification/test', testLimiter, validateRequest({ body: qevTestSchema }), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, await connectorService.testQev(req.body));
 });
 
 export default router;

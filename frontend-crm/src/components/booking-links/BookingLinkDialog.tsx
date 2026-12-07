@@ -199,7 +199,7 @@ function VideoMeetingSelect({
     if (!typeOffersVideo) {
         hint = value
             ? `Video meetings aren't offered for ${typeLabel} any more, so booked meetings get no link. Choose None.`
-            : `Video meetings aren't offered for ${typeLabel}. An admin can switch them on in Admin › API Integrations › What goes to calendars.`;
+            : `Video meetings aren't offered for ${typeLabel}. An admin can switch them on in Admin › Integrations › Calendar & email.`;
     } else if (isLoading) {
         hint = 'Checking the owner’s calendar…';
     } else if (unchecked) {

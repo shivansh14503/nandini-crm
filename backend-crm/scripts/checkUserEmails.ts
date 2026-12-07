@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
  * Lists company emails held by more than one ACTIVE, NON-GROUP user, the same rule as the migration's guard and its
  * UX_Users_email index (group / shared logins and inactive users don't count). Compared trimmed and lower-cased,
  * which is what the migration stores. Exit code 0 = "No duplicates" (safe to deploy); 1 = duplicates listed (fix them
- * on Admin › API Integrations › People first). Reads only; prints usernames and addresses, nothing else.
+ * on Admin › Integrations › People first). Reads only; prints usernames and addresses, nothing else.
  *
  * SQL equivalent:
  *   SELECT LOWER(LTRIM(RTRIM(email))), COUNT(*) FROM Users
@@ -46,7 +46,7 @@ export function emailCheckReport(users: readonly EmailRuleUser[]): { lines: stri
     if (duplicates.size === 0) return { lines: ['No duplicates: every active, non-group user has a unique email (or none).'], exitCode: 0 };
     const lines = [`${duplicates.size} email address(es) are used by more than one active user:`];
     for (const [email, names] of duplicates) lines.push(`  ${email}: ${names.join(', ')}`);
-    lines.push('Fix them on Admin › API Integrations › People (group / shared logins may keep a shared address), then run this again.');
+    lines.push('Fix them on Admin › Integrations › People (group / shared logins may keep a shared address), then run this again.');
     return { lines, exitCode: 1 };
 }
 

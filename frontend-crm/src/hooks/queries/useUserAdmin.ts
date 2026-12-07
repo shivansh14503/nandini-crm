@@ -27,7 +27,7 @@ export function useAdminUsersMeta() {
 
 /**
  * User writes refresh the users list and meta, the user directory (pickers, owner columns) and the People table of
- * Admin › API Integrations (emails). A write to the admin's own account also re-reads the signed-in user, so the
+ * Admin › Integrations (emails). A write to the admin's own account also re-reads the signed-in user, so the
  * navbar and My Profile show the new name or role.
  */
 function useUserAdminMutation<TArgs, TResult>(

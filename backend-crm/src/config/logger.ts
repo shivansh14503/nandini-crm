@@ -2,7 +2,7 @@ import { pino } from 'pino';
 import { ENV } from './env.js';
 
 /**
- * Paths pino replaces with `[REDACTED]`: credentials and auth headers, and (Admin › API Integrations, calendar sync)
+ * Paths pino replaces with `[REDACTED]`: credentials and auth headers, and (Admin › Integrations, calendar sync)
  * OAuth tokens, client secrets, PKCE verifiers, sealed secrets, provider sync cursors and the Google channel token
  * header. Exported for logger.test.ts. Request URLs are masked separately (utils/redactUrl.ts, app.ts serializer).
  */

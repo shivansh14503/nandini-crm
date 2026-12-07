@@ -29,6 +29,6 @@ describe('calendar:check-emails', () => {
         const dirty = emailCheckReport([u('b1', 'b@x.com'), u('a1', 'a@x.com'), u('a2', 'A@x.com'), u('b2', 'b@x.com')]);
         assert.equal(dirty.exitCode, 1);
         assert.deepEqual(dirty.lines.slice(0, 3), ['2 email address(es) are used by more than one active user:', '  a@x.com: a1, a2', '  b@x.com: b1, b2']);
-        assert.match(dirty.lines.at(-1)!, /API Integrations › People/);
+        assert.match(dirty.lines.at(-1)!, /Admin › Integrations › People/);
     });
 });

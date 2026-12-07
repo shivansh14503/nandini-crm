@@ -14,7 +14,7 @@ import { startSystemHealthCheck, stopSystemHealthCheck } from '../modules/system
 import { startRecycleBinPurge, stopRecycleBinPurge } from '../modules/recycle-bin/recycleBin.purge.js';
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from '../modules/email/email.settings.js';
-import { startConnectorRefresh, stopConnectorRefresh } from '../modules/connectors/connector.store.js';
+import { startConnectorRefresh, stopConnectorRefresh } from '../modules/integrations/connector.store.js';
 import { closeMail } from '../services/mail.service.js';
 import { closeQueues } from './queues.js';
 import { startWorkers, stopWorkers } from './workers/index.js';

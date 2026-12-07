@@ -3,7 +3,7 @@ import { WORKER_HEARTBEAT_KEY, WORKER_HEARTBEAT_TTL_SECONDS } from './sync.const
 
 /**
  * The calendar sync worker's heartbeat (Calendar Phase 2 P2-3b): the worker writes `calendar:worker:heartbeat` (ISO
- * time, 120 s TTL) every minute while Redis is up; Admin › API Integrations shows "Last seen …" from it. Redis only:
+ * time, 120 s TTL) every minute while Redis is up; Admin › Integrations shows "Last seen …" from it. Redis only:
  * never a database write. Null when Redis is down or no worker wrote it within the TTL.
  */
 

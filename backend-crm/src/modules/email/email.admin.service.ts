@@ -383,7 +383,7 @@ export const emailAdminService = {
         let result: CheckResult;
         if (settings.provider === 'gmail') {
             if (!settings.senderEmail) result = { ok: false, message: 'Enter the sender address first.' };
-            else if (!googleKey.configured) result = { ok: false, message: 'Upload the Google Workspace service account key on Admin › API Integrations first.' };
+            else if (!googleKey.configured) result = { ok: false, message: 'Upload the Google Workspace service account key on Admin › Integrations first.' };
             else {
                 try {
                     await checkGmailAccess(settings.senderEmail, { clientId: googleKey.clientId });

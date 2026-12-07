@@ -317,7 +317,7 @@ async function createChannel(connection: ConnectionFacts, now: Date): Promise<En
     } catch (err) {
         const outcome = watchFailure(err);
         if (outcome === 'failed') {
-            // A row in `failed` backs the next try off (and shows on Admin › API Integrations); it never delivers.
+            // A row in `failed` backs the next try off (and shows on Admin › Integrations); it never delivers.
             await prisma.calendarWatchChannel.create({
                 data: { id: newChannelId(addressTag(publicApiUrl)), connectionId: connection.id, provider: connection.provider, externalId: null, tokenKeyId: kid, generation, expiresAt: now, status: 'failed', createdAt: now },
             });

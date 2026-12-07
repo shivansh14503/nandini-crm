@@ -20,7 +20,7 @@ const forbidden = (message: string, code: string, path?: string) =>
 
 /**
  * Who may manage whom, wherever an admin acts on a person (Admin › Users, Sessions sign-outs, a company email set in
- * API Integrations, a set-password link re-sent from the Email Queue): 403 SUPER_ADMIN_ONLY when a non-Super Admin
+ * Integrations, a set-password link re-sent from the Email Queue): 403 SUPER_ADMIN_ONLY when a non-Super Admin
  * touches a Super Admin (or gives / takes the role); 403 ADMIN_AREA_NOT_HELD (SEC-10) when an admin who isn't a full
  * admin touches a user whose role, before (`targetRole`) or after the change (`nextRole`), holds admin areas they
  * don't hold. Read on `db` so it sees the roles as the write does. Returns the role grants it read, for reuse.

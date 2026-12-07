@@ -227,7 +227,7 @@ export const IMPORT_ID_IN_USE_MESSAGE = 'This import’s id was already used by 
 /**
  * Saves a new user (active, Invited) with every create rule, lock and the CREATE audit entry, in its own transaction.
  * No after-commit effects: the caller drops the user caches, reconciles calendar enrolment and sends the invite (Add
- * user does it per user, bulk add once per request). `companyDomains`: Admin › API Integrations' company domains.
+ * user does it per user, bulk add once per request). `companyDomains`: Admin › Integrations' company domains.
  * 409 DUPLICATE_RECORD (username | email) · 400 VALIDATION_ERROR (email domain, names too long, role) · 400
  * INVALID_MANAGER · 403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD (role).
  * `importRow` (bulk add): the row is recorded with the user, and a row this import already added (a batch sent again
