@@ -71,7 +71,8 @@ export interface PillTabItem<K extends string> {
 }
 
 /**
- * Horizontal pill tabs, matching CommonFormLayout's tab bar. With `onDeleteTab`, each pill gets a small delete
+ * Horizontal pill tabs in a tab bar: a raised track (like the admin cards) holding the tabs, the selected one filled
+ * with the brand tint so the group reads as tabs, not as loose text. With `onDeleteTab`, each pill gets a small delete
  * button (always shown on the active pill, on hover / focus on the others); `getDeleteTabDisabledReason` returns
  * why a tab can't be deleted (shown as the disabled button's tooltip), or null.
  */
@@ -91,7 +92,29 @@ export function PillTabs<K extends string>({
     getDeleteTabDisabledReason?: (key: K) => string | null;
 }) {
     return (
-        <Box role="tablist" sx={[{ display: 'flex', alignItems: 'center', gap: 1, overflowX: 'auto', flexWrap: 'nowrap' }, ...(Array.isArray(sx) ? sx : [sx])]}>
+        <Box
+            role="tablist"
+            sx={[
+                {
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.5,
+                    p: 0.5,
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
+                    overflowX: 'auto',
+                    flexWrap: 'nowrap',
+                    borderRadius: '10px',
+                    border: '1px solid var(--mui-palette-border-main)',
+                    backgroundColor: 'var(--mui-palette-background-paper)',
+                    boxShadow: '0 1px 2px rgb(15 23 42 / 0.06), 0 4px 14px -4px rgb(15 23 42 / 0.1)',
+                    scrollbarWidth: 'thin',
+                },
+                ...(Array.isArray(sx) ? sx : [sx]),
+            ]}
+        >
             {items.map((item) => {
                 const active = item.key === value;
                 return (
@@ -111,25 +134,28 @@ export function PillTabs<K extends string>({
                             display: 'flex',
                             alignItems: 'center',
                             gap: 0.8,
-                            px: 1.75,
-                            py: 0.8,
-                            borderRadius: '8px',
+                            px: 1.5,
+                            py: 0.75,
+                            minHeight: 34,
+                            boxSizing: 'border-box',
+                            borderRadius: '7px',
                             cursor: 'pointer',
                             userSelect: 'none',
                             whiteSpace: 'nowrap',
                             transition: 'all 0.15s ease-in-out',
-                            backgroundColor: active ? 'var(--mui-palette-background-paper)' : 'transparent',
-                            border: active ? '1px solid var(--mui-palette-border-strong)' : '1px solid transparent',
-                            boxShadow: active ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
-                            color: active ? 'var(--crm-text-blue-900)' : 'var(--mui-palette-text-secondary)',
-                            fontWeight: active ? 700 : 500,
+                            flexShrink: 0,
+                            backgroundColor: active ? 'var(--mui-palette-primary-soft)' : 'transparent',
+                            border: active ? '1px solid var(--mui-palette-primary-softBorder)' : '1px solid transparent',
+                            boxShadow: active ? '0 1px 2px rgb(var(--crm-accent-rgb) / 0.12)' : 'none',
+                            color: active ? 'var(--crm-text-blue-900)' : 'var(--crm-slate-700)',
+                            fontWeight: active ? 700 : 600,
                             fontSize: '0.82rem',
                             outline: 'none',
                             '&:hover': {
-                                backgroundColor: active ? 'var(--mui-palette-background-paper)' : 'var(--mui-palette-primary-soft)',
-                                color: active ? 'var(--crm-blue-900)' : 'var(--crm-text-blue-700)',
+                                backgroundColor: active ? 'var(--mui-palette-primary-soft)' : 'var(--mui-palette-background-hover)',
+                                color: active ? 'var(--crm-text-blue-900)' : 'var(--crm-text-blue-700)',
                             },
-                            '&:focus-visible': { boxShadow: '0 0 0 2px var(--crm-blue-200)' },
+                            '&:focus-visible': { boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.22)' },
                             ...(onDeleteTab ? { pr: 0.75, '&:hover .pill-tab-delete, &:focus-within .pill-tab-delete': { opacity: 1 } } : {}),
                         }}
                     >
@@ -145,7 +171,7 @@ export function PillTabs<K extends string>({
                                     fontWeight: 600,
                                     lineHeight: 1.6,
                                     border: `1px solid ${active ? 'var(--crm-blue-300)' : 'var(--mui-palette-border-main)'}`,
-                                    backgroundColor: active ? 'var(--mui-palette-primary-soft)' : 'var(--mui-palette-background-subtle)',
+                                    backgroundColor: active ? 'var(--mui-palette-background-paper)' : 'var(--mui-palette-background-subtle)',
                                     color: active ? 'var(--crm-text-blue-600)' : 'var(--mui-palette-text-secondary)',
                                 }}
                             >
