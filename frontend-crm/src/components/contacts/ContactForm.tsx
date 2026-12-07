@@ -4,7 +4,6 @@ import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { ApiClientError } from '@/services/apiClient';
-import { Divider } from '@mui/material';
 
 // Icons
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
@@ -27,7 +26,7 @@ import { contactFormSchema } from '../../validations';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 
 // Reusable Production-grade Form Primitives
-import { ExistingRecordMatches, SectionLabel, useDuplicateConfirm, useExistingRecordCheck, useRhfForm } from '@/components/forms';
+import { ExistingRecordMatches, FormSection, useDuplicateConfirm, useExistingRecordCheck, useRhfForm } from '@/components/forms';
 
 // Modular Contact Form Sections
 import {
@@ -82,8 +81,6 @@ const DEFAULT_FORM: ContactFormData = {
     doNotCall: false,
     addDescription: '',
 };
-
-const sectionDividerSx = { my: 3.5, borderColor: 'var(--mui-palette-border-light)' } as const;
 
 export default function ContactForm({
     mode = 'create',
@@ -212,24 +209,22 @@ export default function ContactForm({
                     mode={mode}
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
-                    <SectionLabel icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Contact Details & Association" />
-                    <ContactBasicInfoSection mobileNotice={mobileNotice} />
+                    <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Contact Details & Association">
+                        <ContactBasicInfoSection mobileNotice={mobileNotice} />
+                    </FormSection>
 
-                    <Divider sx={sectionDividerSx} />
+                    <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Alternate Communication Channels">
+                        <ContactPhonesEmailsSection emailNotices={emailNotices} />
+                    </FormSection>
 
-                    <SectionLabel icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Alternate Communication Channels" />
-                    <ContactPhonesEmailsSection emailNotices={emailNotices} />
+                    <FormSection icon={<BusinessOutlinedIcon sx={{ fontSize: 18 }} />} label="Internal Assignment & Department Role">
+                        <ContactAssignmentSection />
+                    </FormSection>
 
-                    <Divider sx={sectionDividerSx} />
-
-                    <SectionLabel icon={<BusinessOutlinedIcon sx={{ fontSize: 18 }} />} label="Internal Assignment & Department Role" />
-                    <ContactAssignmentSection />
-
-                    <Divider sx={sectionDividerSx} />
-
-                    <SectionLabel icon={<TuneOutlinedIcon sx={{ fontSize: 18 }} />} label="Notes" />
-                    <ContactPreferencesSection />
-                    <DynamicModuleCustomFields module="contacts" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                    <FormSection icon={<TuneOutlinedIcon sx={{ fontSize: 18 }} />} label="Notes">
+                        <ContactPreferencesSection />
+                    </FormSection>
+                    <DynamicModuleCustomFields module="contacts" tabKey="overview" sx={{ px: 0, pb: 0 }} />
                 </CommonFormLayout>
                 {duplicateDialog}
             </FormConfigProvider>

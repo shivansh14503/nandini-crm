@@ -28,15 +28,22 @@ export function convertSections(configs: FormConfigsPayload | null, module: Conv
 }
 
 /**
- * Section heading, styled like the record forms' SectionLabel. Not SectionLabel itself: that one re-reads the name from
- * the record's form, while Convert Lead names its sections on its own.
+ * Sub-section heading inside a Convert Lead step card (each step is a section card; the record's own sections are
+ * its sub-sections, split by a dashed rule). Not FormSection: that one re-reads the name from the record's form, while
+ * Convert Lead names its sections on its own.
  */
 const sectionHeadingSx = {
     fontWeight: 700,
-    color: 'var(--mui-palette-text-primary)',
-    fontSize: '0.82rem',
-    letterSpacing: '0.02em',
+    color: 'var(--mui-palette-text-secondary)',
+    fontSize: '0.74rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
     mb: 1.5,
+} as const;
+
+const subSectionSx = {
+    minWidth: 0,
+    '& + &': { pt: 2.5, borderTop: '1px dashed var(--mui-palette-border-main)' },
 } as const;
 
 export interface ConvertRecordSectionsProps {
@@ -79,7 +86,7 @@ export function ConvertRecordSections({ module, fields }: ConvertRecordSectionsP
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             {groups.map((section) => (
-                <Box key={section.sectionKey}>
+                <Box key={section.sectionKey} sx={subSectionSx}>
                     {/* Every section is named (as Convert Lead names it); a section with no field turned on isn't listed at all. */}
                     {section.sectionLabel && <Typography sx={sectionHeadingSx}>{section.sectionLabel}</Typography>}
                     <FormGrid columns={3}>

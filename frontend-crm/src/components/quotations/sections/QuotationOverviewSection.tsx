@@ -3,13 +3,14 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useStartingQuoteStage } from '../quoteStageScorecard';
 import { Box } from '@mui/material';
+import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
     FIELD_MAX_LENGTH,
     FormGrid,
     FormGridItem,
-    SectionLabel,
+    FormSection,
     RhfTextField,
     RhfSelect,
     RhfLookup,
@@ -130,133 +131,133 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
     return (
         <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
             {categoryGuard.dialog}
-            <SectionLabel label="OVERVIEW" sx={{ mb: 3 }} />
-
-            <FormGrid columns={3}>
-                {/* ── Identity ── */}
-                {/* Same field, input and options as the opportunity's: it starts as the opportunity's and may be changed
-                    on every quotation form (CRM-253); the line items follow it. The opportunity is never changed by it. */}
-                <RhfMultiAutocomplete<QuotationFormData>
-                    name="productCategory"
-                    label="Product Category"
-                    required
-                    hint={`${productCategories.length} category selected`}
-                    options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
-                    placeholder="Search and select products..."
-                    onBeforeChange={categoryGuard.onBeforeChange}
-                />
-                <RhfSelect<QuotationFormData>
-                    name="company"
-                    label="Company"
-                    required
-                    options={QUOTE_COMPANIES}
-                    placeholder="Select Issuing Company"
-                    hint="Default: Nandini Infosystems"
-                />
-
-                {/* ── Validity: date + period → valid until ── */}
-                <RhfTextField<QuotationFormData>
-                    name="quotationDate"
-                    label="Quotation Date"
-                    type="date"
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                />
-                <RhfSelect<QuotationFormData>
-                    name="validationPeriod"
-                    label="Validation Period"
-                    required
-                    options={QUOTE_VALIDATION_PERIODS}
-                    placeholder="Select Period"
-                    hint="Default: 30 Days"
-                />
-                <RhfTextField<QuotationFormData>
-                    name="validUntil"
-                    label="Valid Until"
-                    type="date"
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                    hint="Date + validation period"
-                />
-
-                {/* ── Workflow ── */}
-                {/* Read-only (CRM-246): set by the server from the opportunity's Sales Stage and newer quotations. */}
-                <LockedField
-                    name="quoteStage"
-                    label="Quote Stage"
-                    value={(isNew ? startingStage : quoteStage) || startingStage}
-                    hint="Set automatically from the opportunity's Sales Stage"
-                />
-                {/* Plain autocomplete of every active CRM user by name, no picker modal (Jira CRM-96, CRM-200); the user's full name is stored. */}
-                <RhfLookup<QuotationFormData>
-                    name="preparedFor"
-                    label="Prepared For"
-                    required
-                    lookupType="user"
-                    userPool="people"
-                    userValueField="name"
-                    plain
-                    placeholder="Type or select a user"
-                    hint="CRM user the quote is prepared for"
-                />
-                <RhfLookup<QuotationFormData>
-                    name="assignedTo"
-                    label="Assigned to"
-                    required
-                    lookupType="user"
-                    placeholder="Select Representative"
-                    hint="Managing representative"
-                />
-                <RhfTextField<QuotationFormData>
-                    name="otherRef"
-                    label="Other Ref."
-                    placeholder="External PO, tender, or inquiry ref..."
-                    fieldSize="md"
-                    maxLength={FIELD_MAX_LENGTH.shortText}
-                />
-            </FormGrid>
-
-            {/* ── Terms: each template picker sits directly above the description it fills ── */}
-            <FormGrid columns={2} sx={{ mt: 3 }}>
-                <FormGridItem sx={termsColumnSx}>
-                    <RhfSelect<QuotationFormData>
-                        name="termsAndCondition"
-                        label="Terms & Condition"
+            <FormSection icon={<ArticleOutlinedIcon />} label="OVERVIEW">
+                <FormGrid columns={3}>
+                    {/* ── Identity ── */}
+                    {/* Same field, input and options as the opportunity's: it starts as the opportunity's and may be changed
+                        on every quotation form (CRM-253); the line items follow it. The opportunity is never changed by it. */}
+                    <RhfMultiAutocomplete<QuotationFormData>
+                        name="productCategory"
+                        label="Product Category"
                         required
-                        options={QUOTE_TERMS_TEMPLATES}
-                        placeholder="Select Terms Template"
-                        hint="Fills the description below"
+                        hint={`${productCategories.length} category selected`}
+                        options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
+                        placeholder="Search and select products..."
+                        onBeforeChange={categoryGuard.onBeforeChange}
+                    />
+                    <RhfSelect<QuotationFormData>
+                        name="company"
+                        label="Company"
+                        required
+                        options={QUOTE_COMPANIES}
+                        placeholder="Select Issuing Company"
+                        hint="Default: Nandini Infosystems"
+                    />
+
+                    {/* ── Validity: date + period → valid until ── */}
+                    <RhfTextField<QuotationFormData>
+                        name="quotationDate"
+                        label="Quotation Date"
+                        type="date"
+                        required
+                        slotProps={{ inputLabel: { shrink: true } }}
+                    />
+                    <RhfSelect<QuotationFormData>
+                        name="validationPeriod"
+                        label="Validation Period"
+                        required
+                        options={QUOTE_VALIDATION_PERIODS}
+                        placeholder="Select Period"
+                        hint="Default: 30 Days"
                     />
                     <RhfTextField<QuotationFormData>
-                        name="termsAndConditionDescription"
-                        label="Terms & Condition Description"
-                        multiline
-                        placeholder="Detailed terms, commercial conditions, and delivery clauses..."
-                    />
-                </FormGridItem>
-                <FormGridItem sx={termsColumnSx}>
-                    <RhfSelect<QuotationFormData>
-                        name="paymentTerms"
-                        label="Payment Terms"
+                        name="validUntil"
+                        label="Valid Until"
+                        type="date"
                         required
-                        options={QUOTE_PAYMENT_TERMS}
-                        placeholder="Select Payment Terms"
-                        hint="Fills the description below"
+                        slotProps={{ inputLabel: { shrink: true } }}
+                        hint="Date + validation period"
+                    />
+
+                    {/* ── Workflow ── */}
+                    {/* Read-only (CRM-246): set by the server from the opportunity's Sales Stage and newer quotations. */}
+                    <LockedField
+                        name="quoteStage"
+                        label="Quote Stage"
+                        value={(isNew ? startingStage : quoteStage) || startingStage}
+                        hint="Set automatically from the opportunity's Sales Stage"
+                    />
+                    {/* Plain autocomplete of every active CRM user by name, no picker modal (Jira CRM-96, CRM-200); the user's full name is stored. */}
+                    <RhfLookup<QuotationFormData>
+                        name="preparedFor"
+                        label="Prepared For"
+                        required
+                        lookupType="user"
+                        userPool="people"
+                        userValueField="name"
+                        plain
+                        placeholder="Type or select a user"
+                        hint="CRM user the quote is prepared for"
+                    />
+                    <RhfLookup<QuotationFormData>
+                        name="assignedTo"
+                        label="Assigned to"
+                        required
+                        lookupType="user"
+                        placeholder="Select Representative"
+                        hint="Managing representative"
                     />
                     <RhfTextField<QuotationFormData>
-                        name="paymentTermsDescription"
-                        label="Payment Terms Description"
-                        multiline
-                        placeholder="Milestone schedule, advance % and delivery breakdown..."
+                        name="otherRef"
+                        label="Other Ref."
+                        placeholder="External PO, tender, or inquiry ref..."
+                        fieldSize="md"
+                        maxLength={FIELD_MAX_LENGTH.shortText}
                     />
-                </FormGridItem>
-                <RhfTextField<QuotationFormData>
-                    name="remarks"
-                    label="Remarks"
-                    multiline
-                    placeholder="Internal or customer-facing quotation remarks..."
-                />
-            </FormGrid>
+                </FormGrid>
+
+                {/* ── Terms: each template picker sits directly above the description it fills ── */}
+                <FormGrid columns={2} sx={{ mt: 3 }}>
+                    <FormGridItem sx={termsColumnSx}>
+                        <RhfSelect<QuotationFormData>
+                            name="termsAndCondition"
+                            label="Terms & Condition"
+                            required
+                            options={QUOTE_TERMS_TEMPLATES}
+                            placeholder="Select Terms Template"
+                            hint="Fills the description below"
+                        />
+                        <RhfTextField<QuotationFormData>
+                            name="termsAndConditionDescription"
+                            label="Terms & Condition Description"
+                            multiline
+                            placeholder="Detailed terms, commercial conditions, and delivery clauses..."
+                        />
+                    </FormGridItem>
+                    <FormGridItem sx={termsColumnSx}>
+                        <RhfSelect<QuotationFormData>
+                            name="paymentTerms"
+                            label="Payment Terms"
+                            required
+                            options={QUOTE_PAYMENT_TERMS}
+                            placeholder="Select Payment Terms"
+                            hint="Fills the description below"
+                        />
+                        <RhfTextField<QuotationFormData>
+                            name="paymentTermsDescription"
+                            label="Payment Terms Description"
+                            multiline
+                            placeholder="Milestone schedule, advance % and delivery breakdown..."
+                        />
+                    </FormGridItem>
+                    <RhfTextField<QuotationFormData>
+                        name="remarks"
+                        label="Remarks"
+                        multiline
+                        placeholder="Internal or customer-facing quotation remarks..."
+                    />
+                </FormGrid>
+            </FormSection>
         </Box>
     );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Divider } from '@mui/material';
+import { Alert, Box } from '@mui/material';
 import { useFormContext, useWatch } from 'react-hook-form';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
@@ -16,7 +16,7 @@ import {
     RhfLookup,
     RhfSelect,
     RhfTextField,
-    SectionLabel,
+    FormSection,
     useRhfForm,
     withDropdownDefaults,
 } from '@/components/forms';
@@ -530,7 +530,6 @@ export function ActivityFormFields({
     const customerResponseOptions = savedResponse && !responseOptions.includes(savedResponse) ? [...responseOptions, savedResponse] : responseOptions;
     const showSchedule = !isNote || ['startAt', 'endAt', 'allDay', 'reminder', 'location', 'videoMeeting', 'attendees'].some(shows);
     const showOutcome = shows('customerResponse') || shows('remarks');
-    const divider = <Divider sx={{ my: compact ? 2.5 : 3.5, borderColor: 'var(--mui-palette-border-light)' }} />;
 
     return (
         <>
@@ -540,74 +539,73 @@ export function ActivityFormFields({
                     {lockReason}
                 </Alert>
             )}
-            <SectionLabel icon={<EventNoteOutlinedIcon sx={{ fontSize: 18 }} />} label="Activity Details" />
-            <FormGrid columns={columns} sx={{ mt: 1 }}>
-                <LockedField locked={isLocked('followupType')} reason={lockReason}>
-                    <RhfSelect<ActivityFormValues> name="followupType" label="Followup Type" required options={typeOptions} placeholder="Select Followup Type" />
-                </LockedField>
-                {shows('subject') && (
-                    <LockedField locked={isLocked('subject')} reason={lockReason}>
-                        <RhfTextField<ActivityFormValues>
-                            name="subject"
-                            label="Subject"
-                            required
-                            maxLength={FIELD_MAX_LENGTH.title}
-                            placeholder={isNote ? 'e.g. Pricing discussed with the owner' : 'e.g. Demo of TallyPrime Server'}
-                        />
+            <FormSection icon={<EventNoteOutlinedIcon sx={{ fontSize: 18 }} />} label="Activity Details">
+                <FormGrid columns={columns}>
+                    <LockedField locked={isLocked('followupType')} reason={lockReason}>
+                        <RhfSelect<ActivityFormValues> name="followupType" label="Followup Type" required options={typeOptions} placeholder="Select Followup Type" />
                     </LockedField>
-                )}
-                {shows('status') && (
-                    <LockedField locked={isLocked('status')} reason={lockReason}>
-                        <RhfSelect<ActivityFormValues>
-                            name="status"
-                            label="Status"
-                            required
-                            options={[...ACTIVITY_STATUSES]}
-                            placeholder="Select Status"
-                            hint={status === PLANNED_STATUS ? undefined : 'Past times allowed'}
-                        />
-                    </LockedField>
-                )}
-                {shows('assignedTo') && (
-                    <LockedField locked={isLocked('assignedTo')} reason={lockReason}>
-                        <RhfAssignedUserCard<ActivityFormValues> name="assignedTo" label="Assigned to" required roleBadge="" />
-                    </LockedField>
-                )}
-                {shows('relatedTo') && (
-                    <FormGridItem span={compact ? 'full' : 2}>
-                        <LockedField locked={isLocked('relatedTo') || isLocked('relatedId')} reason={lockReason}>
-                            <RhfRelatedRecordField name="relatedTo" label="Related To" onPicked={handleRelatedPicked} onOpenRecord={onOpenRelated} />
+                    {shows('subject') && (
+                        <LockedField locked={isLocked('subject')} reason={lockReason}>
+                            <RhfTextField<ActivityFormValues>
+                                name="subject"
+                                label="Subject"
+                                required
+                                maxLength={FIELD_MAX_LENGTH.title}
+                                placeholder={isNote ? 'e.g. Pricing discussed with the owner' : 'e.g. Demo of TallyPrime Server'}
+                            />
                         </LockedField>
-                    </FormGridItem>
-                )}
-                {shows('organizationName') && (
-                    <RhfLookup<ActivityFormValues, 'organization'>
-                        name="organizationName"
-                        label="Organization Name"
-                        lookupType="organization"
-                        onSelectRecord={handleOrganizationPicked}
-                        onClearRecord={() => setValue('organizationId', '', dirty)}
-                        placeholder="Search or select organization..."
-                    />
-                )}
-                {shows('contact') && (
-                    <RhfLookup<ActivityFormValues, 'contact'>
-                        name="contact"
-                        label="Contact"
-                        lookupType="contact"
-                        onSelectRecord={handleContactPicked}
-                        onClearRecord={() => setValue('contactId', '', dirty)}
-                        placeholder="Search or select contact..."
-                    />
-                )}
-            </FormGrid>
+                    )}
+                    {shows('status') && (
+                        <LockedField locked={isLocked('status')} reason={lockReason}>
+                            <RhfSelect<ActivityFormValues>
+                                name="status"
+                                label="Status"
+                                required
+                                options={[...ACTIVITY_STATUSES]}
+                                placeholder="Select Status"
+                                hint={status === PLANNED_STATUS ? undefined : 'Past times allowed'}
+                            />
+                        </LockedField>
+                    )}
+                    {shows('assignedTo') && (
+                        <LockedField locked={isLocked('assignedTo')} reason={lockReason}>
+                            <RhfAssignedUserCard<ActivityFormValues> name="assignedTo" label="Assigned to" required roleBadge="" />
+                        </LockedField>
+                    )}
+                    {shows('relatedTo') && (
+                        <FormGridItem span={compact ? 'full' : 2}>
+                            <LockedField locked={isLocked('relatedTo') || isLocked('relatedId')} reason={lockReason}>
+                                <RhfRelatedRecordField name="relatedTo" label="Related To" onPicked={handleRelatedPicked} onOpenRecord={onOpenRelated} />
+                            </LockedField>
+                        </FormGridItem>
+                    )}
+                    {shows('organizationName') && (
+                        <RhfLookup<ActivityFormValues, 'organization'>
+                            name="organizationName"
+                            label="Organization Name"
+                            lookupType="organization"
+                            onSelectRecord={handleOrganizationPicked}
+                            onClearRecord={() => setValue('organizationId', '', dirty)}
+                            placeholder="Search or select organization..."
+                        />
+                    )}
+                    {shows('contact') && (
+                        <RhfLookup<ActivityFormValues, 'contact'>
+                            name="contact"
+                            label="Contact"
+                            lookupType="contact"
+                            onSelectRecord={handleContactPicked}
+                            onClearRecord={() => setValue('contactId', '', dirty)}
+                            placeholder="Search or select contact..."
+                        />
+                    )}
+                </FormGrid>
+            </FormSection>
 
             {/* ── Schedule ── (a note has none) */}
             {showSchedule && (
-                <>
-                    {divider}
-                    <SectionLabel icon={<ScheduleOutlinedIcon sx={{ fontSize: 18 }} />} label="Schedule" />
-                    <FormGrid columns={columns} sx={{ mt: 1 }}>
+                <FormSection icon={<ScheduleOutlinedIcon sx={{ fontSize: 18 }} />} label="Schedule">
+                    <FormGrid columns={columns}>
                         {shows('startAt') && (
                             <LockedField locked={isLocked('startAt')} reason={lockReason}>
                                 <RhfScheduleField<ActivityFormValues>
@@ -698,15 +696,13 @@ export function ActivityFormFields({
                             </FormGridItem>
                         )}
                     </FormGrid>
-                </>
+                </FormSection>
             )}
 
             {/* ── Outcome & Notes ── */}
             {showOutcome && (
-                <>
-                    {divider}
-                    <SectionLabel icon={<RateReviewOutlinedIcon sx={{ fontSize: 18 }} />} label="Outcome & Notes" />
-                    <FormGrid columns={columns} sx={{ mt: 1 }}>
+                <FormSection icon={<RateReviewOutlinedIcon sx={{ fontSize: 18 }} />} label="Outcome & Notes">
+                    <FormGrid columns={columns}>
                         {shows('customerResponse') && (
                             <RhfSelect<ActivityFormValues>
                                 name="customerResponse"
@@ -727,9 +723,9 @@ export function ActivityFormFields({
                             </FormGridItem>
                         )}
                     </FormGrid>
-                </>
+                </FormSection>
             )}
-            {!noteCompact && <DynamicModuleCustomFields module="activities" tabKey="overview" sx={{ px: 0, pb: 0, mt: compact ? 2.5 : 3.5 }} />}
+            {!noteCompact && <DynamicModuleCustomFields module="activities" tabKey="overview" sx={{ px: 0, pb: 0 }} />}
         </>
     );
 }

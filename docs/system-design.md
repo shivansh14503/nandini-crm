@@ -4093,3 +4093,24 @@ Retention: `NOTIFICATION_RETENTION_DAYS` (90), `EMAIL_LOG_RETENTION_DAYS` (180).
 | Rate limits fail open | Intentional for availability; brute-force protection disappears while Redis is down. |
 | Stale README PDF section | Describes the removed Handlebars engine. |
 | `SequenceCounter` doc comment | Points to `documentSeries.sequence.ts`; the code lives in `documentSeries.service.ts`. |
+
+### 8.23 Section cards in forms and record views (CRM-268)
+
+Every titled section of a tab is its own **section card**, so sections of the same tab read as separate blocks:
+a rounded card (`border-main`, paper background) with a tinted header strip holding the icon tile and the title,
+and a gap between cards. Full width on phones; the body padding shrinks on small screens.
+
+- One component, `frontend-crm/src/components/forms/SectionCard.tsx`:
+  - `FormSection` for record forms (create, edit and the view route, which renders the same form read-only). It
+    applies the admin's section rename from the Form Builder; a section the admin deleted loses its card but keeps
+    rendering its children, as the old heading did.
+  - `SectionCard`, the presentational card (Convert Lead steps, the Form Builder live preview, Admin › Users drawer).
+  - Shared tokens (`sectionCardSx`, `sectionCardHeaderSx`, `SECTION_CARD_GAP`…). `noGap` for cards that sit side
+    by side in a grid (billing / shipping addresses); `action` for a control in the header (Copy address checkbox,
+    Convert Lead's Create a new opportunity).
+- Custom sections (`DynamicModuleCustomFields`) and the Form Builder preview use the same card.
+- Drawers: `DrawerSectionCard` gets the same tinted header strip when it has no custom background, and the
+  Drawer Layout "Card" style uses it; the other styles (Subtle, Brand, Amber, Plain) are unchanged.
+- Convert Lead: the three steps are cards; the record's own sections inside a step are sub-sections split by a
+  dashed rule (no nested cards).
+- Print / PDF views are unchanged. New form sections must use `FormSection`, never a heading plus `<Divider>`.

@@ -18,7 +18,7 @@ import {
     FIELD_MAX_LENGTH,
     FormField,
     FormGrid,
-    SectionLabel,
+    FormSection,
     StyledSelect,
     fieldSx,
     RhfSelect,
@@ -62,14 +62,9 @@ function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
     }, [gstNumber, set, form?.gstNumber]);
 
     return (
-        <Box sx={{ p: { xs: 2.5, md: 3.5 }, display: 'flex', flexDirection: 'column', gap: 3.5 }}>
+        <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
             {/* ── Tax identifiers: short, fixed-length codes sit three to a row ── */}
-            <Box>
-                <SectionLabel
-                    icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}
-                    label="Tax Identification & Compliance"
-                    sx={{ mb: 2 }}
-                />
+            <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Tax Identification & Compliance">
                 <FormGrid columns={3}>
                     <RhfSelect<OrganizationFormData>
                         name="registrationType"
@@ -128,15 +123,10 @@ function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
                         onChange={(e) => set('msmeRegnNumber', e.target.value)}
                     />
                 </FormGrid>
-            </Box>
+            </FormSection>
 
             {/* ── Bank account ── */}
-            <Box>
-                <SectionLabel
-                    icon={<AccountBalanceOutlinedIcon sx={{ fontSize: 18 }} />}
-                    label="Bank Account Details"
-                    sx={{ mb: 2 }}
-                />
+            <FormSection icon={<AccountBalanceOutlinedIcon sx={{ fontSize: 18 }} />} label="Bank Account Details">
                 <FormGrid columns={3}>
                     <FormField name="accountName" label="Account Name" size="lg">
                         <TextField
@@ -205,7 +195,7 @@ function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
                         />
                     </FormField>
                 </FormGrid>
-            </Box>
+            </FormSection>
         </Box>
     );
 }

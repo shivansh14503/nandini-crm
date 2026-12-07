@@ -7,7 +7,7 @@ import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useWatch, type FieldValues, type Path } from 'react-hook-form';
 
-import { SectionLabel } from '../SectionLabel';
+import { FormSection, SECTION_CARD_GAP } from '../SectionCard';
 import { ReadOnlyField } from '../ReadOnlyField';
 import { lockedInputSx } from '../LockedInputs';
 import { FormGrid, FormGridItem } from '../FormGrid';
@@ -49,17 +49,15 @@ export interface RhfAddressSectionProps<T extends FieldValues> {
     lockedNote?: string;
 }
 
-const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
-/** Heading row of each address column. Same fixed height on both sides, so the fields below line up. */
-const headerRowSx = {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 1,
-    minHeight: 32,
-    mb: 1,
+/** Billing and shipping cards side by side from tablets up, stacked on phones. */
+const addressGridSx = {
+    display: 'grid',
+    gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
+    gap: SECTION_CARD_GAP,
+    '&:not(:first-child)': { mt: SECTION_CARD_GAP },
 } as const;
+/** Header strip of each address card. Same minimum height on both sides (the shipping one holds a checkbox), so the fields below line up. */
+const headerRowSx = { minHeight: 58 } as const;
 
 /** Country + State, City + PIN side by side within each address column; one column on phones. */
 const ADDRESS_GRID_COLUMNS = { sm: 2 };
@@ -162,18 +160,16 @@ export function RhfAddressSection<T extends FieldValues>({
             country: sCountry as string,
         });
         return (
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: { xs: 3, md: 4 } }}>
+            <Box sx={addressGridSx}>
                 {billingLine && (
-                    <Box sx={columnSx}>
-                        <SectionLabel icon={<PlaceOutlinedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />} label={billingTitle} sx={{ mb: 1 }} />
+                    <FormSection noGap icon={<PlaceOutlinedIcon />} label={billingTitle}>
                         <ReadOnlyField label="Address" value={billingLine} copyable />
-                    </Box>
+                    </FormSection>
                 )}
                 {shippingLine && (
-                    <Box sx={columnSx}>
-                        <SectionLabel icon={<LocalShippingOutlinedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-secondary)' }} />} label={shippingTitle} sx={{ mb: 1 }} />
+                    <FormSection noGap icon={<LocalShippingOutlinedIcon />} label={shippingTitle}>
                         <ReadOnlyField label="Address" value={shippingLine} copyable />
-                    </Box>
+                    </FormSection>
                 )}
             </Box>
         );
@@ -182,21 +178,12 @@ export function RhfAddressSection<T extends FieldValues>({
     return (
         <Box
             sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                gap: { xs: 3, md: 4 },
+                ...addressGridSx,
                 ...(locked ? lockedInputSx : {}),
             }}
         >
             {/* ── Left Column: Billing Address ── */}
-            <Box sx={columnSx}>
-                <Box sx={headerRowSx}>
-                    <SectionLabel
-                        icon={<PlaceOutlinedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />}
-                        label={billingTitle}
-                        sx={{ mb: 0 }}
-                    />
-                </Box>
+            <FormSection noGap icon={<PlaceOutlinedIcon />} label={billingTitle} headerSx={headerRowSx}>
                 <FormGrid columns={ADDRESS_GRID_COLUMNS}>
                     <RhfCountrySelect<T> name={billingFields.country} required={required} disabled={disabled} />
                     <RhfStateRegionField<T>
@@ -234,17 +221,16 @@ export function RhfAddressSection<T extends FieldValues>({
                         />
                     </FormGridItem>
                 </FormGrid>
-            </Box>
+            </FormSection>
 
             {/* ── Right Column: Shipping Address ── */}
-            <Box sx={columnSx}>
-                <Box sx={headerRowSx}>
-                    <SectionLabel
-                        icon={<LocalShippingOutlinedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-secondary)' }} />}
-                        label={shippingTitle}
-                        sx={{ mb: 0 }}
-                    />
-                    {locked ? (
+            <FormSection
+                noGap
+                icon={<LocalShippingOutlinedIcon />}
+                label={shippingTitle}
+                headerSx={headerRowSx}
+                action={
+                    locked ? (
                         lockedNote && (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, color: 'var(--mui-palette-text-secondary)' }}>
                                 <LockOutlinedIcon sx={{ fontSize: 15, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
@@ -258,9 +244,9 @@ export function RhfAddressSection<T extends FieldValues>({
                         <Box sx={{ display: 'flex', alignItems: 'center', '& .MuiFormControlLabel-root': { mb: 0 } }}>
                             <RhfCheckbox<T> name={copyFieldName} label={copyLabel} />
                         </Box>
-                    )}
-                </Box>
-
+                    )
+                }
+            >
                 <FormGrid columns={ADDRESS_GRID_COLUMNS}>
                     <RhfCountrySelect<T> name={shippingFields.country} disabled={shippingLocked} />
                     <RhfStateRegionField<T>
@@ -294,7 +280,7 @@ export function RhfAddressSection<T extends FieldValues>({
                         />
                     </FormGridItem>
                 </FormGrid>
-            </Box>
+            </FormSection>
         </Box>
     );
 }

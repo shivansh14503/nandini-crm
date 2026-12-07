@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { Box, Divider } from '@mui/material';
+import { Box } from '@mui/material';
 import ToggleOnOutlinedIcon from '@mui/icons-material/ToggleOnOutlined';
 
-import { FormGrid, ReadOnlyField, RhfSelect, SectionLabel } from '@/components/forms';
+import { FormGrid, ReadOnlyField, RhfSelect, FormSection } from '@/components/forms';
 import { CommonActionModal } from '@/components/common/CommonActionModal';
 import { useAuth } from '@/context/AuthContext';
 import { useFormMode } from '@/context/FormModeContext';
@@ -58,37 +58,37 @@ export function ProductStatusSection({ saved }: { saved: SavedProductStatus | nu
 
     return (
         <>
-            <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
-            <SectionLabel icon={<ToggleOnOutlinedIcon sx={{ fontSize: 18 }} />} label="Status" />
-            <FormGrid columns={3} sx={{ mt: 1 }}>
-                <RhfSelect<ProductFormData>
-                    name="status"
-                    label="Status"
-                    options={[...PRODUCT_STATUSES]}
-                    disabled={!isAdmin}
-                    hint={mode === 'edit' && !isAdmin ? 'Only admins with Sales setup access can change the Status' : undefined}
-                    onValueChange={(next, previous) => {
-                        if (next === INACTIVE_PRODUCT_STATUS && previous !== INACTIVE_PRODUCT_STATUS) {
-                            // Applied only once a reason is given (the dialog's Deactivate).
-                            setValue('status', (previous || ACTIVE_PRODUCT_STATUS) as ProductFormData['status']);
-                            setAskReason(true);
-                            return;
-                        }
-                        if (next === ACTIVE_PRODUCT_STATUS) setValue('inactivityReason', '', { shouldDirty: true });
-                    }}
-                />
+            <FormSection icon={<ToggleOnOutlinedIcon />} label="Status">
+                <FormGrid columns={3}>
+                    <RhfSelect<ProductFormData>
+                        name="status"
+                        label="Status"
+                        options={[...PRODUCT_STATUSES]}
+                        disabled={!isAdmin}
+                        hint={mode === 'edit' && !isAdmin ? 'Only admins with Sales setup access can change the Status' : undefined}
+                        onValueChange={(next, previous) => {
+                            if (next === INACTIVE_PRODUCT_STATUS && previous !== INACTIVE_PRODUCT_STATUS) {
+                                // Applied only once a reason is given (the dialog's Deactivate).
+                                setValue('status', (previous || ACTIVE_PRODUCT_STATUS) as ProductFormData['status']);
+                                setAskReason(true);
+                                return;
+                            }
+                            if (next === ACTIVE_PRODUCT_STATUS) setValue('inactivityReason', '', { shouldDirty: true });
+                        }}
+                    />
+                    {inactive && (
+                        <>
+                            <ReadOnlyField label="Inactive Since" value={since} hideWhenEmpty sx={{ mb: 2 }} />
+                            <ReadOnlyField label="Made Inactive By" value={by} hideWhenEmpty sx={{ mb: 2 }} />
+                        </>
+                    )}
+                </FormGrid>
                 {inactive && (
-                    <>
-                        <ReadOnlyField label="Inactive Since" value={since} hideWhenEmpty sx={{ mb: 2 }} />
-                        <ReadOnlyField label="Made Inactive By" value={by} hideWhenEmpty sx={{ mb: 2 }} />
-                    </>
+                    <Box sx={{ minWidth: 0 }}>
+                        <ReadOnlyField label="Inactivity Reason" value={reason} hideWhenEmpty sx={{ mb: 2, '& p': { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }} />
+                    </Box>
                 )}
-            </FormGrid>
-            {inactive && (
-                <Box sx={{ minWidth: 0 }}>
-                    <ReadOnlyField label="Inactivity Reason" value={reason} hideWhenEmpty sx={{ mb: 2, '& p': { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }} />
-                </Box>
-            )}
+            </FormSection>
             <CommonActionModal
                 open={askReason}
                 title="Reason for Inactivity"

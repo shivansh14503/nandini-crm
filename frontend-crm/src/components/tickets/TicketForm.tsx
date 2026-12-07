@@ -486,7 +486,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                                 <RhfTextField<TicketFormData> name="addDescription" label="Add Description" multiline placeholder="Additional notes..." />
                             </FormGridItem>
                         </FormGrid>
-                        <DynamicModuleCustomFields module="tickets" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                        <DynamicModuleCustomFields module="tickets" tabKey="overview" sx={{ px: 0, pb: 0 }} />
                     </div>
 
                     <div hidden={activeTab !== 'partner_company'}>
@@ -508,7 +508,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                                 placeholder="Search or select partner contact..."
                             />
                         </FormGrid>
-                        <DynamicModuleCustomFields module="tickets" tabKey="partner_company" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                        <DynamicModuleCustomFields module="tickets" tabKey="partner_company" sx={{ px: 0, pb: 0 }} />
                     </div>
                 </CommonFormLayout>
             </FormConfigProvider>

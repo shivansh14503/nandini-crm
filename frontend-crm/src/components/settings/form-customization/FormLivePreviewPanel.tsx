@@ -8,7 +8,7 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { FormModeProvider } from '@/context/FormModeContext';
 import { DynamicFormField } from '@/components/forms/DynamicFormField';
 import { FormGrid } from '@/components/forms/FormGrid';
-import { SectionLabel } from '@/components/forms/SectionLabel';
+import { FormSection } from '@/components/forms/SectionCard';
 import { CRM_MODULE_LABELS, type CrmModuleKey, type FormConfigsPayload, type FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { groupSections, moduleFields } from '@/utils/formConfig';
 import { EmptyState, PillTabs, panelHeaderSx, surfaceSx } from './builderUi';
@@ -71,7 +71,7 @@ export function FormLivePreviewPanel({ module, configs, unsavedCount = 0, unsave
 
             <FormProvider {...methods}>
                 <FormModeProvider mode="create">
-                    <Box sx={{ p: { xs: 2.5, md: 3.5 }, display: 'flex', flexDirection: 'column', gap: 3.5 }}>
+                    <Box sx={{ p: { xs: 2.5, md: 3.5 } }}>
                         {sections.length === 0 && (
                             <EmptyState
                                 title="No configurable fields on this tab"
@@ -83,14 +83,13 @@ export function FormLivePreviewPanel({ module, configs, unsavedCount = 0, unsave
                             />
                         )}
                         {sections.map((section) => (
-                            <Box key={section.sectionKey}>
-                                <SectionLabel label={section.sectionLabel} sx={{ mb: 2 }} />
+                            <FormSection key={section.sectionKey} label={section.sectionLabel}>
                                 <FormGrid columns={3}>
                                     {section.fields.map((field) => (
                                         <DynamicFormField key={field.id} field={field} />
                                     ))}
                                 </FormGrid>
-                            </Box>
+                            </FormSection>
                         ))}
                     </Box>
                 </FormModeProvider>

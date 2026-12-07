@@ -174,8 +174,9 @@ export function sectionIsVisible(section: DrawerSection, ctx: LayoutCtx): boolea
 
 // ─── Section shell & grid ───────────────────────────────────────────────────────
 
-const SECTION_LOOKS: Record<SectionStyle, { bg: string; border: string; title?: SxProps<Theme>; p?: number }> = {
-    card: { bg: 'var(--mui-palette-background-paper)', border: 'var(--mui-palette-border-light)' },
+const SECTION_LOOKS: Record<SectionStyle, { bg: string; border: string; title?: SxProps<Theme>; p?: number; headerStrip?: boolean }> = {
+    // The default look matches the form section cards: standard border and a tinted header strip.
+    card: { bg: 'var(--mui-palette-background-paper)', border: 'var(--mui-palette-border-main)', headerStrip: true },
     subtle: { bg: 'var(--mui-palette-background-subtle)', border: 'var(--mui-palette-border-light)' },
     highlight: { bg: 'var(--mui-palette-primary-soft)', border: 'var(--mui-palette-primary-softBorder)', title: { color: 'var(--crm-text-blue-900)' } },
     attention: { bg: 'var(--mui-palette-warning-soft)', border: 'var(--mui-palette-warning-softBorder)', title: { color: 'var(--crm-amber-800)', borderLeftColor: 'var(--mui-palette-warning-main)' } },
@@ -193,7 +194,7 @@ export const SECTION_STYLE_LABELS: Record<SectionStyle, string> = {
 export function SectionShell({ section, children, action, sx }: { section: DrawerSection; children: React.ReactNode; action?: React.ReactNode; sx?: SxProps<Theme> }) {
     const look = SECTION_LOOKS[section.style] ?? SECTION_LOOKS.card;
     return (
-        <DrawerSectionCard title={section.title.trim() || undefined} bg={look.bg} borderColor={look.border} titleSx={look.title} p={look.p ?? 2} action={action} sx={sx}>
+        <DrawerSectionCard title={section.title.trim() || undefined} bg={look.bg} borderColor={look.border} titleSx={look.title} p={look.p ?? 2} headerStrip={look.headerStrip} action={action} sx={sx}>
             {children}
         </DrawerSectionCard>
     );

@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
-import { Divider } from '@mui/material';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
@@ -31,7 +30,7 @@ import {
     FIELD_MAX_LENGTH,
     FormGrid,
     FormGridItem,
-    SectionLabel,
+    FormSection,
     RhfTextField,
     RhfSelect,
     RhfPercentageField,
@@ -238,133 +237,122 @@ export default function ProductForm({
                     {/* ════════════════════════════════════════════════
                         Section 1: Product Information
                        ════════════════════════════════════════════════ */}
-                    <SectionLabel
-                        icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />}
-                        label="Product Information"
-                    />
+                    <FormSection icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />} label="Product Information">
+                        <FormGrid columns={3}>
+                            <RhfTextField<ProductFormData>
+                                name="productName"
+                                label="Product Name"
+                                required
+                                placeholder="Enter product name"
+                            />
+                            <RhfSelect<ProductFormData>
+                                name="productCategory"
+                                label="Product Category"
+                                placeholder="Select Product Category"
+                                options={PRODUCT_CATEGORIES}
+                            />
+                            <RhfSelect<ProductFormData>
+                                name="type"
+                                label="Type"
+                                placeholder="Select Type"
+                                options={PRODUCT_TYPES}
+                            />
+                            {/* Pick a manufacturer of the dropdown, or type a new one (saving adds it to the dropdown). */}
+                            <RhfSuggestField<ProductFormData>
+                                name="manufacturer"
+                                label="Manufacturer"
+                                placeholder="Pick or type a manufacturer"
+                                suggestions={manufacturerSuggestions}
+                                loading={manufacturersLoading && manufacturerSuggestions.length === 0}
+                                fieldSize="md"
+                                maxLength={FIELD_MAX_LENGTH.personName}
+                            />
+                            <RhfTextField<ProductFormData>
+                                name="hsnCode"
+                                label="HSN Code"
+                                placeholder="e.g. 84715000"
+                            />
+                        </FormGrid>
+                    </FormSection>
 
-                    <FormGrid columns={3} sx={{ mt: 1 }}>
-                        <RhfTextField<ProductFormData>
-                            name="productName"
-                            label="Product Name"
-                            required
-                            placeholder="Enter product name"
-                        />
-                        <RhfSelect<ProductFormData>
-                            name="productCategory"
-                            label="Product Category"
-                            placeholder="Select Product Category"
-                            options={PRODUCT_CATEGORIES}
-                        />
-                        <RhfSelect<ProductFormData>
-                            name="type"
-                            label="Type"
-                            placeholder="Select Type"
-                            options={PRODUCT_TYPES}
-                        />
-                        {/* Pick a manufacturer of the dropdown, or type a new one (saving adds it to the dropdown). */}
-                        <RhfSuggestField<ProductFormData>
-                            name="manufacturer"
-                            label="Manufacturer"
-                            placeholder="Pick or type a manufacturer"
-                            suggestions={manufacturerSuggestions}
-                            loading={manufacturersLoading && manufacturerSuggestions.length === 0}
-                            fieldSize="md"
-                            maxLength={FIELD_MAX_LENGTH.personName}
-                        />
-                        <RhfTextField<ProductFormData>
-                            name="hsnCode"
-                            label="HSN Code"
-                            placeholder="e.g. 84715000"
-                        />
-                    </FormGrid>
-
-                    <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
 
                     {/* ════════════════════════════════════════════════
                         Section 2: Pricing & Tax
                        ════════════════════════════════════════════════ */}
-                    <SectionLabel
-                        icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />}
-                        label="Pricing & Tax"
-                    />
+                    <FormSection icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />} label="Pricing & Tax">
+                        <FormGrid columns={3}>
+                            {/* ── Prices ── */}
+                            <RhfAmountField<ProductFormData>
+                                name="cost"
+                                label="Cost (₹)"
+                                hint="Purchase / landed cost"
+                                placeholder="0.00"
+                                fieldSize="sm"
+                            />
+                            <RhfAmountField<ProductFormData>
+                                name="mrp"
+                                label="MRP (₹)"
+                                hint="Maximum Retail Price"
+                                placeholder="0.00"
+                                fieldSize="sm"
+                            />
+                            <RhfAmountField<ProductFormData>
+                                name="msp"
+                                label="MSP (₹)"
+                                hint="Minimum Selling Price"
+                                placeholder="0.00"
+                                fieldSize="sm"
+                            />
 
-                    <FormGrid columns={3} sx={{ mt: 1 }}>
-                        {/* ── Prices ── */}
-                        <RhfAmountField<ProductFormData>
-                            name="cost"
-                            label="Cost (₹)"
-                            hint="Purchase / landed cost"
-                            placeholder="0.00"
-                            fieldSize="sm"
-                        />
-                        <RhfAmountField<ProductFormData>
-                            name="mrp"
-                            label="MRP (₹)"
-                            hint="Maximum Retail Price"
-                            placeholder="0.00"
-                            fieldSize="sm"
-                        />
-                        <RhfAmountField<ProductFormData>
-                            name="msp"
-                            label="MSP (₹)"
-                            hint="Minimum Selling Price"
-                            placeholder="0.00"
-                            fieldSize="sm"
-                        />
+                            {/* ── Tax ── */}
+                            <RhfSelect<ProductFormData>
+                                name="taxRate"
+                                label="Tax Rate"
+                                placeholder="Select Tax Rate"
+                                options={taxRateOptions}
+                            />
+                            <RhfPercentageField<ProductFormData>
+                                name="discount"
+                                label="Discount (%)"
+                                hint="e.g. 10 for 10%"
+                                placeholder="0"
+                            />
 
-                        {/* ── Tax ── */}
-                        <RhfSelect<ProductFormData>
-                            name="taxRate"
-                            label="Tax Rate"
-                            placeholder="Select Tax Rate"
-                            options={taxRateOptions}
-                        />
-                        <RhfPercentageField<ProductFormData>
-                            name="discount"
-                            label="Discount (%)"
-                            hint="e.g. 10 for 10%"
-                            placeholder="0"
-                        />
+                            <RhfSelect<ProductFormData>
+                                name="contractCreate"
+                                label="Contract Create"
+                                options={CONTRACT_CREATE_OPTIONS}
+                            />
+                        </FormGrid>
+                    </FormSection>
 
-                        <RhfSelect<ProductFormData>
-                            name="contractCreate"
-                            label="Contract Create"
-                            options={CONTRACT_CREATE_OPTIONS}
-                        />
-                    </FormGrid>
-
-                    <Divider sx={{ my: 3.5, borderColor: 'var(--mui-palette-border-light)' }} />
 
                     {/* ════════════════════════════════════════════════
                         Section 3: Description & Terms
                        ════════════════════════════════════════════════ */}
-                    <SectionLabel
-                        icon={<DescriptionOutlinedIcon sx={{ fontSize: 18 }} />}
-                        label="Description & Terms"
-                    />
-
-                    <FormGrid columns={2} sx={{ mt: 1 }}>
-                        <FormGridItem>
-                            <RhfTextField<ProductFormData>
-                                name="description"
-                                label="Description"
-                                multiline
-                                placeholder="Enter product description..."
-                            />
-                        </FormGridItem>
-                        <FormGridItem>
-                            <RhfTextField<ProductFormData>
-                                name="termsAndConditions"
-                                label="Terms and Conditions"
-                                multiline
-                                placeholder="Enter terms and conditions..."
-                            />
-                        </FormGridItem>
-                    </FormGrid>
+                    <FormSection icon={<DescriptionOutlinedIcon sx={{ fontSize: 18 }} />} label="Description & Terms">
+                        <FormGrid columns={2}>
+                            <FormGridItem>
+                                <RhfTextField<ProductFormData>
+                                    name="description"
+                                    label="Description"
+                                    multiline
+                                    placeholder="Enter product description..."
+                                />
+                            </FormGridItem>
+                            <FormGridItem>
+                                <RhfTextField<ProductFormData>
+                                    name="termsAndConditions"
+                                    label="Terms and Conditions"
+                                    multiline
+                                    placeholder="Enter terms and conditions..."
+                                />
+                            </FormGridItem>
+                        </FormGrid>
+                    </FormSection>
                     {/* A new product starts Active: the Status is changed when editing (Admins only). */}
                     {mode !== 'create' && <ProductStatusSection saved={savedStatus} />}
-                    <DynamicModuleCustomFields module="products" tabKey="overview" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                    <DynamicModuleCustomFields module="products" tabKey="overview" sx={{ px: 0, pb: 0 }} />
                 </CommonFormLayout>
                 {duplicateDialog}
             </FormConfigProvider>

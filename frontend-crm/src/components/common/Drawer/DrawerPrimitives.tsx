@@ -126,6 +126,8 @@ export interface DrawerSectionCardProps {
     p?: number;
     titleSx?: SxProps<Theme>;
     sx?: SxProps<Theme>;
+    /** Show the title row as a tinted header strip across the top of the card, like the form section cards (default: on when `bg` isn't set). */
+    headerStrip?: boolean;
     children: React.ReactNode;
 }
 
@@ -133,19 +135,22 @@ export function DrawerSectionCard({
     title,
     icon,
     action,
-    bg = 'var(--mui-palette-background-paper)',
-    borderColor = 'var(--mui-palette-border-light)',
+    bg,
+    borderColor = 'var(--mui-palette-border-main)',
     p = 2,
     titleSx,
     sx,
+    headerStrip,
     children,
 }: DrawerSectionCardProps) {
+    // A plain card (no custom background) gets the tinted header strip by default, like the form section cards.
+    const strip = headerStrip ?? bg === undefined;
     return (
         <Box
             sx={{
                 p,
                 borderRadius: '10px',
-                backgroundColor: bg,
+                backgroundColor: bg ?? 'var(--mui-palette-background-paper)',
                 border: `1px solid ${borderColor}`,
                 boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
                 ...sx,
@@ -158,6 +163,20 @@ export function DrawerSectionCard({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         mb: icon || action ? 1.2 : 0.5,
+                        ...(strip && {
+                            // Full-bleed strip: cancel the card's padding, then pad the strip itself.
+                            mx: -p,
+                            mt: -p,
+                            mb: 1.25,
+                            px: p,
+                            py: 1,
+                            minHeight: 40,
+                            gap: 1,
+                            backgroundColor: 'var(--mui-palette-background-subtle)',
+                            borderBottom: '1px solid var(--mui-palette-border-light)',
+                            borderTopLeftRadius: '9px',
+                            borderTopRightRadius: '9px',
+                        }),
                     }}
                 >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>

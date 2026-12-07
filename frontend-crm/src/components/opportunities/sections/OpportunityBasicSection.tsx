@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { Box, Divider, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -14,7 +14,7 @@ import {
     FormField,
     FormGrid,
     FormGridItem,
-    SectionLabel,
+    FormSection,
     RhfAmountField,
     RhfDateTimeField,
     RhfEmailField,
@@ -73,8 +73,6 @@ export interface OpportunityBasicSectionProps {
     /** Told while the user still owes the next follow-up decision; the form refuses to save until it's made. */
     onDecisionPendingChange?: (pending: boolean) => void;
 }
-
-const sectionDividerSx = { my: 3.5, borderColor: 'var(--mui-palette-border-light)' } as const;
 
 // Stable fallbacks while the lists load, so memoized suggestions don't recompute every render.
 
@@ -272,374 +270,359 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
             {/* ══════════════════════════════════════════════════════════════════════ */}
             {/* PRIMARY OPPORTUNITY DETAILS                                           */}
             {/* ══════════════════════════════════════════════════════════════════════ */}
-            <SectionLabel
-                icon={<ArticleOutlinedIcon sx={{ fontSize: 18 }} />}
-                label="Primary Opportunity Details"
-                sx={{ mb: 2.5 }}
-            />
-            <FormGrid columns={3}>
-                {/* ── Customer ── */}
-                <LockedInputs locked={locks.organization}>
-                    {/* Plain text, not an organization picker: the API still links the opportunity to the organization
-                        of that name when there is one. */}
-                    <RhfTextField<F>
-                        name="organizationName"
-                        label="Organization name"
+            <FormSection icon={<ArticleOutlinedIcon sx={{ fontSize: 18 }} />} label="Primary Opportunity Details">
+                <FormGrid columns={3}>
+                    {/* ── Customer ── */}
+                    <LockedInputs locked={locks.organization}>
+                        {/* Plain text, not an organization picker: the API still links the opportunity to the organization
+                            of that name when there is one. */}
+                        <RhfTextField<F>
+                            name="organizationName"
+                            label="Organization name"
+                            required
+                            uppercase
+                            hint={locks.organization ? PICKED_CONTACT_HINT : 'Client company name'}
+                            placeholder="Enter legal / trading organization name"
+                            maxLength={FIELD_MAX_LENGTH.organizationName}
+                        />
+                    </LockedInputs>
+
+                    <RhfLookup<F, 'contact'>
+                        name="contact"
+                        label="Contact"
                         required
-                        uppercase
-                        hint={locks.organization ? PICKED_CONTACT_HINT : 'Client company name'}
-                        placeholder="Enter legal / trading organization name"
+                        hint="Primary decision maker"
+                        lookupType="contact"
+                        lockedLookupFilters={organizationContactLookupFilters(organizationName)}
+                        options={contactNames}
+                        onSelectRecord={handleContactPicked}
+                        onClearRecord={handleContactCleared}
+                        placeholder="Type or select contact..."
+                        maxLength={FIELD_MAX_LENGTH.personName}
+                    />
+
+                    <LockedInputs locked={locks.number}>
+                        <RhfPhoneField<F>
+                            name="contactNumber"
+                            label="Contact Number"
+                            hint={locks.number ? PICKED_CONTACT_HINT : 'Mobile / direct phone'}
+                            placeholder="e.g. 9800000000"
+                        />
+                    </LockedInputs>
+
+                    <LockedInputs locked={locks.email}>
+                        <RhfEmailField<F>
+                            name="contactEmail"
+                            label="Contact Email"
+                            hint={locks.email ? PICKED_CONTACT_HINT : 'Official contact email'}
+                            placeholder="corporate.contact@company.com"
+                        />
+                    </LockedInputs>
+
+                    {/* Lead Source CA / Reference only, and then required (as on the Lead form): an active referral. */}
+                    {showReferredBy && <ReferredByLookup<F> name="referredBy" idName="referredById" required={needsReferredBy} />}
+
+                    {/* Lead Source Partner only, and then required: a partner organization (picker opens on Customer Type = Partner). */}
+                    {showPartnerCompany && <PartnerCompanyLookup<F> name="partnerCompany" />}
+
+                    {/* Starts empty. Picks the CRM user who brought the deal in (stored by username, like Assigned to); an outside referrer can still be typed. */}
+                    <RhfLookup<F, 'user'>
+                        name="leadGivenBy"
+                        label="Lead Given By"
+                        required
+                        hint="Referrer or internal sponsor"
+                        lookupType="user"
+                        userPool="people"
+                        freeText
+                        placeholder="Internal sponsor or external referrer..."
                         maxLength={FIELD_MAX_LENGTH.organizationName}
                     />
-                </LockedInputs>
 
-                <RhfLookup<F, 'contact'>
-                    name="contact"
-                    label="Contact"
-                    required
-                    hint="Primary decision maker"
-                    lookupType="contact"
-                    lockedLookupFilters={organizationContactLookupFilters(organizationName)}
-                    options={contactNames}
-                    onSelectRecord={handleContactPicked}
-                    onClearRecord={handleContactCleared}
-                    placeholder="Type or select contact..."
-                    maxLength={FIELD_MAX_LENGTH.personName}
-                />
-
-                <LockedInputs locked={locks.number}>
-                    <RhfPhoneField<F>
-                        name="contactNumber"
-                        label="Contact Number"
-                        hint={locks.number ? PICKED_CONTACT_HINT : 'Mobile / direct phone'}
-                        placeholder="e.g. 9800000000"
-                    />
-                </LockedInputs>
-
-                <LockedInputs locked={locks.email}>
-                    <RhfEmailField<F>
-                        name="contactEmail"
-                        label="Contact Email"
-                        hint={locks.email ? PICKED_CONTACT_HINT : 'Official contact email'}
-                        placeholder="corporate.contact@company.com"
-                    />
-                </LockedInputs>
-
-                {/* Lead Source CA / Reference only, and then required (as on the Lead form): an active referral. */}
-                {showReferredBy && <ReferredByLookup<F> name="referredBy" idName="referredById" required={needsReferredBy} />}
-
-                {/* Lead Source Partner only, and then required: a partner organization (picker opens on Customer Type = Partner). */}
-                {showPartnerCompany && <PartnerCompanyLookup<F> name="partnerCompany" />}
-
-                {/* Starts empty. Picks the CRM user who brought the deal in (stored by username, like Assigned to); an outside referrer can still be typed. */}
-                <RhfLookup<F, 'user'>
-                    name="leadGivenBy"
-                    label="Lead Given By"
-                    required
-                    hint="Referrer or internal sponsor"
-                    lookupType="user"
-                    userPool="people"
-                    freeText
-                    placeholder="Internal sponsor or external referrer..."
-                    maxLength={FIELD_MAX_LENGTH.organizationName}
-                />
-
-                {/* ── Pipeline ── */}
-                <RhfSelect<F>
-                    name="type"
-                    label="Type"
-                    required
-                    hint="Nature of deal"
-                    options={getOptions('opportunity_type', OPPORTUNITY_TYPES)}
-                    placeholder="Select Type"
-                />
-
-                <RhfSelect<F>
-                    name="leadSource"
-                    label="Lead Source"
-                    required
-                    options={getOptions('shared_lead_source', LEAD_SOURCES)}
-                    placeholder="Select Lead Source"
-                />
-
-                {/* View only: the deal's Actual (Before Tax) from its line items, just before Sales Stage (CRM-241). */}
-                <ActualBeforeTaxField name="actualBeforeTax" />
-
-                <RhfSelect<F>
-                    name="salesStage"
-                    label="Sales Stage"
-                    required
-                    hint="Pipeline phase"
-                    options={getOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES)}
-                    placeholder="Select Sales Stage"
-                    onValueChange={(next, previous) => {
-                        // A PO needs its document: Add Document turns Yes (locked) so its fields open. Leaving PO
-                        // unlocks it and clears the Yes the stage forced, back to its value from before PO (No).
-                        if (next === PO_SALES_STAGE) {
-                            const current = getValues('addDocument');
-                            if (current !== 'Yes') {
-                                documentBeforePoRef.current = current || 'No';
-                                setValue('addDocument', 'Yes', touch);
-                            }
-                        } else if (previous === PO_SALES_STAGE) {
-                            setValue('addDocument', documentBeforePoRef.current ?? 'No', touch);
-                            documentBeforePoRef.current = null;
-                        }
-                        onStageChange(next, previous);
-                    }}
-                />
-
-                {/* ── Follow-up & ownership ── */}
-                <RhfSelect<F>
-                    name="followupType"
-                    label="Followup Type"
-                    hint="Default: Call"
-                    options={getOptions('shared_followup_type', FOLLOWUP_TYPES)}
-                    placeholder="Select Type"
-                />
-
-                {/* Asked on every edit (a new opportunity has no follow-up to report on yet), from the responses that
-                    fit the Sales Stage. A closed deal takes none. */}
-                {mode !== 'create' && !closed && (
-                    <Box ref={setResponseAnchor} sx={{ minWidth: 0, '&& > *': { mb: 0 } }}>
-                        <RhfSelect<F>
-                            name="customerResponse"
-                            label="Customer Response"
-                            required={isEdit}
-                            hint={isEdit && stage ? `Options for ${stage}` : 'From the last follow-up'}
-                            options={customerResponseOptions}
-                            // Already the admin's list, narrowed to the Sales Stage (Response Rules): the field's
-                            // whole list would offer responses the stage doesn't allow (CRM-192).
-                            keepOptions
-                            placeholder="Select customer response"
-                            onValueChange={onPickResponse}
-                        />
-                    </Box>
-                )}
-
-                {closed ? (
-                    <FollowUpNote>A closed deal keeps no Customer Response or next follow-up: both are cleared when you save.</FollowUpNote>
-                ) : skipsFollowUp ? (
-                    <FollowUpNote>{`"${response}" takes no more follow-ups: the next follow-up is removed when you save.`}</FollowUpNote>
-                ) : (
-                    <FieldGlow active={followUpGlow}>
-                        <RhfDateTimeField<F>
-                            dateName="nextFollowupDate"
-                            timeName="nextFollowupTime"
-                            label="Next Followup Date"
-                            required
-                            hint={followUpActivities ? <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span> : 'Next touchpoint'}
-                        />
-                    </FieldGlow>
-                )}
-
-                <RhfLookup<F, 'user'>
-                    name="assignedTo"
-                    label="Assigned to"
-                    required
-                    hint="Account executive"
-                    lookupType="user"
-                    placeholder="Assign to user..."
-                />
-
-                {followUpPopper}
-
-                {/* Product Category (multi-select chips, full row) */}
-                <RhfMultiAutocomplete<F>
-                    name="productCategory"
-                    label="Product Category"
-                    required
-                    hint={`${productCategory.length} category selected`}
-                    options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
-                    placeholder="Search and select products..."
-                    onBeforeChange={categoryGuard.onBeforeChange}
-                />
-            </FormGrid>
-
-            {/* ── Notes: full width ── */}
-            <FormGrid columns={1} sx={{ mt: 2.5 }}>
-                <FormGridItem>
-                    <RhfTextField<F>
-                        name="remarks"
-                        label="Remarks"
+                    {/* ── Pipeline ── */}
+                    <RhfSelect<F>
+                        name="type"
+                        label="Type"
                         required
-                        hint="Stage summary & action items"
-                        multiline
-                        placeholder="Provide current milestone details or immediate actions..."
+                        hint="Nature of deal"
+                        options={getOptions('opportunity_type', OPPORTUNITY_TYPES)}
+                        placeholder="Select Type"
                     />
-                </FormGridItem>
-            </FormGrid>
+
+                    <RhfSelect<F>
+                        name="leadSource"
+                        label="Lead Source"
+                        required
+                        options={getOptions('shared_lead_source', LEAD_SOURCES)}
+                        placeholder="Select Lead Source"
+                    />
+
+                    {/* View only: the deal's Actual (Before Tax) from its line items, just before Sales Stage (CRM-241). */}
+                    <ActualBeforeTaxField name="actualBeforeTax" />
+
+                    <RhfSelect<F>
+                        name="salesStage"
+                        label="Sales Stage"
+                        required
+                        hint="Pipeline phase"
+                        options={getOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES)}
+                        placeholder="Select Sales Stage"
+                        onValueChange={(next, previous) => {
+                            // A PO needs its document: Add Document turns Yes (locked) so its fields open. Leaving PO
+                            // unlocks it and clears the Yes the stage forced, back to its value from before PO (No).
+                            if (next === PO_SALES_STAGE) {
+                                const current = getValues('addDocument');
+                                if (current !== 'Yes') {
+                                    documentBeforePoRef.current = current || 'No';
+                                    setValue('addDocument', 'Yes', touch);
+                                }
+                            } else if (previous === PO_SALES_STAGE) {
+                                setValue('addDocument', documentBeforePoRef.current ?? 'No', touch);
+                                documentBeforePoRef.current = null;
+                            }
+                            onStageChange(next, previous);
+                        }}
+                    />
+
+                    {/* ── Follow-up & ownership ── */}
+                    <RhfSelect<F>
+                        name="followupType"
+                        label="Followup Type"
+                        hint="Default: Call"
+                        options={getOptions('shared_followup_type', FOLLOWUP_TYPES)}
+                        placeholder="Select Type"
+                    />
+
+                    {/* Asked on every edit (a new opportunity has no follow-up to report on yet), from the responses that
+                        fit the Sales Stage. A closed deal takes none. */}
+                    {mode !== 'create' && !closed && (
+                        <Box ref={setResponseAnchor} sx={{ minWidth: 0, '&& > *': { mb: 0 } }}>
+                            <RhfSelect<F>
+                                name="customerResponse"
+                                label="Customer Response"
+                                required={isEdit}
+                                hint={isEdit && stage ? `Options for ${stage}` : 'From the last follow-up'}
+                                options={customerResponseOptions}
+                                // Already the admin's list, narrowed to the Sales Stage (Response Rules): the field's
+                                // whole list would offer responses the stage doesn't allow (CRM-192).
+                                keepOptions
+                                placeholder="Select customer response"
+                                onValueChange={onPickResponse}
+                            />
+                        </Box>
+                    )}
+
+                    {closed ? (
+                        <FollowUpNote>A closed deal keeps no Customer Response or next follow-up: both are cleared when you save.</FollowUpNote>
+                    ) : skipsFollowUp ? (
+                        <FollowUpNote>{`"${response}" takes no more follow-ups: the next follow-up is removed when you save.`}</FollowUpNote>
+                    ) : (
+                        <FieldGlow active={followUpGlow}>
+                            <RhfDateTimeField<F>
+                                dateName="nextFollowupDate"
+                                timeName="nextFollowupTime"
+                                label="Next Followup Date"
+                                required
+                                hint={followUpActivities ? <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span> : 'Next touchpoint'}
+                            />
+                        </FieldGlow>
+                    )}
+
+                    <RhfLookup<F, 'user'>
+                        name="assignedTo"
+                        label="Assigned to"
+                        required
+                        hint="Account executive"
+                        lookupType="user"
+                        placeholder="Assign to user..."
+                    />
+
+                    {followUpPopper}
+
+                    {/* Product Category (multi-select chips, full row) */}
+                    <RhfMultiAutocomplete<F>
+                        name="productCategory"
+                        label="Product Category"
+                        required
+                        hint={`${productCategory.length} category selected`}
+                        options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
+                        placeholder="Search and select products..."
+                        onBeforeChange={categoryGuard.onBeforeChange}
+                    />
+                </FormGrid>
+
+                {/* ── Notes: full width ── */}
+                <FormGrid columns={1} sx={{ mt: 2.5 }}>
+                    <FormGridItem>
+                        <RhfTextField<F>
+                            name="remarks"
+                            label="Remarks"
+                            required
+                            hint="Stage summary & action items"
+                            multiline
+                            placeholder="Provide current milestone details or immediate actions..."
+                        />
+                    </FormGridItem>
+                </FormGrid>
+            </FormSection>
 
             {/* ══════════════════════════════════════════════════════════════════════ */}
             {/* BILLING DETAILS                                                       */}
             {/* ══════════════════════════════════════════════════════════════════════ */}
-            <Divider sx={sectionDividerSx} />
-            <SectionLabel
-                icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}
-                label="Billing Details"
-                sx={{ mb: 2.5 }}
-            />
-            <FormGrid columns={3}>
-                <RhfTextField<F>
-                    name="tallySerialNo"
-                    label="Tally Serial No"
-                    hint="9 digits, starts with 7"
-                    placeholder="e.g. 765432109"
-                    fieldSize="sm"
-                    numericOnly
-                    maxLength={FIELD_MAX_LENGTH.tallySerialNo}
-                />
+            <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
+                <FormGrid columns={3}>
+                    <RhfTextField<F>
+                        name="tallySerialNo"
+                        label="Tally Serial No"
+                        hint="9 digits, starts with 7"
+                        placeholder="e.g. 765432109"
+                        fieldSize="sm"
+                        numericOnly
+                        maxLength={FIELD_MAX_LENGTH.tallySerialNo}
+                    />
 
-                <RhfTextField<F>
-                    name="invoiceNo"
-                    label="Invoice No"
-                    hint="Reference number"
-                    placeholder="e.g. INV-2026-0982"
-                    fieldSize="sm"
-                    maxLength={FIELD_MAX_LENGTH.shortCode}
-                />
+                    <RhfTextField<F>
+                        name="invoiceNo"
+                        label="Invoice No"
+                        hint="Reference number"
+                        placeholder="e.g. INV-2026-0982"
+                        fieldSize="sm"
+                        maxLength={FIELD_MAX_LENGTH.shortCode}
+                    />
 
-                <RhfTextField<F>
-                    name="invoiceDate"
-                    label="Invoice Date"
-                    hint="Billing issue date"
-                    type="date"
-                    fieldSize="sm"
-                />
-            </FormGrid>
+                    <RhfTextField<F>
+                        name="invoiceDate"
+                        label="Invoice Date"
+                        hint="Billing issue date"
+                        type="date"
+                        fieldSize="sm"
+                    />
+                </FormGrid>
+            </FormSection>
 
             {/* ══════════════════════════════════════════════════════════════════════ */}
             {/* COMMISSION                                                            */}
             {/* ══════════════════════════════════════════════════════════════════════ */}
-            <Divider sx={sectionDividerSx} />
-            <SectionLabel
-                icon={<MonetizationOnOutlinedIcon sx={{ fontSize: 18 }} />}
-                label="Commission"
-                sx={{ mb: 2.5 }}
-            />
-            <FormGrid columns={3}>
-                <RhfSelect<F>
-                    name="commission"
-                    label="Commission"
-                    required
-                    hint="Sales / partner commission"
-                    options={getOptions('opportunity_commission', OPPORTUNITY_COMMISSIONS)}
-                    placeholder="Select Commission"
-                    fieldSize="sm"
-                    onValueChange={(next) => {
-                        // No commission, no amount: a value typed before switching back to No isn't kept.
-                        if (next !== 'Yes') setValue('commissionAmount', '', { shouldDirty: true, shouldValidate: true });
-                    }}
-                />
-
-                {(commission === 'Yes' || harvest) && (
-                    <RhfAmountField<F>
-                        name="commissionAmount"
-                        label="Commission Amount"
+            <FormSection icon={<MonetizationOnOutlinedIcon sx={{ fontSize: 18 }} />} label="Commission">
+                <FormGrid columns={3}>
+                    <RhfSelect<F>
+                        name="commission"
+                        label="Commission"
                         required
-                        hint="Commission payable on this deal (₹)"
+                        hint="Sales / partner commission"
+                        options={getOptions('opportunity_commission', OPPORTUNITY_COMMISSIONS)}
+                        placeholder="Select Commission"
                         fieldSize="sm"
+                        onValueChange={(next) => {
+                            // No commission, no amount: a value typed before switching back to No isn't kept.
+                            if (next !== 'Yes') setValue('commissionAmount', '', { shouldDirty: true, shouldValidate: true });
+                        }}
                     />
-                )}
 
-                {/* Set from the amount, never by hand. */}
-                {(showCommissionType || harvest) && (
-                    <LockedInputs locked>
-                        <RhfSelect<F>
-                            name="commissionType"
-                            label="Commission Type"
+                    {(commission === 'Yes' || harvest) && (
+                        <RhfAmountField<F>
+                            name="commissionAmount"
+                            label="Commission Amount"
                             required
-                            hint="Set by the amount: Self up to ₹1,000, Other above"
-                            options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
-                            placeholder="Set by Commission Amount"
+                            hint="Commission payable on this deal (₹)"
                             fieldSize="sm"
                         />
-                    </LockedInputs>
-                )}
-            </FormGrid>
+                    )}
 
-            {/* The commission payee's bank details (Commission Type Other, an amount above ₹1,000): all required. Same fields as on the Organization form. */}
-            {(showPayeeBank || harvest) && (
-                <FormGrid columns={3} sx={{ mt: 2.5 }}>
-                    <RhfTextField<F>
-                        name="accountName"
-                        required
-                        label="Account Name"
-                        hint="Payee's account holder name"
-                        placeholder="e.g. Rohit Verma"
-                        maxLength={FIELD_MAX_LENGTH.organizationName}
-                    />
-                    <RhfTextField<F>
-                        name="accountNo"
-                        required
-                        label="Account No"
-                        placeholder="e.g. 50200012345678"
-                        numericOnly
-                        maxLength={FIELD_MAX_LENGTH.bankAccount}
-                    />
-                    <RhfTextField<F>
-                        name="bankName"
-                        required
-                        label="Bank Name"
-                        placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
-                        maxLength={FIELD_MAX_LENGTH.personName}
-                    />
-                    <RhfUppercaseField<F> name="ifscCode" label="IFSC Code" required placeholder="e.g. HDFC0001234" maxLength={FIELD_MAX_LENGTH.ifsc} />
-                    <RhfUppercaseField<F>
-                        name="panNumber"
-                        required
-                        label="PAN Number"
-                        hint="10-character PAN"
-                        placeholder="e.g. ABCDE1234F"
-                        maxLength={FIELD_MAX_LENGTH.pan}
-                    />
+                    {/* Set from the amount, never by hand. */}
+                    {(showCommissionType || harvest) && (
+                        <LockedInputs locked>
+                            <RhfSelect<F>
+                                name="commissionType"
+                                label="Commission Type"
+                                required
+                                hint="Set by the amount: Self up to ₹1,000, Other above"
+                                options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
+                                placeholder="Set by Commission Amount"
+                                fieldSize="sm"
+                            />
+                        </LockedInputs>
+                    )}
                 </FormGrid>
-            )}
+
+                {/* The commission payee's bank details (Commission Type Other, an amount above ₹1,000): all required. Same fields as on the Organization form. */}
+                {(showPayeeBank || harvest) && (
+                    <FormGrid columns={3} sx={{ mt: 2.5 }}>
+                        <RhfTextField<F>
+                            name="accountName"
+                            required
+                            label="Account Name"
+                            hint="Payee's account holder name"
+                            placeholder="e.g. Rohit Verma"
+                            maxLength={FIELD_MAX_LENGTH.organizationName}
+                        />
+                        <RhfTextField<F>
+                            name="accountNo"
+                            required
+                            label="Account No"
+                            placeholder="e.g. 50200012345678"
+                            numericOnly
+                            maxLength={FIELD_MAX_LENGTH.bankAccount}
+                        />
+                        <RhfTextField<F>
+                            name="bankName"
+                            required
+                            label="Bank Name"
+                            placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
+                            maxLength={FIELD_MAX_LENGTH.personName}
+                        />
+                        <RhfUppercaseField<F> name="ifscCode" label="IFSC Code" required placeholder="e.g. HDFC0001234" maxLength={FIELD_MAX_LENGTH.ifsc} />
+                        <RhfUppercaseField<F>
+                            name="panNumber"
+                            required
+                            label="PAN Number"
+                            hint="10-character PAN"
+                            placeholder="e.g. ABCDE1234F"
+                            maxLength={FIELD_MAX_LENGTH.pan}
+                        />
+                    </FormGrid>
+                )}
+            </FormSection>
 
             {/* ══════════════════════════════════════════════════════════════════════ */}
             {/* DOCUMENTATION                                                         */}
             {/* ══════════════════════════════════════════════════════════════════════ */}
-            <Divider sx={sectionDividerSx} />
-            <SectionLabel
-                icon={<FolderOutlinedIcon sx={{ fontSize: 18 }} />}
-                label="Documentation"
-                sx={{ mb: 2.5 }}
-            />
-            <FormGrid columns={3}>
-                {/* Locked to Yes at Sales Stage PO; editable at every other stage. */}
-                <LockedInputs locked={needsDocument}>
-                    <RhfSelect<F>
-                        name="addDocument"
-                        label="Add Document"
-                        required={needsDocument}
-                        hint={needsDocument ? 'Always Yes at Sales Stage PO' : 'Documents / PO attached'}
-                        options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
-                        placeholder="Select"
-                        fieldSize="sm"
-                    />
-                </LockedInputs>
+            <FormSection icon={<FolderOutlinedIcon sx={{ fontSize: 18 }} />} label="Documentation">
+                <FormGrid columns={3}>
+                    {/* Locked to Yes at Sales Stage PO; editable at every other stage. */}
+                    <LockedInputs locked={needsDocument}>
+                        <RhfSelect<F>
+                            name="addDocument"
+                            label="Add Document"
+                            required={needsDocument}
+                            hint={needsDocument ? 'Always Yes at Sales Stage PO' : 'Documents / PO attached'}
+                            options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
+                            placeholder="Select"
+                            fieldSize="sm"
+                        />
+                    </LockedInputs>
 
-                {(addDocument === 'Yes' || harvest) && (
-                    <RhfTextField<F>
-                        name="documentNo"
-                        label="Document No"
-                        hint="PO / document reference"
-                        placeholder="e.g. PO-2026-0188"
-                        fieldSize="sm"
-                        maxLength={FIELD_MAX_LENGTH.shortCode}
-                    />
-                )}
+                    {(addDocument === 'Yes' || harvest) && (
+                        <RhfTextField<F>
+                            name="documentNo"
+                            label="Document No"
+                            hint="PO / document reference"
+                            placeholder="e.g. PO-2026-0188"
+                            fieldSize="sm"
+                            maxLength={FIELD_MAX_LENGTH.shortCode}
+                        />
+                    )}
 
-                {(addDocument === 'Yes' || harvest) && (
-                    <RhfTextField<F> name="documentDate" label="Document Date" hint="Date on the document" type="date" fieldSize="sm" allowPastDates />
-                )}
-            </FormGrid>
-
-            {(addDocument === 'Yes' || harvest) && (
-                <FormGrid columns={3} sx={{ mt: 2.5 }}>
-                    <RhfFileUpload<F> name="documentFile" label="Upload Doc" module="opportunities" required hint="PDF, image, Word or Excel" />
+                    {(addDocument === 'Yes' || harvest) && (
+                        <RhfTextField<F> name="documentDate" label="Document Date" hint="Date on the document" type="date" fieldSize="sm" allowPastDates />
+                    )}
                 </FormGrid>
-            )}
+
+                {(addDocument === 'Yes' || harvest) && (
+                    <FormGrid columns={3} sx={{ mt: 2.5 }}>
+                        <RhfFileUpload<F> name="documentFile" label="Upload Doc" module="opportunities" required hint="PDF, image, Word or Excel" />
+                    </FormGrid>
+                )}
+            </FormSection>
         </Box>
     );
 }

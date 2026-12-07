@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, FormProvider, useForm, useWatch, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
@@ -27,7 +27,7 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
-import { FormField, FormGrid, RhfPhoneField, RhfTextField, ReadOnlyField, fieldSx } from '@/components/forms';
+import { FormField, FormGrid, RhfPhoneField, RhfTextField, ReadOnlyField, SectionCard, fieldSx } from '@/components/forms';
 import { SwitchRow } from '@/components/common/SwitchRow';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { UnsavedChangesModal } from '@/components/common/UnsavedChangesModal';
@@ -229,21 +229,12 @@ function toCreatePayload(values: UserFormOutput): CreateAdminUserPayload {
     };
 }
 
-/** A titled group of fields in the drawer. */
+/** A titled group of fields in the drawer: a section card, like the record forms' sections. */
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
-    const id = useId();
     return (
-        <Box component="section" aria-labelledby={id} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 0.75, borderBottom: '1px solid var(--mui-palette-border-light)' }}>
-                <Box aria-hidden sx={{ display: 'flex', color: 'var(--crm-text-blue-600)' }}>
-                    {icon}
-                </Box>
-                <Typography id={id} component="h3" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
-                    {title}
-                </Typography>
-            </Box>
+        <SectionCard noGap icon={icon} label={title} contentSx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             {children}
-        </Box>
+        </SectionCard>
     );
 }
 

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type FieldErrors, type Path } from 'react-hook-form';
-import { Box, Divider } from '@mui/material';
+import { Box } from '@mui/material';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -26,7 +26,7 @@ import {
     RhfSelect,
     RhfTextField,
     RhfUppercaseField,
-    SectionLabel,
+    FormSection,
     useRhfForm,
     useTaxIdDuplicateCheck,
     useDuplicateConfirm,
@@ -115,7 +115,6 @@ function toFormValues(record: Partial<PartnerCompanyFormData>): PartnerCompanyFo
     return normalizeAddressFields(values, ADDRESS_PAIRS);
 }
 
-const sectionDividerSx = { my: 3.5, borderColor: 'var(--mui-palette-border-light)' } as const;
 const panelSx = { p: { xs: 2.5, md: 3.5 } } as const;
 
 export interface PartnerCompanyFormProps {
@@ -282,74 +281,74 @@ export default function PartnerCompanyForm({
                 >
                     {/* All panels stay mounted so hidden tabs keep their field state and can be focused after a switch. */}
                     <Box hidden={activeTab !== 'company_info'} sx={panelSx}>
-                        <SectionLabel icon={<HandshakeOutlinedIcon sx={{ fontSize: 18 }} />} label="Company Details" sx={{ mb: 2 }} />
-                        <FormGrid columns={3}>
-                            <RhfTextField<PartnerCompanyFormData>
-                                name="partnerName"
-                                label="Partner Name"
-                                required
-                                placeholder="e.g. Computer Care"
-                                maxLength={FIELD_MAX_LENGTH.organizationName}
-                            />
-                            <RhfSelect<PartnerCompanyFormData>
-                                name="natureOfPartner"
-                                label="Nature of Partner"
-                                required
-                                options={[...NATURE_OF_PARTNER_OPTIONS]}
-                                placeholder="Select Nature of Partner"
-                            />
-                            <RhfPhoneField<PartnerCompanyFormData> name="officePhone" label="Office Phone" required placeholder="e.g. 9876543210" />
-                            <RhfTextField<PartnerCompanyFormData> name="website" label="Website" placeholder="https://" maxLength={200} />
-                            <RhfLookup<PartnerCompanyFormData>
-                                name="assignedTo"
-                                label="Assigned to"
-                                lookupType="user"
-                                placeholder="Select assigned user"
-                            />
-                            <RhfLookup<PartnerCompanyFormData>
-                                name="principalCompany"
-                                label="Principal Company"
-                                lookupType="organization"
-                                placeholder="Search or select principal company..."
-                            />
-                            <RhfEmailList name="emailAddress" label="Email Address" required />
-                        </FormGrid>
-                        <FormGrid columns={2}>
-                            <RhfTextField<PartnerCompanyFormData>
-                                name="addDescription"
-                                label="Add Description"
-                                multiline
-                                placeholder="Short note about this partner..."
-                            />
-                            <RhfTextField<PartnerCompanyFormData>
-                                name="description"
-                                label="Description"
-                                multiline
-                                placeholder="Partnership scope, products covered, terms..."
-                            />
-                        </FormGrid>
+                        <FormSection icon={<HandshakeOutlinedIcon sx={{ fontSize: 18 }} />} label="Company Details">
+                            <FormGrid columns={3}>
+                                <RhfTextField<PartnerCompanyFormData>
+                                    name="partnerName"
+                                    label="Partner Name"
+                                    required
+                                    placeholder="e.g. Computer Care"
+                                    maxLength={FIELD_MAX_LENGTH.organizationName}
+                                />
+                                <RhfSelect<PartnerCompanyFormData>
+                                    name="natureOfPartner"
+                                    label="Nature of Partner"
+                                    required
+                                    options={[...NATURE_OF_PARTNER_OPTIONS]}
+                                    placeholder="Select Nature of Partner"
+                                />
+                                <RhfPhoneField<PartnerCompanyFormData> name="officePhone" label="Office Phone" required placeholder="e.g. 9876543210" />
+                                <RhfTextField<PartnerCompanyFormData> name="website" label="Website" placeholder="https://" maxLength={200} />
+                                <RhfLookup<PartnerCompanyFormData>
+                                    name="assignedTo"
+                                    label="Assigned to"
+                                    lookupType="user"
+                                    placeholder="Select assigned user"
+                                />
+                                <RhfLookup<PartnerCompanyFormData>
+                                    name="principalCompany"
+                                    label="Principal Company"
+                                    lookupType="organization"
+                                    placeholder="Search or select principal company..."
+                                />
+                                <RhfEmailList name="emailAddress" label="Email Address" required />
+                            </FormGrid>
+                            <FormGrid columns={2}>
+                                <RhfTextField<PartnerCompanyFormData>
+                                    name="addDescription"
+                                    label="Add Description"
+                                    multiline
+                                    placeholder="Short note about this partner..."
+                                />
+                                <RhfTextField<PartnerCompanyFormData>
+                                    name="description"
+                                    label="Description"
+                                    multiline
+                                    placeholder="Partnership scope, products covered, terms..."
+                                />
+                            </FormGrid>
+                        </FormSection>
 
-                        <Divider sx={sectionDividerSx} />
-
-                        <SectionLabel icon={<AccountBalanceOutlinedIcon sx={{ fontSize: 18 }} />} label="BANK DETAILS" sx={{ mb: 2 }} />
-                        <FormGrid columns={4}>
-                            <RhfTextField<PartnerCompanyFormData> name="bankName" label="Bank Name" placeholder="e.g. HDFC Bank, SBI" maxLength={FIELD_MAX_LENGTH.personName} />
-                            <RhfTextField<PartnerCompanyFormData> name="branch" label="Branch" placeholder="e.g. Connaught Place, New Delhi" maxLength={150} />
-                            <RhfTextField<PartnerCompanyFormData>
-                                name="accountNo"
-                                label="Account No"
-                                placeholder="e.g. 50200012345678"
-                                numericOnly
-                                maxLength={FIELD_MAX_LENGTH.bankAccount}
-                            />
-                            <RhfUppercaseField<PartnerCompanyFormData>
-                                name="ifscCode"
-                                label="IFSC Code"
-                                placeholder="e.g. HDFC0001234"
-                                maxLength={FIELD_MAX_LENGTH.ifsc}
-                            />
-                        </FormGrid>
-                        <DynamicModuleCustomFields module="partner-companies" tabKey="company_info" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                        <FormSection icon={<AccountBalanceOutlinedIcon sx={{ fontSize: 18 }} />} label="BANK DETAILS">
+                            <FormGrid columns={4}>
+                                <RhfTextField<PartnerCompanyFormData> name="bankName" label="Bank Name" placeholder="e.g. HDFC Bank, SBI" maxLength={FIELD_MAX_LENGTH.personName} />
+                                <RhfTextField<PartnerCompanyFormData> name="branch" label="Branch" placeholder="e.g. Connaught Place, New Delhi" maxLength={150} />
+                                <RhfTextField<PartnerCompanyFormData>
+                                    name="accountNo"
+                                    label="Account No"
+                                    placeholder="e.g. 50200012345678"
+                                    numericOnly
+                                    maxLength={FIELD_MAX_LENGTH.bankAccount}
+                                />
+                                <RhfUppercaseField<PartnerCompanyFormData>
+                                    name="ifscCode"
+                                    label="IFSC Code"
+                                    placeholder="e.g. HDFC0001234"
+                                    maxLength={FIELD_MAX_LENGTH.ifsc}
+                                />
+                            </FormGrid>
+                        </FormSection>
+                        <DynamicModuleCustomFields module="partner-companies" tabKey="company_info" sx={{ px: 0, pb: 0 }} />
                     </Box>
 
                     <Box hidden={activeTab !== 'address'} sx={panelSx}>
@@ -359,40 +358,37 @@ export default function PartnerCompanyForm({
                             copyLabel="Copy address from left"
                             required
                         />
-                        <DynamicModuleCustomFields module="partner-companies" tabKey="address" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                        <DynamicModuleCustomFields module="partner-companies" tabKey="address" sx={{ px: 0, pb: 0 }} />
                     </Box>
 
                     <Box hidden={activeTab !== 'statutory'} sx={panelSx}>
-                        <SectionLabel
-                            icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}
-                            label="Statutory & Tax Identification"
-                            sx={{ mb: 2 }}
-                        />
-                        <FormGrid columns={3}>
-                            <RhfUppercaseField<PartnerCompanyFormData>
-                                name="gstNumber"
-                                label="GST Number"
-                                placeholder="e.g. 06AFZFS3757G1Z9"
-                                maxLength={FIELD_MAX_LENGTH.gstin}
-                                notice={taxIdNotices.gstNumber}
-                            />
-                            <RhfUppercaseField<PartnerCompanyFormData>
-                                name="panNumber"
-                                label="PAN Number"
-                                placeholder="e.g. ABCDE1234F"
-                                maxLength={FIELD_MAX_LENGTH.pan}
-                                notice={taxIdNotices.panNumber}
-                            />
-                            <RhfUppercaseField<PartnerCompanyFormData> name="cinNo" label="CIN No" placeholder="e.g. U74999DL2020PTC123456" maxLength={FIELD_MAX_LENGTH.cin} />
-                            <RhfUppercaseField<PartnerCompanyFormData>
-                                name="msmeRegnNumber"
-                                label="MSME Regn. Number"
-                                placeholder="e.g. UDYAM-DL-01-0012345"
-                                maxLength={FIELD_MAX_LENGTH.msme}
-                            />
-                            <RhfUppercaseField<PartnerCompanyFormData> name="tanNumber" label="TAN Number" placeholder="e.g. DELM12345E" maxLength={FIELD_MAX_LENGTH.tan} />
-                        </FormGrid>
-                        <DynamicModuleCustomFields module="partner-companies" tabKey="statutory" sx={{ px: 0, pb: 0, mt: 3.5 }} />
+                        <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Statutory & Tax Identification">
+                            <FormGrid columns={3}>
+                                <RhfUppercaseField<PartnerCompanyFormData>
+                                    name="gstNumber"
+                                    label="GST Number"
+                                    placeholder="e.g. 06AFZFS3757G1Z9"
+                                    maxLength={FIELD_MAX_LENGTH.gstin}
+                                    notice={taxIdNotices.gstNumber}
+                                />
+                                <RhfUppercaseField<PartnerCompanyFormData>
+                                    name="panNumber"
+                                    label="PAN Number"
+                                    placeholder="e.g. ABCDE1234F"
+                                    maxLength={FIELD_MAX_LENGTH.pan}
+                                    notice={taxIdNotices.panNumber}
+                                />
+                                <RhfUppercaseField<PartnerCompanyFormData> name="cinNo" label="CIN No" placeholder="e.g. U74999DL2020PTC123456" maxLength={FIELD_MAX_LENGTH.cin} />
+                                <RhfUppercaseField<PartnerCompanyFormData>
+                                    name="msmeRegnNumber"
+                                    label="MSME Regn. Number"
+                                    placeholder="e.g. UDYAM-DL-01-0012345"
+                                    maxLength={FIELD_MAX_LENGTH.msme}
+                                />
+                                <RhfUppercaseField<PartnerCompanyFormData> name="tanNumber" label="TAN Number" placeholder="e.g. DELM12345E" maxLength={FIELD_MAX_LENGTH.tan} />
+                            </FormGrid>
+                        </FormSection>
+                        <DynamicModuleCustomFields module="partner-companies" tabKey="statutory" sx={{ px: 0, pb: 0 }} />
                     </Box>
                 </CommonFormLayout>
                 {duplicateDialog}
