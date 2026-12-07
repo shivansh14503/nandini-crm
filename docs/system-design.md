@@ -4227,3 +4227,17 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
 - Counts come from `GET /api/related` (`RELATED_MODULES_OF`), the record's activities and its audit trail. A submodule
   with no link to the record's type there (e.g. Tickets on a lead) shows 0 and an empty table; Conversion Audit fills
   only on leads.
+
+### 8.27 Locked fields look like Trade Name (CRM-286)
+
+A form value the user can't change keeps a normal, readable look; it is never shown in MUI's faded disabled style.
+Two components give it, with one look (`frontend-crm/src/components/forms/LockedInputs.tsx`, `LockedField.tsx`):
+
+- `LockedField`: a value that follows another field (Trade Name, Mailing Name, GST Number, Quote Stage).
+- `LockedInputs locked` (or `lockedInputSx` on a container of disabled inputs, as Convert Lead and a locked address
+  do): the field's own input, disabled, e.g. Product Category and Valid Until on a new quotation, a picked contact's
+  number and email, Commission Type, the lead's Next Followup Date until a Customer Response is picked.
+
+The look: soft fill (`background-subtle`), plain `border-main` outline, the value in `LOCKED_VALUE_COLOR`
+(`--crm-slate-600`, chips at full strength), a lock at the end, and no dropdown arrow, clear button, date picker icon or
+chip remove (×) icon. A control that is disabled only for a moment (while saving) keeps MUI's disabled style.

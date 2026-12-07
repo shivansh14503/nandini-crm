@@ -6,6 +6,8 @@ import { useController, useFormContext, type FieldValues } from 'react-hook-form
 import { FormField, fieldSx } from '../FormField';
 import { FieldNotice } from '../FieldNotice';
 import { resolveFieldSize } from '../fieldSizing';
+import { useFieldsLocked } from '../LockedInputs';
+import { LOCK_ADORNMENT_PX } from '../LockedField';
 import type { RhfTextFieldProps } from './RhfTextField';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
 import { digitsOnly, useUndoSafeSanitizer, type TextSanitizer } from '../undoSafeInput';
@@ -166,6 +168,8 @@ export function RhfPhoneField<T extends FieldValues>({
     };
 
     const resolvedSize = resolveFieldSize(name, fieldType, fieldSize);
+    // A locked number shows a lock at its end, so the auto width keeps room for it.
+    const lockPx = useFieldsLocked() ? LOCK_ADORNMENT_PX : 0;
     const htmlInput = (slotProps?.htmlInput as Record<string, unknown> | undefined) ?? {};
 
     return (
@@ -175,8 +179,8 @@ export function RhfPhoneField<T extends FieldValues>({
             required={required}
             hint={hint}
             size={resolvedSize}
-            // Auto width: the longest national number plus the 90px country picker beside it.
-            fit={{ chars: maxNationalDigits(country), wide: true, chromePx: 98 }}
+            // Auto width: the longest national number plus the 90px country picker beside it (and a lock when locked).
+            fit={{ chars: maxNationalDigits(country), wide: true, chromePx: 98 + lockPx }}
             viewValue={formatPhoneDisplay(value) || undefined}
             viewActions={<PhoneActions phone={value} />}
         >

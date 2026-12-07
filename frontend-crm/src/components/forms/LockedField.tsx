@@ -5,6 +5,7 @@ import { InputAdornment } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { ConfiguredTextField as TextField } from './ConfiguredTextField';
 import { FormField, fieldSx } from './FormField';
+import { LOCKED_VALUE_COLOR, lockedInputSx } from './LockedInputs';
 import { isTaxIdentifierField, resolveFieldMaxLength, type FieldContentFit } from './fieldSizing';
 
 /**
@@ -64,13 +65,14 @@ export function LockedField({ name, label, value, hint, placeholder }: LockedFie
                 sx={[
                     fieldSx,
                     lockedInputPaddingSx,
+                    // The fill and outline of every locked input.
+                    lockedInputSx,
                     {
                         cursor: 'default',
                         '& .MuiOutlinedInput-root': {
                             pointerEvents: 'none',
                             userSelect: 'none',
-                            backgroundColor: 'var(--mui-palette-background-subtle)',
-                            color: 'var(--crm-slate-600)',
+                            color: LOCKED_VALUE_COLOR,
                         },
                     },
                 ]}
