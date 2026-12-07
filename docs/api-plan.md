@@ -1510,6 +1510,18 @@ off, a blank Assigned To still answers 400 "Assigned Representative is required.
 | GET | `/status` | → `{ leads: { enabled } }`: whether a new lead's Assigned To may be left blank |
 | GET | `/why/:module/:id` | → the record's latest assignment run (as in `/runs`) or null ("Why was this assigned?"); 404 / 403 like opening the record |
 
+### 2.16 Integrations hub (INT-07, Jira CRM-274) 🔐
+
+`/api/admin/connectors` (`modules/connectors/connector.routes.ts`; `authenticate`, Channels and integrations admin area,
+`Cache-Control: no-store`). Secrets are write-only.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/` | → `[{ key, label, category (calendar \| video \| email \| leads \| messaging \| telephony), description, availability (live \| coming_soon \| planned), planItem, managedOn (calendar \| hub \| null), enabled (null when not built), health (ok \| warning \| error \| off \| not_configured \| unavailable), healthText, lastRunAt, lastOkAt, lastErrorAt, lastError, usage: { value, label } \| null, setup? }]` in catalog order. Google / Microsoft from `IntegrationProvider` and the people they sync (usage = people syncing); QuickEmailVerification from `Connector` (usage = calls in the last 30 days) with `setup: { keySource: page \| server \| null, savedKey: { last4, updatedAt, updatedBy } \| null, serverKey, encryptionReady, serverEnabled, paused }` |
+| PUT | `/quickemailverification` | `{ enabled?, apiKey? (8–200, sealed) }` → the connector. 503 `INTEGRATIONS_NOT_READY` (no `INTEGRATIONS_ENCRYPTION_KEY`) when a key is sent. Audited CONFIG on `Connector` (`apiKey: added \| replaced`, never the key) |
+| DELETE | `/quickemailverification/key` | → the connector; the server's `QUICKEMAILVERIFICATION_API_KEY`, if any, is used again. Audited (`apiKey: removed`) |
+| POST | `/quickemailverification/test` | `{ apiKey? }` (a typed key, else the key in use) → `{ ok, code: ok \| invalid_key \| out_of_credits \| rate_limited \| unreachable \| provider_error, message, remainingCredits, testedAt, keySource }`. One credit (checks `test@example.com`). 6 / min per admin (shared with the calendar tests); 409 `CONNECTOR_NOT_CONFIGURED` without a key |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
