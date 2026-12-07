@@ -11,6 +11,7 @@ import { parsePagination } from '../../utils/pagination.js';
 import { assertHasLineItems, assertLineItemsInCategories, followsProductCategory, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, unusedProductCategories, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { NOT_REQUIRED_ON_CREATE } from '../form-configs/formConfig.defaults.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
@@ -68,6 +69,10 @@ const notFound = () => HttpError.notFound('Opportunity not found');
 const FOLLOW_UP_KEYS = ['nextFollowupDate', 'nextFollowupTime'] as const;
 export const clearedKeys = (plan: FollowUpPlan, salesStage: string): Set<string> =>
     new Set(plan.followUpCleared ? [...FOLLOW_UP_KEYS, ...(CLOSED_STAGES.has(salesStage.trim()) ? ['customerResponse'] : [])] : []);
+
+/** `clearedKeys` of a new opportunity, which also never needs a Customer Response (no follow-up to report on yet). */
+export const createNotRequiredKeys = (plan: FollowUpPlan, salesStage: string): Set<string> =>
+    new Set([...clearedKeys(plan, salesStage), ...(NOT_REQUIRED_ON_CREATE.opportunities ?? [])]);
 
 /** Puts the planned response and follow-up on the parsed input. */
 export function applyFollowUpPlan(input: OpportunityInput, plan: FollowUpPlan): void {
@@ -340,7 +345,7 @@ export const opportunityService = {
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());
         applyFollowUpPlan(input, plan);
         input.customFields = await validateModulePayload('opportunities', { ...asPayload(body), ...plan }, input.customFields, {
-            notRequired: clearedKeys(plan, input.salesStage),
+            notRequired: createNotRequiredKeys(plan, input.salesStage),
             notApplicableKeys: opportunityNotApplicableKeys(input),
         });
         assertNotInPast(opportunityPastChecks(input));

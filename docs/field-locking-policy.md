@@ -169,6 +169,12 @@ them to `checkModulePayload` as `notApplicableKeys` (skipped like hidden fields,
 `notRequired`, which opportunities use for a follow-up the save clears and which still checks a sent value); the form
 leaves them out through `relaxedFields`. Only the system types hide fields; an admin-added Followup Type shows them all.
 
+A new lead or opportunity never requires Customer Response, whatever its `isRequired`: it reports on a follow-up, and
+a new record has none yet, so the create forms don't show it (`NOT_REQUIRED_ON_CREATE` in `formConfig.defaults.ts`,
+mirrored in `frontend-crm/src/utils/formConfig.ts`). Create, the API and CSV imports pass it as `notRequired`; the
+create forms leave it out through `relaxedFields`. Required still applies when a follow-up is recorded on an edit
+(CRM-270).
+
 ### Partner companies
 
 | Field | Current | Final | Why |

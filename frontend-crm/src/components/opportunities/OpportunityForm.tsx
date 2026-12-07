@@ -38,6 +38,7 @@ import {
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
 
 export type OpportunityTabKey = 'basic' | 'line_items';
 
@@ -194,7 +195,8 @@ export default function OpportunityForm({
             relaxedFields: (values) => {
                 const { closed, noFollowUp } = followUpKind(values, responseRulesRef.current);
                 // Document / commission details are only asked for while Add Document / Commission is Yes.
-                const hidden = opportunityNotApplicableFields(values);
+                // A new opportunity's form has no Customer Response (no follow-up to report on yet).
+                const hidden = [...opportunityNotApplicableFields(values), ...(mode === 'create' ? (NOT_REQUIRED_ON_CREATE.opportunities ?? []) : [])];
                 return noFollowUp ? [...hidden, 'nextFollowupDate', 'nextFollowupTime', ...(closed ? ['customerResponse'] : [])] : hidden;
             },
             module: 'opportunities',

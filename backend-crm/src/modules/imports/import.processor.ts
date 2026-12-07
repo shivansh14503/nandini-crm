@@ -11,6 +11,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { wallClockNow } from '../../utils/mappers.js';
 import { createContactRecord } from '../contacts/contact.service.js';
 import { checkModulePayload, loadModuleFieldConfig, throwFieldIssues, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
+import { NOT_REQUIRED_ON_CREATE } from '../form-configs/formConfig.defaults.js';
 import { contactInputSchema } from '../contacts/contact.validator.js';
 import { assertStatusTransition, createLeadRecord } from '../leads/lead.service.js';
 import { loadRatingConfig, newLeadRatingColumns, type RatingConfig } from '../leads/lead.followUp.js';
@@ -21,7 +22,7 @@ import { createOrganizationRecord } from '../organizations/organization.service.
 import { organizationInputSchema } from '../organizations/organization.validator.js';
 import { assertNatureOfPartner } from '../shared/customerType.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
-import { applyFollowUpPlan, assertDocumentation, assertPayeeBank, clearedKeys, createOpportunityRecord } from '../opportunities/opportunity.service.js';
+import { applyFollowUpPlan, assertDocumentation, assertPayeeBank, createNotRequiredKeys, createOpportunityRecord } from '../opportunities/opportunity.service.js';
 import { loadResponseRules, planOpportunityFollowUp, type ResponseRules } from '../opportunities/opportunity.followUp.js';
 import { buildImportPayload, splitDateTime } from './importValues.js';
 import { newMatchFileState, resolveMatches, type ImportMatchBy, type MatchedRecord } from './importMatch.js';
@@ -377,7 +378,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         const input = leadInputSchema.parse(raw);
         assertLeadSourceDetails(input);
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
-        input.customFields = checkRow(ctx, raw, customFields);
+        input.customFields = checkRow(ctx, raw, customFields, NOT_REQUIRED_ON_CREATE.leads);
         // Rated like any new lead: by the new-lead rule, from today to its follow-up.
         if (!ctx.ratingConfig) throw new Error('Lead import context has no Rating rules.');
         const rating = newLeadRatingColumns(ctx.ratingConfig, businessToday(), input.nextFollowupDate);
@@ -419,7 +420,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         if (!ctx.responseRules) throw new Error('Opportunity import context has no Response rules.');
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), ctx.responseRules, '');
         applyFollowUpPlan(input, plan);
-        input.customFields = checkRow(ctx, { ...raw, ...plan }, customFields, clearedKeys(plan, input.salesStage), opportunityNotApplicableKeys(input));
+        input.customFields = checkRow(ctx, { ...raw, ...plan }, customFields, createNotRequiredKeys(plan, input.salesStage), opportunityNotApplicableKeys(input));
         const context = ctx.followUp;
         if (!context) throw new Error('Opportunity import context has no follow-up context.');
         return async (tx): Promise<FollowUpRows> => {
