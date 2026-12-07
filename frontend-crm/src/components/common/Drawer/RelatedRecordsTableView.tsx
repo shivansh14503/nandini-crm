@@ -58,6 +58,7 @@ import {
     RELATED_FIRST_ROWS,
     relatedRecordId,
     relatedRowForModule,
+    normalizeRelatedModuleKey,
     relatedServerModule,
     relatedSummaryOptions,
     resolveRelatedRecordsForModule,
@@ -132,13 +133,6 @@ const catalogueProductId = (p: Product) => String((p as unknown as RelatedRow).p
 /** 'LEAD SOURCE' → 'Lead Source'. */
 function titleCaseLabel(label: string): string {
     return label.toLowerCase().replace(/(^|[\s\-/(&])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
-}
-
-function normalizeModuleKey(moduleId: string): string {
-    const normalized = moduleId.trim().toLowerCase().replace(/-/g, '_');
-    if (normalized === 'quotes') return 'quotations';
-    if (normalized === 'line_items') return 'products';
-    return normalized;
 }
 
 function getModuleIcon(moduleKey: string): React.ReactNode {
@@ -388,7 +382,7 @@ export function RelatedRecordsTableView({
     const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
     const [activeRowId, setActiveRowId] = useState<string | null>(null);
 
-    const moduleKey = useMemo(() => normalizeModuleKey(moduleId), [moduleId]);
+    const moduleKey = useMemo(() => normalizeRelatedModuleKey(moduleId), [moduleId]);
     const tintModule = moduleKeyFrom(moduleKey);
 
     // A plain click on a record link opens it in the secondary drawer, like a row click.

@@ -4174,14 +4174,19 @@ as changes too.
 A record's detail page (`RecordWorkspace`) has a sidebar of related submodules (Activities, Contacts, Quotations,
 History…) with a count pill each. Form Builder has a **Submodules** tab on every form that has a detail page
 (Organizations, Contacts, Leads, Opportunities, Quotations, Tickets, Contracts, Products) where an admin with the
-Customization area switches each submodule on or off and moves it up or down. A submodule that is on is always listed,
+Customization area switches each submodule on or off and moves it up or down. Every form lists every submodule of the
+CRM (the union of all detail views' lists); the ones outside the form's built-in list start off. A submodule that is
+on is always listed,
 showing **0** and an empty table when the record has none (and 0 when the role can't view that module); one that is off
 is hidden. Edits go into the Form Builder draft and are saved with Save Changes, audited in the Form Builder trail.
 
 - Stored as `ModuleSetting (<form>, submodules)` = `[{ id, shown }]` in the admin's order. No row, or a submodule the
-  row doesn't name (added in a later release), is shown after the named ones in the built-in order, so nothing
-  changes until an admin saves the tab.
-- One catalog: `SUBMODULES_OF` in `frontend-crm/src/config/relatedModules.config.tsx` (ids, labels, icons, built-in
-  order) and `orderedSubmodules()` apply the setting for both the sidebar (`useRelatedModulesForEntity`) and the tab.
-  The backend mirror `SUBMODULES_OF` (`modules/form-configs/submodules.setting.ts`) validates the ids: each the form's
-  own, each once.
+  row doesn't name (added in a later release), follows the named ones: the form's built-in submodules shown in their
+  order, then the others off, so nothing changes until an admin saves the tab.
+- One catalog: `SUBMODULE_CATALOG` (ids, labels, icons) and `BUILT_IN_SUBMODULES` (each view's built-in list) in
+  `frontend-crm/src/config/relatedModules.config.tsx`; `orderedSubmodules()` applies the setting for both the sidebar
+  (`useRelatedModulesForEntity`) and the tab. One id and label per submodule everywhere (Quotations, Products / Line
+  Items). The backend mirror `SUBMODULE_IDS` (`modules/form-configs/submodules.setting.ts`) validates the ids.
+- Counts come from `GET /api/related` (`RELATED_MODULES_OF`), the record's activities and its audit trail. A submodule
+  with no link to the record's type there (e.g. Tickets on a lead) shows 0 and an empty table; Conversion Audit fills
+  only on leads.

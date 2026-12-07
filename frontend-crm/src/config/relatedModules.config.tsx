@@ -48,76 +48,55 @@ export interface SubmoduleDef {
     icon: React.ReactNode;
 }
 
-/** Each detail view's submodules in the built-in order (backend SUBMODULES_OF lists the same ids). */
-export const SUBMODULES_OF: Record<CrmEntityType, readonly SubmoduleDef[]> = {
+/**
+ * Every submodule of the application, in the order a form's extra ones are offered (backend SUBMODULE_IDS lists the
+ * same ids). Each form's Submodules tab offers all of them; a submodule not in the form's built-in list starts off.
+ */
+export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
+    { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+    { id: 'notes', label: 'Notes', icon: <StickyNote2OutlinedIcon /> },
+    { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+    { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
+    { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
+    { id: 'partner-contacts', label: 'Partner Contacts', icon: <GroupsOutlinedIcon /> },
+    { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
+    { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+    { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
+    { id: 'products', label: 'Products / Line Items', icon: <Inventory2OutlinedIcon /> },
+    { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
+    { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
+    { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
+    { id: 'partner-company', label: 'Partner Company', icon: <HandshakeOutlinedIcon /> },
+    { id: 'security-groups', label: 'Security Groups', icon: <AdminPanelSettingsOutlinedIcon /> },
+    { id: 'conversion-audit', label: 'Conversion Audit', icon: <SwapHorizOutlinedIcon /> },
+];
+
+/** Each detail view's built-in submodules, in order: shown until an admin changes the form's Submodules tab. */
+export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
     organization: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
-        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-        { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-        { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
-        { id: 'partner-contacts', label: 'Partner Contacts', icon: <GroupsOutlinedIcon /> },
-        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-        { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
-        { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
-        { id: 'products', label: 'Products', icon: <Inventory2OutlinedIcon /> },
-        { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
-        { id: 'partner-company', label: 'Partner Company', icon: <HandshakeOutlinedIcon /> },
-        { id: 'security-groups', label: 'Security Groups', icon: <AdminPanelSettingsOutlinedIcon /> },
+        'activities',
+        'tickets',
+        'contacts',
+        'contracts',
+        'history',
+        'leads',
+        'partner-contacts',
+        'opportunities',
+        'member-organizations',
+        'documents',
+        'products',
+        'quotations',
+        'partner-company',
+        'security-groups',
     ],
-    contact: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
-        { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
-        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-        { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-    ],
-    lead: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'notes', label: 'Notes', icon: <StickyNote2OutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-        { id: 'conversion-audit', label: 'Conversion Audit', icon: <SwapHorizOutlinedIcon /> },
-    ],
-    opportunity: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'quotes', label: 'Quotes', icon: <RequestQuoteOutlinedIcon /> },
-        { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
-        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-        { id: 'products', label: 'Products/Line Items', icon: <Inventory2OutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-    ],
-    quotation: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'line-items', label: 'Line Items', icon: <Inventory2OutlinedIcon /> },
-        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-    ],
-    ticket: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-    ],
-    contract: [
-        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-    ],
-    product: [
-        { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
-        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-        { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
-        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-    ],
+    contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'history'],
+    lead: ['activities', 'notes', 'history', 'conversion-audit'],
+    opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'products', 'history'],
+    quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history'],
+    ticket: ['activities', 'organizations', 'contacts', 'history'],
+    contract: ['activities', 'organizations', 'contacts', 'opportunities', 'history'],
+    product: ['quotations', 'opportunities', 'organizations', 'documents', 'history'],
 };
 
 /** The Form Builder form of each detail view. */
@@ -147,24 +126,35 @@ export interface SubmoduleSettingEntry {
 }
 
 /**
- * A detail view's submodules in the order its form's Submodules setting gives, each with `shown`. Submodules the
- * setting doesn't name (no setting yet, or one added in a later release) are shown, after the named ones, in the
- * built-in order: until an admin saves the tab the sidebar is the built-in one.
+ * A detail view's submodules (every one in the catalog) in the order its form's Submodules setting gives, each with
+ * `shown`. Submodules the setting doesn't name (no setting yet, or one added in a later release) follow the named
+ * ones: the form's built-in ones shown, in the built-in order, then the others off. Until an admin saves the tab
+ * the sidebar is the built-in one.
  */
 export function orderedSubmodules(entityType: CrmEntityType, configs?: FormConfigsPayload | null): Array<SubmoduleDef & { shown: boolean }> {
-    const defs = SUBMODULES_OF[entityType];
     const raw = configs?.moduleSettings?.[FORM_OF_ENTITY[entityType]]?.[SUBMODULES_SETTING];
     const saved = Array.isArray(raw)
         ? (raw as unknown[]).filter((e): e is SubmoduleSettingEntry => Boolean(e && typeof e === 'object' && typeof (e as SubmoduleSettingEntry).id === 'string'))
         : [];
-    const byId = new Map(defs.map((d) => [d.id, d]));
-    const named = saved.flatMap((e) => {
-        const def = byId.get(e.id);
+    const byId = new Map(SUBMODULE_CATALOG.map((d) => [d.id, d]));
+    const take = (id: string, shown: boolean) => {
+        const def = byId.get(id);
         if (!def) return [];
-        byId.delete(e.id);
-        return [{ ...def, shown: e.shown !== false }];
-    });
-    return [...named, ...[...byId.values()].map((def) => ({ ...def, shown: true }))];
+        byId.delete(id);
+        return [{ ...def, shown }];
+    };
+    const named = saved.flatMap((e) => take(e.id, e.shown !== false));
+    const builtIn = BUILT_IN_SUBMODULES[entityType].flatMap((id) => take(id, true));
+    return [...named, ...builtIn, ...[...byId.values()].map((def) => ({ ...def, shown: false }))];
+}
+
+/** A detail view's built-in Submodules setting: its built-in submodules on, in order, then every other one off. */
+export function builtInSubmodules(entityType: CrmEntityType): SubmoduleSettingEntry[] {
+    const builtIn = BUILT_IN_SUBMODULES[entityType];
+    return [
+        ...builtIn.map((id) => ({ id, shown: true })),
+        ...SUBMODULE_CATALOG.filter((d) => !builtIn.includes(d.id)).map(({ id }) => ({ id, shown: false })),
+    ];
 }
 
 /**
@@ -190,10 +180,7 @@ const ACTIVITY_MODULE_OF: Partial<Record<CrmEntityType, ActivityRelatedModule>> 
 };
 
 export function normalizeRelatedModuleKey(moduleId: string): string {
-    const normalized = moduleId.trim().toLowerCase().replace(/-/g, '_');
-    if (normalized === 'quotes') return 'quotations';
-    if (normalized === 'line_items') return 'products';
-    return normalized;
+    return moduleId.trim().toLowerCase().replace(/-/g, '_');
 }
 
 /**
@@ -298,8 +285,11 @@ export function resolveRelatedRecordsForModule(
     const ctx = extractEntityContext(entityType, entityData, parentEntityTitle, parentRecordId);
 
     switch (moduleKey) {
-        case 'history':
-        case 'conversion_audit': {
+        case 'conversion_audit':
+        // A lead's conversion is its audit trail; no other record is converted.
+        if (entityType !== 'lead') return [];
+        // falls through
+        case 'history': {
             const revisions = datasets.auditRevisions ?? [];
             return revisions.map((rev, idx) => ({
                 id: `rev-${ctx.recordId || 'rec'}-${idx}`,
