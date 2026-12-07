@@ -23,6 +23,7 @@ import {
     uploadEmailList,
     type ListJobStatus,
 } from './provider.js';
+import { qevApiKey } from './qevKey.js';
 
 /**
  * Settings › Email Validation (admin only). Lists every distinct address saved on a live lead / contact /
@@ -296,7 +297,7 @@ type CheckOutcome = { status: EmailVerificationStatus | null; reason: string } |
 async function checkAddress(email: string): Promise<CheckOutcome> {
     const local = await runLocalChecks(email);
     if (local.status) return { status: local.status, reason: local.reason ?? local.status };
-    if (!ENV.EMAIL_VERIFICATION.QEV_API_KEY) return { status: null, reason: 'domain_ok' };
+    if (!qevApiKey()) return { status: null, reason: 'domain_ok' };
     const provider = await askProviderFresh(local.email);
     if (provider) return provider;
     // No answer: out of credits / rate limited (the provider pauses itself) stops the run; a one-off error doesn't.
@@ -575,7 +576,7 @@ export const emailValidationAdminService = {
             counts,
             enabled: ENV.EMAIL_VERIFICATION.ENABLED,
             /** False = only the free checks run (no QUICKEMAILVERIFICATION_API_KEY). */
-            providerConfigured: Boolean(ENV.EMAIL_VERIFICATION.QEV_API_KEY),
+            providerConfigured: Boolean(qevApiKey()),
             /** False while the provider is paused after running out of credits / being rate limited. */
             providerAvailable: isProviderAvailable(),
             maxRunSize: MAX_RUN_SIZE,
@@ -645,7 +646,7 @@ export const emailValidationAdminService = {
         if (emails.length === 0) throw HttpError.badRequest('None of the chosen addresses are saved on a record.');
 
         // Large runs go through the provider's List API (only meaningful with a provider key).
-        const mode = ENV.EMAIL_VERIFICATION.QEV_API_KEY && emails.length >= ENV.EMAIL_VERIFICATION.LIST_API_MIN ? 'list' : 'single';
+        const mode = qevApiKey() && emails.length >= ENV.EMAIL_VERIFICATION.LIST_API_MIN ? 'list' : 'single';
         const run = await prisma.emailValidationRun.create({
             data: { status: 'queued', mode, emailsJson: JSON.stringify(emails), total: emails.length, startedBy: user.username },
         });

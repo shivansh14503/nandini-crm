@@ -65,6 +65,8 @@ export type AuditEntityType =
     | 'City'
     /** A provider's company set-up on Admin › API Integrations (Google, Microsoft 365, Zoom); id = provider key. */
     | 'IntegrationProvider'
+    /** A hub connector's set-up on Admin › Integrations (QuickEmailVerification, …; INT-07); id = connector key. Keys never appear. */
+    | 'Connector'
     /** Admin › Email › Outbound Email (how the CRM sends email); one entity, id `outbound-email`, action UPDATE. */
     | 'EmailSettings'
     /** A system email template of Admin › Email › Templates; id = template key (UPDATE, DELETE = reset to default). */
@@ -292,6 +294,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     AssignmentRule: 'auto-assignment',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
+    Connector: 'admin-integrations',
     EmailSettings: 'admin-email',
     EmailTemplate: 'admin-email',
     CalendarConnection: 'calendar',
@@ -334,6 +337,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'AssignmentRule',
     'City',
     'IntegrationProvider',
+    'Connector',
     'EmailSettings',
     'EmailTemplate',
     'CalendarSyncUser',
@@ -482,6 +486,8 @@ export function moduleTitle(key: string | undefined | null): string | undefined 
 
 /** Names of the providers on Admin › API Integrations (integration.constants.ts has the same list). */
 const INTEGRATION_PROVIDER_LABELS: Record<string, string> = { google: 'Google Workspace', microsoft: 'Microsoft 365', zoom: 'Zoom' };
+/** Hub connectors (modules/connectors/connector.catalog.ts HUB_CONNECTORS). */
+const CONNECTOR_LABELS: Record<string, string> = { quickemailverification: 'QuickEmailVerification', indiamart: 'IndiaMART' };
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 const joinLabel = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' › ') || undefined;
@@ -561,6 +567,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('name');
         case 'IntegrationProvider':
             return INTEGRATION_PROVIDER_LABELS[entityId] ?? entityId;
+        case 'Connector':
+            return CONNECTOR_LABELS[entityId] ?? entityId;
         case 'EmailSettings':
             return 'Outbound Email';
         case 'EmailTemplate':

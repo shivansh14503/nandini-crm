@@ -1120,7 +1120,10 @@ changes for users until an admin turns them on.
 - [ ] INT-04 Outgoing webhooks — M, Later, P14
 - [ ] INT-05 Tally — L, Later, P14
 - [ ] INT-06 GSTIN lookup — M, Later, P14
-- [ ] INT-07 Integrations hub — M, Should, P3
+- [ ] INT-07 Integrations hub — M, Should, P3. Jira CRM-274: **PR A** (2026-12-07) the connector catalog and
+      `GET /api/admin/connectors` (on / off, health, last run, last error, usage), the `Connector` / `ConnectorUsage`
+      store and the QuickEmailVerification key as a sealed setting (api-plan §2.16, system-design §8.25); PR B the hub
+      page.
 
 **Data management (DAT)**
 - [x] DAT-01 Duplicate rules — L, Must, P2 (2026-12-04, Jira CRM-258): Admin › Data ›

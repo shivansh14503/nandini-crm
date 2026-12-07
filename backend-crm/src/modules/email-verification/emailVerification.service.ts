@@ -10,6 +10,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { CHECKED_ROW_SELECT, emailCheckEntries } from './emailCheckAudit.js';
 import { runLocalChecks, type EmailCheckResult, type EmailVerificationStatus } from './localChecks.js';
 import { verifyWithProvider, type ProviderResult } from './provider.js';
+import { qevApiKey } from './qevKey.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -87,7 +88,7 @@ export async function verifyEmail(email: string, now = new Date()): Promise<Stor
     const local = await runLocalChecks(email);
     if (local.status) return { verificationStatus: local.status, verificationReason: local.reason, verifiedAt: now };
 
-    if (!ENV.EMAIL_VERIFICATION.QEV_API_KEY) {
+    if (!qevApiKey()) {
         // Local-only mode: the domain is fine, the mailbox is unchecked. Re-run the cheap checks after a day.
         return { verificationStatus: null, verificationReason: 'domain_ok', verifiedAt: now };
     }
@@ -128,7 +129,7 @@ export async function checkEmailForForm(rawEmail: string): Promise<EmailCheckRes
     }
 
     const local = await runLocalChecks(email);
-    if (local.status || !ENV.EMAIL_VERIFICATION.QEV_API_KEY) return local;
+    if (local.status || !qevApiKey()) return local;
     const provider = await askProvider(local.email);
     if (!provider?.status) return local;
     return { ...local, status: provider.status, reason: provider.reason, message: providerMessage(provider.status, provider.reason) };

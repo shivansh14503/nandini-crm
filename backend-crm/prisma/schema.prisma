@@ -3186,3 +3186,39 @@ model RuleRun {
   @@index([engine, module, id])
   @@index([createdAt])
 }
+
+/// A connector of Admin › Integrations (admin plan INT-07, Jira CRM-274) that isn't a calendar provider
+/// (IntegrationProvider): QuickEmailVerification now, IndiaMART (INT-01), WhatsApp, SMS and telephony later. Its secrets
+/// are sealed with secretBox (AAD "Connector:<key>:secrets") and never returned; hints show only the last 4 characters.
+model Connector {
+  /// 'quickemailverification' | … (CONNECTOR_KEYS in modules/connectors/connector.catalog.ts)
+  key             String    @id @db.NVarChar(40)
+  enabled         Boolean   @default(true)
+  /// Sealed JSON of the connector's secrets, e.g. { apiKey }.
+  secretsEnc      String?   @db.NVarChar(Max)
+  /// Key id of secretsEnc (rotation).
+  keyId           String?   @db.NVarChar(8)
+  /// Non-secret hints: { apiKey: { last4, updatedAt, updatedBy } }.
+  secretHintsJson String?   @db.NVarChar(Max)
+  /// Non-secret settings of the connector.
+  settingsJson    String?   @db.NVarChar(Max)
+  /// Last call to the provider, and the last that worked / failed (written in batches, at most once a minute).
+  lastRunAt       DateTime?
+  lastOkAt        DateTime?
+  lastErrorAt     DateTime?
+  /// Fixed code + short provider text (≤ 300) for admins, never a secret.
+  lastError       String?   @db.NVarChar(300)
+  updatedBy       String?   @db.NVarChar(50)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+}
+
+/// Calls a connector made per day (UTC), for the usage figure on its card (INT-07). Kept 400 days.
+model ConnectorUsage {
+  connector String   @db.NVarChar(40)
+  day       DateTime @db.Date
+  calls     Int      @default(0)
+  errors    Int      @default(0)
+
+  @@id([connector, day])
+}

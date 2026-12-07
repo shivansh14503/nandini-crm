@@ -1688,6 +1688,28 @@ the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule
 Indexes: `(entityType, entityId, id)` ("Why was this assigned?"), `(ruleId, id)` (a rule's runs), `(engine, module, id)`
 (the run log), `(createdAt)` (the purge).
 
+### 4.45 `Connector`, `ConnectorUsage` (Admin › Integrations hub, INT-07)
+
+`Connector`: one row per hub connector (`modules/connectors/connector.catalog.ts` HUB_CONNECTORS; QuickEmailVerification
+now, IndiaMART with INT-01). Google, Microsoft and Zoom stay in `IntegrationProvider`. Also created by the first usage
+flush of a connector still on a server key (then it holds only run facts). Migration `20270130090000_connectors`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `key` | NVARCHAR(40) PK | `quickemailverification` |
+| `enabled` | BIT, default 1 | Off: the connector makes no calls (QEV: only the free checks run) |
+| `secretsEnc` | NVARCHAR(MAX) NULL | secretBox-sealed JSON (AAD `Connector:<key>:secrets`), e.g. `{ apiKey }`; never returned |
+| `keyId` | NVARCHAR(8) NULL | Key id of `secretsEnc` (rotation) |
+| `secretHintsJson` | NVARCHAR(MAX) NULL | `{ apiKey: { last4, updatedAt, updatedBy } }` |
+| `settingsJson` | NVARCHAR(MAX) NULL | Non-secret settings (none yet) |
+| `lastRunAt`, `lastOkAt`, `lastErrorAt` | DATETIME2 NULL | Written by the once-a-minute usage flush |
+| `lastError` | NVARCHAR(300) NULL | Fixed code + short provider text, key masked |
+| `updatedBy`, `createdAt`, `updatedAt` | | |
+
+`ConnectorUsage`: calls per connector per UTC day, PK `(connector, day)`; `calls`, `errors` INT. Counted in memory and
+upserted once a minute; the hub sums the last 30 days. Rows older than 400 days are deleted by the nightly `crm-events`
+purge.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"

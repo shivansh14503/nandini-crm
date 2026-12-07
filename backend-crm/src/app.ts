@@ -76,6 +76,8 @@ import { closeQueues } from './jobs/queues.js';
 import { startWorkers, stopWorkers } from './jobs/workers/index.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import integrationRouter from './modules/integrations/integration.routes.js';
+import connectorRouter from './modules/connectors/connector.routes.js';
+import { startConnectorRefresh, stopConnectorRefresh } from './modules/connectors/connector.store.js';
 import userAdminRouter from './modules/user-admin/userAdmin.routes.js';
 import sessionsAdminRouter from './modules/sessions-admin/sessionsAdmin.routes.js';
 import roleRouter from './modules/roles/role.routes.js';
@@ -210,6 +212,7 @@ app.use('/api/notifications', notificationRouter);
 app.use('/api/me', profileRouter);
 app.use('/api/user-photos', userPhotoRouter);
 app.use('/api/admin/integrations', integrationRouter);
+app.use('/api/admin/connectors', connectorRouter);
 app.use('/api/admin/users', userAdminRouter);
 app.use('/api/admin/sessions', sessionsAdminRouter);
 app.use('/api/admin/roles', roleRouter);
@@ -242,6 +245,7 @@ async function start(): Promise<Server> {
     await connectDatabase();
     // Outbound email settings snapshot (isMailConfigured), refreshed every 30 s.
     startMailConfigRefresh();
+    startConnectorRefresh();
     startDatabaseKeepAlive();
     // Missing dropdown / form-field defaults are inserted without overwriting admin customizations.
     await seedFormConfigsSafely();
@@ -312,6 +316,7 @@ function registerShutdown(server: Server): void {
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();
+            await stopConnectorRefresh();
             await Promise.allSettled([closeQueues(), shutdownPdfRenderer(), prisma.$disconnect(), redis.quit()]);
             process.exit(0);
         });

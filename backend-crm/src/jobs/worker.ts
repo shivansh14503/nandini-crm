@@ -14,6 +14,7 @@ import { startSystemHealthCheck, stopSystemHealthCheck } from '../modules/system
 import { startRecycleBinPurge, stopRecycleBinPurge } from '../modules/recycle-bin/recycleBin.purge.js';
 import { dropUnreadCountsOnRedisReady } from '../modules/notifications/notification.producer.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from '../modules/email/email.settings.js';
+import { startConnectorRefresh, stopConnectorRefresh } from '../modules/connectors/connector.store.js';
 import { closeMail } from '../services/mail.service.js';
 import { closeQueues } from './queues.js';
 import { startWorkers, stopWorkers } from './workers/index.js';
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
     connectRedis();
     await connectDatabase();
     startMailConfigRefresh();
+    startConnectorRefresh();
     startWorkers();
     // Mass updates a restart or a crash interrupted carry on (checked now and every 30 s), also when the API runs
     // without workers.
@@ -54,6 +56,7 @@ async function main(): Promise<void> {
         await stopWorkers();
         closeMail();
         stopMailConfigRefresh();
+        await stopConnectorRefresh();
         await Promise.allSettled([closeQueues(), prisma.$disconnect(), redis.quit()]);
         process.exit(0);
     };
