@@ -1029,9 +1029,6 @@ model Quotation {
   revisionRootId      String?   @db.NVarChar(50)
   /// 0 for the original, 1 for R1, 2 for R2… (the number ends `-R<n>`).
   revisionNumber      Int       @default(0)
-  /// The linked opportunity's `updatedAt` right after this quotation was saved from it (Jira CRM-250): an
-  /// opportunity edited later shows "Revise Quote". NULL for quotations saved before (then `createdAt` counts).
-  opportunitySyncedAt DateTime?
 
   createdBy String    @db.NVarChar(50)
   updatedBy String?   @db.NVarChar(50)

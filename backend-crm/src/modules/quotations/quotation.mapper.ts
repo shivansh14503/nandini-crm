@@ -91,8 +91,6 @@ export interface QuotationDto {
     revisionRootId: string;
     /** 0 = original, 1 = R1… */
     revisionNumber: number;
-    /** The opportunity's `updatedAt` when this quotation was saved from it (CRM-250); empty on older quotations. */
-    opportunitySyncedAt: string;
 }
 
 /**
@@ -173,7 +171,6 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         revisionOfId: row.revisionOfId ?? '',
         revisionRootId: row.revisionRootId ?? '',
         revisionNumber: row.revisionNumber ?? 0,
-        opportunitySyncedAt: row.opportunitySyncedAt ? toIso(row.opportunitySyncedAt) : '',
     };
 }
 

@@ -239,14 +239,6 @@ async function advanceOpportunityStage(tx: TransactionClient, opportunityId: str
     return true;
 }
 
-/** Stores the opportunity's `updatedAt` (after any stage change above) on the new quotation (CRM-250). */
-async function stampOpportunitySynced(tx: TransactionClient, quotationId: string, opportunityId: string): Promise<void> {
-    const opportunity = await tx.opportunity.findUnique({ where: { id: opportunityId }, select: { updatedAt: true } });
-    if (!opportunity) return;
-    // updateMany: no read-back, and `updatedAt` moves by milliseconds within this transaction.
-    await tx.quotation.updateMany({ where: { id: quotationId }, data: { opportunitySyncedAt: opportunity.updatedAt } });
-}
-
 /** Fields an older version may still change: its owner (Assigned To, e.g. moving a leaver's records). */
 const SUPERSEDED_EDITABLE_FIELDS: ReadonlySet<string> = new Set(['assignedTo']);
 
@@ -351,8 +343,6 @@ export async function createQuotationRecord(
     let revised = isRevision && links.opportunityId ? await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user) : 0;
     // A revised quotation without an opportunity moves on its own.
     if (revision && !links.opportunityId) revised += await markQuotationRevised(tx, revision.revisionOfId, quotationCode, user);
-    // The opportunity as this quotation saw it (CRM-250): an opportunity edited after this offers "Revise Quote".
-    if (links.opportunityId) await stampOpportunitySynced(tx, row.id, links.opportunityId);
 
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Quotation', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: quotation });

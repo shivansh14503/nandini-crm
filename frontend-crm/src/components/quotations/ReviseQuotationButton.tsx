@@ -40,12 +40,11 @@ export function ReviseQuotationButton({ onClick }: { onClick: () => void }) {
 }
 
 /** The revise form's note: which version is being revised and what happens on save. */
-export function RevisionBanner({ quotation, fromOpportunity }: { quotation: Pick<Quotation, 'quotationCode' | 'revisionNumber'>; fromOpportunity: boolean }) {
+export function RevisionBanner({ quotation }: { quotation: Pick<Quotation, 'quotationCode' | 'revisionNumber'> }) {
     return (
         <Alert severity="info" sx={{ mb: 1.5, borderRadius: '10px' }}>
             You are revising <strong>{quotation.quotationCode}</strong> ({versionLabel(quotation.revisionNumber)}). Saving creates the next version
             (R{(quotation.revisionNumber ?? 0) + 1}) as a new quotation and moves this one to Revised; it stays as it was sent.
-            {fromOpportunity ? ' Line items and Product Category are taken from the opportunity as it is now.' : ''}
         </Alert>
     );
 }
