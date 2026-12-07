@@ -10,7 +10,7 @@ import type { CrmModuleKey } from '@/types/formConfig.types';
 import { CUSTOM_FIELDS_KEY, groupSections, isEmptyValue } from '@/utils/formConfig';
 import { DynamicFormField } from './DynamicFormField';
 import { FormGrid } from './FormGrid';
-import { FormSection, SECTION_CARD_GAP } from './SectionCard';
+import { AFTER_SIBLING_SELECTOR, FormSection, SECTION_CARD_GAP } from './SectionCard';
 import { MovedFieldSlot, useMovedFields } from './useConfiguredChildren';
 
 export { useConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
@@ -91,7 +91,7 @@ export function DynamicModuleCustomFields({ module, tabKey, sx }: DynamicModuleC
     return (
         <Box
             sx={[
-                { px: { xs: 2.5, md: 3.5 }, pb: 3.5, display: 'flex', flexDirection: 'column', '&:not(:first-child)': { mt: SECTION_CARD_GAP } },
+                { px: { xs: 2.5, md: 3.5 }, pb: 3.5, display: 'flex', flexDirection: 'column', [AFTER_SIBLING_SELECTOR]: { mt: SECTION_CARD_GAP } },
                 ...(Array.isArray(sx) ? sx : [sx]),
             ]}
         >
