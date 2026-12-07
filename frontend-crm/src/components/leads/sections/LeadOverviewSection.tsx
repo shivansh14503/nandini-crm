@@ -22,6 +22,7 @@ import {
     RhfMultiAutocomplete,
     RhfEmailList,
     RhfDateTimeField,
+    LockedInputs,
     ExistingRecordMatches,
     FieldNotice,
     useExistingRecordCheck,
@@ -313,24 +314,27 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                     {closing ? (
                         <ClosingNote rating={savedRating} />
                     ) : (
-                        <FieldGlow active={followUpGlow}>
-                            <RhfDateTimeField<LeadFormData>
-                                dateName="nextFollowupDate"
-                                timeName="nextFollowupTime"
-                                label="Next Followup Date"
-                                required
-                                disabled={followUpLocked}
-                                hint={
-                                    followUpLocked ? (
-                                        'Pick a Customer Response to change it'
-                                    ) : followUpActivities ? (
-                                        <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span>
-                                    ) : (
-                                        'Date & time'
-                                    )
-                                }
-                            />
-                        </FieldGlow>
+                        // Locked (same look as every locked input) until a Customer Response is picked.
+                        <LockedInputs locked={followUpLocked}>
+                            <FieldGlow active={followUpGlow}>
+                                <RhfDateTimeField<LeadFormData>
+                                    dateName="nextFollowupDate"
+                                    timeName="nextFollowupTime"
+                                    label="Next Followup Date"
+                                    required
+                                    disabled={followUpLocked}
+                                    hint={
+                                        followUpLocked ? (
+                                            'Pick a Customer Response to change it'
+                                        ) : followUpActivities ? (
+                                            <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span>
+                                        ) : (
+                                            'Date & time'
+                                        )
+                                    }
+                                />
+                            </FieldGlow>
+                        </LockedInputs>
                     )}
                     <RhfLookup<LeadFormData>
                         name="assignedTo"
