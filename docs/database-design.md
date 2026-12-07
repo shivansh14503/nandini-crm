@@ -1742,6 +1742,26 @@ by the next pulls up to 5 times; "Retry" resets it), `payloadJson` NVARCHAR(MAX)
 it failed), `createdAt`, `updatedAt`. Indexes `(runId)`, `(connector, outcome, attempts)`, `(createdAt)`. Deleted 400
 days after their last update (IndiaMART serves 365).
 
+### 4.47 `WebForm`, `WebFormSubmission` (Admin › Web Forms, SAL-05)
+
+Migration `20270202090000_web_forms`.
+
+`WebForm`: a web-to-lead form (`modules/web-forms`): `id` uuid, `slug` NVARCHAR(60) unique (`<name>-<8 random>`,
+server-made, the page is `/web-forms/<slug>`), `name` (the admin's), `title` (the heading visitors see), `intro`
+NVARCHAR(MAX) NULL, `fieldsJson` NVARCHAR(MAX) (`[{ key, required }]`: built-in lead field keys, `message` (into the
+Description) and `custom:<fieldKey>`; `name` always first and required), `submitLabel`, `successMessage` NVARCHAR(MAX)
+NULL, `leadSource` (an active `shared_lead_source` option), `owner` NULL (username: owner of its leads, or
+auto-assignment's fallback), `consentText` NVARCHAR(MAX) NULL (a tick box is asked when set), `sendThankYou` BIT,
+`isActive` BIT, `createdBy`, `updatedBy`, `createdAt`, `updatedAt`. Deleting a form keeps its submissions.
+
+`WebFormSubmission`: one submission (the submissions log): `formId` NULL (FK, `SET NULL` when the form is deleted),
+`formName` (kept), `submittedAt`, `outcome` (`created` \| `linked` = a note on a matching record \| `skipped` \|
+`failed`), `recordModule` / `recordId` NULL, `error` NVARCHAR(300) NULL, `attempts`, `name`, `email`, `phone`,
+`valuesJson` NVARCHAR(MAX) (the answers by field key, for the log and Retry), `utmSource` / `utmMedium` /
+`utmCampaign` / `utmTerm` / `utmContent`, `pageUrl`, `referrer`, `consentText` NVARCHAR(MAX) NULL (the text ticked),
+`ipAddress`, `userAgent`, `thankYouSent` BIT, `updatedAt`. Written in the same transaction as the lead or note it made.
+Indexes `(formId, submittedAt)`, `(submittedAt)`, `(outcome)`. Deleted after 400 days by the nightly purge.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"

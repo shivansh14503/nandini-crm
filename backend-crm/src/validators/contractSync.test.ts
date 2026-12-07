@@ -110,6 +110,11 @@ import {
 } from '../modules/integrations/indiamart.settings.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, SYSTEM_HEALTH_PAGE, SYSTEM_HEALTH_TABS } from '../modules/system-health/systemHealthLinks.js';
 import * as bookingConstants from '../modules/booking-links/bookingLink.constants.js';
+import { EMAIL_TEMPLATE_KEYS } from '../modules/email/email.templates.js';
+import * as webFormFields from '../modules/web-forms/webForm.fields.js';
+import { WEB_FORM_ERROR_CODES } from '../modules/web-forms/webForm.public.js';
+import { SUBMISSION_KEEP_DAYS } from '../modules/web-forms/webForm.service.js';
+import { SUBMISSION_OUTCOMES } from '../modules/web-forms/webForm.validator.js';
 import * as emailLogConstants from '../modules/email-log/emailLog.constants.js';
 import { EMAIL_LOGGING_SETTING_KEY } from '../modules/email-log/emailLog.settings.js';
 import {
@@ -945,6 +950,30 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.ok(emailTypes.includes("'system_health'"), 'EmailTemplateKey has system_health');
         const notificationTypes = readFileSync(path.join(FRONTEND_SRC, 'types/notification.types.ts'), 'utf8');
         assert.ok(notificationTypes.includes(`'${SYSTEM_HEALTH_ENTITY_MODULE}'`), 'NotificationEntityModule has system-health');
+    });
+
+    it('frontend types/webForm.types.ts matches the web forms API (SAL-05)', async () => {
+        const frontend = await loadFrontend<{
+            WEB_FORM_NAME_KEY: string;
+            WEB_FORM_MESSAGE_KEY: string;
+            WEB_FORM_CUSTOM_PREFIX: string;
+            WEB_FORM_MAX_FIELDS: number;
+            WEB_FORM_SUBMISSION_KEEP_DAYS: number;
+            WEB_FORM_SUBMISSION_OUTCOMES: readonly string[];
+            WEB_FORM_ERROR_CODES: Record<string, string>;
+        }>('types/webForm.types.ts');
+        assert.equal(frontend.WEB_FORM_NAME_KEY, webFormFields.NAME_KEY);
+        assert.equal(frontend.WEB_FORM_MESSAGE_KEY, webFormFields.MESSAGE_KEY);
+        assert.equal(frontend.WEB_FORM_CUSTOM_PREFIX, webFormFields.CUSTOM_PREFIX);
+        assert.equal(frontend.WEB_FORM_MAX_FIELDS, webFormFields.MAX_FORM_FIELDS);
+        assert.equal(frontend.WEB_FORM_SUBMISSION_KEEP_DAYS, SUBMISSION_KEEP_DAYS);
+        assert.deepEqual([...frontend.WEB_FORM_SUBMISSION_OUTCOMES], [...SUBMISSION_OUTCOMES]);
+        assert.deepEqual(frontend.WEB_FORM_ERROR_CODES, WEB_FORM_ERROR_CODES);
+        const emailTypes = readFileSync(path.join(FRONTEND_SRC, 'types/emailAdmin.types.ts'), 'utf8');
+        for (const key of EMAIL_TEMPLATE_KEYS) assert.ok(emailTypes.includes(`'${key}'`), `EmailTemplateKey has ${key}`);
+        const proxy = readFileSync(path.join(FRONTEND_SRC, 'proxy.ts'), 'utf8');
+        assert.ok(proxy.includes('web-forms'), 'the public web form page is open to signed-out visitors');
+        assert.ok(existsSync(path.join(FRONTEND_SRC, 'app/web-forms/[slug]/page.tsx')), 'the public web form page exists');
     });
 
     it('frontend types/recycleBin.types.ts matches the recycle bin setting (DAT-06)', async () => {

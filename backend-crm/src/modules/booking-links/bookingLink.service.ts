@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { publicSlug, slugPart } from '../../utils/publicSlug.js';
 import { StatusCodes } from 'http-status-codes';
 import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
@@ -329,28 +330,9 @@ async function decorate(rows: BookingLink[], now: Date): Promise<BookingLinkDto[
 
 // ── Slugs ────────────────────────────────────────────────────────────────────
 
-/** No 0/o, 1/l: a slug read aloud or retyped survives. 32 characters → 8 of them = 40 bits. */
-const SLUG_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
-const SLUG_RANDOM_LENGTH = 8;
-
-/** Lower-case ASCII words joined by dashes (accents dropped), at most `max` characters, no dash at either end. */
-export function slugPart(text: string, max: number): string {
-    return text
-        .normalize('NFKD')
-        .replace(/[̀-ͯ]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, max)
-        .replace(/-+$/g, '');
-}
-
 /** `<first name>-<title>-<8 random>` (≤ 60 characters). Unguessable by its random part (no link enumeration). */
 export function newSlug(ownerName: string, title: string, random: (n: number) => number = randomInt): string {
-    const suffix = Array.from({ length: SLUG_RANDOM_LENGTH }, () => SLUG_ALPHABET[random(SLUG_ALPHABET.length)]).join('');
-    const first = slugPart(ownerName.split(/\s+/)[0] ?? '', 16);
-    const words = [first, slugPart(title, 30)].filter(Boolean).join('-').slice(0, 50).replace(/-+$/g, '');
-    return words ? `${words}-${suffix}` : suffix;
+    return publicSlug([slugPart(ownerName.split(/\s+/)[0] ?? '', 16), slugPart(title, 30)].filter(Boolean).join('-'), random);
 }
 
 async function freeSlug(tx: TransactionClient, ownerName: string, title: string): Promise<string> {

@@ -11,6 +11,7 @@ import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
+import DynamicFormOutlinedIcon from '@mui/icons-material/DynamicFormOutlined';
 import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
@@ -277,7 +278,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'integrations',
         area: 'channels',
         title: 'Integrations',
-        description: 'Every outside service the CRM connects to (Google Workspace, Microsoft 365, QuickEmailVerification, and soon IndiaMART, WhatsApp, SMS, telephony) with its health, last run, last error and usage; calendar sync set-up and who is connected.',
+        description: 'Every outside service the CRM connects to (Google Workspace, Microsoft 365, QuickEmailVerification, IndiaMART, and soon WhatsApp, SMS, telephony) with its health, last run, last error and usage; calendar sync set-up and who is connected.',
         icon: <HubOutlinedIcon />,
         href: ROUTES.ADMIN_INTEGRATIONS,
         highlights: ['All integrations', 'Google', 'Microsoft 365', 'Who is connected'],
@@ -286,7 +287,18 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Calendar & email', href: `${ROUTES.ADMIN_INTEGRATIONS}?tab=calendar`, keywords: ['google', 'microsoft', 'company domains', 'sync types', 'email logging', 'booking links'] },
             { label: 'People and calendars', href: `${ROUTES.ADMIN_INTEGRATIONS}?tab=people`, keywords: ['who is connected', 'calendar problems'] },
             { label: 'QuickEmailVerification key', href: ROUTES.ADMIN_INTEGRATIONS, keywords: ['qev', 'mailbox check', 'credits'] },
+            { label: 'IndiaMART', href: ROUTES.ADMIN_INTEGRATIONS, keywords: ['indiamart enquiries', 'buy leads', 'pull api key', 'run log'] },
         ],
+    },
+    {
+        key: 'web-forms',
+        area: 'channels',
+        title: 'Web Forms',
+        description: 'Forms built from lead fields that people fill on your website: a hosted page and an embed code, spam protection, UTM capture, a consent tick box and a thank-you email. Each submission becomes a lead (or a note on a matching record), and the submissions log shows where each went.',
+        icon: <DynamicFormOutlinedIcon />,
+        href: ROUTES.ADMIN_WEB_FORMS,
+        highlights: ['Web-to-lead', 'Embed code', 'UTM capture', 'Submissions log'],
+        keywords: ['web to lead', 'contact form', 'website form', 'enquiry form', 'lead capture', 'embed', 'iframe', 'utm', 'consent', 'thank you email', 'submissions', 'honeypot', 'spam'],
     },
     // Data
     {

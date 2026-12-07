@@ -5,6 +5,7 @@ import { secretBox } from '../../services/secretBox.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { loadAutoAssignment } from '../auto-assignment/autoAssign.setting.js';
+import { channelRecordLabels } from '../leads/lead.channel.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { USAGE_DAYS, connectorSecretsAad, last4, parseHints, type SecretHint } from './connector.catalog.js';
 import type { ConnectorHealth } from './connector.service.js';
@@ -355,19 +356,7 @@ export const indiamartService = {
 type ItemRow = Awaited<ReturnType<typeof prisma.connectorItem.findMany>>[number];
 
 async function itemDtos(rows: ItemRow[]): Promise<ConnectorItemDto[]> {
-    const ids = (module: string) => [...new Set(rows.filter((r) => r.recordModule === module && r.recordId).map((r) => r.recordId as string))];
-    const [leads, contacts, organizations] = await Promise.all([
-        ids('leads').length ? prisma.lead.findMany({ where: { id: { in: ids('leads') }, isDeleted: false }, select: { id: true, leadCode: true, name: true } }) : [],
-        ids('contacts').length ? prisma.contact.findMany({ where: { id: { in: ids('contacts') }, isDeleted: false }, select: { id: true, contactCode: true, name: true } }) : [],
-        ids('organizations').length
-            ? prisma.organization.findMany({ where: { id: { in: ids('organizations') }, isDeleted: false }, select: { id: true, accountCode: true, organizationName: true } })
-            : [],
-    ]);
-    const labels = new Map<string, string>([
-        ...leads.map((r) => [`leads:${r.id}`, `${r.leadCode} ${r.name}`] as const),
-        ...contacts.map((r) => [`contacts:${r.id}`, `${r.contactCode} ${r.name}`] as const),
-        ...organizations.map((r) => [`organizations:${r.id}`, `${r.accountCode} ${r.organizationName}`] as const),
-    ]);
+    const labels = await channelRecordLabels(rows);
     return rows.map((r) => ({
         id: r.id,
         externalId: r.externalId,
@@ -378,7 +367,7 @@ async function itemDtos(rows: ItemRow[]): Promise<ConnectorItemDto[]> {
         outcome: r.outcome,
         recordModule: r.recordModule,
         recordId: r.recordId,
-        recordLabel: r.recordModule && r.recordId ? (labels.get(`${r.recordModule}:${r.recordId}`) ?? null) : null,
+        recordLabel: labels.get(`${r.recordModule}:${r.recordId}`) ?? null,
         error: r.error,
         attempts: r.attempts,
         givenUp: r.outcome === 'failed' && r.attempts >= MAX_ATTEMPTS,

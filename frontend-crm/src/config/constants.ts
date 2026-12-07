@@ -78,6 +78,8 @@ export const ROUTES = {
     BOOKING_LINKS: '/booking-links',
     /** A public booking page (no sign-in, outside the app shell). Same path as the API's BookingLinkDto.path. */
     BOOK: (slug: string) => `/book/${encodeURIComponent(slug)}`,
+    /** A public web form (SAL-05; no sign-in, outside the app shell, embeddable). */
+    WEB_FORM: (slug: string) => `/web-forms/${encodeURIComponent(slug)}`,
     ADMIN: '/admin',
     FORM_CUSTOMIZATION: '/admin/form-customization',
     /** Form Customization with a form open, optionally on one of its views (`dropdowns`, `fields`, `rules`, `preview`, `drawer`). */
@@ -106,6 +108,8 @@ export const ROUTES = {
     ADMIN_RECYCLE_BIN: '/admin/recycle-bin',
     ADMIN_BUSINESS_HOURS: '/admin/business-hours',
     ADMIN_AUTO_ASSIGNMENT: '/admin/auto-assignment',
+    /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */
+    ADMIN_WEB_FORMS: '/admin/web-forms',
     /** Admin › Email: Outbound Email, Templates, Email Queue (`?tab=outbound|templates|queue`). */
     ADMIN_EMAIL: '/admin/email',
     HOLIDAYS: '/admin/holidays',

@@ -1531,6 +1531,30 @@ Part of `/api/admin/integrations` (`modules/integrations/integration.routes.ts`,
 | GET | `/indiamart/items` | `?outcome` → the same rows, newest first (≤ 200): the run log's "could not be added" list |
 | POST | `/indiamart/items/:id/retry` | → the item: a failed enquiry the pulls gave up on (5 tries) is retried by the next pull. 409 when it isn't failed. Audited |
 
+### 2.17 Web forms (SAL-05, Jira CRM-287) 🔐 and the public web form page (no sign-in)
+
+**Admin** `/api/admin/web-forms` (`modules/web-forms/webForm.routes.ts`; `authenticate`, Channels and integrations
+admin area, `Cache-Control: no-store`). Form writes are audited CONFIG on `WebForm`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/meta` | → `{ fields: [{ key, label, type, custom }], defaultSuccessMessage }`: the lead fields a form can ask now (Form Builder labels, lead form order, `message` last) |
+| GET | `/` | → `[{ id, slug, name, title, intro, fields: [{ key, required }], submitLabel, successMessage, leadSource, owner, consentText, sendThankYou, isActive, createdBy, updatedBy, createdAt, updatedAt, recentSubmissions (30 days), lastSubmittedAt }]` by name |
+| POST | `/` | `{ name ≤120, title ≤150, intro?, fields ≤40, submitLabel ≤40, successMessage?, leadSource, owner, consentText?, sendThankYou, isActive }` → 201 the form. 400 on a field no longer available, an inactive Lead Source or owner |
+| PUT | `/:id` | the same body → the form; 404 |
+| DELETE | `/:id` | the page stops answering at once; submissions stay in the log (`formId` cleared) |
+| GET | `/submissions` | `?formId&outcome (created \| linked \| skipped \| failed)&page&pageSize ≤100` → `{ items: [{ id, formId, formName, submittedAt, outcome, recordModule, recordId, recordLabel, error, attempts, name, email, phone, values, utm: { source, medium, campaign, term, content }, pageUrl, referrer, consentText, thankYouSent }], total, page, pageSize }` newest first |
+| POST | `/submissions/:id/retry` | adds a failed submission again with its form as it is now → the submission. 409 when it isn't failed or its form was deleted. Audited (`retrySubmission`) |
+
+**Public** `/api/public/web-forms` (`webForm.public.routes.ts`): mounted before the global body parser with a 16 KB
+JSON limit, `Cache-Control: no-store`, `X-Robots-Tag: noindex`; a malformed slug is the same 404 as a missing or
+switched-off form.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/:slug` | → `{ slug, title, intro, submitLabel, consentText, fields: [{ key, label, type, required, placeholder, hint, options }], token }` (`token`: signed load time, sent back with the submission) |
+| POST | `/:slug/submit` | `{ token, website (honeypot), values: { <key>: value }, consent?, pageUrl?, referrer?, utm?: { source, medium, campaign, term, content } }` → `{ message }`. 400 `VALIDATION_ERROR` (errors on `['values', key]` or `['consent']`), 400 `FORM_EXPIRED` (token malformed or over 24 h old). A filled honeypot or a send under 3 s after loading gets the usual `{ message }` and nothing is stored. A lead that can't be added (no owner, a refused value on the server side) is kept as `failed` for Retry; the visitor is thanked either way |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
@@ -1551,13 +1575,15 @@ Part of `/api/admin/integrations` (`modules/integrations/integration.routes.ts`,
 | Public booking slots (`ratelimit:booking-slots-ip` / `-link`) | 60 / 60 s per IP (every request); 3000 / 60 s per link (live link, valid query only) | IP, link id | 429 + `Retry-After` (same fallback) |
 | Public booking (`ratelimit:booking-book-ip` / `-link`, `POST /public/booking/:slug/book`) | 10 / hour per IP (every request); 30 / hour per link (valid, unused slot tokens only) | IP, link id | 429 + `Retry-After` (same fallback) |
 | Booking page provider calls (busy-times budgets `booking:<linkId>` for slot pages, `booking-book:<linkId>` for bookings) | 120 Google / Microsoft calls / 60 s each | link | no 429: the owner's calendar part is `unavailable`, so the page answers `503 CALENDAR_UNAVAILABLE` (no times). Slot pages read fixed 14-day blocks, so a link needs only a handful of calls a minute |
+| Public web form view (`ratelimit:web-form-view`, `GET /public/web-forms/:slug`) | 60 / 60 s | IP | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count; never fails open) |
+| Public web form submit (`ratelimit:web-form-submit-ip` / `ratelimit:web-form-submit:form:<id>`) | 10 / hour per IP (every request); 300 / hour per form (valid, timely tokens only) | IP, form id | 429 + `Retry-After` (same fallback) |
 | Calendar webhooks (`ratelimit:calendar-webhooks`, `/webhooks/*`, P2-7) | 600 / 60 s | IP | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count; never fails open) |
 | Integration connection test and People "Check now" | 6 / 60 s | admin | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count it: down, or a command failing while it reports ready; this one never fails open) |
 
 **IP** scope means `req.ip`: through the Next.js `/api` proxy or a load balancer it comes from `X-Forwarded-For`,
 believed only from the proxies `TRUST_PROXY` names ([system design §9](system-design.md#9-deployment-topology)).
 
-Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. All limits except the integration connection test, busy times, the public booking page and the calendar webhooks fail open when Redis is down.
+Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. All limits except the integration connection test, busy times, the public booking page, the public web forms and the calendar webhooks fail open when Redis is down.
 
 ## 4. Error codes
 
