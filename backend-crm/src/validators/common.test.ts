@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { z } from 'zod';
-import { optionalInstant, requiredInstant } from './common.js';
+import { isValidE164, optionalInstant, phone, requiredInstant } from './common.js';
 
 const schema = z.object({ startAt: optionalInstant('Start') });
 const parse = (startAt: unknown) => schema.safeParse({ startAt });
@@ -50,5 +50,23 @@ describe('requiredInstant', () => {
     it('applies the instant rules', () => {
         assert.equal(required.parse({ from: '2026-11-25T00:00:00+05:30' }).from, '2026-11-24T18:30:00.000Z');
         assert.equal(required.safeParse({ from: '2026-11-25T00:00' }).error?.issues[0]?.message, 'from must include a timezone (e.g. 2026-11-25T10:30:00+05:30).');
+    });
+});
+
+describe('phone (CRM-271)', () => {
+    it('accepts a 10-digit Indian number and rejects longer or shorter ones', () => {
+        assert.equal(isValidE164('+919870682342'), true);
+        assert.equal(isValidE164('+9198706823422'), false);
+        assert.equal(isValidE164('+91987068234'), false);
+        assert.equal(isValidE164('+9118001234567'), false);
+    });
+    it('keeps other countries on their own lengths', () => {
+        assert.equal(isValidE164('+14155552671'), true);
+        assert.equal(isValidE164('+447911123456'), true);
+        assert.equal(isValidE164('+971501234567'), true);
+    });
+    it('normalizes legacy Indian input before checking', () => {
+        assert.equal(phone('Mobile').safeParse('98706 82342').data, '+919870682342');
+        assert.equal(phone('Mobile').safeParse('9870682342234').success, false);
     });
 });
