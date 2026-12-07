@@ -4211,7 +4211,7 @@ as changes too.
 A record's detail page (`RecordWorkspace`) has a sidebar of related submodules (Activities, Contacts, Quotations,
 History…) with a count pill each. Form Builder has a **Submodules** tab on every form that has a detail page
 (Organizations, Contacts, Leads, Opportunities, Quotations, Tickets, Contracts, Products) where an admin with the
-Customization area switches each submodule on or off and moves it up or down. Every form lists every submodule of the
+Customization area switches each submodule on or off and drags it (by its grip, mouse or touch) into place. Every form lists every submodule of the
 CRM (the union of all detail views' lists); the ones outside the form's built-in list start off. A submodule that is
 on is always listed,
 showing **0** and an empty table when the record has none (and 0 when the role can't view that module); one that is off
