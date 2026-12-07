@@ -312,14 +312,19 @@ export function CreateQuoteForm({
     const [quotation, setQuotation] = useState<Quotation | null>(null);
     const showNumber = useShowRecordNumber();
     const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
+    const fromOpportunity = mode === 'create' && Boolean(opportunityId);
     // A new quotation from an opportunity: true until the opportunity (and its organization / contact) has loaded.
-    const [creatingFromOpportunity, setCreatingFromOpportunity] = useState<boolean>(() => mode === 'create' && Boolean(opportunityId));
+    const [creatingFromOpportunity, setCreatingFromOpportunity] = useState<boolean>(fromOpportunity);
     const [activeTab, setActiveTab] = useResetTab<QuotationTabKey>('overview');
     const [addressPrepopulated, setAddressPrepopulated] = useState(true);
     // A new quotation needs a complete opportunity (CRM-279): reached by its URL, the page says what is missing (Save
     // is refused by the API until then).
     const { data: readiness } = useOpportunityQuoteReadiness(opportunityId, { enabled: mode === 'create' });
     const quoteMissing = mode === 'create' ? (readiness?.missing ?? []) : [];
+    // A new quotation from an opportunity (CRM-284): its Product Category and line items are the opportunity's and
+    // can't be changed here (edit and revise keep them editable). One the opportunity left empty stays editable.
+    const lockProductCategory = fromOpportunity && (opportunity?.productCategory?.length ?? 0) > 0;
+    const lockLineItems = fromOpportunity && (opportunity?.lineItems?.length ?? 0) > 0;
 
     const { methods, toast, showToast, closeToast, stepwise } =
         useRhfForm<QuotationFormData>({
@@ -662,12 +667,19 @@ export function CreateQuoteForm({
 
                     {/* ── Keep all 3 panels mounted to preserve React Hook Form state across tabs ── */}
                     <div hidden={activeTab !== 'overview'}>
-                        <QuotationOverviewSection isNew={!isEdit || isRevise} />
+                        <QuotationOverviewSection isNew={!isEdit || isRevise} lockProductCategory={lockProductCategory} />
                         <DynamicModuleCustomFields module="quotations" tabKey="overview" />
                     </div>
 
                     <div hidden={activeTab !== 'line_items'}>
-                        {load.complete ? <QuotationLineItemsSection /> : <LineItemsPending load={load} />}
+                        {load.complete ? (
+                            <QuotationLineItemsSection
+                                locked={lockLineItems}
+                                lockedHint="Line items come from the opportunity. To change them, edit the opportunity before creating the quote."
+                            />
+                        ) : (
+                            <LineItemsPending load={load} />
+                        )}
                         <DynamicModuleCustomFields module="quotations" tabKey="line_items" />
                     </div>
 

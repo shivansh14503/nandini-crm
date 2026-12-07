@@ -40,9 +40,20 @@ const SummaryRow = ({ label, value, color, bold }: { label: string; value: strin
 
 /**
  * Plain-text presentation of a record's line items and totals (view pages): the same columns, labels and totals as
- * the editor (Jira CRM-111), with no inputs, buttons or selects.
+ * the editor (Jira CRM-111), with no inputs, buttons or selects. `currencyField` takes the place of the read-only
+ * Currency (a locked form's lines with an editable Currency, CRM-284).
  */
-export function CrmLineItemsReadOnly({ value, withCurrency = false, gstType }: { value: LineItemsValues; withCurrency?: boolean; gstType?: GstType | null }) {
+export function CrmLineItemsReadOnly({
+    value,
+    withCurrency = false,
+    gstType,
+    currencyField,
+}: {
+    value: LineItemsValues;
+    withCurrency?: boolean;
+    gstType?: GstType | null;
+    currencyField?: React.ReactNode;
+}) {
     const items = Array.isArray(value.lineItems) ? value.lineItems : [];
     const taxLabel = useDropdownOptionLabel(LINE_ITEM_TAX_RATE_CATEGORY);
     const currency = withCurrency ? value.currency || DEFAULT_CURRENCY : undefined;
@@ -54,11 +65,12 @@ export function CrmLineItemsReadOnly({ value, withCurrency = false, gstType }: {
 
     return (
         <Box sx={{ p: { xs: 2, md: 3 }, display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {withCurrency && (
-                <Box sx={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    <ReadOnlyField label="Currency" value={currency} hideWhenEmpty />
-                </Box>
-            )}
+            {withCurrency &&
+                (currencyField ?? (
+                    <Box sx={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        <ReadOnlyField label="Currency" value={currency} hideWhenEmpty />
+                    </Box>
+                ))}
 
             {items.length === 0 ? (
                 <Typography sx={{ fontSize: '0.86rem', color: 'var(--mui-palette-text-muted)' }}>No line items on this record.</Typography>
