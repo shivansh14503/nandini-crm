@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
-import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import {
     builtInSubmodules,
@@ -14,8 +12,9 @@ import {
     type SubmoduleSettingEntry,
 } from '@/config/relatedModules.config';
 import { moduleNavLabel, type CrmModuleKey, type FormConfigsPayload } from '@/types/formConfig.types';
-import { Badge, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
+import { Badge, DragHandle, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions } from './useConfigDraft';
+import { useDragReorder } from './useDragReorder';
 
 export interface SubmodulesPanelProps {
     module: CrmModuleKey;
@@ -26,23 +25,9 @@ export interface SubmodulesPanelProps {
     notify: (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
-const moveButtonSx = {
-    width: 32,
-    height: 32,
-    border: '1px solid var(--mui-palette-border-main)',
-    borderRadius: '8px',
-    color: 'var(--mui-palette-text-secondary)',
-    backgroundColor: 'var(--mui-palette-background-paper)',
-    transition: 'all 0.15s ease',
-    '&:hover': {
-        borderColor: 'var(--crm-blue-300)',
-        backgroundColor: 'var(--mui-palette-primary-soft)',
-        color: 'var(--crm-text-blue-700)',
-    },
-} as const;
-
 /**
- * Form Builder › Submodules: which related submodules the form's detail view sidebar lists, and in what order.
+ * Form Builder › Submodules: which related submodules the form's detail view sidebar lists, and in what order
+ * (drag a row by its grip to move it; mouse and touch, see useDragReorder).
  * A submodule switched on is always listed, with a 0 count and an empty table when the record has none; one switched
  * off is hidden. Edits go into the page's draft (ModuleSetting `<form>/submodules`) and are saved with "Save Changes".
  */
@@ -61,17 +46,22 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
         }
     };
     const entries = () => items.map(({ id, shown }) => ({ id, shown }));
-    const toggle = (index: number, shown: boolean) => {
-        const next = entries();
-        next[index] = { ...next[index], shown };
-        save(next, `${items[index].label} submodule ${shown ? 'shown' : 'hidden'} on the detail view`);
+    const toggle = (id: string, shown: boolean) => {
+        const next = entries().map((entry) => (entry.id === id ? { ...entry, shown } : entry));
+        const label = items.find((item) => item.id === id)?.label ?? id;
+        save(next, `${label} submodule ${shown ? 'shown' : 'hidden'} on the detail view`);
     };
-    const move = (index: number, by: -1 | 1) => {
-        const next = entries();
-        const [entry] = next.splice(index, 1);
-        next.splice(index + by, 0, entry);
-        save(next, `${items[index].label} submodule moved ${by < 0 ? 'up' : 'down'}`);
-    };
+    const { orderedItems, getRowDragProps } = useDragReorder({
+        items,
+        canDrag: canEdit,
+        onReorder: (orderedIds) => {
+            const shownById = new Map(items.map((item) => [item.id, item.shown]));
+            save(
+                orderedIds.map((id) => ({ id, shown: shownById.get(id) ?? false })),
+                'detail view submodules reordered',
+            );
+        },
+    });
     const reset = () =>
         save(builtIn, 'detail view submodules reset to the built-in list');
 
@@ -92,7 +82,7 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                     <Box sx={{ minWidth: 0 }}>
                         <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Detail view submodules</Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
-                            {shownCount} of {items.length} shown, top to bottom as in the sidebar.
+                            {shownCount} of {items.length} shown, top to bottom as in the sidebar.{canEdit && ' Drag a row by its grip to move it.'}
                         </Typography>
                     </Box>
                     <Button
@@ -108,10 +98,11 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                 </Box>
 
                 <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                    {items.map((item, index) => (
+                    {orderedItems.map((item, index) => (
                         <Box
                             component="li"
                             key={item.id}
+                            {...(canEdit ? getRowDragProps(item) : {})}
                             sx={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -120,9 +111,10 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                                 py: 1,
                                 minWidth: 0,
                                 borderTop: index ? '1px solid var(--mui-palette-border-light)' : 'none',
-                                backgroundColor: item.shown ? 'transparent' : 'var(--mui-palette-background-subtle)',
+                                backgroundColor: item.shown ? 'var(--mui-palette-background-paper)' : 'var(--mui-palette-background-subtle)',
                             }}
                         >
+                            {canEdit && <DragHandle title="Drag to reorder" />}
                             <Box
                                 sx={{
                                     width: 32,
@@ -153,36 +145,10 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                                 </Typography>
                                 {!item.shown && <Badge tone="neutral">Hidden</Badge>}
                             </Box>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                                <Tooltip title="Move up" arrow>
-                                    <span>
-                                        <IconButton
-                                            size="small"
-                                            aria-label={`Move ${item.label} up`}
-                                            disabled={!canEdit || index === 0}
-                                            onClick={() => move(index, -1)}
-                                            sx={moveButtonSx}
-                                        >
-                                            <KeyboardArrowUpRoundedIcon sx={{ fontSize: 18 }} />
-                                        </IconButton>
-                                    </span>
-                                </Tooltip>
-                                <Tooltip title="Move down" arrow>
-                                    <span>
-                                        <IconButton
-                                            size="small"
-                                            aria-label={`Move ${item.label} down`}
-                                            disabled={!canEdit || index === items.length - 1}
-                                            onClick={() => move(index, 1)}
-                                            sx={moveButtonSx}
-                                        >
-                                            <KeyboardArrowDownRoundedIcon sx={{ fontSize: 18 }} />
-                                        </IconButton>
-                                    </span>
-                                </Tooltip>
+                            <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                                 <LabeledSwitch
                                     checked={item.shown}
-                                    onChange={(shown) => toggle(index, shown)}
+                                    onChange={(shown) => toggle(item.id, shown)}
                                     disabled={!canEdit}
                                     disabledReason="Changing submodules needs the Customization admin area"
                                     label={`Show ${item.label} on the detail view`}
