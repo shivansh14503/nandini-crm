@@ -77,6 +77,8 @@ export type AuditEntityType =
     | 'CalendarSyncUser'
     /** A public booking page of one employee (Calendar Phase 4, booking-links); CREATE / UPDATE (turned off = UPDATE). */
     | 'BookingLink'
+    /** A web-to-lead form (Admin › Web Forms, SAL-05): CREATE / UPDATE / DELETE; a submission retried is an UPDATE `{ retrySubmission }`. */
+    | 'WebForm'
     /**
      * One employee's email logging (Calendar Phase 4, Admin › Integrations › People): the admin's switch (CREATE /
      * UPDATE `{ username, mode: { from, to } }`) and purges of their logged emails (PURGE `{ username, copies, emails }`).
@@ -300,6 +302,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     CalendarConnection: 'calendar',
     CalendarSyncUser: 'admin-integrations',
     BookingLink: 'booking-links',
+    WebForm: 'web-forms',
     LoggedEmailMailbox: 'admin-integrations',
     Setting: 'admin-settings',
     AuditExport: 'audit-log',
@@ -338,6 +341,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'City',
     'IntegrationProvider',
     'Connector',
+    'WebForm',
     'EmailSettings',
     'EmailTemplate',
     'CalendarSyncUser',
@@ -580,6 +584,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('username') ?? entityId;
         case 'BookingLink':
             return pick('title');
+        case 'WebForm':
+            return pick('name');
         case 'Import':
         case 'RecordFile':
         case 'PdfAsset':

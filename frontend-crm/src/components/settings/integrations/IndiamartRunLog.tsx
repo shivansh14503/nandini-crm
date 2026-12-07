@@ -11,32 +11,16 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { EmptyState, errorMessage, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useIndiamartItems, useIndiamartMutations, useIndiamartRunItems, useIndiamartRuns } from '@/hooks/queries/useIntegrationsAdmin';
-import { INDIAMART_QUERY_TYPE_LABELS, type ConnectorItem, type ConnectorItemOutcome, type ConnectorRun, type ConnectorRunStatus } from '@/types/integration.types';
+import { INDIAMART_QUERY_TYPE_LABELS, type ConnectorItem, type ConnectorRun, type ConnectorRunStatus } from '@/types/integration.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
+import { OutcomeChip, ToneChip, type Tone } from './channelOutcome';
 
 const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
-const chipSx = { px: 1, py: 0.25, borderRadius: '999px', border: '1px solid', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' } as const;
-
-const TONES = {
-    ok: { backgroundColor: 'var(--mui-palette-success-soft)', color: 'var(--mui-palette-success-main)', borderColor: 'var(--mui-palette-success-softBorder)' },
-    warning: { backgroundColor: 'var(--mui-palette-warning-soft)', color: 'var(--crm-amber-700)', borderColor: 'var(--mui-palette-warning-softBorder)' },
-    error: { backgroundColor: 'var(--mui-palette-error-soft)', color: 'var(--mui-palette-error-main)', borderColor: 'var(--mui-palette-error-softBorder)' },
-    neutral: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
-    brand: { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)', borderColor: 'var(--mui-palette-primary-softBorder)' },
-} as const;
-
-const STATUS: Record<ConnectorRunStatus, { label: string; tone: keyof typeof TONES }> = {
+const STATUS: Record<ConnectorRunStatus, { label: string; tone: Tone }> = {
     running: { label: 'Running', tone: 'brand' },
     ok: { label: 'Done', tone: 'ok' },
     failed: { label: 'Failed', tone: 'error' },
     interrupted: { label: 'Interrupted', tone: 'warning' },
-};
-
-const OUTCOME: Record<ConnectorItemOutcome, { label: string; tone: keyof typeof TONES }> = {
-    created: { label: 'New lead', tone: 'ok' },
-    linked: { label: 'Note on a match', tone: 'brand' },
-    skipped: { label: 'Not added', tone: 'neutral' },
-    failed: { label: 'Could not be added', tone: 'error' },
 };
 
 const TRIGGER_LABELS: Record<string, string> = { schedule: 'Scheduled pull', manual: 'Pull now', test: 'Key test' };
@@ -59,14 +43,11 @@ function ItemRow({ item }: { item: ConnectorItem }) {
     const { retry } = useIndiamartMutations();
     const [error, setError] = useState<string | null>(null);
     const href = item.recordModule && item.recordId ? recordHref(item.recordModule, item.recordId) : null;
-    const outcome = OUTCOME[item.outcome];
     return (
         <Box component="li" sx={{ listStyle: 'none', py: 1, borderTop: '1px solid var(--mui-palette-border-light)', minWidth: 0, '&:first-of-type': { borderTop: 'none' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{item.senderName || 'IndiaMART Buyer'}</Typography>
-                <Box component="span" sx={{ ...chipSx, ...TONES[outcome.tone] }}>
-                    {outcome.label}
-                </Box>
+                <OutcomeChip outcome={item.outcome} />
             </Box>
             <Typography sx={smallText}>
                 {[item.summary, kindLabel(item.kind), `received ${fmtInstant(item.receivedAt)}`, `query id ${item.externalId}`].filter(Boolean).join(' · ')}
@@ -129,9 +110,7 @@ function RunRow({ run }: { run: ConnectorRun }) {
                 <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         <Typography sx={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>{TRIGGER_LABELS[run.trigger] ?? run.trigger}</Typography>
-                        <Box component="span" sx={{ ...chipSx, ...TONES[status.tone] }}>
-                            {status.label}
-                        </Box>
+                        <ToneChip tone={status.tone}>{status.label}</ToneChip>
                     </Box>
                     <Typography sx={smallText}>
                         {fmtInstant(run.startedAt)}

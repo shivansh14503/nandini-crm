@@ -7,6 +7,7 @@ import { createQueueConnection, isQueueAvailable, QUEUE_NAMES, recordEventsQueue
 import { throttledLogger } from './throttledLogger.js';
 import { purgeConnectorUsage } from '../../modules/integrations/connector.store.js';
 import { purgeIndiamartHistory } from '../../modules/integrations/indiamart.pull.js';
+import { purgeWebFormSubmissions } from '../../modules/web-forms/webForm.service.js';
 
 const DRAIN_SCHEDULER = 'record-events-drain';
 const PURGE_SCHEDULER = 'record-events-purge';
@@ -42,13 +43,14 @@ export function startRecordEventsWorker(): Worker {
         QUEUE_NAMES.recordEvents,
         async (job: Job) =>
             // The nightly purge also drops rule runs past their 180 days (F-05 run log), connector usage past 400 (INT-07)
-            // and IndiaMART's run log (runs 90 days, enquiries 400; INT-01).
+            // IndiaMART's run log (runs 90 days, enquiries 400; INT-01) and web form submissions past 400 days (SAL-05).
             job.name === 'purge'
                 ? {
                       purged: await purgeRecordEvents(),
                       ruleRunsPurged: await ruleRunsService.purgeOld(),
                       connectorUsagePurged: await purgeConnectorUsage(),
                       indiamartPurged: await purgeIndiamartHistory(),
+                      webFormSubmissionsPurged: await purgeWebFormSubmissions(),
                   }
                 : drainRecordEvents(workerId),
         { connection: createQueueConnection(), concurrency: 1 },

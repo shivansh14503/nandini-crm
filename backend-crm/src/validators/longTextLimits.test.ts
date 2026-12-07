@@ -36,6 +36,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     Activity: ['remarks'],
     PartnerCompany: ['addDescription', 'description'],
     BookingLink: ['note'],
+    WebForm: ['intro', 'successMessage', 'consentText'],
     Role: ['description'],
     SecurityGroup: ['description'],
     PdfTemplate: ['description'],

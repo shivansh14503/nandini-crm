@@ -1100,7 +1100,14 @@ changes for users until an admin turns them on.
       `opportunitySyncedAt` column); once a quotation exists its button is "View Quote", opening the latest version.
 - [ ] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9
 - [ ] SAL-04 Targets and forecast — L, Should, P9
-- [ ] SAL-05 Web-to-lead forms — L, Should, P3. Creates leads through DAT-01's `intakeRecord`.
+- [x] SAL-05 Web-to-lead forms — L, Should, P3. Jira CRM-287 (2026-12-07): Admin › Web Forms (`/admin/web-forms`)
+      builds forms from lead fields (Form Builder labels, custom fields included, plus Message), each with a hosted page
+      `/web-forms/<slug>` and an embed code (auto-height iframe that passes on the embedding page's UTM tags);
+      honeypot, signed load time (under 3 s is dropped, over 24 h reloads) and per-IP / per-form rate limits on the
+      booking pages' public set-up; consent tick box; `web_form_thank_you` email; leads through `intakeRecord` (a note
+      on a matching record), owned by auto-assignment or the form's person, a Call 30 business minutes on; submissions
+      log with Retry. Shared with IndiaMART: `leads/lead.channel.ts`, `middlewares/publicRateLimit.ts`,
+      `utils/publicSlug.ts`.
 - [ ] SAL-06 Proforma and invoices — M, Later, P14
 - [ ] SAL-07 Product catalogue settings — M, Later, P14
 

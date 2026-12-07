@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { bookingAccessOf, roleMayOwnLinks } from './bookingLink.access.js';
 import { buildIcs, escapeIcsText, foldIcsLine } from './bookingLink.ics.js';
-import { BookingRateLimitError, chargeLink, localHit, resetLocalBookingLimits } from './bookingLink.rateLimit.js';
-import { newSlug, parseAvailability, parseDurations, slugPart } from './bookingLink.service.js';
+import { PublicRateLimitError, localHit, resetLocalPublicLimits } from '../../middlewares/publicRateLimit.js';
+import { chargeLink } from './bookingLink.rateLimit.js';
+import { SLUG_PATTERN, slugPart } from '../../utils/publicSlug.js';
+import { newSlug, parseAvailability, parseDurations } from './bookingLink.service.js';
 import { bookingSettingsSchema, readBookingSettings } from './bookingLink.settings.js';
-import { availabilitySchema, bookBodySchema, createLinkSchema, SLUG_PATTERN, slotsQuerySchema, updateLinkSchema } from './bookingLink.validator.js';
+import { availabilitySchema, bookBodySchema, createLinkSchema, slotsQuerySchema, updateLinkSchema } from './bookingLink.validator.js';
 import { bookingRemarks } from './bookingLink.public.js';
 
 describe('booking links: settings and access', () => {
@@ -141,10 +143,10 @@ describe('booking links: in-process rate limit', () => {
     });
 
     it('per-link charges: 30 booking attempts an hour per link (in process without Redis), then 429 with a retry time', async () => {
-        resetLocalBookingLimits();
+        resetLocalPublicLimits();
         for (let i = 0; i < 30; i += 1) await chargeLink('book', 'link-x');
         await assert.rejects(chargeLink('book', 'link-x'), (err: unknown) => {
-            assert.ok(err instanceof BookingRateLimitError);
+            assert.ok(err instanceof PublicRateLimitError);
             assert.equal(err.statusCode, 429);
             assert.equal(err.code, 'RATE_LIMITED');
             assert.ok(err.retryAfterSeconds > 0);
@@ -152,6 +154,6 @@ describe('booking links: in-process rate limit', () => {
         });
         await chargeLink('book', 'link-y');
         await chargeLink('slots', 'link-x');
-        resetLocalBookingLimits();
+        resetLocalPublicLimits();
     });
 });

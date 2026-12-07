@@ -89,6 +89,8 @@ import calendarConnectionRouter from './modules/calendar-sync/connection.routes.
 import calendarWebhookRouter from './modules/calendar-sync/webhook.routes.js';
 import bookingLinkRouter from './modules/booking-links/bookingLink.routes.js';
 import publicBookingRouter from './modules/booking-links/bookingLink.public.routes.js';
+import webFormRouter from './modules/web-forms/webForm.routes.js';
+import publicWebFormRouter from './modules/web-forms/webForm.public.routes.js';
 import emailLogRouter from './modules/email-log/emailLog.routes.js';
 import emailLogAdminRouter from './modules/email-log/emailLogAdmin.routes.js';
 import emailAdminRouter from './modules/email/email.routes.js';
@@ -150,6 +152,8 @@ app.use('/api/pdf-saved-items', pdfSavedItemRouter);
 app.use('/api/files', recordFileRouter);
 // Public booking pages (no sign-in; Calendar Phase 4): own 16 KB parser, rate limits per IP and per link.
 app.use('/api/public/booking', publicBookingRouter);
+// Web forms (no sign-in; SAL-05): the same public set-up.
+app.use('/api/public/web-forms', publicWebFormRouter);
 app.use(express.json({ limit: '1mb' }));
 
 // ── Health check ───────────────────────────────────────────────────────────────
@@ -212,6 +216,7 @@ app.use('/api/notifications', notificationRouter);
 app.use('/api/me', profileRouter);
 app.use('/api/user-photos', userPhotoRouter);
 app.use('/api/admin/integrations', integrationRouter);
+app.use('/api/admin/web-forms', webFormRouter);
 app.use('/api/admin/users', userAdminRouter);
 app.use('/api/admin/sessions', sessionsAdminRouter);
 app.use('/api/admin/roles', roleRouter);

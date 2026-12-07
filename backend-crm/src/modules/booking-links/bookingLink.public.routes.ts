@@ -3,8 +3,9 @@ import { normalizeIp } from '../../services/auditContext.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
 import { bookingPublicService } from './bookingLink.public.js';
-import { BookingRateLimitError, bookingLimiters } from './bookingLink.rateLimit.js';
-import { SLUG_PATTERN } from './bookingLink.validator.js';
+import { retryAfterHeader } from '../../middlewares/publicRateLimit.js';
+import { bookingLimiters } from './bookingLink.rateLimit.js';
+import { SLUG_PATTERN } from '../../utils/publicSlug.js';
 
 /**
  * /api/public/booking: the public booking page's API (Calendar Phase 4). **No sign-in**: mounted on its own, before the
@@ -65,9 +66,6 @@ router.post('/:slug/book', bookingLimiters.bookPerIp, checkSlug, async (req: Req
 });
 
 /** A per-link limit (thrown by the service): tell the client when to retry, then the app's error handler answers. */
-router.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-    if (err instanceof BookingRateLimitError) res.setHeader('Retry-After', String(err.retryAfterSeconds));
-    next(err);
-});
+router.use(retryAfterHeader);
 
 export default router;

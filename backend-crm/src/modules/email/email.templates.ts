@@ -11,7 +11,7 @@ import { escapeHtml, type RenderedEmail } from '../notifications/morningSummary.
  * text under it for mail apps that block buttons, and a fixed "never forward" line. Pure, unit tested.
  */
 
-export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary', 'security_alert', 'system_health'] as const;
+export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary', 'security_alert', 'system_health', 'web_form_thank_you'] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
 export const isEmailTemplateKey = (value: unknown): value is EmailTemplateKey =>
@@ -203,6 +203,29 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The warning settings are on Admin › Storage & Backups.',
+        },
+    },
+    web_form_thank_you: {
+        key: 'web_form_thank_you',
+        name: 'Web form thank-you',
+        description:
+            'Sent to a visitor who sent a web form with an email address, when the form has "Email a thank-you" on (Admin › Web Forms). It goes to people outside the company.',
+        status: 'active',
+        hasLink: false,
+        mergeFields: [
+            { key: 'appName', label: 'App name', sample: APP_NAME },
+            { key: 'firstName', label: 'First name', sample: 'Asha' },
+            { key: 'fullName', label: 'Full name', sample: 'Asha Kulkarni' },
+            { key: 'formTitle', label: 'Form heading', sample: 'Talk to our Tally experts' },
+            { key: 'companyName', label: 'Company name', sample: 'Nandini Infosys' },
+        ],
+        defaults: {
+            subject: 'Thank you for contacting {{companyName | us}}',
+            heading: 'Thank you, {{firstName}}',
+            body: 'Hi {{firstName}},\n\nThank you for writing to us through "{{formTitle}}". We have your details and someone from our team will get in touch with you shortly.',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this email because you sent a form on our website. If that wasn\'t you, you can ignore it.',
         },
     },
 };

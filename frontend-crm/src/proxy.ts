@@ -23,8 +23,8 @@ import { loginPathWithNext } from '@/utils/safeNextPath';
 
 const SESSION_COOKIE = 'token';
 
-/** Pages open to signed-out visitors: sign-in, password reset by link, public booking pages. `/` redirects itself. */
-const PUBLIC_PATHS: readonly RegExp[] = [/^\/$/, /^\/login\/?$/, /^\/forgot-password\/?$/, /^\/set-password\/?$/, /^\/book\/[^/]+\/?$/];
+/** Pages open to signed-out visitors: sign-in, password reset by link, public booking pages and web forms. `/` redirects itself. */
+const PUBLIC_PATHS: readonly RegExp[] = [/^\/$/, /^\/login\/?$/, /^\/forgot-password\/?$/, /^\/set-password\/?$/, /^\/book\/[^/]+\/?$/, /^\/web-forms\/[^/]+\/?$/];
 
 function isPublicPath(pathname: string): boolean {
     return PUBLIC_PATHS.some((re) => re.test(pathname));
