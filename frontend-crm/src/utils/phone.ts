@@ -1,10 +1,24 @@
-import { isValidPhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
+import { isValidPhoneNumber, parsePhoneNumberFromString, validatePhoneNumberLength, type CountryCode } from 'libphonenumber-js';
 import { DEFAULT_PHONE_COUNTRY_ISO2, PHONE_COUNTRIES, getPhoneCountry, type PhoneCountry } from '@/data/countryPhoneCodes';
 
 /** ITU-T E.164: `+`, non-zero first digit, 7-15 digits total. */
 export const E164_REGEX = /^\+[1-9]\d{6,14}$/;
 
-export const isValidE164 = (value: string): boolean => E164_REGEX.test(value) && isValidPhoneNumber(value);
+/**
+ * National number lengths the CRM allows above libphonenumber's own metadata. India (+91): mobile and landline
+ * numbers (STD code + subscriber number) are always 10 digits; the longer 1800 / 1860 service numbers are not
+ * accepted. Keep in sync with `NATIONAL_MAX_DIGITS` in backend-crm/src/validators/common.ts.
+ */
+export const NATIONAL_MAX_DIGITS: Readonly<Record<string, number>> = { IN: 10 };
+
+const INDIA_DIAL_CODE = '+91';
+
+/** True when the CRM's own length rule allows this E.164 value (India: exactly 10 national digits). */
+const withinCrmLength = (value: string): boolean =>
+    !value.startsWith(INDIA_DIAL_CODE) || value.length - INDIA_DIAL_CODE.length === NATIONAL_MAX_DIGITS.IN;
+
+export const isValidE164 = (value: string): boolean =>
+    E164_REGEX.test(value) && withinCrmLength(value) && isValidPhoneNumber(value);
 
 export interface SplitPhone {
     country: PhoneCountry;
@@ -76,8 +90,31 @@ export function joinPhone(country: PhoneCountry, national: string): string {
     return digits ? `${country.dialCode}${digits}` : '';
 }
 
-/** Max national digits that can still form a valid E.164 number (15 total minus the dial code). */
-export const maxNationalDigits = (country: PhoneCountry): number => 15 - (country.dialCode.length - 1);
+const maxDigitsCache = new Map<string, number>();
+
+/**
+ * Longest national number the phone input accepts for a country: the CRM's own limit (India: 10), else the
+ * longest length libphonenumber allows for that country, never more than E.164's 15 digits minus the dial code.
+ * The input stops taking digits at this length, on typing, paste and country switch.
+ */
+export function maxNationalDigits(country: PhoneCountry): number {
+    const cached = maxDigitsCache.get(country.iso2);
+    if (cached !== undefined) return cached;
+    const e164Max = 15 - (country.dialCode.length - 1);
+    let max = NATIONAL_MAX_DIGITS[country.iso2];
+    if (max === undefined) {
+        max = e164Max;
+        try {
+            // Walk down from the E.164 limit to the first length the country's metadata doesn't call too long.
+            while (max > 1 && validatePhoneNumberLength('9'.repeat(max), country.iso2 as CountryCode) === 'TOO_LONG') max--;
+        } catch {
+            max = e164Max; // country without metadata: keep the E.164 limit
+        }
+    }
+    max = Math.min(max, e164Max);
+    maxDigitsCache.set(country.iso2, max);
+    return max;
+}
 
 /** Display form: country code, then the national digits with no spaces, e.g. '+91 9811234567'. */
 export function formatPhoneDisplay(value: unknown): string {

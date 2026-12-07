@@ -105,8 +105,20 @@ export function normalizePhone(value: unknown): unknown {
 
 const PHONE_MESSAGE = (field: string) => `${field} must be a valid phone number with country code (e.g. +919811234567).`;
 
-/** True when `value` is an E.164 string that libphonenumber considers a valid number. */
-export const isValidE164 = (value: string): boolean => E164_REGEX.test(value) && isValidPhoneNumber(value);
+/**
+ * National number lengths the CRM enforces on top of libphonenumber. India (+91): mobile and landline numbers
+ * are always 10 digits (the longer 1800 / 1860 service numbers are not accepted). Keep in sync with
+ * `NATIONAL_MAX_DIGITS` in frontend-crm/src/utils/phone.ts, where the phone input stops at this length.
+ */
+export const NATIONAL_MAX_DIGITS: Readonly<Record<string, number>> = { IN: 10 };
+
+const INDIA_DIAL_CODE = '+91';
+
+/** True when `value` is an E.164 string that libphonenumber considers valid (India: exactly 10 national digits). */
+export const isValidE164 = (value: string): boolean =>
+    E164_REGEX.test(value) &&
+    (!value.startsWith(INDIA_DIAL_CODE) || value.length - INDIA_DIAL_CODE.length === NATIONAL_MAX_DIGITS.IN) &&
+    isValidPhoneNumber(value);
 
 export const phone = (field: string) =>
     z.preprocess(
