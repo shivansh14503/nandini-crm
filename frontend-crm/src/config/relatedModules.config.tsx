@@ -20,9 +20,11 @@ import type { RelatedModuleItem } from '@/components/common/Drawer/RelatedModule
 import type { AuditRevisionItem } from '@/components/common/Drawer/types';
 import { useEntityAuditLogs, type AuditEntityType } from '@/hooks/queries';
 import { useRecordActivities } from '@/hooks/queries/useActivities';
+import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useRelatedRecords } from '@/hooks/queries/useRelatedRecords';
 import { RELATED_MODULES_OF, type RelatedModuleKey, type RelatedSummary } from '@/services/related.service';
 import type { Activity, ActivityRelatedModule } from '@/types/activity.types';
+import type { CrmModuleKey, FormConfigsPayload } from '@/types/formConfig.types';
 import type { Ticket } from '@/types/ticket.types';
 import { fmtInstantDay, getDisplayFormats } from '@/utils/formats';
 
@@ -37,6 +39,133 @@ export type CrmEntityType =
     | 'contract';
 
 export type RelatedRecordRow = Record<string, unknown>;
+
+/** A submodule of a detail view's sidebar (Form Builder › Submodules lists the same ones). */
+export interface SubmoduleDef {
+    /** The sidebar's id, also the key stored in the form's Submodules setting (backend submodules.setting.ts). */
+    id: string;
+    label: string;
+    icon: React.ReactNode;
+}
+
+/** Each detail view's submodules in the built-in order (backend SUBMODULES_OF lists the same ids). */
+export const SUBMODULES_OF: Record<CrmEntityType, readonly SubmoduleDef[]> = {
+    organization: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
+        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
+        { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+        { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
+        { id: 'partner-contacts', label: 'Partner Contacts', icon: <GroupsOutlinedIcon /> },
+        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+        { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
+        { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
+        { id: 'products', label: 'Products', icon: <Inventory2OutlinedIcon /> },
+        { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
+        { id: 'partner-company', label: 'Partner Company', icon: <HandshakeOutlinedIcon /> },
+        { id: 'security-groups', label: 'Security Groups', icon: <AdminPanelSettingsOutlinedIcon /> },
+    ],
+    contact: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
+        { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
+        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+        { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    ],
+    lead: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'notes', label: 'Notes', icon: <StickyNote2OutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+        { id: 'conversion-audit', label: 'Conversion Audit', icon: <SwapHorizOutlinedIcon /> },
+    ],
+    opportunity: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'quotes', label: 'Quotes', icon: <RequestQuoteOutlinedIcon /> },
+        { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
+        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
+        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+        { id: 'products', label: 'Products/Line Items', icon: <Inventory2OutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    ],
+    quotation: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'line-items', label: 'Line Items', icon: <Inventory2OutlinedIcon /> },
+        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    ],
+    ticket: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    ],
+    contract: [
+        { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
+        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+        { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
+        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    ],
+    product: [
+        { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
+        { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+        { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
+        { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
+        { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    ],
+};
+
+/** The Form Builder form of each detail view. */
+export const FORM_OF_ENTITY: Record<CrmEntityType, CrmModuleKey> = {
+    organization: 'organizations',
+    contact: 'contacts',
+    lead: 'leads',
+    opportunity: 'opportunities',
+    product: 'products',
+    quotation: 'quotations',
+    ticket: 'tickets',
+    contract: 'contracts',
+};
+
+/** The detail view of a Form Builder form, or null when the form has none (no Submodules tab). */
+export function entityOfForm(module: CrmModuleKey): CrmEntityType | null {
+    const entry = (Object.entries(FORM_OF_ENTITY) as [CrmEntityType, CrmModuleKey][]).find(([, m]) => m === module);
+    return entry ? entry[0] : null;
+}
+
+/** `ModuleSetting (form, 'submodules')`: the form's submodules in the admin's order, each with `shown`. */
+export const SUBMODULES_SETTING = 'submodules';
+
+export interface SubmoduleSettingEntry {
+    id: string;
+    shown: boolean;
+}
+
+/**
+ * A detail view's submodules in the order its form's Submodules setting gives, each with `shown`. Submodules the
+ * setting doesn't name (no setting yet, or one added in a later release) are shown, after the named ones, in the
+ * built-in order: until an admin saves the tab the sidebar is the built-in one.
+ */
+export function orderedSubmodules(entityType: CrmEntityType, configs?: FormConfigsPayload | null): Array<SubmoduleDef & { shown: boolean }> {
+    const defs = SUBMODULES_OF[entityType];
+    const raw = configs?.moduleSettings?.[FORM_OF_ENTITY[entityType]]?.[SUBMODULES_SETTING];
+    const saved = Array.isArray(raw)
+        ? (raw as unknown[]).filter((e): e is SubmoduleSettingEntry => Boolean(e && typeof e === 'object' && typeof (e as SubmoduleSettingEntry).id === 'string'))
+        : [];
+    const byId = new Map(defs.map((d) => [d.id, d]));
+    const named = saved.flatMap((e) => {
+        const def = byId.get(e.id);
+        if (!def) return [];
+        byId.delete(e.id);
+        return [{ ...def, shown: e.shown !== false }];
+    });
+    return [...named, ...[...byId.values()].map((def) => ({ ...def, shown: true }))];
+}
 
 /**
  * The record's own lists that the browser still holds for the Related tab: its activities and its audit history.
@@ -219,13 +348,15 @@ export function useRelatedDatasets(
 /**
  * The Related tab entries of a record with their badge counts: server modules from the record's related summary
  * (`GET /api/related`, 0 until it loads or when the role can't view the module), the others from `datasets`.
+ * Only the submodules the form's Submodules setting shows, in its order; a shown one is listed even at 0.
  */
 export function getRelatedModulesForEntity(
     entityType: CrmEntityType,
     entityData?: unknown,
     onSelectModule?: (moduleId: string) => void,
     datasets: RelatedRecordDatasets = {},
-    summary?: RelatedSummary
+    summary?: RelatedSummary,
+    configs?: FormConfigsPayload | null
 ): RelatedModuleItem[] {
     const ctx = extractEntityContext(entityType, entityData);
 
@@ -243,112 +374,28 @@ export function getRelatedModulesForEntity(
         ).length;
     };
 
-    const withClick = (
-        items: Array<{ id: string; label: string; icon: React.ReactNode }>
-    ): RelatedModuleItem[] =>
-        items.map((item) => ({
-            ...item,
-            count: countFor(item.id),
-            onClick: onSelectModule ? () => onSelectModule(item.id) : undefined,
+    return orderedSubmodules(entityType, configs)
+        .filter((item) => item.shown)
+        .map(({ id, label, icon }) => ({
+            id,
+            label,
+            icon,
+            count: countFor(id),
+            onClick: onSelectModule ? () => onSelectModule(id) : undefined,
         }));
-
-    switch (entityType) {
-        case 'organization':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
-                { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-                { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-                { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
-                { id: 'partner-contacts', label: 'Partner Contacts', icon: <GroupsOutlinedIcon /> },
-                { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-                { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
-                { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
-                { id: 'products', label: 'Products', icon: <Inventory2OutlinedIcon /> },
-                { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
-                { id: 'partner-company', label: 'Partner Company', icon: <HandshakeOutlinedIcon /> },
-                { id: 'security-groups', label: 'Security Groups', icon: <AdminPanelSettingsOutlinedIcon /> },
-            ]);
-
-        case 'contact':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
-                { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
-                { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-                { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-                { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-            ]);
-
-        case 'lead':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'notes', label: 'Notes', icon: <StickyNote2OutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-                { id: 'conversion-audit', label: 'Conversion Audit', icon: <SwapHorizOutlinedIcon /> },
-            ]);
-
-        case 'opportunity':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'quotes', label: 'Quotes', icon: <RequestQuoteOutlinedIcon /> },
-                { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
-                { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-                { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-                { id: 'products', label: 'Products/Line Items', icon: <Inventory2OutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-            ]);
-
-        case 'quotation':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'line-items', label: 'Line Items', icon: <Inventory2OutlinedIcon /> },
-                { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-                { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-                { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-            ]);
-
-        case 'ticket':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-                { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-            ]);
-
-        case 'contract':
-            return withClick([
-                { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
-                { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-                { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-                { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-            ]);
-
-        case 'product':
-            return withClick([
-                { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
-                { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-                { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
-                { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
-                { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
-            ]);
-    }
 }
 
 /**
  * React hook wrapper around `getRelatedModulesForEntity`: the record's related summary (counts and first rows of
  * every server module, one request, refreshed on any CRM write) plus its activities and history, once `entityData`
- * is non-null.
+ * is non-null; the form's Submodules setting decides which entries are listed.
  */
 export function useRelatedModulesForEntity(
     entityType: CrmEntityType,
     entityData?: unknown,
     onSelectModule?: (moduleId: string) => void
 ): RelatedModuleItem[] {
+    const configs = useFormConfigs();
     const datasets = useRelatedDatasets(entityType, entityData, Boolean(entityData));
     const recordId = relatedRecordId(entityData);
     const { data: summary } = useRelatedRecords(entityType, recordId, {
@@ -358,7 +405,7 @@ export function useRelatedModulesForEntity(
     // The previous record's summary stays cached while the next loads: never count it for this one.
     const current = summary && summary.entityType === entityType && summary.id === recordId ? summary : undefined;
     return useMemo(
-        () => (entityData ? getRelatedModulesForEntity(entityType, entityData, onSelectModule, datasets, current) : []),
-        [entityType, entityData, onSelectModule, datasets, current]
+        () => (entityData ? getRelatedModulesForEntity(entityType, entityData, onSelectModule, datasets, current, configs) : []),
+        [entityType, entityData, onSelectModule, datasets, current, configs]
     );
 }

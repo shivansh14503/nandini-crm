@@ -5,6 +5,7 @@ import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { CATEGORY_MODULES } from '../form-configs/formConfig.defaults.js';
 import { closesLeadFromMeta, describeLimits, describeRatingRule, newLeadLimitsFrom, ratingRuleFromMeta } from '../leads/lead.rating.js';
 import type { FormConfigAuditMeta } from '../form-configs/formConfig.service.js';
+import { SUBMODULES_SETTING_KEY } from '../form-configs/submodules.setting.js';
 import { displayTime, displayValue, fieldLabel, isDiff, parseChanges, type AuditEntryDto, type AuditRevisionItem } from './audit.format.js';
 
 /**
@@ -379,12 +380,24 @@ function drawerRevisions(row: ParsedRow, ctx: AuditContext, base: Base): AuditRe
     return items.length ? items : [{ ...base, tag: 'Updated', title: `Drawer layout updated on ${module}` }];
 }
 
-/** Module settings: today only the new-lead Rating limits (Form Builder › Leads › Rating Rules). */
+/** A form's Submodules setting in words: the shown submodules in order (no setting: every one, built-in order). */
+function describeSubmodules(value: unknown): string {
+    if (!Array.isArray(value)) return 'Default (all shown)';
+    const shown = value
+        .filter((e): e is { id: string; shown: boolean } => Boolean(e && typeof e === 'object' && (e as { shown?: unknown }).shown === true))
+        .map((e) => String(e.id).replace(/-/g, ' ').replace(/^\w/, (ch) => ch.toUpperCase()));
+    return shown.length ? `Shown: ${shown.join(', ')}` : 'None shown';
+}
+
+/** Module settings: the new-lead Rating limits (Form Builder › Leads › Rating Rules) and each form's Submodules. */
 function settingRevisions(row: ParsedRow, ctx: AuditContext, base: Base): AuditRevisionItem[] {
     const c = row.changes;
     const describe = (value: unknown) => (value ? describeLimits(newLeadLimitsFrom(value), 'days') : 'Default');
     if (c.setting === 'ratingNewLead' && isDiff(c.value)) {
         return [{ ...base, tag: 'Updated', title: `Rating Rules for new leads updated on ${moduleLabel(ctx.module)}`, from: describe(c.value.from), to: describe(c.value.to) }];
+    }
+    if (c.setting === SUBMODULES_SETTING_KEY && isDiff(c.value)) {
+        return [{ ...base, tag: 'Updated', title: `Detail view submodules updated on ${moduleLabel(ctx.module)}`, from: describeSubmodules(c.value.from), to: describeSubmodules(c.value.to) }];
     }
     return [{ ...base, tag: 'Updated', title: `Setting "${str(c.setting) ?? row.entityId}" updated on ${moduleLabel(ctx.module)}` }];
 }

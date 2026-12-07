@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MODULE_SETTING_SCHEMAS, updateOptionSchema } from './formConfig.validator.js';
+import { SUBMODULES_OF } from './submodules.setting.js';
 
 describe('option meta: calendarSync (Admin › Integrations › Calendar & email)', () => {
     it('accepts on / off and leaves other meta keys alone', () => {
@@ -64,5 +65,24 @@ describe('module setting activities:calendarSync', () => {
         assert.equal(schema.safeParse({ followUpReminder: '3 minutes before' }).success, false);
         assert.equal(schema.safeParse({ eventVisibility: 'public' }).success, false);
         assert.equal(schema.safeParse({ somethingElse: true }).success, false);
+    });
+});
+
+describe('module setting <form>:submodules (Form Builder › Submodules)', () => {
+    const schema = MODULE_SETTING_SCHEMAS['contacts:submodules'];
+
+    it('is registered for every form with a detail view sidebar, and only those', () => {
+        for (const m of Object.keys(SUBMODULES_OF)) assert.ok(MODULE_SETTING_SCHEMAS[`${m}:submodules`], m);
+        assert.equal(MODULE_SETTING_SCHEMAS['activities:submodules'], undefined);
+    });
+    it('accepts the form\'s own submodules in any order, some off, some left out', () => {
+        assert.equal(schema.safeParse([{ id: 'history', shown: true }, { id: 'activities', shown: false }]).success, true);
+        assert.equal(schema.safeParse([]).success, true);
+    });
+    it('refuses another form\'s submodule, a repeat, a missing switch and unknown keys', () => {
+        assert.equal(schema.safeParse([{ id: 'line-items', shown: true }]).success, false);
+        assert.equal(schema.safeParse([{ id: 'history', shown: true }, { id: 'history', shown: false }]).success, false);
+        assert.equal(schema.safeParse([{ id: 'history' }]).success, false);
+        assert.equal(schema.safeParse([{ id: 'history', shown: true, label: 'x' }]).success, false);
     });
 });

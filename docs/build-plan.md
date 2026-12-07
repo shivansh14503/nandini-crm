@@ -307,6 +307,9 @@ only (not the full record page); Save goes live straight away; Leads first.
       footers show only buttons
       (each needs its system values, address prefixes, built-in layout and pieces).
 - [ ] Footer actions in the layout.
+- [x] **Detail view submodules** (CRM-280, 2026-12-07): Form Builder › Submodules tab on every form with a detail page
+      switches each sidebar submodule on / off and orders it; a shown one is listed even at 0
+      ([system design §8.26](system-design.md#826-detail-view-submodules-form-builder--submodules-crm-280)).
 
 ### Phase 13 — Support contracts (P2, 2026-11-25)
 

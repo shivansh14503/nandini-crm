@@ -9,6 +9,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { AppToast } from '@/components/common/AppToast';
@@ -31,6 +32,8 @@ import { DropdownManagerPanel, categoriesForModule } from './DropdownManagerPane
 import { FormFieldsBuilderPanel } from './FormFieldsBuilderPanel';
 import { FormLivePreviewPanel } from './FormLivePreviewPanel';
 import { RatingRulesPanel } from './RatingRulesPanel';
+import { SubmodulesPanel } from './SubmodulesPanel';
+import { entityOfForm, orderedSubmodules, SUBMODULES_SETTING } from '@/config/relatedModules.config';
 import { ResponseRulesPanel } from './ResponseRulesPanel';
 import { opportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { leadRatingConfig } from '@/utils/leadRating';
@@ -44,8 +47,8 @@ import { useLeaveGuard } from '../useLeaveGuard';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
-type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'preview' | 'drawer';
-const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'preview', 'drawer'];
+type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'preview' | 'drawer' | 'submodules';
+const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'preview', 'drawer', 'submodules'];
 
 /**
  * `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open
@@ -84,6 +87,8 @@ const VIEWS = [
     { key: 'preview' as const, label: 'Live Preview', icon: <VisibilityOutlinedIcon sx={{ fontSize: 17 }} /> },
     // What the record's side drawer shows (header, badges, each tab's sections); saved on its own, not with the form draft.
     { key: 'drawer' as const, label: 'Drawer Layout', icon: <ViewSidebarOutlinedIcon sx={{ fontSize: 17 }} /> },
+    // Which related submodules the record's detail view sidebar lists (forms with a detail view only).
+    { key: 'submodules' as const, label: 'Submodules', icon: <AccountTreeOutlinedIcon sx={{ fontSize: 17 }} /> },
 ];
 
 /**
@@ -216,23 +221,53 @@ export function FormCustomizationView() {
     }, [showRules, module, configs, ops]);
     // The Rating Rules tab belongs to Leads: on any other form it shows Dropdowns instead.
     const showDrawer = isDrawerLayoutModule(module) && !convert;
-    // Rating Rules and Drawer Layout exist only on some forms: elsewhere the page shows Dropdowns instead.
-    const view: BuilderView = (selectedView === 'rules' && !showRules) || (selectedView === 'drawer' && !showDrawer) ? 'dropdowns' : selectedView;
+    /** The detail view whose sidebar the Submodules tab sets (forms without a detail view have no such tab). */
+    const submodulesEntity = module && !convert ? entityOfForm(module) : null;
+    const submodulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === SUBMODULES_SETTING);
+    const shownSubmodules = useMemo(
+        () => (submodulesEntity && configs ? orderedSubmodules(submodulesEntity, configs).filter((s) => s.shown).length : undefined),
+        [submodulesEntity, configs],
+    );
+    // Rating Rules, Drawer Layout and Submodules exist only on some forms: elsewhere the page shows Dropdowns instead.
+    const view: BuilderView =
+        (selectedView === 'rules' && !showRules) || (selectedView === 'drawer' && !showDrawer) || (selectedView === 'submodules' && !submodulesEntity)
+            ? 'dropdowns'
+            : selectedView;
     const changeView = (next: BuilderView) => {
         if (view === 'drawer' && next !== 'drawer' && !leaveDrawerOk()) return;
         setView(next);
     };
-    const viewItems = VIEWS.filter((v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer)).map((v) => ({
+    const viewItems = VIEWS.filter((v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity)).map((v) => ({
         ...v,
         label: v.key === 'rules' ? rulesLabel : v.label,
-        count: !configs || !module ? undefined : v.key === 'dropdowns' ? dropdownCount : v.key === 'fields' ? fieldsCountOf(module) : undefined,
-        hasUnsaved: v.key === 'dropdowns' ? viewsTouched.dropdowns : v.key === 'fields' ? viewsTouched.fields : v.key === 'rules' ? rulesTouched : false,
+        count:
+            !configs || !module
+                ? undefined
+                : v.key === 'dropdowns'
+                  ? dropdownCount
+                  : v.key === 'fields'
+                    ? fieldsCountOf(module)
+                    : v.key === 'submodules'
+                      ? shownSubmodules
+                      : undefined,
+        hasUnsaved:
+            v.key === 'dropdowns'
+                ? viewsTouched.dropdowns
+                : v.key === 'fields'
+                  ? viewsTouched.fields
+                  : v.key === 'rules'
+                    ? rulesTouched
+                    : v.key === 'submodules'
+                      ? submodulesTouched
+                      : false,
         unsavedTooltip:
             v.key === 'dropdowns'
                 ? 'Unsaved dropdown changes on this form'
                 : v.key === 'rules'
                   ? `Unsaved ${rulesLabel} changes`
-                  : 'Unsaved field, section or tab changes on this form',
+                  : v.key === 'submodules'
+                    ? 'Unsaved submodule changes on this form'
+                    : 'Unsaved field, section or tab changes on this form',
     }));
 
     return (
@@ -478,6 +513,9 @@ export function FormCustomizationView() {
                                                 formDraftDirty={dirty}
                                                 onDirtyChange={setDrawerDirty}
                                             />
+                                        )}
+                                        {view === 'submodules' && submodulesEntity && (
+                                            <SubmodulesPanel module={module} entityType={submodulesEntity} configs={configs} canEdit={canEdit && !saving} notify={notify} />
                                         )}
                                     </>
                                 )}

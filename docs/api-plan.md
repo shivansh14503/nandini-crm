@@ -693,7 +693,7 @@ password only as `passwordSaved` (CRM-149).
 | PUT | `/modules/:module/fields/reorder` | `{ fieldIds }` |
 | PUT | `/modules/:module/fields/convert-order` | `{ fieldIds }`: Convert Lead's own order (contacts / organizations / opportunities); the form keeps its order. Listed fields fill, in that order, the places they hold on the form; the rest keep theirs. `[]` → Convert Lead follows the form order again |
 | PATCH | `/modules/:module/sections/:sectionKey` | `{ sectionLabel }` |
-| PUT | `/modules/:module/settings/:settingKey` | `{ value }` — a module setting: `leads/ratingNewLead` `{ hot, warm }`, and `contacts` / `organizations` / `opportunities` `/convertSections` `[{ key, label, custom?, deleted? }]` (Convert Lead's own sections; keys unique, lowercase snake_case) (unknown setting → 404). Audited in the Form Builder trail |
+| PUT | `/modules/:module/settings/:settingKey` | `{ value }` — a module setting: `leads/ratingNewLead` `{ hot, warm }`, and `contacts` / `organizations` / `opportunities` `/convertSections` `[{ key, label, custom?, deleted? }]` (Convert Lead's own sections; keys unique, lowercase snake_case), and each form with a detail page `/submodules` `[{ id, shown }]` (its detail view sidebar's submodules in order; ids the form's own, each once; Customization area) (unknown setting → 404). Audited in the Form Builder trail |
 
 **Lead Rating** ([lead-rating-rules.md](lead-rating-rules.md)) — `rating`, `ratingReason`, `unansweredCalls` are
 read-only on the lead DTO (a `rating` sent by a client is ignored).
