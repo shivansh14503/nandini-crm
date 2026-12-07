@@ -7,7 +7,6 @@ import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
-    FIELD_MAX_LENGTH,
     FormGrid,
     FormGridItem,
     FormSection,
@@ -176,14 +175,17 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
                         placeholder="Select Period"
                         hint="Default: 30 Days"
                     />
-                    <RhfTextField<QuotationFormData>
-                        name="validUntil"
-                        label="Valid Until"
-                        type="date"
-                        required
-                        slotProps={{ inputLabel: { shrink: true } }}
-                        hint="Date + validation period"
-                    />
+                    {/* Worked out from Quotation Date + Validation Period (effect above), so it can't be typed (CRM-285). */}
+                    <LockedInputs locked>
+                        <RhfTextField<QuotationFormData>
+                            name="validUntil"
+                            label="Valid Until"
+                            type="date"
+                            required
+                            slotProps={{ inputLabel: { shrink: true } }}
+                            hint="Date + validation period"
+                        />
+                    </LockedInputs>
 
                     {/* ── Workflow ── */}
                     {/* Read-only (CRM-246): set by the server from the opportunity's Sales Stage and newer quotations. */}
@@ -212,13 +214,6 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
                         lookupType="user"
                         placeholder="Select Representative"
                         hint="Managing representative"
-                    />
-                    <RhfTextField<QuotationFormData>
-                        name="otherRef"
-                        label="Other Ref."
-                        placeholder="External PO, tender, or inquiry ref..."
-                        fieldSize="md"
-                        maxLength={FIELD_MAX_LENGTH.shortText}
                     />
                 </FormGrid>
 
@@ -256,12 +251,6 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
                             placeholder="Milestone schedule, advance % and delivery breakdown..."
                         />
                     </FormGridItem>
-                    <RhfTextField<QuotationFormData>
-                        name="remarks"
-                        label="Remarks"
-                        multiline
-                        placeholder="Internal or customer-facing quotation remarks..."
-                    />
                 </FormGrid>
             </FormSection>
         </Box>

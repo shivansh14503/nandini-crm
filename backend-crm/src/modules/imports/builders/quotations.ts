@@ -33,7 +33,7 @@ import {
  * - **Opportunity** (required) names the opportunity by its number (`OPP-0042`, or the Document Series format) or its
  *   exact name; the quotation is linked to it and, like any new quotation, moves an open opportunity to
  *   "Proposal/Price Quote" (createQuotationRecord).
- * - Blank cells take what the form pre-fills: the title, contact, contact number / email, Assigned to and remarks from
+ * - Blank cells take what the form pre-fills: the title, contact, contact number / email and Assigned to from
  *   the opportunity; Mailing Name, GST Number and the billing address from its organization; Company, Quote Stage,
  *   Validation Period and the terms from the admin's dropdown defaults; Valid Until from the Validation Period.
  * - **One line item** from the Product / Quantity / Rate / Discount / Discount Type / GST / Description / Note
@@ -259,7 +259,6 @@ export function buildQuotationImportRow(
         const termsAndCondition = firstOf(payload.termsAndCondition, defaults.termsAndCondition);
         const paymentTerms = firstOf(payload.paymentTerms, defaults.paymentTerms);
         const termsDescription = firstOf(payload.termsAndConditionDescription, defaults.termsDescriptions.get(termsAndCondition));
-        const remarks = firstOf(payload.remarks, opportunity.remarks);
         const country = firstOf(organization?.billingCountry) || QUOTATION_IMPORT_DEFAULTS.country;
         const hasShipping = ['shippingAddress', 'shippingCity', 'shippingState', 'shippingPostalCode', 'shippingCountry'].some((key) => text(payload[key]));
 
@@ -278,7 +277,6 @@ export function buildQuotationImportRow(
             termsAndConditionDescription: termsDescription || undefined,
             paymentTerms: paymentTerms || undefined,
             paymentTermsDescription: firstOf(payload.paymentTermsDescription, defaults.paymentDescriptions.get(paymentTerms)) || undefined,
-            remarks: remarks || undefined,
             organizationName: firstOf(payload.organizationName, organization?.organizationName, opportunity.organizationName) || undefined,
             organizationId: organization?.id,
             mailingName: firstOf(payload.mailingName, organization?.mailingName, organization?.organizationName, opportunity.organizationName) || undefined,

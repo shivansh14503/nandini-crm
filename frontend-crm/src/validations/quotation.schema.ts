@@ -13,7 +13,6 @@ export const quotationFormSchema = z.object({
     quoteStage: configurableOption('Quote Stage', 'Draft'),
     quotationDate: requiredString('Quotation Date'),
     validUntil: requiredString('Valid Until Date'),
-    remarks: optionalLongText,
     // Terms, Payment Terms and Validation Period are required by the form configuration (admin-relaxable).
     termsAndCondition: optionalString,
     termsAndConditionDescription: optionalLongText,
@@ -21,7 +20,6 @@ export const quotationFormSchema = z.object({
 
     company: requiredString('Company'),
     validationPeriod: optionalString,
-    otherRef: optionalText('Other Ref.', L.shortText),
     paymentTerms: optionalString,
     paymentTermsDescription: optionalLongText,
     preparedFor: requiredString('Prepared For'),

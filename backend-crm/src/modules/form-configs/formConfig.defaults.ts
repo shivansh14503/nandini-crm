@@ -1086,14 +1086,12 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         // An autocomplete of CRM users by name (Jira CRM-96).
         t('preparedFor', 'Prepared For', { type: 'lookup', req: true }),
         t('assignedTo', 'Assigned to', { type: 'lookup', req: true }),
-        t('otherRef', 'Other Ref.'),
     ]),
     ...section('quotations', 'overview', 'Terms & Payment', [
         sel('termsAndCondition', 'Terms & Condition', 'quote_terms_template', { soft: true }),
         t('termsAndConditionDescription', 'Terms & Condition Description', { type: 'textarea' }),
         sel('paymentTerms', 'Payment Terms', 'quote_payment_terms', { soft: true }),
         t('paymentTermsDescription', 'Payment Terms Description', { type: 'textarea' }),
-        t('remarks', 'Remarks', { type: 'textarea' }),
     ]),
     ...section('quotations', 'address', 'ACCOUNT & CONTACT CONTEXT', [
         t('organizationName', 'Organization Name', { type: 'lookup' }),
