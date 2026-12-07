@@ -125,6 +125,12 @@ export interface CrmLineItemsEditorProps {
     onReleaseProductCategories?: (categories: string[]) => void;
     /** How to add a product of another category, after the list of categories (default: the opportunity's Basic tab). */
     productCategoryHint?: string;
+    /**
+     * The lines can't be changed here (CRM-284: a new quotation takes them from its opportunity): shown as on a view
+     * page, with `lockedHint` above them. Currency stays editable.
+     */
+    locked?: boolean;
+    lockedHint?: string;
 }
 
 export interface CrmLineItemsSectionProps {
@@ -139,6 +145,9 @@ export interface CrmLineItemsSectionProps {
     followProductCategory?: boolean;
     /** See CrmLineItemsEditorProps.productCategoryHint. */
     productCategoryHint?: string;
+    /** See CrmLineItemsEditorProps.locked / lockedHint. */
+    locked?: boolean;
+    lockedHint?: string;
 }
 
 /** Whose address decides the GST split in a form: quotations their own, opportunities their organization's. */
@@ -447,9 +456,12 @@ export function CrmLineItemsEditor({
     productCategories,
     onReleaseProductCategories,
     productCategoryHint,
+    locked = false,
+    lockedHint,
 }: CrmLineItemsEditorProps) {
     const queryClient = useQueryClient();
     const isView = useFormMode().mode === 'view';
+    const editable = !isView && !locked;
     // Amounts are formatted while rendering: re-render when the company formats change.
     useDisplayFormats();
     const currency = withCurrency ? value.currency || DEFAULT_CURRENCY : undefined;
@@ -473,7 +485,7 @@ export function CrmLineItemsEditor({
 
     // ── Product Catalog ───────────────────────────────────────────────────────────
     // Only the products on the lines (any status), for their Rate / GST locks (CRM-153: no catalog download).
-    const { products: lineProducts, isFetching: lineProductsLoading } = useLineProducts(lines, !isView);
+    const { products: lineProducts, isFetching: lineProductsLoading } = useLineProducts(lines, editable);
     // Products picked in this form: known at once, before the next answer above.
     const [pickedProducts, setPickedProducts] = useState<ReadonlyMap<string, CatalogProduct>>(() => new Map());
     const productById = useMemo(() => {
@@ -564,7 +576,7 @@ export function CrmLineItemsEditor({
         updateLine(item.id, { discountType, discount });
     };
 
-    const canReorder = !isView && lines.length > 1;
+    const canReorder = editable && lines.length > 1;
     const { orderedItems, getRowDragProps } = useDragReorder<LineItem>({
         items: lines,
         canDrag: canReorder,
@@ -634,7 +646,36 @@ export function CrmLineItemsEditor({
     const lumpSumTooLarge = lumpSumDiscount > summary.subtotal;
     const taxLines = summaryTaxLines(summary.taxes, gstType).map((line) => ({ ...line, id: line.key }));
 
+    const currencyField = withCurrency && (
+        <FormField name="currency" label="Currency" size="sm" hint="Currency of this quotation" sx={locked ? undefined : { mb: 3 }}>
+            <FormControl size="small" fullWidth sx={fieldSx}>
+                <Select inputProps={{ 'aria-label': 'Currency' }} value={currency} onChange={(e) => onChange('currency', e.target.value)}>
+                    {[...new Set([...QUOTATION_CURRENCIES, currency ?? DEFAULT_CURRENCY])].map((cur) => (
+                        <MenuItem key={cur} value={cur}>
+                            {cur}
+                        </MenuItem>
+                    ))}
+                </Select>
+            </FormControl>
+        </FormField>
+    );
+
     if (isView) return <CrmLineItemsReadOnly value={value} withCurrency={withCurrency} gstType={gstType} />;
+    if (locked) {
+        return (
+            <>
+                <Box sx={{ px: { xs: 2, md: 3 }, pt: { xs: 2, md: 3 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {error && <Alert severity="error">{error}</Alert>}
+                    {lockedHint && (
+                        <Alert severity="info" icon={<LockOutlinedIcon fontSize="inherit" />}>
+                            {lockedHint}
+                        </Alert>
+                    )}
+                </Box>
+                <CrmLineItemsReadOnly value={value} withCurrency={withCurrency} gstType={gstType} currencyField={currencyField || undefined} />
+            </>
+        );
+    }
 
     const showActions = lines.length > 1;
     const gridTemplateColumns = [showActions ? GRIP_COLUMN : '', COLUMNS, showActions ? ACTION_COLUMN : ''].filter(Boolean).join(' ');
@@ -667,19 +708,7 @@ export function CrmLineItemsEditor({
                 </Alert>
             )}
 
-            {withCurrency && (
-                <FormField name="currency" label="Currency" size="sm" hint="Currency of this quotation" sx={{ mb: 3 }}>
-                    <FormControl size="small" fullWidth sx={fieldSx}>
-                        <Select inputProps={{ 'aria-label': 'Currency' }} value={currency} onChange={(e) => onChange('currency', e.target.value)}>
-                            {[...new Set([...QUOTATION_CURRENCIES, currency ?? DEFAULT_CURRENCY])].map((cur) => (
-                                <MenuItem key={cur} value={cur}>
-                                    {cur}
-                                </MenuItem>
-                            ))}
-                        </Select>
-                    </FormControl>
-                </FormField>
-            )}
+            {currencyField}
 
             {/* ════════════ LINE ITEMS ════════════ */}
             <Paper
@@ -1163,7 +1192,9 @@ function RhfLineItemsConnected({
     withCurrency = false,
     followProductCategory = false,
     productCategoryHint,
-}: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'productCategoryHint'>) {
+    locked,
+    lockedHint,
+}: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'productCategoryHint' | 'locked' | 'lockedHint'>) {
     const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
     const { errors, isSubmitted } = useFormState({ control, name: 'lineItems' });
 
@@ -1234,6 +1265,8 @@ function RhfLineItemsConnected({
             productCategories={productCategories}
             onReleaseProductCategories={following ? releaseCategories : undefined}
             productCategoryHint={productCategoryHint}
+            locked={locked}
+            lockedHint={lockedHint}
         />
     );
 }
@@ -1275,6 +1308,8 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
                 withCurrency={withCurrency}
                 followProductCategory={props.followProductCategory}
                 productCategoryHint={props.productCategoryHint}
+                locked={props.locked}
+                lockedHint={props.lockedHint}
             />
         );
     }

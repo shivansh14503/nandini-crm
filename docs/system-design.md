@@ -3423,9 +3423,12 @@ Product Catalog uses) and line items, which are opportunities and quotations, th
 Convert Lead creates opportunities without lines and imports write no opportunity lines, so neither is affected.
 
 **Quotations** (CRM-252 / CRM-253) follow it exactly like opportunities. Their Product Category starts as the
-opportunity's and is an editable, required-by-default field on every quotation form (create from an opportunity,
-edit, revise from either side; `QuotationLineItemsSection followProductCategory`, the same guard dialog on the
-Overview tab). Every rule below applies, on the server too (`createQuotationRecord`, quotation `update`). Quotation
+opportunity's and is a required-by-default field on every quotation form (`QuotationLineItemsSection
+followProductCategory`, the same guard dialog on the Overview tab). It and the line items are editable on edit and on
+revise from either side, but **locked on create** (CRM-284): a new quotation from an opportunity shows the
+opportunity's Product Category as a disabled input (`LockedInputs`) and its lines read-only
+(`CrmLineItemsEditor locked`: the view page's table with an editable Currency above it); either one the opportunity
+left empty stays editable. Frontend only: `POST /quotations` still takes them as sent. Every rule below applies, on the server too (`createQuotationRecord`, quotation `update`). Quotation
 imports don't send Product Category: the quotation copies its opportunity's and its lines aren't checked. A revision's
 lines from the version it revises count as already on the record. The opportunity is never changed by a quotation.
 

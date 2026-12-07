@@ -15,6 +15,7 @@ import {
     RhfSelect,
     RhfLookup,
     LockedField,
+    LockedInputs,
     RhfMultiAutocomplete,
 } from '@/components/forms';
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
@@ -88,9 +89,11 @@ function useTemplateDescription(
 export interface QuotationOverviewSectionProps {
     /** A quotation being created (an empty terms / payment description takes its option's template). */
     isNew?: boolean;
+    /** A new quotation from an opportunity (CRM-284): Product Category is the opportunity's and can't be changed. */
+    lockProductCategory?: boolean;
 }
 
-export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSectionProps = {}) {
+export function QuotationOverviewSection({ isNew = false, lockProductCategory = false }: QuotationOverviewSectionProps = {}) {
     const { control, setValue, getValues } = useFormContext<QuotationFormData>();
     const getOptions = useDropdownOptionsGetter('quotations');
     const productCategories = useWatch({ control, name: 'productCategory' }) ?? [];
@@ -134,17 +137,20 @@ export function QuotationOverviewSection({ isNew = false }: QuotationOverviewSec
             <FormSection icon={<ArticleOutlinedIcon />} label="OVERVIEW">
                 <FormGrid columns={3}>
                     {/* ── Identity ── */}
-                    {/* Same field, input and options as the opportunity's: it starts as the opportunity's and may be changed
-                        on every quotation form (CRM-253); the line items follow it. The opportunity is never changed by it. */}
-                    <RhfMultiAutocomplete<QuotationFormData>
-                        name="productCategory"
-                        label="Product Category"
-                        required
-                        hint={`${productCategories.length} category selected`}
-                        options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
-                        placeholder="Search and select products..."
-                        onBeforeChange={categoryGuard.onBeforeChange}
-                    />
+                    {/* Same field, input and options as the opportunity's: it starts as the opportunity's, is locked on a new
+                        quotation (CRM-284) and may be changed on edit and revise (CRM-253); the line items follow it. The
+                        opportunity is never changed by it. */}
+                    <LockedInputs locked={lockProductCategory}>
+                        <RhfMultiAutocomplete<QuotationFormData>
+                            name="productCategory"
+                            label="Product Category"
+                            required
+                            hint={lockProductCategory ? 'From the opportunity' : `${productCategories.length} category selected`}
+                            options={getOptions('shared_product_category', PRODUCT_CATEGORIES)}
+                            placeholder="Search and select products..."
+                            onBeforeChange={categoryGuard.onBeforeChange}
+                        />
+                    </LockedInputs>
                     <RhfSelect<QuotationFormData>
                         name="company"
                         label="Company"
