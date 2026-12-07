@@ -18,6 +18,8 @@ import { ApiClientError } from '@/services/apiClient';
 import { publicBookingService } from '@/services/bookingLink.service';
 import { APP_CONFIG } from '@/config/constants';
 import { LongTextInput } from '@/components/forms/LongTextInput';
+import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
+import { phoneIssue } from '@/utils/phone';
 import {
     BOOKING_ERROR_CODES,
     BOOKING_VISITOR_COMPANY_MAX,
@@ -266,6 +268,8 @@ function BookingForm({
         const local: Record<string, string> = {};
         if (!values.name.trim()) local.name = 'Please enter your name.';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) local.email = 'Please enter a valid email address.';
+        const phoneError = link.askPhone && values.phone ? phoneIssue(values.phone) : null;
+        if (phoneError) local.phone = phoneError;
         setErrors(local);
         setFormError('');
         if (Object.keys(local).length) return;
@@ -312,7 +316,10 @@ function BookingForm({
             {formError && <Alert severity="error">{formError}</Alert>}
             <TextField label="Your name" required value={values.name} onChange={set('name')} autoComplete="name" error={Boolean(errors.name)} helperText={errors.name} slotProps={{ htmlInput: { maxLength: BOOKING_VISITOR_NAME_MAX } }} sx={inputSx} />
             <TextField label="Email" type="email" required value={values.email} onChange={set('email')} autoComplete="email" error={Boolean(errors.email)} helperText={errors.email} slotProps={{ htmlInput: { maxLength: 120, inputMode: 'email' } }} sx={inputSx} />
-            {link.askPhone && <TextField label="Phone (optional)" type="tel" value={values.phone} onChange={set('phone')} autoComplete="tel" error={Boolean(errors.phone)} helperText={errors.phone} slotProps={{ htmlInput: { maxLength: 30, inputMode: 'tel' } }} sx={inputSx} />}
+            {link.askPhone && (
+                // Same phone input as the CRM forms: country picker, India stops at 10 digits.
+                <PhoneInput name="phone" label="Phone (optional)" value={values.phone} onChange={(phone) => setValues((v) => ({ ...v, phone }))} error={errors.phone} />
+            )}
             {link.askCompany && <TextField label="Company (optional)" value={values.company} onChange={set('company')} autoComplete="organization" error={Boolean(errors.company)} helperText={errors.company} slotProps={{ htmlInput: { maxLength: BOOKING_VISITOR_COMPANY_MAX } }} sx={inputSx} />}
             <LongTextInput
                 label="Anything we should know? (optional)"
