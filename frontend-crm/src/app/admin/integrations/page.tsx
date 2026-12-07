@@ -9,7 +9,7 @@ export default function ApiIntegrationsPage() {
         <AdminPageShell
             area="channels"
             loadingMessage="Loading API integrations..."
-            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'API Integrations' }]}
+            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Integrations', href: ROUTES.ADMIN_CONNECTORS }, { label: 'API Integrations' }]}
             deniedMessage="Only administrators can manage API integrations. Ask an Admin or Super Admin for access."
         >
             <ApiIntegrationsView />

@@ -114,6 +114,8 @@ export const ROUTES = {
      * notifications land here (backend ADMIN_INTEGRATIONS_PAGE, contract-tested); `?tab=people&issue=calendar_problem`.
      */
     API_INTEGRATIONS: '/admin/integrations',
+    /** Integrations hub (INT-07): every connector with its health. */
+    ADMIN_CONNECTORS: '/admin/connectors',
     AUDIT_LOG: '/admin/audit-log',
     /**
      * Admin › Storage & Backups (DAT-07 / DAT-08): database size against the SQL Server Express limit, biggest tables,
