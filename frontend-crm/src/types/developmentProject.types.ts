@@ -222,3 +222,54 @@ export type ClosingFileKey = (typeof CLOSING_FILE_FIELDS)[number]['key'];
 
 /** A project closes from Deployed and reopens to Rework In Progress (owner's answers Q16, Q17). */
 export const DEV_PROJECT_CLOSE_FROM = 'Deployed';
+
+// ─── Timeline (step 5) ────────────────────────────────────────────────────────
+
+export type DevProjectTimelineKind =
+    | 'created'
+    | 'edited'
+    | 'requirements'
+    | 'developer'
+    | 'status'
+    | 'started'
+    | 'hold'
+    | 'resumed'
+    | 'cancelled'
+    | 'deployed'
+    | 'closed'
+    | 'reopened'
+    | 'deleted'
+    | 'restored'
+    | 'undone'
+    | 'version_sent'
+    | 'tested'
+    | 'message';
+
+/** One step on the Timeline tab (backend devProject.timeline.ts). Empty values are `''` or `[]`. */
+export interface DevProjectTimelineEntry {
+    id: string;
+    kind: DevProjectTimelineKind;
+    /** ISO time and username of who did it. */
+    at: string;
+    by: string;
+    /** The reason, comment, testing notes, remarks or message. */
+    text: string;
+    /** Status or developer before / after; `to` is `'reply'` on a reply message. */
+    from: string;
+    to: string;
+    /** `YYYY-MM-DD`: Deployed On or the Closure Date. */
+    day: string;
+    /** edited / undone: changed field keys. */
+    fields: string[];
+    /** requirements: lines added and removed (both empty: reordered). */
+    added: string[];
+    removed: string[];
+    versionNumber: number | null;
+    isFinal: boolean;
+    result: string;
+    isQuestion: boolean;
+    /** Files to open (versions and test results). */
+    files: RecordFile[];
+    /** Files known by name only (the closing's, from the history). */
+    fileNames: string[];
+}

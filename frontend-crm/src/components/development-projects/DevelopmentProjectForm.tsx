@@ -10,6 +10,7 @@ import AttachFileOutlinedIcon from '@mui/icons-material/AttachFileOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
+import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
 import { Box } from '@mui/material';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
@@ -63,6 +64,7 @@ import { DevProjectWorkBar } from './DevProjectWorkBar';
 import { DevProjectVersionsPanel } from './DevProjectVersionsPanel';
 import { DevProjectDiscussionPanel } from './DevProjectDiscussionPanel';
 import { DevProjectClosingPanel, showsClosing } from './DevProjectClosingPanel';
+import { DevProjectTimelinePanel } from './DevProjectTimelinePanel';
 
 // ─── Single Source of Truth for Development Project Form Tabs ─────────────────
 export const DEVELOPMENT_PROJECT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
@@ -256,7 +258,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                     mode={mode}
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
-                    {/* The project's work (view mode): status, actions, then its versions and discussion after the details. */}
+                    {/* The project's work (view mode): status, actions, then its versions, discussion and timeline after the details. */}
                     {workProject && (
                         <Box sx={{ mb: 2 }}>
                             <DevProjectWorkBar project={workProject} onNotify={showToast} />
@@ -364,6 +366,9 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                             </SectionCard>
                             <SectionCard icon={<ForumOutlinedIcon sx={{ fontSize: 18 }} />} label="Discussion">
                                 <DevProjectDiscussionPanel project={workProject} onNotify={showToast} />
+                            </SectionCard>
+                            <SectionCard icon={<TimelineOutlinedIcon sx={{ fontSize: 18 }} />} label="Timeline">
+                                <DevProjectTimelinePanel project={workProject} />
                             </SectionCard>
                         </>
                     )}

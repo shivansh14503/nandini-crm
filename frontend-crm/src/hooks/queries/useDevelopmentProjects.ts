@@ -41,6 +41,7 @@ export function useDevelopers(enabled = true) {
 
 const versionsKey = (id: string) => [...queryKeys['development-projects'].detail(id), 'versions'] as const;
 const commentsKey = (id: string) => [...queryKeys['development-projects'].detail(id), 'comments'] as const;
+const timelineKey = (id: string) => [...queryKeys['development-projects'].detail(id), 'timeline'] as const;
 
 /** A project's versions, newest first (the Versions tab). */
 export function useDevProjectVersions(id: string | undefined) {
@@ -53,8 +54,16 @@ export function useDevProjectComments(id: string | undefined) {
 }
 
 /**
+ * A project's Timeline tab, newest first. Keyed on the project's `updatedAt` too, so a save or action anywhere (the
+ * form, another tab) shows on it.
+ */
+export function useDevProjectTimeline(id: string | undefined, updatedAt: string) {
+    return useQuery({ queryKey: [...timelineKey(id ?? ''), updatedAt], queryFn: () => developmentProjectService.timeline(id!), enabled: Boolean(id) });
+}
+
+/**
  * Runs a version loop action (send / test a version, start, deploy, hold, resume, cancel, a message). The service puts
- * the updated project in the caches; this refreshes the project's versions and messages too.
+ * the updated project in the caches; this refreshes the project's versions, messages and timeline too.
  */
 export function useDevProjectAction<A>(id: string, run: (args: A) => Promise<unknown>) {
     const queryClient = useQueryClient();
@@ -64,6 +73,7 @@ export function useDevProjectAction<A>(id: string, run: (args: A) => Promise<unk
             Promise.all([
                 queryClient.invalidateQueries({ queryKey: versionsKey(id) }),
                 queryClient.invalidateQueries({ queryKey: commentsKey(id) }),
+                queryClient.invalidateQueries({ queryKey: timelineKey(id) }),
             ]),
     });
 }

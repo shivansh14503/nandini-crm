@@ -4,6 +4,7 @@ import type {
     DevelopmentProject,
     DevelopmentProjectComment,
     DevelopmentProjectPayload,
+    DevProjectTimelineEntry,
     DevelopmentProjectVersion,
     TestResult,
     VersionFileKey,
@@ -57,6 +58,8 @@ export const developmentProjectService = {
         (await apiClient.get<ApiResponse<DevelopmentProjectVersion[]>>(`${ENDPOINT}/${id}/versions`)).data,
     comments: async (id: string): Promise<DevelopmentProjectComment[]> =>
         (await apiClient.get<ApiResponse<DevelopmentProjectComment[]>>(`${ENDPOINT}/${id}/comments`)).data,
+    timeline: async (id: string): Promise<DevProjectTimelineEntry[]> =>
+        (await apiClient.get<ApiResponse<DevProjectTimelineEntry[]>>(`${ENDPOINT}/${id}/timeline`)).data,
     addComment: async (id: string, body: { body: string; isQuestion?: boolean; replyToId?: string }): Promise<DevelopmentProjectComment> =>
         (await apiClient.post<ApiResponse<DevelopmentProjectComment>>(`${ENDPOINT}/${id}/comments`, body)).data,
     startDevelopment: (id: string) => projectAction(id, 'start-development'),

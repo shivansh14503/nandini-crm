@@ -12,6 +12,7 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
+import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { withListOrigin } from '@/utils/listOrigin';
@@ -30,6 +31,7 @@ import { DevProjectWorkBar } from './DevProjectWorkBar';
 import { DevProjectVersionsPanel } from './DevProjectVersionsPanel';
 import { DevProjectDiscussionPanel } from './DevProjectDiscussionPanel';
 import { DevProjectClosingPanel, showsClosing } from './DevProjectClosingPanel';
+import { DevProjectTimelinePanel } from './DevProjectTimelinePanel';
 import type { DevProjectNotify } from './DevProjectActionDialogs';
 
 export interface DevelopmentProjectDetailDrawerProps {
@@ -48,6 +50,7 @@ const DRAWER_TABS: FormTabDefinition[] = [
     { id: 'versions', label: 'Versions', icon: <LayersOutlinedIcon sx={{ fontSize: 16 }} /> },
     { id: 'discussion', label: 'Discussion', icon: <ForumOutlinedIcon sx={{ fontSize: 16 }} /> },
     { id: 'files', label: 'Files', icon: <AttachFileOutlinedIcon sx={{ fontSize: 16 }} /> },
+    { id: 'timeline', label: 'Timeline', icon: <TimelineOutlinedIcon sx={{ fontSize: 16 }} /> },
 ];
 
 const labelSx = { fontSize: '0.7rem', fontWeight: 700, color: 'var(--mui-palette-text-secondary)', letterSpacing: '0.04em', textTransform: 'uppercase' } as const;
@@ -67,7 +70,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const rupees = (amount: string) => (amount === '' ? '-' : `₹ ${fmtMoney(Number(amount))}`);
 const userName = (username: string) => (username ? findCrmUser(username)?.name || username : '-');
 
-/** The project's side drawer from the list: Overview, Requirements and Files, plus its Changes. */
+/** The project's side drawer from the list: Overview, Requirements, Versions, Discussion, Files and Timeline, plus its Changes. */
 export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit, onNotify, hideBackdrop }: DevelopmentProjectDetailDrawerProps) {
     const router = useRouter();
     const { data: fresh } = useDevelopmentProject(open && project?.id ? project.id : undefined);
@@ -195,6 +198,7 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
                 versions: <DevProjectVersionsPanel project={p} />,
                 discussion: <DevProjectDiscussionPanel project={p} onNotify={onNotify} />,
                 files,
+                timeline: <DevProjectTimelinePanel project={p} />,
             }}
             auditEntity={{ type: 'development-projects', id: p.id }}
             recordAudit={p}
