@@ -1774,7 +1774,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 503 | `SESSIONS_UNAVAILABLE` | Signing out one session while Redis is down |
 | 503 | `JOBS_UNAVAILABLE` | Jobs monitor job lists and changes while Redis is down |
 | 503 | `SERVICE_UNAVAILABLE` | Admin › Users › Sign in as (SEC-11c) while Redis is down, or from a session opened while it was (the admin's own session can't be checked) |
-| 503 | `PDF_RENDERER_UNAVAILABLE`, `SHUTTING_DOWN` | Chromium can't start; server stopping |
+| 503 | `PDF_RENDERER_UNAVAILABLE`, `SHUTTING_DOWN` | Chromium can't start (the message names the likely cause: not installed, `PUPPETEER_EXECUTABLE_PATH` wrong, a missing system library, the sandbox, permissions, a timeout; the server log has the error, the path and the fix, CRM-329); server stopping |
 | 500 | – | Unhandled; message hidden in production |
 
 ## 5. Frontend integration

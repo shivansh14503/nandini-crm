@@ -3996,7 +3996,13 @@ flowchart TB
   derived from `JWT_SECRET` (§3.6 Public booking pages). The public page needs the `trust proxy` setting above, or
   every visitor shares one IP rate limit.
 - Migrations: `npm run db:deploy` (`prisma migrate deploy`). Reference data: `npm run seed`.
-- Chromium needs its system libraries and fonts on Linux; see the README's "Installing Chromium" section.
+- Chromium needs its system libraries and fonts on Linux; see the README's "Installing Chromium" section. The renderer
+  (`modules/pdf/renderer/chromiumLaunch.ts`, CRM-329) uses `PUPPETEER_EXECUTABLE_PATH`, else Puppeteer's download
+  (in the cache of the user who ran the install: run the install as the user the API runs as), else an installed Chrome /
+  Chromium / Edge at the usual Linux and Windows paths. `PDF_CHROMIUM_NO_SANDBOX=auto` (default) drops the sandbox when
+  the API runs as root on Linux, or retries without it when Chrome says its sandbox can't start. A failed start logs
+  `PDF renderer failed to launch Chromium` with the real error, the path, every path tried and a `fix`, and the 503
+  `PDF_RENDERER_UNAVAILABLE` message names the cause.
 - Health probe: `GET /api/health` (excluded from request logs).
 - Audit log: `AUDIT_DIGEST_DIR` must point at storage the database server can't write (another disk, a mounted
   share or blob container), or the digests prove little; `AUDIT_EXPORT_DIR` (default the OS temp folder) needs room
