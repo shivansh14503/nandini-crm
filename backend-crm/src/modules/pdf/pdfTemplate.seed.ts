@@ -33,7 +33,7 @@ export async function ensurePdfTemplatesSeeded(): Promise<void> {
         const existing = await prisma.pdfTemplate.findFirst({ where: { module: template.module, name: template.name, isSystem: true } });
         if (!existing) {
             await prisma.pdfTemplate.create({
-                data: { name: template.name, module: template.module, isSystem: true, isActive: true, activatedAt: new Date(), isDefault: false, ...data, createdBy: SEED_USER, updatedBy: SEED_USER },
+                data: { name: template.name, module: template.module, isSystem: true, isActive: true, isDefault: false, ...data, createdBy: SEED_USER, updatedBy: SEED_USER },
             });
             created++;
             continue;
