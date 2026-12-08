@@ -679,10 +679,7 @@ shows a section only while one of its fields is on it.
 Each form with a detail page (`organizations`, `contacts`, `leads`, `opportunities`, `quotations`, `tickets`,
 `contracts`, `products`) › `submodules` = `[{ id, shown }]`: its detail view sidebar's submodules (any of the CRM's) in the admin's order
 (Form Builder › Submodules, CRM-280). No row, or a submodule not listed, = the form's built-in ones shown in order, the
-others off. `(company, sales.quotationSettings)` = Quotation Settings (SAL-01, CRM-297): `{ roundOff: boolean,
-companies: { [companyId]: { pdfTemplateId, validationPeriodId, termsTemplateId, paymentTermsId } } }` (ids of a QUOTATION
-`PdfTemplate` and of the quotation's Validation Period / Terms & Condition / Payment Terms dropdown options, each nullable;
-kept by id so renames keep them; an id no longer active reads as none). No row = Round Off on, no company defaults. `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
+others off. `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
 
 Record side drawer layouts (Form Customization › Drawer Layout, migration `20261123140000_drawer_layouts`):
 
