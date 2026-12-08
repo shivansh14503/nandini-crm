@@ -1315,9 +1315,12 @@ stays. Earlier entries below that mention partner companies are history.
 - [ ] SYS-03 Health and diagnostics — M, Should, P8
 
 **Reports and dashboards (RPT)**
-- [ ] RPT-01 Dashboards — L, Must, P5. Jira CRM-322. **Part 1** (2026-12-08): `Dashboard` table, `/api/dashboards`
+- [x] RPT-01 Dashboards — L, Must, P5. Jira CRM-322. **Part 1** (2026-12-08): `Dashboard` table, `/api/dashboards`
       (personal and role dashboards, home dashboard, the starter dashboard of standard reports, widget runs cached
-      120 s per user; system-design §8.33, api-plan §2.21). Part 2: the Dashboard page and widget editor.
+      120 s per user; system-design §8.33, api-plan §2.21). **Part 2** (2026-12-08): the Dashboard page (`/dashboard`,
+      `?id=`; `components/dashboards`) replaces the static welcome card: widget grid (number / chart / list, a third,
+      half or whole row), dashboard picker, New / Save a copy / Details / Delete / "Open on this dashboard", and the
+      widget editor (drag to reorder, or Position in the widget dialog). Role dashboards for Users & roles admins.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

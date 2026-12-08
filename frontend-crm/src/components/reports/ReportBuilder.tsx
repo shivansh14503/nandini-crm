@@ -26,11 +26,10 @@ import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import type { ReportDefinition, ReportDto, ReportKind, ReportModule, SummaryDefinition, SummaryReportResult, TableDefinition } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
-import { ReportChart, type ChartPoint } from './ReportChart';
-import { SummaryTableView, TableResultView } from './ReportResults';
+import { SummaryChart, SummaryTableView, TableResultView } from './ReportResults';
 import { SummarySetup, TableSetup } from './ReportSetupPanel';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
-import { defaultDefinition, definitionKey, fieldLabelSx, formatMeasure, hintSx, withCriteria } from './reportUi';
+import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withCriteria } from './reportUi';
 
 /**
  * The report builder (RPT-02, Jira CRM-314): pick a module, a table (columns, sort) or a summary (groups, totals,
@@ -392,30 +391,9 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
 
 /** A summary's chart (first grouping, by the first total or the record count) above its table. */
 function SummaryResult({ result, chart }: { result: SummaryReportResult; chart: SummaryDefinition['chart'] }) {
-    const measure = result.measures[0];
-    const levelRows = result.groups.length > 1 ? result.subtotals : result.rows;
-    const points: ChartPoint[] = levelRows.map((row) => {
-        const value = measure ? (row.values[0] ?? 0) : row.count;
-        return { key: row.keys[0]?.value ?? '', label: row.keys[0]?.label ?? '', value, display: measure ? formatMeasure(row.values[0] ?? null, measure) : fmtCount(row.count) };
-    });
-    const showChart = chart !== 'none' && result.groups.length > 0;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, minWidth: 0 }}>
-            {showChart && (
-                <Box component="figure" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
-                    <Typography component="figcaption" sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                        {measure ? measure.label : 'Records'} by {result.groups[0].label}
-                    </Typography>
-                    <ReportChart
-                        chart={chart}
-                        points={points}
-                        valueLabel={measure ? measure.label : 'Records'}
-                        byPeriod={Boolean(result.groups[0].bucket)}
-                        additive={!measure || measure.fn === 'sum'}
-                        formatValue={(v) => (measure ? formatMeasure(v, measure) : fmtCount(v))}
-                    />
-                </Box>
-            )}
+            <SummaryChart result={result} chart={chart} />
             <SummaryTableView result={result} />
         </Box>
     );

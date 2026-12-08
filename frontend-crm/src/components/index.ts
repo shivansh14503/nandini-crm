@@ -6,7 +6,6 @@ export * from './common/CommonFormLayout';
 export * from './auth/AuthCard';
 export * from './auth/LoginForm';
 export * from './layout/Navbar';
-export * from './dashboard/AccountDetailsCard';
 export { default as OrganizationForm } from './organizations/OrganizationForm';
 export * from './organizations/OrganizationsMasterView';
 export * from './organizations/QuickCreateDrawer';
