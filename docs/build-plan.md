@@ -958,7 +958,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P1 Security and users (M1) | SEC-01, SEC-02, SEC-07, SEC-10, SEC-11, SEC-12, DAT-03 | Admin sets password, lockout and session rules; a leaver's records move in one step; an HR role manages users only | 17 PRs |
 | P2 Data quality and data tools (M1) | DAT-01, DAT-02, DAT-04 to DAT-08, F-05 | Duplicates caught the same way in forms, import and API; two organizations merged with all their records; database size and backup age on screen | 21 PRs |
 | P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
-| P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04, COM-01 | A quotation is revised as R1, R2 and emailed with its PDF from a template | 20 PRs |
+| P4 Sales setup (M1) | SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was built then removed; COM-01 not built | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
 | P6 Cutover (M1) | DAT-09, plus Phase 6 items (CI, deployment files, backup runbook) | Old data imported and checked; the old CRM read only for a month, then off | 5 PRs |
 | P7 Customization depth (M2) | Dropped 2026-12-08 at the owner's request (Jira CRM-302): no Customization (CUS) items | n/a | none |
@@ -1101,10 +1101,8 @@ stays. Earlier entries below that mention partner companies are history.
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14
 
 **Sales configuration (SAL)**
-- [ ] SAL-01 Quotation settings — M, Must, P4. Jira CRM-297. **PR A** (2026-12-08): Admin › Sales setup › Quotation
-      Settings with the Defaults (default Round Off on new opportunities; per issuing company the PDF template and the
-      starting Validation Period, Terms & Condition and Payment Terms), applied on the new quotation form and when
-      printing (system-design §8.31, api-plan §2.20). Next: PR B Terms library, PR C Tax rates.
+- [ ] SAL-01 Quotation settings — M, Must, P4. **Dropped** 2026-12-08 (Jira CRM-305): built in two parts (#281, #284) then
+      removed completely at the owner's request; P4 closed without it.
 - [x] SAL-02 Quotation revisions — L, Must, P4. Done 2026-12-03 (Jira CRM-235 / 236 / 237 / 206 / 250): "Revise
       Quotation" beside Edit (drawer and page, for anyone with Create on Quotations) makes `<original>-R1`, `-R2`…;
       only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product
@@ -1130,7 +1128,8 @@ stays. Earlier entries below that mention partner companies are history.
 - [ ] SVC-03 Customer satisfaction — M, Later, P14
 
 **Communication channels (COM)**
-- [ ] COM-01 Customer email templates and sending — L, Must, P4
+- [ ] COM-01 Customer email templates and sending — L, Must. Not built: P4 was closed without it on 2026-12-08
+      (Jira CRM-305).
 - [ ] COM-02 Notification centre — M, Should, P8
 - [ ] COM-03 WhatsApp Business — XL, Should, P12
 - [ ] COM-04 SMS — M, Later, P12

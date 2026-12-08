@@ -33,8 +33,6 @@ export interface PdfActionsButtonProps {
     /** `split` (page headers) or a compact `icon` button (drawer headers). */
     variant?: 'split' | 'icon';
     disabled?: boolean;
-    /** The template this record prints with unless the user picks another (a quotation's issuing company's, SAL-01). */
-    preferredTemplateId?: string | null;
 }
 
 const gradient = 'linear-gradient(135deg, var(--crm-fill-blue-700) 0%, var(--crm-fill-blue-600) 100%)';
@@ -66,12 +64,12 @@ const iconButtonSx = {
 } as const;
 
 /** "Print / PDF" split button: preview (main action), download, print and the template to use. */
-export function PdfActionsButton({ module, recordId, variant = 'split', disabled, preferredTemplateId }: PdfActionsButtonProps) {
+export function PdfActionsButton({ module, recordId, variant = 'split', disabled }: PdfActionsButtonProps) {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const [open, setOpen] = useState(false);
     const templatesQuery = usePdfTemplates({ module });
     const templates = templatesQuery.data;
-    const { selected, select } = useSelectedPdfTemplate(module, templates, preferredTemplateId);
+    const { selected, select } = useSelectedPdfTemplate(module, templates);
     const { preview, download, print, busy, toast, closeToast } = usePdfActions({ module, recordId });
 
     const noTemplates = templatesQuery.isSuccess && (templates?.length ?? 0) === 0;

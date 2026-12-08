@@ -4360,23 +4360,3 @@ Admin › Company Details opens with a **Company Profile** section card (`Compan
 - **Business time zone**: shown read only. It is the server's `BUSINESS_TIMEZONE`, used by business hours, reminders
   and scheduled jobs.
 
-### 8.31 Quotation settings (SAL-01, CRM-297)
-
-Admin › Sales setup › **Quotation Settings** (`/admin/quotation-settings`, `components/settings/quotation-settings`)
-saves the `sales.quotationSettings` setting (`modules/quotation-settings`). Part 1 (Defaults):
-
-- **Round Off** a new opportunity's form starts with (`OpportunityForm`, applied once the setting loads while the user
-  hasn't changed it, through `setStartingValues` so the form stays clean). A quotation is made from an opportunity and
-  keeps its Round Off. API creates (Convert Lead, imports) keep the built-in default, on.
-- **Per issuing company** (each active company of Admin › Company Details): the PDF template its quotations print with
-  and the Validation Period, Terms & Condition and Payment Terms a new quotation starts with. Stored as ids, read by
-  `GET /api/quotation-settings` as current option values (`useQuotationSettings`).
-  - New quotation (`useIssuingCompanyDefaults` in `CreateQuoteForm`): once the opportunity has loaded, the starting
-    company's defaults replace the Form Builder's (fields the caller passed or the user changed stay); picking another
-    Issuing Company fills in its defaults, and a field it has none for goes back to the Form Builder default while it
-    still holds the previous company's. A terms description follows its template while it is empty or still the old
-    template's text, like a pick by hand.
-  - PDF: `PdfActionsButton` takes `preferredTemplateId` (drawer and view page) and the print page uses it when the link
-    names no template; the user's own pick in the menu still wins. On the server `renderRecordPdf` without a template
-    asks the record's `RecordMeta.preferredTemplateId` (quotation: `quotationSettingsService.pdfTemplateFor(company)`,
-    which never throws) before the module default.
