@@ -186,10 +186,18 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
 
     const handleOrganizationPicked = (org: ExtendedOrganization) => setValue('organizationId', org.id, dirty);
 
+    // Clearing the contact also clears the number and email it filled in (as on the ticket and quotation forms).
+    const handleContactCleared = () => {
+        setValue('contactId', '', dirty);
+        setValue('contactNumber', '', touch);
+        setValue('contactEmail', '', touch);
+    };
+
+    // Clearing the organization also clears its contact and what that contact filled in (CRM-318).
     const handleOrganizationCleared = () => {
         setValue('organizationId', '', dirty);
         setValue('contact', '', dirty);
-        setValue('contactId', '', dirty);
+        handleContactCleared();
     };
 
     // Picking a contact fills in their number, email and organization.
@@ -291,7 +299,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                                 lookupType="contact"
                                 lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                                 onSelectRecord={handleContactPicked}
-                                onClearRecord={() => setValue('contactId', '', dirty)}
+                                onClearRecord={handleContactCleared}
                                 hint="Fills the number and email"
                                 placeholder="Search or select contact..."
                             />
