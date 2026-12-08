@@ -924,8 +924,8 @@ Dynamics 365 and Odoo, and every item's reasons and details, is the Claude Doc "
 (v2, 2026-12-01). This phase mirrors its items and order. Each item gets one Jira ticket in the CRM project (L and XL:
 one ticket per PR) when its work starts, and is ticked here when it merges.
 
-About 80 items in 15 sub-phases, grouped into three milestones: **M1** lets us switch off the old SuiteCRM (P0–P6,
-about 115 PRs, target early February 2027), **M2** makes the CRM industrial grade (P7–P11), **M3** adds extra
+About 80 items in 15 sub-phases, grouped into three milestones: **M1** covers P0–P5 (about 110 PRs, target early February
+2027), **M2** makes the CRM industrial grade (P8–P11), **M3** adds extra
 channels and platform features (P12–P14). Size is in PRs: S = 1, M = 2–3, L = 4–6, XL = 7 or more.
 
 **Two rules the engines follow.** Anything that must hold before a record is saved (layout and validation rules,
@@ -960,8 +960,6 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
 | P4 Sales setup (M1) | SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was built then removed; COM-01 not built | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
-| P6 Cutover (M1) | DAT-09, plus Phase 6 items (CI, deployment files, backup runbook) | Old data imported and checked; the old CRM read only for a month, then off | 5 PRs |
-| P7 Customization depth (M2) | Dropped 2026-12-08 at the owner's request (Jira CRM-302): no Customization (CUS) items | n/a | none |
 | P8 Automation (M2) | AUT-01, COM-02, SYS-01, SYS-03, RPT-04 | An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
 | P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
 | P10 Service desk (M2) | SVC-01, AUT-02 (tickets), AUT-04, SVC-02 | An email to support opens a ticket, assigned to a team, with an SLA timer that escalates on breach | 18 PRs |
@@ -1300,7 +1298,7 @@ stays. Earlier entries below that mention partner companies are history.
       (setting, 6–168) or there is none (at most once a day); a restore drill checklist and a log of drills
       (`RestoreDrill`, overdue after 90 days; `GET /api/admin/system-health/backups`, `POST …/restore-drills`). Backups themselves stay at SQL Server level (runbook: Phase 6). Needs a msdb user with
       SELECT on `backupset` / `backupmediafamily` / `restorehistory`; the page shows the GRANT.
-- [ ] DAT-09 SuiteCRM migration — L, Must, P6
+- [ ] DAT-09 SuiteCRM migration — Dropped 2026-12-08 at the owner's request (Jira CRM-325, with P6 Cutover)
 - [ ] DAT-10 Privacy tools — M, Later, P14
 
 **Monitoring and system (SYS)**
@@ -1340,7 +1338,8 @@ stays. Earlier entries below that mention partner companies are history.
 Stream Settings, AOD / Elasticsearch, AOP customer portal, Campaign Email Settings, Releases, License Configuration
 pages. Any of them comes back if asked.
 
-Exit (M1): the old CRM can be switched off: P0–P6 done, old data imported and checked.
+Exit (M1): P0–P5 done. P6 Cutover (old-data import) and P7 Customization depth were removed from the plan on
+2026-12-08 at the owner's request (Jira CRM-325); phase numbers P8 onwards are kept.
 
 ### Phase 20 — Development Projects (P2, started 2026-12-08)
 
