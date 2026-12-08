@@ -80,6 +80,19 @@ describe('PERMISSION_MODULES', () => {
     });
 });
 
+describe('module rights (Development Projects: Send versions, Test & close)', () => {
+    it('are Yes / No, given by Full access only, and need View', () => {
+        const dp = PERMISSION_MODULE_BY_KEY['development-projects'];
+        assert.deepEqual(levelsFor(dp, 'develop'), ['all', 'none']);
+        assert.equal(FULL_PERMISSIONS['development-projects'].develop, 'all');
+        assert.equal(OWN_RECORDS_PERMISSIONS['development-projects'].develop, 'none');
+        assert.equal(uniformPermissions('group')['development-projects'].test, 'none');
+        assert.equal(normalizePermissions({ 'development-projects': { view: 'none', develop: 'all' } })['development-projects'].develop, 'none');
+        assert.equal(normalizePermissions({ 'development-projects': { view: 'own', develop: 'all' } })['development-projects'].develop, 'all');
+        assert.equal(PERMISSION_MODULE_BY_KEY.leads.actions.includes('develop'), false);
+    });
+});
+
 describe('legacy roles (what each role name gave before Admin › Roles)', () => {
     it('keeps the old access', () => {
         assert.deepEqual(legacyRole('Admin'), {

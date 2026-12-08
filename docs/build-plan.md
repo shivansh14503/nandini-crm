@@ -1334,16 +1334,18 @@ Exit (M1): the old CRM can be switched off: P0–P6 done, old data imported and 
 
 Support › Development Projects (epic CRM-306): Support opens a Tally customization project, the developer sends
 versions, Support tests them until it passes, and the creator closes it with the final files. Plan: Claude Doc
-"Development Projects module: what it is and how we build it"; open questions Q1–Q20 there are built with the
-suggested answers until the owner answers.
+"Development Projects module: what it is and how we build it" (questions Q1–Q20 and the owner's answers).
 
 - [x] Step 1 — backend foundation (CRM-307, 2026-12-08): tables, roles, project API with requirements and files,
       list engine, audit, recycle bin, merge, document series `DP`, Form Builder fields (system design §8.31).
+- [x] Owner's answers (2026-12-08): all as suggested except Q2 (the opportunity button shows at Sales Stage PO,
+      Advance Received or Closed Won), Q6 B (everyone who opens a project sees the amounts), Q13 A (files in the
+      database, 25 MB). CRM-312: Send versions / Test & close rights in Admin › Roles; Developer picker by role (Q3).
 - [ ] Step 2 — list, New / Edit form and project view (CRM-308).
 - [ ] Step 3 — version loop: questions, versions with TCP, Passed / Issues found, automatic status (CRM-309).
 - [ ] Step 4 — emails, bell alerts and reminders (CRM-310).
 - [ ] Step 5 — closing with mandatory files, reopen, timeline (CRM-311).
-- [ ] Optional — start a project from a won Tally Customization opportunity.
+- [ ] Step 6 — "Create Development Project" on an opportunity at Sales Stage PO, Advance Received or Closed Won (Q2).
 
 ## Part 3 — Keeping these documents current
 

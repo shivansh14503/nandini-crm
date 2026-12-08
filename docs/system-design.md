@@ -4377,8 +4377,11 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
   with undo (status, requirements and files are blocked from undo), recycle bin, record merge, name write-through,
   merge fields, export record number "Project ID". Status is never set by the form: later steps' actions move it, and a
   Project Closed / Cancelled project is read only. No import.
-- **Developer picker**: `GET /api/development-projects/developers`: active users with Department `Development`
-  (Admin › Users), or every active user while nobody has it.
+- **Rights** (Admin › Roles, CRM-312, owner's answer Q3): besides View / Create / Edit / Delete / Export the module has
+  **Send versions** (`develop`) and **Test & close** (`test`), Yes / No, shown in the grid's "Other rights" column
+  (`MODULE_RIGHTS` in roles/permissions.ts). The Own / Group presets never give them; Full access does.
+- **Developer picker**: `GET /api/development-projects/developers`: active users whose role (its Admin › Roles row) has
+  Send versions, Super Admin's automatic access not counted; every active user while no role gives it to anyone.
 - **Files** go through `/api/files` with module `development-projects` (`recordFile.service.ts` `RECORD_FILE_RULES`):
   the opportunity types plus TCP, TDL, TXT, CSV, XML, JSON, ZIP, RAR, 7Z, 25 MB each, stored in the database like the
   other record files; a project file opens only for people who may view a project it is on.
