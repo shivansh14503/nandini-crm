@@ -36,7 +36,7 @@ import { getModuleColor, moduleForPath } from '@/theme/moduleColors';
 import { useAuth } from '../../context/AuthContext';
 import { GlobalSearch } from './GlobalSearch';
 import { ThemeModeToggle } from './ThemeModeToggle';
-import { APP_CONFIG, ROUTES } from '@/config/constants';
+import { ROUTES } from '@/config/constants';
 import { usePermissions } from '@/hooks/usePermissions';
 import { isAdminUser } from '@/utils/adminRoles';
 import type { PermissionModule } from '@/utils/permissions';
@@ -773,32 +773,6 @@ export function Navbar() {
                         }}
                     >
                         <CompanyLogo height={32} maxWidth={96} rounded />
-                        {/* Docked drawer: the name only stays on extra-wide screens, where there is room for it.
-                            Phones show the logo alone. */}
-                        <Box sx={{ display: docked ? { xs: 'none', xl: 'block' } : { xs: 'none', sm: 'block' } }}>
-                            <Typography
-                                sx={{
-                                    fontSize: '0.85rem',
-                                    fontWeight: 800,
-                                    color: 'var(--crm-gray-900)',
-                                    lineHeight: 1.15,
-                                    letterSpacing: '-0.01em',
-                                }}
-                            >
-                                {APP_CONFIG.companyName}
-                            </Typography>
-                            <Typography
-                                sx={{
-                                    fontSize: '0.62rem',
-                                    color: 'var(--crm-gray-500)',
-                                    lineHeight: 1.2,
-                                    letterSpacing: '0.04em',
-                                    textTransform: 'uppercase',
-                                }}
-                            >
-                                Enterprise CRM
-                            </Typography>
-                        </Box>
                     </Box>
 
                     {/* Nav pills (the menu drawer below `lg`) */}
