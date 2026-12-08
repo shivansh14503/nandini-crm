@@ -59,6 +59,8 @@ export const queryKeys = {
         context: (module: string, recordId: string) => ['pdf-templates', 'context', module, recordId] as const,
         /** Saved sections / blocks library of a module. */
         saved: (module: string) => ['pdf-templates', 'saved', module] as const,
+        /** Sample-data PDF of a saved template, per version (`updatedAt`) so an edit renders afresh. */
+        preview: (id: string, updatedAt: string) => ['pdf-templates', 'preview', id, updatedAt] as const,
     },
     /** Admin › Users (`/api/admin/users`); `notifyCrmUpdate('/api/admin/users')` refreshes it. */
     users: {
