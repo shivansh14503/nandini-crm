@@ -58,6 +58,12 @@ import { withoutMutedRecipients } from './notification.preferences.js';
  * up. Sent to every active, non-group admin of the Monitoring area (entityModule `jobs`, no entity id: opens Admin ›
  * Jobs Monitor); dedupe key per outage and admin. A system kind: no preference switch, always delivered.
  */
+/**
+ * `dev_project_update` / `dev_project_reminder` (Development Projects, CRM-310, development-projects/devProject.notify.ts):
+ * what happened on a project, to the people it concerns (creator, developer), and its reminders (a version waiting 2
+ * working days for its test; past the Expected Close Date). entityModule `development-projects`, entityId the project.
+ * System kinds: no preference switch (admins switch the reminders off in Admin › Development Projects).
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -72,6 +78,8 @@ export const NOTIFICATION_KINDS = [
     'security_alert',
     'system_health',
     'workers_down',
+    'dev_project_update',
+    'dev_project_reminder',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -81,7 +89,7 @@ export interface NotificationInput {
     kind: NotificationKind;
     title: string;
     body?: string | null;
-    /** CrmModuleKey of the record it is about (activities | contracts), or `admin-integrations` / `audit-log` / `system-health` / `jobs`, and its id. */
+    /** CrmModuleKey of the record it is about (activities | contracts | development-projects), or `admin-integrations` / `audit-log` / `system-health` / `jobs`, and its id. */
     entityModule?: string | null;
     entityId?: string | null;
     /** The moment it is about (activity start, renewal reminder). */

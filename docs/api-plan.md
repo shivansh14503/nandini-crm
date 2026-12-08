@@ -1,6 +1,6 @@
 # Nandini CRM — API Plan
 
-> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-08 (CRM-309: `/development-projects` version loop; CRM-307: `/development-projects`, `/files` module `development-projects`; earlier, as of 2026-12-05: DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
+> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-08 (CRM-310: development project bell kinds, `developmentProjects.reminders` setting, `dev_project_update` / `dev_project_reminder` email templates; CRM-309: `/development-projects` version loop; CRM-307: `/development-projects`, `/files` module `development-projects`; earlier, as of 2026-12-05: DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
 > `GET|POST /api/admin/imports/:id/undo`, `POST /:id/undo/cancel` (§2.11), `actions.undoImport` on IMPORT audit entries;
 > DAT-04 PR A: Import history
 > `/api/admin/imports` (§2.11), `POST /import/:entity` takes `headers` / `mapping` / `mappingId`, import job status
@@ -527,10 +527,11 @@ one.
 `NotificationDto` (empty values are `''`, never `null`):
 `{ id, kind: 'activity_reminder' | 'activity_assigned' | 'activity_invited' | 'contract_renewal' | 'calendar_sync_issue' |
 'calendar_sync_error' | 'calendar_invites_held' | 'integration_secret_expiring' | 'booking_created' | 'records_transferred' |
-'security_alert' | 'system_health', title, body, entityModule: 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' |
-'system-health' | '', entityId, dueAt (ISO or ''), actor
+'security_alert' | 'system_health' | 'workers_down' | 'dev_project_update' | 'dev_project_reminder', title, body, entityModule:
+'activities' | 'contracts' | 'development-projects' | 'admin-integrations' | 'audit-log' | 'system-health' | 'jobs' | '', entityId, dueAt (ISO or ''), actor
 (username, 'system' or ''), readAt (ISO, '' while unread), createdAt (ISO), href }`. `href` is the app route to open:
 activities `/calendar?activity=<id>` (the calendar opens the activity drawer), contracts `/contracts/<id>`,
+development projects `/development-projects/<id>` (`dev_project_update`, `dev_project_reminder`, CRM-310),
 `admin-integrations` `/admin/integrations` (entityId = the provider), or `/admin/integrations?tab=people&issue=calendar_problem`
 for the people digest (entityId `people:calendar_problem`), `audit-log` `/admin/audit-log?tab=alerts&alert=<id>` (a security
 alert, entityId = its id), `system-health` `/admin/system-health?tab=storage|backups` (entityId = the tab); computed when read, so older rows follow; otherwise `''`
@@ -628,6 +629,12 @@ the saved value no longer passes the setting's schema), `version` = null while n
 | GET | `/admin/settings/:key` | `SettingDto`; `404` for a key nobody registered |
 | PUT | `/admin/settings/:key` | `{ value, clientVersion: number \| null }` → `SettingDto`. `value` is validated by the setting's own schema (400 with paths `value.<field>`); `clientVersion` is the version the screen showed (null when it showed the default): `409 SETTING_VERSION_CONFLICT` when someone saved or reset since. Saving the stored value writes nothing. Audited `Setting` CREATE / UPDATE (Configuration, the changed fields, `_meta.label`) |
 | DELETE | `/admin/settings/:key` | `{ clientVersion }` → `SettingDto` back at the default (same `409`). Audited `Setting` DELETE; nothing saved = nothing to do |
+
+The development project reminders are the setting `developmentProjects.reminders` (area service, CRM-310; Admin ›
+Development Projects `/admin/development-projects`): `{ testing, overdue }`, both on by default. `testing`: the
+creator hears once of a version still Waiting for its test 2 working days after it was sent; `overdue`: the creator and
+the developer hear every working day while a project not Deployed, Closed, Cancelled or On Hold is past its Expected
+Close Date. Both ring the bell (`dev_project_reminder`) and email (template `dev_project_reminder`).
 
 The security alert rules are the setting `security.alertRules` (area monitoring, SEC-12; Admin ›
 Audit Log › Alerts › Alert rules): `{ failedSignIns: { enabled, threshold (2 – LOGIN_RATE_LIMIT_MAX, default 10, checked

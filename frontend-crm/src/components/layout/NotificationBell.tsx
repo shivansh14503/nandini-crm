@@ -18,6 +18,8 @@ import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
+import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
+import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
 import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
@@ -29,7 +31,7 @@ import {
     useNotifications,
     useUnreadNotificationCount,
 } from '@/hooks/queries/useNotifications';
-import { getModuleColor } from '@/theme/moduleColors';
+import { getModuleColor, type ModuleKey } from '@/theme/moduleColors';
 import type { CrmNotification } from '@/types/notification.types';
 import { addDays, instantToZonedWallClock, zonedDayOf } from '@/utils/zonedTime';
 import { formatBusinessInstant, formatDayLabel, formatWallTime, timeZoneAbbr, useBusinessClock } from '@/components/activities/activityTime';
@@ -80,11 +82,17 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     security_alert: GppMaybeOutlinedIcon,
     system_health: StorageOutlinedIcon,
     workers_down: EngineeringOutlinedIcon,
+    dev_project_update: IntegrationInstructionsOutlinedIcon,
+    dev_project_reminder: PendingActionsOutlinedIcon,
 };
 
-/** The icon tile takes the tint of the record's module (activities olive, contracts rose); others stay neutral. */
+/** Modules whose notifications' icon tile takes the module's tint; others stay neutral. */
+const TINTED_MODULES: readonly ModuleKey[] = ['activities', 'contracts', 'development-projects'];
+const isTinted = (entityModule: string): entityModule is ModuleKey => (TINTED_MODULES as readonly string[]).includes(entityModule);
+
+/** The icon tile takes the tint of the record's module (activities olive, contracts rose, development projects fuchsia). */
 function tileColors(entityModule: string) {
-    if (entityModule === 'activities' || entityModule === 'contracts') {
+    if (isTinted(entityModule)) {
         const color = getModuleColor(entityModule);
         return { background: color.soft, border: color.border, icon: color.text };
     }

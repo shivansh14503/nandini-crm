@@ -70,7 +70,7 @@ export interface OutboundCheckResult {
     outbound: OutboundEmailDto;
 }
 
-export type EmailTemplateKey = 'user_invite' | 'password_reset' | 'password_reset_self' | 'account_locked' | 'morning_summary' | 'security_alert' | 'system_health' | 'web_form_thank_you';
+export type EmailTemplateKey = 'user_invite' | 'password_reset' | 'password_reset_self' | 'account_locked' | 'morning_summary' | 'security_alert' | 'system_health' | 'web_form_thank_you' | 'dev_project_update' | 'dev_project_reminder';
 
 export interface EmailTemplateContent {
     subject: string;
