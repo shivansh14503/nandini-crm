@@ -59,6 +59,7 @@ import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
+import { blockedNextStages, useStageFormRules } from '@/utils/stageSettings';
 
 /** Set only by the Convert Lead flow, never picked by hand. */
 const CONVERT_ONLY_STATUSES = ['Converted'];
@@ -118,6 +119,8 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
     const response = useWatch({ control, name: 'customerResponse' }) ?? '';
     const closing = isEdit && closingStatuses.has(status);
     const wasClosed = closingStatuses.has(savedStatus);
+    // Statuses the saved one doesn't allow next (Form Builder › Stage Settings, CUS-01) can't be picked on an edit.
+    const blockedStatuses = blockedNextStages(useStageFormRules('leads'), isEdit ? savedStatus : null);
     const responseRequired = isEdit && (closing ? !wasClosed : wasClosed);
 
     // Customer Response → keep or reschedule the next follow-up (see FollowUpDecision).
@@ -283,7 +286,7 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                         label="Status"
                         hint="Default: New"
                         options={LEAD_STATUSES}
-                        disabledOptions={CONVERT_ONLY_STATUSES}
+                        disabledOptions={[...CONVERT_ONLY_STATUSES, ...blockedStatuses]}
                         placeholder="Select Status"
                         // Into or out of a closing status: drop or ask again the follow-up question.
                         onValueChange={(next, previous) => {

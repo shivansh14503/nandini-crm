@@ -702,7 +702,7 @@ the record in (`status`, `salesStage`; on an update only when the body sends it 
 current stage's `nextStages` doesn't list it (a list naming only removed options allows any), and one entry per field the
 new stage's `requiredFields` lists that is still empty ("Required to move to <Stage>.", custom fields as
 `['customFields', key]`; fields no longer active on the form are skipped). On create only the required fields apply.
-Imports' updates, mass updates and the kanban go through the same check; undo (Audit Log, "Undo this import") doesn't.
+Imports' updates and mass updates go through the same check; undo (Audit Log, "Undo this import") doesn't.
 New records the CRM makes itself (row imports, web forms, IndiaMART, Convert Lead) and automatic moves (New → In
 Process, Proposal/Price Quote when a quotation is raised) aren't checked. Converted leads and Quote Stages take no entry
 fields or next stages. Closed stages (Converted / "Closes the lead", Closed Won / Lost, the quotation rules

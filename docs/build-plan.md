@@ -1076,11 +1076,11 @@ changes for users until an admin turns them on.
       in rupees at each quotation's rate (CRM-292). Follow-up: the rate sources are not listed on Admin › Integrations.
 
 **Customization (CUS)**
-- [ ] CUS-01 Stage settings (probability, meaning on dropdown options) — M, Must, P4. PR A (2026-12-08, CRM-296):
+- [x] CUS-01 Stage settings (probability, meaning on dropdown options) — M, Must, P4. PR A (2026-12-08, CRM-296):
       Form Builder › **Stage Settings** on Leads, Opportunities and Quotations (probability, forecast category, fields
       required to enter, stages allowed next), option meta `stage`, the shared core `stage-settings/core`, checks on
-      lead / opportunity saves, default probabilities (system-design §8.31). PR B: the stage bar in the drawers and the
-      checks in the forms.
+      lead / opportunity saves, default probabilities (system-design §8.31). PR B: the stage bar in the lead,
+      opportunity and quotation drawers, and the same checks in the lead and opportunity forms.
 - [ ] CUS-02 Layout rules (show / hide / require) — L, Should, P7
 - [ ] CUS-03 Validation rules — M, Should, P7
 - [ ] CUS-04 Dependent dropdowns — M, Should, P7
