@@ -9,7 +9,7 @@ export const currencyService = {
         return (await apiClient.get<ApiResponse<QuotationCurrencies>>('/api/currencies')).data;
     },
 
-    /** Admin › Company › Currencies: the fetched rates of every currency and how the sources are doing. */
+    /** Admin › Company Formats › Currencies: the fetched rates of every currency and how the sources are doing. */
     async overview(): Promise<CurrencyOverview> {
         return (await apiClient.get<ApiResponse<CurrencyOverview>>('/api/admin/currencies')).data;
     },

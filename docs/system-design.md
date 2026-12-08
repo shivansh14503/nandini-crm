@@ -3332,8 +3332,9 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 
 One company-wide setting for how dates, times and numbers are **shown** (no per-user locale): date format (six
 patterns, default `DD-MMM-YYYY`), 12- or 24-hour time, Indian or international digit grouping. The currency is fixed
-(INR, `₹`, 2 decimals in documents; opportunities and quotations keep their own per-record currency) and the timezone
-stays `BUSINESS_TIMEZONE`. Stored in `CompanyFormatSettings` ([database design §4.31](database-design.md)), served by
+(INR, `₹`, 2 decimals in documents; a quotation may be in another currency, set on the page's Currencies tab, §8.29)
+and the timezone stays `BUSINESS_TIMEZONE`. The page has two tabs (CRM-294): Dates & numbers and Currencies, each
+saved on its own (`CompanyFormatsView` → `DisplayFormatsPanel`, `CurrenciesPanel`). Stored in `CompanyFormatSettings` ([database design §4.31](database-design.md)), served by
 `/api/company-formats` ([API plan §2.7](api-plan.md)).
 
 - **One formatter core.** `backend-crm/src/modules/company-formats/core/displayFormats.ts` is pure and dependency-free
@@ -4318,8 +4319,9 @@ The CRM's own currency is the Indian Rupee: product prices (MRP), opportunities 
 in another currency. Backend `modules/currencies`, API in api-plan §2.19; frontend `lib/currencies.ts` (catalog mirror,
 contract-tested), `types/currency.types.ts`, `hooks/queries/useCurrencies.ts`.
 
-- **Admin › Company › Currencies** (`/admin/currencies`, `components/settings/currencies/CurrenciesView.tsx`): the
-  `company.currencies` setting. Exchange rates card: each source on / off with its last answer or error and a Test
+- **Admin › Company Formats › Currencies** (the Currencies tab of `/admin/company-formats`, `?tab=currencies`;
+  `components/settings/company-formats/CurrenciesPanel.tsx`; its own page until CRM-294, `/admin/currencies` now redirects
+  there): the `company.currencies` setting, saved apart from the date and number formats. Exchange rates card: each source on / off with its last answer or error and a Test
   button, Fetch rates now, how often to fetch again (6 / 12 / 24 hours). Quotation currencies card (Offered / All
   currencies tabs, search): offer a currency, its latest fetched rate and source, a fixed rate that replaces it, and
   the rate quotations start with. INR is always offered. The fields are admin settings, not Form Builder fields.

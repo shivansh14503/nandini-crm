@@ -17,7 +17,7 @@ export function useQuotationCurrencies(enabled = true) {
 /** The `company.currencies` company setting. */
 export const useCurrencySettings = () => useAdminSetting<CurrencySettings>(CURRENCIES_SETTING_KEY);
 
-/** Admin › Company › Currencies: fetched rates and source health. */
+/** Admin › Company Formats › Currencies: fetched rates and source health. */
 export function useCurrencyOverview() {
     return useQuery({ queryKey: currencyKeys.overview, queryFn: () => currencyService.overview() });
 }

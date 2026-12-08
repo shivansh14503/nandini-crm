@@ -202,7 +202,7 @@ app.use('/api/admin/imports', importHistoryRouter);
 app.use('/api/admin/exports', exportHistoryRouter);
 app.use('/api/admin/recycle-bin', recycleBinRouter);
 app.use('/api/admin/business-hours', businessHoursRouter);
-// Currencies and exchange rates (ORG-04): the quotation Currency dropdown with starting rates, and Admin › Company › Currencies.
+// Currencies and exchange rates (ORG-04): the quotation Currency dropdown with starting rates, and Admin › Company Formats › Currencies.
 app.use('/api/currencies', currencyRouter);
 app.use('/api/admin/currencies', currencyAdminRouter);
 app.use('/api/admin/auto-assignment', autoAssignAdminRouter);

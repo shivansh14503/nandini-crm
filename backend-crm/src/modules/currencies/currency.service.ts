@@ -13,7 +13,7 @@ import { fetchRates, RATE_SOURCE_LABELS } from './rateSources.js';
  * `ModuleSetting` row (`system` / `exchangeRates`, JSON), read through a guarded cache key, with when it was fetched and
  * how each source last answered. Rates are fetched again when they are older than the admin's refresh interval: the
  * next read after that starts a fetch in the background (and waits for it only while there are no rates at all), so no
- * timer runs. A failed fetch is not tried again for 10 minutes; Admin › Company › Currencies can refresh at once.
+ * timer runs. A failed fetch is not tried again for 10 minutes; Admin › Company Formats › Currencies can refresh at once.
  *
  * Sources go in order (Frankfurter, then ExchangeRate-API), each only for the currencies the ones before it didn't
  * quote; a source that fails leaves the earlier rates in place. A fixed rate an admin sets wins over the fetched one.
@@ -340,7 +340,7 @@ export const currencyService = {
         if (code === BASE_CURRENCY || code === previous) return;
         const settings = await loadCurrencySettings();
         if (settings.quotationCurrencies.includes(code)) return;
-        const message = `${findCurrency(code)?.name ?? code} is not offered for quotations. Pick another currency, or ask an admin to add it in Admin › Currencies.`;
+        const message = `${findCurrency(code)?.name ?? code} is not offered for quotations. Pick another currency, or ask an admin to add it in Admin › Company Formats › Currencies.`;
         throw HttpError.badRequest(message, [{ path: ['currency'], message }]);
     },
 };

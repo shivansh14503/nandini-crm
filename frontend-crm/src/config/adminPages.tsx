@@ -10,7 +10,6 @@ import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined
 import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
-import CurrencyExchangeOutlinedIcon from '@mui/icons-material/CurrencyExchangeOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import DynamicFormOutlinedIcon from '@mui/icons-material/DynamicFormOutlined';
 import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
@@ -163,11 +162,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'company-formats',
         area: 'company',
         title: 'Company Formats',
-        description: 'Pick how dates, times and numbers appear across the CRM, PDFs and emails, with a live preview. One setting for everyone.',
+        description: 'Pick how dates, times and numbers appear across the CRM, PDFs and emails, and which currencies quotations can be in, with their exchange rates. One setting for everyone.',
         icon: <TranslateOutlinedIcon />,
         href: ROUTES.COMPANY_FORMATS,
-        highlights: ['Date', 'Time', 'Number grouping', 'Preview'],
-        keywords: ['locale', 'date format', 'time format', 'number format', 'lakh', 'crore', 'currency format'],
+        highlights: ['Date', 'Time', 'Number grouping', 'Currencies', 'Exchange rates'],
+        keywords: ['locale', 'date format', 'time format', 'number format', 'lakh', 'crore', 'currency format', 'currencies', 'exchange rate', 'forex', 'conversion', 'usd', 'dollar', 'euro', 'frankfurter', 'fixed rate'],
     },
     {
         key: 'document-series',
@@ -198,16 +197,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_BUSINESS_HOURS,
         highlights: ['Opening hours', 'Weekly off', 'Lunch break', 'Holidays closed'],
         keywords: ['working hours', 'office hours', 'shift', 'working days', 'weekly off', 'business days', 'opening hours', 'timings'],
-    },
-    {
-        key: 'currencies',
-        area: 'company',
-        title: 'Currencies',
-        description: 'Choose the currencies quotations can be in, where the exchange rates come from and how often they are fetched, and set fixed rates.',
-        icon: <CurrencyExchangeOutlinedIcon />,
-        href: ROUTES.ADMIN_CURRENCIES,
-        highlights: ['Quotation currencies', 'Live exchange rates', 'Fixed rates', 'No GST outside INR'],
-        keywords: ['exchange rate', 'forex', 'currency', 'conversion', 'usd', 'dollar', 'euro', 'frankfurter', 'rates'],
     },
     // Customization
     {

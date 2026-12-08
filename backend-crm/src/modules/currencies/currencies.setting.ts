@@ -3,7 +3,7 @@ import { defineSetting } from '../settings/settings.registry.js';
 import { EXCHANGE_RATE_DECIMALS, FOREIGN_CURRENCY_CODES, MAX_EXCHANGE_RATE } from './currency.catalog.js';
 
 /**
- * Currencies (admin plan ORG-04, Jira CRM-291; Admin › Company › Currencies): which currencies the quotation Currency
+ * Currencies (admin plan ORG-04, Jira CRM-291; Admin › Company Formats › Currencies): which currencies the quotation Currency
  * dropdown offers besides INR, the exchange rate sources, how often rates are fetched again, and fixed rates an admin
  * sets instead of the fetched ones. A company setting of the settings registry (Company area; versioned saves, audited
  * as Configuration). Frontend `types/currency.types.ts` mirrors the key, the sources, the refresh choices and the default.
