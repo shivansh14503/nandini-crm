@@ -27,6 +27,7 @@ const TicketForm = dynamic(() => import('@/components/tickets/TicketForm'), { ss
 const ContractForm = dynamic(() => import('@/components/contracts/ContractForm'), { ssr: false });
 const ReferralForm = dynamic(() => import('@/components/referrals/ReferralForm'), { ssr: false });
 const ActivityForm = dynamic(() => import('@/components/activities/ActivityForm'), { ssr: false });
+const DevelopmentProjectForm = dynamic(() => import('@/components/development-projects/DevelopmentProjectForm'), { ssr: false });
 
 /** The module's create form; every tab must be mounted (the organization form only mounts its active tab). */
 function ModuleForm({ module }: { module: CrmModuleKey }) {
@@ -57,6 +58,8 @@ function ModuleForm({ module }: { module: CrmModuleKey }) {
             return <ReferralForm mode="create" />;
         case 'activities':
             return <ActivityForm mode="create" />;
+        case 'development-projects':
+            return <DevelopmentProjectForm mode="create" />;
         default:
             return null;
     }

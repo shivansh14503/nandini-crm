@@ -150,8 +150,8 @@ type EntityModule = { [K in QueryEntity]: (typeof queryKeys)[K] extends EntityQu
 
 /** Modules whose rows store a copy of a record's name, and the field holding that name (backend shared/nameSync.ts). */
 const NAME_COPIED_INTO: Partial<Record<QueryEntity, readonly EntityModule[]>> = {
-    organizations: ['contacts', 'opportunities', 'quotations', 'tickets', 'contracts', 'activities'],
-    contacts: ['opportunities', 'quotations', 'tickets', 'contracts', 'activities'],
+    organizations: ['contacts', 'opportunities', 'quotations', 'tickets', 'contracts', 'development-projects', 'activities'],
+    contacts: ['opportunities', 'quotations', 'tickets', 'contracts', 'development-projects', 'activities'],
     referrals: ['leads', 'opportunities'],
 };
 const NAME_FIELD: Partial<Record<QueryEntity, string>> = { organizations: 'organizationName', contacts: 'name', referrals: 'name' };

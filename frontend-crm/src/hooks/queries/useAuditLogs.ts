@@ -13,6 +13,7 @@ export type AuditEntityType =
     | 'products'
     | 'tickets'
     | 'contracts'
+    | 'development-projects'
     | 'activities'
     | 'referrals'
     /** Form Customization admin trail: the id is a module key, `shared`, or `all`. */

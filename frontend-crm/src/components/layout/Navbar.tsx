@@ -512,6 +512,7 @@ const CREATE_ITEMS: readonly { label: string; href: string; module: PermissionMo
     { label: 'Opportunity', href: '/opportunities/new', module: 'opportunities' },
     { label: 'Ticket', href: ROUTES.TICKET_NEW, module: 'tickets' },
     { label: 'Contract', href: ROUTES.CONTRACT_NEW, module: 'contracts' },
+    { label: 'Development Project', href: ROUTES.DEVELOPMENT_PROJECT_NEW, module: 'development-projects' },
     { label: 'Referral', href: ROUTES.REFERRAL_NEW, module: 'referrals' },
     { label: 'Activity', href: ROUTES.ACTIVITY_NEW, module: 'activities' },
 ];

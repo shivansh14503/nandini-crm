@@ -58,6 +58,7 @@ export const NAV_ITEMS: readonly NavGroup[] = [
         items: [
             { label: 'Tickets', href: ROUTES.TICKETS, module: 'tickets' },
             { label: 'Contracts', href: ROUTES.CONTRACTS, module: 'contracts' },
+            { label: 'Development Projects', href: ROUTES.DEVELOPMENT_PROJECTS, module: 'development-projects' },
         ],
     },
     {
