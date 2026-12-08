@@ -469,6 +469,16 @@
   --crm-chart-audit-data: #2563EB;
   --crm-chart-audit-config: #D97706;
   --crm-chart-audit-security: #E11D48;
+
+  /* Report charts (RPT-02): categorical slots in this fixed order, then "Other". Validated as a set on white
+     (adjacent colour-blind ΔE ≥ 11.8, normal ≥ 20.5); slots 2–5 sit below 3:1, so pies keep their legend and table. */
+  --crm-chart-series-1: #257DE0;
+  --crm-chart-series-2: #F47230;
+  --crm-chart-series-3: #00B894;
+  --crm-chart-series-4: #F2A600;
+  --crm-chart-series-5: #EE7FAC;
+  --crm-chart-series-6: #008A17;
+  --crm-chart-other: #A8B3C2;
 }
 
 .dark {
@@ -528,4 +538,14 @@
   --crm-chart-audit-data: #5E9E3D;
   --crm-chart-audit-config: #9575E6;
   --crm-chart-audit-security: #E0546A;
+
+  /* Report charts: the same six hues stepped for the dark surface (validated on #151E2E: adjacent colour-blind
+     ΔE ≥ 10.1, all ≥ 3:1). */
+  --crm-chart-series-1: #338CED;
+  --crm-chart-series-2: #E76624;
+  --crm-chart-series-3: #00A888;
+  --crm-chart-series-4: #D28E05;
+  --crm-chart-series-5: #E24D8B;
+  --crm-chart-series-6: #0AAC23;
+  --crm-chart-other: #4B5A70;
 }

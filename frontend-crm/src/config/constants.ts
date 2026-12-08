@@ -61,6 +61,10 @@ export const ROUTES = {
     ACTIVITY_DETAIL: (id: string | number) => `/activities/${id}`,
     ACTIVITY_EDIT: (id: string | number) => `/activities/${id}/edit`,
     CALENDAR: '/calendar',
+    /** Reports (RPT-02): saved reports; `/reports/new` builds one, `/reports/<id>` opens a saved one. */
+    REPORTS: '/reports',
+    REPORT_NEW: '/reports/new',
+    REPORT_DETAIL: (id: string) => `/reports/${encodeURIComponent(id)}`,
     DOCUMENTS: '/documents',
     DOCUMENT_DETAIL: (id: string | number) => `/documents/${id}`,
     REFERRALS: '/referrals',

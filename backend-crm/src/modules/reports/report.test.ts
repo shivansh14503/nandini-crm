@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { reportCatalog, sortKeyOf } from './report.catalog.js';
 import { reportDefinitionSchema, type SummaryDefinition } from './report.definition.js';
-import { EMPTY_GROUP_LABEL, groupLabeler, measureCell, orderSummaryRows, summaryColumns } from './report.run.js';
+import { EMPTY_GROUP_LABEL, groupLabeler, measureCell, orderSummaryRows, summaryColumns, summaryFileRows } from './report.run.js';
 import { unknownDefinitionKeys } from './report.service.js';
 
 /** RPT-02 (Jira CRM-314): what reports offer, how definitions parse, and how summary rows read. */
@@ -233,6 +233,30 @@ describe('orderSummaryRows', () => {
                 ['b', 1.2346],
             ],
         );
+    });
+});
+
+describe('summaryFileRows', () => {
+    it('follows each first-level value with its subtotal line', () => {
+        const row = (a: string, b: string, count: number) => ({ keys: [{ value: a, label: a.toUpperCase() }, { value: b, label: b }], count, values: [count * 10] });
+        const lines = summaryFileRows({
+            rows: [row('x', 'p', 1), row('x', 'q', 2), row('y', 'p', 3)],
+            subtotals: [
+                { keys: [{ value: 'x', label: 'X' }], count: 3, values: [15] },
+                { keys: [{ value: 'y', label: 'Y' }], count: 3, values: [30] },
+            ],
+        });
+        assert.deepEqual(
+            lines.map((l) => [...l.labels, l.count, l.values[0]]),
+            [
+                ['X', 'p', 1, 10],
+                ['X', 'q', 2, 20],
+                ['X total', '', 3, 15],
+                ['Y', 'p', 3, 30],
+                ['Y total', '', 3, 30],
+            ],
+        );
+        assert.equal(summaryFileRows({ rows: [row('x', 'p', 1)], subtotals: [] }).length, 1);
     });
 });
 
