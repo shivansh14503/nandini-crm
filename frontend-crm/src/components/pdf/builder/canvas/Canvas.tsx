@@ -1,13 +1,15 @@
 'use client';
 
-import React, { memo, useCallback, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Box, Tooltip, Typography } from '@mui/material';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import {
     BLOCK_LABELS,
     PAGE_DIMENSIONS_MM,
     bandBaseCss,
+    bandMarginMm,
     blockCss,
     columnCss,
     renderBlockContent,
@@ -388,7 +390,40 @@ const SectionView = memo(function SectionView({ section, band, index, count, the
 
 // ─── Bands & page ───────────────────────────────────────────────────────────────
 
-function BandView({ doc, band }: { doc: PdfDocument; band: Band }) {
+/**
+ * The PDF prints the header / footer inside the top / bottom margin and grows that margin when the band is taller
+ * (document/bandFit.ts). Returns the margin the PDF will use (mm) when it is larger than the template's, else null.
+ */
+function useGrownMargin(band: Band, doc: PdfDocument, pageWidthMm: number, bandRef: React.RefObject<HTMLDivElement | null>, contentRef: React.RefObject<HTMLDivElement | null>): number | null {
+    const [contentMm, setContentMm] = useState(0);
+    const hasSections = doc[band].length > 0;
+    useEffect(() => {
+        const bandEl = bandRef.current;
+        const contentEl = contentRef.current;
+        if (band === 'body' || !hasSections || !bandEl || !contentEl) {
+            setContentMm(0);
+            return;
+        }
+        const measure = () => {
+            // Both rects carry the canvas zoom, so the ratio gives true millimetres.
+            const pxPerMm = bandEl.getBoundingClientRect().width / pageWidthMm;
+            if (pxPerMm > 0) setContentMm(contentEl.getBoundingClientRect().height / pxPerMm);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(contentEl);
+        observer.observe(bandEl);
+        return () => observer.disconnect();
+    }, [band, hasSections, pageWidthMm, bandRef, contentRef]);
+    if (band === 'body' || contentMm === 0) return null;
+    const m = doc.page.margins;
+    const offset = band === 'header' ? m.header : m.footer;
+    const margin = band === 'header' ? m.top : m.bottom;
+    const needed = bandMarginMm(contentMm + offset);
+    return needed > margin ? needed : null;
+}
+
+function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pageWidthMm: number }) {
     const target = useDropTarget();
     const active = useActiveDrag();
     const { setNodeRef, isOver } = useDroppable({ id: `drop-band:${band}`, data: { target: 'band', band } satisfies DropZone });
@@ -396,10 +431,18 @@ function BandView({ doc, band }: { doc: PdfDocument; band: Band }) {
     const endBar = (target?.kind === 'section' || target?.kind === 'newSection') && target.band === band && target.index === sections.length;
     const m = doc.page.margins;
     const isBody = band === 'body';
+    const bandRef = useRef<HTMLDivElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const setBandEl = useCallback((node: HTMLElement | null) => {
+        bandRef.current = node as HTMLDivElement | null;
+    }, []);
+    const ref = useMergedRef(setNodeRef, setBandEl);
+    const grownMargin = useGrownMargin(band, doc, pageWidthMm, bandRef, contentRef);
+    const marginName = band === 'header' ? 'top' : 'bottom';
 
     return (
         <Box
-            ref={setNodeRef}
+            ref={ref}
             sx={{
                 position: 'relative',
                 pr: `${m.right}mm`,
@@ -417,7 +460,39 @@ function BandView({ doc, band }: { doc: PdfDocument; band: Band }) {
                 {BAND_LABELS[band]}
                 {!isBody ? ' · every page' : ''}
             </Typography>
-            <Box sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 0 }}>
+            {grownMargin !== null && (
+                <Tooltip
+                    arrow
+                    title={`The ${BAND_LABELS[band].toLowerCase()} is taller than the ${marginName} margin (${m[marginName]} mm), so the PDF makes the ${marginName} margin about ${Math.ceil(grownMargin)} mm to keep the body clear of it. To set this spacing yourself, raise the ${marginName} margin in Document settings.`}
+                >
+                    <Box
+                        data-testid={`pdf-band-overflow-${band}`}
+                        sx={{
+                            position: 'absolute',
+                            right: 6,
+                            [band === 'footer' ? 'bottom' : 'top']: 3,
+                            zIndex: 2,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 0.5,
+                            px: 0.75,
+                            py: 0.25,
+                            borderRadius: '4px',
+                            border: '1px solid var(--mui-palette-warning-softBorder)',
+                            backgroundColor: 'var(--mui-palette-warning-soft)',
+                            color: 'var(--mui-palette-warning-dark)',
+                            fontFamily: UI_FONT,
+                            fontSize: '9px',
+                            fontWeight: 600,
+                            cursor: 'help',
+                        }}
+                    >
+                        <WarningAmberRoundedIcon sx={{ fontSize: 12 }} />
+                        Taller than the {marginName} margin: PDF uses {Math.ceil(grownMargin)} mm
+                    </Box>
+                </Tooltip>
+            )}
+            <Box ref={contentRef} sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 0 }}>
                 {sections.map((section, i) => (
                     <SectionView key={section.id} section={section} band={band} index={i} count={sections.length} theme={doc.theme} />
                 ))}
@@ -466,7 +541,7 @@ export function Canvas({ zoom }: { zoom: number }) {
                     '& img': { maxWidth: '100%' },
                 }}
             >
-                <BandView doc={doc} band="header" />
+                <BandView doc={doc} band="header" pageWidthMm={width} />
                 <Box
                     sx={{
                         flex: 1,
@@ -476,9 +551,9 @@ export function Canvas({ zoom }: { zoom: number }) {
                         backgroundPosition: '0 4mm',
                     }}
                 >
-                    <BandView doc={doc} band="body" />
+                    <BandView doc={doc} band="body" pageWidthMm={width} />
                 </Box>
-                <BandView doc={doc} band="footer" />
+                <BandView doc={doc} band="footer" pageWidthMm={width} />
             </Box>
         </Box>
     );

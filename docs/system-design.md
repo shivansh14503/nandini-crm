@@ -2696,6 +2696,13 @@ flowchart LR
   (`GET /api/audit-logs/pdf-templates/:id`, admins only) in the shared `AuditTrailTimeline`, newest first (CRM-330;
   this replaced the list's date columns, and migration `20270212090000_drop_pdf_template_active_dates` drops the
   `activatedAt` / `inactivatedAt` columns CRM-326 added).
+- **Tall headers and footers (CRM-333):** Chromium prints the header / footer templates inside the top / bottom page
+  margin and starts the body at that margin, so a band taller than its margin would cover the top (or bottom) of the
+  body, while the builder canvas simply stacks the bands. Before printing, `puppeteerRenderer.ts` lays the wrapped
+  header / footer out at the page width (`renderer/bandFit.ts`), measures them and grows the top / bottom margin to
+  `content + 5.4 mm Chromium inset + 2 mm gap` when that is larger (`document/bandFit.ts`: `fitMarginsToBands`,
+  shared with the canvas). Bands that fit keep the template's margins. The canvas shows a "Taller than the top margin"
+  warning on the band when this happens, with the margin the PDF will use.
 - Module support is pluggable through `moduleAdapters.ts` (only `QUOTATION` today). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —
