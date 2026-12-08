@@ -5,6 +5,7 @@ export * from './useOrganizations';
 export * from './useContacts';
 export * from './useTickets';
 export * from './useContracts';
+export * from './useDevelopmentProjects';
 export * from './useActivities';
 export * from './useNotifications';
 export * from './useDocuments';

@@ -10,7 +10,7 @@ import { useController, type FieldPath, type FieldValues } from 'react-hook-form
 import { FormField } from '../FormField';
 import type { FieldSize } from '../fieldSizing';
 import { recordFileService } from '@/services/recordFile.service';
-import { RECORD_FILE_ACCEPT, formatFileSize, isRecordFile, type RecordFile, type RecordFileModule } from '@/types/recordFile.types';
+import { RECORD_FILE_RULES, formatFileSize, isRecordFile, recordFileAccept, type RecordFile, type RecordFileModule } from '@/types/recordFile.types';
 
 export interface RhfFileUploadProps<T extends FieldValues> {
     name: FieldPath<T>;
@@ -49,7 +49,7 @@ const removeButtonSx = {
 } as const;
 
 /** Link that opens the uploaded file (PDFs and images in the browser, other files download). */
-function FileLink({ file }: { file: RecordFile }) {
+export function FileLink({ file }: { file: RecordFile }) {
     return (
         <Link
             href={recordFileService.fileUrl(file)}
@@ -74,7 +74,7 @@ function FileLink({ file }: { file: RecordFile }) {
 }
 
 /**
- * A file field: pick or drop one file (PDF, image, Word or Excel, up to 10 MB). It uploads at once and the field
+ * A file field: pick or drop one file (the module's types and size, RECORD_FILE_RULES). It uploads at once and the field
  * holds the uploaded file (`{ id, fileName, … }`), which the record links when it saves. The file can be opened,
  * replaced or removed; view mode shows a link to it.
  */
@@ -134,7 +134,7 @@ export function RhfFileUpload<T extends FieldValues>({ name, label, module, requ
                 ref={inputRef}
                 type="file"
                 hidden
-                accept={RECORD_FILE_ACCEPT}
+                accept={recordFileAccept(module)}
                 onChange={(e) => {
                     void upload(e.target.files?.[0]);
                     e.target.value = '';
@@ -220,7 +220,7 @@ export function RhfFileUpload<T extends FieldValues>({ name, label, module, requ
                             {uploading ? 'Uploading…' : 'Choose a file or drop it here'}
                         </Typography>
                         <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', lineHeight: 1.3 }}>
-                            PDF, image, Word or Excel · up to 10 MB
+                            {RECORD_FILE_RULES[module].summary}
                         </Typography>
                     </Box>
                 </Box>

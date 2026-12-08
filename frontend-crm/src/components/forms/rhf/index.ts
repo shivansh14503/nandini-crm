@@ -22,6 +22,7 @@ export * from './RhfAddressSection';
 export * from './CrmLineItemsSection';
 export * from './usePickedContactLocks';
 export * from './RhfFileUpload';
+export * from './RhfFileList';
 export * from './RhfSuggestField';
 export * from './useRecordFormSync';
 export * from './PhoneInput';

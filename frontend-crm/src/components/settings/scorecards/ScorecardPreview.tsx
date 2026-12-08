@@ -18,6 +18,7 @@ import {
 import { scorecardSumBy } from '@/components/common/scorecard/useModuleScorecard';
 import { resolveScorecard, type ResolvedScorecard } from '@/components/common/scorecard/scorecardUtils';
 import { leadStatusSummaryItemsFromCounts } from '@/components/leads/master/leadStatusCards';
+import { devProjectSummaryItemsFromCounts } from '@/components/development-projects/devProjectBadges';
 import { useActivityWindowCondition } from '@/components/activities/activityTime';
 import { ROUTES } from '@/config/constants';
 import { useModuleListSummary } from '@/hooks/queries/useListEngineQueries';
@@ -26,6 +27,12 @@ import { CRM_MODULE_LABELS, type CrmModuleKey, type FormConfigsPayload } from '@
 import { panelHeaderSx, surfaceSx } from '../form-customization/builderUi';
 import { draftConfig, type DraftMode, type ScorecardDraft } from './scorecardDraft';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+
+/** Lists whose built-in cards (no scorecard saved) are coded buckets over the status counts, not a default scorecard. */
+const BUILT_IN_STATUS_CARDS: Partial<Record<CrmModuleKey, (groups: readonly { value: string; count: number }[]) => StatusSummaryItem<string>[]>> = {
+    leads: leadStatusSummaryItemsFromCounts,
+    'development-projects': devProjectSummaryItemsFromCounts,
+};
 
 /** Each module's list screen. */
 const LIST_ROUTE: Record<CrmModuleKey, string> = {
@@ -93,14 +100,14 @@ export function ScorecardPreview({ module, configs, draft, mode, defaults }: Sco
     const info = SCORECARD_MODULES[module];
     // The scorecard the preview draws, and so the field it counts by and the total it shows.
     const scorecard = useMemo((): ResolvedScorecard | null => {
-        if (mode === 'off' || (mode === 'builtin' && module === 'leads')) return null;
+        if (mode === 'off' || (mode === 'builtin' && BUILT_IN_STATUS_CARDS[module])) return null;
         if (mode === 'builtin') return defaults ? resolveScorecard(defaultScorecardConfig(module, defaults), configs, module) : null;
         return resolveScorecard(draftConfig(module, draft), configs, module);
     }, [mode, module, defaults, configs, draft]);
-    // The Leads list's built-in cards count by status (as LeadsMasterView asks for them).
-    const builtinLeads = mode === 'builtin' && module === 'leads';
-    const groupBy = builtinLeads ? 'status' : (scorecard?.field.fieldKey ?? null);
-    const sumBy = builtinLeads ? null : scorecardSumBy(scorecard, module);
+    // The Leads and Development Projects lists' built-in cards count by status (as their master views ask for them).
+    const builtinCards = mode === 'builtin' ? BUILT_IN_STATUS_CARDS[module] : undefined;
+    const groupBy = builtinCards ? 'status' : (scorecard?.field.fieldKey ?? null);
+    const sumBy = builtinCards ? null : scorecardSumBy(scorecard, module);
     const { summary, total, unsupported, loading: summaryLoading, failed } = usePreviewSummary(module, groupBy, sumBy);
     const loading = mode !== 'off' && summaryLoading;
     const [activeId, setActiveId] = useState<string>(SCORECARD_ALL_ID);
@@ -109,13 +116,13 @@ export function ScorecardPreview({ module, configs, draft, mode, defaults }: Sco
 
     const items = useMemo((): StatusSummaryItem<string>[] | null => {
         if (mode === 'off') return null;
-        if (builtinLeads) return leadStatusSummaryItemsFromCounts(summary?.groups ?? []);
+        if (builtinCards) return builtinCards(summary?.groups ?? []);
         if (!scorecard) return null;
         // Server counts (a failed or unsupported load shows every card at 0).
         const counts = summary ? scorecardCountsFromSummary(summary) : zeroCounts(total ?? 0);
         const allLabel = mode === 'builtin' ? info.allLabel : draft.allLabel.trim() || info.allLabel;
         return buildScorecardCards({ scorecard, rows: [], counts, allLabel, allIcon: info.allIcon, amounts: scorecardAmountsOf<unknown>(module) }).items;
-    }, [mode, builtinLeads, scorecard, summary, total, module, draft.allLabel, info]);
+    }, [mode, builtinCards, scorecard, summary, total, module, draft.allLabel, info]);
     const recordCount = summary?.total ?? total ?? 0;
 
     // A card that is no longer shown falls back to the first ("All") card.

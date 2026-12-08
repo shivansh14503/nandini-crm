@@ -64,6 +64,7 @@ export const NO_PAST_DATES = {
         { name: 'billDate', label: 'Bill Date', kind: 'date' },
         { name: 'renewalReminderDate', label: 'Renewal Reminder Date', kind: 'dateTime' },
     ],
+    developmentProject: [{ name: 'expectedCloseDate', label: 'Expected Close Date', kind: 'date' }],
     quotation: [
         { name: 'quotationDate', label: 'Quotation Date', kind: 'date' },
         { name: 'validUntil', label: 'Valid Until', kind: 'date' },

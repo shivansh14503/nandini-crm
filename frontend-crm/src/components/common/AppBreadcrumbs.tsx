@@ -44,6 +44,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
     // Support
     tickets: 'Support',
     contracts: 'Support',
+    'development-projects': 'Support',
     cases: 'Support',
     sla: 'Support',
     helpdesk: 'Support',

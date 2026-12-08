@@ -33,6 +33,8 @@ export function recordHref(module: string, entityId: string): string | null {
             return ROUTES.TICKET_DETAIL(entityId);
         case 'contracts':
             return ROUTES.CONTRACT_DETAIL(entityId);
+        case 'development-projects':
+            return ROUTES.DEVELOPMENT_PROJECT_DETAIL(entityId);
         case 'referrals':
             return ROUTES.REFERRAL_DETAIL(entityId);
         case 'activities':

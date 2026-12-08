@@ -50,6 +50,9 @@ export const ROUTES = {
     CONTRACT_DETAIL: (id: string | number) => `/contracts/${id}`,
     CONTRACT_EDIT: (id: string | number) => `/contracts/${id}/edit`,
     DEVELOPMENT_PROJECTS: '/development-projects',
+    DEVELOPMENT_PROJECT_NEW: '/development-projects/new',
+    DEVELOPMENT_PROJECT_DETAIL: (id: string | number) => `/development-projects/${id}`,
+    DEVELOPMENT_PROJECT_EDIT: (id: string | number) => `/development-projects/${id}/edit`,
     // Activities & Calendar: the pages arrive with Calendar Phase 1 PR2.
     ACTIVITIES: '/activities',
     ACTIVITY_NEW: '/activities/new',
