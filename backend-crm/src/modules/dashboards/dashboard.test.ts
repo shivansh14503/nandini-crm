@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { AuthUser } from '../../types/user.types.js';
+import { parseWidgets, STARTER_DASHBOARD_ID, STARTER_WIDGETS, widgetsSchema, type Widget } from './dashboard.definition.js';
+import { dashboardCreateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetCacheKey } from './dashboard.service.js';
+import { standardReports } from '../reports/report.standard.js';
+
+/** RPT-01 (Jira CRM-322): who sees and changes a dashboard, which one the page opens on, and how widgets read. */
+
+const asha: AuthUser = { id: 1, username: 'asha', role: 'Sales' };
+const widget = (id: string, reportId = 'r1', extra: Partial<Widget> = {}): Widget => ({
+    id,
+    source: { kind: 'saved', reportId },
+    view: 'chart',
+    title: null,
+    size: 'medium',
+    ...extra,
+});
+
+describe('dashboard access', () => {
+    const personal = { scope: 'personal', owner: 'Asha', roleIdsJson: null };
+    const sales = { scope: 'role', owner: 'admin', roleIdsJson: '[3,7]' };
+
+    it('shows a personal dashboard to its owner only', () => {
+        assert.equal(mayOpenDashboard(personal, asha, 3, false), true);
+        assert.equal(mayOpenDashboard(personal, { ...asha, username: 'ravi' }, 3, true), false);
+        assert.equal(mayEditDashboard(personal, asha, false), true);
+        assert.equal(mayEditDashboard(personal, { ...asha, username: 'ravi' }, true), false);
+    });
+
+    it('shows a role dashboard to its roles and to role managers, and lets only managers change it', () => {
+        assert.equal(mayOpenDashboard(sales, asha, 7, false), true);
+        assert.equal(mayOpenDashboard(sales, asha, 4, false), false);
+        assert.equal(mayOpenDashboard(sales, asha, null, true), true);
+        assert.equal(mayEditDashboard(sales, asha, false), false);
+        assert.equal(mayEditDashboard(sales, asha, true), true);
+    });
+});
+
+describe('home dashboard', () => {
+    const rows = [
+        { id: 'mine', scope: 'personal', roleIdsJson: null },
+        { id: 'other-role', scope: 'role', roleIdsJson: '[9]' },
+        { id: 'sales', scope: 'role', roleIdsJson: '[3]' },
+    ];
+
+    it('opens on the chosen dashboard while it is still visible', () => {
+        assert.equal(resolveHomeId('mine', rows, 3), 'mine');
+        assert.equal(resolveHomeId(STARTER_DASHBOARD_ID, rows, 3), STARTER_DASHBOARD_ID);
+    });
+
+    it('falls back to the first dashboard of the role, then the starter', () => {
+        assert.equal(resolveHomeId('deleted', rows, 3), 'sales');
+        assert.equal(resolveHomeId(null, rows, 3), 'sales');
+        assert.equal(resolveHomeId(null, rows, 5), STARTER_DASHBOARD_ID);
+        assert.equal(resolveHomeId(null, rows, null), STARTER_DASHBOARD_ID);
+    });
+});
+
+describe('widgets', () => {
+    it('reads saved widgets, defaulting size and clearing an empty title', () => {
+        const [w] = parseWidgets(JSON.stringify([{ id: 'a', source: { kind: 'standard', reportId: 'tickets-by-status' }, view: 'number', title: '' }]));
+        assert.equal(w.size, 'medium');
+        assert.equal(w.title, null);
+        assert.deepEqual(parseWidgets('not json'), []);
+        assert.deepEqual(parseWidgets('[{"id":"a"}]'), []);
+    });
+
+    it('rejects repeated widget ids and unknown views', () => {
+        assert.equal(widgetsSchema.safeParse([widget('a'), widget('a')]).success, false);
+        assert.equal(widgetsSchema.safeParse([{ ...widget('a'), view: 'gauge' }]).success, false);
+        assert.equal(dashboardCreateSchema.safeParse({ name: '  ', widgets: [] }).success, false);
+        assert.equal(dashboardCreateSchema.parse({ name: 'Mine' }).scope, 'personal');
+    });
+
+    it('checks only widgets a change adds or repoints', () => {
+        const before = [widget('a', 'r1'), widget('b', 'r2')];
+        const next = [widget('b', 'r2', { size: 'large' }), widget('a', 'r9'), widget('c', 'r3')];
+        assert.deepEqual(
+            newWidgets(next, before).map((w) => w.id),
+            ['a', 'c'],
+        );
+    });
+
+    it('starts the starter dashboard on standard reports that exist', () => {
+        const ids = new Set(standardReports('2026-12-08').map((r) => r.id));
+        for (const w of STARTER_WIDGETS) {
+            assert.equal(w.source.kind, 'standard');
+            assert.ok(ids.has(w.source.reportId), `${w.source.reportId} is not a standard report`);
+        }
+        assert.equal(widgetsSchema.safeParse(STARTER_WIDGETS).success, true);
+    });
+
+    it('caches results per user and role, under the dashboard keys every record write drops', () => {
+        const definition = standardReports('2026-12-08')[0].definition;
+        const key = widgetCacheKey(asha, 'opportunities', definition, 'chart');
+        assert.ok(key.startsWith('cache:dashboard:widget:asha:Sales:'));
+        assert.notEqual(key, widgetCacheKey({ ...asha, role: 'Admin' }, 'opportunities', definition, 'chart'));
+        assert.notEqual(key, widgetCacheKey(asha, 'opportunities', definition, 'number'));
+    });
+});

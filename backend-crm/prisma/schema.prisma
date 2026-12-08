@@ -259,6 +259,8 @@ model UserPreference {
   outOfOfficeFrom       DateTime? @db.Date
   outOfOfficeTo         DateTime? @db.Date
   outOfOfficeMessage    String?   @db.NVarChar(200)
+  /// The dashboard the Dashboard page opens on (RPT-01): a `Dashboard.id`; NULL = the role's dashboard, else the starter.
+  homeDashboardId       String?   @db.NVarChar(50)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @default(now()) @updatedAt
 }
@@ -3446,4 +3448,26 @@ model Report {
   updatedAt         DateTime @default(now())
 
   @@unique([owner, name])
+}
+
+/// A dashboard (admin plan RPT-01, Jira CRM-322): widgets (number tile, chart, list) built from saved or standard
+/// reports (`widgetsJson`, modules/dashboards/dashboard.definition.ts). `personal` ones belong to `owner`; `role` ones
+/// are built by admins with the Users and security area and shown to the roles in `roleIdsJson`. Every widget runs
+/// with the viewer's own record access.
+model Dashboard {
+  id          String   @id @default(uuid()) @db.NVarChar(50)
+  name        String   @db.NVarChar(120)
+  description String?  @db.NVarChar(Max)
+  /// personal | role
+  scope       String   @db.NVarChar(10)
+  /// personal: the user it belongs to; role: the admin who created it.
+  owner       String   @db.NVarChar(50)
+  /// Role dashboards: JSON array of `Role.id`s.
+  roleIdsJson String?  @db.NVarChar(Max)
+  widgetsJson String   @db.NVarChar(Max)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+
+  @@index([owner])
+  @@index([scope])
 }

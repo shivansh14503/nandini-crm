@@ -1629,6 +1629,29 @@ days, Later (keys `1-overdue` … `4-later`). Keys no longer on the form are ski
 | PUT | `/api/reports/:id` | `{ name?, description? ('' / null clears), definition?, sharedRoleIds?, updatedAt }` → `ReportDto`. Owner only (404 for anyone else) · 409 `STALE_WRITE` · 409 `DUPLICATE_RECORD` |
 | DELETE | `/api/reports/:id` | → `{ id }`. Owner only (404) |
 
+### 2.21 Dashboards (RPT-01, Jira CRM-322) 🔐
+
+The Dashboard page (`modules/dashboards`, as of 2026-12-08). Any signed-in user. Personal dashboards are their owner's;
+role dashboards are shown to the roles they name and made and changed by admins with the **Users & roles** admin area
+(who see every role dashboard). The starter dashboard (`id: 'starter'`, standard reports only) is in code, read only.
+Widget: `{ id, source: { kind: 'saved' | 'standard', reportId }, view: 'number' | 'chart' | 'list', title?, size:
+'small' | 'medium' | 'large' }` (at most 24, unique ids).
+
+`DashboardDto = { id, name, scope: 'personal' | 'role' | 'starter', canEdit, isHome, description, roleIds, owner,
+ownerName, widgets: [widget + report: { name, module, kind: 'table' | 'summary' } | null (deleted or not open to the
+viewer)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/dashboards` | → `{ dashboards: [{ id, name, scope, canEdit, isHome }], homeId }`: the user's own and their role's (every role dashboard for Users & roles admins) by name, the starter last |
+| GET | `/api/dashboards/home` | → `DashboardDto`: the chosen home while still visible, else the first dashboard of the user's role, else the starter |
+| PUT | `/api/dashboards/home` | `{ dashboardId: id \| 'starter' \| null (the default) }` → `{ homeId }`. 404 for a dashboard the user can't open |
+| POST | `/api/dashboards/widget-run` | `{ source, view }` → `{ view, result }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list). Cached 120 s per user (§system-design 8.33). 404 when the report was deleted or isn't open to the user, 403 without View on its module |
+| GET | `/api/dashboards/:id` | → `DashboardDto` (`starter` too). 404 when the user can't open it |
+| POST | `/api/dashboards` | `{ name (≤ 120), description? (no limit), scope?: 'personal' (default) \| 'role', roleIds?, widgets? }` → 201 `DashboardDto`. 403 for a role dashboard without Users & roles · 400 when a widget's report isn't open to the saver, or a role doesn't exist |
+| PUT | `/api/dashboards/:id` | `{ name?, description? ('' / null clears), roleIds? (role dashboards), widgets?, updatedAt }` → `DashboardDto`. Scope can't change. 404 (can't open) · 403 (can open, can't change) · 400 (an added widget's report isn't open to the saver) · 409 `STALE_WRITE` |
+| DELETE | `/api/dashboards/:id` | → `{ id }`; homes pointing at it go back to the default. 404 · 403 |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

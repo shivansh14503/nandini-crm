@@ -46,6 +46,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     SecurityAlert: ['note'],
     RestoreDrill: ['note'],
     Report: ['description'],
+    Dashboard: ['description'],
 };
 
 describe('long text has no character limit', () => {
