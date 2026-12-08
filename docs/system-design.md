@@ -4463,3 +4463,16 @@ and the role's export limit apply exactly as on the list screen.
   report's name) and go through the large export alert (SEC-12).
 - SQL pieces of summaries (`shared/listQuery/reportSql.ts`) are pure and unit tested; field keys never reach the SQL
   text (columns are aliased by position).
+- With two groups a summary also returns `subtotals`: the first group's own totals from a second `aggregate` (averages,
+  lowest and highest don't add up from the rows); the page and the export put each one after its value's rows.
+
+**The page** (`/reports`, `/reports/new`, `/reports/<id>`; `components/reports`): saved reports as cards (All / Mine /
+Shared with me, search), and the builder: module (fixed once saved), Table / Summary, the module's own Filter dialog
+(`useTableFilter` with `persist: false`, the mass update screen's column filters), table columns dragged into order
+and a sort, or up to two groupings (dates by period) and six totals. The result reruns 400 ms after each change:
+a page of records (the record number links to the record) or the summary table with subtotals and a Total line. A
+summary's chart plots the first grouping by the first total (or the record count): sideways bars for named groups
+(first 25), columns for periods (first 60), a line (first 120 points), or a donut of the six largest parts and Other
+(counts and sums only). Charts are plain SVG / boxes, no chart library; series colours are the `--crm-chart-series-*`
+tokens (validated for colour-blind separation in both modes), a single series uses the brand accent, and every mark
+has a tooltip. Shared readers may change and run a report but only save a copy.

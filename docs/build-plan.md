@@ -1316,10 +1316,12 @@ stays. Earlier entries below that mention partner companies are history.
 
 **Reports and dashboards (RPT)**
 - [ ] RPT-01 Dashboards — L, Must, P5
-- [ ] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
+- [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
-      (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). Next: part 2, the Reports page (builder, results
-      table, charts).
+      (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page
+      (`/reports`, Home menu): saved reports list, builder (module, table columns and sort, summary groups / totals /
+      chart, the module's Filter dialog), live results with record links, subtotals for two groups, bar / column / line
+      / pie charts, CSV / Excel export, save, save a copy, share, delete. Not built: related-module columns, PDF export.
 - [ ] RPT-03 Standard reports — M, Must, P5
 - [ ] RPT-04 Scheduled reports — M, Should, P8
 

@@ -30,6 +30,7 @@ import {
     measureCell,
     orderSummaryRows,
     summaryColumns,
+    summaryFileRows,
     type SummaryGroupColumn,
     type SummaryMeasureColumn,
     type SummaryRow,
@@ -118,6 +119,8 @@ export interface SummaryReportResult {
     groups: SummaryGroupColumn[];
     measures: SummaryMeasureColumn[];
     rows: SummaryRow[];
+    /** With two groups: each first-level value's own totals (exact for every measure, in the rows' order); else []. */
+    subtotals: SummaryRow[];
     total: { count: number; values: (number | null)[] };
     /** More groups than MAX_SUMMARY_ROWS: the smallest were left out (the totals still count them). */
     truncated: boolean;
@@ -191,8 +194,11 @@ function sortOf(definition: TableDefinition, catalog: ExportColumn[], module: Re
 
 async function runSummary(module: ReportModule, definition: SummaryDefinition, configs: FormConfigsPayload, user: AuthUser): Promise<SummaryReportResult> {
     const { groups, measures } = summaryColumns(definition, reportCatalog(configs, module));
-    const [result, ctx] = await Promise.all([
-        REPORT_QUERIES[module].aggregate({ criteria: definition.criteria, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
+    const queries = REPORT_QUERIES[module];
+    const [result, firstLevel, ctx] = await Promise.all([
+        queries.aggregate({ criteria: definition.criteria, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
+        // Averages, lowest and highest don't add up from the rows, so the first level's totals are a query of their own.
+        groups.length > 1 ? queries.aggregate({ criteria: definition.criteria, groups: groups.slice(0, 1), measures, maxRows: MAX_SUMMARY_ROWS }, user) : null,
         loadCellContext(configs),
     ]);
     const fields = groups.map((g) => fieldOf(configs, module, g.fieldKey));
@@ -202,8 +208,9 @@ async function runSummary(module: ReportModule, definition: SummaryDefinition, c
         groups,
         measures,
         rows: orderSummaryRows(result, groups, fields, labelers, configs),
+        subtotals: firstLevel ? orderSummaryRows(firstLevel, groups.slice(0, 1), fields.slice(0, 1), labelers.slice(0, 1), configs) : [],
         total: result.total,
-        truncated: result.truncated,
+        truncated: result.truncated || Boolean(firstLevel?.truncated),
     };
 }
 
@@ -285,7 +292,7 @@ export const reportService = {
             ...values.map((v, i) => measureCell(v, summary.measures[i].money)),
         ];
         const cells = [
-            ...summary.rows.map((row) => line(row.keys.map((k) => k.label), row.count, row.values)),
+            ...summaryFileRows(summary).map((row) => line(row.labels, row.count, row.values)),
             line(summary.groups.length ? ['Total', ...summary.groups.slice(1).map(() => '')] : [], summary.total.count, summary.total.values),
         ];
         const rows = await sendTabularFile(res, {

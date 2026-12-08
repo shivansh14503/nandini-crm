@@ -1,0 +1,41 @@
+import type { ApiResponse } from '../types/api.types';
+import type { ReportCatalog, ReportCreateInput, ReportDefinition, ReportDto, ReportModule, ReportResult, ReportUpdateInput } from '../types/report.types';
+import { apiClient } from './apiClient';
+import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
+import type { ExportFileFormat, ExportFileResult } from './listQuery.service';
+
+/** The Reports page (RPT-02, Jira CRM-314): backend /api/reports (modules/reports/report.routes.ts). */
+
+const BASE = '/api/reports';
+const EXPORT_TIMEOUT_MS = 5 * 60 * 1000;
+
+export const reportService = {
+    catalog: async (module: ReportModule): Promise<ReportCatalog> => (await apiClient.get<ApiResponse<ReportCatalog>>(`${BASE}/catalog/${encodeURIComponent(module)}`)).data,
+    run: async (body: { module: ReportModule; definition: ReportDefinition; page?: number; limit?: number }, signal?: AbortSignal): Promise<ReportResult> =>
+        (await apiClient.post<ApiResponse<ReportResult>>(`${BASE}/run`, body, { signal })).data,
+    /** The report as a CSV / Excel file (needs Export on the module; capped like a list export). */
+    export: async (body: { module: ReportModule; definition: ReportDefinition; format: ExportFileFormat; name?: string }): Promise<ExportFileResult> => {
+        const res = await fetchBinary(
+            `${BASE}/export`,
+            { method: 'POST', accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: JSON.stringify(body) },
+            { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Narrow the filter and try again.' }
+        );
+        const limitedBy = res.headers.get('X-Export-Limited-By');
+        const rows = Number(res.headers.get('X-Export-Rows') ?? 0);
+        return {
+            blob: await res.blob(),
+            fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `report.${body.format}`),
+            rows,
+            total: Math.max(Number(res.headers.get('X-Export-Total') ?? rows), rows),
+            limitedBy: limitedBy === 'role' || limitedBy === 'system' ? limitedBy : null,
+        };
+    },
+    shareRoles: async (): Promise<{ id: number; name: string }[]> => (await apiClient.get<ApiResponse<{ id: number; name: string }[]>>(`${BASE}/share-roles`)).data,
+    list: async (): Promise<ReportDto[]> => (await apiClient.get<ApiResponse<ReportDto[]>>(BASE)).data,
+    get: async (id: string): Promise<ReportDto> => (await apiClient.get<ApiResponse<ReportDto>>(`${BASE}/${encodeURIComponent(id)}`)).data,
+    create: async (input: ReportCreateInput): Promise<ReportDto> => (await apiClient.post<ApiResponse<ReportDto>>(BASE, input)).data,
+    update: async (id: string, input: ReportUpdateInput): Promise<ReportDto> => (await apiClient.put<ApiResponse<ReportDto>>(`${BASE}/${encodeURIComponent(id)}`, input)).data,
+    remove: async (id: string): Promise<void> => {
+        await apiClient.delete<ApiResponse<unknown>>(`${BASE}/${encodeURIComponent(id)}`);
+    },
+};
