@@ -462,14 +462,14 @@ const SummaryRow = ({ label, value, color, strong, field }: { label: React.React
 /** `USD · US Dollar`: a Currency option. */
 /** Where the starting rate of a currency comes from, for the Exchange Rate's hint. */
 function rateOriginText(option: QuotationCurrency): string {
-    if (option.rateOrigin === 'fixed') return 'the fixed rate set in Admin › Currencies';
+    if (option.rateOrigin === 'fixed') return 'the fixed rate set in Admin › Company Formats › Currencies';
     if (!option.rateOrigin) return '';
     return `${RATE_SOURCE_LABELS[option.rateOrigin]}${option.rateDate ? `, ${fmtDay(option.rateDate)}` : ''}`;
 }
 
 /**
  * The quotation's Currency and, for any currency but INR, its Exchange Rate (CRM-291): rupees for one unit, starting
- * at the latest rate (Admin › Currencies: a fixed rate, else the fetched one) and editable here only. `onChange` gets
+ * at the latest rate (Admin › Company Formats › Currencies: a fixed rate, else the fetched one) and editable here only. `onChange` gets
  * the currency and a valid rate (null while the typed rate isn't one yet).
  */
 function CurrencyFields({

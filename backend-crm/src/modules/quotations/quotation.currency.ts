@@ -5,7 +5,7 @@ import type { LinePricing } from '../shared/lineItems.js';
 import type { QuotationInput } from './quotation.validator.js';
 
 /**
- * A quotation's currency and exchange rate (admin plan ORG-04, Jira CRM-291): INR, or a currency Admin › Currencies
+ * A quotation's currency and exchange rate (admin plan ORG-04, Jira CRM-291): INR, or a currency Admin › Company Formats › Currencies
  * offers with the rate (rupees for one unit) it is saved with. Only INR quotations charge GST: in any other currency
  * every line is saved with 0% GST, so the totals carry none (the forms hide the GST column and rows).
  */

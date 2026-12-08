@@ -73,6 +73,12 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        // Currencies became a tab of Company Formats (CRM-294).
+        source: '/admin/currencies',
+        destination: '/admin/company-formats?tab=currencies',
+        permanent: true,
+      },
+      {
         source: '/contact',
         destination: '/contacts',
         permanent: true,

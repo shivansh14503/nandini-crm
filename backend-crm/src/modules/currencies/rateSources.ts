@@ -2,7 +2,7 @@ import { BASE_CURRENCY, roundRate } from './currency.catalog.js';
 import type { RateSource } from './currencies.setting.js';
 
 /**
- * The exchange rate sources of Admin › Company › Currencies (ORG-04, Jira CRM-291). Neither needs a key or a sign-up.
+ * The exchange rate sources of Admin › Company Formats › Currencies (ORG-04, Jira CRM-291). Neither needs a key or a sign-up.
  *
  * - Frankfurter (https://frankfurter.dev): free, also for commercial use, no quotas (only abuse limits); central bank
  *   reference rates (the European Central Bank's and others'), published once a working day.

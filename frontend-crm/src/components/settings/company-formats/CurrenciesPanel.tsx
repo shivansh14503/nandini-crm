@@ -36,6 +36,7 @@ import {
     secondaryButtonSx,
     surfaceSx,
 } from '@/components/settings/form-customization/builderUi';
+import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { currencyKeys, useCurrencyOverview, useCurrencySettings, useRefreshRates, useTestRateSource } from '@/hooks/queries/useCurrencies';
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate } from '@/lib/currencies';
 import {
@@ -109,13 +110,13 @@ const titleSx = { fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-9
 const subtitleSx = { fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' } as const;
 
 /**
- * Admin › Company › Currencies (admin plan ORG-04, Jira CRM-291): which currencies the quotation Currency dropdown
+ * Admin › Company Formats › Currencies (admin plan ORG-04, Jira CRM-291; a tab of Company Formats since CRM-294): which currencies the quotation Currency dropdown
  * offers besides INR, the exchange rate sources (Frankfurter, then ExchangeRate-API for anything it didn't quote) and
  * how often they are asked again, and fixed rates that replace the fetched ones. Saved as the `company.currencies`
  * setting; the rates themselves come from `/api/admin/currencies`. A quotation starts with the rate shown here and the
  * user may change it on the quotation.
  */
-export function CurrenciesView() {
+export function CurrenciesPanel() {
     const queryClient = useQueryClient();
     const { query, save, reset } = useCurrencySettings();
     const overview = useCurrencyOverview();
@@ -130,6 +131,7 @@ export function CurrenciesView() {
     );
     const valid = Object.values(issues).every((x) => x === null);
     const dirty = Boolean(draft && saved && JSON.stringify(toSettings(draft)) !== JSON.stringify(saved));
+    useLeaveGuard(dirty, 'You have unsaved currency changes. Leave this page and lose them?');
 
     const change = (fn: (next: Draft) => void) => {
         if (!current) return;
@@ -169,15 +171,17 @@ export function CurrenciesView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 1.5 }}>
+            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
                 <Box sx={{ minWidth: 0, flex: '1 1 320px' }}>
-                    <Typography sx={{ fontSize: { xs: '1.1rem', md: '1.25rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>Currencies</Typography>
-                    <Typography sx={{ mt: 0.5, fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 780 }}>
+                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>
+                        Currencies
+                    </Typography>
+                    <Typography sx={{ mt: 0.25, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 780 }}>
                         Pick the currencies a quotation can be in. The CRM&apos;s own currency is the Indian Rupee: product prices and GST are in rupees. A quotation in
                         another currency starts with the rate shown here, the user can change it on the quotation, and it carries no GST.
                     </Typography>
                 </Box>
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
                     <Button variant="outlined" onClick={() => void onReset()} disabled={!saved || reset.isPending || save.isPending} sx={secondaryButtonSx}>
                         Reset to built-in
                     </Button>

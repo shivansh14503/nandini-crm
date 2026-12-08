@@ -8,9 +8,9 @@ import { currencyService } from './currency.service.js';
  *
  * /api/currencies (any signed-in user: the quotation form)
  *   GET  /             → { base: 'INR', currencies: [{ code, name, symbol, rate, rateOrigin, rateDate }], fetchedAt }:
- *                        INR, then the currencies Admin › Currencies offers, each with the rate a quotation starts with
+ *                        INR, then the currencies Admin › Company Formats › Currencies offers, each with the rate a quotation starts with
  *
- * /api/admin/currencies (Company admin area) — Admin › Company › Currencies. Nothing cached.
+ * /api/admin/currencies (Company admin area) — Admin › Company Formats › Currencies. Nothing cached.
  *   GET  /             → { fetchedAt, lastAttemptAt, nextRefreshAt, sources: [...], currencies: [...] }: the fetched
  *                        rate of every catalog currency and how each source last answered
  *   POST /refresh      → the same, after fetching the rates now, with `outcome` (409 while no source is on)
