@@ -4439,3 +4439,26 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
   and 500 projects a sweep, the `dev_project_reminder` bell and email. Admin › Development Projects (service area,
   `/admin/development-projects`) switches each reminder off (`developmentProjects.reminders`). Both kinds are system
   kinds: My Profile › Notifications can't turn them off.
+
+### 8.32 Reports (RPT-02, CRM-314)
+
+The Reports page saves **reports** (`Report` table, `modules/reports`, api-plan §2.20): a table or summary report on one
+module (every module with a form). Nothing new is queried directly: every run goes through the module's server-side
+list engine (`createListQueries`, §8 list engine), so the Filter dialog criteria, row-level access (own / group / all)
+and the role's export limit apply exactly as on the list screen.
+
+- **Table reports** use the engine's `fullPage` (one page of full rows, sorted by any column) and the export columns
+  (`exports/exportColumns.ts`: Form Builder fields plus record number and created / modified by and at), so a cell
+  reads exactly as in a list export. Their export is the list export file (`sendListExportFile` with the report's
+  `columnKeys` and name).
+- **Summary reports** use the engine's `aggregate`: up to two groups (a field's value as text, or a date field's
+  period: day, Monday week, month, quarter, year, on the business clock by one fixed offset: exact for IST), COUNT and
+  up to six SUM / AVG / MIN / MAX of number fields or line item totals (`builtin.*`; quotations in rupees through the
+  module's `amountExprFor`), the largest 1,000 groups plus the totals of every record. Group values are labelled in
+  `report.run.ts` (dropdown option labels, user names, countries, periods; empty = `(Empty)`) and ordered dates by
+  time, dropdowns by option order, anything else largest first.
+- **Saved reports** belong to their owner (only they change or delete them) and may be shared, read only, with roles;
+  a reader without View on the module doesn't see one. Exports are audited as list exports (`ListExport`, with the
+  report's name) and go through the large export alert (SEC-12).
+- SQL pieces of summaries (`shared/listQuery/reportSql.ts`) are pure and unit tested; field keys never reach the SQL
+  text (columns are aliased by position).

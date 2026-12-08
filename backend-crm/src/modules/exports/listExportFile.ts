@@ -67,6 +67,10 @@ export interface PreparedListExport {
     limitedBy: 'role' | 'system' | null;
     selection: 'ids' | 'view';
     options: z.infer<typeof exportFileOptionsSchema>;
+    /** These columns in this order (a table report's, RPT-02) instead of a field set; keys no longer on the form are skipped. */
+    columnKeys?: readonly string[];
+    /** File name before the day (default: the module key), e.g. a report's name. */
+    fileStem?: string;
     /** Full list rows for a batch of ids, in that order. */
     rowsFor(ids: string[]): Promise<unknown[]>;
 }
@@ -107,12 +111,12 @@ async function* cellBatches(prepared: PreparedListExport, columns: ExportColumn[
     }
 }
 
-async function writeCsvFile(file: string, columns: ExportColumn[], batches: AsyncIterable<string[][]>): Promise<number> {
+async function writeCsvFile(file: string, headers: readonly string[], batches: AsyncIterable<string[][]>): Promise<number> {
     const out = createWriteStream(file, { encoding: 'utf8' });
     const finished = once(out, 'finish');
     let written = 0;
     try {
-        out.write(CSV_BOM + csvLine(columns.map((c) => c.label)));
+        out.write(CSV_BOM + csvLine(headers));
         for await (const batch of batches) {
             written += batch.length;
             if (!out.write(batch.map(csvLine).join(''))) await once(out, 'drain');
@@ -126,35 +130,40 @@ async function writeCsvFile(file: string, columns: ExportColumn[], batches: Asyn
     }
 }
 
-/** `leads-2026-12-05.xlsx` (the business day). */
-export const exportFileName = (module: string, format: ExportFileFormat, now = new Date()) => `${module}-${zonedDayOf(now, ENV.BUSINESS_TIMEZONE)}.${format}`;
+/** `leads-2026-12-05.xlsx` (the business day). A stem other than a module key loses the characters a file name can't hold. */
+export const exportFileName = (stem: string, format: ExportFileFormat, now = new Date()) =>
+    `${stem.replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'export'}-${zonedDayOf(now, ENV.BUSINESS_TIMEZONE)}.${format}`;
 
 /** Sheet name: at most 31 characters, without `[]:*?/\`. */
-const sheetNameOf = (module: string) => (module.charAt(0).toUpperCase() + module.slice(1).replace(/-/g, ' ')).replace(/[[\]:*?/\\]/g, '').slice(0, 31) || 'Export';
+const sheetNameOf = (stem: string) => (stem.charAt(0).toUpperCase() + stem.slice(1).replace(/-/g, ' ')).replace(/[[\]:*?/\\]/g, '').slice(0, 31) || 'Export';
+
+/** A file to send: its header row and its rows in batches. */
+export interface TabularFile {
+    format: ExportFileFormat;
+    /** File name before the day; also the sheet name. */
+    stem: string;
+    columns: { header: string; width: number }[];
+    batches: AsyncIterable<string[][]>;
+    /** Answer headers (`X-Export-*`) set once the file is written: gets the rows written. */
+    headers?: (rows: number) => Record<string, string>;
+}
 
 /**
- * Writes the file and sends it. Returns what was written (for the audit entry), or throws before anything was sent.
+ * Writes `file.batches` to a temporary CSV or Excel file and sends it as a download. Returns the rows written, or throws
+ * before anything was sent.
  */
-export async function sendListExportFile(res: Response, prepared: PreparedListExport): Promise<{ rows: number; fieldSet: string | null; format: ExportFileFormat }> {
-    const { format } = prepared.options;
-    const configs = await formConfigService.getAllConfigs(true);
-    const [{ columns, fieldSet }, ctx] = await Promise.all([exportColumnsFor(prepared.formModule, prepared.options, configs), loadCellContext(configs)]);
+export async function sendTabularFile(res: Response, file: TabularFile): Promise<number> {
     const dir = await mkdtemp(path.join(tmpdir(), 'crm-export-'));
-    const file = path.join(dir, `export.${format}`);
-    const cleanup = () => rm(dir, { recursive: true, force: true }).catch((err: Error) => logger.warn({ err: err.message }, 'List export: temporary file not removed'));
+    const target = path.join(dir, `export.${file.format}`);
+    const cleanup = () => rm(dir, { recursive: true, force: true }).catch((err: Error) => logger.warn({ err: err.message }, 'Export: temporary file not removed'));
     let rows: number;
     try {
-        if (format === 'csv') {
-            rows = await writeCsvFile(file, columns, cellBatches(prepared, columns, ctx));
+        if (file.format === 'csv') {
+            rows = await writeCsvFile(target, file.columns.map((c) => c.header), file.batches);
         } else {
-            const handle = await open(file, 'w');
+            const handle = await open(target, 'w');
             try {
-                rows = await writeXlsx(
-                    handle,
-                    sheetNameOf(prepared.formModule),
-                    columns.map((c) => ({ header: c.label, width: columnWidth(c) })),
-                    cellBatches(prepared, columns, ctx),
-                );
+                rows = await writeXlsx(handle, sheetNameOf(file.stem), file.columns, file.batches);
             } finally {
                 await handle.close();
             }
@@ -163,17 +172,39 @@ export async function sendListExportFile(res: Response, prepared: PreparedListEx
         await cleanup();
         throw err;
     }
-    res.setHeader(EXPORT_HEADERS.rows, String(rows));
-    res.setHeader(EXPORT_HEADERS.total, String(prepared.total));
-    if (prepared.limitedBy) res.setHeader(EXPORT_HEADERS.limitedBy, prepared.limitedBy);
+    for (const [name, value] of Object.entries(file.headers?.(rows) ?? {})) res.setHeader(name, value);
     res.setHeader('Cache-Control', 'no-store');
-    res.type(MIME[format]);
+    res.type(MIME[file.format]);
     await new Promise<void>((resolve) => {
-        res.download(file, exportFileName(prepared.formModule, format), { headers: { 'Content-Type': MIME[format] } }, (err) => {
-            if (err) logger.warn({ err: err.message }, 'List export: sending the file failed');
+        res.download(target, exportFileName(file.stem, file.format), { headers: { 'Content-Type': MIME[file.format] } }, (err) => {
+            if (err) logger.warn({ err: err.message }, 'Export: sending the file failed');
             resolve();
         });
     });
     await cleanup();
+    return rows;
+}
+
+/**
+ * Writes the file and sends it. Returns what was written (for the audit entry), or throws before anything was sent.
+ */
+export async function sendListExportFile(res: Response, prepared: PreparedListExport): Promise<{ rows: number; fieldSet: string | null; format: ExportFileFormat }> {
+    const { format } = prepared.options;
+    const configs = await formConfigService.getAllConfigs(true);
+    const pickColumns = prepared.columnKeys
+        ? Promise.resolve({ columns: resolveExportColumns(exportColumnCatalog(configs, prepared.formModule), prepared.columnKeys), fieldSet: null })
+        : exportColumnsFor(prepared.formModule, prepared.options, configs);
+    const [{ columns, fieldSet }, ctx] = await Promise.all([pickColumns, loadCellContext(configs)]);
+    const rows = await sendTabularFile(res, {
+        format,
+        stem: prepared.fileStem ?? prepared.formModule,
+        columns: columns.map((c) => ({ header: c.label, width: columnWidth(c) })),
+        batches: cellBatches(prepared, columns, ctx),
+        headers: (written) => ({
+            [EXPORT_HEADERS.rows]: String(written),
+            [EXPORT_HEADERS.total]: String(prepared.total),
+            ...(prepared.limitedBy ? { [EXPORT_HEADERS.limitedBy]: prepared.limitedBy } : {}),
+        }),
+    });
     return { rows, fieldSet, format };
 }

@@ -3427,3 +3427,23 @@ model WebFormSubmission {
   @@index([submittedAt])
   @@index([outcome])
 }
+
+/// Saved reports (admin plan RPT-02, Jira CRM-314; the Reports page): a table or summary report on one module, built
+/// on the server-side list engine. `definitionJson` is the report definition (modules/reports/report.definition.ts):
+/// columns, Filter dialog criteria, sort, or groups, totals and a chart. Owned by the user who saved it; the roles in
+/// `sharedRoleIdsJson` may open and run it too (read only). Running always applies the reader's own record access.
+model Report {
+  id                String   @id @default(uuid()) @db.NVarChar(50)
+  name              String   @db.NVarChar(120)
+  description       String?  @db.NVarChar(Max)
+  /// CrmModuleKey the report reads (`leads` … `development-projects`).
+  module            String   @db.NVarChar(30)
+  definitionJson    String   @db.NVarChar(Max)
+  /// Role ids that may open it (JSON array); NULL = only the owner.
+  sharedRoleIdsJson String?  @db.NVarChar(Max)
+  owner             String   @db.NVarChar(50)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now())
+
+  @@unique([owner, name])
+}

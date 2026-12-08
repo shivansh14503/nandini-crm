@@ -5,6 +5,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { requirePermission } from '../../../middlewares/authMiddleware.js';
 import type { AuthUser } from '../../../types/user.types.js';
 import { sendPaginated, sendSuccess, type PaginatedResult } from '../../../utils/apiResponse.js';
+import { HttpError } from '../../../utils/httpError.js';
 import { requireUser } from '../../../utils/requestContext.js';
 import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
@@ -15,6 +16,7 @@ import { exportFileOptionsSchema, MAX_FILE_EXPORT_ROWS, sendListExportFile, type
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
 import { exportRowLimitOf } from '../accessControl.js';
 import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
+import { dayTextSql, measureSql, periodSql, utcOffsetMinutes, type DateBucket, type MeasureFn } from './reportSql.js';
 import {
     accessScopeSql,
     fieldScalar,
@@ -188,6 +190,39 @@ export function builtInAmountExpr(shape: ModuleTableShape, key: string): Prisma.
 }
 
 const toNumber = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+const toNumberOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+/** A summary report's grouping (RPT-02): a field, and for a date field the period. */
+export interface AggregateGroup {
+    fieldKey: string;
+    bucket?: DateBucket;
+}
+
+/** A summary report's total of a number field or a built-in total (`builtin.grandTotal`). */
+export interface AggregateMeasure {
+    fn: MeasureFn;
+    fieldKey: string;
+}
+
+export interface AggregateInput {
+    criteria: ListCriteria;
+    groups: readonly AggregateGroup[];
+    measures: readonly AggregateMeasure[];
+    /** Most group rows returned (the largest groups first). */
+    maxRows: number;
+}
+
+/** What `aggregate` answers: one row per group (keys in `groups` order, '' = empty), plus the totals of every record. */
+export interface AggregateResult {
+    rows: { keys: string[]; count: number; values: (number | null)[] }[];
+    total: { count: number; values: (number | null)[] };
+    /** More groups than `maxRows`: the smallest were left out (the totals still count them). */
+    truncated: boolean;
+}
+
+/** Record columns every module's report can group by, besides its form fields. */
+const RECORD_DATE_COLUMNS = new Set(['createdAt', 'updatedAt']);
+const DATE_TYPES = new Set(['date', 'datetime']);
 
 const asEnum = (values: readonly string[]) => z.enum(['all', ...values] as [string, ...string[]]);
 
@@ -283,6 +318,28 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         let expr = field ? fieldScalar(shape, field) : null;
         if (!field) expr = def.groupExprFor?.(fieldKey, parts) ?? (shape.columns.has(fieldKey) ? col(A, fieldKey) : null);
         return expr ? Prisma.sql`ISNULL(CAST(${expr} AS NVARCHAR(400)), '')` : null;
+    }
+
+    /** A number field's value, or a built-in total (`builtin.grandTotal`, the module's `amountExprFor`); null when unknown. */
+    function amountExpr(parts: ListParts<X>, key: string): Prisma.Sql | null {
+        const field = formFields(parts.configs).find((f) => f.fieldKey === key && !f.isDeleted);
+        if (field) return fieldScalar(shape, field);
+        return def.amountExprFor?.(key, parts) ?? builtInAmountExpr(shape, key);
+    }
+
+    /** A report group as SQL text: a date field's period key, else the field's value (as `groupExpr`). */
+    function reportGroupExpr(parts: ListParts<X>, group: AggregateGroup, offsetMinutes: number): Prisma.Sql | null {
+        const field = formFields(parts.configs).find((f) => f.fieldKey === group.fieldKey && !f.isDeleted);
+        let day: Prisma.Sql | null = null;
+        if (field && DATE_TYPES.has(field.fieldType)) {
+            const scalar = fieldScalar(shape, field);
+            const storage = !field.isSystem ? 'text' : shape.dayColumns.has(field.fieldKey) ? 'day' : 'timestamp';
+            day = scalar ? dayTextSql(scalar, storage, offsetMinutes) : null;
+        } else if (!field && RECORD_DATE_COLUMNS.has(group.fieldKey)) {
+            day = dayTextSql(col(A, group.fieldKey), 'timestamp', offsetMinutes);
+        }
+        if (day) return Prisma.sql`ISNULL(${periodSql(day, group.bucket ?? 'day')}, '')`;
+        return groupExpr(parts, group.fieldKey);
     }
 
     function cardWhere(view: Pick<ListBody, 'card' | 'bucket'>, parts: ListParts<X>): Prisma.Sql | null {
@@ -390,9 +447,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
 
             const known = groupExpr(parts, input.groupBy);
             const groupBy = known ?? groupExpr(parts, def.defaultGroupBy) ?? Prisma.sql`''`;
-            const sumField = input.sumBy ? formFields(parts.configs).find((f) => f.fieldKey === input.sumBy && !f.isDeleted) : undefined;
-            let sumScalar = sumField ? fieldScalar(shape, sumField) : null;
-            if (!sumField && input.sumBy) sumScalar = def.amountExprFor?.(input.sumBy, parts) ?? builtInAmountExpr(shape, input.sumBy);
+            const sumScalar = input.sumBy ? amountExpr(parts, input.sumBy) : null;
             const amount = sumScalar ? numberOf(sumScalar) : Prisma.sql`CAST(0 AS DECIMAL(19, 4))`;
             const pill = pillWhere(input.pill, user, parts);
             const inPill = pill ? Prisma.sql`${base} AND ${pill}` : base;
@@ -541,6 +596,66 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             if (problems.length > 0) return { problems, total: 0, ids: [] };
             const { total, ids } = await idWindow(baseWhere(user, parts, criteria), Prisma.sql`${col(A, 'id')} ASC`, 0, take);
             return { problems, total, ids };
+        },
+
+        /**
+         * One page of full rows (`fullRowsByIds`) of the records the Filter dialog `criteria` keep, sorted: the report
+         * builder's table reports (RPT-02).
+         */
+        async fullPage(body: unknown, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
+            const input = listBodySchema.parse(body ?? {});
+            const parts = await loadParts(user);
+            const { total, ids } = await idWindow(baseWhere(user, parts, input.criteria), order(parts, input), (input.page - 1) * input.limit, input.limit);
+            return { data: await fullRowsByIds(ids, user), total, page: input.page, limit: input.limit };
+        },
+
+        /**
+         * Summary reports (RPT-02): the live records the user may view that `criteria` keep, counted and totalled per
+         * group (at most two groups; a date field by period), the largest groups first, plus the totals of them all.
+         * An unknown group or measure field is a 400.
+         */
+        async aggregate(input: AggregateInput, user: AuthUser): Promise<AggregateResult> {
+            const parts = await loadParts(user);
+            const where = baseWhere(user, parts, input.criteria);
+            const offset = utcOffsetMinutes(parts.ctx.timeZone);
+            const groups = input.groups.map((g) => {
+                const expr = reportGroupExpr(parts, g, offset);
+                if (!expr) throw HttpError.badRequest(`The report can't group by "${g.fieldKey}".`);
+                return expr;
+            });
+            const measures = input.measures.map((m) => {
+                const expr = amountExpr(parts, m.fieldKey);
+                if (!expr) throw HttpError.badRequest(`The report can't total "${m.fieldKey}".`);
+                return numberOf(expr);
+            });
+            // Through a derived table: SQL Server won't match a parameterized GROUP BY expression to the SELECT's.
+            // Columns are aliased by position, so field keys never reach the SQL text.
+            const inner = [
+                ...groups.map((g, i) => Prisma.sql`${g} AS ${Prisma.raw(`[g${i}]`)}`),
+                ...measures.map((m, i) => Prisma.sql`${m} AS ${Prisma.raw(`[m${i}]`)}`),
+                Prisma.sql`1 AS [one]`,
+            ];
+            const derived = Prisma.sql`(SELECT ${Prisma.join(inner, ', ')} FROM ${FROM} WHERE ${where}) AS [t]`;
+            const totals = input.measures.map((m, i) => Prisma.sql`, ${measureSql(m.fn, Prisma.raw(`[t].[m${i}]`))} AS ${Prisma.raw(`[v${i}]`)}`);
+            const totalsSql = totals.length ? Prisma.join(totals, '') : Prisma.empty;
+            const totalQuery = prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`SELECT COUNT(*) AS [n]${totalsSql} FROM ${derived}`);
+            let rowsQuery: Promise<Record<string, unknown>[]> = Promise.resolve([]);
+            if (groups.length > 0) {
+                const keys = Prisma.raw(groups.map((_, i) => `[t].[g${i}]`).join(', '));
+                rowsQuery = prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+                    SELECT TOP (${input.maxRows + 1}) ${keys}, COUNT(*) AS [n]${totalsSql}
+                    FROM ${derived}
+                    GROUP BY ${keys}
+                    ORDER BY COUNT(*) DESC, ${keys}`);
+            }
+            const [[totalRow], rawRows] = await Promise.all([totalQuery, rowsQuery]);
+            const valuesOf = (row: Record<string, unknown> | undefined) => input.measures.map((_, i) => toNumberOrNull(row?.[`v${i}`]));
+            const rows = rawRows.slice(0, input.maxRows).map((row) => ({
+                keys: groups.map((_, i) => String(row[`g${i}`] ?? '')),
+                count: toNumber(row.n),
+                values: valuesOf(row),
+            }));
+            return { rows, total: { count: toNumber(totalRow?.n), values: valuesOf(totalRow) }, truncated: rawRows.length > input.maxRows };
         },
 
         /** Ids of every matching record (up to MAX_EXPORT_ROWS), for "Select all matching". */

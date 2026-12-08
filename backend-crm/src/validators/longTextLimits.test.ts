@@ -45,6 +45,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     PdfTemplate: ['description'],
     SecurityAlert: ['note'],
     RestoreDrill: ['note'],
+    Report: ['description'],
 };
 
 describe('long text has no character limit', () => {
