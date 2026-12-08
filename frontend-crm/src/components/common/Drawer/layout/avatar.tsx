@@ -15,7 +15,7 @@ import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import PhoneInTalkOutlinedIcon from '@mui/icons-material/PhoneInTalkOutlined';
 import WorkOutlineOutlinedIcon from '@mui/icons-material/WorkOutlineOutlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
@@ -35,7 +35,7 @@ export const AVATAR_ICON_OPTIONS: Record<AvatarIcon, { label: string; Icon: SvgI
     support: { label: 'Support', Icon: SupportAgentOutlinedIcon },
     phone: { label: 'Phone', Icon: PhoneInTalkOutlinedIcon },
     work: { label: 'Work', Icon: WorkOutlineOutlinedIcon },
-    quote: { label: 'Quotation', Icon: RequestQuoteOutlinedIcon },
+    quote: { label: 'Quotation', Icon: QuotationIcon },
     box: { label: 'Product', Icon: Inventory2OutlinedIcon },
     ticket: { label: 'Ticket', Icon: ConfirmationNumberOutlinedIcon },
     contract: { label: 'Contract', Icon: HistoryEduOutlinedIcon },

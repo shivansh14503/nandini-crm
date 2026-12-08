@@ -10,7 +10,7 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
 import MonetizationOnOutlinedIcon from '@mui/icons-material/MonetizationOnOutlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
@@ -37,7 +37,7 @@ export const MODULE_ICONS: Record<CrmModuleKey, React.ReactNode> = {
     contacts: <PeopleOutlinedIcon sx={ICON_SX} />,
     leads: <LightbulbOutlinedIcon sx={ICON_SX} />,
     opportunities: <MonetizationOnOutlinedIcon sx={ICON_SX} />,
-    quotations: <RequestQuoteOutlinedIcon sx={ICON_SX} />,
+    quotations: <QuotationIcon sx={ICON_SX} />,
     tickets: <ConfirmationNumberOutlinedIcon sx={ICON_SX} />,
     contracts: <HistoryEduOutlinedIcon sx={ICON_SX} />,
     'development-projects': <IntegrationInstructionsOutlinedIcon sx={ICON_SX} />,

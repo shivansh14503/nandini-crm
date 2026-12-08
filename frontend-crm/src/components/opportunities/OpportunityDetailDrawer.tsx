@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 // Icons
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 
 import { ROUTES } from '@/config/constants';
@@ -142,7 +142,7 @@ export function OpportunityDetailDrawer({
                 },
             } : {
                 label: 'Create Quote',
-                icon: <RequestQuoteOutlinedIcon sx={{ fontSize: 16 }} />,
+                icon: <QuotationIcon sx={{ fontSize: 16 }} />,
                 onClick: handleCreateQuote,
                 variant: 'outlined',
                 tooltip: quoteReady ? 'Create Quotation from Opportunity details' : <QuoteReadinessList missing={quoteMissing} />,
