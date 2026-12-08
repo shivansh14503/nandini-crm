@@ -12,3 +12,4 @@ import '../recycle-bin/recycleBin.setting.js';
 import '../business-hours/businessHours.setting.js';
 import '../auto-assignment/autoAssign.setting.js';
 import '../currencies/currencies.setting.js';
+import '../quotation-settings/quotationSettings.setting.js';

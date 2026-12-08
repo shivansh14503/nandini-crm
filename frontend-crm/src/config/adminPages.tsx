@@ -29,6 +29,7 @@ import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
+import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -258,6 +259,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Lead rating rules', href: ROUTES.RATING_RULES_FOR('leads'), keywords: ['hot', 'warm', 'cold'] },
             { label: 'Opportunity response rules', href: ROUTES.RATING_RULES_FOR('opportunities'), keywords: ['customer response', 'sales stage'] },
         ],
+    },
+    // Sales setup
+    {
+        key: 'quotation-settings',
+        area: 'sales',
+        title: 'Quotation Settings',
+        description: 'Whether new opportunities and quotations start with Round Off on, and for each issuing company the PDF template its quotations print with and the validation period, terms and payment terms a new quotation starts with.',
+        icon: <RequestQuoteOutlinedIcon />,
+        href: ROUTES.ADMIN_QUOTATION_SETTINGS,
+        highlights: ['Round Off', 'Per-company defaults', 'PDF template', 'Terms'],
+        keywords: ['quotation defaults', 'quote settings', 'round off', 'terms and conditions', 'payment terms', 'validity', 'validation period', 'issuing company', 'pdf template'],
     },
     // Channels and integrations
     {
