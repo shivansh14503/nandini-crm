@@ -507,6 +507,12 @@ export function ActivityFormFields({
     };
 
     const handleOrganizationPicked = (org: ExtendedOrganization) => setValue('organizationId', org.id, dirty);
+    // Clearing the organization also clears its contact, as on the ticket, contract and development project forms.
+    const handleOrganizationCleared = () => {
+        setValue('organizationId', '', dirty);
+        setValue('contact', '', dirty);
+        setValue('contactId', '', dirty);
+    };
     const handleContactPicked = (contact: Contact) => {
         setValue('contactId', contact.id, dirty);
         if (contact.organizationName && !getValues('organizationName')?.trim()) {
@@ -585,7 +591,7 @@ export function ActivityFormFields({
                             label="Organization Name"
                             lookupType="organization"
                             onSelectRecord={handleOrganizationPicked}
-                            onClearRecord={() => setValue('organizationId', '', dirty)}
+                            onClearRecord={handleOrganizationCleared}
                             placeholder="Search or select organization..."
                         />
                     )}

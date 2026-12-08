@@ -9,11 +9,14 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { useOpportunity } from '@/hooks/queries';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
-import DevelopmentProjectForm from '@/components/development-projects/DevelopmentProjectForm';
+import DevelopmentProjectForm, { type OpportunityFilledField } from '@/components/development-projects/DevelopmentProjectForm';
 import type { DevelopmentProjectFormData } from '@/types/developmentProject.types';
 import type { Opportunity } from '@/types/opportunity.types';
 
-/** What a project takes from the won opportunity it starts from (owner's answer Q2, CRM-315); all editable. */
+/**
+ * What a project takes from the won opportunity it starts from (owner's answer Q2, CRM-315). The values it fills in
+ * are locked (CRM-319); a field the opportunity left empty stays editable.
+ */
 function fromOpportunity(opp: Opportunity): Partial<DevelopmentProjectFormData> {
     return {
         organizationName: opp.organizationName,
@@ -26,6 +29,8 @@ function fromOpportunity(opp: Opportunity): Partial<DevelopmentProjectFormData> 
         projectAmount: Number(opp.grandTotal) > 0 ? Number(opp.grandTotal).toFixed(2) : '',
     };
 }
+
+const OPPORTUNITY_FIELDS: readonly OpportunityFilledField[] = ['organizationName', 'contact', 'contactNumber', 'contactEmail', 'tallySerialNo', 'projectAmount'];
 
 /**
  * `/development-projects/new?opportunityId=` (the opportunity's "Create Development Project" button) fills the form in
@@ -47,12 +52,18 @@ function NewDevelopmentProjectContent() {
 
     // An opportunity that can't be read (gone, no access) just leaves the form empty.
     const initialData = opportunity.data ? fromOpportunity(opportunity.data) : undefined;
+    const opportunityFields = initialData ? OPPORTUNITY_FIELDS.filter((field) => String(initialData[field] ?? '').trim()) : [];
 
     return (
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <Navbar />
             <Container maxWidth="xl" sx={{ pt: 2.5, pb: 1 }}>
-                <DevelopmentProjectForm key={`${viewKey}:${opportunityId ?? ''}`} mode="create" initialData={initialData} />
+                <DevelopmentProjectForm
+                    key={`${viewKey}:${opportunityId ?? ''}`}
+                    mode="create"
+                    initialData={initialData}
+                    opportunityFields={opportunityFields}
+                />
             </Container>
         </Box>
     );
