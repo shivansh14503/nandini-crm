@@ -325,6 +325,16 @@ export const reportService = {
         return toDtos(visible, user);
     },
 
+    /** Those of `ids` the user may open (dashboard widgets, RPT-01); the others are left out. */
+    async openable(ids: string[], user: AuthUser): Promise<ReportDto[]> {
+        if (ids.length === 0) return [];
+        const [rows, roleId] = await Promise.all([prisma.report.findMany({ where: { id: { in: [...new Set(ids)] } } }), roleIdOf(user)]);
+        return toDtos(
+            rows.filter((row) => mayOpen(row, user, roleId)),
+            user,
+        );
+    },
+
     async get(id: string, user: AuthUser): Promise<ReportDto> {
         const row = await prisma.report.findUnique({ where: { id } });
         if (!row || !mayOpen(row, user, await roleIdOf(user))) throw notFound();
@@ -403,7 +413,8 @@ export const reportService = {
     },
 };
 
-async function roleIdOf(user: AuthUser): Promise<number | null> {
+/** The id of the user's role (null when the role no longer exists). */
+export async function roleIdOf(user: AuthUser): Promise<number | null> {
     const role = await prisma.role.findUnique({ where: { name: user.role }, select: { id: true } });
     return role?.id ?? null;
 }

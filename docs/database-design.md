@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (159 migrations,
-> latest `20270210090000_reports` (Jira CRM-314: saved reports, `Report`, §4.49); before it
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (160 migrations,
+> latest `20270210100000_dashboards` (Jira CRM-322: `Dashboard`, §4.50, and `UserPreference.homeDashboardId`); before it
+> `20270210090000_reports` (Jira CRM-314: saved reports, `Report`, §4.49); before it
 > `20270209130000_advance_received_system_stage` (Jira CRM-315: Sales Stage Advance Received becomes a system
 > option); before it `20270209120000_dev_project_closing` (Jira CRM-311: closing columns, closing files, unique key per
 > category); before it `20270209110000_dev_project_versions` (Jira CRM-309); before it
@@ -1214,6 +1215,7 @@ default reminder, not out of office), which is the behaviour before this table, 
 | `defaultReminder` | NVARCHAR(30) NULL | Pre-fills Reminder on activities the user creates (client side): an `ACTIVITY_REMINDERS` label, `none` (No reminder), NULL = company default |
 | `outOfOfficeFrom`, `outOfOfficeTo` | DATE NULL | Inclusive business-timezone days, stored at UTC midnight like `Holiday` / `Contract` dates; both set or both NULL. At most 365 days; a new or changed range can't end in the past or start more than 365 days ahead (`preferences.rules.ts`). While today is in range: no morning summary, and "Out of office until …" next to the user in pickers and Admin › Users. Bell notifications keep arriving. An ended range stays stored but reads as none |
 | `outOfOfficeMessage` | NVARCHAR(200) NULL | Optional; shown as the tooltip of the away label |
+| `homeDashboardId` | NVARCHAR(50) NULL | The dashboard the Dashboard page opens on (RPT-01, migration `20270210100000_dashboards`): a `Dashboard.id` or `starter`; NULL = the first dashboard of the user's role, else the starter. Not a foreign key: a dashboard the user can no longer open falls back the same way, and deleting a dashboard clears it |
 | `createdAt`, `updatedAt` | DATETIME2 | |
 
 No extra index: reads are by primary key, by a batch of usernames through the `Users` join (the bell producer, at
@@ -1854,6 +1856,26 @@ work like a saved list filter, so not audited (exporting one is, as a list expor
 | `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
 
 Indexes: unique `(owner, name)`.
+
+### 4.50 `Dashboard` (the Dashboard page, RPT-01)
+
+Dashboards (migration `20270210100000_dashboards`, Jira CRM-322; `modules/dashboards`; api-plan §2.21): a page of
+widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list. Widgets run with the
+viewer's own access, so one role dashboard shows each person their own records. Not audited (like saved reports). No
+foreign keys.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `name` | NVARCHAR(120) | Not unique |
+| `description` | NVARCHAR(MAX) NULL | Long text, no limit |
+| `scope` | NVARCHAR(10) | `personal` (only the owner sees and changes it) or `role` (shown to `roleIdsJson`; admins with the Users & roles area see and change every one). Fixed once saved |
+| `owner` | NVARCHAR(50) | Username of who made it |
+| `roleIdsJson` | NVARCHAR(MAX) NULL | Role dashboards: `Roles.id` values (JSON array) whose users see it; NULL = none yet (only the admins) |
+| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId }, view: 'number' \| 'chart' \| 'list', title (NULL = the report's name), size: 'small' \| 'medium' \| 'large' }]`, at most 24, in page order. A widget whose report was deleted or isn't open to the viewer shows as unavailable |
+| `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
+
+Indexes: `(owner)`, `(scope)`. The starter dashboard (standard reports only) is in code, not a row.
 
 ## 5. Index strategy
 

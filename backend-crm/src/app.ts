@@ -58,6 +58,7 @@ import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
 import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-health/systemHealth.check.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import reportRouter from './modules/reports/report.routes.js';
+import dashboardRouter from './modules/dashboards/dashboard.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
 import mergeFieldsRouter from './modules/merge-fields/mergeFields.routes.js';
@@ -223,6 +224,8 @@ app.use('/api/admin/system-health', systemHealthRouter);
 app.use('/api/table-filters', tableFilterRouter);
 // Reports (RPT-02): saved table and summary reports on one module, run through its list engine.
 app.use('/api/reports', reportRouter);
+// Dashboards (RPT-01): personal and role dashboards of report widgets.
+app.use('/api/dashboards', dashboardRouter);
 app.use('/api/scorecards', scorecardRouter);
 app.use('/api/drawer-layouts', drawerLayoutRouter);
 app.use('/api/drawer-pieces', drawerPieceRouter);

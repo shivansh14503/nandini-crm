@@ -1,0 +1,393 @@
+import { createHash } from 'node:crypto';
+import { StatusCodes } from 'http-status-codes';
+import { z } from 'zod';
+import { prisma } from '../../config/prisma.js';
+import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { optionalLongText } from '../../validators/common.js';
+import type { ReportDefinition, ReportModule } from '../reports/report.definition.js';
+import { reportService, roleIdOf, type ReportResult } from '../reports/report.service.js';
+import { hasAdminArea } from '../shared/accessControl.js';
+import {
+    LIST_WIDGET_ROWS,
+    parseWidgets,
+    STARTER_DASHBOARD_ID,
+    STARTER_WIDGETS,
+    WIDGET_VIEWS,
+    widgetsSchema,
+    type Widget,
+    type WidgetSource,
+} from './dashboard.definition.js';
+
+/**
+ * Dashboards (admin plan RPT-01, Jira CRM-322): pages of widgets, each showing one saved or standard report as a
+ * number, a chart or a list. Every widget runs with the viewer's own access (the report's module View and the role's
+ * record rules), so one role dashboard shows each person their own numbers.
+ *
+ * - A personal dashboard belongs to the user who made it: only they see and change it.
+ * - A role dashboard is shown to the roles it names; admins with the Users & roles area make and change it.
+ * - The starter dashboard (standard reports only) is what someone with neither sees. It can't be changed, only copied.
+ *
+ * The Dashboard page opens on the user's chosen home dashboard, else the first dashboard of their role, else the
+ * starter. Widget results are cached for a short while per user; every CRM record write drops them.
+ */
+
+export const DASHBOARD_SCOPES = ['personal', 'role'] as const;
+export type DashboardScope = (typeof DASHBOARD_SCOPES)[number];
+/** How long a widget's result is reused (every record write drops it sooner). */
+export const WIDGET_CACHE_SECONDS = 120;
+/** The admin area that manages role dashboards (Admin › Users & roles). */
+const ROLE_DASHBOARD_AREA = 'users';
+
+const nameSchema = z.string().trim().min(1, { message: 'Give the dashboard a name.' }).max(120, { message: 'A dashboard name cannot exceed 120 characters.' });
+const roleIdsSchema = z.array(z.number().int().positive()).max(100).transform((ids) => [...new Set(ids)]);
+const sourceSchema = z.object({ kind: z.enum(['saved', 'standard']), reportId: z.string().trim().min(1).max(50) });
+
+export const dashboardCreateSchema = z.object({
+    name: nameSchema,
+    description: optionalLongText(),
+    scope: z.enum(DASHBOARD_SCOPES).default('personal'),
+    /** Role dashboards: the roles that see it. */
+    roleIds: roleIdsSchema.default([]),
+    widgets: widgetsSchema.default([]),
+});
+
+export const dashboardUpdateSchema = z.object({
+    name: nameSchema.optional(),
+    /** Long text, no limit; '' or null clears it. */
+    description: z
+        .string()
+        .trim()
+        .nullish()
+        .transform((v) => (v === undefined ? undefined : v || null)),
+    roleIds: roleIdsSchema.optional(),
+    widgets: widgetsSchema.optional(),
+    /** The `updatedAt` the client read: a dashboard changed since then answers 409 STALE_WRITE. */
+    updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the dashboard’s last update time.' }),
+});
+
+export const dashboardHomeSchema = z.object({
+    /** A dashboard the user can open, 'starter', or null for the default (their role's dashboard, else the starter). */
+    dashboardId: z.string().trim().min(1).max(50).nullable(),
+});
+
+export const widgetRunSchema = z.object({ source: sourceSchema, view: z.enum(WIDGET_VIEWS) });
+export const dashboardIdParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
+
+/** What a widget shows, as the viewer can open it; null when the report was deleted or isn't open to them. */
+export interface WidgetReport {
+    name: string;
+    module: ReportModule;
+    kind: ReportDefinition['kind'];
+}
+
+export interface WidgetDto extends Widget {
+    report: WidgetReport | null;
+}
+
+export interface DashboardSummaryDto {
+    id: string;
+    name: string;
+    scope: DashboardScope | 'starter';
+    /** The user may change and delete it. */
+    canEdit: boolean;
+    /** The Dashboard page opens on it. */
+    isHome: boolean;
+}
+
+export interface DashboardDto extends DashboardSummaryDto {
+    description: string | null;
+    roleIds: number[];
+    /** Null for the starter. */
+    owner: string | null;
+    ownerName: string | null;
+    widgets: WidgetDto[];
+    /** Null for the starter. */
+    updatedAt: string | null;
+}
+
+export interface WidgetRunDto {
+    view: Widget['view'];
+    result: ReportResult;
+}
+
+interface DashboardRow {
+    id: string;
+    name: string;
+    description: string | null;
+    scope: string;
+    owner: string;
+    roleIdsJson: string | null;
+    widgetsJson: string;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const sameUser = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function parseRoleIds(json: string | null): number[] {
+    if (!json) return [];
+    try {
+        const value = JSON.parse(json) as unknown;
+        return Array.isArray(value) ? value.filter((v): v is number => Number.isInteger(v)) : [];
+    } catch {
+        return [];
+    }
+}
+
+const managesRoleDashboards = (user: AuthUser) => hasAdminArea(user, ROLE_DASHBOARD_AREA);
+
+/** Whether the user sees the dashboard (pure). */
+export function mayOpenDashboard(row: Pick<DashboardRow, 'scope' | 'owner' | 'roleIdsJson'>, user: AuthUser, roleId: number | null, managesRoles: boolean): boolean {
+    if (row.scope === 'personal') return sameUser(row.owner, user.username);
+    if (row.scope !== 'role') return false;
+    return managesRoles || (roleId !== null && parseRoleIds(row.roleIdsJson).includes(roleId));
+}
+
+/** Whether the user may change and delete the dashboard (pure). */
+export function mayEditDashboard(row: Pick<DashboardRow, 'scope' | 'owner'>, user: AuthUser, managesRoles: boolean): boolean {
+    return row.scope === 'personal' ? sameUser(row.owner, user.username) : row.scope === 'role' && managesRoles;
+}
+
+/**
+ * The dashboard the Dashboard page opens on (pure): the chosen one while the user can still open it ('starter' counts),
+ * else the first of their role's dashboards (rows sorted by name), else the starter.
+ */
+export function resolveHomeId(chosen: string | null, visible: Pick<DashboardRow, 'id' | 'scope' | 'roleIdsJson'>[], roleId: number | null): string {
+    if (chosen === STARTER_DASHBOARD_ID) return STARTER_DASHBOARD_ID;
+    if (chosen && visible.some((d) => d.id === chosen)) return chosen;
+    const ofRole = roleId === null ? undefined : visible.find((d) => d.scope === 'role' && parseRoleIds(d.roleIdsJson).includes(roleId));
+    return ofRole?.id ?? STARTER_DASHBOARD_ID;
+}
+
+/** The key of one user's cached widget result: their role and the report as it stands now (pure). */
+export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view']): string {
+    const hash = createHash('sha1').update(JSON.stringify([module, definition, view])).digest('hex');
+    return CACHE_KEYS.dashboard(`widget:${user.username.trim().toLowerCase()}:${user.role}:${hash}`);
+}
+
+const notFound = () => HttpError.notFound('Dashboard not found');
+const stale = () =>
+    new HttpError('This dashboard was changed since you opened it. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
+
+interface ResolvedSource {
+    name: string;
+    module: ReportModule;
+    definition: ReportDefinition;
+}
+
+/** The reports the widgets show, as the user can open them, by `kind:reportId`. */
+async function resolveSources(sources: WidgetSource[], user: AuthUser): Promise<Map<string, ResolvedSource>> {
+    const savedIds = sources.filter((s) => s.kind === 'saved').map((s) => s.reportId);
+    const saved = await reportService.openable(savedIds, user);
+    const standard = reportService.standard(user);
+    const map = new Map<string, ResolvedSource>();
+    for (const report of saved) if (report.definition) map.set(`saved:${report.id}`, { name: report.name, module: report.module, definition: report.definition });
+    for (const report of standard) map.set(`standard:${report.id}`, { name: report.name, module: report.module, definition: report.definition });
+    return map;
+}
+
+const sourceKey = (source: WidgetSource) => `${source.kind}:${source.reportId}`;
+
+/** Every widget must show a report the saver can open (a role dashboard's other viewers may not, and see it as such). */
+async function assertSources(widgets: Widget[], user: AuthUser): Promise<void> {
+    const resolved = await resolveSources(
+        widgets.map((w) => w.source),
+        user,
+    );
+    const missing = widgets.filter((w) => !resolved.has(sourceKey(w.source)));
+    if (missing.length) {
+        throw HttpError.badRequest(`${missing.length === 1 ? 'A widget shows a report' : `${missing.length} widgets show reports`} you can’t open. Remove ${missing.length === 1 ? 'it' : 'them'} and try again.`, [
+            { path: ['widgets'], message: 'Some reports are no longer open to you.' },
+        ]);
+    }
+}
+
+async function assertRoles(ids: number[]): Promise<void> {
+    if (ids.length === 0) return;
+    const found = await prisma.role.count({ where: { id: { in: ids } } });
+    if (found !== ids.length) throw HttpError.badRequest('Some of the roles no longer exist.', [{ path: ['roleIds'], message: 'Pick the roles again.' }]);
+}
+
+async function chosenHome(user: AuthUser): Promise<string | null> {
+    const pref = await prisma.userPreference.findUnique({ where: { userId: user.id }, select: { homeDashboardId: true } });
+    return pref?.homeDashboardId ?? null;
+}
+
+/** The dashboards the user sees, by name, with their role id and home. */
+async function visibleRows(user: AuthUser): Promise<{ rows: DashboardRow[]; homeId: string }> {
+    const [all, roleId, chosen] = await Promise.all([prisma.dashboard.findMany({ orderBy: { name: 'asc' } }), roleIdOf(user), chosenHome(user)]);
+    const managesRoles = managesRoleDashboards(user);
+    const rows = all.filter((row) => mayOpenDashboard(row, user, roleId, managesRoles));
+    return { rows, homeId: resolveHomeId(chosen, rows, roleId) };
+}
+
+function summaryOf(row: DashboardRow, user: AuthUser, homeId: string): DashboardSummaryDto {
+    return { id: row.id, name: row.name, scope: row.scope as DashboardScope, canEdit: mayEditDashboard(row, user, managesRoleDashboards(user)), isHome: row.id === homeId };
+}
+
+const STARTER_NAME = 'Starter dashboard';
+
+function starterSummary(homeId: string): DashboardSummaryDto {
+    return { id: STARTER_DASHBOARD_ID, name: STARTER_NAME, scope: 'starter', canEdit: false, isHome: homeId === STARTER_DASHBOARD_ID };
+}
+
+async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto, keyof DashboardSummaryDto | 'widgets'>, widgets: Widget[], user: AuthUser): Promise<DashboardDto> {
+    const resolved = await resolveSources(
+        widgets.map((w) => w.source),
+        user,
+    );
+    return {
+        ...summary,
+        ...rest,
+        widgets: widgets.map((widget) => {
+            const report = resolved.get(sourceKey(widget.source));
+            return { ...widget, report: report ? { name: report.name, module: report.module, kind: report.definition.kind } : null };
+        }),
+    };
+}
+
+async function toDto(row: DashboardRow, user: AuthUser, homeId: string): Promise<DashboardDto> {
+    const owner = await prisma.user.findFirst({ where: { username: row.owner }, select: { fullName: true } });
+    return withWidgets(
+        summaryOf(row, user, homeId),
+        {
+            description: row.description,
+            roleIds: parseRoleIds(row.roleIdsJson),
+            owner: row.owner,
+            ownerName: owner?.fullName.trim() || row.owner,
+            updatedAt: row.updatedAt.toISOString(),
+        },
+        parseWidgets(row.widgetsJson),
+        user,
+    );
+}
+
+function starterDto(user: AuthUser, homeId: string): Promise<DashboardDto> {
+    const open = new Set(reportService.standard(user).map((r) => r.id));
+    const viewable = STARTER_WIDGETS.filter((w) => open.has(w.source.reportId));
+    return withWidgets(
+        starterSummary(homeId),
+        { description: 'The standard reports, until you or your admin make a dashboard.', roleIds: [], owner: null, ownerName: null, updatedAt: null },
+        viewable,
+        user,
+    );
+}
+
+/** The user's dashboard they may change (404 for one they can't see, 403 for one they see but can't change). */
+async function editableRow(id: string, user: AuthUser): Promise<DashboardRow> {
+    const row = await prisma.dashboard.findUnique({ where: { id } });
+    const managesRoles = managesRoleDashboards(user);
+    if (!row || !mayOpenDashboard(row, user, await roleIdOf(user), managesRoles)) throw notFound();
+    if (!mayEditDashboard(row, user, managesRoles)) throw HttpError.forbidden('Only an admin who manages users and roles can change a role dashboard.');
+    return row;
+}
+
+export const dashboardService = {
+    /** The dashboards the user sees (theirs, their role's, and the starter last) and the one the page opens on. */
+    async list(user: AuthUser): Promise<{ dashboards: DashboardSummaryDto[]; homeId: string }> {
+        const { rows, homeId } = await visibleRows(user);
+        return { dashboards: [...rows.map((row) => summaryOf(row, user, homeId)), starterSummary(homeId)], homeId };
+    },
+
+    /** The dashboard the page opens on. */
+    async home(user: AuthUser): Promise<DashboardDto> {
+        const { rows, homeId } = await visibleRows(user);
+        const row = rows.find((r) => r.id === homeId);
+        return row ? toDto(row, user, homeId) : starterDto(user, homeId);
+    },
+
+    async get(id: string, user: AuthUser): Promise<DashboardDto> {
+        const { rows, homeId } = await visibleRows(user);
+        if (id === STARTER_DASHBOARD_ID) return starterDto(user, homeId);
+        const row = rows.find((r) => r.id === id);
+        if (!row) throw notFound();
+        return toDto(row, user, homeId);
+    },
+
+    async create(body: unknown, user: AuthUser): Promise<DashboardDto> {
+        const input = dashboardCreateSchema.parse(body);
+        if (input.scope === 'role' && !managesRoleDashboards(user)) throw HttpError.forbidden('Only an admin who manages users and roles can make a role dashboard.');
+        await Promise.all([assertSources(input.widgets, user), input.scope === 'role' ? assertRoles(input.roleIds) : undefined]);
+        const row = await prisma.dashboard.create({
+            data: {
+                name: input.name,
+                description: input.description ?? null,
+                scope: input.scope,
+                owner: user.username,
+                roleIdsJson: input.scope === 'role' && input.roleIds.length ? JSON.stringify(input.roleIds) : null,
+                widgetsJson: JSON.stringify(input.widgets),
+            },
+        });
+        return this.get(row.id, user);
+    },
+
+    async update(id: string, body: unknown, user: AuthUser): Promise<DashboardDto> {
+        const input = dashboardUpdateSchema.parse(body);
+        const before = await editableRow(id, user);
+        if (before.updatedAt.toISOString() !== new Date(input.updatedAt).toISOString()) throw stale();
+        await Promise.all([
+            input.widgets ? assertSources(newWidgets(input.widgets, parseWidgets(before.widgetsJson)), user) : undefined,
+            input.roleIds && before.scope === 'role' ? assertRoles(input.roleIds) : undefined,
+        ]);
+        const result = await prisma.dashboard.updateMany({
+            where: { id, updatedAt: before.updatedAt },
+            data: {
+                ...(input.name !== undefined ? { name: input.name } : {}),
+                ...(input.description !== undefined ? { description: input.description } : {}),
+                ...(input.roleIds && before.scope === 'role' ? { roleIdsJson: input.roleIds.length ? JSON.stringify(input.roleIds) : null } : {}),
+                ...(input.widgets ? { widgetsJson: JSON.stringify(input.widgets) } : {}),
+                updatedAt: new Date(),
+            },
+        });
+        if (result.count === 0) throw stale();
+        return this.get(id, user);
+    },
+
+    /** Deletes it; anyone who opened on it goes back to their default. */
+    async remove(id: string, user: AuthUser): Promise<{ id: string }> {
+        await editableRow(id, user);
+        await prisma.$transaction([
+            prisma.userPreference.updateMany({ where: { homeDashboardId: id }, data: { homeDashboardId: null } }),
+            prisma.dashboard.delete({ where: { id } }),
+        ]);
+        return { id };
+    },
+
+    /** Chooses the dashboard the page opens on (null = the default). */
+    async setHome(body: unknown, user: AuthUser): Promise<{ homeId: string }> {
+        const { dashboardId } = dashboardHomeSchema.parse(body);
+        if (dashboardId && dashboardId !== STARTER_DASHBOARD_ID) {
+            const { rows } = await visibleRows(user);
+            if (!rows.some((r) => r.id === dashboardId)) throw notFound();
+        }
+        await prisma.userPreference.upsert({
+            where: { userId: user.id },
+            create: { userId: user.id, homeDashboardId: dashboardId },
+            update: { homeDashboardId: dashboardId },
+        });
+        return { homeId: (await visibleRows(user)).homeId };
+    },
+
+    /**
+     * Runs one widget's report as the user: a table report's first rows (one for a number), or a whole summary. 404
+     * when the report was deleted or isn't open to the user.
+     */
+    async runWidget(body: unknown, user: AuthUser): Promise<WidgetRunDto> {
+        const { source, view } = widgetRunSchema.parse(body);
+        const report = (await resolveSources([source], user)).get(sourceKey(source));
+        if (!report) throw HttpError.notFound('This report was deleted or is not shared with you.');
+        const { module, definition } = report;
+        const result = await cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view), WIDGET_CACHE_SECONDS, () =>
+            reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user),
+        );
+        return { view, result };
+    },
+};
+
+/** The widgets a change adds or points at another report (pure): only those are checked against the saver's access. */
+export function newWidgets(next: Widget[], before: Widget[]): Widget[] {
+    const known = new Set(before.map((w) => `${w.id}|${sourceKey(w.source)}`));
+    return next.filter((w) => !known.has(`${w.id}|${sourceKey(w.source)}`));
+}

@@ -1467,7 +1467,8 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:email-log-run:user:{id}` | counter | 60 s | `POST /api/admin/email-logging/people/:username/run` (Calendar Phase 4) | 6 "Log now" runs / min / admin (in-memory per process whenever Redis can't count; never fails open) |
 
 ¹ Read with `cacheService.getOrSetGuarded`, so the key briefly holds a `pending:<uuid>` placeholder while it is read
-(§4.2). `cache:dashboard:*` is defined and invalidated but nothing writes it yet (no dashboard API).
+(§4.2). `cache:dashboard:widget:<username>:<role>:<sha1>` holds one user's dashboard widget result (RPT-01, §8.33) for 120 s;
+every `invalidateEntityCaches` drops them all.
 
 ### 4.2 Cache invalidation
 
@@ -4214,7 +4215,7 @@ Retention: `NOTIFICATION_RETENTION_DAYS` (90), `EMAIL_LOG_RETENTION_DAYS` (180).
 | --- | --- |
 | Deactivation / role changes vs untracked tokens | Admin › Users revokes a user's Redis sessions on deactivation or a role change, but an untracked token (Redis down at sign-in) or any token while Redis is down is trusted until it expires (8 h by default): the request path doesn't read `Users.isActive` / `role`. A revocation that failed because Redis was unreachable at that moment isn't recorded, so the tracked sessions survive the outage too (retry from Admin › Users). A per-request database check, or a durable `sessionsValidAfter` timestamp checked against the token's `iat` (or a short token TTL with refresh) would close it. |
 | Sessions opened while Redis was down | They are untracked: not in the My Profile list and not signed out by a password change; they last until their JWT expires (8 h by default). |
-| Dashboard has no data API | The dashboard page is static; `cache:dashboard:*` is reserved. |
+| Dashboard widgets can lag | A widget result is cached for 120 s per user. Record writes drop it, but changes that don't go through `invalidateEntityCaches` (a role's permissions, Documents) show after the 120 s. |
 | No automated frontend tests | Backend has 114 `node:test` files (pure logic: validators, numbering, PDF document, access control, audit, time zones, activities (P2-4: the follow-up planner, write path, locks, feed and backfill check against the in-memory activity double), referrals, documents, notifications, mail, cache, integrations: secret box, URL redaction, probes against recorded provider answers, a fake Prisma for the integrations service; profile, password rules, sessions; Admin › Users: username and role rules, reports-to cycles, admin guards; set-password links: tokens, the email, send / verify / accept against Prisma doubles, the link rate limit; calendar connections: the connect → callback → refresh → disconnect flow against the fake provider and replayed Google / Microsoft answers, token refresh races, `providerFetch`; My Profile › Notifications: preference validation, out-of-office rules (contract-tested against the frontend mirror), the preferences DTO and service, per-kind muting in the producer, morning-summary skip reasons; user lookups' away fields; P2-3b calendar push: the outbox and push end to end against the fake provider and the in-memory activity double, Google / Graph event writes against recorded answers, the planner, three-way merge, keys, time-zone mapping, lease and worker helpers). The guarded cache read's Redis tests (Lua compare-and-set, `SCAN` + `UNLINK`, placeholder expiry, 2 MB values) run only with `REDIS_TEST_URL` set. No integration/E2E tests. |
 | Notifications are polled, not pushed | The bell asks every minute (§8.4), so a reminder can show up to a minute late; background tabs don't poll. SSE through Redis pub/sub is the upgrade path. There are no browser / push notifications. |
 | Reminders depend on a worker | No worker running = no reminders, renewals or morning email (§9.1). Off-hours contract renewals wait for the 07:00 sweep. With Redis down the fallback polls the database every minute. |
@@ -4486,3 +4487,24 @@ overdue by person (Planned activities by Assigned to and Start, due), activities
 win rate and value, lost reasons (Closed Lost opportunities by Customer Response), tickets by status, contract
 renewals (ending in the next 90 days). "Sign-ins by user" reads the sign-in history instead of a module, so the page
 builds it for Monitoring admins from the Audit Log's users summary.
+
+### 8.33 Dashboards (RPT-01, CRM-322)
+
+The Dashboard page opens on a **dashboard** (`Dashboard` table, `modules/dashboards`, api-plan §2.21): widgets, each
+showing one saved report (§8.32) or standard report as a **number** (the record count, or a summary's first total), a
+**chart** (the summary's chart) or a **list** (a table report's first 10 records, or the summary rows), a third, half
+or the whole row wide on a large screen (one column on phones).
+
+- **Who sees what.** A personal dashboard is its owner's. A role dashboard is shown to the roles it names and is made
+  and changed by admins with the Users & roles area. Someone with neither sees the **starter dashboard** (in code:
+  six standard-report widgets, those on modules they can't view left out), which they can copy.
+- **Home.** The page opens on the user's chosen home (`UserPreference.homeDashboardId`) while they can still open it,
+  else the first (by name) dashboard of their role, else the starter.
+- **Access per viewer.** A widget runs its report through `reportService.run` as the viewer, so one role dashboard
+  shows each person the records their role lets them view; a widget on a report that was deleted, isn't shared with
+  them, or is on a module they can't view shows as unavailable. Saving needs every added widget's report to be open to
+  the saver (widgets already there are kept as they are).
+- **Cache.** `POST /api/dashboards/widget-run` caches each result for 120 s under
+  `cache:dashboard:widget:<username>:<role>:<sha1 of module, definition and view>` (guarded read); every record write's
+  `invalidateEntityCaches` drops all of them, and a standard report's date window is part of the key, so it moves on at
+  midnight.
