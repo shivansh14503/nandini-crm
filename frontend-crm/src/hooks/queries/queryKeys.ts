@@ -19,6 +19,7 @@ export const queryKeys = {
     contacts: createEntityKeys('contacts'),
     tickets: createEntityKeys('tickets'),
     contracts: createEntityKeys('contracts'),
+    'development-projects': createEntityKeys('development-projects'),
     activities: {
         ...createEntityKeys('activities'),
         /** Calendar feed of a window (activities plus lead / opportunity follow-ups and contract renewals). */

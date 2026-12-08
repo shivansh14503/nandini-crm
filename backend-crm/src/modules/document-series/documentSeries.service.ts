@@ -144,6 +144,8 @@ async function codeTaken(tx: TransactionClient, module: SeriesModule, code: stri
             return (await tx.ticket.count({ where: { ticketNumber: code } })) > 0;
         case 'contract':
             return (await tx.contract.count({ where: { contractNumber: code } })) > 0;
+        case 'developmentProject':
+            return (await tx.developmentProject.count({ where: { projectNumber: code } })) > 0;
         case 'product':
             return (await tx.product.count({ where: { productCode: code } })) > 0;
     }
@@ -166,6 +168,8 @@ async function codesTaken(tx: TransactionClient, module: SeriesModule, codes: st
             return (await tx.ticket.findMany({ where: { ticketNumber: { in: codes } }, select: { ticketNumber: true } })).map((r) => r.ticketNumber);
         case 'contract':
             return (await tx.contract.findMany({ where: { contractNumber: { in: codes } }, select: { contractNumber: true } })).map((r) => r.contractNumber);
+        case 'developmentProject':
+            return (await tx.developmentProject.findMany({ where: { projectNumber: { in: codes } }, select: { projectNumber: true } })).map((r) => r.projectNumber);
         case 'product':
             return (await tx.product.findMany({ where: { productCode: { in: codes } }, select: { productCode: true } })).map((r) => r.productCode);
     }

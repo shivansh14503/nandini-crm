@@ -209,6 +209,7 @@ export type CachedEntity =
     | 'products'
     | 'tickets'
     | 'contracts'
+    | 'development-projects'
     | 'activities'
     | 'referrals'
     | 'users';

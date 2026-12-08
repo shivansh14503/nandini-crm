@@ -15,7 +15,7 @@ function fakeTx(count = 1) {
             return { count };
         },
     });
-    const tx = Object.fromEntries(['lead', 'contact', 'opportunity', 'quotation', 'ticket', 'contract', 'activity', 'activityAttendee', 'referral'].map((name) => [name, model(name)]));
+    const tx = Object.fromEntries(['lead', 'contact', 'opportunity', 'quotation', 'ticket', 'contract', 'developmentProject', 'activity', 'activityAttendee', 'referral'].map((name) => [name, model(name)]));
     return { tx: tx as unknown as TransactionClient, calls };
 }
 
@@ -39,6 +39,7 @@ describe('propagateOrganizationName: activities', () => {
             quotations: 1,
             tickets: 1,
             contracts: 1,
+            'development-projects': 1,
             activities: 2,
         });
     });

@@ -125,7 +125,7 @@ describe('activities defaults', () => {
     const fields = DEFAULT_FIELDS.filter((f) => f.module === 'activities');
 
     it('is a CRM module with one Overview tab whose three sections hold every activity field', () => {
-        assert.ok(CRM_MODULES.indexOf('activities') === CRM_MODULES.indexOf('contracts') + 1);
+        assert.ok(CRM_MODULES.indexOf('activities') === CRM_MODULES.indexOf('development-projects') + 1);
         assert.deepEqual(MODULE_TABS.activities, [{ key: 'overview', label: 'Overview' }]);
         assert.ok(fields.every((f) => f.tabKey === 'overview'));
         assert.deepEqual([...new Set(fields.map((f) => f.sectionLabel))], ['Activity Details', 'Schedule', 'Outcome & Notes']);

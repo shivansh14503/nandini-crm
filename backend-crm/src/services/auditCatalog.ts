@@ -13,6 +13,8 @@ export type AuditEntityType =
     | 'Product'
     | 'Ticket'
     | 'Contract'
+    /** A project of Support › Development Projects (CRM-306): requirement lines as text, files by name. */
+    | 'DevelopmentProject'
     | 'Activity'
     /**
      * A recurring activity series (Calendar Phase 4, activities/activity.series.ts): CREATE (rule, first activity, a
@@ -271,6 +273,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     Product: 'products',
     Ticket: 'tickets',
     Contract: 'contracts',
+    DevelopmentProject: 'development-projects',
     Activity: 'activities',
     ActivitySeries: 'activities',
     RecordFile: 'files',
@@ -532,6 +535,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('ticketSubject', 'organizationName');
         case 'Contract':
             return pick('contractTitle', 'organizationName');
+        case 'DevelopmentProject':
+            return pick('organizationName', 'contact');
         case 'Activity':
         case 'ActivitySeries':
             return pick('subject');

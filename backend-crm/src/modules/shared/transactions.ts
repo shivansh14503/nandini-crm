@@ -107,6 +107,7 @@ export type LockedEntity =
     | 'product'
     | 'ticket'
     | 'contract'
+    | 'developmentProject'
     | 'activity'
     | 'referral';
 

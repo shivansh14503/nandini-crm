@@ -20,6 +20,7 @@ import opportunityRouter from './modules/opportunities/opportunity.routes.js';
 import quotationRouter from './modules/quotations/quotation.routes.js';
 import ticketRouter from './modules/tickets/ticket.routes.js';
 import contractRouter from './modules/contracts/contract.routes.js';
+import developmentProjectRouter from './modules/development-projects/devProject.routes.js';
 import activityRouter from './modules/activities/activity.routes.js';
 import documentRouter from './modules/documents/document.routes.js';
 import referralRouter from './modules/referrals/referral.routes.js';
@@ -151,7 +152,8 @@ app.use('/api/import', importRouter);
 app.use('/api/pdf-templates', pdfTemplateRouter);
 app.use('/api/pdf-assets', pdfAssetRouter);
 app.use('/api/pdf-saved-items', pdfSavedItemRouter);
-// Record field uploads (an opportunity's Upload Doc, base64) parse with their own 15 MB limit (10 MB files).
+// Record field uploads (an opportunity's Upload Doc, a development project's files; base64) parse with their own
+// limit, set from the largest file a module takes (recordFile.service.ts).
 app.use('/api/files', recordFileRouter);
 // Public booking pages (no sign-in; Calendar Phase 4): own 16 KB parser, rate limits per IP and per link.
 app.use('/api/public/booking', publicBookingRouter);
@@ -182,6 +184,7 @@ app.use('/api/opportunities', opportunityRouter);
 app.use('/api/quotations', quotationRouter);
 app.use('/api/tickets', ticketRouter);
 app.use('/api/contracts', contractRouter);
+app.use('/api/development-projects', developmentProjectRouter);
 app.use('/api/activities', activityRouter);
 app.use('/api/documents', documentRouter);
 app.use('/api/referrals', referralRouter);

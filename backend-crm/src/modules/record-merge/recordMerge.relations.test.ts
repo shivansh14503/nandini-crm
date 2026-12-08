@@ -30,6 +30,7 @@ describe('RELATIONS', () => {
                 'Quotation.organizationId',
                 'Ticket.organizationId',
                 'Contract.organizationId',
+                'DevelopmentProject.organizationId',
                 'Activity.organizationId',
                 'Activity.relatedId',
                 'Lead.convertedOrganizationId',

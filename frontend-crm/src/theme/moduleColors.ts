@@ -13,6 +13,7 @@ export type ModuleKey =
     | 'contacts'
     | 'tickets'
     | 'contracts'
+    | 'development-projects'
     | 'activities'
     | 'documents'
     | 'products'
@@ -37,6 +38,7 @@ const CSS_NAME: Record<ModuleKey, string> = {
     contacts: 'contacts',
     tickets: 'tickets',
     contracts: 'contracts',
+    'development-projects': 'development-projects',
     activities: 'activities',
     documents: 'documents',
     products: 'products',
@@ -64,7 +66,7 @@ export const moduleKeyFrom = (id: string | undefined): ModuleKey | undefined => 
     if (!id) return undefined;
     const compact = id.trim().toLowerCase().replace(/[-_\s]/g, '');
     if (compact === 'quotes') return 'quotations';
-    return (Object.keys(CSS_NAME) as ModuleKey[]).find((key) => key.toLowerCase() === compact);
+    return (Object.keys(CSS_NAME) as ModuleKey[]).find((key) => key.replace(/-/g, '') === compact);
 };
 
 /**
@@ -90,6 +92,7 @@ const ROUTE_PREFIX: [string, ModuleKey][] = [
     ['/contacts', 'contacts'],
     ['/tickets', 'tickets'],
     ['/contracts', 'contracts'],
+    ['/development-projects', 'development-projects'],
     ['/activities', 'activities'],
     // The calendar shows activities (plus follow-ups and renewals).
     ['/calendar', 'activities'],

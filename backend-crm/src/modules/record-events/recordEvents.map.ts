@@ -20,6 +20,7 @@ export const RECORD_EVENT_ENTITIES: ReadonlySet<string> = new Set([
     'Product',
     'Ticket',
     'Contract',
+    'DevelopmentProject',
     'Activity',
     'Referral',
 ]);

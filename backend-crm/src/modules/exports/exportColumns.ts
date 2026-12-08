@@ -30,6 +30,7 @@ export const RECORD_NUMBER_KEYS: Partial<Record<CrmModuleKey, { key: string; lab
     products: { key: 'productCode', label: 'Product Code' },
     tickets: { key: 'ticketNumber', label: 'Ticket Number' },
     contracts: { key: 'contractNumber', label: 'Contract Number' },
+    'development-projects': { key: 'projectNumber', label: 'Project ID' },
 };
 
 const RECORD_TRAILERS: { column: RecordColumn; label: string }[] = [

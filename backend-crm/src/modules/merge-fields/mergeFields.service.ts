@@ -43,6 +43,7 @@ const RECORD_LOADERS: Readonly<Record<CrmModuleKey, RecordLoader>> = {
     products: async (id, user) => (await import('../products/product.service.js')).productService.getById(id, user),
     tickets: async (id, user) => (await import('../tickets/ticket.service.js')).ticketService.getById(id, user),
     contracts: async (id, user) => (await import('../contracts/contract.service.js')).contractService.getById(id, user),
+    'development-projects': async (id, user) => (await import('../development-projects/devProject.service.js')).devProjectService.getById(id, user),
     activities: async (id, user) => (await import('../activities/activity.service.js')).activityService.getById(id, user),
     referrals: async (id, user) => (await import('../referrals/referral.service.js')).referralService.getById(id, user),
 };

@@ -16,7 +16,7 @@ export interface BinDelegate {
     delete(args: { where: { id: string } }): Promise<unknown>;
 }
 
-type Db = Pick<TransactionClient, 'lead' | 'contact' | 'organization' | 'opportunity' | 'quotation' | 'product' | 'ticket' | 'contract' | 'activity' | 'referral'>;
+type Db = Pick<TransactionClient, 'lead' | 'contact' | 'organization' | 'opportunity' | 'quotation' | 'product' | 'ticket' | 'contract' | 'developmentProject' | 'activity' | 'referral'>;
 
 export interface BinModule {
     key: CrmModuleKey;
@@ -47,6 +47,7 @@ export const BIN_MODULES: readonly BinModule[] = [
     { key: 'products', entityType: 'Product', cache: 'products', delegate: (db) => as(db.product), code: 'productCode', name: 'productName', mergeable: false },
     { key: 'tickets', entityType: 'Ticket', cache: 'tickets', delegate: (db) => as(db.ticket), code: 'ticketNumber', name: 'ticketSubject', secondary: 'organizationName', owner: 'assignedTo', mergeable: false },
     { key: 'contracts', entityType: 'Contract', cache: 'contracts', delegate: (db) => as(db.contract), code: 'contractNumber', name: 'contractTitle', secondary: 'organizationName', owner: 'assignedTo', mergeable: false },
+    { key: 'development-projects', entityType: 'DevelopmentProject', cache: 'development-projects', delegate: (db) => as(db.developmentProject), code: 'projectNumber', name: 'organizationName', secondary: 'contact', owner: 'assignedTo', mergeable: false },
     { key: 'activities', entityType: 'Activity', cache: 'activities', delegate: (db) => as(db.activity), name: 'subject', secondary: 'organizationName', owner: 'assignedTo', mergeable: false },
     { key: 'referrals', entityType: 'Referral', cache: 'referrals', delegate: (db) => as(db.referral), name: 'name', secondary: 'companyName', owner: 'assignedTo', mergeable: false },
 ];

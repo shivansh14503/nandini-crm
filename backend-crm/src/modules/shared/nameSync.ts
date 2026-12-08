@@ -4,7 +4,7 @@ import type { AuthUser } from '../../types/user.types.js';
 
 /**
  * Keeps denormalized display names in step with the record they point to. Contacts, opportunities, quotations,
- * tickets, contracts and activities store the organization / contact name next to the id, and leads and
+ * tickets, contracts, development projects and activities store the organization / contact name next to the id, and leads and
  * opportunities their Referred By referral's name (lists sort and search on it), so a rename is written through to
  * every live linked row inside the renaming transaction. Activities also keep the label of the record they are
  * related to (`relatedTo`) and their contact attendees' names.
@@ -30,6 +30,7 @@ export async function propagateOrganizationName(
     const quotations = await tx.quotation.updateMany({ where, data });
     const tickets = await tx.ticket.updateMany({ where, data });
     const contracts = await tx.contract.updateMany({ where, data });
+    const developmentProjects = await tx.developmentProject.updateMany({ where, data });
     const activities = await tx.activity.updateMany({ where, data });
     const relatedActivities = await tx.activity.updateMany({
         where: { relatedModule: 'organizations', relatedId: organizationId, isDeleted: false },
@@ -41,6 +42,7 @@ export async function propagateOrganizationName(
         quotations: quotations.count,
         tickets: tickets.count,
         contracts: contracts.count,
+        'development-projects': developmentProjects.count,
         activities: activities.count + relatedActivities.count,
     });
 }
@@ -51,6 +53,7 @@ export async function propagateContactName(tx: TransactionClient, contactId: str
     const quotations = await tx.quotation.updateMany({ where, data: { contact: name, updatedBy: actor.username } });
     const tickets = await tx.ticket.updateMany({ where, data: { contact: name, updatedBy: actor.username } });
     const contracts = await tx.contract.updateMany({ where, data: { contact: name, updatedBy: actor.username } });
+    const developmentProjects = await tx.developmentProject.updateMany({ where, data: { contact: name, updatedBy: actor.username } });
     const activities = await tx.activity.updateMany({ where, data: { contact: name, updatedBy: actor.username } });
     const relatedActivities = await tx.activity.updateMany({
         where: { relatedModule: 'contacts', relatedId: contactId, isDeleted: false },
@@ -63,6 +66,7 @@ export async function propagateContactName(tx: TransactionClient, contactId: str
         quotations: quotations.count,
         tickets: tickets.count,
         contracts: contracts.count,
+        'development-projects': developmentProjects.count,
         activities: activities.count + relatedActivities.count + attendees.count,
     });
 }

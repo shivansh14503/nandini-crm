@@ -13,6 +13,7 @@ import MonetizationOnOutlinedIcon from '@mui/icons-material/MonetizationOnOutlin
 import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
+import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
@@ -39,6 +40,7 @@ export const MODULE_ICONS: Record<CrmModuleKey, React.ReactNode> = {
     quotations: <RequestQuoteOutlinedIcon sx={ICON_SX} />,
     tickets: <ConfirmationNumberOutlinedIcon sx={ICON_SX} />,
     contracts: <HistoryEduOutlinedIcon sx={ICON_SX} />,
+    'development-projects': <IntegrationInstructionsOutlinedIcon sx={ICON_SX} />,
     activities: <EventNoteOutlinedIcon sx={ICON_SX} />,
     products: <CategoryOutlinedIcon sx={ICON_SX} />,
     referrals: <ConnectWithoutContactOutlinedIcon sx={ICON_SX} />,

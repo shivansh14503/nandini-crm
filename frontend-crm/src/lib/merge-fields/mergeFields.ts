@@ -60,6 +60,7 @@ export const MERGE_MODULES: Readonly<Record<string, { key: string; label: string
     products: { key: 'product', label: 'Product', codeField: 'productCode' },
     tickets: { key: 'ticket', label: 'Ticket', codeField: 'ticketNumber' },
     contracts: { key: 'contract', label: 'Contract', codeField: 'contractNumber' },
+    'development-projects': { key: 'developmentProject', label: 'Development Project', codeField: 'projectNumber' },
     activities: { key: 'activity', label: 'Activity' },
     referrals: { key: 'referral', label: 'Referral' },
 };
@@ -94,6 +95,10 @@ export const MERGE_RELATIONS: Readonly<Record<string, readonly MergeRelation[]>>
         { key: 'organization', label: 'Organization', module: 'organizations', idField: 'organizationId' },
         { key: 'contact', label: 'Contact', module: 'contacts', idField: 'contactId' },
         { key: 'opportunity', label: 'Opportunity', module: 'opportunities', idField: 'opportunityId' },
+    ],
+    'development-projects': [
+        { key: 'organization', label: 'Organization', module: 'organizations', idField: 'organizationId' },
+        { key: 'contact', label: 'Contact', module: 'contacts', idField: 'contactId' },
     ],
     activities: [
         { key: 'organization', label: 'Organization', module: 'organizations', idField: 'organizationId' },

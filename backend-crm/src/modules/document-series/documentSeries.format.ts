@@ -9,7 +9,7 @@
  */
 
 /** Modules whose records get a generated number, in the order the admin page lists them. */
-export const SERIES_MODULES = ['lead', 'opportunity', 'quotation', 'organization', 'contact', 'ticket', 'contract', 'product'] as const;
+export const SERIES_MODULES = ['lead', 'opportunity', 'quotation', 'organization', 'contact', 'ticket', 'contract', 'developmentProject', 'product'] as const;
 export type SeriesModule = (typeof SERIES_MODULES)[number];
 
 export const SERIES_MODULE_LABELS: Record<SeriesModule, string> = {
@@ -20,6 +20,7 @@ export const SERIES_MODULE_LABELS: Record<SeriesModule, string> = {
     contact: 'Contacts',
     ticket: 'Tickets',
     contract: 'Contracts',
+    developmentProject: 'Development Projects',
     product: 'Products',
 };
 
@@ -35,6 +36,7 @@ export const LEGACY_PREFIX: Record<SeriesModule, string> = {
     contact: 'CON',
     ticket: 'TKT',
     contract: 'CTR',
+    developmentProject: 'DP',
     product: 'PRD',
 };
 
@@ -95,6 +97,7 @@ export const SUGGESTED_PREFIX: Record<SeriesModule, string> = {
     contact: 'CON',
     ticket: 'T',
     contract: 'C',
+    developmentProject: 'DP',
     product: 'P',
 };
 
