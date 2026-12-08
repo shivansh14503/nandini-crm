@@ -1,14 +1,15 @@
 import { useMemo } from 'react';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { Quotation } from '@/types/quotation.types';
+import { rupeeFactor } from '@/lib/currencies';
 import type { QuotationListPill } from '@/services/quotation.service';
 
 const NO_ROWS: Quotation[] = [];
 
-/** "High Value" pill: Grand Total of ₹1 lakh or more (the server's `QUOTATION_HIGH_VALUE`). */
+/** "High Value" pill: Grand Total of ₹1 lakh or more in rupees (the server's `QUOTATION_HIGH_VALUE`, CRM-292). */
 export const QUOTATION_HIGH_VALUE = 100000;
 
-const isHighValue = (q: Quotation) => (Number(q.grandTotal) || 0) >= QUOTATION_HIGH_VALUE;
+const isHighValue = (q: Quotation) => (Number(q.grandTotal) || 0) * rupeeFactor(q.currency, q.exchangeRate) >= QUOTATION_HIGH_VALUE;
 
 /**
  * The Quotations pills inside the global search results: counts over the matched records left by the Filter

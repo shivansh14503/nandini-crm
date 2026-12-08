@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { QUOTE_STAGES, type Quotation } from '@/types/quotation.types';
 import { findCategory } from '@/utils/formConfig';
+import { rupeeFactor } from '@/lib/currencies';
 import { BUILT_IN_QUOTE_STAGES, QUOTE_STAGE_RULES, quoteStagesByRule, startingQuoteStage, type QuoteStageRule } from '@/utils/quoteStageRules';
 import type { DefaultScorecard, ScorecardAmount } from '../common/scorecard/scorecardItems';
 import { LINE_ITEM_CARD_AMOUNTS, useDropdownScorecard } from '../common/scorecard/stageScorecard';
@@ -40,19 +41,22 @@ export function useStartingQuoteStage(): string {
 /**
  * Totals the quote stage cards can show, in the order of the scorecard's currency dropdown. The first (Grand
  * Total) is the default, saved as no currency field; the API lists the others for `quotations` in
- * BUILT_IN_SCORECARD_AMOUNTS (backend scorecard.validator.ts).
+ * BUILT_IN_SCORECARD_AMOUNTS (backend scorecard.validator.ts). Each quotation counts in rupees at the rate it was
+ * saved with (CRM-292), as the API's summary does.
  */
-export const QUOTATION_CARD_AMOUNTS: readonly ScorecardAmount<Quotation>[] = [
-    LINE_ITEM_CARD_AMOUNTS.grandTotal,
-    LINE_ITEM_CARD_AMOUNTS.totalAmount,
-    LINE_ITEM_CARD_AMOUNTS.subtotal,
-    LINE_ITEM_CARD_AMOUNTS.actualBeforeTax,
-    LINE_ITEM_CARD_AMOUNTS.totalDiscount,
-    LINE_ITEM_CARD_AMOUNTS.totalTax,
-    LINE_ITEM_CARD_AMOUNTS.subtotalPlusTax,
-    LINE_ITEM_CARD_AMOUNTS.lumpSumDiscount,
-    LINE_ITEM_CARD_AMOUNTS.roundOffAmount,
-];
+export const QUOTATION_CARD_AMOUNTS: readonly ScorecardAmount<Quotation>[] = (
+    [
+        LINE_ITEM_CARD_AMOUNTS.grandTotal,
+        LINE_ITEM_CARD_AMOUNTS.totalAmount,
+        LINE_ITEM_CARD_AMOUNTS.subtotal,
+        LINE_ITEM_CARD_AMOUNTS.actualBeforeTax,
+        LINE_ITEM_CARD_AMOUNTS.totalDiscount,
+        LINE_ITEM_CARD_AMOUNTS.totalTax,
+        LINE_ITEM_CARD_AMOUNTS.subtotalPlusTax,
+        LINE_ITEM_CARD_AMOUNTS.lumpSumDiscount,
+        LINE_ITEM_CARD_AMOUNTS.roundOffAmount,
+    ] as const
+).map((amount) => ({ ...amount, of: (row: Quotation) => amount.of(row) * rupeeFactor(row.currency, row.exchangeRate) }));
 
 /**
  * The Quotations list's cards until an admin saves a scorecard: one per active quote stage, in the admin's order.

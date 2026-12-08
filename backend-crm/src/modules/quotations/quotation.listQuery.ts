@@ -3,7 +3,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { anyValue, booleanField, col, escapeLike, likeContains, numberField, textField } from '../shared/listQuery/criteriaSql.js';
-import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { builtInAmountExpr, createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { BASE_CURRENCY } from '../currencies/currency.catalog.js';
 import type { ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { toQuotationDto, toQuotationListDto } from './quotation.mapper.js';
@@ -30,7 +31,7 @@ export const QUOTATION_SHAPE: ModuleTableShape = {
 
 /** Quick view pills of the Quotations list (`'all'` = none). */
 export const QUOTATION_PILLS = ['high_value', 'my_quotes'] as const;
-/** "High Value" pill: Grand Total of ₹1 lakh or more. */
+/** "High Value" pill: Grand Total of ₹1 lakh or more, in rupees (CRM-292). */
 export const QUOTATION_HIGH_VALUE = 100000;
 /** `updatedAt` is stamped on create too; a gap under this is the same save (RecordAuditFooter `wasModified`). */
 const CREATE_STAMP_TOLERANCE_MS = 2000;
@@ -40,10 +41,28 @@ export type QuotationParts = ListParts<{ shownNumbers: Set<string> }>;
 /** The Revised column: edited by someone, or updated clearly later than created (`wasModified`). */
 export const revisedSql = Prisma.sql`(NULLIF(${col(Q, 'updatedBy')}, '') IS NOT NULL OR DATEDIFF_BIG(MILLISECOND, ${col(Q, 'createdAt')}, ${col(Q, 'updatedAt')}) > ${CREATE_STAMP_TOLERANCE_MS})`;
 
+/**
+ * Rupees for one unit of the quotation's currency (CRM-292): 1 for INR, else the exchange rate it was saved with; NULL
+ * for an older quotation in another currency saved without one, so its amounts count as nothing in rupee totals.
+ */
+export const rupeeFactorSql = Prisma.sql`(CASE WHEN ${col(Q, 'currency')} = ${BASE_CURRENCY} THEN CAST(1 AS DECIMAL(18, 6)) ELSE ${col(Q, 'exchangeRate')} END)`;
+
+/** A quotation amount column (or built-in total) in rupees. */
+const inRupees = (amount: Prisma.Sql) => Prisma.sql`(${amount} * ${rupeeFactorSql})`;
+
+/**
+ * The scorecard's built-in totals (`builtin.grandTotal`, …) in rupees, so cards add quotations in different
+ * currencies up correctly (CRM-292). An admin's own amount fields are summed as entered.
+ */
+export function quotationAmountExpr(key: string): Prisma.Sql | null {
+    const amount = builtInAmountExpr(QUOTATION_SHAPE, key);
+    return amount ? inRupees(amount) : null;
+}
+
 function pillSql(pill: string, user: AuthUser): Prisma.Sql | null {
     switch (pill) {
         case 'high_value':
-            return Prisma.sql`${col(Q, 'grandTotal')} >= ${QUOTATION_HIGH_VALUE}`;
+            return Prisma.sql`${inRupees(col(Q, 'grandTotal'))} >= ${QUOTATION_HIGH_VALUE}`;
         case 'my_quotes':
             // Comma-separated assignees: the user is one of them (the list used `includes`).
             return user.username ? Prisma.sql`${col(Q, 'assignedTo')} LIKE ${likeContains(user.username)}` : Prisma.sql`1 = 0`;
@@ -83,6 +102,7 @@ export const quotationListQueries = createListQueries({
     pills: QUOTATION_PILLS,
     pillSql: (pill, user) => pillSql(pill, user),
     defaultGroupBy: 'quoteStage',
+    amountExprFor: quotationAmountExpr,
     defaultSort: 'createdAt',
     searchSql: quotationSearchSql,
     loadExtra: async () => ({ shownNumbers: new Set<string>(await shownNumberModules()) }),
