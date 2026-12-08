@@ -1,9 +1,12 @@
-import puppeteer, { type Browser, type HTTPRequest } from 'puppeteer';
+import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer';
 import { StatusCodes } from 'http-status-codes';
 import { ENV } from '../../../config/env.js';
 import { logger } from '../../../config/logger.js';
 import { HttpError } from '../../../utils/httpError.js';
+import type { PdfMargins } from '../pdf.types.js';
 import type { PdfRenderer, PdfRenderInput } from './PdfRenderer.js';
+import { fitMarginsToBands } from '../document/bandFit.js';
+import { bandMeasureHtml, pageWidthPx, pxToMm } from './bandFit.js';
 import { explainLaunchFailure, resolveChromium, startWithoutSandbox, type LaunchFailure } from './chromiumLaunch.js';
 import { Semaphore } from './semaphore.js';
 
@@ -11,7 +14,8 @@ import { Semaphore } from './semaphore.js';
  * Puppeteer renderer: one lazily launched Chromium shared by every request (relaunched if it dies), a
  * semaphore bounding concurrent pages to PDF_MAX_CONCURRENCY, and per job a fresh incognito context + page
  * with JavaScript disabled and every request except data: / about:blank aborted. Pages and contexts are
- * always closed in `finally`.
+ * always closed in `finally`. The header / footer are measured first and the top / bottom margins grown to fit
+ * them (document/bandFit.ts), so a tall header never covers the body.
  */
 
 const ALLOWED_URL = /^(data:|about:blank)/i;
@@ -119,9 +123,9 @@ class PuppeteerPdfRenderer implements PdfRenderer {
                         else void request.abort('blockedbyclient');
                     });
                     page.setDefaultTimeout(timeout);
+                    const margins = await this.fitMargins(page, input, timeout);
                     await page.setContent(input.html, { waitUntil: 'load', timeout });
 
-                    const { margins } = input;
                     const pdf = await page.pdf({
                         format: input.pageSize,
                         landscape: input.orientation === 'landscape',
@@ -156,6 +160,25 @@ class PuppeteerPdfRenderer implements PdfRenderer {
                 await context.close().catch(() => undefined);
             }
         });
+    }
+
+    /** The input's margins, with top / bottom grown to hold the header / footer as Chromium will print them. */
+    private async fitMargins(page: Page, input: PdfRenderInput, timeout: number): Promise<PdfMargins> {
+        if (!input.headerHtml && !input.footerHtml) return input.margins;
+        await page.setViewport({ width: pageWidthPx(input.pageSize, input.orientation), height: 800 });
+        await page.setContent(bandMeasureHtml(input.headerHtml, input.footerHtml), { waitUntil: 'load', timeout });
+        const heightMm = async (selector: string) => {
+            const box = await (await page.$(selector))?.boundingBox();
+            return box ? pxToMm(box.height) : 0;
+        };
+        const margins = fitMarginsToBands(input.margins, {
+            headerMm: input.headerHtml ? await heightMm('#pdf-band-header') : 0,
+            footerMm: input.footerHtml ? await heightMm('#pdf-band-footer') : 0,
+        });
+        if (margins.top !== input.margins.top || margins.bottom !== input.margins.bottom) {
+            logger.info({ ...input.meta, top: margins.top, bottom: margins.bottom }, 'PDF margins grown to fit the header / footer');
+        }
+        return margins;
     }
 
     async shutdown(): Promise<void> {
