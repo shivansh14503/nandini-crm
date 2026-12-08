@@ -9,6 +9,7 @@ import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
+import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
 import type { CrmModuleKey } from '@/types/formConfig.types';
@@ -29,7 +30,7 @@ export interface ScorecardModuleInfo {
     allIcon: React.ReactNode;
     /**
      * The list shows cards before an admin saves a scorecard: Leads its status buckets, Opportunities and
-     * Quotations their stage cards, Contracts its status cards. The other lists show none until an admin switches their scorecard on.
+     * Quotations their stage cards, Contracts its status cards, Development Projects its Running / Pending cards. The other lists show none until an admin switches their scorecard on.
      */
     builtInCards: boolean;
     /**
@@ -65,6 +66,7 @@ export const SCORECARD_MODULES: Readonly<Record<CrmModuleKey, ScorecardModuleInf
         builtInCards: true,
         amounts: CONTRACT_CARD_AMOUNTS as readonly ScorecardAmount<never>[],
     },
+    'development-projects': { allLabel: 'All Projects', allIcon: <IntegrationInstructionsOutlinedIcon />, builtInCards: true },
     activities: { allLabel: 'All Activities', allIcon: <EventNoteOutlinedIcon />, builtInCards: false },
 };
 

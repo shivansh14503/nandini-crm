@@ -65,11 +65,14 @@ describe('normalizePermissions', () => {
     });
 });
 
+/** Modules with no importer: Documents are read-only; development projects carry files and a version loop. */
+const NO_IMPORT_MODULES = new Set(['documents', 'development-projects']);
+
 describe('PERMISSION_MODULES', () => {
-    it('gives every module Export, every module but read-only Documents Import, in column order', () => {
+    it('gives every module Export, every module but read-only Documents and Development Projects Import, in column order', () => {
         for (const m of PERMISSION_MODULES) {
             assert.ok(m.actions.includes('export'), m.key);
-            assert.equal(m.actions.includes('import'), m.key !== 'documents', m.key);
+            assert.equal(m.actions.includes('import'), !NO_IMPORT_MODULES.has(m.key), m.key);
             assert.equal(FULL_PERMISSIONS[m.key].export, 'all', m.key);
         }
         assert.deepEqual(PERMISSION_MODULE_BY_KEY.documents.actions, ['view', 'export']);

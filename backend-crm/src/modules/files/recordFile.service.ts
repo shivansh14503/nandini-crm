@@ -3,56 +3,129 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
+import { canAccessRecord, ownsRecord } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { detectImageMime } from '../pdf/pdfAsset.service.js';
 
 /**
- * Files uploaded to a record field (an opportunity's Upload Doc). The form uploads the file as soon as it is picked
- * (base64 JSON), keeps the returned id, and the record links it when saved. Content is checked against the declared
- * type by its first bytes.
+ * Files uploaded to a record field (an opportunity's Upload Doc, a development project's files). The form uploads the
+ * file as soon as it is picked (base64 JSON), keeps the returned id, and the record links it when saved. Each module
+ * has its own types and size (`RECORD_FILE_RULES`); content is checked against the type by its first bytes wherever
+ * the type has a signature.
  */
 
-/** Largest file a record field takes. */
-export const RECORD_FILE_MAX_BYTES = 10 * 1024 * 1024;
-export const RECORD_FILE_MAX_LABEL = '10 MB';
+/** Content families, by the signature their bytes must start with. */
+type Family = 'pdf' | 'image' | 'zip' | 'ole' | 'rar' | '7z' | 'text' | 'any';
 
-/** Allowed types, by the signature their content must start with. */
-const FILE_FAMILIES = {
-    pdf: ['application/pdf'],
-    image: ['image/png', 'image/jpeg', 'image/webp'],
-    // Office Open XML (zip): .docx, .xlsx
-    zip: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-    // Legacy Office (OLE compound file): .doc, .xls
-    ole: ['application/msword', 'application/vnd.ms-excel'],
-} as const;
+/** Allowed extensions of a module: the type each is stored and served as, and the family its content must match. */
+type TypeTable = Readonly<Record<string, { mime: string; family: Family }>>;
 
-export const RECORD_FILE_MIME_TYPES = Object.values(FILE_FAMILIES).flat() as [string, ...string[]];
+const OFFICE_TYPES: TypeTable = {
+    pdf: { mime: 'application/pdf', family: 'pdf' },
+    png: { mime: 'image/png', family: 'image' },
+    jpg: { mime: 'image/jpeg', family: 'image' },
+    jpeg: { mime: 'image/jpeg', family: 'image' },
+    webp: { mime: 'image/webp', family: 'image' },
+    // Office Open XML (zip) and legacy Office (OLE compound file).
+    docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', family: 'zip' },
+    xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', family: 'zip' },
+    doc: { mime: 'application/msword', family: 'ole' },
+    xls: { mime: 'application/vnd.ms-excel', family: 'ole' },
+};
 
-/** Modules whose records take files. */
-export const RECORD_FILE_MODULES = ['opportunities'] as const;
+/**
+ * Development projects (CRM-306) also take Tally files and archives: TCP (compiled TDL, no fixed signature), TDL and
+ * other text files, and ZIP / RAR / 7Z archives of sample data.
+ */
+const DEV_PROJECT_TYPES: TypeTable = {
+    ...OFFICE_TYPES,
+    tcp: { mime: 'application/octet-stream', family: 'any' },
+    tdl: { mime: 'text/plain', family: 'text' },
+    txt: { mime: 'text/plain', family: 'text' },
+    csv: { mime: 'text/csv', family: 'text' },
+    xml: { mime: 'application/xml', family: 'text' },
+    json: { mime: 'application/json', family: 'text' },
+    zip: { mime: 'application/zip', family: 'zip' },
+    rar: { mime: 'application/vnd.rar', family: 'rar' },
+    '7z': { mime: 'application/x-7z-compressed', family: '7z' },
+};
 
-const TYPES_MESSAGE = 'Only PDF, image (PNG, JPEG, WebP), Word or Excel files are allowed.';
+const MB = 1024 * 1024;
+
+interface RecordFileRule {
+    types: TypeTable;
+    maxBytes: number;
+    maxLabel: string;
+    /** "Only … files are allowed." */
+    typesMessage: string;
+}
+
+/** Each module whose records take files. */
+export const RECORD_FILE_RULES = {
+    opportunities: { types: OFFICE_TYPES, maxBytes: 10 * MB, maxLabel: '10 MB', typesMessage: 'Only PDF, image (PNG, JPEG, WebP), Word or Excel files are allowed.' },
+    'development-projects': {
+        types: DEV_PROJECT_TYPES,
+        maxBytes: 25 * MB,
+        maxLabel: '25 MB',
+        typesMessage: 'Only TCP, TDL, text, CSV, XML, JSON, ZIP, RAR, 7Z, PDF, image, Word or Excel files are allowed.',
+    },
+} as const satisfies Record<string, RecordFileRule>;
+
+export type RecordFileModule = keyof typeof RECORD_FILE_RULES;
+export const RECORD_FILE_MODULES = Object.keys(RECORD_FILE_RULES) as [RecordFileModule, ...RecordFileModule[]];
+
+/** The largest file any module takes (the upload route's body limit is set from it). */
+export const RECORD_FILE_LARGEST_BYTES = Math.max(...Object.values(RECORD_FILE_RULES).map((r) => r.maxBytes));
 
 export const recordFileUploadSchema = z.object({
     module: z.enum(RECORD_FILE_MODULES, { error: `module must be one of: ${RECORD_FILE_MODULES.join(', ')}.` }),
     fileName: z.string({ error: 'File name is required.' }).trim().min(1, { message: 'File name is required.' }).max(200, { message: 'File name cannot exceed 200 characters.' }),
-    mimeType: z.enum(RECORD_FILE_MIME_TYPES, { error: TYPES_MESSAGE }),
-    /** Base64 (optionally a full data: URI). */
+    /** What the browser called it; the stored type comes from the file's extension. */
+    mimeType: z.string().trim().max(200).optional(),
+    /** Base64 (optionally a full data: URI); each module's size is checked once decoded. */
     data: z
         .string({ error: 'File data is required.' })
         .min(4, { message: 'File data is required.' })
-        .max(Math.ceil((RECORD_FILE_MAX_BYTES * 4) / 3) + 128, { message: `Files cannot exceed ${RECORD_FILE_MAX_LABEL}.` }),
+        .max(Math.ceil((RECORD_FILE_LARGEST_BYTES * 4) / 3) + 128, { message: 'The file is too large.' }),
 });
 
 export { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
 import { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
 
-function familyOf(data: Buffer): keyof typeof FILE_FAMILIES | null {
-    if (data.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
-    if (detectImageMime(data)) return 'image';
-    if (data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04) return 'zip';
-    if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) return 'ole';
-    return null;
+const startsWith = (data: Buffer, bytes: number[]) => data.length >= bytes.length && bytes.every((b, i) => data[i] === b);
+
+/** Whether `data` is content of `family` (by its first bytes). Pure. */
+export function matchesFamily(data: Buffer, family: Family, declaredMime: string): boolean {
+    switch (family) {
+        case 'pdf':
+            return data.subarray(0, 5).toString('latin1') === '%PDF-';
+        case 'image':
+            return detectImageMime(data) === declaredMime;
+        case 'zip':
+            return startsWith(data, [0x50, 0x4b, 0x03, 0x04]);
+        case 'ole':
+            return startsWith(data, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+        case 'rar':
+            return startsWith(data, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]);
+        case '7z':
+            return startsWith(data, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]);
+        case 'text':
+            // Text has no signature; a NUL byte near the start means it is a binary file renamed.
+            return !data.subarray(0, 8192).includes(0);
+        case 'any':
+            return true;
+    }
+}
+
+/**
+ * The type a file is stored as: by its extension, else (a file without a known extension) by the type the browser
+ * declared, if that type has a signature to check. Null when `module` doesn't take it. Pure.
+ */
+export function recordFileType(module: RecordFileModule, fileName: string, declaredMime?: string): { mime: string; family: Family } | null {
+    const ext = fileName.includes('.') ? (fileName.split('.').pop() ?? '').toLowerCase() : '';
+    const types: TypeTable = RECORD_FILE_RULES[module].types;
+    if (Object.hasOwn(types, ext)) return types[ext];
+    return Object.values(types).find((t) => t.family !== 'any' && t.family !== 'text' && t.mime === declaredMime) ?? null;
 }
 
 function decodeBase64(input: string): Buffer {
@@ -64,26 +137,27 @@ function decodeBase64(input: string): Buffer {
 }
 
 /** Types shown in the browser (the rest download). */
-const INLINE_TYPES: ReadonlySet<string> = new Set([...FILE_FAMILIES.pdf, ...FILE_FAMILIES.image]);
+const INLINE_TYPES: ReadonlySet<string> = new Set(Object.values(OFFICE_TYPES).filter((t) => t.family === 'pdf' || t.family === 'image').map((t) => t.mime));
 
 export const recordFileService = {
     async upload(body: unknown, user: AuthUser): Promise<RecordFileDto> {
         const input = recordFileUploadSchema.parse(body);
+        const rule: RecordFileRule = RECORD_FILE_RULES[input.module];
+        const type = recordFileType(input.module, input.fileName, input.mimeType);
+        if (!type) throw HttpError.badRequest(rule.typesMessage, [{ message: rule.typesMessage, path: ['fileName'] }]);
         const data = decodeBase64(input.data);
         if (data.length === 0) throw HttpError.badRequest('The file is empty.', [{ message: 'The file is empty.', path: ['data'] }]);
-        if (data.length > RECORD_FILE_MAX_BYTES) {
-            throw HttpError.badRequest(`Files cannot exceed ${RECORD_FILE_MAX_LABEL}.`, [{ message: `Files cannot exceed ${RECORD_FILE_MAX_LABEL}.`, path: ['data'] }]);
+        if (data.length > rule.maxBytes) {
+            throw HttpError.badRequest(`Files cannot exceed ${rule.maxLabel}.`, [{ message: `Files cannot exceed ${rule.maxLabel}.`, path: ['data'] }]);
         }
-        const family = familyOf(data);
-        const declaredFamily = (Object.keys(FILE_FAMILIES) as (keyof typeof FILE_FAMILIES)[]).find((f) => (FILE_FAMILIES[f] as readonly string[]).includes(input.mimeType));
-        const imageMismatch = family === 'image' && detectImageMime(data) !== input.mimeType;
-        if (!family || family !== declaredFamily || imageMismatch) {
-            throw HttpError.badRequest("The file's content doesn't match its type. " + TYPES_MESSAGE, [{ message: 'File type does not match its content.', path: ['mimeType'] }]);
+        if (!matchesFamily(data, type.family, type.mime)) {
+            throw HttpError.badRequest("The file's content doesn't match its type. " + rule.typesMessage, [{ message: 'File type does not match its content.', path: ['fileName'] }]);
         }
+        const mimeType = type.mime;
 
         const row = await runInTransaction(async (tx) => {
             const created = await tx.recordFile.create({
-                data: { module: input.module, fileName: input.fileName, mimeType: input.mimeType, sizeBytes: data.length, data: new Uint8Array(data), createdBy: user.username },
+                data: { module: input.module, fileName: input.fileName, mimeType, sizeBytes: data.length, data: new Uint8Array(data), createdBy: user.username },
                 select: RECORD_FILE_SELECT,
             });
             await auditService.record(tx, {
@@ -91,22 +165,36 @@ export const recordFileService = {
                 entityId: created.id,
                 action: 'CREATE',
                 changedBy: user.username,
-                changes: { module: input.module, fileName: input.fileName, mimeType: input.mimeType, sizeBytes: data.length },
+                changes: { module: input.module, fileName: input.fileName, mimeType, sizeBytes: data.length },
             });
             return created;
         });
         return toRecordFileDto(row);
     },
 
-    async get(id: string): Promise<{ data: Buffer; mimeType: string; fileName: string; inline: boolean }> {
-        const row = await prisma.recordFile.findUnique({ where: { id }, select: { data: true, mimeType: true, fileName: true } });
+    /**
+     * A file's bytes. A development project's file opens only for someone who can see a project it is on (or who
+     * uploaded it and hasn't saved the project yet); other files open for any signed-in user.
+     */
+    async get(id: string, user: AuthUser): Promise<{ data: Buffer; mimeType: string; fileName: string; inline: boolean }> {
+        const row = await prisma.recordFile.findUnique({ where: { id }, select: { data: true, mimeType: true, fileName: true, module: true, createdBy: true } });
         if (!row) throw HttpError.notFound('File not found');
+        if (row.module === 'development-projects') await assertDevProjectFileAccess(id, row.createdBy, user);
         return { data: Buffer.from(row.data), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
     },
 };
 
+async function assertDevProjectFileAccess(fileId: string, uploadedBy: string, user: AuthUser): Promise<void> {
+    const projects = await prisma.developmentProjectFile.findMany({
+        where: { fileId, project: { isDeleted: false } },
+        select: { project: { select: { assignedTo: true, createdBy: true } } },
+    });
+    const allowed = projects.length === 0 ? ownsRecord(user, { createdBy: uploadedBy }) : projects.some((p) => canAccessRecord(user, p.project, 'development-projects', 'view'));
+    if (!allowed) throw HttpError.notFound('File not found');
+}
+
 /** Rejects a file id that isn't an upload for `module` (a value kept from before, `previousId`, always passes). */
-export async function assertRecordFile(tx: TransactionClient, module: (typeof RECORD_FILE_MODULES)[number], id: string | null | undefined, field: string, previousId?: string | null): Promise<void> {
+export async function assertRecordFile(tx: TransactionClient, module: RecordFileModule, id: string | null | undefined, field: string, previousId?: string | null): Promise<void> {
     if (!id || id === previousId) return;
     const row = await tx.recordFile.findUnique({ where: { id }, select: { module: true } });
     if (!row || row.module !== module) {

@@ -439,6 +439,11 @@
   --crm-module-contracts-text: #BE123C;
   --crm-module-contracts-soft: #FFF1F2;
   --crm-module-contracts-border: #FECDD3;
+
+  --crm-module-development-projects-main: #C026D3;
+  --crm-module-development-projects-text: #A21CAF;
+  --crm-module-development-projects-soft: #FDF4FF;
+  --crm-module-development-projects-border: #F5D0FE;
   /* activities: Olive */
   --crm-module-activities-main: #807D1E;
   --crm-module-activities-text: #615F14;
@@ -498,6 +503,10 @@
   --crm-module-contracts-text: #FDA4AF;
   --crm-module-contracts-soft: color-mix(in srgb, #E11D48 16%, #151E2E);
   --crm-module-contracts-border: color-mix(in srgb, #E11D48 42%, #151E2E);
+  --crm-module-development-projects-main: #E879F9;
+  --crm-module-development-projects-text: #F0ABFC;
+  --crm-module-development-projects-soft: color-mix(in srgb, #C026D3 16%, #151E2E);
+  --crm-module-development-projects-border: color-mix(in srgb, #C026D3 42%, #151E2E);
   --crm-module-activities-main: #CAC77D;
   --crm-module-activities-text: #E1DFA8;
   --crm-module-activities-soft: color-mix(in srgb, #807D1E 16%, #151E2E);

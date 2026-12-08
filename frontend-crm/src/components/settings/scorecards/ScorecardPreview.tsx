@@ -37,6 +37,7 @@ const LIST_ROUTE: Record<CrmModuleKey, string> = {
     products: ROUTES.PRODUCTS,
     tickets: ROUTES.TICKETS,
     contracts: ROUTES.CONTRACTS,
+    'development-projects': ROUTES.DEVELOPMENT_PROJECTS,
     activities: ROUTES.ACTIVITIES,
     referrals: ROUTES.REFERRALS,
 };

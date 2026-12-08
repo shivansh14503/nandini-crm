@@ -15,7 +15,7 @@ describe('recycle bin rows', () => {
     it('lists deleted records that were not merged away', () => {
         assert.deepEqual(inBinWhere(leads), { isDeleted: true, mergedIntoId: null });
         assert.deepEqual(inBinWhere(tickets), { isDeleted: true });
-        assert.equal(BIN_MODULES.length, 10);
+        assert.equal(BIN_MODULES.length, 11);
     });
 
     it('searches name, number and second line, and filters by who deleted', () => {

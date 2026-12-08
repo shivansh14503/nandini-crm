@@ -1,6 +1,7 @@
 import { activityService } from '@/services/activity.service';
 import { contactService } from '@/services/contact.service';
 import { contractService } from '@/services/contract.service';
+import { developmentProjectService } from '@/services/developmentProject.service';
 import { documentService } from '@/services/document.service';
 import { leadService } from '@/services/lead.service';
 import type { ListQueryApi } from '@/services/listQuery.service';
@@ -28,6 +29,7 @@ const LIST_ENGINE = {
     products: { keys: queryKeys.products, api: productService },
     tickets: { keys: queryKeys.tickets, api: ticketService },
     contracts: { keys: queryKeys.contracts, api: contractService },
+    'development-projects': { keys: queryKeys['development-projects'], api: developmentProjectService },
     activities: { keys: queryKeys.activities, api: activityService },
     referrals: { keys: queryKeys.referrals, api: referralService },
     documents: { keys: queryKeys.documents, api: documentService },

@@ -12,6 +12,7 @@ export const ENTITY_CODE_PREFIX = {
     product: 'PRD',
     ticket: 'TKT',
     contract: 'CTR',
+    developmentProject: 'DP',
 } as const;
 
 export type EntityCodePrefix = (typeof ENTITY_CODE_PREFIX)[keyof typeof ENTITY_CODE_PREFIX];

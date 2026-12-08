@@ -40,6 +40,7 @@ export const PERMISSION_MODULE_KEYS = [
     'quotations',
     'contracts',
     'tickets',
+    'development-projects',
     'referrals',
     'activities',
     'documents',
@@ -68,6 +69,9 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'quotations', label: 'Quotations', owned: true, actions: ALL_ACTIONS },
     { key: 'contracts', label: 'Contracts', owned: true, actions: ALL_ACTIONS },
     { key: 'tickets', label: 'Tickets', owned: true, actions: ALL_ACTIONS },
+    // Owned by the developer (`assignedTo`) and the Support person who created it.
+    // No import: projects are created one by one from the form.
+    { key: 'development-projects', label: 'Development Projects', owned: true, actions: [...CRUD, 'export'] },
     { key: 'referrals', label: 'Referrals', owned: true, actions: ALL_ACTIONS },
     { key: 'activities', label: 'Activities', owned: true, actions: ALL_ACTIONS },
     // Read-only list: documents are written by the opportunity form; ownership follows the opportunity.

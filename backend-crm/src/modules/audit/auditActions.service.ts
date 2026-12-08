@@ -6,6 +6,7 @@ import { activityService } from '../activities/activity.service.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { contactService } from '../contacts/contact.service.js';
 import { contractService } from '../contracts/contract.service.js';
+import { devProjectService } from '../development-projects/devProject.service.js';
 import { referralService } from '../referrals/referral.service.js';
 import { leadService } from '../leads/lead.service.js';
 import { opportunityService } from '../opportunities/opportunity.service.js';
@@ -42,6 +43,7 @@ const RECORD_SERVICES: Readonly<Record<string, RecordService>> = {
     Product: productService,
     Ticket: ticketService,
     Contract: contractService,
+    DevelopmentProject: devProjectService,
     Activity: activityService,
     Referral: referralService,
 };

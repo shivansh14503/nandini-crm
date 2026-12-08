@@ -1,7 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (148 migrations,
-> latest `20270204090000_quotation_exchange_rate` (Jira CRM-291: `Quotation.exchangeRate`, currency labels turned into
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (153 migrations,
+> latest `20270209090000_development_projects` (Jira CRM-307: `DevelopmentProject`, `DevelopmentProjectRequirement`,
+> `DevelopmentProjectFile` (§4.48), the Support Team / Developer Team starting roles), as of 2026-12-08; before it
+> `20270204090000_quotation_exchange_rate` (Jira CRM-291: `Quotation.exchangeRate`, currency labels turned into
 > ISO codes), as of 2026-12-08; before it `20270203090000_web_forms`; before it `20270202090000_drop_quotation_opportunity_synced_at` (Jira CRM-289: drops `Quotation.opportunitySyncedAt`,
 > which only served the opportunity drawer's retired "Revise Quote"), as of 2026-12-07; before it
 > `20270201090000_indiamart_leads` (Jira CRM-282, §4 `ConnectorRun` / `ConnectorItem`); before it
@@ -42,7 +44,7 @@
 | Domain | Tables |
 | --- | --- |
 | Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `UserInvites` (set-password links), `PasswordHistory` (replaced password hashes), `UserImportRows` (the user each Bulk add row added) |
-| CRM core | `Organization`, `Contact`, `Lead`, `Opportunity`, `Quotation`, `Ticket`, `Contract`, `Document`, `Product` |
+| CRM core | `Organization`, `Contact`, `Lead`, `Opportunity`, `Quotation`, `Ticket`, `Contract`, `DevelopmentProject` (with `DevelopmentProjectRequirement`, `DevelopmentProjectFile`, §4.48), `Document`, `Product` |
 | Activities & calendar | `Activity`, `ActivityAttendee`, `ActivityExternalLink` (an activity's copy in a connected calendar + push outbox, P2-3b), `ActivitySeries` (a recurring activity's rule; its occurrences are `Activity` rows, Calendar Phase 4) |
 | Owned children | `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem` |
 | Referral master | `Referral` (Referred By of leads and opportunities) |
@@ -132,6 +134,11 @@ erDiagram
     Opportunity ||--o{ Contract : "contracted as"
     Opportunity ||--o| Document : "documented by"
     RecordFile ||--o{ Document : "file of"
+    Organization ||--o{ DevelopmentProject : "customer of"
+    Contact ||--o{ DevelopmentProject : "contact of"
+    DevelopmentProject ||--o{ DevelopmentProjectRequirement : requirements
+    DevelopmentProject ||--o{ DevelopmentProjectFile : files
+    RecordFile ||--o{ DevelopmentProjectFile : "file of"
     Quotation ||--o{ QuotationLineItem : lineItems
     Product ||--o{ OpportunityLineItem : "priced in"
     Product ||--o{ QuotationLineItem : "priced in"
@@ -693,7 +700,7 @@ out when the layout is read (the builder says so and the next save drops it).
 | --- | --- |
 | `PdfTemplate` | `name`, `module` (`QUOTATION`), `description` (NVARCHAR(MAX), no limit), `isSystem` (seeded, read-only except active/default), `isDefault`, `isActive`, `pageSize`, `orientation`, `documentJson` (block document), `version` (optimistic concurrency), audit/soft-delete. Index `(module, isActive, isDeleted)` |
 | `PdfAsset` | Logos: `key` UNIQUE, `fileName`, `mimeType` (PNG/JPEG/WebP), `sizeBytes` (≤ 1 MB), `data` VARBINARY(MAX) |
-| `RecordFile` | Files uploaded to a record field (an opportunity's Upload Doc, `Document.documentFileId`): `module`, `fileName`, `mimeType` (PDF, PNG/JPEG/WebP, Word, Excel; checked against the content), `sizeBytes` (≤ 10 MB), `data` VARBINARY(MAX), `createdBy`. Uploaded before the record saves, then linked by id |
+| `RecordFile` | Files uploaded to a record field (an opportunity's Upload Doc, `Document.documentFileId`, a development project's files via `DevelopmentProjectFile`): `module` (`opportunities`: PDF, PNG/JPEG/WebP, Word, Excel ≤ 10 MB; `development-projects`: those plus TCP, TDL, TXT, CSV, XML, JSON, ZIP, RAR, 7Z ≤ 25 MB), `fileName`, `mimeType` (from the extension; checked against the content where the type has a signature, text types must hold no NUL byte), `sizeBytes`, `data` VARBINARY(MAX), `createdBy`. Uploaded before the record saves, then linked by id |
 | `PdfSavedItem` | Builder library: a saved `section` or `block` (`contentJson`) shared by a module's templates; soft delete |
 
 ### 4.16 `AuditLog`
@@ -1763,6 +1770,36 @@ auto-assignment's fallback), `consentText` NVARCHAR(MAX) NULL (a tick box is ask
 `utmCampaign` / `utmTerm` / `utmContent`, `pageUrl`, `referrer`, `consentText` NVARCHAR(MAX) NULL (the text ticked),
 `ipAddress`, `userAgent`, `thankYouSent` BIT, `updatedAt`. Written in the same transaction as the lead or note it made.
 Indexes `(formId, submittedAt)`, `(submittedAt)`, `(outcome)`. Deleted after 400 days by the nightly purge.
+
+### 4.48 `DevelopmentProject`, `DevelopmentProjectRequirement`, `DevelopmentProjectFile` (Support › Development Projects, CRM-306)
+
+Migration `20270209090000_development_projects` (Jira CRM-307). A Tally customization job: Support opens it, a
+developer sends versions, Support tests them, and the creator closes it (version loop, emails and closing come in later
+steps, CRM-309 to CRM-311).
+
+`DevelopmentProject`: `id` uuid, `projectNumber` UNIQUE (`DP-0001`, or the `developmentProject` document series),
+`status` (default `Project Created`; system options of `dev_project_status`, set by the project's actions, never the
+form), `organizationName` / `organizationId` NULL (FK Organization), `contact` / `contactId` NULL (FK Contact),
+`contactNumber`, `contactEmail`, `projectAmount` DECIMAL(18,2) NULL, `advanceReceived` (`Yes` / `No`, default `No`),
+`advanceAmount` DECIMAL(18,2) NULL (only while Yes; never above the Project Amount), `tallyRelease` NULL
+(`dev_project_tally_release` option), `expectedCloseDate` DATE NULL, `tallySerialNo` NULL, `assignedTo` (the Developer,
+a username), `requirementNotes` NVARCHAR(MAX) NULL, `customDataJson`, `createdBy` (the Support creator, who closes it),
+`updatedBy`, `createdAt`, `updatedAt`, `isDeleted`, `deletedAt`. Balance Due is worked out (`projectAmount −
+advanceAmount`), not stored. Indexes `status`, `assignedTo`, `organizationId`, `contactId`, `expectedCloseDate`,
+`(isDeleted, createdAt)`, `(isDeleted, assignedTo, createdAt)`, `(isDeleted, createdBy, createdAt)`. Organization /
+contact renames write through (`nameSync`); record merge repoints both links.
+
+`DevelopmentProjectRequirement`: one line of the Customization Requirement Checklist: `projectId` (FK, cascade),
+`sortOrder`, `text` NVARCHAR(MAX), `status` (`Open` → `Delivered` → `Done`, default `Open`), `createdBy`, `createdAt`,
+`updatedAt`.
+
+`DevelopmentProjectFile`: a file on one of the project's file fields: `projectId` (FK, cascade), `fileId` (FK
+`RecordFile`, no action), `category` (`sample_data` \| `last_running_tdl` \| `excel_template`), `createdBy`,
+`createdAt`; UNIQUE `(projectId, fileId)`. Removing a file from the project deletes the link only.
+
+The migration gives roles with the admin panel full Development Projects access and adds two starting roles when
+missing: **Support Team** (projects: view / edit all, create, export; organizations and contacts: view all, create) and
+**Developer Team** (projects: view Own, nothing else). Own = Developer (`assignedTo`) or creator.
 
 ## 5. Index strategy
 

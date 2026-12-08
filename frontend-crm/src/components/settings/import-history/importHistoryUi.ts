@@ -14,8 +14,8 @@ import {
 import type { PermissionAction, PermissionModule } from '@/utils/permissions';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 
-/** The import wizard's modules, in navbar order (every CRM module has an import). */
-export const IMPORT_HISTORY_MODULES: readonly CrmModuleKey[] = CRM_MODULE_KEYS;
+/** The import wizard's modules, in navbar order (every CRM module but Development Projects, which has no import). */
+export const IMPORT_HISTORY_MODULES = CRM_MODULE_KEYS.filter((m): m is Exclude<CrmModuleKey, 'development-projects'> => m !== 'development-projects');
 
 export const entityLabel = (entity: ImportRunEntity): string => (entity === 'users' ? 'Users' : CRM_MODULE_LABELS[entity] ? moduleNavLabel(entity) : entity);
 

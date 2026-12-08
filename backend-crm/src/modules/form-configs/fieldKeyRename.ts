@@ -22,6 +22,7 @@ export const MODULE_TABLES: Record<CrmModuleKey, { table: string; lock: LockedEn
     products: { table: 'Product', lock: 'product' },
     tickets: { table: 'Ticket', lock: 'ticket' },
     contracts: { table: 'Contract', lock: 'contract' },
+    'development-projects': { table: 'DevelopmentProject', lock: 'developmentProject' },
     activities: { table: 'Activity', lock: 'activity' },
     referrals: { table: 'Referral', lock: 'referral' },
 };

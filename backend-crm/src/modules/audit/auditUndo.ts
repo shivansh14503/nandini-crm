@@ -44,6 +44,17 @@ export const CALENDAR_SYNC_ROUTE_PREFIX = 'job:calendar-sync';
 export const CALENDAR_CHANGE_REASON = 'Changed from the calendar: change it in Google / Outlook or on the record.';
 export const FOLLOW_UP_LOCK_REASON = 'A follow-up activity follows its lead / opportunity: change it on the record (Record a follow-up).';
 export const EXTERNAL_LOCK_REASON = "Organized outside the CRM: change it in the organizer's calendar.";
+export const DEV_PROJECT_LOCK_REASON = 'Change it on the project: the audit log keeps its requirement lines and files as text, and its status follows the project.';
+
+/** Development project fields undo can't write back: lists kept as text in the trail, and the status its actions set. */
+const DEV_PROJECT_UNDO_BLOCKED: ReadonlySet<string> = new Set([
+    'status',
+    'balanceDue',
+    'requirements',
+    'sampleDataFiles',
+    'lastRunningTdlFiles',
+    'excelTemplateFiles',
+]);
 
 /** DTO keys that move together with a locked field (the days of an all-day start / end, the related record's code). */
 const LOCK_COMPANIONS: Readonly<Record<string, readonly string[]>> = {
@@ -58,12 +69,14 @@ const LOCK_COMPANIONS: Readonly<Record<string, readonly string[]>> = {
  *    P2-5): every field, as undoing it through the record's form would hit "Pick a Customer Response…";
  *  • an Activity entry on an activity whose fields are locked now (`lockedFields` of the activity view, e.g. a
  *    lead / opportunity follow-up activity, P2-4): those fields, as `PUT` would refuse them with 409
- *    FOLLOW_UP_ACTIVITY_LOCKED. An ordinary activity's entries stay undoable, whoever wrote them.
+ *    FOLLOW_UP_ACTIVITY_LOCKED. An ordinary activity's entries stay undoable, whoever wrote them;
+ *  • a Development Project entry: its requirement lines, files, status and Balance Due (DEV_PROJECT_UNDO_BLOCKED).
  */
 export function undoBlockFor(entry: { entityType: string; route?: string | null }, record: Record<string, unknown>): UndoBlock | null {
     if ((entry.entityType === 'Lead' || entry.entityType === 'Opportunity') && entry.route?.startsWith(CALENDAR_SYNC_ROUTE_PREFIX)) {
         return { fields: 'all', reason: CALENDAR_CHANGE_REASON };
     }
+    if (entry.entityType === 'DevelopmentProject') return { fields: DEV_PROJECT_UNDO_BLOCKED, reason: DEV_PROJECT_LOCK_REASON };
     if (entry.entityType === 'Activity' && Array.isArray(record.lockedFields) && record.lockedFields.length > 0) {
         const locked = record.lockedFields.filter((key): key is string => typeof key === 'string');
         const reason = record.externalOrganizer === true && record.origin !== 'followup' ? EXTERNAL_LOCK_REASON : FOLLOW_UP_LOCK_REASON;
@@ -147,7 +160,7 @@ export function buildUndoPatch(plans: UndoFieldPlan[], record: Record<string, un
 
 // ── What an entry offers ────────────────────────────────────────────────────
 
-/** CRM records an entry can be undone on or restored from (the 10 modules with soft delete). */
+/** CRM records an entry can be undone on or restored from (the 11 modules with soft delete). */
 export const RECORD_ENTITY_TYPES: ReadonlySet<string> = new Set([
     'Lead',
     'Contact',
@@ -157,6 +170,7 @@ export const RECORD_ENTITY_TYPES: ReadonlySet<string> = new Set([
     'Product',
     'Ticket',
     'Contract',
+    'DevelopmentProject',
     'Activity',
     'Referral',
 ]);

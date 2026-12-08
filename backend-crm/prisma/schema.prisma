@@ -462,6 +462,7 @@ model Organization {
   quotations         Quotation[]
   tickets            Ticket[]
   contracts          Contract[]
+  developmentProjects DevelopmentProject[]
   activities         Activity[]
   convertedLeads     Lead[]         @relation("LeadConvertedOrganization")
   billingCityRef     City?          @relation("OrganizationBillingCity", fields: [billingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -574,6 +575,7 @@ model Contact {
   quotations        Quotation[]
   tickets           Ticket[]
   contracts         Contract[]
+  developmentProjects DevelopmentProject[]
   activities        Activity[]
   activityAttendees ActivityAttendee[]
   convertedLeads    Lead[]             @relation("LeadConvertedContact")
@@ -1226,6 +1228,97 @@ model Contract {
   @@index([isDeleted, assignedTo, createdAt])
   /// The other half of row-level access (records the user created), as on Lead (CRM-160).
   @@index([isDeleted, createdBy, createdAt])
+}
+
+// ── Development Projects ─────────────────────────────────────────────────────────
+
+/// Development Projects (Support › Development Projects, Jira CRM-306): one Tally customization job for a customer.
+/// Support creates it with the customer, the requirement checklist and the starting files; the developer
+/// (`assignedTo`) builds it in versions that Support tests, until it is deployed and Support closes it.
+/// `status` is set by those actions (dev_project_status dropdown, system options), never typed in the form.
+model DevelopmentProject {
+  id            String @id @default(uuid()) @db.NVarChar(50)
+  projectNumber String @unique @db.NVarChar(50)
+  status        String @default("Project Created") @db.NVarChar(30)
+
+  /// Denormalized display names (organization uppercase); the ids are the links, as on Contract.
+  organizationName  String    @db.NVarChar(200)
+  organizationId    String?   @db.NVarChar(50)
+  contact           String    @db.NVarChar(100)
+  contactId         String?   @db.NVarChar(50)
+  contactNumber     String?   @db.NVarChar(20)
+  contactEmail      String?   @db.NVarChar(120)
+  projectAmount     Decimal?  @db.Decimal(18, 2)
+  /// Yes / No (dev_project_advance_received, fixed options); Yes asks for the Advance Amount.
+  advanceReceived   String    @default("No") @db.NVarChar(10)
+  advanceAmount     Decimal?  @db.Decimal(18, 2)
+  tallyRelease      String?   @db.NVarChar(100)
+  expectedCloseDate DateTime? @db.Date
+  tallySerialNo     String?   @db.NVarChar(30)
+  /// Developer Handle By (username); row-level access is scoped on it and on createdBy.
+  assignedTo        String    @db.NVarChar(50)
+  requirementNotes  String?   @db.NVarChar(Max)
+
+  /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
+  customDataJson String? @db.NVarChar(Max)
+
+  createdBy String    @db.NVarChar(50)
+  updatedBy String?   @db.NVarChar(50)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+
+  organization  Organization?                   @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contactRecord Contact?                        @relation(fields: [contactId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  requirements  DevelopmentProjectRequirement[]
+  files         DevelopmentProjectFile[]
+
+  @@index([status])
+  @@index([assignedTo])
+  @@index([organizationId])
+  /// Contact renames write the name through to linked projects.
+  @@index([contactId])
+  @@index([expectedCloseDate])
+  @@index([isDeleted, createdAt])
+  /// Scoped lists ("mine" / row-level access) sorted by creation date.
+  @@index([isDeleted, assignedTo, createdAt])
+  @@index([isDeleted, createdBy, createdAt])
+}
+
+/// One line of a project's Customization Requirement Checklist, in `sortOrder`. Support writes the lines; `status`
+/// moves Open → Delivered (a version says it delivers the line) → Done (Support passes that version).
+model DevelopmentProjectRequirement {
+  id        String   @id @default(uuid()) @db.NVarChar(50)
+  projectId String   @db.NVarChar(50)
+  sortOrder Int
+  text      String   @db.NVarChar(Max)
+  status    String   @default("Open") @db.NVarChar(20)
+  createdBy String   @db.NVarChar(50)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([projectId, sortOrder])
+}
+
+/// A file attached to a project, by what it is (`category`: sample_data, last_running_tdl, excel_template). The bytes
+/// live in RecordFile (module `development-projects`); removing the file from the project deletes this link only.
+model DevelopmentProjectFile {
+  id        String   @id @default(uuid()) @db.NVarChar(50)
+  projectId String   @db.NVarChar(50)
+  fileId    String   @db.NVarChar(50)
+  category  String   @db.NVarChar(30)
+  createdBy String   @db.NVarChar(50)
+  createdAt DateTime @default(now())
+
+  project DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file    RecordFile         @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([projectId, fileId])
+  @@index([projectId, category])
+  @@index([fileId])
 }
 
 // ── Activities ──────────────────────────────────────────────────────────────────
@@ -1968,6 +2061,7 @@ model RecordFile {
   createdAt DateTime @default(now())
 
   documents Document[]
+  developmentProjectFiles DevelopmentProjectFile[]
 
   @@index([module, createdAt])
 }

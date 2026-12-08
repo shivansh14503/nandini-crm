@@ -52,6 +52,7 @@ const ROW_SCOPED_OWNERS: Partial<Record<AuditEntityType, { module: PermissionMod
     Quotation: { module: 'quotations', load: (id) => prisma.quotation.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Ticket: { module: 'tickets', load: (id) => prisma.ticket.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Contract: { module: 'contracts', load: (id) => prisma.contract.findUnique({ where: { id }, select: OWNER_SELECT }) },
+    DevelopmentProject: { module: 'development-projects', load: (id) => prisma.developmentProject.findUnique({ where: { id }, select: OWNER_SELECT }) },
 };
 
 /**
@@ -124,6 +125,10 @@ const ENTITY_TYPES: Record<string, AuditEntityType> = {
     tickets: 'Ticket',
     contract: 'Contract',
     contracts: 'Contract',
+    'development-project': 'DevelopmentProject',
+    'development-projects': 'DevelopmentProject',
+    developmentproject: 'DevelopmentProject',
+    developmentprojects: 'DevelopmentProject',
     activity: 'Activity',
     activities: 'Activity',
     referral: 'Referral',

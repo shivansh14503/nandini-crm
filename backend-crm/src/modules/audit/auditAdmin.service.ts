@@ -92,6 +92,7 @@ const STATUS_LOADERS: Readonly<Record<string, StatusLoader>> = {
     Quotation: (ids) => prisma.quotation.findMany(inIds(ids)),
     Ticket: (ids) => prisma.ticket.findMany(inIds(ids)),
     Contract: (ids) => prisma.contract.findMany(inIds(ids)),
+    DevelopmentProject: (ids) => prisma.developmentProject.findMany(inIds(ids)),
     Activity: (ids) => prisma.activity.findMany(inIds(ids)),
     Product: (ids) => prisma.product.findMany(inIds(ids)),
     Referral: (ids) => prisma.referral.findMany(inIds(ids)),

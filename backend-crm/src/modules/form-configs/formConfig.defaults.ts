@@ -1,4 +1,5 @@
 import { ACTIVITY_REMINDERS, ACTIVITY_STATUSES } from '../activities/activity.schedule.js';
+import { DEV_PROJECT_STATUSES, TALLY_RELEASES } from '../development-projects/devProject.constants.js';
 import { BUILT_IN_QUOTE_STAGES, QUOTE_STAGE_DESCRIPTION, QUOTE_STAGE_RULES, QUOTE_STAGE_RULE_META_KEY } from '../quotations/quotation.stageOptions.js';
 
 /**
@@ -23,6 +24,7 @@ export const CRM_MODULES = [
     'products',
     'tickets',
     'contracts',
+    'development-projects',
     'activities',
     'referrals',
 ] as const;
@@ -76,6 +78,7 @@ export const MODULE_TABS: Record<CrmModuleKey, { key: string; label: string }[]>
     products: [{ key: 'overview', label: 'Overview' }],
     tickets: [{ key: 'overview', label: 'Overview' }],
     contracts: [{ key: 'overview', label: 'Overview' }],
+    'development-projects': [{ key: 'overview', label: 'Overview' }],
     activities: [{ key: 'overview', label: 'Overview' }],
     referrals: [{ key: 'overview', label: 'Overview' }],
 };
@@ -143,6 +146,8 @@ export const APP_REQUIRED_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'product_status',
     // The product form offers its options as Manufacturer suggestions; saving a product adds a new manufacturer to it.
     'product_manufacturer',
+    // The Development Projects list cards and status chips read it by key.
+    'dev_project_status',
 ]);
 
 /**
@@ -162,6 +167,8 @@ export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'activity_reminder',
     'referral_status',
     'product_status',
+    'dev_project_status',
+    'dev_project_advance_received',
 ]);
 
 /**
@@ -764,6 +771,29 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     },
     { key: 'contract_type', label: 'Contract Type', module: 'contracts', options: ['No of Visit', 'Remote Support'] },
 
+    // ── Development Projects ──
+    {
+        key: 'dev_project_status',
+        label: 'Project Status',
+        module: 'development-projects',
+        description: "Set by the project's actions (create, start development, send and test versions, deploy, close). Fixed options.",
+        options: withSystem([...DEV_PROJECT_STATUSES], [...DEV_PROJECT_STATUSES]),
+    },
+    {
+        key: 'dev_project_tally_release',
+        label: 'Tally Release',
+        module: 'development-projects',
+        description: 'The Tally release the customer runs, which the customization must work on.',
+        options: [...TALLY_RELEASES],
+    },
+    {
+        key: 'dev_project_advance_received',
+        label: 'Advance Received',
+        module: 'development-projects',
+        description: 'Whether the customer paid an advance; Yes asks for the Advance Amount. Fixed options: No / Yes.',
+        options: yesNo('No'),
+    },
+
     // ── Activities ──
     {
         key: 'activity_customer_response',
@@ -842,6 +872,8 @@ export const DEFAULT_SELECTED_OPTIONS: Readonly<Record<string, readonly string[]
     activity_reminder: ['15 minutes before'],
     referral_status: ['Active'],
     product_status: ['Active'],
+    dev_project_status: ['Project Created'],
+    dev_project_advance_received: ['No'],
 };
 
 // ── Built-in field definitions ───────────────────────────────────────────────
@@ -1177,6 +1209,33 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('billDate', 'Bill Date', { type: 'date', soft: true }),
         t('billAmount', 'Bill Amount', { type: 'amount', soft: true }),
         t('description', 'Description', { type: 'textarea' }),
+    ]),
+
+    // ── Development Projects ──
+    ...section('development-projects', 'overview', 'Project Details', [
+        t('organizationName', 'Organization Name', { type: 'lookup', req: true }),
+        t('contact', 'Contact Person', { type: 'lookup', req: true }),
+        t('contactNumber', 'Contact Number', { type: 'phone' }),
+        t('contactEmail', 'Contact Email', { type: 'email' }),
+        t('assignedTo', 'Developer', { type: 'lookup', req: true }),
+        t('expectedCloseDate', 'Expected Close Date', { type: 'date', soft: true }),
+        sel('tallyRelease', 'Tally Release', 'dev_project_tally_release', { soft: true }),
+        t('tallySerialNo', 'Tally Serial Number'),
+    ]),
+    ...section('development-projects', 'overview', 'Amount', [
+        t('projectAmount', 'Project Amount', { type: 'amount', soft: true }),
+        sel('advanceReceived', 'Advance Received', 'dev_project_advance_received'),
+        // Required while Advance Received is Yes (the API checks it), so its required flag is locked.
+        t('advanceAmount', 'Advance Amount', { type: 'amount', lock: true }),
+    ]),
+    ...section('development-projects', 'overview', 'Requirement & Customization', [
+        t('requirements', 'Customization Requirement Checklist', { type: 'textarea', soft: true }),
+        t('requirementNotes', 'Requirement Notes', { type: 'textarea' }),
+    ]),
+    ...section('development-projects', 'overview', 'Attachments', [
+        t('sampleDataFiles', 'Sample Data', { type: 'file' }),
+        t('lastRunningTdlFiles', 'Last Running TDLs', { type: 'file' }),
+        t('excelTemplateFiles', 'Excel Template', { type: 'file' }),
     ]),
 
     // ── Activities ──
