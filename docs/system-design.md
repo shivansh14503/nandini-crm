@@ -2690,7 +2690,7 @@ flowchart LR
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
-  to the builder, plus an "Open in new tab" header icon that opens the builder in a new tab (CRM-327). Only editable (custom) templates show the Edit (pencil) action; system templates are read-only and
+  to the builder. Only editable (custom) templates show the Edit (pencil) action; system templates are read-only and
   show none (the drawer's "View in builder" opens them read-only).
   The table's date columns are Last Modified, Created At, Activated Date and Inactivated Date (CRM-326; `activatedAt` /
   `inactivatedAt` are stamped by the API whenever a template is created, duplicated, switched on or off, or deleted).

@@ -15,8 +15,6 @@ import { PDF_MODULE_LABELS, type PdfTemplateListItem } from '@/types/pdfTemplate
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 import { StatusChip } from './PdfTemplateChips';
 
-const headerIconSx = { width: 34, height: 34, borderRadius: '8px', color: 'var(--mui-palette-text-secondary)' } as const;
-
 /**
  * Right-side drawer of the PDF Templates list: the saved template rendered as a PDF with sample data, through the
  * same API renderer as the builder's Preview PDF. Full width on phones, where "Open PDF" opens it in a new tab
@@ -85,39 +83,19 @@ export function PdfTemplatePreviewDrawer({ template, onClose }: { template: PdfT
                         <Skeleton width="60%" height={26} />
                     )}
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                    {template && (
-                        <Tooltip title="Open in new tab">
-                            <IconButton
-                                size="small"
-                                component="a"
-                                href={builderHref}
-                                target="_blank"
-                                rel="noopener"
-                                aria-label={`Open ${template.name} in a new tab`}
-                                sx={{
-                                    ...headerIconSx,
-                                    '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' },
-                                }}
-                            >
-                                <OpenInNewRoundedIcon sx={{ fontSize: 18 }} />
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                    <Tooltip title="Close">
-                        <IconButton
-                            size="small"
-                            onClick={onClose}
-                            aria-label="Close"
-                            sx={{
-                                ...headerIconSx,
-                                '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' },
-                            }}
-                        >
-                            <CloseRoundedIcon fontSize="small" />
-                        </IconButton>
-                    </Tooltip>
-                </Box>
+                <IconButton
+                    size="small"
+                    onClick={onClose}
+                    aria-label="Close"
+                    sx={{
+                        width: 34,
+                        height: 34,
+                        color: 'var(--mui-palette-text-secondary)',
+                        '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' },
+                    }}
+                >
+                    <CloseRoundedIcon fontSize="small" />
+                </IconButton>
             </Box>
 
             {/* Preview */}
