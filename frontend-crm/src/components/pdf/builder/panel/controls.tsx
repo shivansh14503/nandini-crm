@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Accordion,
     AccordionDetails,
@@ -19,6 +19,8 @@ import {
     Typography,
 } from '@mui/material';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
 import type { Box as BoxSpacing, Style } from '@/lib/pdf-document';
@@ -85,7 +87,72 @@ export function TextInput({ value, onChange, disabled, placeholder, multiline, a
     );
 }
 
-/** Number input: empty → `undefined` when `optional`; values are clamped on blur. */
+/** Rounds to two decimals so repeated 0.1 / 0.05 steps don't drift (0.30000000000000004). */
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const STEP_HOLD_DELAY_MS = 400;
+const STEP_REPEAT_MS = 80;
+
+const stepButtonSx = {
+    flex: 1,
+    minHeight: 0,
+    width: { xs: 26, md: 20 },
+    p: 0,
+    borderRadius: 0,
+    color: 'var(--mui-palette-text-secondary)',
+    touchAction: 'manipulation',
+    transition: 'all 0.15s ease',
+    '&:hover': { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
+    '&.Mui-disabled': { color: 'var(--mui-palette-text-muted)', opacity: 0.45 },
+    '& svg': { fontSize: 16 },
+} as const;
+
+/**
+ * Up / down stepper inside a {@link NumberInput}. The app hides the browser's own spinner arrows (CRM-187, §8.14), so
+ * the PDF template editor draws its own (CRM-331): a press steps once, holding repeats. Keyboard arrow up / down on the
+ * input still step it natively, so the buttons are skipped by Tab.
+ */
+function NumberStepper({ onStep, canUp, canDown, disabled, ariaLabel }: { onStep: (dir: 1 | -1) => void; canUp: boolean; canDown: boolean; disabled?: boolean; ariaLabel: string }) {
+    const timers = useRef<{ hold?: ReturnType<typeof setTimeout>; repeat?: ReturnType<typeof setInterval> }>({});
+    const stop = () => {
+        clearTimeout(timers.current.hold);
+        clearInterval(timers.current.repeat);
+        timers.current = {};
+    };
+    useEffect(() => stop, []);
+    const start = (dir: 1 | -1) => (e: React.PointerEvent) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); // keep focus where it is; the press itself is the edit
+        stop();
+        onStep(dir);
+        timers.current.hold = setTimeout(() => {
+            timers.current.repeat = setInterval(() => onStep(dir), STEP_REPEAT_MS);
+        }, STEP_HOLD_DELAY_MS);
+    };
+    const button = (dir: 1 | -1) => (
+        <IconButton
+            tabIndex={-1}
+            disabled={disabled || !(dir === 1 ? canUp : canDown)}
+            aria-label={`${dir === 1 ? 'Increase' : 'Decrease'} ${ariaLabel}`}
+            onPointerDown={start(dir)}
+            onPointerUp={stop}
+            onPointerLeave={stop}
+            onPointerCancel={stop}
+            onContextMenu={(e) => e.preventDefault()}
+            sx={stepButtonSx}
+        >
+            {dir === 1 ? <KeyboardArrowUpRoundedIcon /> : <KeyboardArrowDownRoundedIcon />}
+        </IconButton>
+    );
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignSelf: 'stretch', flexShrink: 0, borderLeft: '1px solid var(--mui-palette-border-main)', '& > :first-of-type': { borderBottom: '1px solid var(--mui-palette-border-main)' } }}>
+            {button(1)}
+            {button(-1)}
+        </Box>
+    );
+}
+
+/** Number input with up / down stepper arrows: empty → `undefined` when `optional`; values are clamped on blur. */
 export function NumberInput({
     value,
     onChange,
@@ -122,8 +189,23 @@ export function NumberInput({
         }
         const n = Number(raw);
         if (!Number.isFinite(n)) return;
-        if (clamp) onChange(Math.min(max, Math.max(min, Math.round(n * 100) / 100)));
-        else if (n >= min && n <= max) onChange(Math.round(n * 100) / 100);
+        if (clamp) onChange(Math.min(max, Math.max(min, round2(n))));
+        else if (n >= min && n <= max) onChange(round2(n));
+    };
+    // The stepper reads the latest number through a ref so a held button keeps counting between renders.
+    const typed = text.trim() === '' ? undefined : Number(text);
+    const current = typed !== undefined && Number.isFinite(typed) ? typed : value;
+    const currentRef = useRef(current);
+    useEffect(() => {
+        currentRef.current = current;
+    }, [current]);
+    const stepBy = (dir: 1 | -1) => {
+        const from = currentRef.current;
+        // An empty field starts at its minimum, like the browser's own spinner.
+        const next = from === undefined ? min : Math.min(max, Math.max(min, round2(from + dir * step)));
+        currentRef.current = next;
+        setDraft({ for: String(next), text: String(next) });
+        onChange(next);
     };
     return (
         <TextField
@@ -142,9 +224,22 @@ export function NumberInput({
             }}
             slotProps={{
                 htmlInput: { 'aria-label': ariaLabel, min, max, step },
-                input: unit ? { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> } : undefined,
+                input: {
+                    endAdornment: (
+                        <>
+                            {unit && <InputAdornment position="end">{unit}</InputAdornment>}
+                            <NumberStepper onStep={stepBy} canUp={current === undefined || current < max} canDown={current === undefined || current > min} disabled={disabled} ariaLabel={ariaLabel} />
+                        </>
+                    ),
+                },
             }}
-            sx={{ ...smallInputSx, width: width ?? '100%' }}
+            sx={{
+                ...smallInputSx,
+                width: width ?? '100%',
+                '& .MuiOutlinedInput-root': { ...smallInputSx['& .MuiOutlinedInput-root'], pr: 0, overflow: 'hidden', alignItems: 'stretch' },
+                '& .MuiOutlinedInput-input': { py: '6px', px: '6px', minWidth: 0 },
+                '& .MuiInputAdornment-root': { alignSelf: 'center', ml: 0, mr: '4px' },
+            }}
         />
     );
 }
