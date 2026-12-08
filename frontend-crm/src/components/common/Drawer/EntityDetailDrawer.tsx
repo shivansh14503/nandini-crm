@@ -100,6 +100,7 @@ export function EntityDetailDrawer({
     headerAside,
     titleAdornment,
     headerNote,
+    stageBar,
     tabs = [],
     formTabs,
     tabContents,
@@ -530,6 +531,7 @@ export function EntityDetailDrawer({
                     {headerAside && <Box sx={{ flexShrink: 0 }}>{headerAside}</Box>}
                     </Box>
                 )}
+                {stageBar && <Box sx={{ mt: 1.5, minWidth: 0 }}>{stageBar}</Box>}
             </Box>
 
             {/* ── Tabs Navigation Bar ───────────────────────────────────────── */}

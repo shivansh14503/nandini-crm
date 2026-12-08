@@ -19,6 +19,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { AssignmentWhy } from '@/components/common/AssignmentWhy';
 import { LEAD_FORM_TABS } from './LeadForm';
 import { usePermissions } from '@/hooks/usePermissions';
+import { StageBar } from '@/components/common/StageBar';
 
 export interface LeadDetailDrawerProps {
     lead: Lead | null;
@@ -117,6 +118,7 @@ export function LeadDetailDrawer({
             open={open}
             module="leads"
             onClose={onClose}
+            stageBar={<StageBar module="leads" value={l.status} />}
             title={view.title}
             subtitle={view.subtitle}
             avatarIcon={view.avatarIcon}

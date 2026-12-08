@@ -39,6 +39,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
+import { stageFormIssues, useStageFormRules } from '@/utils/stageSettings';
 
 export type LeadTabKey = 'overview' | 'address';
 
@@ -152,6 +153,12 @@ export default function LeadForm({
     useEffect(() => {
         ratingConfigRef.current = ratingConfig;
     }, [ratingConfig]);
+    // Stage settings (Form Builder › Stage Settings, CUS-01): the Status may need fields, or not follow the saved one.
+    const stageRules = useStageFormRules('leads');
+    const stageRulesRef = useRef(stageRules);
+    useEffect(() => {
+        stageRulesRef.current = stageRules;
+    }, [stageRules]);
     const [saved, setSaved] = useState<{ status: string; rating: string; followupType: string }>({ status: '', rating: '', followupType: '' });
     const savedRef = useRef(saved);
     useEffect(() => {
@@ -185,10 +192,11 @@ export default function LeadForm({
                           }),
                           // Task / Note are Activities-only; a lead that already stores one keeps it.
                           ...activityOnlyTypeIssues(values.followupType, savedRef.current.followupType),
+                          ...stageFormIssues(stageRulesRef.current, savedRef.current.status, values),
                       ];
                   }
                 : mode === 'create'
-                  ? (values) => [...followUpSlotIssues(values), ...activityOnlyTypeIssues(values.followupType)]
+                  ? (values) => [...followUpSlotIssues(values), ...activityOnlyTypeIssues(values.followupType), ...stageFormIssues(stageRulesRef.current, null, values)]
                   : undefined,
         // A details-only edit records no follow-up (no Remarks needed); closing a lead schedules none.
         relaxedFields:
