@@ -4395,7 +4395,8 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
     until an admin saves a List Scorecard; pills My Projects / Overdue; `?view=` takes a pill or card id; export through
     the server's Form Builder fields; no import; not in global search yet.
   - **Form** `/development-projects/new`, `/[id]/edit`, `/[id]` (view): Project Details (Organization / Contact Person
-    lookups, picking a contact fills number, email and organization; Developer from the role-based picker; Status read
+    lookups, picking a contact fills number, email and organization; clearing the contact clears its number and email,
+    clearing the organization clears the contact too (CRM-318); Developer from the role-based picker; Status read
     only), Amount (Advance Amount only when Advance Received is Yes; Balance Due computed), Requirement & Customization
     (`RequirementChecklistField`: one line per requirement, drag by the grip or add / remove, with no remove × while
     only one line is left (CRM-317); Requirement Notes long text), Attachments (`RhfFileList`, several files per field). A Project Closed / Cancelled project has no Edit.
