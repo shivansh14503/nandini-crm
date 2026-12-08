@@ -1351,7 +1351,8 @@ versions, Support tests them until it passes, and the creator closes it with the
       Development Projects (system design §8.31).
 - [x] Step 5a — Close Project with mandatory files and Reopen with a reason (CRM-311, 2026-12-08; system design §8.31).
 - [x] Step 5b — Timeline tab: every step with who, when, reason and files (CRM-311, 2026-12-08; system design §8.31).
-- [ ] Step 6 — "Create Development Project" on an opportunity at Sales Stage PO, Advance Received or Closed Won (Q2).
+- [x] Step 6 — "Create Development Project" on an opportunity at Sales Stage PO, Advance Received or Closed Won (Q2;
+      CRM-315, 2026-12-08): opens the New form filled in from the opportunity (system design §8.31).
 
 ## Part 3 — Keeping these documents current
 

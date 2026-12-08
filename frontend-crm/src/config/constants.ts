@@ -51,6 +51,8 @@ export const ROUTES = {
     CONTRACT_EDIT: (id: string | number) => `/contracts/${id}/edit`,
     DEVELOPMENT_PROJECTS: '/development-projects',
     DEVELOPMENT_PROJECT_NEW: '/development-projects/new',
+    /** New project filled in from a won opportunity (organization, contact, amount, Tally serial). */
+    DEVELOPMENT_PROJECT_FROM_OPPORTUNITY: (opportunityId: string) => `/development-projects/new?opportunityId=${encodeURIComponent(opportunityId)}`,
     DEVELOPMENT_PROJECT_DETAIL: (id: string | number) => `/development-projects/${id}`,
     DEVELOPMENT_PROJECT_EDIT: (id: string | number) => `/development-projects/${id}/edit`,
     // Activities & Calendar: the pages arrive with Calendar Phase 1 PR2.

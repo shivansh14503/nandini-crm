@@ -7,6 +7,7 @@ import { followUpEditIssues } from '../forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
+import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 
 // Icons
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -309,6 +310,7 @@ export default function OpportunityForm({
                         editLabel: 'Edit Opportunity',
                         backHref: ROUTES.OPPORTUNITIES,
                         audit,
+                        actions: <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />,
                     }}
                     mode={mode}
                     disableContentPadding

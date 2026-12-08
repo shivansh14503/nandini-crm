@@ -596,7 +596,8 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
             "'Proposal/Price Quote' is set when a quotation is raised; 'Closed Won' / 'Closed Lost' close the deal; 'PO' needs a document (Add Document Yes). Negotiation / On Hold / Closed Won / Closed Lost move the opportunity's quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
         options: withSystem(
             ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
-            ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO'],
+            // Advance Received (with PO and Closed Won) offers "Create Development Project" (CRM-315).
+            ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
         ),
     },
     {
