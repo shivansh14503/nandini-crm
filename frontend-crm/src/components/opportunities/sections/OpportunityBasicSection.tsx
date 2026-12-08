@@ -64,7 +64,6 @@ import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
-import { blockedNextStages, useStageFormRules } from '@/utils/stageSettings';
 
 type F = OpportunityFormData;
 
@@ -119,7 +118,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     // Closed Won / Lost take neither a response nor a follow-up; a "no follow-up" response (Do Not Contact) clears the
     // follow-up. Same rules on the server (opportunity.followUp.ts); admins set them in Form Builder › Response Rules.
     const responseRules = useOpportunityResponseConfig();
-    const stageRules = useStageFormRules('opportunities');
     const stage = useWatch({ control, name: 'salesStage' }) ?? '';
     const response = useWatch({ control, name: 'customerResponse' }) ?? '';
     const closed = editable && CLOSED_STAGES.has(stage);
@@ -208,8 +206,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     // A contact who belongs to a different organization no longer applies: once the typed name is an organization
     // on file, a contact of another organization is cleared. Only once the name is edited: a saved record opens as it is.
     const savedOrganizationName = formState.defaultValues?.organizationName ?? '';
-    // Sales Stages the saved one doesn't allow next (Form Builder › Stage Settings, CUS-01) can't be picked on an edit.
-    const blockedStages = blockedNextStages(stageRules, isEdit ? (formState.defaultValues?.salesStage ?? '') : null);
     const organizationEdited = editable && !sameName(organizationName, savedOrganizationName);
     // Is the typed name an organization on file? Asked once typing pauses (exact name only, as before).
     const organizationRecords = useFieldRecords('organization', organizationName, { enabled: organizationEdited, limit: 5 });
@@ -369,7 +365,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         required
                         hint="Pipeline phase"
                         options={getOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES)}
-                        disabledOptions={blockedStages}
                         placeholder="Select Sales Stage"
                         onValueChange={(next, previous) => {
                             // A PO needs its document: Add Document turns Yes (locked) so its fields open. Leaving PO

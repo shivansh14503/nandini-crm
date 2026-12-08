@@ -117,8 +117,6 @@ export interface EntityDetailDrawerProps {
     titleAdornment?: React.ReactNode;
     /** One line under the subtitle (e.g. a product's usage counts). */
     headerNote?: React.ReactNode;
-    /** Across the header under the badges: the record's stage bar (`StageBar`, CUS-01). */
-    stageBar?: React.ReactNode;
     primaryAction?: DrawerActionButtonProps;
     secondaryAction?: DrawerActionButtonProps;
     footerActions?: React.ReactNode;

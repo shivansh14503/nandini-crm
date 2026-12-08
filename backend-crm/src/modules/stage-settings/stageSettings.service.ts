@@ -5,8 +5,8 @@ import { resolveStages, STAGE_FIELDS, stageChangeIssues, stageEntryFields, type 
 
 /**
  * Stage settings on the server (CUS-01): a lead or opportunity may move only to a stage its current one allows, and
- * only with the fields the new stage needs filled in. Checked by the module's create and update, which import updates
- * and mass updates go through too. Undo (Admin › Audit Log, "Undo this import") puts a record back as it was
+ * only with the fields the new stage needs filled in. Checked by the module's create and update, which imports, mass
+ * updates and the kanban go through too. Undo (Admin › Audit Log, "Undo this import") puts a record back as it was
  * and isn't checked. The rules themselves are in core/stageSettings.ts, shared with the app.
  */
 

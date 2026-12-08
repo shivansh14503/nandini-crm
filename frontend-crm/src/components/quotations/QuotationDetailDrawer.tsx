@@ -17,7 +17,6 @@ import { QUOTATION_FORM_TABS } from './CreateQuoteForm';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { QuotationVersionsLine, useQuotationRevisionRules } from './quotationRevisions';
-import { StageBar } from '@/components/common/StageBar';
 import { useQuotationPdfTemplate } from '@/hooks/queries/useQuotationSettings';
 
 export interface QuotationDetailDrawerProps {
@@ -60,7 +59,6 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
             open={open}
             module="quotations"
             onClose={onClose}
-            stageBar={<StageBar module="quotations" value={quotation.quoteStage} />}
             title={view.title}
             subtitle={view.subtitle}
             avatarIcon={view.avatarIcon}
