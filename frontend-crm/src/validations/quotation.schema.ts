@@ -3,6 +3,7 @@ import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
 import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodAmount, zodEmailOptional, zodGstOptional, zodPhoneOptional, zodPostalCode, zodPostalCodeOptional } from './common';
 import { lineItemListSchema } from './lineItem.schema';
 import { GST_TYPES } from '@/lib/line-items/lineItemMath';
+import { BASE_CURRENCY, chargesGst, currencyCodeOf, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate } from '@/lib/currencies';
 
 /** Same line items as opportunities (Jira CRM-111): see lineItem.schema.ts. A quotation needs at least one. */
 export const quotationLineItemsSchema = lineItemListSchema({ required: true, record: 'quotation' });
@@ -27,7 +28,10 @@ export const quotationFormSchema = z.object({
     productCategory: z.array(z.string()).default([]),
 
     // ── Tab 2: Line Items ─────────────────────────────────────────
-    currency: optionalString.default('Indian Rupee: ₹'),
+    // An ISO code (CRM-291); rupees when none is picked.
+    currency: optionalString.default(BASE_CURRENCY),
+    // Rupees for one unit of the currency (CRM-291): 1 for INR, required for any other currency.
+    exchangeRate: z.number().nullish(),
     lineItems: quotationLineItemsSchema,
     lumpSumDiscount: zodAmount.default(0),
     // Round Off checkbox: on by default.
@@ -85,6 +89,16 @@ export const quotationFormSchema = z.object({
     if (data.quotationDate && data.validUntil && data.validUntil < data.quotationDate) {
         ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'Valid Until cannot be before the Quotation Date.' });
     }
+    const rateIssue = chargesGst(data.currency) ? null : exchangeRateIssue(data.exchangeRate, currencyCodeOf(data.currency));
+    if (rateIssue) ctx.addIssue({ code: 'custom', path: ['exchangeRate'], message: rateIssue });
 });
+
+/** What is wrong with a typed exchange rate (rupees for one unit of `code`), or null. Same limits as the API. */
+export function exchangeRateIssue(rate: number | null | undefined, code: string): string | null {
+    if (rate === null || rate === undefined || !Number.isFinite(rate) || rate <= 0) return `Enter the exchange rate: rupees for 1 ${code}.`;
+    if (rate > MAX_EXCHANGE_RATE) return 'Exchange Rate is too large.';
+    if (roundRate(rate) !== rate) return `Exchange Rate can have at most ${EXCHANGE_RATE_DECIMALS} decimals.`;
+    return null;
+}
 
 export type QuotationFormSchemaType = z.infer<typeof quotationFormSchema>;

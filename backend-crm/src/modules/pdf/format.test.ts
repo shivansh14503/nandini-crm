@@ -9,7 +9,6 @@ import {
     formatNumber,
     integerToIndianWords,
     integerToInternationalWords,
-    resolveCurrencyCode,
     slugify,
 } from './format.js';
 import { pdfCacheKey } from './pdfRender.service.js';
@@ -44,21 +43,23 @@ describe('amountInWords', () => {
         assert.equal(integerToIndianWords(1_000_000_000), 'One Hundred Crore');
     });
 
-    it('names the currency from the stored label', () => {
-        assert.equal(amountInWords(2.01, 'US Dollar: $'), 'Dollars Two and One Cents Only');
+    it('names the currency from its code or a label saved before CRM-291', () => {
+        assert.equal(amountInWords(2.01, 'USD'), 'US Dollars Two and One Cents Only');
+        assert.equal(amountInWords(2.01, 'US Dollar: $'), 'US Dollars Two and One Cents Only');
         assert.equal(amountInWords(2, 'Indian Rupee: ₹'), 'Rupees Two Only');
+        assert.equal(amountInWords(3.5, 'SGD'), 'Singapore Dollars Three and Fifty Cents Only');
     });
 });
 
 describe('formatters', () => {
-    it('resolves currency labels to ISO codes (INR fallback)', () => {
-        assert.equal(resolveCurrencyCode('Indian Rupee: ₹'), 'INR');
-        assert.equal(resolveCurrencyCode('EUR'), 'EUR');
-        assert.equal(resolveCurrencyCode(''), 'INR');
+    it('formats currency with Indian digit grouping', () => {
+        assert.equal(formatCurrency(123456.5, 'INR'), '₹1,23,456.50');
+        assert.equal(formatCurrency(123456.5, 'Indian Rupee: ₹'), '₹1,23,456.50');
     });
 
-    it('formats currency with Indian digit grouping', () => {
-        assert.equal(formatCurrency(123456.5, 'Indian Rupee: ₹'), '₹1,23,456.50');
+    it('formats an exchange rate with up to 6 decimals', () => {
+        assert.equal(formatCurrency(84.123456, 'INR', undefined, 6), '₹84.123456');
+        assert.equal(formatCurrency(84.5, 'INR', undefined, 6), '₹84.50');
     });
 
     it('formats numbers', () => {
@@ -115,7 +116,7 @@ describe('company formats', () => {
         assert.equal(integerToInternationalWords(1_500_000_000_000), 'One Thousand Five Hundred Billion');
         const international = saved({ numberGrouping: 'international' });
         assert.equal(amountInWords(123456789.5, 'Indian Rupee: ₹', international), 'Rupees One Hundred Twenty Three Million Four Hundred Fifty Six Thousand Seven Hundred Eighty Nine and Fifty Paise Only');
-        assert.equal(amountInWords(-1500, 'US Dollar: $', international), 'Minus Dollars One Thousand Five Hundred Only');
+        assert.equal(amountInWords(-1500, 'US Dollar: $', international), 'Minus US Dollars One Thousand Five Hundred Only');
         assert.equal(amountInWords(100000, 'Indian Rupee: ₹', saved()), 'Rupees One Lakh Only');
     });
 });

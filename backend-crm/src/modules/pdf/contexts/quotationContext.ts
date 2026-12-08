@@ -10,6 +10,7 @@ import type { DisplayFormats } from '../../company-formats/core/displayFormats.j
 import { companyService, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
+import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, EXCHANGE_RATE_DECIMALS } from '../../currencies/currency.catalog.js';
 import type { PdfAddress, PdfContext, PdfLineItem } from '../pdf.types.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
 
@@ -50,7 +51,10 @@ export interface QuotationSource {
      * when its Issuing Company is none of our companies. Filled fields print instead of the template's company details.
      */
     issuer?: IssuerDetails | null;
+    /** ISO code (`INR`, `USD`; CRM-291). */
     currency: string;
+    /** Rupees for one unit of the currency (1 for INR); null when not recorded (older quotations). */
+    exchangeRate: number | null;
     remarks: string;
     organizationName: string;
     mailingName: string;
@@ -100,10 +104,12 @@ function formatCustomValue(value: unknown, fieldType: string, currency: string, 
 }
 
 export function assembleQuotationContext(source: QuotationSource, input: ContextBuildInput): PdfContext {
-    const currency = source.currency;
+    const currency = currencyCodeOf(source.currency);
     const { formats } = input;
     const money = (value: number) => formatCurrency(value, currency, formats);
     const number = (value: number) => formatNumber(value, 2, formats);
+    // Only quotations in rupees charge GST (CRM-291): in another currency the GST column and rows are left out.
+    const gst = chargesGst(currency);
 
     const lineItems: PdfLineItem[] = source.lineItems.map((item, index) => ({
         srNo: index + 1,
@@ -130,7 +136,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     const t = source.totals;
     // The GST rows ("Add: IGST", or "Add: CGST" and "Add: SGST", combined over every rate), recomputed from the saved lines with the saved options.
     const summary = lineItemSummary(source.lineItems, { lumpSumDiscount: t.lumpSumDiscount, roundOff: t.roundOff, gstType: t.gstType });
-    const taxRows = summaryTaxLines(summary.taxes, t.gstType).map((line) => ({ ...line, amountFormatted: money(line.amount) }));
+    const taxRows = gst ? summaryTaxLines(summary.taxes, t.gstType).map((line) => ({ ...line, amountFormatted: money(line.amount) })) : [];
     const signed = (value: number) => (value > 0 ? `+ ${money(value)}` : value < 0 ? `- ${money(-value)}` : money(0));
     const igst = sumTax(summary.taxes, 'igst');
     const cgst = sumTax(summary.taxes, 'cgst');
@@ -155,6 +161,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         roundOffAmountFormatted: signed(t.roundOffAmount),
         grandTotalFormatted: money(t.grandTotal),
         amountInWords: amountInWords(t.grandTotal, currency, formats),
+        chargesGst: gst,
         hasDiscount: t.totalDiscount > 0,
         hasLumpSumDiscount: t.lumpSumDiscount > 0,
     };
@@ -179,7 +186,10 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         otherRef: source.otherRef,
         validationPeriod: source.validationPeriod,
         issuingCompany: source.issuingCompany,
-        currency,
+        currency: currencyLabel(currency),
+        currencyCode: currency,
+        // `1 USD = ₹84.25`; blank for INR and for a rate that wasn't recorded (`hideIfEmpty` fields drop out).
+        exchangeRate: gst || !source.exchangeRate ? '' : `1 ${currency} = ${formatCurrency(source.exchangeRate, BASE_CURRENCY, formats, EXCHANGE_RATE_DECIMALS)}`,
         remarks: source.remarks,
     };
 
@@ -285,6 +295,7 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
         issuingCompany: row.company,
         issuer: await companyService.issuerFor(row.company),
         currency: row.currency,
+        exchangeRate: row.exchangeRate === null ? null : decimalToNumber(row.exchangeRate),
         remarks: text(row.remarks),
         organizationName: text(row.organizationName),
         mailingName: text(row.mailingName),

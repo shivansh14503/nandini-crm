@@ -1,6 +1,7 @@
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { decimalToNumber } from '../../utils/mappers.js';
+import { chargesGst } from '../currencies/currency.catalog.js';
 import { SYSTEM_USER } from '../audit/auditUsers.js';
 import { customerStateOf, gstTypeFor, lineItemAmounts, lineItemTotals, toGstType, type GstType, type LineItemTotals } from './lineItemMath.js';
 import { runInTransaction } from './transactions.js';
@@ -101,7 +102,8 @@ export function recalculatedTotals(row: TotalsRow, gstType: GstType | null) {
 
 interface Owner {
     label: 'opportunities' | 'quotations';
-    page(afterId: string, onlyWithoutGstType: boolean): Promise<(TotalsRow & { customerState: string })[]>;
+    /** `chargesGst` false: a quotation in another currency than INR, which has no GST split (CRM-291). */
+    page(afterId: string, onlyWithoutGstType: boolean): Promise<(TotalsRow & { customerState: string; chargesGst: boolean })[]>;
     save(row: TotalsRow, change: NonNullable<ReturnType<typeof recalculatedTotals>>): Promise<boolean>;
 }
 
@@ -117,7 +119,7 @@ const OWNERS: Owner[] = [
                 take: BATCH,
                 select: { ...TOTALS_SELECT, organization: { select: { shippingState: true, billingState: true, copyAddressFromBilling: true } } },
             });
-            return rows.map((row) => ({ ...row, customerState: customerStateOf(row.organization) }));
+            return rows.map((row) => ({ ...row, customerState: customerStateOf(row.organization), chargesGst: true }));
         },
         async save(row, change) {
             return runInTransaction(async (tx) => {
@@ -138,9 +140,9 @@ const OWNERS: Owner[] = [
                 where: pageWhere(afterId, onlyWithoutGstType),
                 orderBy: { id: 'asc' },
                 take: BATCH,
-                select: { ...TOTALS_SELECT, shippingState: true, billingState: true, copyAddressFromBilling: true },
+                select: { ...TOTALS_SELECT, currency: true, shippingState: true, billingState: true, copyAddressFromBilling: true },
             });
-            return rows.map((row) => ({ ...row, customerState: customerStateOf(row) }));
+            return rows.map((row) => ({ ...row, customerState: customerStateOf(row), chargesGst: chargesGst(row.currency) }));
         },
         async save(row, change) {
             return runInTransaction(async (tx) => {
@@ -159,7 +161,7 @@ const OWNERS: Owner[] = [
 /**
  * Recomputes the totals of every opportunity and quotation (deleted ones too, so a restore shows correct totals), or
  * with `onlyWithoutGstType` those saved without a company state. A record that already has a split keeps it; the others
- * get it from `companyState` ('' = plain GST). Returns how many records changed.
+ * get it from `companyState` ('' = plain GST); quotations in another currency than INR get none. Returns how many records changed.
  */
 export async function recalculateLineItemTotals({ companyState, onlyWithoutGstType = false }: { companyState: string; onlyWithoutGstType?: boolean }) {
     const updated = { opportunities: 0, quotations: 0 };
@@ -170,7 +172,7 @@ export async function recalculateLineItemTotals({ companyState, onlyWithoutGstTy
             if (rows.length === 0) break;
             afterId = rows[rows.length - 1].id;
             for (const row of rows) {
-                const gstType = toGstType(row.gstType) ?? gstTypeFor(companyState, row.customerState);
+                const gstType = row.chargesGst ? (toGstType(row.gstType) ?? gstTypeFor(companyState, row.customerState)) : null;
                 const change = recalculatedTotals(row, gstType);
                 if (change && (await owner.save(row, change))) updated[owner.label] += 1;
             }

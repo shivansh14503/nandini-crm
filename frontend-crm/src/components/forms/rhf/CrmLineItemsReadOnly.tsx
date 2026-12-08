@@ -6,6 +6,8 @@ import { ReadOnlyField } from '../ReadOnlyField';
 import type { LineItemsValues } from '@/types/lineItem.types';
 import { useDropdownOptionLabel } from '@/hooks/queries/useFormConfigs';
 import { fmtMoney, fmtNumber } from '@/utils/formats';
+import { chargesGst, currencyLabel } from '@/lib/currencies';
+import { exchangeRateText } from '@/utils/exchangeRateText';
 import { currencyCodeOf, DEFAULT_CURRENCY, LINE_ITEM_LABELS as LABELS, LINE_ITEM_TAX_RATE_CATEGORY, lineItemSummaryLines, summaryLineText, type GstType, type LineItemSummaryLine } from '@/lib/line-items';
 import { ClampedText } from '@/components/common/ClampedText';
 
@@ -41,7 +43,8 @@ const SummaryRow = ({ label, value, color, bold }: { label: string; value: strin
 /**
  * Plain-text presentation of a record's line items and totals (view pages): the same columns, labels and totals as
  * the editor (Jira CRM-111), with no inputs, buttons or selects. `currencyField` takes the place of the read-only
- * Currency (a locked form's lines with an editable Currency, CRM-284).
+ * Currency (a locked form's lines with an editable Currency, CRM-284). Outside the rupee there is no GST column and
+ * no GST line (CRM-291).
  */
 export function CrmLineItemsReadOnly({
     value,
@@ -58,6 +61,7 @@ export function CrmLineItemsReadOnly({
     const taxLabel = useDropdownOptionLabel(LINE_ITEM_TAX_RATE_CATEGORY);
     const currency = withCurrency ? value.currency || DEFAULT_CURRENCY : undefined;
     const currencyCode = currencyCodeOf(currency);
+    const withGst = chargesGst(currencyCode);
     const money = (n: number | undefined) => fmtMoney(n ?? 0, { minDecimals: 0, maxDecimals: 2, currencyCode });
     // The record's saved totals (what lists and scorecards show), with a GST line per rate.
     const summary = lineItemSummaryLines(value, gstType);
@@ -68,7 +72,8 @@ export function CrmLineItemsReadOnly({
             {withCurrency &&
                 (currencyField ?? (
                     <Box sx={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        <ReadOnlyField label="Currency" value={currency} hideWhenEmpty />
+                        <ReadOnlyField label="Currency" value={currencyLabel(currencyCode)} hideWhenEmpty />
+                        {!withGst && <ReadOnlyField label="Exchange Rate" value={exchangeRateText(currencyCode, value.exchangeRate)} />}
                     </Box>
                 ))}
 
@@ -84,7 +89,7 @@ export function CrmLineItemsReadOnly({
                                 <TableCell align="right" sx={headCellSx}>{LABELS.rate}</TableCell>
                                 <TableCell align="right" sx={headCellSx}>{LABELS.grossAmount}</TableCell>
                                 {showDiscount && <TableCell align="right" sx={headCellSx}>{LABELS.discount}</TableCell>}
-                                <TableCell align="right" sx={headCellSx}>{LABELS.taxRate}</TableCell>
+                                {withGst && <TableCell align="right" sx={headCellSx}>{LABELS.taxRate}</TableCell>}
                                 <TableCell align="right" sx={headCellSx}>{LABELS.taxableAmount}</TableCell>
                             </TableRow>
                         </TableHead>
@@ -118,7 +123,7 @@ export function CrmLineItemsReadOnly({
                                             )}
                                         </TableCell>
                                     )}
-                                    <TableCell align="right" sx={cellSx}>{item.taxRate ? taxLabel(item.taxRate) : '—'}</TableCell>
+                                    {withGst && <TableCell align="right" sx={cellSx}>{item.taxRate ? taxLabel(item.taxRate) : '—'}</TableCell>}
                                     <TableCell align="right" sx={{ ...cellSx, fontWeight: 700 }}>{money(item.taxableAmount)}</TableCell>
                                 </TableRow>
                             ))}

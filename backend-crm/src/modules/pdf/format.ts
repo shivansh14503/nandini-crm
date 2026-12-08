@@ -7,6 +7,7 @@ import {
     type DisplayFormats,
 } from '../company-formats/core/displayFormats.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
+import { BASE_CURRENCY, currencyCodeOf, findCurrency } from '../currencies/currency.catalog.js';
 
 /**
  * Pure formatting helpers for PDF contexts and Handlebars helpers: currency / number / date strings and amounts in
@@ -15,36 +16,6 @@ import { instantToZonedWallClock } from '../../utils/zonedTime.js';
  * Indian digit grouping (12,34,567) and lakh / crore words.
  */
 
-interface CurrencyInfo {
-    code: string;
-    major: string;
-    minor: string;
-}
-
-const CURRENCIES: Record<string, CurrencyInfo> = {
-    INR: { code: 'INR', major: 'Rupees', minor: 'Paise' },
-    USD: { code: 'USD', major: 'Dollars', minor: 'Cents' },
-    EUR: { code: 'EUR', major: 'Euros', minor: 'Cents' },
-    GBP: { code: 'GBP', major: 'Pounds', minor: 'Pence' },
-    AED: { code: 'AED', major: 'Dirhams', minor: 'Fils' },
-};
-
-const CURRENCY_KEYWORDS: [RegExp, string][] = [
-    [/rupee|₹|\binr\b/i, 'INR'],
-    [/dollar|\$|\busd\b/i, 'USD'],
-    [/euro|€|\beur\b/i, 'EUR'],
-    [/pound|£|\bgbp\b/i, 'GBP'],
-    [/dirham|\baed\b/i, 'AED'],
-];
-
-/** Resolves a stored currency label (`'Indian Rupee: ₹'`, `'USD'`, …) to an ISO code; INR when unknown. */
-export function resolveCurrencyCode(currency: string | null | undefined): string {
-    const value = (currency ?? '').trim();
-    if (/^[A-Z]{3}$/.test(value) && CURRENCIES[value]) return value;
-    for (const [pattern, code] of CURRENCY_KEYWORDS) if (pattern.test(value)) return code;
-    return 'INR';
-}
-
 const toFiniteNumber = (value: unknown): number => {
     const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.replace(/,/g, '')) : Number.NaN;
     return Number.isFinite(n) ? n : 0;
@@ -52,14 +23,17 @@ const toFiniteNumber = (value: unknown): number => {
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
-/** `₹1,23,456.00` (Indian grouping) / `₹123,456.00` (international), always 2 decimals, in the record's currency. */
-export function formatCurrency(value: unknown, currency?: string | null, formats: DisplayFormats = DEFAULT_DISPLAY_FORMATS): string {
-    const code = resolveCurrencyCode(currency);
+/**
+ * `₹1,23,456.00` (Indian grouping) / `₹123,456.00` (international), 2 decimals (up to `maxDecimals` when more are
+ * given, for exchange rates), in the record's currency.
+ */
+export function formatCurrency(value: unknown, currency?: string | null, formats: DisplayFormats = DEFAULT_DISPLAY_FORMATS, maxDecimals = 2): string {
+    const code = currencyCodeOf(currency);
     const locale = groupingLocale(formats);
-    const key = `${locale}|${code}`;
+    const key = `${locale}|${code}|${maxDecimals}`;
     let formatter = currencyFormatters.get(key);
     if (!formatter) {
-        formatter = new Intl.NumberFormat(locale, { style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        formatter = new Intl.NumberFormat(locale, { style: 'currency', currency: code, minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, maxDecimals) });
         currencyFormatters.set(key, formatter);
     }
     return formatter.format(toFiniteNumber(value));
@@ -157,7 +131,7 @@ export function integerToInternationalWords(value: number): string {
  * amounts are prefixed with "Minus".
  */
 export function amountInWords(value: unknown, currency?: string | null, formats: DisplayFormats = DEFAULT_DISPLAY_FORMATS): string {
-    const info = CURRENCIES[resolveCurrencyCode(currency)];
+    const info = findCurrency(currencyCodeOf(currency)) ?? findCurrency(BASE_CURRENCY)!;
     const amount = toFiniteNumber(value);
     const totalMinor = Math.round(Math.abs(amount) * 100);
     const major = Math.floor(totalMinor / 100);

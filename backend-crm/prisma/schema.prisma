@@ -968,8 +968,11 @@ model Quotation {
   productCategoryJson          String?  @db.NVarChar(Max)
 
   // Line-item totals (verified server-side)
-  /// No DB default: Prisma writes SQL Server string defaults without the N prefix (â‚¹ â†’ ?). The API always sets it.
+  /// ISO 4217 code (`INR`, `USD`; CRM-291: labels such as `Indian Rupee: ₹` before). No DB default: the API always sets it.
   currency        String  @db.NVarChar(30)
+  /// Rupees for one unit of `currency`, as the quotation was saved with (CRM-291): 1 for INR. NULL only on non-INR
+  /// quotations saved before exchange rates existed (their rate wasn't recorded).
+  exchangeRate    Decimal? @db.Decimal(18, 6)
   lumpSumDiscount Decimal @default(0) @db.Decimal(18, 2)
   totalAmount     Decimal @default(0) @db.Decimal(18, 2)
   totalDiscount   Decimal @default(0) @db.Decimal(18, 2)

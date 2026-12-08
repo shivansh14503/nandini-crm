@@ -1062,8 +1062,14 @@ changes for users until an admin turns them on.
       opening, add business minutes or days, business time between) for AUT-02, AUT-04 and conditions (api-plan §2.14,
       system-design §8.21).
 - [ ] ORG-03 Holidays extras — S, Later, P14
-- [ ] ORG-04 Currency setter with automatic rates (Frankfurter, ExchangeRate-API fallback, manual override, each
-      quotation freezes its rate; check INR support on both first) — M, Must, P4
+- [x] ORG-04 Currency setter with automatic rates — M, Must, P4 (2026-12-08, CRM-291): Admin › Company ›
+      **Currencies** (`company.currencies`: which currencies the quotation dropdown offers besides INR, default USD, EUR,
+      GBP, AED; Frankfurter first, ExchangeRate-API's open endpoint for anything it didn't quote; fetched again every
+      6 / 12 / 24 hours, on read; fixed rates per currency), Test and Fetch rates now. Quotations store an ISO code and
+      `exchangeRate` (rupees for one unit): the form starts with the latest rate, the user may change it, and a new rate
+      or currency converts the amounts already entered. No GST outside INR. Both sources quote INR (checked). See
+      system-design §8.29, api-plan §2.19. Follow-ups: scorecard totals across currencies are not converted to rupees;
+      the rate sources are not listed on Admin › Integrations.
 
 **Customization (CUS)**
 - [ ] CUS-01 Stage settings (probability, meaning on dropdown options) — M, Must, P4

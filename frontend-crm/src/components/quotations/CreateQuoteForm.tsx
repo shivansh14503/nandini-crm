@@ -51,6 +51,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
+import { DEFAULT_CURRENCY } from '@/lib/line-items';
 import { useQuotationRevisionRules } from './quotationRevisions';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
@@ -101,6 +102,7 @@ const OVERVIEW_FIELD_KEYS = [
 const LINE_ITEMS_FIELD_KEYS = [
     'lineItems',
     'currency',
+    'exchangeRate',
     'lumpSumDiscount',
     'roundOff',
     'totalAmount',
@@ -185,7 +187,8 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     productCategory: [],
 
     // Tab 2: Line Items
-    currency: 'Indian Rupee: ₹',
+    currency: DEFAULT_CURRENCY,
+    exchangeRate: 1,
     // The editor always shows one empty line (a quotation needs at least one filled line).
     lineItems: [],
     lumpSumDiscount: 0,

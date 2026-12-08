@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert,
     Box,
@@ -8,6 +8,7 @@ import {
     Checkbox,
     Divider,
     FormControl,
+    Link,
     FormHelperText,
     IconButton,
     InputAdornment,
@@ -17,6 +18,8 @@ import {
     TextField,
     Tooltip,
     Typography,
+    type SxProps,
+    type Theme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ClearIcon from '@mui/icons-material/Clear';
@@ -37,6 +40,7 @@ import { recordLookupService } from '@/services/recordLookup.service';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
+import { useQuotationCurrencies } from '@/hooks/queries/useCurrencies';
 import { sameName, useFieldRecords } from './useFieldRecords';
 import { isActiveProduct, type Product } from '@/types/product.types';
 import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
@@ -45,7 +49,7 @@ import { useFormMode } from '@/context/FormModeContext';
 import { isHiddenField, useFormConfigContext } from '@/context/FormConfigContext';
 import { CrmLineItemsReadOnly } from './CrmLineItemsReadOnly';
 import { LongTextInput } from '../LongTextInput';
-import { fmtMoney, fmtNumber, useDisplayFormats } from '@/utils/formats';
+import { fmtDay, fmtMoney, fmtNumber, useDisplayFormats } from '@/utils/formats';
 import {
     computeLineItem,
     currencyCodeOf,
@@ -62,7 +66,6 @@ import {
     lineItemSummary,
     newLineItem,
     normalizeTaxRate,
-    QUOTATION_CURRENCIES,
     roundMoney,
     roundOffText,
     summaryTaxLines,
@@ -71,6 +74,10 @@ import {
     type GstType,
 } from '@/lib/line-items';
 import { LINE_ITEM_DISCOUNT_TYPES, type LineItemDiscountType } from '@/lib/line-items/lineItemMath';
+import { convertAmounts, emptyConversionMemo, rateFromRupees } from '@/lib/line-items/currencyConversion';
+import { chargesGst, findCurrency, NO_GST_RATE } from '@/lib/currencies';
+import { exchangeRateIssue } from '@/validations/quotation.schema';
+import { RATE_SOURCE_INFO, RATE_SOURCE_LABELS, type QuotationCurrency } from '@/types/currency.types';
 import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCategories, useLineProducts, WRITTEN_LINE_TOTALS } from './lineItemCategories';
 
 /**
@@ -109,8 +116,13 @@ export interface CrmLineItemsEditorProps {
     error?: string;
     /** Field messages per line. */
     lineErrors?: LineItemErrors;
-    /** Quotations: shows the Currency picker and the amounts in that currency. Opportunities have no currency (₹). */
+    /**
+     * Quotations: shows the Currency picker, the Exchange Rate of a currency other than INR (CRM-291) and the amounts
+     * in that currency; outside INR there is no GST. Opportunities have no currency (₹).
+     */
     withCurrency?: boolean;
+    /** The Exchange Rate's message (a quotation in another currency than INR). */
+    exchangeRateError?: string;
     /**
      * How GST is split: IGST, CGST + SGST, or null for plain GST (no Company State or customer state). Undefined while the company or
      * customer state is still loading: the record's saved `gstType` is used until then.
@@ -283,15 +295,19 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
 // Column template: [grip] Quantity | Product | Rate | Gross Amount | Discount | GST | Taxable Amount [| Action]
 // Each column is sized to its content: Quantity, Discount and GST hold a few characters so they stay narrow (capped),
 // the amounts share the rest evenly, and Product takes the most room so long catalog names fit (full name on hover).
-const COLUMNS = [
-    'minmax(72px, 84px)', // Quantity
-    'minmax(260px, 4fr)', // Product
-    'minmax(112px, 1fr)', // Rate
-    'minmax(120px, 1fr)', // Gross Amount
-    'minmax(112px, 128px)', // Discount (value + % / ₹ picker)
-    'minmax(92px, 108px)', // GST
-    'minmax(128px, 1fr)', // Taxable Amount
-].join(' ');
+// A quotation in another currency than INR has no GST column (CRM-291).
+const columnsFor = (withGst: boolean) =>
+    [
+        'minmax(72px, 84px)', // Quantity
+        'minmax(260px, 4fr)', // Product
+        'minmax(112px, 1fr)', // Rate
+        'minmax(120px, 1fr)', // Gross Amount
+        'minmax(112px, 128px)', // Discount (value + % / ₹ picker)
+        ...(withGst ? ['minmax(92px, 108px)'] : []), // GST
+        'minmax(128px, 1fr)', // Taxable Amount
+    ].join(' ');
+/** Width of the GST column and its gap, taken off the lines' minimum width when there is no GST. */
+const GST_COLUMN_ROOM = 104;
 const GRIP_COLUMN = '32px';
 const ACTION_COLUMN = '56px';
 
@@ -443,6 +459,143 @@ const SummaryRow = ({ label, value, color, strong, field }: { label: React.React
     </Box>
 );
 
+/** `USD · US Dollar`: a Currency option. */
+const currencyOptionText = (code: string) => {
+    const currency = findCurrency(code);
+    return currency ? `${currency.code} · ${currency.name}` : code;
+};
+
+/** Where the starting rate of a currency comes from, for the Exchange Rate's hint. */
+function rateOriginText(option: QuotationCurrency): string {
+    if (option.rateOrigin === 'fixed') return 'the fixed rate set in Admin › Currencies';
+    if (!option.rateOrigin) return '';
+    return `${RATE_SOURCE_LABELS[option.rateOrigin]}${option.rateDate ? `, ${fmtDay(option.rateDate)}` : ''}`;
+}
+
+/**
+ * The quotation's Currency and, for any currency but INR, its Exchange Rate (CRM-291): rupees for one unit, starting
+ * at the latest rate (Admin › Currencies: a fixed rate, else the fetched one) and editable here only. `onChange` gets
+ * the currency and a valid rate (null while the typed rate isn't one yet).
+ */
+function CurrencyFields({
+    code,
+    exchangeRate,
+    exchangeRateError,
+    options,
+    optionsLoading,
+    onChange,
+    sx,
+}: {
+    code: string;
+    exchangeRate: number | null;
+    exchangeRateError?: string;
+    options: QuotationCurrency[] | undefined;
+    optionsLoading: boolean;
+    onChange: (code: string, rate: number | null) => void;
+    sx?: SxProps<Theme>;
+}) {
+    // The currency a quotation was saved in stays offered after an admin takes it off the dropdown.
+    const choices = useMemo(() => {
+        const list = options ?? [];
+        return list.some((o) => o.code === code) ? list : [...list, { code, name: findCurrency(code)?.name ?? code, symbol: '', rate: null, rateOrigin: null, rateDate: null }];
+    }, [options, code]);
+    const latest = choices.find((o) => o.code === code);
+    const foreign = !chargesGst(code);
+
+    // The typed text, so "84." can be typed; it follows the rate while the field isn't being typed in.
+    const [text, setText] = useState(exchangeRate === null ? '' : String(exchangeRate));
+    const [typing, setTyping] = useState(false);
+    const [shownRate, setShownRate] = useState(exchangeRate);
+    if (!typing && shownRate !== exchangeRate) {
+        setShownRate(exchangeRate);
+        setText(exchangeRate === null ? '' : String(exchangeRate));
+    }
+    const typeRate = (typed: string) => {
+        setText(typed);
+        const rate = typed.trim() === '' ? null : Number(typed);
+        onChange(code, rate !== null && Number.isFinite(rate) && exchangeRateIssue(rate, code) === null ? rate : null);
+    };
+    const useLatest = latest?.rate !== null && latest?.rate !== undefined && latest.rate !== exchangeRate;
+
+    return (
+        <Box sx={[{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 2 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+            <FormField name="currency" label="Currency" size="sm" hint="Currency of this quotation">
+                <FormControl size="small" fullWidth sx={fieldSx}>
+                    <Select
+                        inputProps={{ 'aria-label': 'Currency' }}
+                        value={code}
+                        renderValue={currencyOptionText}
+                        onChange={(e) => {
+                            const next = e.target.value;
+                            if (next === code) return;
+                            onChange(next, choices.find((o) => o.code === next)?.rate ?? null);
+                        }}
+                    >
+                        {choices.map((option) => (
+                            <MenuItem key={option.code} value={option.code}>
+                                {currencyOptionText(option.code)}
+                            </MenuItem>
+                        ))}
+                        {optionsLoading && (
+                            <MenuItem disabled value="">
+                                Loading currencies…
+                            </MenuItem>
+                        )}
+                    </Select>
+                </FormControl>
+            </FormField>
+            {foreign && (
+                <FormField name="exchangeRate" label="Exchange Rate" size="sm" required hint={`Rupees for 1 ${code}. Changing it converts the amounts below.`}>
+                    <TextField
+                        size="small"
+                        type="number"
+                        fullWidth
+                        value={text}
+                        placeholder="0.00"
+                        onFocus={() => setTyping(true)}
+                        onBlur={() => setTyping(false)}
+                        onChange={(e) => typeRate(e.target.value)}
+                        error={Boolean(exchangeRateError)}
+                        slotProps={{
+                            htmlInput: { min: 0, step: 'any', 'data-numeric': true, 'aria-label': `Exchange Rate (rupees for 1 ${code})` },
+                            input: { startAdornment: <InputAdornment position="start">1 {code} = ₹</InputAdornment> },
+                        }}
+                        sx={fieldSx}
+                    />
+                    {exchangeRateError ? (
+                        <FormHelperText error>{exchangeRateError}</FormHelperText>
+                    ) : (
+                        latest && (
+                            <Typography component="div" sx={{ mt: 0.5, fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 360 }}>
+                                {latest.rate === null ? (
+                                    `No rate for ${code} is available yet. Type it in.`
+                                ) : useLatest ? (
+                                    <>
+                                        Latest: {fmtNumber(latest.rate, { minDecimals: 2, maxDecimals: 6 })} ({rateOriginText(latest)}).{' '}
+                                        <Link component="button" type="button" onClick={() => onChange(code, latest.rate)} sx={{ fontSize: 'inherit', color: 'var(--crm-text-blue-700)', '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                                            Use it
+                                        </Link>
+                                    </>
+                                ) : (
+                                    `Latest rate, from ${rateOriginText(latest)}.`
+                                )}
+                                {latest.rateOrigin === 'openErApi' && (
+                                    <>
+                                        {' '}
+                                        <Link href={RATE_SOURCE_INFO.openErApi.href} target="_blank" rel="noopener noreferrer" sx={{ fontSize: 'inherit', color: 'var(--crm-text-blue-700)', '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                                            Rates By Exchange Rate API
+                                        </Link>
+                                    </>
+                                )}
+                            </Typography>
+                        )
+                    )}
+                </FormField>
+            )}
+        </Box>
+    );
+}
+
 // ══════════════════════════════════════════════════════════════════════
 // COMPONENT A: CrmLineItemsEditor (Pure Controlled UI — Zero RHF Hooks)
 // ══════════════════════════════════════════════════════════════════════
@@ -452,6 +605,7 @@ export function CrmLineItemsEditor({
     error,
     lineErrors,
     withCurrency = false,
+    exchangeRateError,
     gstType: liveGstType,
     productCategories,
     onReleaseProductCategories,
@@ -468,6 +622,22 @@ export function CrmLineItemsEditor({
     const currencyCode = currencyCodeOf(currency);
     const symbol = currencySymbolOf(currency);
     const money = (n: number | undefined) => fmtMoney(n ?? 0, { minDecimals: 0, maxDecimals: 2, currencyCode });
+    // Only rupee amounts carry GST (CRM-291): a quotation in another currency has no GST column, rows or split.
+    const gstApplies = chargesGst(currency);
+    const exchangeRate = gstApplies ? 1 : (value.exchangeRate ?? null);
+    const validRate = (rate: number | null | undefined): rate is number => typeof rate === 'number' && exchangeRateIssue(rate, currencyCode) === null;
+    // The rate the amounts on screen are in (rupees for one unit): it moves only with a valid rate, so a rate being
+    // typed converts nothing until it is a number. Null for an older quotation saved without one, until it gets one.
+    const appliedRate = useRef<number | null>(gstApplies ? 1 : validRate(value.exchangeRate) ? value.exchangeRate : null);
+    /** The rate the amounts are in, taking up a rate the form filled in for an older quotation (event handlers only). */
+    const currentRate = (): number | null => {
+        if (appliedRate.current === null && validRate(exchangeRate)) appliedRate.current = exchangeRate;
+        return appliedRate.current;
+    };
+    // The rupee values behind converted amounts (exact round trips), and the GST each line had before leaving INR.
+    const conversion = useRef(emptyConversionMemo());
+    const gstBeforeConversion = useRef(new Map<string, string>());
+    const currencies = useQuotationCurrencies(withCurrency && editable);
 
     // One empty line is always there: with no saved lines it is a stand-in that becomes real on the first edit
     // (so opening a form doesn't count as a change).
@@ -477,7 +647,9 @@ export function CrmLineItemsEditor({
     const lumpSumDiscount = value.lumpSumDiscount || 0;
     const roundOff = toRoundOff(value.roundOff);
     // The live split once the company and customer states are known; until then the one the record was saved with.
-    const gstType = liveGstType !== undefined ? liveGstType : toGstType(value.gstType);
+    // None outside INR.
+    const liveGst = gstApplies ? liveGstType : null;
+    const gstType = liveGst !== undefined ? liveGst : toGstType(value.gstType);
     const summary = lineItemSummary(saved, { lumpSumDiscount, roundOff, gstType });
 
     const taxOptions = useDropdownOptions(LINE_ITEM_TAX_RATE_CATEGORY, LINE_ITEM_TAX_RATES, 'products');
@@ -508,17 +680,20 @@ export function CrmLineItemsEditor({
         for (const key of WRITTEN_TOTALS) onChange(key, next[key]);
         onChange('gstType', options.gstType);
     };
-    const commit = (items: LineItem[], changes: Partial<{ lumpSum: number; roundOff: boolean }> = {}) => {
-        onChange('lineItems', items);
-        writeTotals(items, { lumpSum: lumpSumDiscount, roundOff, gstType, ...changes });
+    /** Lines of a quotation outside INR are saved with 0% GST (`withGst` false), as the API does. */
+    const commit = (items: LineItem[], changes: Partial<{ lumpSum: number; roundOff: boolean; gstType: GstType | null; withGst: boolean }> = {}) => {
+        const { withGst = gstApplies, ...options } = changes;
+        const next = withGst ? items : items.map((item) => (item.taxRate === NO_GST_RATE ? item : { ...item, taxRate: NO_GST_RATE }));
+        onChange('lineItems', next);
+        writeTotals(next, { lumpSum: lumpSumDiscount, roundOff, gstType: withGst ? gstType : null, ...options });
     };
 
     // The customer's or the company's state changed the GST split (or the totals were never worked out with it):
     // bring the stored totals up to date. Nothing is written while they already match, so opening a form stays clean.
     const stale =
-        liveGstType !== undefined &&
+        liveGst !== undefined &&
         saved.length > 0 &&
-        (toGstType(value.gstType) !== liveGstType || WRITTEN_TOTALS.some((key) => value[key] !== undefined && Math.abs(Number(value[key]) - summary[key]) >= 0.005));
+        (toGstType(value.gstType) !== liveGst || WRITTEN_TOTALS.some((key) => value[key] !== undefined && Math.abs(Number(value[key]) - summary[key]) >= 0.005));
     useEffect(() => {
         if (stale) writeTotals(saved, { lumpSum: lumpSumDiscount, roundOff, gstType });
         // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the totals go stale, with the current values
@@ -527,6 +702,36 @@ export function CrmLineItemsEditor({
     const updateLine = (id: string, updates: Partial<LineItem>) =>
         commit(lines.map((item) => (item.id === id ? computeLineItem({ ...item, ...updates }) : item)));
     const addLine = () => commit([...lines, newLineItem()]);
+
+    /**
+     * A new Currency or Exchange Rate (CRM-291): the amounts already entered are converted (`rate` null: not a valid
+     * rate yet, nothing converts), and leaving INR takes the lines' GST off (coming back puts it back).
+     */
+    const changeCurrency = (code: string, rate: number | null) => {
+        const withGst = chargesGst(code);
+        const nextRate = withGst ? 1 : rate;
+        let items = saved;
+        let lumpSum = lumpSumDiscount;
+        const from = currentRate();
+        if (nextRate !== null && from !== null && from !== nextRate) {
+            const converted = convertAmounts(saved, lumpSumDiscount, from, nextRate, conversion.current, computeLineItem);
+            items = converted.lines;
+            lumpSum = converted.lumpSum;
+            conversion.current = converted.memo;
+        }
+        if (nextRate !== null) appliedRate.current = nextRate;
+        if (!withGst && gstApplies) {
+            for (const item of items) gstBeforeConversion.current.set(item.id, item.taxRate);
+        } else if (withGst && !gstApplies) {
+            items = items.map((item) => ({ ...item, taxRate: gstBeforeConversion.current.get(item.id) || catalogTaxRate(productOf(item)) }));
+        }
+        onChange('currency', code);
+        onChange('exchangeRate', nextRate);
+        if (lumpSum !== lumpSumDiscount) onChange('lumpSumDiscount', lumpSum);
+        if (saved.length > 0 || lumpSum !== lumpSumDiscount) {
+            commit(items, { lumpSum, withGst, gstType: withGst ? (liveGstType !== undefined ? liveGstType : toGstType(value.gstType)) : null });
+        }
+    };
     /**
      * CRM-177: the categories this change of the lines left without a line go from Product Category (the last one
      * too). Products whose details haven't arrived yet are looked up first; `added` is a product just picked.
@@ -593,14 +798,17 @@ export function CrmLineItemsEditor({
         if (!line) return;
         setPickedProducts((known) => (known.get(product.id) === product ? known : new Map(known).set(product.id, product)));
         const previous = productOf(line);
-        const rate = catalogRate(product);
+        const mrp = catalogRate(product);
         const taxRate = catalogTaxRate(product);
+        // The MRP is in rupees: in another currency it is converted at the quotation's rate (as the API prices it).
+        const applied = currentRate();
+        const rate = mrp > 0 && applied !== null && applied !== 1 ? rateFromRupees(line, mrp, applied, conversion.current) : mrp;
         const updates: Partial<LineItem> = {
             productId: product.id,
             productName: product.productName,
             // A product without an MRP takes a typed Rate: keep one typed before, not the previous product's MRP.
             rate: rate > 0 ? rate : catalogRate(previous) > 0 ? 0 : line.rate,
-            taxRate: taxRate || (catalogTaxRate(previous) ? '' : line.taxRate),
+            taxRate: gstApplies ? taxRate || (catalogTaxRate(previous) ? '' : line.taxRate) : NO_GST_RATE,
             ...(line.description?.trim() ? {} : { description: product.description || '' }),
         };
         updateLine(id, updates);
@@ -626,7 +834,7 @@ export function CrmLineItemsEditor({
             productName: '',
             productId: '',
             ...(rateLocked(line) ? { rate: 0 } : {}),
-            ...(taxLocked(line) ? { taxRate: '' } : {}),
+            ...(taxLocked(line) && gstApplies ? { taxRate: '' } : {}),
         };
         updateLine(id, updates);
         // The Product field's × takes the product off the line: its category goes when no other line has it.
@@ -644,20 +852,18 @@ export function CrmLineItemsEditor({
         commit(saved, { roundOff: next });
     };
     const lumpSumTooLarge = lumpSumDiscount > summary.subtotal;
-    const taxLines = summaryTaxLines(summary.taxes, gstType).map((line) => ({ ...line, id: line.key }));
+    const taxLines = gstApplies ? summaryTaxLines(summary.taxes, gstType).map((line) => ({ ...line, id: line.key })) : [];
 
     const currencyField = withCurrency && (
-        <FormField name="currency" label="Currency" size="sm" hint="Currency of this quotation" sx={locked ? undefined : { mb: 3 }}>
-            <FormControl size="small" fullWidth sx={fieldSx}>
-                <Select inputProps={{ 'aria-label': 'Currency' }} value={currency} onChange={(e) => onChange('currency', e.target.value)}>
-                    {[...new Set([...QUOTATION_CURRENCIES, currency ?? DEFAULT_CURRENCY])].map((cur) => (
-                        <MenuItem key={cur} value={cur}>
-                            {cur}
-                        </MenuItem>
-                    ))}
-                </Select>
-            </FormControl>
-        </FormField>
+        <CurrencyFields
+            code={currencyCode}
+            exchangeRate={exchangeRate}
+            exchangeRateError={exchangeRateError}
+            options={currencies.data?.currencies}
+            optionsLoading={currencies.isPending}
+            onChange={changeCurrency}
+            sx={locked ? undefined : { mb: 3 }}
+        />
     );
 
     if (isView) return <CrmLineItemsReadOnly value={value} withCurrency={withCurrency} gstType={gstType} />;
@@ -678,7 +884,8 @@ export function CrmLineItemsEditor({
     }
 
     const showActions = lines.length > 1;
-    const gridTemplateColumns = [showActions ? GRIP_COLUMN : '', COLUMNS, showActions ? ACTION_COLUMN : ''].filter(Boolean).join(' ');
+    const gridTemplateColumns = [showActions ? GRIP_COLUMN : '', columnsFor(gstApplies), showActions ? ACTION_COLUMN : ''].filter(Boolean).join(' ');
+    const linesMinWidth = (showActions ? 1120 : 1000) - (gstApplies ? 0 : GST_COLUMN_ROOM);
     const amountHeading = (label: string) => `${label} (${symbol})`;
     const discountTypeSymbol = (type: LineItemDiscountType) => (type === 'amount' ? symbol : '%');
 
@@ -731,7 +938,7 @@ export function CrmLineItemsEditor({
 
                 {/* The lines scroll sideways inside this box on narrow screens, never the page. */}
                 <Box sx={{ overflowX: 'auto', mb: 2 }}>
-                    <Box sx={{ minWidth: showActions ? 1120 : 1000 }}>
+                    <Box sx={{ minWidth: linesMinWidth }}>
                         <Box
                             sx={{
                                 display: 'grid',
@@ -763,10 +970,12 @@ export function CrmLineItemsEditor({
                             </Box>
                             <Box sx={headCellSx}>{amountHeading(LABELS.grossAmount)}</Box>
                             <Box sx={headCellSx}>{LABELS.discount}</Box>
-                            <Box sx={headCellSx}>
-                                {LABELS.taxRate}
-                                {requiredMark}
-                            </Box>
+                            {gstApplies && (
+                                <Box sx={headCellSx}>
+                                    {LABELS.taxRate}
+                                    {requiredMark}
+                                </Box>
+                            )}
                             <Box sx={headCellSx}>{amountHeading(LABELS.taxableAmount)}</Box>
                             {showActions && <Box sx={{ ...headCellSx, justifyContent: 'center' }}>Action</Box>}
                         </Box>
@@ -931,7 +1140,8 @@ export function CrmLineItemsEditor({
                                             ) : null}
                                         </Box>
 
-                                        {/* GST: the Product Catalog's Tax Rate options; set by the product when it has one */}
+                                        {/* GST: the Product Catalog's Tax Rate options; set by the product when it has one. None outside INR. */}
+                                        {gstApplies && (
                                         <Box data-field={`lineItems.${index}.taxRate`} sx={{ minWidth: 0 }}>
                                             <Tooltip title={lockedTax ? 'GST is the product’s Tax Rate in the Product Catalog' : ''} placement="top">
                                                 <FormControl size="small" fullWidth error={Boolean(errs.taxRate)} sx={lockedTax ? lockedSx : fieldSx}>
@@ -958,6 +1168,7 @@ export function CrmLineItemsEditor({
                                             </Tooltip>
                                             {errs.taxRate && <FormHelperText error>{errs.taxRate}</FormHelperText>}
                                         </Box>
+                                        )}
 
                                         {/* Taxable Amount = Gross Amount − Discount */}
                                         <TextField
@@ -1083,7 +1294,7 @@ export function CrmLineItemsEditor({
 
                         <SummaryRow label={TOTAL_LABELS.actualBeforeTax} value={money(summary.actualBeforeTax)} strong />
 
-                        {taxLines.length > 0 ? (
+                        {!gstApplies ? null : taxLines.length > 0 ? (
                             taxLines.map((line) => <SummaryRow key={line.id} label={line.label} value={money(line.amount)} color="var(--crm-text-blue-600)" />)
                         ) : (
                             <SummaryRow label={`Add: ${gstType ? GST_TYPE_LABELS[gstType] : TOTAL_LABELS.totalTax}`} value={money(0)} color="var(--crm-text-blue-600)" />
@@ -1196,9 +1407,10 @@ function RhfLineItemsConnected({
     lockedHint,
 }: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'productCategoryHint' | 'locked' | 'lockedHint'>) {
     const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
-    const { errors, isSubmitted } = useFormState({ control, name: 'lineItems' });
+    const { errors, isSubmitted } = useFormState({ control, name: ['lineItems', 'exchangeRate'] });
 
     const currency = useWatch({ control, name: 'currency' });
+    const exchangeRate = useWatch({ control, name: 'exchangeRate' });
     const lineItems = useWatch({ control, name: 'lineItems' });
     const lumpSumDiscount = useWatch({ control, name: 'lumpSumDiscount' });
     const roundOff = useWatch({ control, name: 'roundOff' });
@@ -1213,8 +1425,18 @@ function RhfLineItemsConnected({
         withCurrency ? 'record' : 'organization',
     );
 
+    // An older quotation in another currency, saved before rates existed, starts with the latest rate (CRM-291), which
+    // isn't a change of the user's: the form stays clean until they change something.
+    const currencies = useQuotationCurrencies(withCurrency && !locked);
+    const legacyRate = withCurrency && !chargesGst(currency) && (exchangeRate === null || exchangeRate === undefined)
+        ? currencies.data?.currencies.find((c) => c.code === currencyCodeOf(currency))?.rate
+        : undefined;
+    useEffect(() => {
+        if (legacyRate) setValue('exchangeRate', legacyRate, { shouldDirty: false });
+    }, [legacyRate, setValue]);
+
     const currentValue: CrmLineItemsValues = {
-        ...(withCurrency ? { currency: currency || DEFAULT_CURRENCY } : {}),
+        ...(withCurrency ? { currency: currency || DEFAULT_CURRENCY, exchangeRate: exchangeRate ?? null } : {}),
         lineItems: Array.isArray(lineItems) ? lineItems : [],
         lumpSumDiscount: typeof lumpSumDiscount === 'number' ? lumpSumDiscount : 0,
         roundOff: toRoundOff(roundOff),
@@ -1261,6 +1483,7 @@ function RhfLineItemsConnected({
             error={error}
             lineErrors={lineErrors}
             withCurrency={withCurrency}
+            exchangeRateError={messageOf(errors.exchangeRate)}
             gstType={gstType}
             productCategories={productCategories}
             onReleaseProductCategories={following ? releaseCategories : undefined}
@@ -1292,7 +1515,7 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
     // 2. If legacy form & setField are provided, adapt without RHF
     if (props.form && props.setField) {
         const legacyValue: CrmLineItemsValues = {
-            ...(withCurrency ? { currency: props.form.currency || DEFAULT_CURRENCY } : {}),
+            ...(withCurrency ? { currency: props.form.currency || DEFAULT_CURRENCY, exchangeRate: props.form.exchangeRate ?? null } : {}),
             lineItems: Array.isArray(props.form.lineItems) ? props.form.lineItems : [],
             lumpSumDiscount: props.form.lumpSumDiscount || 0,
             roundOff: toRoundOff(props.form.roundOff),

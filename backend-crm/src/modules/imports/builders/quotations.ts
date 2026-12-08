@@ -8,6 +8,7 @@ import type { ModuleFieldConfig } from '../../form-configs/customFieldValidator.
 import { isActiveProductStatus } from '../../products/product.validator.js';
 import { createQuotationRecord } from '../../quotations/quotation.service.js';
 import { quotationInputSchema } from '../../quotations/quotation.validator.js';
+import { applyQuotationCurrency } from '../../quotations/quotation.currency.js';
 import { buildAccessScopeWhere } from '../../shared/accessControl.js';
 import { LINE_PRODUCT_SELECT, lineItemsInclude, normalizeTaxRate, toLineItemDtos } from '../../shared/lineItems.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../../shared/prefetch.js';
@@ -304,6 +305,8 @@ export function buildQuotationImportRow(
         };
         const input = quotationInputSchema.parse(raw);
         input.customFields = checkRow(raw, customFields);
+        // Imported quotations are in rupees (no Currency column): rate 1 and GST as on the form (CRM-291).
+        await applyQuotationCurrency(input, { linesWritten: true });
         // The opportunity, organization, contact and product were just read live in this transaction, so the
         // quotation's link and catalog checks use them instead of reading them again.
         const { opportunityAdvanced } = await createQuotationRecord(tx, input, user, ctx.lookups, {

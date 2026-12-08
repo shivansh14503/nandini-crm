@@ -7,6 +7,8 @@ import { asPayload, checkModulePayload, loadModuleFieldConfig } from '../form-co
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { assertTotalsMatch, calculateLineItems, followsProductCategory } from '../shared/lineItems.js';
 import { quotationGstType } from '../shared/lineItemGst.js';
+import { applyQuotationCurrency } from './quotation.currency.js';
+import { currencyCodeOf } from '../currencies/currency.catalog.js';
 import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import { assertNotInPast } from '../../validators/notInPast.js';
 import { MAX_CODE_LENGTH } from '../document-series/documentSeries.format.js';
@@ -72,7 +74,7 @@ export const quotationRevisionService = {
             await lockRecords(tx, 'quotation', [id]);
             const source = await tx.quotation.findFirst({
                 where: { id, isDeleted: false },
-                select: { id: true, quotationCode: true, quoteStage: true, opportunityId: true, revisionRootId: true, assignedTo: true, createdBy: true },
+                select: { id: true, quotationCode: true, quoteStage: true, opportunityId: true, revisionRootId: true, assignedTo: true, createdBy: true, currency: true },
             });
             if (!source) throw notFound();
             assertRecordAccess(user, source, 'quotations', 'view');
@@ -97,6 +99,8 @@ export const quotationRevisionService = {
                 { kind: 'date', path: 'quotationDate', label: 'Quotation Date', value: input.quotationDate },
                 { kind: 'date', path: 'validUntil', label: 'Valid Until', value: input.validUntil },
             ]);
+            // The revised version's currency may stay even when it is no longer offered (CRM-291).
+            await applyQuotationCurrency(input, { linesWritten: true, previousCurrency: currencyCodeOf(source.currency) });
             const gstType = await quotationGstType(input);
             assertTotalsMatch(
                 body && typeof body === 'object' ? (body as Record<string, unknown>) : {},

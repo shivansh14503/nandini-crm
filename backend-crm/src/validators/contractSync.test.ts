@@ -99,6 +99,9 @@ import {
 import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
+import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySettings } from '../modules/currencies/currencies.setting.js';
+import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE } from '../modules/currencies/currency.catalog.js';
+import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, HUB_CONNECTORS } from '../modules/integrations/connector.catalog.js';
@@ -1004,6 +1007,35 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.equal(frontend.MAX_WINDOWS_PER_DAY, MAX_WINDOWS_PER_DAY);
         assert.deepEqual([...frontend.WEEKDAYS], [...WEEKDAYS]);
         assert.deepEqual(frontend.defaultBusinessHours(), defaultBusinessHours());
+    });
+    it('frontend types/currency.types.ts matches the currencies setting and rate sources (ORG-04)', async () => {
+        const frontend = await loadFrontend<{
+            CURRENCIES_SETTING_KEY: string;
+            RATE_SOURCES: readonly string[];
+            RATE_SOURCE_LABELS: Record<string, string>;
+            REFRESH_HOURS: readonly number[];
+            defaultCurrencySettings: () => unknown;
+        }>('types/currency.types.ts');
+        assert.equal(frontend.CURRENCIES_SETTING_KEY, CURRENCIES_SETTING.key);
+        assert.deepEqual([...frontend.RATE_SOURCES], [...RATE_SOURCES]);
+        assert.deepEqual(frontend.RATE_SOURCE_LABELS, RATE_SOURCE_LABELS);
+        assert.deepEqual([...frontend.REFRESH_HOURS], [...REFRESH_HOURS]);
+        assert.deepEqual(frontend.defaultCurrencySettings(), defaultCurrencySettings());
+    });
+    it('frontend lib/currencies.ts matches the currency catalog (ORG-04)', async () => {
+        const frontend = await loadFrontend<{
+            BASE_CURRENCY: string;
+            CURRENCY_CATALOG: readonly { code: string; name: string; symbol: string }[];
+            MAX_EXCHANGE_RATE: number;
+            EXCHANGE_RATE_DECIMALS: number;
+        }>('lib/currencies.ts');
+        assert.equal(frontend.BASE_CURRENCY, BASE_CURRENCY);
+        assert.deepEqual(
+            frontend.CURRENCY_CATALOG.map((c) => ({ code: c.code, name: c.name, symbol: c.symbol })),
+            CURRENCY_CATALOG.map((c) => ({ code: c.code, name: c.name, symbol: c.symbol })),
+        );
+        assert.equal(frontend.MAX_EXCHANGE_RATE, MAX_EXCHANGE_RATE);
+        assert.equal(frontend.EXCHANGE_RATE_DECIMALS, EXCHANGE_RATE_DECIMALS);
     });
     it('frontend types/autoAssignment.types.ts matches the auto-assignment setting and methods (AUT-02)', async () => {
         const frontend = await loadFrontend<{

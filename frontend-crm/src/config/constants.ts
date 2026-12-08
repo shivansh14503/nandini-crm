@@ -107,6 +107,8 @@ export const ROUTES = {
     ADMIN_EXPORT_FIELDS: '/admin/export-fields',
     ADMIN_RECYCLE_BIN: '/admin/recycle-bin',
     ADMIN_BUSINESS_HOURS: '/admin/business-hours',
+    /** Admin › Currencies (ORG-04): quotation currencies, exchange rate sources and fixed rates. */
+    ADMIN_CURRENCIES: '/admin/currencies',
     ADMIN_AUTO_ASSIGNMENT: '/admin/auto-assignment',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */
     ADMIN_WEB_FORMS: '/admin/web-forms',
