@@ -53,7 +53,6 @@ import {
     opportunityListQuerySchema,
     type OpportunityInput,
 } from './opportunity.validator.js';
-import { assertStageChange, loadStageRules } from '../stage-settings/stageSettings.service.js';
 
 /** What a full opportunity row loads (line items, the Documentation document): the record, search hits and the CSV export. */
 export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
@@ -349,8 +348,6 @@ export const opportunityService = {
             notRequired: createNotRequiredKeys(plan, input.salesStage),
             notApplicableKeys: opportunityNotApplicableKeys(input),
         });
-        // The fields its Sales Stage needs (Form Builder › Stage Settings, CUS-01).
-        assertStageChange(await loadStageRules('opportunities'), { from: null, to: input.salesStage, values: input });
         assertNotInPast(opportunityPastChecks(input));
         // Task and Note are Followup Types of Activities only.
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
@@ -370,7 +367,6 @@ export const opportunityService = {
 
     async update(id: string, patch: Record<string, unknown>, user: AuthUser): Promise<OpportunityDto> {
         const fieldConfig = await loadModuleFieldConfig('opportunities');
-        const stageRules = await loadStageRules('opportunities');
         const context = await loadFollowUpContext();
         const { updated, rows, quotationsMoved } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {
             await lockRecords(tx, 'opportunity', [id]);
@@ -412,8 +408,6 @@ export const opportunityService = {
                 notApplicableKeys: opportunityNotApplicableKeys(input),
                 previousCustomFields: before.customFields,
             });
-            // A new Sales Stage: allowed after the current one, with the fields it needs (CUS-01).
-            if ('salesStage' in patch) assertStageChange(stageRules, { from: before.salesStage, to: input.salesStage, values: input });
             assertNotInPast(opportunityPastChecks(input, before));
             // Task / Note are Activities-only: refused when the value changes to one (a stored one stays editable).
             throwFieldIssues(activityOnlyTypeIssues(input.followupType, before.followupType));

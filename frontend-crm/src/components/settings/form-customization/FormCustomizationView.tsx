@@ -10,7 +10,6 @@ import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
-import LinearScaleOutlinedIcon from '@mui/icons-material/LinearScaleOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { AppToast } from '@/components/common/AppToast';
@@ -36,9 +35,6 @@ import { RatingRulesPanel } from './RatingRulesPanel';
 import { SubmodulesPanel } from './SubmodulesPanel';
 import { entityOfForm, orderedSubmodules, SUBMODULES_SETTING } from '@/config/relatedModules.config';
 import { ResponseRulesPanel } from './ResponseRulesPanel';
-import { StageSettingsPanel } from './StageSettingsPanel';
-import { isStageModule, STAGE_META_KEY } from '@/lib/stage-settings/stageSettings';
-import { stageConfig } from '@/utils/stageSettings';
 import { opportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { leadRatingConfig } from '@/utils/leadRating';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
@@ -51,8 +47,8 @@ import { useLeaveGuard } from '../useLeaveGuard';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
-type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'stages' | 'preview' | 'drawer' | 'submodules';
-const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'stages', 'preview', 'drawer', 'submodules'];
+type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'preview' | 'drawer' | 'submodules';
+const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'preview', 'drawer', 'submodules'];
 
 /**
  * `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open
@@ -88,9 +84,6 @@ const VIEWS = [
     // Leads: how a lead's Rating (Hot / Warm / Cold) is worked out ("Rating Rules"). Opportunities: which Customer
     // Responses each Sales Stage offers ("Response Rules").
     { key: 'rules' as const, label: 'Rating Rules', icon: <LocalFireDepartmentOutlinedIcon sx={{ fontSize: 17 }} /> },
-    // Leads, opportunities and quotations: what each stage option means (probability, forecast category) and, where
-    // users pick the stage, the fields it needs and the stages that may follow it (CUS-01).
-    { key: 'stages' as const, label: 'Stage Settings', icon: <LinearScaleOutlinedIcon sx={{ fontSize: 17 }} /> },
     { key: 'preview' as const, label: 'Live Preview', icon: <VisibilityOutlinedIcon sx={{ fontSize: 17 }} /> },
     // What the record's side drawer shows (header, badges, each tab's sections); saved on its own, not with the form draft.
     { key: 'drawer' as const, label: 'Drawer Layout', icon: <ViewSidebarOutlinedIcon sx={{ fontSize: 17 }} /> },
@@ -208,22 +201,8 @@ export function FormCustomizationView() {
     const fieldsCountOf = (m: CrmModuleKey) => (convert && isConvertModule(m) ? convertCounts[m] : fieldCounts[m]);
     const showRules = Boolean(module && RULES_MODULES.includes(module)) && !convert;
     const rulesLabel = module === 'opportunities' ? 'Response Rules' : 'Rating Rules';
-    // Saved option meta, to tell which keys of an option's meta the draft changes (the Rules and Stage Settings tabs
-    // write different keys of the same Status options).
-    const savedOptionMeta = useMemo(
-        () => new Map((savedConfigs?.categories ?? []).flatMap((c) => c.options.map((o) => [o.id, o.meta ?? {}] as const))),
-        [savedConfigs],
-    );
-    const metaChanged = useCallback(
-        (option: { id: string; meta: Record<string, unknown> | null }, keyCounts: (key: string) => boolean) => {
-            const before = savedOptionMeta.get(option.id) ?? {};
-            const after = option.meta ?? {};
-            return [...new Set([...Object.keys(before), ...Object.keys(after)])].some((key) => keyCounts(key) && JSON.stringify(before[key]) !== JSON.stringify(after[key]));
-        },
-        [savedOptionMeta],
-    );
     // Rules edits: the meta of the options the tab sets (leads: Customer Response / Status, plus the new-lead limits;
-    // opportunities: Customer Response), Stage settings aside.
+    // opportunities: Customer Response).
     const rulesTouched = useMemo(() => {
         if (!showRules || !configs) return false;
         const ruleOptions =
@@ -233,17 +212,13 @@ export function FormCustomizationView() {
                       const { responseCategory, statusCategory } = leadRatingConfig(configs);
                       return [...(responseCategory?.options ?? []), ...(statusCategory?.options ?? [])];
                   })();
-        return (
-            ops.some((op) => module === 'leads' && op.kind === 'setModuleSetting' && op.module === 'leads') ||
-            ruleOptions.some((o) => metaChanged(o, (key) => key !== STAGE_META_KEY))
+        const ruleOptionIds = new Set(ruleOptions.map((o) => o.id));
+        return ops.some(
+            (op) =>
+                (module === 'leads' && op.kind === 'setModuleSetting' && op.module === 'leads') ||
+                (op.kind === 'updateOption' && op.payload.meta !== undefined && ruleOptionIds.has(op.optionId)),
         );
-    }, [showRules, module, configs, ops, metaChanged]);
-    // Stage Settings (CUS-01): leads, opportunities and quotations.
-    const showStages = isStageModule(module) && !convert;
-    const stagesTouched = useMemo(
-        () => Boolean(showStages && configs && isStageModule(module) && stageConfig(configs, module).category?.options.some((o) => metaChanged(o, (key) => key === STAGE_META_KEY))),
-        [showStages, configs, module, metaChanged],
-    );
+    }, [showRules, module, configs, ops]);
     // The Rating Rules tab belongs to Leads: on any other form it shows Dropdowns instead.
     const showDrawer = isDrawerLayoutModule(module) && !convert;
     /** The detail view whose sidebar the Submodules tab sets (forms without a detail view have no such tab). */
@@ -253,22 +228,16 @@ export function FormCustomizationView() {
         () => (submodulesEntity && configs ? orderedSubmodules(submodulesEntity, configs).filter((s) => s.shown).length : undefined),
         [submodulesEntity, configs],
     );
-    // Rating Rules, Stage Settings, Drawer Layout and Submodules exist only on some forms: elsewhere the page shows
-    // Dropdowns instead.
+    // Rating Rules, Drawer Layout and Submodules exist only on some forms: elsewhere the page shows Dropdowns instead.
     const view: BuilderView =
-        (selectedView === 'rules' && !showRules) ||
-        (selectedView === 'stages' && !showStages) ||
-        (selectedView === 'drawer' && !showDrawer) ||
-        (selectedView === 'submodules' && !submodulesEntity)
+        (selectedView === 'rules' && !showRules) || (selectedView === 'drawer' && !showDrawer) || (selectedView === 'submodules' && !submodulesEntity)
             ? 'dropdowns'
             : selectedView;
     const changeView = (next: BuilderView) => {
         if (view === 'drawer' && next !== 'drawer' && !leaveDrawerOk()) return;
         setView(next);
     };
-    const viewItems = VIEWS.filter(
-        (v) => (v.key !== 'rules' || showRules) && (v.key !== 'stages' || showStages) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity),
-    ).map((v) => ({
+    const viewItems = VIEWS.filter((v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity)).map((v) => ({
         ...v,
         label: v.key === 'rules' ? rulesLabel : v.label,
         count:
@@ -288,9 +257,7 @@ export function FormCustomizationView() {
                   ? viewsTouched.fields
                   : v.key === 'rules'
                     ? rulesTouched
-                    : v.key === 'stages'
-                      ? stagesTouched
-                      : v.key === 'submodules'
+                    : v.key === 'submodules'
                       ? submodulesTouched
                       : false,
         unsavedTooltip:
@@ -535,9 +502,6 @@ export function FormCustomizationView() {
                                         )}
                                         {view === 'rules' && showRules && module === 'leads' && (
                                             <RatingRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
-                                        )}
-                                        {view === 'stages' && showStages && isStageModule(module) && (
-                                            <StageSettingsPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
                                         )}
                                         {view === 'preview' && <FormLivePreviewPanel module={module} configs={configs} unsavedCount={ops.length} unsavedTabs={unsavedTabs} />}
                                         {view === 'drawer' && isDrawerLayoutModule(module) && savedConfigs && (

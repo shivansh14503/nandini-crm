@@ -40,7 +40,6 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
-import { stageFormIssues, useStageFormRules } from '@/utils/stageSettings';
 
 export type OpportunityTabKey = 'basic' | 'line_items';
 
@@ -161,14 +160,6 @@ export default function OpportunityForm({
     }, []);
     // The saved Followup Type: a stored Task / Note (Activities-only) stays, but an edit can't change to one.
     const savedFollowupType = useRef('');
-    // The saved Sales Stage and the Stage settings (Form Builder › Stage Settings, CUS-01): a new stage may need
-    // fields, or not be allowed after the saved one.
-    const savedSalesStage = useRef('');
-    const stageRules = useStageFormRules('opportunities');
-    const stageRulesRef = useRef(stageRules);
-    useEffect(() => {
-        stageRulesRef.current = stageRules;
-    }, [stageRules]);
     // Sales Stage → Customer Response → follow-up (utils/opportunityResponseRules): read at validation time.
     const responseRules = useOpportunityResponseConfig();
     const followUpActivities = useFollowUpActivitiesOn();
@@ -200,7 +191,6 @@ export default function OpportunityForm({
                     ...misfit,
                     ...(mode === 'edit' ? followUpEditIssues(values, followUpDecisionPending.current, { requireResponse: !closed, skipFollowUp: noFollowUp }) : []),
                     ...activityOnlyTypeIssues(values.followupType, mode === 'edit' ? savedFollowupType.current : undefined),
-                    ...stageFormIssues(stageRulesRef.current, mode === 'edit' ? savedSalesStage.current : null, values),
                 ];
             },
             relaxedFields: (values) => {
@@ -254,7 +244,6 @@ export default function OpportunityForm({
         if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
         else reset(values);
         savedFollowupType.current = found.followupType ?? '';
-        savedSalesStage.current = found.salesStage ?? '';
         setRecordCode(found.opportunityCode ?? '');
         setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
     });

@@ -652,12 +652,10 @@ uses (`{ rule: followUpGap | daysSinceResponse | unansweredCalls, hot, warm }` o
 `opportunityStages` (Sales Stage values; absent = every open stage) and `noFollowUp: true` on the options of the list
 the opportunities Customer Response field uses (`opportunity_customer_response`; the leads use their own `lead_customer_response`;
 the opportunity edit form offers only the options that fit the picked Sales Stage: `RhfSelect keepOptions`, CRM-192),
-`closesLead: true` on lead Status options, `stage` on the options of the dropdowns the lead Status, Sales Stage and
-Quote Stage fields use (Stage settings, CUS-01: `{ probability, forecast, requiredFields, nextStages }`, next stages by
-option id so a rename keeps them; built-in open options got default probabilities and forecast categories from migration
-`20270206090000_stage_settings`) (all validated by the API), and `durationMinutes` / `icon` on
+`closesLead: true` on lead Status options (all validated by the API), and `durationMinutes` / `icon` on
 `shared_followup_type` options (an activity's default length and its calendar icon; seeded on the built-in types and
-kept across a rename; an option without them falls back to 30 minutes and the generic icon).
+kept across a rename; an option without them falls back to 30 minutes and the generic icon). The `stage` key of CUS-01 Stage settings (migration
+`20270206090000_stage_settings`) was removed with the feature by `20270207090000_remove_stage_settings` (CRM-301).
 
 `shared_followup_type` (Leads, Opportunities, Activities) has two system options, `Task` and `Note`, offered on
 Activities only: the Lead / Opportunity / Convert Lead forms hide them, their APIs refuse a change to one (a record

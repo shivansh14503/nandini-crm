@@ -958,7 +958,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P1 Security and users (M1) | SEC-01, SEC-02, SEC-07, SEC-10, SEC-11, SEC-12, DAT-03 | Admin sets password, lockout and session rules; a leaver's records move in one step; an HR role manages users only | 17 PRs |
 | P2 Data quality and data tools (M1) | DAT-01, DAT-02, DAT-04 to DAT-08, F-05 | Duplicates caught the same way in forms, import and API; two organizations merged with all their records; database size and backup age on screen | 21 PRs |
 | P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
-| P4 Sales setup (M1) | CUS-01, SAL-01, SAL-02, ORG-01, ORG-04, COM-01 | A quotation is revised as R1, R2 and emailed with its PDF from a template; stages carry probabilities | 20 PRs |
+| P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04, COM-01 | A quotation is revised as R1, R2 and emailed with its PDF from a template | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
 | P6 Cutover (M1) | DAT-09, plus Phase 6 items (CI, deployment files, backup runbook) | Old data imported and checked; the old CRM read only for a month, then off | 5 PRs |
 | P7 Customization depth (M2) | CUS-02 to CUS-06, the rest of CUS-07 | An admin adds a show / require rule, a validation rule and a dependent dropdown without code | 21 PRs |
@@ -1076,11 +1076,8 @@ changes for users until an admin turns them on.
       in rupees at each quotation's rate (CRM-292). Follow-up: the rate sources are not listed on Admin › Integrations.
 
 **Customization (CUS)**
-- [x] CUS-01 Stage settings (probability, meaning on dropdown options) — M, Must, P4. PR A (2026-12-08, CRM-296):
-      Form Builder › **Stage Settings** on Leads, Opportunities and Quotations (probability, forecast category, fields
-      required to enter, stages allowed next), option meta `stage`, the shared core `stage-settings/core`, checks on
-      lead / opportunity saves, default probabilities (system-design §8.31). PR B: the stage bar in the lead,
-      opportunity and quotation drawers, and the same checks in the lead and opportunity forms.
+- [ ] CUS-01 Stage settings (probability, meaning on dropdown options) — dropped. Built 2026-12-08 (Jira CRM-296, #278,
+      #279) and removed the same day at the owner's request (Jira CRM-301): no stage settings, stage bar or stage checks.
 - [ ] CUS-02 Layout rules (show / hide / require) — L, Should, P7
 - [ ] CUS-03 Validation rules — M, Should, P7
 - [ ] CUS-04 Dependent dropdowns — M, Should, P7
@@ -1108,7 +1105,7 @@ changes for users until an admin turns them on.
 - [ ] SAL-01 Quotation settings — M, Must, P4. Jira CRM-297. **PR A** (2026-12-08): Admin › Sales setup › Quotation
       Settings with the Defaults (default Round Off on new opportunities; per issuing company the PDF template and the
       starting Validation Period, Terms & Condition and Payment Terms), applied on the new quotation form and when
-      printing (system-design §8.32, api-plan §2.20). Next: PR B Terms library, PR C Tax rates.
+      printing (system-design §8.31, api-plan §2.20). Next: PR B Terms library, PR C Tax rates.
 - [x] SAL-02 Quotation revisions — L, Must, P4. Done 2026-12-03 (Jira CRM-235 / 236 / 237 / 206 / 250): "Revise
       Quotation" beside Edit (drawer and page, for anyone with Create on Quotations) makes `<original>-R1`, `-R2`…;
       only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product

@@ -18,7 +18,6 @@ import { AppToast } from '@/components/common/AppToast';
 import { useOpportunity, useOpportunityQuoteReadiness, usePaginatedQuotations } from '@/hooks/queries';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 import { QuoteReadinessList, quoteReadinessMessage } from './QuoteReadinessList';
-import { StageBar } from '@/components/common/StageBar';
 
 const quoteButtonSx = { fontSize: '0.78rem', textTransform: 'none', fontWeight: 700, height: 36, px: 1.8, borderRadius: '6px' } as const;
 
@@ -107,7 +106,6 @@ export function OpportunityDetailDrawer({
             open={open}
             module="opportunities"
             onClose={onClose}
-            stageBar={<StageBar module="opportunities" value={opp.salesStage} />}
             title={view.title}
             subtitle={view.subtitle}
             avatarIcon={view.avatarIcon}
