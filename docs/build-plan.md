@@ -1097,7 +1097,8 @@ navigation switches, search settings, drawer footer builder or custom modules. C
 - [ ] SAL-01 Quotation settings — M, Must, P4. Jira CRM-297. **PR A** (2026-12-08): Admin › Sales setup › Quotation
       Settings with the Defaults (default Round Off on new opportunities; per issuing company the PDF template and the
       starting Validation Period, Terms & Condition and Payment Terms), applied on the new quotation form and when
-      printing (system-design §8.31, api-plan §2.20). Next: PR B Terms library, PR C Tax rates.
+      printing (system-design §8.31, api-plan §2.20). **PR B** (2026-12-08): Terms library tab (Terms & Condition and
+      Payment Terms with their text, editable by Sales setup admins). Next: PR C Tax rates.
 - [x] SAL-02 Quotation revisions — L, Must, P4. Done 2026-12-03 (Jira CRM-235 / 236 / 237 / 206 / 250): "Revise
       Quotation" beside Edit (drawer and page, for anyone with Create on Quotations) makes `<original>-R1`, `-R2`…;
       only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product

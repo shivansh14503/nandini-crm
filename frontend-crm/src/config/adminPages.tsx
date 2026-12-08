@@ -265,11 +265,15 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'quotation-settings',
         area: 'sales',
         title: 'Quotation Settings',
-        description: 'Whether new opportunities and quotations start with Round Off on, and for each issuing company the PDF template its quotations print with and the validation period, terms and payment terms a new quotation starts with.',
+        description: 'Whether new opportunities start with Round Off on; for each issuing company the PDF template its quotations print with and the validation period, terms and payment terms a new quotation starts with; and the library of Terms & Condition and Payment Terms texts.',
         icon: <RequestQuoteOutlinedIcon />,
         href: ROUTES.ADMIN_QUOTATION_SETTINGS,
-        highlights: ['Round Off', 'Per-company defaults', 'PDF template', 'Terms'],
+        highlights: ['Round Off', 'Per-company defaults', 'PDF template', 'Terms library'],
         keywords: ['quotation defaults', 'quote settings', 'round off', 'terms and conditions', 'payment terms', 'validity', 'validation period', 'issuing company', 'pdf template'],
+        settings: [
+            { label: 'Quotation defaults', href: ROUTES.ADMIN_QUOTATION_SETTINGS, keywords: ['round off', 'issuing company', 'pdf template', 'validity'] },
+            { label: 'Terms library', href: `${ROUTES.ADMIN_QUOTATION_SETTINGS}?tab=terms`, keywords: ['terms and conditions', 'payment terms', 'terms template'] },
+        ],
     },
     // Channels and integrations
     {
