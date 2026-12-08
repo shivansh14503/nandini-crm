@@ -2692,6 +2692,8 @@ flowchart LR
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
   to the builder. Only editable (custom) templates show the Edit (pencil) action; system templates are read-only and
   show none (the drawer's "View in builder" opens them read-only).
+  The table's date columns are Last Modified, Created At, Activated Date and Inactivated Date (CRM-326; `activatedAt` /
+  `inactivatedAt` are stamped by the API whenever a template is created, duplicated, switched on or off, or deleted).
 - Module support is pluggable through `moduleAdapters.ts` (only `QUOTATION` today). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —

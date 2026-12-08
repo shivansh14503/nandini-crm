@@ -109,6 +109,9 @@ async function audit(tx: TransactionClient, row: PdfTemplate, action: 'CREATE' |
     await auditService.record(tx, { entityType: 'PdfTemplate', entityId: row.id, action, changedBy: user.username, changes });
 }
 
+/** The activated / inactivated stamp for a template that becomes active (or inactive) now. */
+const activeStamp = (isActive: boolean, now = new Date()) => (isActive ? { activatedAt: now } : { inactivatedAt: now });
+
 function createData(input: TemplateCreateInput, documentJson: string, user: AuthUser, isSystem = false): Prisma.PdfTemplateUncheckedCreateInput {
     return {
         name: input.name,
@@ -117,6 +120,7 @@ function createData(input: TemplateCreateInput, documentJson: string, user: Auth
         isSystem,
         isDefault: input.isDefault,
         isActive: input.isActive,
+        ...activeStamp(input.isActive),
         pageSize: input.document.page.size,
         orientation: input.document.page.orientation,
         documentJson,
@@ -178,6 +182,7 @@ export const pdfTemplateService = {
             ...(input.description !== undefined ? { description: input.description || null } : {}),
             ...(input.document && documentJson ? { documentJson, pageSize: input.document.page.size, orientation: input.document.page.orientation } : {}),
             isActive,
+            ...(isActive !== current.isActive ? activeStamp(isActive) : {}),
             isDefault,
             version: { increment: 1 },
             updatedBy: user.username,
@@ -218,6 +223,7 @@ export const pdfTemplateService = {
                     isSystem: false,
                     isDefault: false,
                     isActive: true,
+                    ...activeStamp(true),
                     pageSize: source.pageSize,
                     orientation: source.orientation,
                     documentJson: source.documentJson,
@@ -251,7 +257,7 @@ export const pdfTemplateService = {
             const current = await findTemplate(tx, id);
             if (current.isActive === isActive) return current;
             if (!isActive && current.isDefault) throw HttpError.badRequest('The default template cannot be deactivated. Set another template as the default first.');
-            const updated = await tx.pdfTemplate.update({ where: { id }, data: { isActive, version: { increment: 1 }, updatedBy: user.username } });
+            const updated = await tx.pdfTemplate.update({ where: { id }, data: { isActive, ...activeStamp(isActive), version: { increment: 1 }, updatedBy: user.username } });
             await audit(tx, updated, 'STATUS_CHANGE', user, { isActive: { from: current.isActive, to: isActive } });
             return updated;
         });
@@ -265,7 +271,7 @@ export const pdfTemplateService = {
             if (current.isDefault) throw HttpError.badRequest('The default template cannot be deleted. Set another template as the default first.');
             const deleted = await tx.pdfTemplate.update({
                 where: { id },
-                data: { isDeleted: true, deletedAt: new Date(), isActive: false, version: { increment: 1 }, updatedBy: user.username },
+                data: { isDeleted: true, deletedAt: new Date(), isActive: false, ...(current.isActive ? activeStamp(false) : {}), version: { increment: 1 }, updatedBy: user.username },
             });
             await audit(tx, deleted, 'DELETE', user, toAuditSnapshot(current));
         });

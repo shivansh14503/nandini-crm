@@ -963,7 +963,7 @@ activity series: `activities`, `id` = the series id). They can be cancelled here
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/pdf-templates?module=QUOTATION&includeInactive` | ✔ | List without documents |
+| GET | `/pdf-templates?module=QUOTATION&includeInactive` | ✔ | List without documents; each item has `createdAt`, `updatedAt`, `activatedAt`, `inactivatedAt` (ISO, the last two null when never / unknown) |
 | GET | `/pdf-templates/fields?module=QUOTATION` | ✔ | Printable field registry + line-item columns |
 | GET | `/pdf-templates/context?module&recordId?` | 🔐 | Record (or sample) context for the builder canvas |
 | POST | `/pdf-templates/preview` | 🔐 | `{ module, document, recordId? }` → PDF of an unsaved document (20/min/user) |
