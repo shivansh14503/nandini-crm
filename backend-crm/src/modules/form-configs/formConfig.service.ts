@@ -43,7 +43,7 @@ import {
     updateFieldSchema,
     updateOptionSchema,
 } from './formConfig.validator.js';
-import { changesOnlyRuleMeta, changesOnlyTermsLibrary, TERMS_LIBRARY_CATEGORY_KEYS } from './formConfig.access.js';
+import { changesOnlyRuleMeta } from './formConfig.access.js';
 import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 
@@ -370,13 +370,6 @@ function categoryLockReason(
     if (core) return `The core field '${core.label}' (${core.module}) takes its options from it.`;
     if (APP_REQUIRED_CATEGORY_KEYS.has(key)) return 'CRM screens (lead conversion, quick create, quotations) read it directly.';
     return null;
-}
-
-/** Customization edits every dropdown's options; a Sales setup admin only the Terms library's two (SAL-01). */
-function assertMayEditOptions(user: AuthUser, categoryKey: string): void {
-    if (hasAdminArea(user, 'customization')) return;
-    if (hasAdminArea(user, 'sales') && TERMS_LIBRARY_CATEGORY_KEYS.has(categoryKey)) return;
-    throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
 }
 
 async function findOption(tx: TransactionClient, id: string): Promise<DropdownOption> {
@@ -827,7 +820,6 @@ export const formConfigService = {
         const input = createOptionSchema.parse(body);
         const option = await runInTransaction(async (tx) => {
             const category = await findCategory(tx, categoryKey);
-            assertMayEditOptions(user, category.key);
             if (FIXED_OPTION_CATEGORY_KEYS.has(category.key)) {
                 throw HttpError.badRequest(`${category.label} has fixed options; new ones can't be added.`, [
                     { message: 'This dropdown has fixed options.', path: ['value'] },
@@ -871,18 +863,17 @@ export const formConfigService = {
         const input = updateOptionSchema.parse(body);
         const { option, recordModules } = await runInTransaction(async (tx) => {
             const before = await findOption(tx, optionId);
-            const categoryKey = (await tx.dropdownCategory.findUnique({ where: { id: before.categoryId }, select: { key: true } }))?.key ?? '';
-            // The route lets Customization, Automation and Sales setup in. Automation (the Rating & Response Rules
-            // pages) may only change the rule keys of the option's meta (SEC-10); Sales setup (the Terms library,
-            // SAL-01) only the name, default and text of a terms option.
-            const allowed =
-                hasAdminArea(user, 'customization') ||
-                (hasAdminArea(user, 'automation') && changesOnlyRuleMeta(input, before)) ||
-                (hasAdminArea(user, 'sales') && TERMS_LIBRARY_CATEGORY_KEYS.has(categoryKey) && changesOnlyTermsLibrary(input, before));
-            if (!allowed) throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
+            // The route lets Customization and Automation in; Automation (the Rating & Response Rules pages) may only
+            // change the rule keys of the option's meta (SEC-10).
+            if (!hasAdminArea(user, 'customization') && !changesOnlyRuleMeta(input, before)) {
+                throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
+            }
             // Task / Note of the Followup Type list are hidden on new Lead / Opportunity forms (and refused by their
             // APIs), so they can't be what those forms start on.
-            if (input.isDefault === true) throwFieldIssues(activityOnlyDefaultIssues(categoryKey, before.value, input.isDefault));
+            if (input.isDefault === true) {
+                const category = await tx.dropdownCategory.findUnique({ where: { id: before.categoryId }, select: { key: true } });
+                throwFieldIssues(activityOnlyDefaultIssues(category?.key ?? '', before.value, input.isDefault));
+            }
             const renamed = input.label !== undefined && input.label !== before.label;
             // The app's code compares records against a system option's value (e.g. lead 'Converted'), and an
             // option's name and value are one, so a system option can't be renamed.
@@ -929,8 +920,6 @@ export const formConfigService = {
     async deleteOption(optionId: string, user: AuthUser): Promise<{ id: string }> {
         await runInTransaction(async (tx) => {
             const option = await findOption(tx, optionId);
-            const category = await tx.dropdownCategory.findUnique({ where: { id: option.categoryId }, select: { key: true } });
-            assertMayEditOptions(user, category?.key ?? '');
             if (option.isSystem) throw HttpError.badRequest('System-protected options cannot be deleted.');
             const meta = await optionAuditMeta(tx, option);
             await tx.dropdownOption.delete({ where: { id: option.id } });
@@ -950,7 +939,6 @@ export const formConfigService = {
         const { optionIds } = reorderOptionsSchema.parse(body);
         await runInTransaction(async (tx) => {
             const category = await findCategory(tx, categoryKey);
-            assertMayEditOptions(user, category.key);
             const options = await tx.dropdownOption.findMany({ where: { categoryId: category.id }, orderBy: { sortOrder: 'asc' } });
             const known = new Set(options.map((o) => o.id));
             const unknown = optionIds.filter((id) => !known.has(id));

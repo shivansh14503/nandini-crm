@@ -116,12 +116,9 @@ export const pdfRenderService = {
     async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<RenderedPdf> {
         const { module, recordId, user } = params;
         const adapter = PDF_MODULE_ADAPTERS[module];
-        const metaRead = adapter.loadRecordMeta(recordId, user);
         const [row, meta, customFields, formats, companyLogo] = await Promise.all([
-            params.templateId
-                ? pdfTemplateService.resolveTemplate(module, params.templateId)
-                : metaRead.then((m) => pdfTemplateService.resolveTemplate(module, undefined, m.preferredTemplateId)),
-            metaRead,
+            pdfTemplateService.resolveTemplate(module, params.templateId),
+            adapter.loadRecordMeta(recordId, user),
             loadCustomFieldMeta(module),
             companyFormatsService.load(),
             companySettingsService.logoDataUri(),
