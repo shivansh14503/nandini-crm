@@ -127,6 +127,8 @@ export const ROUTES = {
     ADMIN_SYSTEM_HEALTH: '/admin/system-health',
     /** Admin › Jobs Monitor (SYS-02): background queues, failed jobs and workers. `workers_down` notifications land here. */
     ADMIN_JOBS: '/admin/jobs',
+    /** Admin › Development Projects: the testing and overdue reminders (`developmentProjects.reminders`). */
+    ADMIN_DEVELOPMENT_PROJECTS: '/admin/development-projects',
     LIST_SCORECARDS: '/admin/scorecards',
     /** List Scorecards with a module's settings open. */
     LIST_SCORECARDS_FOR: (module: string) => `/admin/scorecards?module=${encodeURIComponent(module)}`,

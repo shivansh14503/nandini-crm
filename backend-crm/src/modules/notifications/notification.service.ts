@@ -32,12 +32,12 @@ export interface NotificationDto {
     /**
      * activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue |
      * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created | records_transferred |
-     * security_alert | system_health | workers_down (notification.producer.ts)
+     * security_alert | system_health | workers_down | dev_project_update | dev_project_reminder (notification.producer.ts)
      */
     kind: string;
     title: string;
     body: string;
-    /** activities | contracts | admin-integrations | audit-log | system-health | jobs, '' when none. */
+    /** activities | contracts | development-projects | admin-integrations | audit-log | system-health | jobs, '' when none. */
     entityModule: string;
     entityId: string;
     /** ISO instant the notification is about (activity start, renewal reminder), '' when none. */
@@ -76,6 +76,7 @@ export function notificationHref(entityModule: string | null, entityId: string |
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;
     if (entityModule === 'contracts') return `/contracts/${id}`;
+    if (entityModule === 'development-projects') return `/development-projects/${id}`;
     return '';
 }
 

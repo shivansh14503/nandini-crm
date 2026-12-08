@@ -36,6 +36,7 @@ import {
     sendVersionSchema,
     testVersionSchema,
 } from './devProject.loop.validator.js';
+import { announceDevProject, type DevProjectEvent } from './devProject.notify.js';
 
 /**
  * The version loop of a development project (Jira CRM-309, owner's answers Q8–Q12): the developer starts development,
@@ -155,9 +156,10 @@ export const devProjectLoopService = {
      * to Open; the lines this one ticks become Delivered in it. Status: Testing In Progress, or Final Testing for the
      * final version.
      */
-    sendVersion(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
+    async sendVersion(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
         const input = sendVersionSchema.parse(body);
-        return changeProject(id, user, 'develop', async (tx) => {
+        let sent: DevProjectEvent | undefined;
+        const project = await changeProject(id, user, 'develop', async (tx) => {
             const lines = await tx.developmentProjectRequirement.findMany({ where: { projectId: id }, select: { id: true, status: true } });
             const byId = new Map(lines.map((l) => [l.id, l]));
             for (const lineId of input.requirementIds) {
@@ -186,7 +188,10 @@ export const devProjectLoopService = {
                 await tx.developmentProjectRequirement.updateMany({ where: { id: { in: input.requirementIds } }, data: { status: 'Delivered', deliveredInVersion: versionNumber } });
             }
             await setStatus(tx, id, input.isFinal ? 'Final Testing' : 'Testing In Progress', user);
+            sent = { type: 'version_sent', versionId: version.id, versionNumber, isFinal: input.isFinal, comment: input.comment };
         });
+        if (sent) await announceDevProject(id, sent, user.username);
+        return project;
     },
 
     /**
@@ -194,9 +199,10 @@ export const devProjectLoopService = {
      * (Ready for Deployment after the final version, else Development Started); Issues found sends its lines back to
      * Open and the project to Rework In Progress.
      */
-    testVersion(id: string, versionId: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
+    async testVersion(id: string, versionId: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
         const input = testVersionSchema.parse(body);
-        return changeProject(id, user, 'test', async (tx, project) => {
+        let tested: DevProjectEvent | undefined;
+        const updated = await changeProject(id, user, 'test', async (tx, project) => {
             const version = await tx.developmentProjectVersion.findFirst({ where: { id: versionId, projectId: id }, select: { id: true, versionNumber: true, isFinal: true, result: true } });
             if (!version) throw HttpError.notFound('Version not found');
             if (version.result !== 'Waiting') throw conflict(`Version ${version.versionNumber} is already ${version.result === 'Replaced' ? 'replaced by a newer version' : 'tested'}.`);
@@ -215,7 +221,10 @@ export const devProjectLoopService = {
                 await tx.developmentProjectRequirement.updateMany({ where: delivered, data: { status: 'Open', deliveredInVersion: null } });
                 await setStatus(tx, id, 'Rework In Progress', user);
             }
+            tested = { type: 'tested', versionId: version.id, versionNumber: version.versionNumber, result: input.result, notes: input.notes ?? '' };
         });
+        if (tested) await announceDevProject(id, tested, user.username);
+        return updated;
     },
 
     /**
@@ -226,29 +235,35 @@ export const devProjectLoopService = {
     async addComment(id: string, body: unknown, user: AuthUser): Promise<DevProjectCommentDto> {
         const input = commentSchema.parse(body);
         let created: DevProjectCommentDto | undefined;
+        let event: DevProjectEvent | undefined;
         await changeProject(
             id,
             user,
             null,
             async (tx, project) => {
                 const isQuestion = input.isQuestion && !input.replyToId;
+                let answers: string | undefined;
                 if (input.replyToId) {
                     const question = await tx.developmentProjectComment.findFirst({ where: { id: input.replyToId, projectId: id }, select: { id: true, isQuestion: true, createdBy: true, answeredAt: true } });
                     if (!question) throw HttpError.badRequest('The message you are replying to was not found.', [{ message: 'The message you are replying to was not found.', path: ['replyToId'] }]);
                     if (question.isQuestion && !question.answeredAt && question.createdBy !== user.username) {
                         await tx.developmentProjectComment.update({ where: { id: question.id }, data: { answeredAt: new Date(), answeredBy: user.username } });
+                        answers = question.createdBy;
                     }
                 }
                 const row = await tx.developmentProjectComment.create({
                     data: { projectId: id, body: input.body, isQuestion, replyToId: input.replyToId ?? null, createdBy: user.username },
                 });
                 created = toDevProjectCommentDto(row);
+                if (isQuestion) event = { type: 'question', commentId: row.id, body: input.body };
+                else if (answers) event = { type: 'answered', commentId: row.id, to: answers, body: input.body };
                 if (isQuestion && project.status === 'Project Created' && canDo(user, MODULE, 'develop')) {
                     await setStatus(tx, id, 'Requirement Verification', user);
                 }
             },
             true,
         );
+        if (event) await announceDevProject(id, event, user.username);
         return created!;
     },
 
@@ -265,15 +280,17 @@ export const devProjectLoopService = {
     },
 
     /** Support: On Hold, with a reason; Resume returns to the status it had. */
-    hold(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
+    async hold(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
         const { reason } = reasonSchema.parse(body);
-        return changeProject(id, user, 'test', async (tx, project) => {
-            await setStatus(tx, id, 'On Hold', user, { statusReason: reason, statusBeforeHold: project.status });
+        const project = await changeProject(id, user, 'test', async (tx, current) => {
+            await setStatus(tx, id, 'On Hold', user, { statusReason: reason, statusBeforeHold: current.status });
         });
+        await announceDevProject(id, { type: 'on_hold', at: project.updatedAt, reason }, user.username);
+        return project;
     },
 
-    resume(id: string, user: AuthUser): Promise<DevProjectDto> {
-        return changeProject(
+    async resume(id: string, user: AuthUser): Promise<DevProjectDto> {
+        const resumed = await changeProject(
             id,
             user,
             'test',
@@ -284,12 +301,14 @@ export const devProjectLoopService = {
             },
             true,
         );
+        await announceDevProject(id, { type: 'resumed', at: resumed.updatedAt }, user.username);
+        return resumed;
     },
 
     /** Support: Cancel the project, with a reason. A cancelled project is read only. */
-    cancel(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
+    async cancel(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
         const { reason } = reasonSchema.parse(body);
-        return changeProject(
+        const cancelled = await changeProject(
             id,
             user,
             'test',
@@ -298,5 +317,7 @@ export const devProjectLoopService = {
             },
             true,
         );
+        await announceDevProject(id, { type: 'cancelled', at: cancelled.updatedAt, reason }, user.username);
+        return cancelled;
     },
 };

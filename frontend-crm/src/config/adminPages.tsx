@@ -29,6 +29,7 @@ import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
+import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -258,6 +259,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Lead rating rules', href: ROUTES.RATING_RULES_FOR('leads'), keywords: ['hot', 'warm', 'cold'] },
             { label: 'Opportunity response rules', href: ROUTES.RATING_RULES_FOR('opportunities'), keywords: ['customer response', 'sales stage'] },
         ],
+    },
+    // Service setup
+    {
+        key: 'development-projects',
+        area: 'service',
+        title: 'Development Projects',
+        description: 'Reminders of Tally customization projects: tell Support when a version has waited 2 working days for its test, and remind the creator and developer every working day once a project is past its Expected Close Date.',
+        icon: <IntegrationInstructionsOutlinedIcon />,
+        href: ROUTES.ADMIN_DEVELOPMENT_PROJECTS,
+        highlights: ['Testing reminder', 'Overdue reminder'],
+        keywords: ['development projects', 'tally customization', 'tcp', 'reminders', 'testing', 'overdue', 'expected close date', 'developer'],
     },
     // Channels and integrations
     {

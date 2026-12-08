@@ -17,6 +17,8 @@ export const NOTIFICATION_KINDS = [
     'security_alert',
     'system_health',
     'workers_down',
+    'dev_project_update',
+    'dev_project_reminder',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -27,9 +29,11 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * security_alert (Monitoring admins only), the entity id is the alert's id; opens Admin › Audit Log on the alert.
  * `system-health`: system_health (Monitoring admins only, DAT-07 / DAT-08), the entity id is the tab (`storage` or
  * `backups`); opens Admin › Storage & Backups on that tab. `jobs`: workers_down (Monitoring admins only, SYS-02), no
- * entity id; opens Admin › Jobs Monitor.
+ * entity id; opens Admin › Jobs Monitor. `development-projects`: dev_project_update (a step of a development project:
+ * created, question, version sent, test result…) and dev_project_reminder (a version waiting for its test, a project past
+ * its Expected Close Date); opens the project.
  */
-export type NotificationEntityModule = 'activities' | 'contracts' | 'admin-integrations' | 'audit-log' | 'system-health' | 'jobs' | '';
+export type NotificationEntityModule = 'activities' | 'contracts' | 'development-projects' | 'admin-integrations' | 'audit-log' | 'system-health' | 'jobs' | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */
 export interface CrmNotification {

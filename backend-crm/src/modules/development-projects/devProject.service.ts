@@ -29,7 +29,12 @@ import {
     type DevProjectLink,
     type DevProjectLinks,
 } from './devProject.mapper.js';
+import { announceDevProject } from './devProject.notify.js';
 import { DEV_PROJECT_SORT_FIELDS, devProjectInputSchema, devProjectListQuerySchema, devProjectPastChecks, type DevProjectInput } from './devProject.validator.js';
+
+/** Whether the requirement lines' texts or order changed (what the developer is told about). */
+const requirementsChanged = (before: DevProjectDto, after: DevProjectDto): boolean =>
+    before.requirements.map((r) => r.text).join('\u0000') !== after.requirements.map((r) => r.text).join('\u0000');
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -235,6 +240,7 @@ export const devProjectService = {
         assertNotInPast(devProjectPastChecks(input));
         const created = await runInTransaction((tx) => createDevProjectRecord(tx, input, user));
         await cacheService.invalidateEntityCaches('development-projects');
+        await announceDevProject(created.id, { type: 'created' }, user.username);
         return created;
     },
 
@@ -282,10 +288,16 @@ export const devProjectService = {
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'DevelopmentProject', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
-            return after;
+            return { before, after };
         });
         await cacheService.invalidateEntityCaches('development-projects');
-        return updated;
+        // The developer hears of a new assignment or changed requirements (the old developer of the hand-over).
+        const { before, after } = updated;
+        if (before.assignedTo !== after.assignedTo) {
+            await announceDevProject(id, { type: 'developer_changed', at: after.updatedAt, from: before.assignedTo }, user.username);
+        }
+        if (requirementsChanged(before, after)) await announceDevProject(id, { type: 'requirements_changed', at: after.updatedAt }, user.username);
+        return after;
     },
 
     async remove(id: string, user: AuthUser): Promise<void> {

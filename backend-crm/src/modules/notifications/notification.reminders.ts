@@ -11,6 +11,7 @@ import { NOTE_TYPE, PLANNED_STATUS, TASK_TYPE } from '../activities/activity.sch
 import { CONTRACT_EXPIRED_STATUS } from '../activities/activity.calendar.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { DEFAULT_DISPLAY_FORMATS, type DisplayFormats } from '../company-formats/core/displayFormats.js';
+import { sweepDevProjectReminders } from '../development-projects/devProject.notify.js';
 import { formatDay, formatTime, joinParts, onDay, relatedLabel, relativeDayWord, relativeTime } from './notification.format.js';
 import { insertMissingNotifications, invalidateAllUnreadCounts, invalidateUnreadCounts, notify, type NotificationInput } from './notification.producer.js';
 import { notificationsQuiet } from './notification.quiet.js';
@@ -444,9 +445,10 @@ async function sweepContractRenewals(now: Date, db: ReminderDb): Promise<number>
 
 /**
  * The safety net (every 15 minutes in business hours, every minute while Redis is down): delivers activity reminders
- * that are due but unsent (a lost delayed job, a claim lost to an edit, downtime) and contract renewal reminders.
+ * that are due but unsent (a lost delayed job, a claim lost to an edit, downtime), contract renewal reminders and
+ * development project reminders (a version waiting for its test, a project past its Expected Close Date).
  */
-export async function runReminderSweep(now = new Date(), db: ReminderDb = prisma): Promise<{ reminders: number; renewals: number }> {
+export async function runReminderSweep(now = new Date(), db: ReminderDb = prisma): Promise<{ reminders: number; renewals: number; devProjects: number }> {
     let reminders = 0;
     const tried = new Set<string>();
     for (let batch = 0; batch < SWEEP_MAX_BATCHES; batch++) {
@@ -469,8 +471,14 @@ export async function runReminderSweep(now = new Date(), db: ReminderDb = prisma
     } catch (err) {
         logger.warn({ err: (err as Error).message }, 'Contract renewal reminders failed; the next sweep retries');
     }
-    if (reminders > 0 || renewals > 0) logger.info({ reminders, renewals }, 'Reminder sweep delivered');
-    return { reminders, renewals };
+    let devProjects = 0;
+    try {
+        devProjects = await sweepDevProjectReminders(now);
+    } catch (err) {
+        logger.warn({ err: (err as Error).message }, 'Development project reminders failed; the next sweep retries');
+    }
+    if (reminders > 0 || renewals > 0 || devProjects > 0) logger.info({ reminders, renewals, devProjects }, 'Reminder sweep delivered');
+    return { reminders, renewals, devProjects };
 }
 
 /** Adds the delayed job that delivers an activity's reminder at `remindAt` (now, when it is already due). */

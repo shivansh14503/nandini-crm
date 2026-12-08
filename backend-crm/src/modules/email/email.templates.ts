@@ -11,7 +11,18 @@ import { escapeHtml, type RenderedEmail } from '../notifications/morningSummary.
  * text under it for mail apps that block buttons, and a fixed "never forward" line. Pure, unit tested.
  */
 
-export const EMAIL_TEMPLATE_KEYS = ['user_invite', 'password_reset', 'password_reset_self', 'account_locked', 'morning_summary', 'security_alert', 'system_health', 'web_form_thank_you'] as const;
+export const EMAIL_TEMPLATE_KEYS = [
+    'user_invite',
+    'password_reset',
+    'password_reset_self',
+    'account_locked',
+    'morning_summary',
+    'security_alert',
+    'system_health',
+    'web_form_thank_you',
+    'dev_project_update',
+    'dev_project_reminder',
+] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
 export const isEmailTemplateKey = (value: unknown): value is EmailTemplateKey =>
@@ -59,6 +70,17 @@ const LINK: readonly MergeField[] = [
     { key: 'linkValidHours', label: 'Link valid for (hours)', sample: '72' },
 ];
 const SENT_BY: MergeField = { key: 'sentBy', label: 'Sent by (admin)', sample: 'Rahul Mehta' };
+
+/** A development project's facts in its emails (development-projects/devProject.notify.ts). */
+const DEV_PROJECT_FIELDS: readonly MergeField[] = [
+    { key: 'title', label: 'What happened', sample: 'Version 2 is ready to test' },
+    { key: 'details', label: 'Details', sample: 'Savita Joshi sent Version 2: GST invoice print with the bank details fixed, and the party-wise outstanding report.' },
+    { key: 'projectNumber', label: 'Project ID', sample: 'DP-0001' },
+    { key: 'organizationName', label: 'Organization', sample: 'SHARMA TRADERS' },
+    { key: 'developerName', label: 'Developer', sample: 'Savita Joshi' },
+    { key: 'expectedCloseDate', label: 'Expected close date', sample: '15 Jan 2027' },
+    { key: 'projectUrl', label: 'Project link', sample: 'https://crm.nandiniinfosys.com/development-projects/0b6c…' },
+];
 
 const NEVER_FORWARD = 'Never forward this email: anyone with the link can use it for this account.';
 
@@ -226,6 +248,40 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: 'You get this email because you sent a form on our website. If that wasn\'t you, you can ignore it.',
+        },
+    },
+    dev_project_update: {
+        key: 'dev_project_update',
+        name: 'Development project update',
+        description:
+            'Sent to the people a development project concerns when something happens on it: it is created (creator and developer), the developer asks a question (creator), a question is answered, the requirement list or the developer changes, a version is sent (creator) or tested (developer), it is put on hold, resumed or cancelled (developer). Never carries the files: people sign in to download them.',
+        status: 'active',
+        hasLink: false,
+        mergeFields: [...COMMON, ...DEV_PROJECT_FIELDS],
+        defaults: {
+            subject: '{{projectNumber}}: {{title}}',
+            heading: '{{title}}',
+            body: 'Hi {{firstName}},\n\n{{details}}\n\nProject: {{projectNumber}}\nOrganization: {{organizationName}}\nDeveloper: {{developerName}}\nExpected close: {{expectedCloseDate | not set}}\n\nOpen the project: {{projectUrl}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this email because you created or develop this project in {{appName}}. Sign in to download its files.',
+        },
+    },
+    dev_project_reminder: {
+        key: 'dev_project_reminder',
+        name: 'Development project reminder',
+        description:
+            'Sent to the creator when a version has waited 2 working days for its test, and every working day to the creator and the developer once a running project is past its Expected Close Date. Admins switch each reminder off in Admin › Development Projects.',
+        status: 'active',
+        hasLink: false,
+        mergeFields: [...COMMON, ...DEV_PROJECT_FIELDS],
+        defaults: {
+            subject: 'Reminder: {{projectNumber}} {{title}}',
+            heading: 'Reminder: {{title}}',
+            body: 'Hi {{firstName}},\n\n{{details}}\n\nProject: {{projectNumber}}\nOrganization: {{organizationName}}\nDeveloper: {{developerName}}\nExpected close: {{expectedCloseDate | not set}}\n\nOpen the project: {{projectUrl}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this reminder because you created or develop this project in {{appName}}.',
         },
     },
 };
