@@ -954,21 +954,21 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 
 | Sub-phase | Items | Exit check | About |
 | --- | --- | --- | --- |
-| P0 Foundations and admin home (M1) | F-01, F-02, F-03, F-04, F-06, dead menu links (CUS-07) | Admin home with sections and search; condition engine with unit and contract tests; every module write leaves a record event | 15 PRs |
+| P0 Foundations and admin home (M1) | F-01, F-02, F-03, F-04, F-06, dead menu links | Admin home with sections and search; condition engine with unit and contract tests; every module write leaves a record event | 15 PRs |
 | P1 Security and users (M1) | SEC-01, SEC-02, SEC-07, SEC-10, SEC-11, SEC-12, DAT-03 | Admin sets password, lockout and session rules; a leaver's records move in one step; an HR role manages users only | 17 PRs |
 | P2 Data quality and data tools (M1) | DAT-01, DAT-02, DAT-04 to DAT-08, F-05 | Duplicates caught the same way in forms, import and API; two organizations merged with all their records; database size and backup age on screen | 21 PRs |
 | P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
 | P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04, COM-01 | A quotation is revised as R1, R2 and emailed with its PDF from a template | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
 | P6 Cutover (M1) | DAT-09, plus Phase 6 items (CI, deployment files, backup runbook) | Old data imported and checked; the old CRM read only for a month, then off | 5 PRs |
-| P7 Customization depth (M2) | CUS-02 to CUS-06, the rest of CUS-07 | An admin adds a show / require rule, a validation rule and a dependent dropdown without code | 21 PRs |
+| P7 Customization depth (M2) | Dropped 2026-12-08 at the owner's request (Jira CRM-302): no Customization (CUS) items | n/a | none |
 | P8 Automation (M2) | AUT-01, COM-02, SYS-01, SYS-03, RPT-04 | An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
 | P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
 | P10 Service desk (M2) | SVC-01, AUT-02 (tickets), AUT-04, SVC-02 | An email to support opens a ticket, assigned to a team, with an SLA timer that escalates on breach | 18 PRs |
 | P11 Security depth (M2) | SEC-06, SEC-09, SEC-08 | A role can't see commission anywhere: screens, exports, search, PDFs or reports | 16 PRs |
 | P12 WhatsApp and SMS (M3) | COM-03, COM-04 | A quotation PDF goes out on WhatsApp from the record and replies show on it | 11 PRs |
 | P13 Telephony and field app (M3) | COM-05, MOB-01, MOB-02 | Click-to-call logs the call; field staff check in from the installed app | 16 PRs |
-| P14 Platform and extras (M3) | INT-02 to INT-06, SEC-03 to SEC-05, ORG-03, CUS-08 to CUS-10, SAL-06, SAL-07, SVC-03, AUT-05, DAT-10, COM-06 | Picked one by one, when asked | as needed |
+| P14 Platform and extras (M3) | INT-02 to INT-06, SEC-03 to SEC-05, ORG-03, SAL-06, SAL-07, SVC-03, AUT-05, DAT-10, COM-06 | Picked one by one, when asked | as needed |
 
 Approvals, discount limits and assignment rules ship switched off (assignment stays Manual by default), so nothing
 changes for users until an admin turns them on.
@@ -996,7 +996,7 @@ changes for users until an admin turns them on.
       have pages, search over pages and the settings inside them, "Recently opened" (system-design §8.16). Rating and
       Response Rules get their own entry under Automation (a link into Form Customization). Each page's area is set;
       granting areas to roles is SEC-10.
-- [x] CUS-07 part 1 (2026-12-01, CRM-209): the side menu's dead links (SLA Policies, Helpdesk Teams, Categories,
+- [x] Dead menu links (2026-12-01, CRM-209; was CUS-07 part 1): the side menu's dead links (SLA Policies, Helpdesk Teams, Categories,
       Stock Movements, Reports all pointed at the dashboard) are hidden until their pages exist.
 
 **Users, access and security (SEC)**
@@ -1075,18 +1075,10 @@ changes for users until an admin turns them on.
       system-design §8.29, api-plan §2.19. Quotation scorecard totals and the High Value pill count
       in rupees at each quotation's rate (CRM-292). Follow-up: the rate sources are not listed on Admin › Integrations.
 
-**Customization (CUS)**
-- [ ] CUS-01 Stage settings (probability, meaning on dropdown options) — dropped. Built 2026-12-08 (Jira CRM-296, #278,
-      #279) and removed the same day at the owner's request (Jira CRM-301): no stage settings, stage bar or stage checks.
-- [ ] CUS-02 Layout rules (show / hide / require) — L, Should, P7
-- [ ] CUS-03 Validation rules — M, Should, P7
-- [ ] CUS-04 Dependent dropdowns — M, Should, P7
-- [ ] CUS-05 More field types — L, Should, P7
-- [ ] CUS-06 Shared list views — M, Should, P7
-- [ ] CUS-07 Navigation and module switches (rest) — M, Must, P7
-- [ ] CUS-08 Search settings — S, Later, P14
-- [ ] CUS-09 Drawer footer and related tabs — M, Later, P14
-- [ ] CUS-10 Custom modules — XL, Later, P14
+**Customization (CUS)**: dropped 2026-12-08 at the owner's request (Jira CRM-302). None of CUS-01 to CUS-10 will be
+built: no stage settings, layout or validation rules, dependent dropdowns, new field types, shared list views,
+navigation switches, search settings, drawer footer builder or custom modules. CUS-01 Stage settings had been built
+(CRM-296, #278, #279) and was removed (CRM-301, #282); the dead menu links fix above (CRM-209) stays.
 
 **Automation and process (AUT)**
 - [ ] AUT-01 Workflow rules — XL, Should, P8
