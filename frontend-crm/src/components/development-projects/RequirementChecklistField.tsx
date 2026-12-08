@@ -84,8 +84,9 @@ export function RequirementList({ lines }: { lines: readonly { id?: string; text
 
 /**
  * The Customization Requirement Checklist: one line per requirement, as many as needed. Lines are dragged into order
- * by their grip (mouse and touch), added with "Add requirement" and removed with ×. A saved line keeps its id (and
- * status) so the API updates it instead of adding a new one.
+ * by their grip (mouse and touch), added with "Add requirement" and removed with × (shown only while there are two or
+ * more lines, since a project needs at least one). A saved line keeps its id (and status) so the API updates it instead
+ * of adding a new one.
  */
 export function RequirementChecklistField({ label = 'Customization Requirement Checklist', required }: { label?: string; required?: boolean }) {
     const { control } = useFormContext<DevelopmentProjectFormData>();
@@ -159,11 +160,14 @@ export function RequirementChecklistField({ label = 'Customization Requirement C
                                     <RequirementStatusChip status={item.status} version={item.deliveredInVersion} />
                                 </Box>
                             )}
-                            <Tooltip title="Remove requirement">
-                                <IconButton size="small" aria-label={`Remove requirement ${idx + 1}`} onClick={() => remove(index)} sx={{ ...removeButtonSx, mt: 0.5 }}>
-                                    <CloseRoundedIcon sx={{ fontSize: 18 }} />
-                                </IconButton>
-                            </Tooltip>
+                            {/* A project needs at least one requirement: the last line left can't be removed (CRM-317). */}
+                            {fields.length > 1 && (
+                                <Tooltip title="Remove requirement">
+                                    <IconButton size="small" aria-label={`Remove requirement ${idx + 1}`} onClick={() => remove(index)} sx={{ ...removeButtonSx, mt: 0.5 }}>
+                                        <CloseRoundedIcon sx={{ fontSize: 18 }} />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
                         </Box>
                     );
                 })}
