@@ -66,11 +66,14 @@ const envSchema = z
         PDF_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
         /** Use an installed Chrome / Chromium instead of the browser Puppeteer downloads. */
         PUPPETEER_EXECUTABLE_PATH: z.string().trim().min(1).optional(),
-        /** Launch Chromium with --no-sandbox (needed in most containers that run as root). */
+        /**
+         * Chromium's --no-sandbox: `auto` adds it when the API runs as root on Linux, or after Chrome reports its sandbox
+         * can't start; `true` always; `false` never.
+         */
         PDF_CHROMIUM_NO_SANDBOX: z
-            .enum(['true', 'false'])
-            .default('false')
-            .transform((value) => value === 'true'),
+            .enum(['auto', 'true', 'false'])
+            .default('auto')
+            .transform((value): boolean | 'auto' => (value === 'auto' ? 'auto' : value === 'true')),
 
         /** Check saved lead / contact / organization emails in the background (syntax, typos, disposable, DNS). */
         EMAIL_VERIFICATION_ENABLED: z

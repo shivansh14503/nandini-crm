@@ -4,6 +4,7 @@ import { ENV } from '../../../config/env.js';
 import { logger } from '../../../config/logger.js';
 import { HttpError } from '../../../utils/httpError.js';
 import type { PdfRenderer, PdfRenderInput } from './PdfRenderer.js';
+import { explainLaunchFailure, resolveChromium, startWithoutSandbox, type LaunchFailure } from './chromiumLaunch.js';
 import { Semaphore } from './semaphore.js';
 
 /**
@@ -15,35 +16,80 @@ import { Semaphore } from './semaphore.js';
 
 const ALLOWED_URL = /^(data:|about:blank)/i;
 
+function unavailable(failure: LaunchFailure): HttpError {
+    return new HttpError(
+        `PDF rendering is unavailable: Chromium could not be started (${failure.summary}). The API server log has the details; see the README "PDF generation" section.`,
+        StatusCodes.SERVICE_UNAVAILABLE,
+        { code: 'PDF_RENDERER_UNAVAILABLE' },
+    );
+}
+
 class PuppeteerPdfRenderer implements PdfRenderer {
     private browserPromise: Promise<Browser> | null = null;
     private readonly semaphore = new Semaphore(ENV.PDF.MAX_CONCURRENCY);
     private closing = false;
 
     private launch(): Promise<Browser> {
-        const args = ['--disable-dev-shm-usage', '--font-render-hinting=none', '--disable-gpu', '--no-first-run', '--disable-extensions'];
-        if (ENV.PDF.CHROMIUM_NO_SANDBOX) args.push('--no-sandbox', '--disable-setuid-sandbox');
-        const started = Date.now();
-        const promise: Promise<Browser> = puppeteer
-            .launch({ headless: true, executablePath: ENV.PDF.PUPPETEER_EXECUTABLE_PATH, args })
-            .then((browser) => {
-                logger.info({ ms: Date.now() - started }, 'PDF renderer browser launched');
+        const promise: Promise<Browser> = this.startBrowser().then(
+            (browser) => {
                 browser.on('disconnected', () => {
                     if (this.browserPromise === promise) this.browserPromise = null;
                     if (!this.closing) logger.warn('PDF renderer browser disconnected; it will be relaunched on the next render');
                 });
                 return browser;
-            })
-            .catch((err: unknown) => {
+            },
+            (err: unknown) => {
                 if (this.browserPromise === promise) this.browserPromise = null;
-                logger.error({ err: (err as Error).message }, 'PDF renderer failed to launch Chromium');
-                throw new HttpError(
-                    'PDF rendering is unavailable: Chromium could not be started. See the README "PDF generation" section.',
-                    StatusCodes.SERVICE_UNAVAILABLE,
-                    { code: 'PDF_RENDERER_UNAVAILABLE' },
-                );
-            });
+                throw err;
+            },
+        );
         return promise;
+    }
+
+    /**
+     * Finds the browser (chromiumLaunch.ts) and starts it. In `auto` sandbox mode a start that fails because Chrome's
+     * sandbox can't run (e.g. Ubuntu 23.10+ restricting user namespaces) is retried once without it. A failure logs
+     * the real error, the path, how it was found, every path tried and the likely fix, and throws a 503 naming the cause.
+     */
+    private async startBrowser(): Promise<Browser> {
+        const platform = process.platform;
+        const { candidate, tried } = resolveChromium({
+            configuredPath: ENV.PDF.PUPPETEER_EXECUTABLE_PATH,
+            puppeteerPath: await puppeteer.executablePath(),
+            platform,
+            env: process.env,
+        });
+        if (!candidate) {
+            const failure = explainLaunchFailure('Browser was not found', platform);
+            logger.error({ tried, fix: failure.fix }, 'PDF renderer found no Chrome / Chromium to launch');
+            throw unavailable(failure);
+        }
+
+        const setting = ENV.PDF.CHROMIUM_NO_SANDBOX;
+        let noSandbox = startWithoutSandbox(setting, platform, process.getuid?.());
+        for (;;) {
+            const args = ['--disable-dev-shm-usage', '--font-render-hinting=none', '--disable-gpu', '--no-first-run', '--disable-extensions'];
+            if (noSandbox) args.push('--no-sandbox', '--disable-setuid-sandbox');
+            const started = Date.now();
+            try {
+                const browser = await puppeteer.launch({ headless: true, executablePath: candidate.path, args });
+                logger.info({ ms: Date.now() - started, executablePath: candidate.path, source: candidate.source, noSandbox }, 'PDF renderer browser launched');
+                return browser;
+            } catch (err) {
+                const message = err instanceof Error ? err.message : String(err);
+                const failure = explainLaunchFailure(message, platform, candidate.source === 'PUPPETEER_EXECUTABLE_PATH');
+                if (failure.kind === 'sandbox' && !noSandbox && setting === 'auto') {
+                    logger.warn({ executablePath: candidate.path }, "Chrome's sandbox can't start on this server; retrying without it (PDF_CHROMIUM_NO_SANDBOX=auto)");
+                    noSandbox = true;
+                    continue;
+                }
+                logger.error(
+                    { err: message, executablePath: candidate.path, source: candidate.source, tried, noSandbox, cause: failure.kind, fix: failure.fix },
+                    'PDF renderer failed to launch Chromium',
+                );
+                throw unavailable(failure);
+            }
+        }
     }
 
     private async getBrowser(): Promise<Browser> {
