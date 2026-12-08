@@ -47,6 +47,7 @@ import {
     FormGridItem,
     FormSection,
     LockedField,
+    LockedInputs,
     SectionCard,
     RhfAmountField,
     RhfEmailField,
@@ -109,14 +110,25 @@ export interface DevelopmentProjectFormProps {
     mode?: 'create' | 'edit' | 'view';
     projectId?: string;
     initialData?: Partial<DevelopmentProjectFormData>;
+    /**
+     * Create only: fields filled in from the won opportunity the project starts from (CRM-319). They are locked, like a
+     * quotation's values taken from its opportunity; a field the opportunity left empty stays editable.
+     */
+    opportunityFields?: readonly OpportunityFilledField[];
 }
 
-export default function DevelopmentProjectForm({ mode = 'create', projectId, initialData }: DevelopmentProjectFormProps) {
+/** Values a new project can take from its opportunity (`/development-projects/new?opportunityId=`). */
+export type OpportunityFilledField = 'organizationName' | 'contact' | 'contactNumber' | 'contactEmail' | 'tallySerialNo' | 'projectAmount';
+
+const FROM_OPPORTUNITY_HINT = 'From the opportunity';
+
+export default function DevelopmentProjectForm({ mode = 'create', projectId, initialData, opportunityFields = [] }: DevelopmentProjectFormProps) {
     const router = useRouter();
     const [projectNumber, setProjectNumber] = useState('');
     const [status, setStatus] = useState('');
     const [audit, setAudit] = useState<RecordAuditStamp>();
     const editable = mode !== 'view';
+    const fromOpportunity = (field: OpportunityFilledField) => mode === 'create' && opportunityFields.includes(field);
 
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<DevelopmentProjectFormData>({
         schema: developmentProjectFormSchema,
@@ -281,30 +293,49 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                     {/* ── Project Details ── */}
                     <FormSection icon={<IntegrationInstructionsOutlinedIcon sx={{ fontSize: 18 }} />} label="Project Details">
                         <FormGrid columns={3}>
-                            <RhfLookup<DevelopmentProjectFormData, 'organization'>
-                                name="organizationName"
-                                label="Organization Name"
-                                required
-                                options={organizationNames}
-                                lookupType="organization"
-                                onSelectRecord={handleOrganizationPicked}
-                                onClearRecord={handleOrganizationCleared}
-                                placeholder="Search or select organization..."
-                            />
-                            <RhfLookup<DevelopmentProjectFormData, 'contact'>
-                                name="contact"
-                                label="Contact Person"
-                                required
-                                options={contactNames}
-                                lookupType="contact"
-                                lockedLookupFilters={organizationContactLookupFilters(organizationName)}
-                                onSelectRecord={handleContactPicked}
-                                onClearRecord={handleContactCleared}
-                                hint="Fills the number and email"
-                                placeholder="Search or select contact..."
-                            />
-                            <RhfPhoneField<DevelopmentProjectFormData> name="contactNumber" label="Contact Number" hint="Mobile / direct phone" placeholder="e.g. 9800000000" />
-                            <RhfEmailField<DevelopmentProjectFormData> name="contactEmail" label="Contact Email" placeholder="corporate.contact@company.com" />
+                            <LockedInputs locked={fromOpportunity('organizationName')}>
+                                <RhfLookup<DevelopmentProjectFormData, 'organization'>
+                                    name="organizationName"
+                                    label="Organization Name"
+                                    required
+                                    options={organizationNames}
+                                    lookupType="organization"
+                                    onSelectRecord={handleOrganizationPicked}
+                                    onClearRecord={handleOrganizationCleared}
+                                    hint={fromOpportunity('organizationName') ? FROM_OPPORTUNITY_HINT : undefined}
+                                    placeholder="Search or select organization..."
+                                />
+                            </LockedInputs>
+                            <LockedInputs locked={fromOpportunity('contact')}>
+                                <RhfLookup<DevelopmentProjectFormData, 'contact'>
+                                    name="contact"
+                                    label="Contact Person"
+                                    required
+                                    options={contactNames}
+                                    lookupType="contact"
+                                    lockedLookupFilters={organizationContactLookupFilters(organizationName)}
+                                    onSelectRecord={handleContactPicked}
+                                    onClearRecord={handleContactCleared}
+                                    hint={fromOpportunity('contact') ? FROM_OPPORTUNITY_HINT : 'Fills the number and email'}
+                                    placeholder="Search or select contact..."
+                                />
+                            </LockedInputs>
+                            <LockedInputs locked={fromOpportunity('contactNumber')}>
+                                <RhfPhoneField<DevelopmentProjectFormData>
+                                    name="contactNumber"
+                                    label="Contact Number"
+                                    hint={fromOpportunity('contactNumber') ? FROM_OPPORTUNITY_HINT : 'Mobile / direct phone'}
+                                    placeholder="e.g. 9800000000"
+                                />
+                            </LockedInputs>
+                            <LockedInputs locked={fromOpportunity('contactEmail')}>
+                                <RhfEmailField<DevelopmentProjectFormData>
+                                    name="contactEmail"
+                                    label="Contact Email"
+                                    hint={fromOpportunity('contactEmail') ? FROM_OPPORTUNITY_HINT : undefined}
+                                    placeholder="corporate.contact@company.com"
+                                />
+                            </LockedInputs>
                             <RhfSelect<DevelopmentProjectFormData>
                                 name="assignedTo"
                                 label="Developer"
@@ -318,22 +349,30 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                             {status && <LockedField name="status" label="Status" value={status} hint="Moves with the project's work" />}
                             <RhfTextField<DevelopmentProjectFormData> name="expectedCloseDate" label="Expected Close Date" type="date" />
                             <RhfSelect<DevelopmentProjectFormData> name="tallyRelease" label="Tally Release" options={TALLY_RELEASES} placeholder="Select Tally Release" />
-                            <RhfTextField<DevelopmentProjectFormData>
-                                name="tallySerialNo"
-                                label="Tally Serial Number"
-                                hint="9 digits, starts with 7"
-                                placeholder="e.g. 765432109"
-                                numericOnly
-                                maxLength={FIELD_MAX_LENGTH.tallySerialNo}
-                                fieldSize="sm"
-                            />
+                            <LockedInputs locked={fromOpportunity('tallySerialNo')}>
+                                <RhfTextField<DevelopmentProjectFormData>
+                                    name="tallySerialNo"
+                                    label="Tally Serial Number"
+                                    hint={fromOpportunity('tallySerialNo') ? FROM_OPPORTUNITY_HINT : '9 digits, starts with 7'}
+                                    placeholder="e.g. 765432109"
+                                    numericOnly
+                                    maxLength={FIELD_MAX_LENGTH.tallySerialNo}
+                                    fieldSize="sm"
+                                />
+                            </LockedInputs>
                         </FormGrid>
                     </FormSection>
 
                     {/* ── Amount ── */}
                     <FormSection icon={<CurrencyRupeeOutlinedIcon sx={{ fontSize: 18 }} />} label="Amount">
                         <FormGrid columns={3}>
-                            <RhfAmountField<DevelopmentProjectFormData> name="projectAmount" label="Project Amount" hint="In rupees (₹)" />
+                            <LockedInputs locked={fromOpportunity('projectAmount')}>
+                                <RhfAmountField<DevelopmentProjectFormData>
+                                    name="projectAmount"
+                                    label="Project Amount"
+                                    hint={fromOpportunity('projectAmount') ? FROM_OPPORTUNITY_HINT : 'In rupees (₹)'}
+                                />
+                            </LockedInputs>
                             <RhfSelect<DevelopmentProjectFormData> name="advanceReceived" label="Advance Received" options={ADVANCE_RECEIVED_OPTIONS} />
                             {advanceReceived === 'Yes' && (
                                 <RhfAmountField<DevelopmentProjectFormData> name="advanceAmount" label="Advance Amount" required hint="Not more than the Project Amount" />
