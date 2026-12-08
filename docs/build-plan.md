@@ -1349,7 +1349,8 @@ versions, Support tests them until it passes, and the creator closes it with the
 - [x] Step 4 — emails, bell alerts and reminders (CRM-310, 2026-12-08): `dev_project_update` bell + email to the
       people of Q14, testing (2 working days) and overdue (daily) reminders in the reminder sweep, switched in Admin ›
       Development Projects (system design §8.31).
-- [ ] Step 5 — closing with mandatory files, reopen, timeline (CRM-311).
+- [x] Step 5a — Close Project with mandatory files and Reopen with a reason (CRM-311, 2026-12-08; system design §8.31).
+- [ ] Step 5b — Timeline tab (CRM-311).
 - [ ] Step 6 — "Create Development Project" on an opportunity at Sales Stage PO, Advance Received or Closed Won (Q2).
 
 ## Part 3 — Keeping these documents current

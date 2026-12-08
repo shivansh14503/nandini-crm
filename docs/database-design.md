@@ -1,7 +1,9 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (154 migrations,
-> latest `20270209100000_dev_project_rights` (Jira CRM-312: Send versions / Test & close rights); before it
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (157 migrations,
+> latest `20270209120000_dev_project_closing` (Jira CRM-311: closing columns, closing files, unique key per
+> category); before it `20270209110000_dev_project_versions` (Jira CRM-309); before it
+> `20270209100000_dev_project_rights` (Jira CRM-312: Send versions / Test & close rights); before it
 > `20270209090000_development_projects` (Jira CRM-307: `DevelopmentProject`, `DevelopmentProjectRequirement`,
 > `DevelopmentProjectFile` (§4.48), the Support Team / Developer Team starting roles), as of 2026-12-08; before it
 > `20270204090000_quotation_exchange_rate` (Jira CRM-291: `Quotation.exchangeRate`, currency labels turned into
@@ -1799,7 +1801,7 @@ contact renames write through (`nameSync`); record merge repoints both links.
 
 `DevelopmentProjectFile`: a file on one of the project's file fields: `projectId` (FK, cascade), `fileId` (FK
 `RecordFile`, no action), `category` (`sample_data` \| `last_running_tdl` \| `excel_template`), `createdBy`,
-`createdAt`; UNIQUE `(projectId, fileId)`. Removing a file from the project deletes the link only.
+`createdAt`; UNIQUE `(projectId, fileId)` (per category since CRM-311, below). Removing a file from the project deletes the link only.
 
 The migration gives roles with the admin panel full Development Projects access and adds two starting roles when
 missing: **Support Team** (projects: view / edit all, create, export; organizations and contacts: view all, create) and
@@ -1822,6 +1824,15 @@ Migration `20270209110000_dev_project_versions` (CRM-309, the version loop):
 - `DevelopmentProjectComment`: the Discussion tab: `projectId` (FK, cascade), `body` NVARCHAR(MAX), `isQuestion`,
   `replyToId` NULL (the question it answers), `answeredAt` / `answeredBy` NULL (set by the first reply from someone
   else), `createdBy`, `createdAt`; index `(projectId, createdAt)`.
+
+Migration `20270209120000_dev_project_closing` (CRM-311, Close Project and Reopen):
+
+- `DevelopmentProject` gains `closureDate` DATE NULL, `finalCustomizationList` NVARCHAR(MAX) NULL (one line per
+  item), `finalRemarks` NVARCHAR(MAX) NULL (all three kept after Reopen, so closing again starts from them) and
+  `reopenReason` NVARCHAR(MAX) NULL (why it was last reopened).
+- `DevelopmentProjectFile` gains the categories `close_user_manual`, `close_final_tcp`, `close_final_sample_data`;
+  its UNIQUE `(projectId, fileId)` becomes UNIQUE `(projectId, category, fileId)` (the Final TCP may be the TCP of the
+  version that passed) and the `(projectId, category)` index is dropped (the new key starts with it).
 
 ## 5. Index strategy
 

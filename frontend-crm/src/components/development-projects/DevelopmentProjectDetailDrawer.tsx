@@ -11,13 +11,14 @@ import CurrencyRupeeOutlinedIcon from '@mui/icons-material/CurrencyRupeeOutlined
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { withListOrigin } from '@/utils/listOrigin';
 import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import { findCrmUser } from '@/services/masterData.store';
 import { useDevelopmentProject } from '@/hooks/queries/useDevelopmentProjects';
-import { DEV_PROJECT_ENDED_STATUSES, PROJECT_FILE_FIELDS, type DevelopmentProject } from '@/types/developmentProject.types';
+import { CLOSING_FILE_FIELDS, DEV_PROJECT_ENDED_STATUSES, PROJECT_FILE_FIELDS, type DevelopmentProject } from '@/types/developmentProject.types';
 import { ClampedText } from '@/components/common/ClampedText';
 import { EmailActions, PhoneActions } from '@/components/common/ContactActions';
 import { EntityDetailDrawer, DrawerSectionCard, copyToClipboard, type FormTabDefinition } from '@/components/common/Drawer';
@@ -28,6 +29,7 @@ import { RequirementList } from './RequirementChecklistField';
 import { DevProjectWorkBar } from './DevProjectWorkBar';
 import { DevProjectVersionsPanel } from './DevProjectVersionsPanel';
 import { DevProjectDiscussionPanel } from './DevProjectDiscussionPanel';
+import { DevProjectClosingPanel, showsClosing } from './DevProjectClosingPanel';
 import type { DevProjectNotify } from './DevProjectActionDialogs';
 
 export interface DevelopmentProjectDetailDrawerProps {
@@ -72,13 +74,18 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
     const p = fresh ?? project;
     if (!p) return null;
 
-    // A closed or cancelled project is read only (reopening comes with the closing step).
+    // A closed or cancelled project is read only (the creator or an admin reopens a closed one from its work header).
     const ended = DEV_PROJECT_ENDED_STATUSES.includes(p.status);
     const handleEdit = () => (onEdit ? onEdit(p.id) : router.push(ROUTES.DEVELOPMENT_PROJECT_EDIT(p.id)));
 
     const overview = (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <DevProjectWorkBar project={p} onNotify={onNotify} />
+            {showsClosing(p) && (
+                <DrawerSectionCard title="Closing" icon={<TaskAltOutlinedIcon sx={iconSx} />}>
+                    <DevProjectClosingPanel project={p} />
+                </DrawerSectionCard>
+            )}
             <DrawerSectionCard title="Project Details" icon={<BusinessOutlinedIcon sx={iconSx} />}>
                 <Box sx={gridSx}>
                     <Field label="Status">
@@ -137,19 +144,34 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
         </Box>
     );
 
+    const closingFiles = CLOSING_FILE_FIELDS.filter(({ key }) => p[key].length > 0);
     const files = (
-        <DrawerSectionCard title="Attachments" icon={<AttachFileOutlinedIcon sx={iconSx} />}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {PROJECT_FILE_FIELDS.map(({ key, label }) => (
-                    <Field key={key} label={label}>
-                        {p[key].length ? <FileLinkList files={p[key]} /> : '-'}
-                    </Field>
-                ))}
-            </Box>
-        </DrawerSectionCard>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <DrawerSectionCard title="Attachments" icon={<AttachFileOutlinedIcon sx={iconSx} />}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {PROJECT_FILE_FIELDS.map(({ key, label }) => (
+                        <Field key={key} label={label}>
+                            {p[key].length ? <FileLinkList files={p[key]} /> : '-'}
+                        </Field>
+                    ))}
+                </Box>
+            </DrawerSectionCard>
+            {/* The files of the (last) closing, kept after a Reopen; version files are on the Versions tab. */}
+            {closingFiles.length > 0 && (
+                <DrawerSectionCard title="Final Files" icon={<TaskAltOutlinedIcon sx={iconSx} />}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        {closingFiles.map(({ key, label }) => (
+                            <Field key={key} label={label}>
+                                <FileLinkList files={p[key]} />
+                            </Field>
+                        ))}
+                    </Box>
+                </DrawerSectionCard>
+            )}
+        </Box>
     );
 
-    const fileCount = PROJECT_FILE_FIELDS.reduce((n, { key }) => n + p[key].length, 0);
+    const fileCount = [...PROJECT_FILE_FIELDS, ...CLOSING_FILE_FIELDS].reduce((n, { key }) => n + p[key].length, 0);
 
     return (
         <EntityDetailDrawer

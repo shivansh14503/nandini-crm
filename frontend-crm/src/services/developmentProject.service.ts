@@ -1,5 +1,6 @@
 import type { ApiResponse } from '../types/api.types';
 import type {
+    ClosingFileKey,
     DevelopmentProject,
     DevelopmentProjectComment,
     DevelopmentProjectPayload,
@@ -26,6 +27,9 @@ const baseDevelopmentProjectService = createCrudService<DevelopmentProject, Deve
 
 /** What Send version posts: file ids per file field. */
 export type SendVersionPayload = { comment: string; isFinal: boolean; requirementIds: string[] } & Record<VersionFileKey, string[]>;
+
+/** What Close Project posts: file ids per closing file field. */
+export type CloseProjectPayload = { closureDate: string; finalCustomizationList: string; finalRemarks: string } & Record<ClosingFileKey, string[]>;
 
 /** A version loop action: the saved project goes into this tab's caches and lists, as a save does. */
 async function projectAction(id: string, path: string, body: object = {}): Promise<DevelopmentProject> {
@@ -63,6 +67,9 @@ export const developmentProjectService = {
     hold: (id: string, reason: string) => projectAction(id, 'hold', { reason }),
     resume: (id: string) => projectAction(id, 'resume'),
     cancel: (id: string, reason: string) => projectAction(id, 'cancel', { reason }),
+    // ── Closing (step 5): the creator or an admin ──────────────────────────────
+    close: (id: string, body: CloseProjectPayload) => projectAction(id, 'close', body),
+    reopen: (id: string, reason: string) => projectAction(id, 'reopen', { reason }),
     /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<DevelopmentProject, DevelopmentProjectListPill, DevelopmentProjectListBucket>(ENDPOINT),
 };

@@ -7,12 +7,15 @@ import { fromOptionalDateOnly } from '../../utils/mappers.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { assertRecordFile } from '../files/recordFile.service.js';
 import type { PermissionAction } from '../roles/permissions.js';
-import { assertPermission, assertRecordAccess, canDo } from '../shared/accessControl.js';
+import { assertPermission, assertRecordAccess, canDo, isAdminUser } from '../shared/accessControl.js';
 import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import {
+    CLOSING_FILE_FIELDS,
     DEV_PROJECT_BEFORE_DEVELOPMENT,
+    DEV_PROJECT_CLOSE_FROM,
     DEV_PROJECT_ENDED_STATUSES,
     DEV_PROJECT_PAUSED_STATUSES,
+    DEV_PROJECT_REOPEN_TO,
     DEV_PROJECT_TESTING_STATUSES,
     TEST_FILE_CATEGORY,
     VERSION_FILE_FIELDS,
@@ -30,11 +33,13 @@ import {
     type DevProjectVersionDto,
 } from './devProject.mapper.js';
 import {
+    closeSchema,
     commentSchema,
     deploySchema,
     reasonSchema,
     sendVersionSchema,
     testVersionSchema,
+    type CloseInput,
 } from './devProject.loop.validator.js';
 import { announceDevProject, type DevProjectEvent } from './devProject.notify.js';
 
@@ -44,7 +49,8 @@ import { announceDevProject, type DevProjectEvent } from './devProject.notify.js
  * can put the project On Hold or cancel it. Each action sets the status itself; the form never does.
  *
  * Rights (Admin › Roles): Send versions (`develop`) to start, send; Test & close (`test`) to test, deploy, hold,
- * resume and cancel; anyone who can open the project writes on its Discussion tab.
+ * resume and cancel; anyone who can open the project writes on its Discussion tab. Close Project and Reopen (CRM-311,
+ * owner's answers Q16 / Q17): the project's creator or an admin (a role with the admin panel).
  */
 
 const MODULE = 'development-projects';
@@ -57,17 +63,31 @@ type ProjectHead = { id: string; status: string; assignedTo: string; createdBy: 
 
 const isIn = (list: readonly string[], status: string) => list.includes(status);
 
+/** Who may close and reopen a project: its creator or an admin (owner's answer Q16). */
+const CREATOR_OR_ADMIN = 'creator';
+type ActionRight = PermissionAction | typeof CREATOR_OR_ADMIN | null;
+
+/** Whether the user created the project or is an admin (usernames compared case-blind). */
+export function mayCloseProject(user: AuthUser, project: Pick<ProjectHead, 'createdBy'>): boolean {
+    return isAdminUser(user) || project.createdBy.trim().toLowerCase() === user.username.trim().toLowerCase();
+}
+
 /**
  * Locks the project and checks the user may open it and has `right` (when given). A closed or cancelled project takes
- * no action; `allowOnHold` lets Resume (and the Discussion tab) through while it is On Hold.
+ * no action (`allowEnded` lets Reopen through); `allowOnHold` lets Resume (and the Discussion tab) through while it is
+ * On Hold.
  */
-async function openForAction(tx: TransactionClient, id: string, user: AuthUser, right: PermissionAction | null, allowOnHold = false): Promise<ProjectHead> {
+async function openForAction(tx: TransactionClient, id: string, user: AuthUser, right: ActionRight, allowOnHold = false, allowEnded = false): Promise<ProjectHead> {
     await lockRecords(tx, 'developmentProject', [id]);
     const project = await tx.developmentProject.findFirst({ where: { id, isDeleted: false }, select: PROJECT_SELECT });
     if (!project) throw notFound();
     assertRecordAccess(user, project, MODULE, 'view');
-    if (right) assertPermission(user, MODULE, right);
-    if (isIn(DEV_PROJECT_ENDED_STATUSES, project.status)) {
+    if (right === CREATOR_OR_ADMIN) {
+        if (!mayCloseProject(user, project)) throw HttpError.forbidden('Only the person who created this project, or an admin, can close or reopen it.');
+    } else if (right) {
+        assertPermission(user, MODULE, right);
+    }
+    if (isIn(DEV_PROJECT_ENDED_STATUSES, project.status) && !allowEnded) {
         throw conflict(`This project is ${project.status === 'Cancelled' ? 'cancelled' : 'closed'}, so nothing more can be done on it.`);
     }
     if (project.status === 'On Hold' && !allowOnHold) throw conflict('This project is On Hold. Resume it first.');
@@ -78,9 +98,16 @@ const readProject = async (tx: TransactionClient, id: string): Promise<DevProjec
     toDevProjectDto(await tx.developmentProject.findUniqueOrThrow({ where: { id }, include: DEV_PROJECT_INCLUDE }));
 
 /** Runs an action that changes the project row, auditing what it changed (status, reasons, requirement lines …). */
-async function changeProject(id: string, user: AuthUser, right: PermissionAction | null, run: (tx: TransactionClient, project: ProjectHead) => Promise<void>, allowOnHold = false): Promise<DevProjectDto> {
+async function changeProject(
+    id: string,
+    user: AuthUser,
+    right: ActionRight,
+    run: (tx: TransactionClient, project: ProjectHead) => Promise<void>,
+    allowOnHold = false,
+    allowEnded = false,
+): Promise<DevProjectDto> {
     const after = await runInTransaction(async (tx) => {
-        const project = await openForAction(tx, id, user, right, allowOnHold);
+        const project = await openForAction(tx, id, user, right, allowOnHold, allowEnded);
         const before = await readProject(tx, id);
         await run(tx, project);
         const updated = await readProject(tx, id);
@@ -104,6 +131,22 @@ async function linkVersionFiles(tx: TransactionClient, projectId: string, versio
         const taken = await tx.developmentProjectFile.findFirst({ where: { projectId, fileId }, select: { id: true } });
         if (taken) throw HttpError.badRequest('This file is already on the project. Upload it again.', [{ message: 'This file is already on the project. Upload it again.', path: [field] }]);
         await tx.developmentProjectFile.create({ data: { projectId, versionId, fileId, category, createdBy: user.username } });
+    }
+}
+
+/** Replaces Close Project's files: each field holds the files sent (a version's TCP may be the Final TCP too). */
+async function linkClosingFiles(tx: TransactionClient, projectId: string, input: CloseInput, user: AuthUser): Promise<void> {
+    for (const field of CLOSING_FILE_FIELDS) {
+        const wanted = input[field.key];
+        await tx.developmentProjectFile.deleteMany({ where: { projectId, category: field.category, fileId: { notIn: wanted } } });
+        const kept = new Set((await tx.developmentProjectFile.findMany({ where: { projectId, category: field.category }, select: { fileId: true } })).map((f) => f.fileId));
+        for (const fileId of wanted) {
+            if (kept.has(fileId)) continue;
+            const onProject = await tx.developmentProjectFile.findFirst({ where: { projectId, fileId }, select: { id: true } });
+            // A file already on the project (the passed version's TCP) needs no new upload check.
+            if (!onProject) await assertRecordFile(tx, MODULE, fileId, field.key);
+            await tx.developmentProjectFile.create({ data: { projectId, fileId, category: field.category, createdBy: user.username } });
+        }
     }
 }
 
@@ -319,5 +362,45 @@ export const devProjectLoopService = {
         );
         await announceDevProject(id, { type: 'cancelled', at: cancelled.updatedAt, reason }, user.username);
         return cancelled;
+    },
+
+    /**
+     * The creator or an admin: Close Project from Deployed, with the Closure Date (never in the future), the Final
+     * Developed Customization List, Final Remarks and the three mandatory files. The project becomes read only.
+     */
+    async close(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
+        const input = closeSchema.parse(body);
+        if (input.closureDate > businessToday()) {
+            throw HttpError.badRequest('Closure Date cannot be in the future.', [{ message: 'Closure Date cannot be in the future.', path: ['closureDate'] }]);
+        }
+        const closed = await changeProject(id, user, CREATOR_OR_ADMIN, async (tx, project) => {
+            if (project.status !== DEV_PROJECT_CLOSE_FROM) throw conflict('Only a Deployed project can be closed. Mark it deployed first.');
+            await linkClosingFiles(tx, id, input, user);
+            await setStatus(tx, id, 'Project Closed', user, {
+                closureDate: fromOptionalDateOnly(input.closureDate),
+                finalCustomizationList: input.finalCustomizationList,
+                finalRemarks: input.finalRemarks,
+            });
+        });
+        await announceDevProject(id, { type: 'closed', at: closed.updatedAt }, user.username);
+        return closed;
+    },
+
+    /** The creator or an admin: Reopen a closed project with a reason; it goes back to Rework In Progress. */
+    async reopen(id: string, body: unknown, user: AuthUser): Promise<DevProjectDto> {
+        const { reason } = reasonSchema.parse(body);
+        const reopened = await changeProject(
+            id,
+            user,
+            CREATOR_OR_ADMIN,
+            async (tx, project) => {
+                if (project.status !== 'Project Closed') throw conflict(project.status === 'Cancelled' ? 'A cancelled project cannot be reopened.' : 'This project is not closed.');
+                await setStatus(tx, id, DEV_PROJECT_REOPEN_TO, user, { reopenReason: reason });
+            },
+            false,
+            true,
+        );
+        await announceDevProject(id, { type: 'reopened', at: reopened.updatedAt, reason }, user.username);
+        return reopened;
     },
 };

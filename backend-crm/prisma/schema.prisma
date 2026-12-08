@@ -1267,6 +1267,14 @@ model DevelopmentProject {
   deployedOn        DateTime? @db.Date
   deploymentNotes   String?   @db.NVarChar(Max)
 
+  /// Close Project (step 5): the day it closed, the Final Developed Customization List (one line per item) and the
+  /// Final Remarks. Kept on Reopen, so closing again starts from them.
+  closureDate            DateTime? @db.Date
+  finalCustomizationList String?   @db.NVarChar(Max)
+  finalRemarks           String?   @db.NVarChar(Max)
+  /// Why a closed project was last reopened (it goes back to Rework In Progress).
+  reopenReason           String?   @db.NVarChar(Max)
+
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)
 
@@ -1332,8 +1340,8 @@ model DevelopmentProjectFile {
   version DevelopmentProjectVersion? @relation(fields: [versionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   file    RecordFile                 @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@unique([projectId, fileId])
-  @@index([projectId, category])
+  /// A file is on a project once per category: the Final TCP may be the TCP of the version that passed.
+  @@unique([projectId, category, fileId])
   @@index([versionId])
   @@index([fileId])
 }

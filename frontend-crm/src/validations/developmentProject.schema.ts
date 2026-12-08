@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RecordFile } from '../types/recordFile.types';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
 import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, requiredLongText, requiredString, requiredText, tallySerialNoOptional, zodEmailOptional, zodPhoneOptional } from './common';
 
@@ -79,8 +80,8 @@ export type DevelopmentProjectFormSchemaType = z.infer<typeof developmentProject
 
 // ── The version loop (backend devProject.loop.validator.ts) ──────────────────
 
-/** Uploaded files of a dialog field (no default: the dialogs start every field empty). */
-const fileList = z.array(z.object({ id: z.string().min(1) }).passthrough());
+/** Uploaded files of a dialog field (the API's file objects; no default: each dialog sets its own start). */
+const fileList = z.array(z.custom<RecordFile>((v) => typeof v === 'object' && v !== null && typeof (v as RecordFile).id === 'string' && (v as RecordFile).id !== ''));
 
 /** Send version: a comment and at least one TCP file. */
 export const sendVersionFormSchema = z.object({
@@ -106,3 +107,19 @@ export const testVersionFormSchema = z
         }
     });
 export type TestVersionFormValues = z.infer<typeof testVersionFormSchema>;
+
+// ── Closing (step 5, backend closeSchema) ────────────────────────────────────
+
+/** Close Project: every field and file is mandatory; the Closure Date is never in the future. */
+export const closeProjectFormSchema = (today: string) =>
+    z.object({
+        closureDate: optionalDate('Closure Date')
+            .refine((v) => Boolean(v), { message: 'Closure Date is required.' })
+            .refine((v) => !v || v <= today, { message: 'Closure Date cannot be in the future.' }),
+        finalCustomizationList: requiredLongText('Final Developed Customization List'),
+        finalRemarks: requiredLongText('Final Remarks'),
+        userManualFiles: fileList.refine((list) => list.length > 0, { message: 'Upload the User Manual.' }),
+        finalTcpFiles: fileList.refine((list) => list.length > 0, { message: 'Upload the Final TCP.' }),
+        finalSampleDataFiles: fileList.refine((list) => list.length > 0, { message: 'Upload the Final Sample Data.' }),
+    });
+export type CloseProjectFormValues = z.infer<ReturnType<typeof closeProjectFormSchema>>;

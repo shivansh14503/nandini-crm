@@ -66,7 +66,7 @@ export interface DevelopmentProjectFormData {
 /** What the API takes on create / update: the form with file ids instead of files. */
 export type DevelopmentProjectPayload = Omit<DevelopmentProjectFormData, ProjectFileKey> & Record<ProjectFileKey, string[]>;
 
-export interface DevelopmentProject extends DevelopmentProjectFormData {
+export interface DevelopmentProject extends DevelopmentProjectFormData, Record<ClosingFileKey, RecordFile[]> {
     id: string;
     /** e.g. "DP-0001", or the admin series. Always shown. */
     projectNumber: string;
@@ -80,6 +80,12 @@ export interface DevelopmentProject extends DevelopmentProjectFormData {
     /** `YYYY-MM-DD` the final version went live (`''` until Mark deployed). */
     deployedOn: string;
     deploymentNotes: string;
+    /** Close Project (step 5): `YYYY-MM-DD` or `''`; kept after Reopen, so closing again starts from them. */
+    closureDate: string;
+    finalCustomizationList: string;
+    finalRemarks: string;
+    /** Why the project was last reopened (`''` when never). */
+    reopenReason: string;
     createdAt: string;
     updatedAt: string;
     createdBy: string;
@@ -203,3 +209,16 @@ export function devProjectWaitingOn(status: string): 'Developer' | 'Support' | '
     if (['Testing In Progress', 'Final Testing', 'Ready for Deployment', 'Deployed'].includes(status)) return 'Support';
     return '';
 }
+
+// ─── Closing (step 5) ─────────────────────────────────────────────────────────
+
+/** Close Project's files, all mandatory, in order (backend CLOSING_FILE_FIELDS). */
+export const CLOSING_FILE_FIELDS = [
+    { key: 'userManualFiles', label: 'User Manual', hint: 'How the customer uses the customization' },
+    { key: 'finalTcpFiles', label: 'Final TCP', hint: 'The TCP running at the customer' },
+    { key: 'finalSampleDataFiles', label: 'Final Sample Data', hint: 'The data the final version was tested on' },
+] as const;
+export type ClosingFileKey = (typeof CLOSING_FILE_FIELDS)[number]['key'];
+
+/** A project closes from Deployed and reopens to Rework In Progress (owner's answers Q16, Q17). */
+export const DEV_PROJECT_CLOSE_FROM = 'Deployed';

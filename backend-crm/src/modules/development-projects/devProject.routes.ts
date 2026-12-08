@@ -32,6 +32,9 @@ import { devProjectService } from './devProject.service.js';
  *   POST   /:id/deploy                       { deployedOn?, notes? }
  *   POST   /:id/hold | /:id/cancel           { reason }
  *   POST   /:id/resume
+ * Closing (CRM-311; the creator or an admin):
+ *   POST   /:id/close                        { closureDate, finalCustomizationList, finalRemarks, userManualFiles, finalTcpFiles, finalSampleDataFiles }
+ *   POST   /:id/reopen                       { reason } → Rework In Progress
  */
 const router = Router();
 router.use(authenticate);
@@ -55,6 +58,8 @@ router.post('/:id/deploy', view, async (req: Request, res: Response) => sendSucc
 router.post('/:id/hold', view, async (req: Request, res: Response) => sendSuccess(res, await devProjectLoopService.hold(id(req), req.body, req.user!)));
 router.post('/:id/resume', view, async (req: Request, res: Response) => sendSuccess(res, await devProjectLoopService.resume(id(req), req.user!)));
 router.post('/:id/cancel', view, async (req: Request, res: Response) => sendSuccess(res, await devProjectLoopService.cancel(id(req), req.body, req.user!)));
+router.post('/:id/close', view, async (req: Request, res: Response) => sendSuccess(res, await devProjectLoopService.close(id(req), req.body, req.user!)));
+router.post('/:id/reopen', view, async (req: Request, res: Response) => sendSuccess(res, await devProjectLoopService.reopen(id(req), req.body, req.user!)));
 
 // Server-side list, before the CRUD routes so `/:id` doesn't capture them.
 registerListQueryRoutes(router, 'development-projects', devProjectListQueries);

@@ -106,3 +106,17 @@ export const DEV_PROJECT_BEFORE_DEVELOPMENT: readonly DevProjectStatus[] = ['Pro
 
 /** Statuses in which no action other than Resume (On Hold) or none at all (closed, cancelled) is open. */
 export const DEV_PROJECT_PAUSED_STATUSES: readonly DevProjectStatus[] = ['On Hold', 'Project Closed', 'Cancelled'];
+
+// ── Closing (step 5, CRM-311) ────────────────────────────────────────────────
+
+/** Close Project's files, all mandatory, and their DevelopmentProjectFile categories. */
+export const CLOSING_FILE_FIELDS = [
+    { key: 'userManualFiles', category: 'close_user_manual', label: 'User Manual' },
+    { key: 'finalTcpFiles', category: 'close_final_tcp', label: 'Final TCP' },
+    { key: 'finalSampleDataFiles', category: 'close_final_sample_data', label: 'Final Sample Data' },
+] as const;
+export type ClosingFileKey = (typeof CLOSING_FILE_FIELDS)[number]['key'];
+
+/** The status a project must have to be closed, and the status a reopened project goes back to (owner's answers Q16, Q17). */
+export const DEV_PROJECT_CLOSE_FROM: DevProjectStatus = 'Deployed';
+export const DEV_PROJECT_REOPEN_TO: DevProjectStatus = 'Rework In Progress';

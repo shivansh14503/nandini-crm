@@ -33,7 +33,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     QuotationLineItem: ['description', 'note'],
     Ticket: ['problemReported', 'problemObserved', 'resolution', 'reasonForEscalatedCalls', 'rca', 'addDescription'],
     Contract: ['description'],
-    DevelopmentProject: ['requirementNotes', 'statusReason', 'deploymentNotes'],
+    DevelopmentProject: ['requirementNotes', 'statusReason', 'deploymentNotes', 'finalCustomizationList', 'finalRemarks', 'reopenReason'],
     DevelopmentProjectRequirement: ['text'],
     DevelopmentProjectVersion: ['comment', 'testNotes'],
     DevelopmentProjectComment: ['body'],

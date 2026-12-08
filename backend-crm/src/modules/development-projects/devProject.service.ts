@@ -117,8 +117,8 @@ async function syncFiles(tx: TransactionClient, projectId: string, input: DevPro
         for (const fileId of wanted) {
             if (currentIds.has(fileId)) continue;
             await assertRecordFile(tx, 'development-projects', fileId, field.key);
-            // A file already linked under another field moves to this one.
-            await tx.developmentProjectFile.deleteMany({ where: { projectId, fileId } });
+            // A file already linked under another form field moves to this one (versions and Close Project keep theirs).
+            await tx.developmentProjectFile.deleteMany({ where: { projectId, fileId, versionId: null, category: { in: PROJECT_FILE_FIELDS.map((f) => f.category) } } });
             await tx.developmentProjectFile.create({ data: { projectId, fileId, category: field.category, createdBy: user.username } });
         }
     }
