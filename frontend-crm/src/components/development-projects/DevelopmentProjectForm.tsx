@@ -9,6 +9,7 @@ import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
 import AttachFileOutlinedIcon from '@mui/icons-material/AttachFileOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import { Box } from '@mui/material';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
@@ -61,6 +62,7 @@ import { RequirementChecklistField } from './RequirementChecklistField';
 import { DevProjectWorkBar } from './DevProjectWorkBar';
 import { DevProjectVersionsPanel } from './DevProjectVersionsPanel';
 import { DevProjectDiscussionPanel } from './DevProjectDiscussionPanel';
+import { DevProjectClosingPanel, showsClosing } from './DevProjectClosingPanel';
 
 // ─── Single Source of Truth for Development Project Form Tabs ─────────────────
 export const DEVELOPMENT_PROJECT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
@@ -259,6 +261,11 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                         <Box sx={{ mb: 2 }}>
                             <DevProjectWorkBar project={workProject} onNotify={showToast} />
                         </Box>
+                    )}
+                    {workProject && showsClosing(workProject) && (
+                        <SectionCard icon={<TaskAltOutlinedIcon sx={{ fontSize: 18 }} />} label="Closing">
+                            <DevProjectClosingPanel project={workProject} />
+                        </SectionCard>
                     )}
 
                     {/* ── Project Details ── */}

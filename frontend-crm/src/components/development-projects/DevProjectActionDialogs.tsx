@@ -25,15 +25,24 @@ import { RhfFileList, RhfTextField } from '@/components/forms/rhf';
 import { fieldSx } from '@/components/forms/FormField';
 import {
     developmentProjectService,
+    type CloseProjectPayload,
     type SendVersionPayload,
 } from '@/services/developmentProject.service';
 import { useDevProjectAction } from '@/hooks/queries/useDevelopmentProjects';
 import {
+    CLOSING_FILE_FIELDS,
     VERSION_FILE_FIELDS,
     type DevelopmentProject,
     type DevelopmentProjectVersion,
 } from '@/types/developmentProject.types';
-import { sendVersionFormSchema, testVersionFormSchema, type SendVersionFormValues, type TestVersionFormValues } from '@/validations';
+import {
+    closeProjectFormSchema,
+    sendVersionFormSchema,
+    testVersionFormSchema,
+    type CloseProjectFormValues,
+    type SendVersionFormValues,
+    type TestVersionFormValues,
+} from '@/validations';
 import { localToday } from '@/utils/pastDates';
 import { dangerButtonSx, dialogHintSx, dialogPaperSx, dialogTitleSx, outlinedButtonSx, primaryButtonSx } from './devProjectUi';
 
@@ -309,9 +318,35 @@ export function DeployDialog({ project, open, onClose, onNotify }: { project: De
     );
 }
 
-// ── On Hold / Cancel (Support) ────────────────────────────────────────────────
+// ── On Hold / Cancel (Support), Reopen (creator or admin) ─────────────────────
 
-/** Put On Hold or Cancel the project, with a required reason. */
+export type ReasonKind = 'hold' | 'cancel' | 'reopen';
+
+const REASON_DIALOG: Record<ReasonKind, { title: string; hint: string; placeholder: string; done: string; failed: string }> = {
+    hold: {
+        title: 'Put on hold',
+        hint: 'The customer paused the project. Nothing can be sent or tested until you resume it.',
+        placeholder: 'Why the customer paused it...',
+        done: 'Project put on hold.',
+        failed: 'The project could not be put on hold.',
+    },
+    cancel: {
+        title: 'Cancel project',
+        hint: 'The customer dropped the project. A cancelled project is read only and cannot be restarted.',
+        placeholder: 'Why the customer dropped it...',
+        done: 'Project cancelled.',
+        failed: 'The project could not be cancelled.',
+    },
+    reopen: {
+        title: 'Reopen project',
+        hint: 'The project goes back to Rework In Progress and the developer is told. Write what needs to change.',
+        placeholder: 'What the customer found, what must change...',
+        done: 'Project reopened for rework.',
+        failed: 'The project could not be reopened.',
+    },
+};
+
+/** Put On Hold, Cancel or Reopen the project, with a required reason. */
 export function ReasonDialog({
     project,
     kind,
@@ -320,7 +355,7 @@ export function ReasonDialog({
     onNotify,
 }: {
     project: DevelopmentProject;
-    kind: 'hold' | 'cancel';
+    kind: ReasonKind;
     open: boolean;
     onClose: () => void;
     onNotify: DevProjectNotify;
@@ -328,9 +363,8 @@ export function ReasonDialog({
     const [reason, setReason] = useState('');
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const action = useDevProjectAction(project.id, () =>
-        kind === 'hold' ? developmentProjectService.hold(project.id, reason.trim()) : developmentProjectService.cancel(project.id, reason.trim())
-    );
+    const text = REASON_DIALOG[kind];
+    const action = useDevProjectAction(project.id, () => developmentProjectService[kind](project.id, reason.trim()));
     const missing = !reason.trim();
 
     const submit = async () => {
@@ -339,26 +373,22 @@ export function ReasonDialog({
         setError(null);
         try {
             await action.mutateAsync(undefined);
-            onNotify(kind === 'hold' ? 'Project put on hold.' : 'Project cancelled.');
+            onNotify(text.done);
             onClose();
         } catch (err) {
-            setError(errorText(err, kind === 'hold' ? 'The project could not be put on hold.' : 'The project could not be cancelled.'));
+            setError(errorText(err, text.failed));
         }
     };
 
     return (
         <DialogShell
             open={open}
-            title={kind === 'hold' ? 'Put on hold' : 'Cancel project'}
-            hint={
-                kind === 'hold'
-                    ? 'The customer paused the project. Nothing can be sent or tested until you resume it.'
-                    : 'The customer dropped the project. A cancelled project is read only and cannot be restarted.'
-            }
+            title={text.title}
+            hint={text.hint}
             onClose={onClose}
             busy={action.isPending}
             error={error}
-            submitLabel={kind === 'hold' ? 'Put on hold' : 'Cancel project'}
+            submitLabel={text.title}
             onSubmit={submit}
             danger={kind === 'cancel'}
             maxWidth="xs"
@@ -370,9 +400,112 @@ export function ReasonDialog({
                 autoFocus
                 value={reason}
                 onChange={setReason}
-                placeholder={kind === 'hold' ? 'Why the customer paused it...' : 'Why the customer dropped it...'}
+                placeholder={text.placeholder}
                 error={touched && missing ? 'Reason is required.' : undefined}
             />
+        </DialogShell>
+    );
+}
+
+// ── Close Project (creator or admin) ──────────────────────────────────────────
+
+/**
+ * Close a Deployed project (owner's answer Q17). Everything is mandatory. The Final Developed Customization List starts
+ * with the Done requirement lines and the Final TCP with the TCP of the last version that passed; after a Reopen the
+ * dialog starts from what the last closing saved.
+ */
+export function CloseProjectDialog({
+    project,
+    passedVersion,
+    open,
+    onClose,
+    onNotify,
+}: {
+    project: DevelopmentProject;
+    /** The last version that passed (its TCP starts the Final TCP). */
+    passedVersion?: DevelopmentProjectVersion;
+    open: boolean;
+    onClose: () => void;
+    onNotify: DevProjectNotify;
+}) {
+    const today = localToday();
+    const doneLines = project.requirements.filter((r) => r.status === 'Done').map((r) => r.text);
+    const methods = useForm<CloseProjectFormValues>({
+        resolver: zodResolver(closeProjectFormSchema(today)),
+        defaultValues: {
+            closureDate: project.closureDate && project.closureDate <= today ? project.closureDate : today,
+            finalCustomizationList: project.finalCustomizationList || doneLines.join('\n'),
+            finalRemarks: project.finalRemarks,
+            userManualFiles: project.userManualFiles,
+            finalTcpFiles: project.finalTcpFiles.length ? project.finalTcpFiles : (passedVersion?.tcpFiles ?? []),
+            finalSampleDataFiles: project.finalSampleDataFiles,
+        },
+    });
+    const [error, setError] = useState<string | null>(null);
+    const action = useDevProjectAction(project.id, (payload: CloseProjectPayload) => developmentProjectService.close(project.id, payload));
+
+    const submit = methods.handleSubmit(async (values) => {
+        setError(null);
+        try {
+            await action.mutateAsync({
+                closureDate: values.closureDate ?? today,
+                finalCustomizationList: values.finalCustomizationList,
+                finalRemarks: values.finalRemarks,
+                userManualFiles: values.userManualFiles.map((f) => f.id),
+                finalTcpFiles: values.finalTcpFiles.map((f) => f.id),
+                finalSampleDataFiles: values.finalSampleDataFiles.map((f) => f.id),
+            });
+            onNotify('Project closed.');
+            onClose();
+        } catch (err) {
+            setError(errorText(err, 'The project could not be closed.'));
+        }
+    });
+
+    return (
+        <DialogShell
+            open={open}
+            title="Close project"
+            hint="The customer is running the final version. A closed project is read only; you can reopen it later with a reason."
+            onClose={onClose}
+            busy={action.isPending}
+            error={error}
+            submitLabel="Close project"
+            onSubmit={submit}
+            maxWidth="md"
+        >
+            <FormProvider {...methods}>
+                <Controller
+                    control={methods.control}
+                    name="closureDate"
+                    render={({ field, fieldState }) => (
+                        <TextField
+                            type="date"
+                            size="small"
+                            label="Closure Date"
+                            required
+                            value={field.value ?? ''}
+                            onChange={(e) => field.onChange(e.target.value)}
+                            onBlur={field.onBlur}
+                            error={Boolean(fieldState.error)}
+                            helperText={fieldState.error?.message}
+                            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
+                            sx={{ ...fieldSx, maxWidth: { sm: 260 } }}
+                        />
+                    )}
+                />
+                <RhfTextField<CloseProjectFormValues>
+                    name="finalCustomizationList"
+                    label="Final Developed Customization List"
+                    required
+                    multiline
+                    placeholder="One line per customization delivered..."
+                />
+                <RhfTextField<CloseProjectFormValues> name="finalRemarks" label="Final Remarks" required multiline placeholder="How the project ended, anything to remember..." />
+                {CLOSING_FILE_FIELDS.map((f) => (
+                    <RhfFileList<CloseProjectFormValues> key={f.key} name={f.key} label={f.label} hint={f.hint} module="development-projects" required fieldSize="full" />
+                ))}
+            </FormProvider>
         </DialogShell>
     );
 }

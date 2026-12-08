@@ -51,11 +51,13 @@ describe('planDevProjectEvent', () => {
         assert.equal(messages[1].details, 'Ada Min made Dev One the developer of DP-0001.');
     });
 
-    it('tells the developer of a hold, a resume and a cancel', () => {
+    it('tells the developer of a hold, a resume, a cancel, a close and a reopen', () => {
         for (const event of [
             { type: 'on_hold', at: 't', reason: 'Waiting for data' },
             { type: 'resumed', at: 't' },
             { type: 'cancelled', at: 't', reason: 'Customer dropped it' },
+            { type: 'closed', at: 't' },
+            { type: 'reopened', at: 't', reason: 'Report totals wrong at the customer' },
         ] as const) {
             assert.deepEqual(recipients(planDevProjectEvent(event, project, 'support', name)), ['dev']);
         }

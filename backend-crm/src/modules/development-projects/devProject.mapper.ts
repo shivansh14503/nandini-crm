@@ -2,9 +2,11 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { decimalToString, fromOptionalDateOnly, nullable, parseCustomFields, serializeCustomFields, text, toDateOnly, toIso } from '../../utils/mappers.js';
 import { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from '../files/recordFile.dto.js';
 import {
+    CLOSING_FILE_FIELDS,
     PROJECT_FILE_FIELDS,
     TEST_FILE_CATEGORY,
     VERSION_FILE_FIELDS,
+    type ClosingFileKey,
     type ProjectFileKey,
     type RequirementStatus,
     type VersionFileKey,
@@ -15,7 +17,7 @@ import type { DevProjectInput } from './devProject.validator.js';
 /** What a project read loads with it: the requirement lines in order and the linked files. */
 export const DEV_PROJECT_INCLUDE = {
     requirements: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
-    // The form's files only: versions and test results load their own (DEV_PROJECT_VERSION_INCLUDE).
+    // The form's and Close Project's files: versions and test results load their own (DEV_PROJECT_VERSION_INCLUDE).
     files: { where: { versionId: null }, orderBy: { createdAt: 'asc' }, select: { category: true, file: { select: RECORD_FILE_SELECT } } },
 } as const satisfies Prisma.DevelopmentProjectInclude;
 
@@ -62,6 +64,15 @@ export interface DevProjectDto {
     /** `YYYY-MM-DD` the final version went live ('' until Mark deployed). */
     deployedOn: string;
     deploymentNotes: string;
+    /** Close Project (step 5): `YYYY-MM-DD` or ''; kept after Reopen, so closing again starts from them. */
+    closureDate: string;
+    finalCustomizationList: string;
+    finalRemarks: string;
+    userManualFiles: RecordFileDto[];
+    finalTcpFiles: RecordFileDto[];
+    finalSampleDataFiles: RecordFileDto[];
+    /** Why the project was last reopened ('' when never). */
+    reopenReason: string;
     createdAt: string;
     updatedAt: string;
     createdBy: string;
@@ -78,8 +89,8 @@ export function balanceDue(projectAmount: string, advanceAmount: string): string
     return (paise / 100).toFixed(2);
 }
 
-function filesOf(row: DevProjectRow, key: ProjectFileKey): RecordFileDto[] {
-    const category = PROJECT_FILE_FIELDS.find((f) => f.key === key)?.category;
+function filesOf(row: DevProjectRow, key: ProjectFileKey | ClosingFileKey): RecordFileDto[] {
+    const category = [...PROJECT_FILE_FIELDS, ...CLOSING_FILE_FIELDS].find((f) => f.key === key)?.category;
     return row.files.filter((f) => f.category === category).map((f) => toRecordFileDto(f.file));
 }
 
@@ -118,6 +129,13 @@ export function toDevProjectDto(row: DevProjectRow): DevProjectDto {
         statusReason: row.status === 'On Hold' || row.status === 'Cancelled' ? text(row.statusReason) : '',
         deployedOn: toDateOnly(row.deployedOn),
         deploymentNotes: text(row.deploymentNotes),
+        closureDate: toDateOnly(row.closureDate),
+        finalCustomizationList: text(row.finalCustomizationList),
+        finalRemarks: text(row.finalRemarks),
+        userManualFiles: filesOf(row, 'userManualFiles'),
+        finalTcpFiles: filesOf(row, 'finalTcpFiles'),
+        finalSampleDataFiles: filesOf(row, 'finalSampleDataFiles'),
+        reopenReason: text(row.reopenReason),
         createdAt: toIso(row.createdAt),
         updatedAt: toIso(row.updatedAt),
         createdBy: row.createdBy,
@@ -165,7 +183,7 @@ export function toDevProjectData(
  * shows what changed in words.
  */
 export function devProjectAuditSnapshot(dto: DevProjectDto): Record<string, unknown> {
-    const { requirements, sampleDataFiles, lastRunningTdlFiles, excelTemplateFiles, ...rest } = dto;
+    const { requirements, sampleDataFiles, lastRunningTdlFiles, excelTemplateFiles, userManualFiles, finalTcpFiles, finalSampleDataFiles, ...rest } = dto;
     const names = (files: RecordFileDto[]) => files.map((f) => f.fileName);
     return {
         ...rest,
@@ -173,6 +191,9 @@ export function devProjectAuditSnapshot(dto: DevProjectDto): Record<string, unkn
         sampleDataFiles: names(sampleDataFiles),
         lastRunningTdlFiles: names(lastRunningTdlFiles),
         excelTemplateFiles: names(excelTemplateFiles),
+        userManualFiles: names(userManualFiles),
+        finalTcpFiles: names(finalTcpFiles),
+        finalSampleDataFiles: names(finalSampleDataFiles),
     };
 }
 

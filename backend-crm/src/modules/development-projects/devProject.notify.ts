@@ -25,7 +25,7 @@ import { loadDevProjectReminderSettings, TESTING_REMINDER_WORKING_DAYS } from '.
  * Who hears of what (the actor never hears of their own action, except the creator of a new project):
  *   created → creator and developer · question → creator · answer → who asked · requirements changed → developer ·
  *   developer changed → new and old developer · version sent → creator · test result → developer ·
- *   on hold / resumed / cancelled → developer.
+ *   on hold / resumed / cancelled / closed / reopened → developer.
  */
 
 export type DevProjectEvent =
@@ -38,7 +38,9 @@ export type DevProjectEvent =
     | { type: 'tested'; versionId: string; versionNumber: number; result: string; notes: string }
     | { type: 'on_hold'; at: string; reason: string }
     | { type: 'resumed'; at: string }
-    | { type: 'cancelled'; at: string; reason: string };
+    | { type: 'cancelled'; at: string; reason: string }
+    | { type: 'closed'; at: string }
+    | { type: 'reopened'; at: string; reason: string };
 
 /** What a message is worked out from. */
 export interface ProjectFacts {
@@ -122,6 +124,12 @@ export function planDevProjectEvent(event: DevProjectEvent, project: ProjectFact
             break;
         case 'cancelled':
             add(developer, `${num} was cancelled`, `${who} cancelled it: ${excerpt(event.reason)}`);
+            break;
+        case 'closed':
+            add(developer, `${num} is closed`, `${who} closed ${num} for ${project.organizationName}. Thank you for the work.`);
+            break;
+        case 'reopened':
+            add(developer, `${num} is reopened for rework`, `${who} reopened it: ${excerpt(event.reason)}`);
             break;
     }
     return out;

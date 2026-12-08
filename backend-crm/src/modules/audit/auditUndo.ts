@@ -46,7 +46,7 @@ export const FOLLOW_UP_LOCK_REASON = 'A follow-up activity follows its lead / op
 export const EXTERNAL_LOCK_REASON = "Organized outside the CRM: change it in the organizer's calendar.";
 export const DEV_PROJECT_LOCK_REASON = 'Change it on the project: the audit log keeps its requirement lines and files as text, and its status follows the project.';
 
-/** Development project fields undo can't write back: lists kept as text in the trail, and what its actions set (status, reasons, deployment). */
+/** Development project fields undo can't write back: lists kept as text in the trail, and what its actions set (status, reasons, deployment, closing). */
 const DEV_PROJECT_UNDO_BLOCKED: ReadonlySet<string> = new Set([
     'status',
     'balanceDue',
@@ -57,6 +57,13 @@ const DEV_PROJECT_UNDO_BLOCKED: ReadonlySet<string> = new Set([
     'statusReason',
     'deployedOn',
     'deploymentNotes',
+    'closureDate',
+    'finalCustomizationList',
+    'finalRemarks',
+    'reopenReason',
+    'userManualFiles',
+    'finalTcpFiles',
+    'finalSampleDataFiles',
 ]);
 
 /** DTO keys that move together with a locked field (the days of an all-day start / end, the related record's code). */

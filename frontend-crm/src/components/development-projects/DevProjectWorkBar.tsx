@@ -9,12 +9,16 @@ import RocketLaunchOutlinedIcon from '@mui/icons-material/RocketLaunchOutlined';
 import PauseCircleOutlinedIcon from '@mui/icons-material/PauseCircleOutlined';
 import PlayCircleOutlinedIcon from '@mui/icons-material/PlayCircleOutlined';
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
+import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
+import ReplayOutlinedIcon from '@mui/icons-material/ReplayOutlined';
 
+import { useAuth } from '@/context/AuthContext';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useDevProjectAction, useDevProjectVersions } from '@/hooks/queries/useDevelopmentProjects';
 import { developmentProjectService } from '@/services/developmentProject.service';
 import {
     DEV_PROJECT_BEFORE_DEVELOPMENT,
+    DEV_PROJECT_CLOSE_FROM,
     DEV_PROJECT_ENDED_STATUSES,
     DEV_PROJECT_TESTING_STATUSES,
     devProjectWaitingOn,
@@ -23,14 +27,15 @@ import {
 import { fmtDayOrRaw } from '@/utils/formats';
 import { ClampedText } from '@/components/common/ClampedText';
 import { DevProjectStatusPill } from './devProjectBadges';
-import { DeployDialog, ReasonDialog, SendVersionDialog, TestVersionDialog, type DevProjectNotify } from './DevProjectActionDialogs';
+import { CloseProjectDialog, DeployDialog, ReasonDialog, SendVersionDialog, TestVersionDialog, type DevProjectNotify } from './DevProjectActionDialogs';
 import { destructiveButtonSx, outlinedButtonSx, primaryButtonSx } from './devProjectUi';
 
-type OpenDialog = 'send' | 'test' | 'deploy' | 'hold' | 'cancel' | null;
+type OpenDialog = 'send' | 'test' | 'deploy' | 'hold' | 'cancel' | 'close' | 'reopen' | null;
 
 /** What the signed-in user may do on the project now (rights from Admin › Roles; the API checks the same). */
 export function useDevProjectActions(project: DevelopmentProject) {
-    const { can, canRecord } = usePermissions();
+    const { can, canRecord, isAdmin } = usePermissions();
+    const { user } = useAuth();
     const versions = useDevProjectVersions(project.id);
     const visible = canRecord('development-projects', 'view', project);
     const develops = visible && can('development-projects', 'develop');
@@ -39,8 +44,14 @@ export function useDevProjectActions(project: DevelopmentProject) {
     const onHold = project.status === 'On Hold';
     const active = !ended && !onHold;
     const waiting = versions.data?.find((v) => v.result === 'Waiting');
+    // Close and Reopen: the project's creator or an admin (owner's answer Q16).
+    const closer = visible && (isAdmin || (Boolean(user?.username) && project.createdBy.toLowerCase() === user!.username.toLowerCase()));
     return {
         waiting,
+        /** Versions newest first: the first passed one gives the Final TCP. */
+        passed: versions.data?.find((v) => v.result === 'Passed'),
+        canClose: closer && project.status === DEV_PROJECT_CLOSE_FROM && versions.isSuccess,
+        canReopen: closer && project.status === 'Project Closed',
         canStart: develops && DEV_PROJECT_BEFORE_DEVELOPMENT.includes(project.status),
         canSend: develops && active,
         canTest: tests && active && Boolean(waiting) && DEV_PROJECT_TESTING_STATUSES.includes(project.status),
@@ -52,8 +63,9 @@ export function useDevProjectActions(project: DevelopmentProject) {
 }
 
 /**
- * The project's work header: status, who it waits on, the hold / cancel reason or deployment, and the buttons the
- * user's rights allow (Start development, Send version, Test version, Mark deployed, Put on hold / Resume, Cancel).
+ * The project's work header: status, who it waits on, the hold / cancel / reopen reason or deployment, and the buttons
+ * the user's rights allow (Start development, Send version, Test version, Mark deployed, Put on hold / Resume, Cancel;
+ * Close project and Reopen for the creator or an admin).
  */
 export function DevProjectWorkBar({ project, onNotify }: { project: DevelopmentProject; onNotify: DevProjectNotify }) {
     const [dialog, setDialog] = useState<OpenDialog>(null);
@@ -72,7 +84,13 @@ export function DevProjectWorkBar({ project, onNotify }: { project: DevelopmentP
         }
     };
 
-    const anyAction = actions.canStart || actions.canSend || actions.canTest || actions.canDeploy || actions.canHold || actions.canResume || actions.canCancel;
+    const anyAction =
+        actions.canStart || actions.canSend || actions.canTest || actions.canDeploy || actions.canHold || actions.canResume || actions.canCancel || actions.canClose || actions.canReopen;
+    const reason = project.statusReason
+        ? { title: project.status === 'Cancelled' ? 'Why it was cancelled' : 'Why it is on hold', text: project.statusReason }
+        : project.status === 'Rework In Progress' && project.reopenReason
+          ? { title: 'Why it was reopened', text: project.reopenReason }
+          : null;
 
     return (
         <Box
@@ -97,13 +115,16 @@ export function DevProjectWorkBar({ project, onNotify }: { project: DevelopmentP
                 {project.status === 'Deployed' && project.deployedOn && (
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>Deployed on {fmtDayOrRaw(project.deployedOn)}</Typography>
                 )}
+                {project.status === 'Project Closed' && project.closureDate && (
+                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>Closed on {fmtDayOrRaw(project.closureDate)}</Typography>
+                )}
             </Box>
-            {project.statusReason && (
+            {reason && (
                 <Box sx={{ minWidth: 0 }}>
                     <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--mui-palette-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        {project.status === 'Cancelled' ? 'Why it was cancelled' : 'Why it is on hold'}
+                        {reason.title}
                     </Typography>
-                    <ClampedText sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>{project.statusReason}</ClampedText>
+                    <ClampedText sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>{reason.text}</ClampedText>
                 </Box>
             )}
             {anyAction && (
@@ -139,6 +160,16 @@ export function DevProjectWorkBar({ project, onNotify }: { project: DevelopmentP
                             Mark deployed
                         </Button>
                     )}
+                    {actions.canClose && (
+                        <Button variant="contained" startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 18 }} />} onClick={() => setDialog('close')} sx={primaryButtonSx}>
+                            Close project
+                        </Button>
+                    )}
+                    {actions.canReopen && (
+                        <Button variant="outlined" startIcon={<ReplayOutlinedIcon sx={{ fontSize: 18 }} />} onClick={() => setDialog('reopen')} sx={outlinedButtonSx}>
+                            Reopen
+                        </Button>
+                    )}
                     {actions.canResume && (
                         <Button
                             variant="contained"
@@ -166,7 +197,8 @@ export function DevProjectWorkBar({ project, onNotify }: { project: DevelopmentP
             {dialog === 'send' && <SendVersionDialog project={project} open onClose={close} onNotify={onNotify} />}
             {dialog === 'test' && actions.waiting && <TestVersionDialog project={project} version={actions.waiting} open onClose={close} onNotify={onNotify} />}
             {dialog === 'deploy' && <DeployDialog project={project} open onClose={close} onNotify={onNotify} />}
-            {(dialog === 'hold' || dialog === 'cancel') && <ReasonDialog project={project} kind={dialog} open onClose={close} onNotify={onNotify} />}
+            {(dialog === 'hold' || dialog === 'cancel' || dialog === 'reopen') && <ReasonDialog project={project} kind={dialog} open onClose={close} onNotify={onNotify} />}
+            {dialog === 'close' && <CloseProjectDialog project={project} passedVersion={actions.passed} open onClose={close} onNotify={onNotify} />}
         </Box>
     );
 }
