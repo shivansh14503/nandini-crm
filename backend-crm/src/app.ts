@@ -57,6 +57,7 @@ import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/secur
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
 import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-health/systemHealth.check.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
+import reportRouter from './modules/reports/report.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
 import mergeFieldsRouter from './modules/merge-fields/mergeFields.routes.js';
@@ -220,6 +221,8 @@ app.use('/api/admin/duplicate-rules', duplicateRulesAdminRouter);
 // Admin › Storage & Backups (DAT-07 / DAT-08): database size against the Express cap, backup status, restore drills.
 app.use('/api/admin/system-health', systemHealthRouter);
 app.use('/api/table-filters', tableFilterRouter);
+// Reports (RPT-02): saved table and summary reports on one module, run through its list engine.
+app.use('/api/reports', reportRouter);
 app.use('/api/scorecards', scorecardRouter);
 app.use('/api/drawer-layouts', drawerLayoutRouter);
 app.use('/api/drawer-pieces', drawerPieceRouter);

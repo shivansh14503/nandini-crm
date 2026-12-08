@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (158 migrations,
-> latest `20270209130000_advance_received_system_stage` (Jira CRM-315: Sales Stage Advance Received becomes a system
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (159 migrations,
+> latest `20270210090000_reports` (Jira CRM-314: saved reports, `Report`, §4.49); before it
+> `20270209130000_advance_received_system_stage` (Jira CRM-315: Sales Stage Advance Received becomes a system
 > option); before it `20270209120000_dev_project_closing` (Jira CRM-311: closing columns, closing files, unique key per
 > category); before it `20270209110000_dev_project_versions` (Jira CRM-309); before it
 > `20270209100000_dev_project_rights` (Jira CRM-312: Send versions / Test & close rights); before it
@@ -1834,6 +1835,25 @@ Migration `20270209120000_dev_project_closing` (CRM-311, Close Project and Reope
 - `DevelopmentProjectFile` gains the categories `close_user_manual`, `close_final_tcp`, `close_final_sample_data`;
   its UNIQUE `(projectId, fileId)` becomes UNIQUE `(projectId, category, fileId)` (the Final TCP may be the TCP of the
   version that passed) and the `(projectId, category)` index is dropped (the new key starts with it).
+
+### 4.49 `Report` (the Reports page, RPT-02)
+
+Saved reports (migration `20270210090000_reports`; `modules/reports`; api-plan §2.20): a table or summary report on one
+module, run through that module's list engine, so a reader only sees the records their role lets them view. Personal
+work like a saved list filter, so not audited (exporting one is, as a list export). No foreign keys.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `name` | NVARCHAR(120) | Unique per owner (unique key) |
+| `description` | NVARCHAR(MAX) | Long text, no limit |
+| `module` | NVARCHAR(30) | CrmModuleKey (`leads` … `development-projects`; not Documents, which have no form) |
+| `definitionJson` | NVARCHAR(MAX) | `reports/report.definition.ts`: `{ kind: 'table', columns, criteria, sortBy, sortOrder }` (column keys as `ExportFieldSet.fieldKeysJson`) or `{ kind: 'summary', groups: [{ fieldKey, bucket? }], measures: [{ fn, fieldKey }], criteria, chart }`. Keys whose field left the form are skipped when running; saving needs keys on the form (400) |
+| `sharedRoleIdsJson` | NVARCHAR(MAX) NULL | `Roles.id` values (JSON array) whose users may open and run it, read only; NULL = only the owner |
+| `owner` | NVARCHAR(50) | Username of who saved it: the only one who may change or delete it |
+| `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
+
+Indexes: unique `(owner, name)`.
 
 ## 5. Index strategy
 

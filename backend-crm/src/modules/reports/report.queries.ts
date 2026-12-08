@@ -1,0 +1,31 @@
+import { activityListQueries } from '../activities/activity.listQuery.js';
+import { contactListQueries } from '../contacts/contact.listQuery.js';
+import { contractListQueries } from '../contracts/contract.listQuery.js';
+import { devProjectListQueries } from '../development-projects/devProject.listQuery.js';
+import { leadListQueries } from '../leads/lead.listQuery.js';
+import { opportunityListQueries } from '../opportunities/opportunity.listQuery.js';
+import { organizationListQueries } from '../organizations/organization.listQuery.js';
+import { productListQueries } from '../products/product.listQuery.js';
+import { quotationListQueries } from '../quotations/quotation.listQuery.js';
+import { referralListQueries } from '../referrals/referral.listQuery.js';
+import { ticketListQueries } from '../tickets/ticket.listQuery.js';
+import type { ListQueries } from '../shared/listQuery/listEngine.js';
+import type { ReportModule } from './report.definition.js';
+
+/** What reports use of a module's list engine: its row access, table pages, summaries and export files. */
+export type ReportQueries = Pick<ListQueries, 'permissionModule' | 'fullPage' | 'aggregate' | 'prepareExportFile'>;
+
+/** Each report module's list engine (RPT-02). */
+export const REPORT_QUERIES: Readonly<Record<ReportModule, ReportQueries>> = {
+    leads: leadListQueries,
+    opportunities: opportunityListQueries,
+    quotations: quotationListQueries,
+    organizations: organizationListQueries,
+    contacts: contactListQueries,
+    contracts: contractListQueries,
+    tickets: ticketListQueries,
+    'development-projects': devProjectListQueries,
+    referrals: referralListQueries,
+    activities: activityListQueries,
+    products: productListQueries,
+};

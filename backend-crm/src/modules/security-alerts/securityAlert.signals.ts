@@ -119,6 +119,8 @@ export interface ListExportSignal {
     format?: 'csv' | 'xlsx';
     /** The export field set the file used (Admin › Data › Export fields), when one was picked. */
     fieldSet?: string | null;
+    /** The saved report the file came from (Reports, RPT-02), when it has a name. */
+    report?: string | null;
 }
 
 /** A list screen's Export: audited (EXPORT on `ListExport:<module>`), then checked against the large export rule. */
@@ -130,7 +132,7 @@ export async function noteListExport(signal: ListExportSignal, deps: SignalDeps 
             entityId: module,
             action: 'EXPORT',
             changedBy: signal.username,
-            changes: { module, rows: signal.rows, total: signal.total, truncated: signal.truncated, selection: signal.selection, ...(signal.limitedBy ? { limitedBy: signal.limitedBy } : {}), ...(signal.format ? { format: signal.format } : {}), ...(signal.fieldSet ? { fieldSet: signal.fieldSet } : {}) },
+            changes: { module, rows: signal.rows, total: signal.total, truncated: signal.truncated, selection: signal.selection, ...(signal.limitedBy ? { limitedBy: signal.limitedBy } : {}), ...(signal.format ? { format: signal.format } : {}), ...(signal.fieldSet ? { fieldSet: signal.fieldSet } : {}), ...(signal.report ? { report: signal.report } : {}) },
         }),
     );
     await checkLargeExport({ username: signal.username, module, moduleLabel: moduleTitle(module) ?? module, rows: signal.rows, total: signal.total, truncated: signal.truncated, source: 'list' }, deps);

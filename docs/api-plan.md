@@ -1601,6 +1601,31 @@ The catalog of 31 currencies is `modules/currencies/currency.catalog.ts`.
 | POST | `/api/admin/currencies/refresh` | Fetches now → the overview plus `outcome: { ok, results: [{ source, label, ok, count, error }] }`. 409 "Switch on a rate source first." while both are off |
 | POST | `/api/admin/currencies/test` | `{ source }` → `{ source, label, ok, error, ms, rateDate, rates }`; asks one source (on or off), saves nothing |
 
+### 2.20 Reports (RPT-02, Jira CRM-314) 🔐
+
+The Reports page (`modules/reports`, as of 2026-12-08). Any signed-in user; each call checks the role's **View** on the
+report's module (403 otherwise; **Export** for `/export`), and every run goes through the module's list engine, so a
+reader only sees records their role lets them view. Modules: every module with a form (`leads` … `development-projects`;
+not Documents).
+
+Definition (`report.definition.ts`): `{ kind: 'table', columns: [column key] (1–50), criteria?, sortBy?: column key,
+sortOrder: 'asc' | 'desc' }` or `{ kind: 'summary', groups: [{ fieldKey, bucket?: 'day' | 'week' | 'month' | 'quarter'
+| 'year' }] (0–2), measures: [{ fn: 'sum' | 'avg' | 'min' | 'max', fieldKey }] (0–6), criteria?, chart: 'none' | 'bar'
+| 'line' | 'pie' }`. Column keys are the export column keys (§2.12); `criteria` is the Filter dialog's model. A date
+group defaults to `month`; dates are business days (IST). Keys no longer on the form are skipped when running.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/reports/catalog/:module` | → `{ columns: [{ key, label, group, type }], groupBy: [{ key, label, group, type }], measures: [{ key, label, group, type, money }] }`. Groups: single-value fields (dropdowns, lookups, checkboxes, dates, text) plus Date Created / Last Modified / Created By; totals: number / amount / percentage fields, and on opportunities and quotations the line item totals `builtin.totalAmount` … `builtin.grandTotal` (quotations in rupees at each quotation's saved rate) |
+| POST | `/api/reports/run` | `{ module, definition, page?, limit? (≤ 100) }` → table: `{ kind: 'table', columns: [{ key, label, type }], rows: [{ id, cells: [text] }], total, page, limit }` (cells in the export format: `28-Nov-2026`, option labels, user names); summary: `{ kind: 'summary', groups: [{ fieldKey, label, type, bucket? }], measures: [{ key: '<fn>:<fieldKey>', fn, fieldKey, label ('Sum of Grand Total'), money }], rows: [{ keys: [{ value, label }], count, values }], total: { count, values }, truncated }` (at most 1,000 group rows, largest kept; rows ordered dates by time, dropdowns by option order, else largest first; empty value label `(Empty)`). 400 on an unknown group / total, or a table with none of its columns left |
+| POST | `/api/reports/export` | `{ module, definition, format: 'csv' \| 'xlsx' (default xlsx), name? }` → the file `<name>-<day>.<ext>`: a table report's matching records (role export limit and 100,000 rows; `X-Export-Rows`, `X-Export-Total`, `X-Export-Limited-By`), or a summary's rows and a Total row. Audited as EXPORT on `ListExport` with `report` |
+| GET | `/api/reports/share-roles` | → `[{ id, name }]` (every role) |
+| GET | `/api/reports` | → `ReportDto[]` by name: the user's own and those shared with their role, on modules they may view. `ReportDto = { id, name, description, module, definition (null when it no longer reads), sharedRoleIds, owner, ownerName, isOwner, createdAt, updatedAt }` |
+| GET | `/api/reports/:id` | → `ReportDto`; 404 when the user may not open it |
+| POST | `/api/reports` | `{ name (≤ 120), description? (no limit), module, definition, sharedRoleIds? }` → 201 `ReportDto`. 400 `VALIDATION_ERROR` (fields not on the form, unknown roles) · 409 `DUPLICATE_RECORD` (the owner has one of that name) |
+| PUT | `/api/reports/:id` | `{ name?, description? ('' / null clears), definition?, sharedRoleIds?, updatedAt }` → `ReportDto`. Owner only (404 for anyone else) · 409 `STALE_WRITE` · 409 `DUPLICATE_RECORD` |
+| DELETE | `/api/reports/:id` | → `{ id }`. Owner only (404) |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
