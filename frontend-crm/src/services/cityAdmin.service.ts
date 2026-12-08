@@ -10,11 +10,11 @@ export interface AdminCity {
     population: number | null;
     /** From the city master file (false = added by an admin). */
     isSeeded: boolean;
-    /** Live organizations, leads, quotations and partner companies whose address uses this city. */
+    /** Live organizations, leads and quotations whose address uses this city. */
     usageCount: number;
 }
 
-export type CityOwner = 'organization' | 'lead' | 'quotation' | 'partnerCompany';
+export type CityOwner = 'organization' | 'lead' | 'quotation';
 
 export interface CityUsageGroup {
     owner: CityOwner;
@@ -67,7 +67,6 @@ const OWNER_LABELS: Record<CityOwner, [singular: string, plural: string]> = {
     organization: ['organization', 'organizations'],
     lead: ['lead', 'leads'],
     quotation: ['quotation', 'quotations'],
-    partnerCompany: ['partner company', 'partner companies'],
 };
 
 /** "3 leads and 1 quotation" (empty when nothing changed). */

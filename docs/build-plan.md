@@ -25,7 +25,7 @@
 | Area | State |
 | --- | --- |
 | Leads, Opportunities, Quotations, Organizations, Contacts | ✅ CRUD, list filters, row-level access, audit, import (quotations too since 2026-11-28: one row = one quotation for an opportunity, with one line item or the opportunity's), CSV export of every list (2026-11-28), lead conversion; one line items model on opportunities and quotations (Product, Quantity, Rate from the catalog MRP, Gross Amount, Discount as a Percentage or an Amount, GST from the product's Tax Rate, Taxable Amount, Description, Note; drag to reorder; currency on quotations only) in the forms, view pages, drawers, scorecards and PDFs (Jira CRM-111, 2026-11-27); Summary Breakdown: Total Taxable Amount, Lump Sum Discount, Actual (Before Tax), GST per rate as IGST or CGST + SGST by the Company State (Admin › Company Details), Round Off checkbox, Grand Total, to the paisa, with a one-time recalculation of saved records; line item columns left-aligned (Jira CRM-111, 2026-11-27); GST rows combined over every rate into one IGST row, or one CGST and one SGST row, without percentages (Jira CRM-184, 2026-11-30) |
-| Tickets, Products, Partner Companies | ✅ CRUD, import, CSV export (Tickets and Products since 2026-11-28); product Status (Active / Inactive, Admin only, reason dialog, Inactive Since (date + time) on the view page and drawer, Status pills; inactive products are not offered on new line items) (2026-11-27) |
+| Tickets, Products | ✅ CRUD, import, CSV export (since 2026-11-28); Partner Companies module removed 2026-12-08 (CRM-304, migration `20270208090000_remove_partner_companies`); product Status (Active / Inactive, Admin only, reason dialog, Inactive Since (date + time) on the view page and drawer, Status pills; inactive products are not offered on new line items) (2026-11-27) |
 | Contracts | ✅ CRUD, list filters, status cards, row-level access, audit, import and CSV export (2026-11-28) |
 | Referrals | ✅ CRUD, Active / Inactive status, audit, drawer layout, Form Builder, import and CSV export (2026-11-28); Referred By on leads, opportunities and Convert Lead is picked from the active referrals (2026-11-25); free-text Company Name instead of the Organization picker, one form section, and Create Referral Contact inside the Referral Search picker, whose filters are Name, Any Number and Any Email (2026-11-26) |
 | Activities & calendar | ✅ data model, API, Form Builder fields; Activities list, form, quick create, drawer, record Activities tabs and the Calendar page (FullCalendar v7, business timezone, drag to reschedule); reminders, assignment / invitation and contract renewal notifications in the navbar bell; 9 AM morning summary email (off until SMTP is set up); activity import and CSV export of the Activities list (2026-11-28). Google / Microsoft 365 sync is Phase 2 |
@@ -1079,6 +1079,13 @@ changes for users until an admin turns them on.
 built: no stage settings, layout or validation rules, dependent dropdowns, new field types, shared list views,
 navigation switches, search settings, drawer footer builder or custom modules. CUS-01 Stage settings had been built
 (CRM-296, #278, #279) and was removed (CRM-301, #282); the dead menu links fix above (CRM-209) stays.
+
+**Partner Companies module removed** (2026-12-08, Jira CRM-304): its pages, API (`/partner-companies`,
+`/lookups/partner-companies`, `/lookups/partner-contacts`), Form Builder form, drawer layout, roles, import / export,
+duplicate rules, mass update, leaver transfer, recycle bin, global search and seeds are gone, as is the Ticket form's
+Partner Company tab. Migration `20270208090000_remove_partner_companies` drops its tables and columns and every
+setting saved for it. The Lead / Opportunity Partner Company field (an organization whose Customer Type is Partner)
+stays. Earlier entries below that mention partner companies are history.
 
 **Automation and process (AUT)**
 - [ ] AUT-01 Workflow rules — XL, Should, P8

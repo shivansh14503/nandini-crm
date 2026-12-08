@@ -4,11 +4,11 @@ import { taxIdHoldersViaRules, type TaxIdHolderVerdict } from '../duplicates/dup
 
 /**
  * GSTIN / PAN holders. One GSTIN or PAN identifies one business, so within each kind of record it is checked: two
- * organizations, two partner companies or two open leads sharing one get a duplicate warning (the duplicate rules
+ * organizations or two open leads sharing one get a duplicate warning (the duplicate rules
  * `<module>.gstin` / `.pan`, which enforce it on save). Across kinds it may repeat (a lead for an existing customer
  * carries that organization's GSTIN; quotations copy their customer's).
  */
-export type TaxIdOwner = 'organization' | 'partnerCompany' | 'lead';
+export type TaxIdOwner = 'organization' | 'lead';
 export type TaxIdField = 'gstNumber' | 'panNumber';
 
 export interface TaxIds {

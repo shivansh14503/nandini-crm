@@ -6,7 +6,7 @@ import type { CandidateRow } from './duplicate.candidates.js';
 
 /**
  * Duplicate rules (DAT-01): the message of one match. The built-in rules keep today's wording for a visible record of
- * their own module (contact mobile, referral mobile, organization name / GSTIN, tax IDs, partner name, product name);
+ * their own module (contact mobile, referral mobile, organization name / GSTIN, tax IDs, product name);
  * every other match reads "<Field> <value> is already on <record>.". A record the user can't open is never named.
  */
 
@@ -30,7 +30,7 @@ export interface MessageHit {
     subjectModule: DupModule;
     field: string;
     value: string;
-    target: Pick<CandidateRow, 'module' | 'name' | 'organizationName' | 'matchedField' | 'stored' | 'isDeleted' | 'code'>;
+    target: Pick<CandidateRow, 'module' | 'name' | 'organizationName' | 'matchedField' | 'stored' | 'code'>;
     matchKind: string;
     visible: boolean;
 }
@@ -41,7 +41,6 @@ const TAX_LABEL: Record<string, string> = { gstNumber: 'GSTIN', panNumber: 'PAN'
 function taxHolder(hit: MessageHit, code: string | null): string {
     const { module, name, organizationName } = hit.target;
     if (module === 'organizations') return `organization "${name}"`;
-    if (module === 'partnerCompanies') return `partner company "${name}"`;
     const label = organizationName || name;
     return code ? `lead ${code} (${label})` : `lead "${label}"`;
 }
@@ -69,13 +68,7 @@ export function duplicateMessage(hit: MessageHit, shown: ReadonlySet<string>): s
             return `GSTIN ${hit.value} is already registered to ${hit.target.name}.`;
         case 'leads.gstin':
         case 'organizations.pan':
-        case 'partnerCompanies.gstin':
-        case 'partnerCompanies.pan':
             return `${TAX_LABEL[hit.field] ?? fieldLabel} ${hit.value} is already registered to ${taxHolder(hit, code)}.`;
-        case 'partnerCompanies.name':
-            return hit.target.isDeleted
-                ? `A deleted partner company is still named "${hit.value}". Choose a different name.`
-                : `A partner company named "${hit.value}" already exists.`;
         case 'products.name':
             return `A product named "${hit.value}" already exists${code ? ` (${code})` : ''}.`;
     }

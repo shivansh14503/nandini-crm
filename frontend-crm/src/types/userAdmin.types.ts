@@ -219,7 +219,6 @@ export const LEAVER_MODULES = [
     'tickets',
     'organizations',
     'contacts',
-    'partner-companies',
     'referrals',
     'activities',
 ] as const;
@@ -231,9 +230,9 @@ export type LeaverScope = 'open' | 'all';
 /** One module of GET /:id/records. */
 export interface UserRecordsModule {
     module: LeaverModule;
-    /** "Leads", "Partner companies" (heading). */
+    /** "Leads", "Opportunities" (heading). */
     label: string;
-    /** "leads", "partner companies" (in a sentence). */
+    /** "leads", "opportunities" (in a sentence). */
     plural: string;
     all: number;
     open: number;

@@ -23,7 +23,7 @@ export { DuplicateError, isDuplicateError } from './duplicate.errors.js';
 
 /**
  * Duplicate rules engine (DAT-01, Jira CRM-258; docs/system-design.md §3.11). Every create, update and restore of a
- * lead, contact, organization, partner company, referral or product calls `enforceDuplicateRules` inside its write
+ * lead, contact, organization, referral or product calls `enforceDuplicateRules` inside its write
  * transaction, after the code counter (lock order: code counter → duplicate locks → record writes):
  *
  *   1. load the rules (fail closed: a read error rolls the write back),
@@ -284,7 +284,6 @@ const GROUPABLE_COLUMNS: Partial<Record<DupModule, { table: string; columns: Rec
     leads: { table: 'Lead', columns: { mobile: 'mobile', otherPhone: 'otherPhone', gstNumber: 'gstNumber', name: 'name' } },
     contacts: { table: 'Contact', columns: { mobile: 'mobile', officePhone: 'officePhone', name: 'name' } },
     organizations: { table: 'Organization', columns: { organizationName: 'organizationName', tradeName: 'tradeName', gstNumber: 'gstNumber', panNumber: 'panNumber' } },
-    partnerCompanies: { table: 'PartnerCompany', columns: { gstNumber: 'gstNumber', panNumber: 'panNumber', partnerName: 'partnerName' } },
     referrals: { table: 'Referral', columns: { mobile: 'mobile', name: 'name' } },
     products: { table: 'Product', columns: { productName: 'productName' } },
 };

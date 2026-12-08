@@ -119,11 +119,4 @@ describe('intakeRecord', () => {
         assert.deepEqual(policies, ['refuse', 'accept']);
         assert.deepEqual(after, ['leads:l10']);
     });
-
-    it('never links to a deleted record', async () => {
-        const { d } = deps();
-        const deleted = [match({ deleted: true })];
-        const result = await intakeRecord(args({ onBlock: 'link', create: async () => Promise.reject(refusal('DUPLICATE_RECORD', deleted)) }), d);
-        assert.deepEqual([result.outcome, result.record], ['skipped', null]);
-    });
 });

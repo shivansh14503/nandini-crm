@@ -138,9 +138,8 @@ describe('duplicate finder scan: SQL per method', () => {
         assert.deepEqual(members.get('+919811234567')?.map((m) => m.id), ['l1']);
     });
 
-    it('reads live records only, even under a target scope of `all`, so merged (deleted) records never group', () => {
-        const all: DuplicateRule = { ...rule('contacts', 'contacts.mobile'), targets: [{ module: 'contacts', fields: ['mobile', 'officePhone'], scope: 'all' }] };
-        for (const plan of [scanPlan('contacts', all), scanPlan('contacts', rule('contacts', 'contacts.email')), scanPlan('organizations', rule('organizations', 'organizations.name'))]) {
+    it('reads live records only, so merged (deleted) records never group', () => {
+        for (const plan of [scanPlan('contacts', rule('contacts', 'contacts.mobile')), scanPlan('contacts', rule('contacts', 'contacts.email')), scanPlan('organizations', rule('organizations', 'organizations.name'))]) {
             const { sources } = supported(plan);
             for (const source of sources) assert.match(source, /WHERE o\.\[isDeleted\] = 0 AND /);
         }

@@ -11,7 +11,6 @@ import { businessToday } from '../../validators/notInPast.js';
 import { activitySeriesService } from '../activities/activity.series.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { notify } from '../notifications/notification.producer.js';
-import { invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
 import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
 import { assertAssigneeValid, assertPermission } from '../shared/accessControl.js';
 import type { CriteriaProblem } from '../shared/listQuery/criteriaSql.js';
@@ -398,7 +397,7 @@ export const massRunnerDeps: MassRunnerDeps = {
         return rolesLoaded();
     },
     audit: (entry) => auditService.enqueue(entry),
-    invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
+    invalidate: (module) => cacheService.invalidateEntityCaches(module),
     transferSeries: (seriesId, assignTo, user, fromOwners, since) => activitySeriesService.transferOwner(seriesId, assignTo, user, fromOwners, since),
     seriesLeftovers: leaverSeriesLeftovers,
     notifyOwners: notifyNewOwners,

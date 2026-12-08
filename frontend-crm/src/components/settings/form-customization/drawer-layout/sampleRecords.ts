@@ -246,8 +246,6 @@ const SAMPLE_TICKET: Record<string, unknown> = {
     resolution: 'Restored the proxy and re-sent GSTR-1.',
     reasonForEscalatedCalls: '',
     addDescription: 'Customer wants a call before the next update.',
-    partnerCompany: 'Tally Solutions',
-    partnerCompanyContact: 'Vikram Rao',
     amcFlag: true,
     cloudFlag: false,
     customFields: {},
@@ -290,30 +288,6 @@ const SAMPLE_REFERRAL: Record<string, unknown> = {
     customFields: {},
 };
 
-const SAMPLE_PARTNER: Record<string, unknown> = {
-    id: '__sample',
-    partnerName: 'Tally Solutions',
-    natureOfPartner: 'Principal',
-    officePhone: '+918066282559',
-    website: 'tallysolutions.com',
-    assignedTo: 'Priya Mehta',
-    principalCompany: 'Tally Solutions Pvt Ltd',
-    emailAddress: [email('partners@tallysolutions.com')],
-    addDescription: 'Principal for every TallyPrime licence we sell.',
-    description: 'Quarterly partner review in January.',
-    bankName: 'ICICI Bank',
-    branch: 'Bengaluru Main',
-    accountNo: '000405012345',
-    ifscCode: 'ICIC0000004',
-    gstNumber: '29AABCT1234F1Z2',
-    panNumber: 'AABCT1234F',
-    cinNo: 'U72200KA1986PTC007766',
-    msmeRegnNumber: '',
-    tanNumber: 'BLRT12345B',
-    ...address('billing', 'AMR Tech Park, Hosur Road', 'Bengaluru', 'Karnataka', '560068'),
-    customFields: {},
-};
-
 export const SAMPLE_RECORDS: Record<DrawerLayoutModule, Record<string, unknown>> = {
     leads: SAMPLE_LEAD,
     contacts: SAMPLE_CONTACT,
@@ -323,7 +297,6 @@ export const SAMPLE_RECORDS: Record<DrawerLayoutModule, Record<string, unknown>>
     products: SAMPLE_PRODUCT,
     tickets: SAMPLE_TICKET,
     contracts: SAMPLE_CONTRACT,
-    'partner-companies': SAMPLE_PARTNER,
     referrals: SAMPLE_REFERRAL,
 };
 

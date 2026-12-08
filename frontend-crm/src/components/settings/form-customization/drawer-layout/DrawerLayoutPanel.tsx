@@ -71,7 +71,6 @@ const MODULE_NOUN: Record<DrawerLayoutModule, { one: string; many: string }> = {
     products: { one: 'product', many: 'products' },
     tickets: { one: 'ticket', many: 'tickets' },
     contracts: { one: 'contract', many: 'contracts' },
-    'partner-companies': { one: 'partner company', many: 'partner companies' },
     referrals: { one: 'referral', many: 'referrals' },
 };
 

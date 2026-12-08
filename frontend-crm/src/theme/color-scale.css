@@ -454,11 +454,6 @@
   --crm-module-products-text: #A16207;
   --crm-module-products-soft: #FEFCE8;
   --crm-module-products-border: #FEF08A;
-  /* partner-companies: Fuchsia */
-  --crm-module-partner-companies-main: #C026D3;
-  --crm-module-partner-companies-text: #A21CAF;
-  --crm-module-partner-companies-soft: #FDF4FF;
-  --crm-module-partner-companies-border: #F5D0FE;
   /* referrals: Emerald */
   --crm-module-referrals-main: #059669;
   --crm-module-referrals-text: #047857;
@@ -515,10 +510,6 @@
   --crm-module-products-text: #FDE047;
   --crm-module-products-soft: color-mix(in srgb, #CA8A04 16%, #151E2E);
   --crm-module-products-border: color-mix(in srgb, #CA8A04 42%, #151E2E);
-  --crm-module-partner-companies-main: #E879F9;
-  --crm-module-partner-companies-text: #F0ABFC;
-  --crm-module-partner-companies-soft: color-mix(in srgb, #C026D3 16%, #151E2E);
-  --crm-module-partner-companies-border: color-mix(in srgb, #C026D3 42%, #151E2E);
   --crm-module-referrals-main: #34D399;
   --crm-module-referrals-text: #6EE7B7;
   --crm-module-referrals-soft: color-mix(in srgb, #059669 16%, #151E2E);

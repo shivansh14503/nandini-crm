@@ -153,7 +153,6 @@ function organizationPayload(values: ConvertLeadInput, lead: LeadRow) {
         billingCountry: lead.primaryCountry,
         registrationType: registrationTypeFor(lead),
         gstNumber: lead.gstNumber ?? undefined,
-        partnerCompanies: [],
     };
 }
 

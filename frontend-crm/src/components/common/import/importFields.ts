@@ -44,7 +44,6 @@ const ENTITY_MODULE: Record<ImportEntityType, CrmModuleKey> = {
     leads: 'leads',
     opportunities: 'opportunities',
     tickets: 'tickets',
-    'partner-companies': 'partner-companies',
     quotations: 'quotations',
     contracts: 'contracts',
     referrals: 'referrals',
@@ -95,7 +94,6 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
         dueDate: '24 hours from the import',
         assignedTo: YOU,
     },
-    'partner-companies': { natureOfPartner: 'Other', assignedTo: YOU },
     // Mirrors backend-crm/src/modules/imports/builders/quotations.ts: what the form pre-fills from the opportunity.
     quotations: {
         company: "the dropdown's default option (else the first one)",

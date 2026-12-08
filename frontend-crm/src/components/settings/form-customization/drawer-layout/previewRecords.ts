@@ -6,7 +6,6 @@ import { usePaginatedReferrals } from '@/hooks/queries/useReferrals';
 import { usePaginatedLeads } from '@/hooks/queries/useLeads';
 import { usePaginatedOpportunities } from '@/hooks/queries/useOpportunities';
 import { usePaginatedOrganizations } from '@/hooks/queries/useOrganizations';
-import { usePaginatedPartnerCompanies } from '@/hooks/queries/usePartnerCompanies';
 import { usePaginatedProducts } from '@/hooks/queries/useProducts';
 import { usePaginatedQuotations } from '@/hooks/queries/useQuotations';
 import { usePaginatedTickets } from '@/hooks/queries/useTickets';
@@ -28,7 +27,6 @@ export function usePreviewRecords(module: DrawerLayoutModule): AnyRecord[] {
         products: usePaginatedProducts(page, on('products')),
         tickets: usePaginatedTickets(page, on('tickets')),
         contracts: usePaginatedContracts(page, on('contracts')),
-        'partner-companies': usePaginatedPartnerCompanies(page, on('partner-companies')),
         referrals: usePaginatedReferrals(page, on('referrals')),
     };
     const rows = lists[module].data?.data;

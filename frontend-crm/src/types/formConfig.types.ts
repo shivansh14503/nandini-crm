@@ -12,7 +12,6 @@ export const CRM_MODULE_KEYS = [
     'tickets',
     'contracts',
     'activities',
-    'partner-companies',
     'referrals',
 ] as const;
 
@@ -28,7 +27,6 @@ export const CRM_MODULE_LABELS: Record<CrmModuleKey, string> = {
     tickets: 'Tickets',
     contracts: 'Contracts',
     activities: 'Activities',
-    'partner-companies': 'Partner Companies',
     referrals: 'Referrals',
 };
 
@@ -68,7 +66,6 @@ export const CRM_MODULE_GROUPS: readonly CrmModuleGroup[] = [
         key: 'all',
         label: 'All',
         modules: [
-            { key: 'partner-companies', label: 'Partner Companies' },
             { key: 'referrals', label: 'Referrals' },
         ],
     },

@@ -298,7 +298,7 @@ describe('guardedReadThrough against Redis', { skip: process.env.REDIS_TEST_URL 
     });
 
     it('gives a concurrent miss the source value, never the placeholder', async () => {
-        const key = `${prefix}lookups:partner-companies`;
+        const key = `${prefix}lookups:products:50`;
         const first = deferred<string[]>();
         const a = guardedReadThrough(store, live, key, 3600, () => first.promise);
         while (!(await client.get(key))) await tick();

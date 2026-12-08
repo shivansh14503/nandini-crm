@@ -2,12 +2,10 @@
 
 import { NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useMemo, useRef, useState } from 'react';
-import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
 import { Box } from '@mui/material';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
-import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
@@ -27,7 +25,6 @@ import {
 } from '@/types/ticket.types';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
-import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
 import { ticketService } from '@/services';
 import { useTicket } from '@/hooks/queries/useTickets';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
@@ -35,7 +32,6 @@ import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMasterData } from '@/hooks/queries';
 import { resolveLookupRecord, resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
-import { resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
 import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
@@ -65,19 +61,12 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 
-type TicketTabKey = 'overview' | 'partner_company';
-
 // ─── Single Source of Truth for Ticket Form Tabs ──────────────────────────────
-export const TICKET_FORM_TABS: (FormTabDefinition & { id: TicketTabKey })[] = [
+export const TICKET_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
     {
         id: 'overview',
         label: 'OVERVIEW',
         icon: <ConfirmationNumberOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'partner_company',
-        label: 'Partner Company',
-        icon: <HandshakeOutlinedIcon sx={{ fontSize: 18 }} />,
     },
 ];
 
@@ -105,8 +94,6 @@ export const DEFAULT_TICKET_FORM: TicketFormData = {
     problemObserved: '',
     rca: '',
     addDescription: '',
-    partnerCompany: '',
-    partnerCompanyContact: '',
 };
 
 
@@ -133,7 +120,6 @@ export interface TicketFormProps {
 
 export default function TicketForm({ mode = 'create', initialData, ticketId, breadcrumbItems }: TicketFormProps) {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useResetTab<TicketTabKey>('overview');
     const [ticketNumber, setTicketNumber] = useState('');
     const showNumber = useShowRecordNumber();
     const [audit, setAudit] = useState<RecordAuditStamp>();
@@ -179,9 +165,6 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationName, enabled: editable });
 
     const natureOfCallNames = useMemo(() => natureOfCalls.map((n) => n.name), [natureOfCalls]);
-    // Partner companies and contacts are suggested by the server as the user types (RhfLookup); partner contacts are
-    // narrowed to the chosen partner's people when it has any.
-    const partnerCompany = useWatch({ control, name: 'partnerCompany' });
 
     const shownTicketNumber = showNumber('ticket') ? ticketNumber : '';
     const recordLabel = shownTicketNumber || ticketSubject || 'Ticket';
@@ -282,24 +265,6 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         setValue('ticketPriority', suggested, touch);
     };
 
-    // ── Partner company & contact ────────────────────────────────────────────
-    const handlePartnerCompanyPicked = (partner: PartnerCompany) => {
-        const contactName = getValues('partnerCompanyContact')?.trim();
-        if (!contactName) return;
-        // The contact stays only when a partner contact of that name works at the picked partner (as before, a name
-        // that is no partner contact at all is left alone).
-        void resolveLookupRecordValue(queryClient, 'partnerCompanyContact', contactName, { preferPartnerCompany: partner.partnerName })
-            .then((contact) => {
-                if (!contact || getValues('partnerCompanyContact')?.trim() !== contactName) return;
-                if (!sameName(contact.partnerCompany, partner.partnerName)) setValue('partnerCompanyContact', '', { shouldDirty: true });
-            })
-            .catch(() => undefined);
-    };
-
-    const handlePartnerContactPicked = (contact: PartnerCompanyContact) => {
-        setValue('partnerCompany', contact.partnerCompany, touch);
-    };
-
     const submit = createSubmitHandler(async (values) => {
         // Only the record itself is saved over, never values built from its list row.
         if (!load.complete) return;
@@ -322,12 +287,6 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         }
     });
 
-    // Every required field lives on OVERVIEW, so show it before validating to let the error focus land.
-    const handleSave = () => {
-        setActiveTab('overview');
-        submit();
-    };
-
     const handleDiscard = () => {
         router.push(ROUTES.TICKETS);
     };
@@ -341,13 +300,12 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                     isDirty={isDirty}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={TICKET_FORM_TABS}
-                    activeTab={activeTab}
-                    onTabChange={(tabId) => setActiveTab(tabId as TicketTabKey)}
+                    activeTab="overview"
                     onCancel={handleDiscard}
-                    onSave={mode === 'view' ? () => router.push(ROUTES.TICKET_EDIT(ticketId!)) : handleSave}
+                    onSave={mode === 'view' ? () => router.push(ROUTES.TICKET_EDIT(ticketId!)) : submit}
                     submitting={isSubmitting}
                     saveLabel={mode === 'view' ? 'Edit Ticket' : mode === 'edit' ? 'Update Ticket' : 'Save Ticket'}
-                    stepwise={{ ...stepwise, fieldTab: (path) => (path.startsWith('customFields.') ? undefined : 'overview') }}
+                    stepwise={stepwise}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
                     recordView={{
                         title: ticketSubject || shownTicketNumber || '',
@@ -360,7 +318,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                     mode={mode}
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
-                    <div hidden={activeTab !== 'overview'}>
+                    <>
                         {/* Entitlements */}
                         <Box sx={fieldSizeSx('lg')}>
                             <RhfToggleGroupCard<TicketFormData>
@@ -487,29 +445,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                             </FormGridItem>
                         </FormGrid>
                         <DynamicModuleCustomFields module="tickets" tabKey="overview" sx={{ px: 0, pb: 0 }} />
-                    </div>
-
-                    <div hidden={activeTab !== 'partner_company'}>
-                        <FormGrid columns={2}>
-                            <RhfLookup<TicketFormData, 'partnerCompany'>
-                                name="partnerCompany"
-                                label="Partner Company"
-                                lookupType="partnerCompany"
-                                onSelectRecord={handlePartnerCompanyPicked}
-                                onClearRecord={() => setValue('partnerCompanyContact', '', { shouldDirty: true })}
-                                placeholder="Search or select partner company..."
-                            />
-                            <RhfLookup<TicketFormData, 'partnerCompanyContact'>
-                                name="partnerCompanyContact"
-                                label="Partner Company Contact"
-                                lookupType="partnerCompanyContact"
-                                partnerCompany={partnerCompany}
-                                onSelectRecord={handlePartnerContactPicked}
-                                placeholder="Search or select partner contact..."
-                            />
-                        </FormGrid>
-                        <DynamicModuleCustomFields module="tickets" tabKey="partner_company" sx={{ px: 0, pb: 0 }} />
-                    </div>
+                    </>
                 </CommonFormLayout>
             </FormConfigProvider>
         </FormProvider>

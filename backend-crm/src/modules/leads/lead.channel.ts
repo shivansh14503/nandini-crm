@@ -95,7 +95,7 @@ const matchText = (result: IntakeResult): string => {
     const m = result.matches.find((x) => x.visible && x.id) ?? result.matches[0];
     if (!m) return 'matches an existing record';
     const what = [m.code, m.name].filter(Boolean).join(' ');
-    return `${m.ruleLabel}${what ? `: ${what}` : ''}${m.deleted ? ' (deleted)' : ''}`;
+    return `${m.ruleLabel}${what ? `: ${what}` : ''}`;
 };
 
 export interface ChannelOutcome {

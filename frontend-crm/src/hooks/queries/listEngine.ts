@@ -6,7 +6,6 @@ import { leadService } from '@/services/lead.service';
 import type { ListQueryApi } from '@/services/listQuery.service';
 import { opportunityService } from '@/services/opportunity.service';
 import { organizationService } from '@/services/organization.service';
-import { partnerCompanyService } from '@/services/partnerCompany.service';
 import { productService } from '@/services/product.service';
 import { quotationService } from '@/services/quotation.service';
 import { referralService } from '@/services/referral.service';
@@ -30,7 +29,6 @@ const LIST_ENGINE = {
     tickets: { keys: queryKeys.tickets, api: ticketService },
     contracts: { keys: queryKeys.contracts, api: contractService },
     activities: { keys: queryKeys.activities, api: activityService },
-    'partner-companies': { keys: queryKeys.partnerCompanies, api: partnerCompanyService },
     referrals: { keys: queryKeys.referrals, api: referralService },
     documents: { keys: queryKeys.documents, api: documentService },
 } satisfies Record<CrmModuleKey | 'documents', { keys: EntityQueryKeys; api: unknown }>;

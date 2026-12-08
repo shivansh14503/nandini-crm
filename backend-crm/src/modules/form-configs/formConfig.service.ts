@@ -384,7 +384,7 @@ async function findField(tx: TransactionClient, id: string): Promise<FormFieldDe
     return field;
 }
 
-/** "partner-companies" → "Partner Companies", for messages. */
+/** "form-customization" → "Form Customization", for messages. */
 const moduleName = (module: string) =>
     module
         .split('-')

@@ -14,7 +14,6 @@ import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
-import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
@@ -42,7 +41,6 @@ export const MODULE_ICONS: Record<CrmModuleKey, React.ReactNode> = {
     contracts: <HistoryEduOutlinedIcon sx={ICON_SX} />,
     activities: <EventNoteOutlinedIcon sx={ICON_SX} />,
     products: <CategoryOutlinedIcon sx={ICON_SX} />,
-    'partner-companies': <HandshakeOutlinedIcon sx={ICON_SX} />,
     referrals: <ConnectWithoutContactOutlinedIcon sx={ICON_SX} />,
 };
 

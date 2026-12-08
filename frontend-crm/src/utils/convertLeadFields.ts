@@ -19,7 +19,7 @@ type FieldShape = Pick<FormFieldDefinitionDto, 'fieldKey' | 'fieldType' | 'isSys
  */
 const CONVERT_FILLED_FIELDS: Readonly<Record<ConvertModule, ReadonlySet<string>>> = {
     contacts: new Set(['assignedTo']),
-    organizations: new Set(['partnerCompany', 'assignedTo']),
+    organizations: new Set(['assignedTo']),
     opportunities: new Set(['contact', 'contactNumber', 'contactEmail', 'leadGivenBy', 'assignedTo']),
 };
 

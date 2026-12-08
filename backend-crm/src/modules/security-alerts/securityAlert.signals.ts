@@ -106,7 +106,7 @@ export async function noteFailedSignIn(ipAddress: string | undefined, username: 
 
 export interface ListExportSignal {
     username: string;
-    /** The list's permission module key (`leads`, `partnerCompanies`): audited under its Audit Log module key. */
+    /** The list's module key (`leads`, `documents`), the same in Admin › Roles and the Audit Log. */
     module: string;
     rows: number;
     total: number;
@@ -121,15 +121,9 @@ export interface ListExportSignal {
     fieldSet?: string | null;
 }
 
-/**
- * Admin › Roles permission module key → Audit Log module key (`partnerCompanies` → `partner-companies`; `leads` stays).
- * Exact for every list module: the Audit Log keys are the kebab-case of the permission keys.
- */
-export const auditModuleKey = (module: string): string => module.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-
 /** A list screen's Export: audited (EXPORT on `ListExport:<module>`), then checked against the large export rule. */
 export async function noteListExport(signal: ListExportSignal, deps: SignalDeps = liveDeps): Promise<void> {
-    const module = auditModuleKey(signal.module);
+    const { module } = signal;
     await quietly('auditing a list export', () =>
         deps.audit({
             entityType: 'ListExport',

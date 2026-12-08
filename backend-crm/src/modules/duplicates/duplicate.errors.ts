@@ -80,7 +80,6 @@ export function toMatchDto(hit: DuplicateHit, acknowledged: boolean, ctx: MatchC
         name: hit.target.name,
         organizationName: hit.target.organizationName,
         ownerName: hit.target.assignedTo ? (ctx.owners.get(hit.target.assignedTo.toLowerCase()) ?? hit.target.assignedTo) : null,
-        deleted: hit.target.isDeleted === true,
     };
 }
 

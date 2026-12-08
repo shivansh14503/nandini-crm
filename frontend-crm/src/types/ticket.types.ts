@@ -71,10 +71,6 @@ export interface TicketFormData {
     problemObserved: string;
     rca: string;
     addDescription: string;
-
-    // Partner Company tab
-    partnerCompany: string;
-    partnerCompanyContact: string;
 }
 
 export interface Ticket extends TicketFormData {

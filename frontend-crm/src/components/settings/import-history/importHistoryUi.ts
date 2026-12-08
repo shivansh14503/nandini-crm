@@ -19,7 +19,7 @@ export const IMPORT_HISTORY_MODULES: readonly CrmModuleKey[] = CRM_MODULE_KEYS;
 
 export const entityLabel = (entity: ImportRunEntity): string => (entity === 'users' ? 'Users' : CRM_MODULE_LABELS[entity] ? moduleNavLabel(entity) : entity);
 
-/** "lead" / "leads", "activity" / "activities", "partner company" / "partner companies", "user" / "users". */
+/** "lead" / "leads", "activity" / "activities", "user" / "users". */
 export function entityNoun(entity: ImportRunEntity, count: number): string {
     const plural = (entity === 'users' ? 'Users' : (CRM_MODULE_LABELS[entity] ?? entity)).toLowerCase();
     if (count === 1) return plural.endsWith('ies') ? `${plural.slice(0, -3)}y` : plural.replace(/s$/, '');
@@ -169,10 +169,6 @@ export const dangerButtonSx = {
     '&.Mui-disabled': { color: 'var(--mui-palette-text-muted)', background: 'var(--mui-palette-background-hover)' },
 } as const;
 
-/** The Admin › Roles module an import entity's rights live on. */
-export const importPermissionModule = (entity: Exclude<ImportRunEntity, 'users'>): PermissionModule =>
-    entity === 'partner-companies' ? 'partnerCompanies' : entity;
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -202,9 +198,9 @@ export function importUndoOffer(
     if (run.created + run.updated <= 0 && !run.undoStatus) return null;
     const expires = undoExpiresAt(run);
     if (expires !== null && now > expires) return null;
-    const permModule = importPermissionModule(run.entity);
-    if (run.created > 0 && !can(permModule, 'delete')) return null;
-    if (run.updated > 0 && !can(permModule, 'edit')) return null;
+    // The Admin › Roles module of an import entity has the same key.
+    if (run.created > 0 && !can(run.entity, 'delete')) return null;
+    if (run.updated > 0 && !can(run.entity, 'edit')) return null;
     if (run.undoStatus === 'partly_undone') return { kind: 'resume', label: 'Undo the rest…' };
     if (run.undoStatus === 'undo_failed') return { kind: 'resume', label: 'Retry undo…' };
     return { kind: 'undo', label: 'Undo…' };

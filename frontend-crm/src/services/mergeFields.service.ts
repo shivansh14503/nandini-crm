@@ -2,7 +2,7 @@ import type { MergeCatalog, MergeRenderResult } from '../lib/merge-fields/mergeF
 import type { ApiResponse } from '../types/api.types';
 import { apiClient } from './apiClient';
 
-/** A CRM module key (`leads`, `partner-companies`) or `general` for texts that aren't about a record. */
+/** A CRM module key (`leads`, `contacts`) or `general` for texts that aren't about a record. */
 export type MergeFieldsModule = string;
 
 const path = (module: MergeFieldsModule) => `/api/admin/merge-fields/${encodeURIComponent(module)}`;

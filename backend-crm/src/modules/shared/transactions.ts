@@ -108,8 +108,7 @@ export type LockedEntity =
     | 'ticket'
     | 'contract'
     | 'activity'
-    | 'referral'
-    | 'partnerCompany';
+    | 'referral';
 
 /** Columns set when a core entity is soft-deleted. */
 export const softDeleteData = (actor: AuthUser) => ({

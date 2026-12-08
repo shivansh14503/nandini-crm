@@ -130,8 +130,6 @@ const DEFAULT_FORM: OrganizationFormData = {
     typeOfAccount: '',
     bankAddress: '',
 
-    // Partner companies saved before the field was removed are kept as they are.
-    partnerCompanies: [],
 };
 
 type TabKey = 'overview' | 'address' | 'tax_bank';

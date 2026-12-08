@@ -162,9 +162,9 @@ Each CRM module has one identity hue, used only as a **light tint** to tell modu
 | Leads | Orange | Contacts | Pink |
 | Opportunities | Violet | Tickets | Cyan |
 | Quotations | Teal | Products | Gold |
-| Organizations | Indigo | Partner Companies | Fuchsia |
-| Contracts | Rose | Referrals | Emerald |
-| Documents | Brown | Activities | Olive |
+| Organizations | Indigo | Contracts | Rose |
+| Referrals | Emerald | Documents | Brown |
+| Activities | Olive | | |
 
 - Never use module colors for buttons, hover states, focus rings, checkboxes or links; those stay on the brand accent.
   - Exception: a button that jumps to a record of another module may be filled with that module's color through

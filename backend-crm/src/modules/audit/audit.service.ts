@@ -79,7 +79,7 @@ export function mayReadAdminTrail(user: Pick<AuthUser, 'role'>, entityType: Audi
 /**
  * Who may read one record's trail. The Monitoring admin area reads every trail. Otherwise: row-scoped records need
  * access to the record (activities: also their invited colleagues), admin-area trails need their admin area (a user's
- * own User trail excepted), and products / partner companies / referrals stay readable by any signed-in user, like the
+ * own User trail excepted), and products / referrals stay readable by any signed-in user, like the
  * records themselves.
  */
 async function assertCanReadTrail(user: AuthUser, entityType: AuditEntityType, entityId: string): Promise<void> {
@@ -126,10 +126,6 @@ const ENTITY_TYPES: Record<string, AuditEntityType> = {
     contracts: 'Contract',
     activity: 'Activity',
     activities: 'Activity',
-    'partner-company': 'PartnerCompany',
-    'partner-companies': 'PartnerCompany',
-    partnercompany: 'PartnerCompany',
-    partnercompanies: 'PartnerCompany',
     referral: 'Referral',
     referrals: 'Referral',
     user: 'User',

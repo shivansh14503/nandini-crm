@@ -12,14 +12,11 @@ import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
 import type { NatureOfCallItem } from '@/types/ticket.types';
-import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
 import type { Product } from '@/types/product.types';
 import type { Referral } from '@/types/referral.types';
 import { CUSTOMER_TYPES, ENTITY_TYPES, NATURE_OF_BUSINESS } from '@/components/organizations/constants';
 import { findCrmUser } from '@/services/masterData.store';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
-import { getCountryNameByCode } from '@/data/addressMaster';
-import { formatDateTime } from '@/utils/date';
 import { fmtMoney } from '@/utils/formats';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { splitMulti } from '@/types/lookup.types';
@@ -525,70 +522,6 @@ export const NATURE_OF_CALL_LOOKUP_PRESET: LookupPreset<NatureOfCallItem> = {
     searchPredicate: (n, f, q) => {
         if (f.priority && n.priority !== f.priority) return false;
         return includesQuery(q, n.name);
-    },
-};
-
-// ─── Partner Companies ────────────────────────────────────────────────────────
-
-export const PARTNER_COMPANY_LOOKUP_PRESET: LookupPreset<PartnerCompany> = {
-    title: 'Partner Company Search',
-    subtitle: 'Select a partner company. Click a row to choose it.',
-    searchPlaceholder: '',
-    showSearchBox: false,
-    columns: [
-        { id: 'partnerName', label: 'Partner Name', minWidth: 180, sortable: true, render: (p) => <PrimaryText>{p.partnerName}</PrimaryText> },
-        { id: 'natureOfPartner', label: 'Nature of Partner', minWidth: 170, sortable: true },
-        { id: 'officePhone', label: 'Office Phone', minWidth: 120, sortable: true },
-        { id: 'email', label: 'Email Address', minWidth: 200 },
-        { id: 'city', label: 'City', minWidth: 110, sortable: true },
-        {
-            id: 'billingCountry',
-            label: 'Billing Country',
-            minWidth: 120,
-            sortable: true,
-            getValue: (p) => getCountryNameByCode(p.billingCountry) || p.billingCountry || '',
-        },
-        { id: 'assignedTo', label: 'Assigned to', minWidth: 140, sortable: true, getValue: (p) => userName(p.assignedTo) },
-        { id: 'createdAt', label: 'Date Created', minWidth: 140, sortable: true, getValue: (p) => (p.createdAt ? formatDateTime(p.createdAt) : '-') },
-    ],
-    filterFields: [
-        { key: 'partnerName', label: 'Partner Name', type: 'text', width: 4, placeholder: 'Search partner name...' },
-        anyNumberFilter(4),
-        { key: 'city', label: 'City', type: 'text', width: 4, placeholder: 'e.g. Delhi, Karnal...' },
-        // Options depend on master data that loads after import; PartnerCompanyLookupModal fills them in.
-        { key: 'natureOfPartner', label: 'Nature of Partner', type: 'multiselect', width: 6, options: [] },
-        { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 6, options: [] },
-    ],
-    searchPredicate: (p, f) => {
-        if (!containsText(p.partnerName, f.partnerName?.trim())) return false;
-        // A partner company has one number, its Office Phone.
-        if (!matchesAnyNumber(f.anyNumber, p.officePhone)) return false;
-        if (!containsText(p.city, f.city?.trim())) return false;
-        const natures = splitMulti(f.natureOfPartner);
-        if (natures.length && !natures.includes(p.natureOfPartner)) return false;
-        const owners = splitMulti(f.assignedTo);
-        if (owners.length && !owners.includes(p.assignedTo)) return false;
-        return true;
-    },
-};
-
-export const PARTNER_COMPANY_CONTACT_LOOKUP_PRESET: LookupPreset<PartnerCompanyContact> = {
-    title: 'Partner Company Contact Search',
-    subtitle: 'Select a partner contact. Click a row to choose it.',
-    searchPlaceholder: 'Name, mobile or email',
-    columns: [
-        { id: 'name', label: 'Name', minWidth: 160, render: (c) => <PrimaryText>{c.name}</PrimaryText> },
-        { id: 'designation', label: 'Designation', minWidth: 140 },
-        { id: 'partnerCompany', label: 'Partner Company', minWidth: 160 },
-        { id: 'mobile', label: 'Mobile', minWidth: 110 },
-        { id: 'officePhone', label: 'Office Phone', minWidth: 110 },
-        { id: 'email', label: 'Email Address', minWidth: 210 },
-        { id: 'location', label: 'Location', minWidth: 100 },
-    ],
-    filterFields: [{ key: 'partnerCompany', label: 'Partner Company', type: 'text', width: 3 }],
-    searchPredicate: (c, f, q) => {
-        if (!containsText(c.partnerCompany, f.partnerCompany)) return false;
-        return includesQuery(q, c.name, c.mobile, c.officePhone, c.email);
     },
 };
 

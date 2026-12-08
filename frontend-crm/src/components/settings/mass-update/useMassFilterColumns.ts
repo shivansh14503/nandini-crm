@@ -19,8 +19,7 @@ const noop = () => {};
 /**
  * The module list's columns, so the Filter dialog offers the same column-only filters (lead Rating, quotation Grand
  * Total, …) as the list screen (as RelatedRecordsTableView does). Every hook runs (rules of hooks); only the module's
- * own set is returned. Partner companies define their columns inline in their list view, so they get the form fields
- * and audit fields only.
+ * own set is returned.
  */
 export function useMassFilterColumns(module: MassActionModule): DataTableColumn<unknown>[] | undefined {
     const [now] = useState(() => Date.now());

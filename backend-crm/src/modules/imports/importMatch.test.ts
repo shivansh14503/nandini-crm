@@ -28,7 +28,6 @@ function fakeDb(tables: Record<string, Rec[]>, emails: { email: string; lead?: s
     const db = {
         lead: model('lead'),
         contact: model('contact'),
-        partnerCompany: model('partnerCompany'),
         entityEmail: {
             findMany: async ({ where }: { where: Rec }) => {
                 calls.push({ model: 'entityEmail', where });
@@ -125,9 +124,9 @@ describe('resolveMatches', () => {
     });
 
     it('gives blank keys their own kind and refuses keys a module does not offer', async () => {
-        const { db } = fakeDb({ partnerCompany: [{ id: 'p1', partnerName: 'Acme', assignedTo: null, createdBy: 'system', isDeleted: false }] });
-        const out = await resolveMatches(db, rows({ partnerName: 'acme' }, { partnerName: '' }), { entity: 'partner-companies', by: 'name', user: admin }, newMatchFileState());
-        assert.deepEqual(kinds(out), ['one:p1', 'blank:No Partner Name given.']);
+        const { db } = fakeDb({ lead: [lead('1')] });
+        const out = await resolveMatches(db, rows({ recordNumber: 'ld-1' }, { recordNumber: '' }), { entity: 'leads', by: 'number', user: admin }, newMatchFileState());
+        assert.deepEqual(kinds(out), ['one:1', 'blank:No Lead Number given.']);
         const refused = await resolveMatches(db, rows({ emailAddress: 'a@x.in' }), { entity: 'quotations', by: 'email', user: admin, plural: 'Quotations' }, newMatchFileState());
         assert.equal([...refused.values()][0].kind, 'fail');
     });

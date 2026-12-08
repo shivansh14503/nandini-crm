@@ -15,7 +15,7 @@ describe('recycle bin rows', () => {
     it('lists deleted records that were not merged away', () => {
         assert.deepEqual(inBinWhere(leads), { isDeleted: true, mergedIntoId: null });
         assert.deepEqual(inBinWhere(tickets), { isDeleted: true });
-        assert.equal(BIN_MODULES.length, 11);
+        assert.equal(BIN_MODULES.length, 10);
     });
 
     it('searches name, number and second line, and filters by who deleted', () => {
@@ -75,7 +75,7 @@ describe('recycle bin purge', () => {
             delete: async () => undefined,
         });
         const db = Object.fromEntries(
-            [['lead', 'leads'], ['contact', 'contacts'], ['organization', 'organizations'], ['opportunity', 'opportunities'], ['quotation', 'quotations'], ['product', 'products'], ['ticket', 'tickets'], ['contract', 'contracts'], ['activity', 'activities'], ['partnerCompany', 'partner-companies'], ['referral', 'referrals']].map(([d, k]) => [d, delegateFor(k)]),
+            [['lead', 'leads'], ['contact', 'contacts'], ['organization', 'organizations'], ['opportunity', 'opportunities'], ['quotation', 'quotations'], ['product', 'products'], ['ticket', 'tickets'], ['contract', 'contracts'], ['activity', 'activities'], ['referral', 'referrals']].map(([d, k]) => [d, delegateFor(k)]),
         );
         const audits: AuditEntry[] = [];
         const deps: PurgeDeps = {

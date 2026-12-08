@@ -10,7 +10,6 @@ import { referralService } from '../referrals/referral.service.js';
 import { leadService } from '../leads/lead.service.js';
 import { opportunityService } from '../opportunities/opportunity.service.js';
 import { organizationService } from '../organizations/organization.service.js';
-import { partnerCompanyService } from '../partner-companies/partnerCompany.service.js';
 import { productService } from '../products/product.service.js';
 import { quotationService } from '../quotations/quotation.service.js';
 import { ticketService } from '../tickets/ticket.service.js';
@@ -44,7 +43,6 @@ const RECORD_SERVICES: Readonly<Record<string, RecordService>> = {
     Ticket: ticketService,
     Contract: contractService,
     Activity: activityService,
-    PartnerCompany: partnerCompanyService,
     Referral: referralService,
 };
 

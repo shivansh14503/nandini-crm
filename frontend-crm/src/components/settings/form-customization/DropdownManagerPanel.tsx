@@ -78,7 +78,7 @@ export interface DropdownManagerPanelProps {
 const moduleLabel = (m: string) => CRM_MODULE_LABELS[m as CrmModuleKey] ?? m;
 
 /** Forms with an address block: their Dropdowns list also offers the city list (Address Cities). */
-const ADDRESS_MODULES: readonly CrmModuleKey[] = ['leads', 'quotations', 'organizations', 'partner-companies'];
+const ADDRESS_MODULES: readonly CrmModuleKey[] = ['leads', 'quotations', 'organizations'];
 
 /**
  * Dropdowns listed under a module: those a field of the module uses, plus not-yet-placed ones that are this

@@ -4,7 +4,7 @@ import type { AuditEntry } from '../../services/audit.service.js';
 import { FULL_ADMIN_AREAS, NO_ADMIN_AREAS, type AdminAreaGrant } from '../roles/adminAreas.js';
 import { defaultAlertRules, type AlertRules } from './alertRules.setting.js';
 import type { RaiseAlertInput } from './securityAlert.service.js';
-import { auditModuleKey, grantedUsers, noteAdminGrants, noteAuditLogExport, noteFailedSignIn, noteListExport, type SignalDeps } from './securityAlert.signals.js';
+import { grantedUsers, noteAdminGrants, noteAuditLogExport, noteFailedSignIn, noteListExport, type SignalDeps } from './securityAlert.signals.js';
 
 const NOW = new Date('2026-12-04T10:05:00.000Z');
 
@@ -87,34 +87,23 @@ describe('export signals', () => {
             { entityType: 'ListExport', entityId: 'leads', action: 'EXPORT', changedBy: 'ravi', changes: { module: 'leads', rows: 999, total: 999, truncated: false, selection: 'view' } },
         ]);
         assert.equal(raised.length, 0);
-        // The route passes the permission module key (`partnerCompanies`); the Audit Log files it under `partner-companies`.
-        await noteListExport({ username: 'ravi', module: 'partnerCompanies', rows: 10000, total: 12500, truncated: true, selection: 'view' }, deps);
-        assert.deepEqual(
-            [audits[1].entityId, (audits[1].changes as { module: string }).module],
-            ['partner-companies', 'partner-companies'],
-        );
+        await noteListExport({ username: 'ravi', module: 'contacts', rows: 10000, total: 12500, truncated: true, selection: 'view' }, deps);
+        assert.deepEqual([audits[1].entityId, (audits[1].changes as { module: string }).module], ['contacts', 'contacts']);
         assert.equal(raised.length, 1);
         assert.equal(raised[0].rule, 'large_export');
-        assert.equal(raised[0].subjectKey, 'ravi:partner-companies');
-        assert.equal(raised[0].title, 'Partner Companies export of 10,000 rows by ravi');
+        assert.equal(raised[0].subjectKey, 'ravi:contacts');
+        assert.equal(raised[0].title, 'Contacts export of 10,000 rows by ravi');
         assert.equal(raised[0].actor, 'ravi');
         assert.deepEqual(raised[0].details, {
             username: 'ravi',
-            module: 'partner-companies',
-            moduleLabel: 'Partner Companies',
+            module: 'contacts',
+            moduleLabel: 'Contacts',
             rows: 10000,
             total: 12500,
             truncated: true,
             threshold: 1000,
             source: 'list',
         });
-    });
-
-    it('list permission module keys map to their Audit Log module keys', () => {
-        assert.equal(auditModuleKey('partnerCompanies'), 'partner-companies');
-        for (const key of ['leads', 'contacts', 'opportunities', 'quotations', 'organizations', 'tickets', 'contracts', 'products', 'referrals', 'documents', 'activities']) {
-            assert.equal(auditModuleKey(key), key);
-        }
     });
 
     it('a failing audit write still checks the export; the rule switched off raises nothing', async () => {

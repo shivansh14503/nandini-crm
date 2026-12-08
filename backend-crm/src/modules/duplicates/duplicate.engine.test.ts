@@ -61,17 +61,10 @@ describe('duplicate rules engine: default rules keep messages and mark the field
         assert.equal(hidden.duplicates?.matches[0].code, null);
     });
 
-    it('referral mobile, partner name (live and deleted), product name', async () => {
+    it('referral mobile, product name', async () => {
         const referral = await refusal(enforce('referrals', { values: { mobile: MOBILE } }, [row('referrals', 'r1', { mobile: MOBILE }, { name: 'Neha' })]).run);
         assert.equal(referral.message, `A referral with mobile ${MOBILE} already exists (Neha).`);
         assert.deepEqual(referral.errors?.[0].path, ['mobile']);
-
-        const live = await refusal(enforce('partnerCompanies', { values: { partnerName: 'Acme Partners' } }, [row('partnerCompanies', 'p1', { partnerName: 'ACME PARTNERS' })]).run);
-        assert.equal(live.code, 'DUPLICATE_RECORD');
-        assert.equal(live.message, 'A partner company named "Acme Partners" already exists.');
-        const deleted = await refusal(enforce('partnerCompanies', { values: { partnerName: 'Acme Partners' } }, [row('partnerCompanies', 'p1', { partnerName: 'Acme Partners' }, { isDeleted: true })]).run);
-        assert.equal(deleted.message, 'A deleted partner company is still named "Acme Partners". Choose a different name.');
-        assert.equal(deleted.duplicates?.matches[0].deleted, true);
 
         const product = await refusal(enforce('products', { values: { productName: 'Tally Prime' } }, [row('products', 'x1', { productName: 'Tally Prime' }, { code: 'PRD-3' })], { shown: ['product'] }).run);
         assert.equal(product.message, 'A product named "Tally Prime" already exists (PRD-3).');
@@ -107,15 +100,12 @@ describe('duplicate rules engine: default rules keep messages and mark the field
         assert.equal(gstPan.message, gstPan.errors?.[0].message);
     });
 
-    it('lead GSTIN among open leads, and partner tax IDs', async () => {
+    it('lead GSTIN among open leads', async () => {
         const rows = [row('leads', 'l1', { gstNumber: '27AAPFU0939F1ZV' }, { code: 'LD-4', name: 'Ravi', organizationName: 'ACME' })];
         const lead = await refusal(enforce('leads', { values: { gstNumber: '27aapfu0939f1zv' } }, rows, { shown: ['lead'] }).run);
         assert.equal(lead.message, 'GSTIN 27AAPFU0939F1ZV is already registered to lead LD-4 (ACME).');
         // Converted leads aren't open.
         await enforce('leads', { values: { gstNumber: '27AAPFU0939F1ZV' } }, [{ ...rows[0], status: 'Converted' }]).run();
-
-        const partner = await refusal(enforce('partnerCompanies', { values: { partnerName: 'New', panNumber: 'AAPFU0939F' } }, [row('partnerCompanies', 'p1', { panNumber: 'AAPFU0939F' }, { name: 'Acme' })]).run);
-        assert.equal(partner.message, 'PAN AAPFU0939F is already registered to partner company "Acme".');
     });
 
     it('new rules say which record holds the value', async () => {

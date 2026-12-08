@@ -1,7 +1,6 @@
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
-import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import RecordVoiceOverOutlinedIcon from '@mui/icons-material/RecordVoiceOverOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import { ROUTES } from '@/config/constants';
@@ -13,7 +12,7 @@ import type { DuplicateMatch } from '@/types/duplicates.types';
 
 /**
  * Duplicate rules (DAT-01): how a matched record is shown (ExistingRecordMatches, DuplicateWarningDialog, the admin
- * test panel). One map per module, so every place links and labels the six modules alike.
+ * test panel). One map per module, so every place links and labels the five modules alike.
  */
 
 /** The record's view page (opened in a new tab, so the form being filled isn't lost). */
@@ -21,12 +20,11 @@ export const DUPLICATE_MODULE_ROUTE: Record<DupModule, (id: string) => string> =
     leads: ROUTES.LEAD_DETAIL,
     contacts: ROUTES.CONTACT_DETAIL,
     organizations: ROUTES.ORGANIZATION_DETAIL,
-    partnerCompanies: ROUTES.PARTNER_COMPANY_DETAIL,
     referrals: ROUTES.REFERRAL_DETAIL,
     products: ROUTES.PRODUCT_DETAIL,
 };
 
-/** The Document Series module whose "show number" switch decides whether the code shows; partners and referrals have none. */
+/** The Document Series module whose "show number" switch decides whether the code shows; referrals have none. */
 export const DUPLICATE_MODULE_SERIES: Partial<Record<DupModule, SeriesModule>> = {
     leads: 'lead',
     contacts: 'contact',
@@ -38,12 +36,11 @@ export const DUPLICATE_MODULE_ICON: Record<DupModule, typeof ApartmentIcon> = {
     leads: AssignmentIndOutlinedIcon,
     contacts: PersonOutlinedIcon,
     organizations: ApartmentIcon,
-    partnerCompanies: HandshakeOutlinedIcon,
     referrals: RecordVoiceOverOutlinedIcon,
     products: Inventory2OutlinedIcon,
 };
 
-/** "Lead", "Partner company"… for chips. */
+/** "Lead", "Organization"… for chips. */
 export const duplicateModuleChipLabel = (module: DupModule): string => {
     const { noun } = MODULE_NOUNS[module];
     return noun.charAt(0).toUpperCase() + noun.slice(1);
@@ -63,7 +60,6 @@ export interface RecordMatchView {
     name?: string;
     organizationName?: string | null;
     ownerName?: string | null;
-    deleted?: boolean;
     /** "Mobile: +919811234567 (Office phone)", when known. */
     matchedOn?: string;
     /** The full match, when it came from the duplicate rules (not the legacy lookup). */
@@ -96,7 +92,6 @@ export function toRecordMatchView(m: DuplicateMatch | ExistingRecordMatch): Reco
         name: m.name,
         organizationName: m.organizationName,
         ownerName: m.ownerName,
-        deleted: m.deleted,
         matchedOn: matchedOnText(m),
         match: m,
     };

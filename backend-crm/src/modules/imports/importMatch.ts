@@ -7,19 +7,19 @@ import type { ImportEntity, ImportRow } from './import.processor.js';
 
 /**
  * Import update mode (DAT-04 PR B): finds the one existing record each row updates, by a key the admin picks (record
- * number, email, mobile, or a partner company's name). An exact lookup in the import's own module, unlike the
+ * number, email or mobile). An exact lookup in the import's own module, unlike the
  * duplicate rules (DAT-01), which still run on every write. A row updates a record only when exactly one live record
  * the importer can see and edit has its key; anything else fails the row with a reason that names no record the
  * importer can't open. Mirrored by IMPORT_MATCH_KEYS in frontend-crm/src/components/common/import/types.ts.
  */
 
-export const IMPORT_MATCH_BY = ['number', 'email', 'mobile', 'name'] as const;
+export const IMPORT_MATCH_BY = ['number', 'email', 'mobile'] as const;
 export type ImportMatchBy = (typeof IMPORT_MATCH_BY)[number];
 
 /** The import-only cell a row's record number comes in (never a form field, never stored). */
 export const RECORD_NUMBER_KEY = 'recordNumber';
 
-type Model = 'lead' | 'contact' | 'organization' | 'product' | 'opportunity' | 'ticket' | 'contract' | 'referral' | 'partnerCompany';
+type Model = 'lead' | 'contact' | 'organization' | 'product' | 'opportunity' | 'ticket' | 'contract' | 'referral';
 
 interface MatchTable {
     model: Model;
@@ -51,7 +51,6 @@ const TABLES: Partial<Record<ImportEntity, MatchTable>> = {
     tickets: { model: 'ticket', code: 'ticketNumber', name: 'ticketSubject', owner: 'assignedTo', permission: 'tickets', singular: 'ticket', numberLabel: 'Ticket Number' },
     contracts: { model: 'contract', code: 'contractNumber', name: 'contractTitle', owner: 'assignedTo', permission: 'contracts', singular: 'contract', numberLabel: 'Contract Number' },
     referrals: { model: 'referral', name: 'name', owner: 'assignedTo', email: 'referral', mobile: 'mobile', permission: 'referrals', singular: 'referral' },
-    'partner-companies': { model: 'partnerCompany', name: 'partnerName', owner: 'assignedTo', permission: 'partnerCompanies', singular: 'partner company' },
 };
 
 /** The keys each module can be matched by, in the order the wizard offers them. Quotations and activities: none (create-only). */
@@ -64,19 +63,17 @@ export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntity, readonly ImportMat
     tickets: ['number'],
     contracts: ['number'],
     referrals: ['email', 'mobile'],
-    'partner-companies': ['name'],
     quotations: [],
     activities: [],
 };
 
 export const matchTable = (entity: ImportEntity): MatchTable | undefined => TABLES[entity];
 
-/** "Lead Number", "Email", "Mobile", "Partner Name": the key as the wizard names it. */
+/** "Lead Number", "Email", "Mobile": the key as the wizard names it. */
 export function matchKeyLabel(entity: ImportEntity, by: ImportMatchBy): string {
     if (by === 'number') return TABLES[entity]?.numberLabel ?? 'Record Number';
     if (by === 'email') return 'Email';
-    if (by === 'mobile') return 'Mobile';
-    return 'Partner Name';
+    return 'Mobile';
 }
 
 /** "Leads can be matched by Lead Number, Email or Mobile." / "Quotations can't be updated by import." */
@@ -105,18 +102,18 @@ export type RowMatch =
 
 /** A row's key, normalised for comparing: '' when blank, null when it can't be a key (an invalid mobile number). */
 export function rowKey(by: ImportMatchBy, values: Record<string, string>): string | null {
-    const raw = by === 'number' ? values[RECORD_NUMBER_KEY] : by === 'name' ? values.partnerName : by === 'email' ? (values.emailAddress || values.corporateEmails || values.email) : values.mobile;
+    const raw = by === 'number' ? values[RECORD_NUMBER_KEY] : by === 'email' ? (values.emailAddress || values.corporateEmails || values.email) : values.mobile;
     const cell = (raw ?? '').trim();
     if (!cell) return '';
     if (by === 'email') return normaliseValues('email', cell.split(/[,;]/)[0] ?? '')[0]?.key ?? '';
     if (by === 'mobile') return normaliseValues('phone', cell)[0]?.key ?? null;
-    // Record numbers and names: the SQL collation compares case-insensitively.
+    // Record numbers: the SQL collation compares case-insensitively.
     return cell.toLowerCase();
 }
 
 /** The row's key as written, for messages. */
 function keyCell(by: ImportMatchBy, values: Record<string, string>): string {
-    const raw = by === 'number' ? values[RECORD_NUMBER_KEY] : by === 'name' ? values.partnerName : by === 'email' ? (values.emailAddress || values.corporateEmails || values.email) : values.mobile;
+    const raw = by === 'number' ? values[RECORD_NUMBER_KEY] : by === 'email' ? (values.emailAddress || values.corporateEmails || values.email) : values.mobile;
     return (raw ?? '').trim();
 }
 
@@ -158,9 +155,9 @@ async function readCandidates(db: Db, t: MatchTable, by: ImportMatchBy, keys: st
     if (keys.length === 0) return byKey;
     const live: Row = { isDeleted: false, ...(t.model === 'lead' ? { status: { not: CONVERTED_STATUS } } : {}) };
 
-    if (by === 'number' || by === 'name') {
+    if (by === 'number') {
         // No `isDeleted` filter: a deleted or merged record is named in the row's reason instead of "no match".
-        const column = by === 'number' ? t.code : t.name;
+        const column = t.code;
         if (!column) return byKey;
         for (const part of chunks(keys, KEYS_PER_QUERY)) {
             const rows = await delegate(db, t.model).findMany({ where: { [column]: { in: part } }, select: selectFor(t) });
@@ -272,8 +269,8 @@ export async function resolveMatches(db: Db, rows: readonly ImportRow[], opts: R
                 out.set(row.rowNumber, { kind: 'fail', reason: survivor ? `${code ?? cell} was merged into ${survivor}: use ${survivor}.` : `${code ?? cell} was merged into another ${t.singular}.` });
             } else if (gone) {
                 out.set(row.rowNumber, { kind: 'fail', reason: `${code ?? cell} was deleted: restore it first.` });
-            } else if (by === 'number' || by === 'name') {
-                // A new record would get a new number (or the name is unique): never created from this row.
+            } else if (by === 'number') {
+                // A new record would get a new number: never created from this row.
                 out.set(row.rowNumber, { kind: 'fail', reason: `No ${t.singular} has the ${label} ${cell}.` });
             } else {
                 out.set(row.rowNumber, { kind: 'none', reason: `No ${t.singular} has this ${label}.` });

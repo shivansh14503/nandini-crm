@@ -18,7 +18,6 @@ import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { MASS_MODULES, type MassModuleInfo, type MassModuleKey } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { runWithQuietNotifications } from '../notifications/notification.quiet.js';
-import { invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
 import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { BulkDeleteResult } from '../shared/transactions.js';
@@ -421,7 +420,7 @@ export const undoRunnerDeps: UndoRunnerDeps = {
         return (module, key) => labeler.label(module, key);
     },
     audit: (entry) => auditService.record(prisma as unknown as TransactionClient, entry),
-    invalidate: (module) => (module === 'partner-companies' ? invalidatePartnerCaches() : cacheService.invalidateEntityCaches(module)),
+    invalidate: (module) => cacheService.invalidateEntityCaches(module),
     now: () => new Date(),
 };
 

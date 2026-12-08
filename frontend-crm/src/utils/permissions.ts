@@ -45,7 +45,6 @@ export const PERMISSION_MODULE_KEYS = [
     'activities',
     'documents',
     'products',
-    'partnerCompanies',
 ] as const;
 export type PermissionModule = (typeof PERMISSION_MODULE_KEYS)[number];
 
@@ -75,7 +74,6 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     // Read-only list: documents are written by the opportunity form; ownership follows the opportunity.
     { key: 'documents', label: 'Documents', owned: true, actions: ['view', 'export'] },
     { key: 'products', label: 'Products', owned: false, actions: ALL_ACTIONS },
-    { key: 'partnerCompanies', label: 'Partner Companies', owned: false, actions: ALL_ACTIONS },
 ];
 
 export const PERMISSION_MODULE_BY_KEY: Readonly<Record<PermissionModule, PermissionModuleDef>> = Object.fromEntries(
@@ -176,8 +174,8 @@ export type RoleAccessSummary = 'admin' | 'all-records' | 'own-records' | 'custo
 
 /**
  * One-word summary of a role for lists and badges: `admin` (opens the admin panel), `all-records` (views every record
- * of every module), `own-records` (views as roles did before Admin › Roles: own records, every referral, product and
- * partner company), else `custom`.
+ * of every module), `own-records` (views as roles did before Admin › Roles: own records, every referral and product),
+ * else `custom`.
  */
 export function accessSummary(adminPanel: boolean, permissions: RolePermissions): RoleAccessSummary {
     if (adminPanel) return 'admin';

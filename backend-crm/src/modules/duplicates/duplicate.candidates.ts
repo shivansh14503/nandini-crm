@@ -1,14 +1,13 @@
 import type { prisma, TransactionClient } from '../../config/prisma.js';
-import { compareOrganizationNames, diceSimilarity, findSimilarOrganizations, normalizeOrgText } from '../../utils/organizationName.js';
+import { diceSimilarity, findSimilarOrganizations, normalizeOrgText } from '../../utils/organizationName.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
-import { isMergeModule } from '../record-merge/recordMerge.modules.js';
 import type { ValueKind } from './core/catalog.js';
 import type { DuplicateTarget, DupModule, MatchMethod } from './core/rules.js';
-import { companyNameKey, matchKindOf, phoneMatchVariants, type MatchKind, type NormalisedValue } from './match/normalise.js';
+import { matchKindOf, phoneMatchVariants, type MatchKind, type NormalisedValue } from './match/normalise.js';
 
 /**
  * Duplicate rules (DAT-01): the records a rule's values match in one target module. Every query leaves out the
- * excluded records and soft-deleted rows (except scope `all`, the partner name floor); scope `open` also leaves out
+ * excluded records and soft-deleted rows; scope `open` also leaves out
  * Converted leads. Rows come oldest first (`createdAt`, then `id`), so the same data always gives the same rows.
  * Tests pass a fake `CandidateSource`.
  */
@@ -44,8 +43,6 @@ export interface CandidateRow {
     input: NormalisedValue;
     matchKind: MatchKind;
     score?: number;
-    /** Scope `all` only: the row is soft-deleted. */
-    isDeleted?: boolean;
     /** Organizations: the record's trade name (the name check's verdict names it). */
     tradeName?: string | null;
 }
@@ -76,7 +73,7 @@ export const FUZZY_MIN_SCORE = 0.75;
 const FUZZY_KINDS = new Set(['prefix', 'core', 'fuzzy']);
 
 interface TableConfig {
-    model: 'lead' | 'contact' | 'organization' | 'partnerCompany' | 'referral' | 'product';
+    model: 'lead' | 'contact' | 'organization' | 'referral' | 'product';
     code: string | null;
     name: string;
     organizationName: string | null;
@@ -89,7 +86,6 @@ const TABLES: Record<DupModule, TableConfig> = {
     leads: { model: 'lead', code: 'leadCode', name: 'name', organizationName: 'organizationName', owned: true, emailRelation: 'lead' },
     contacts: { model: 'contact', code: 'contactCode', name: 'name', organizationName: 'organizationName', owned: true, emailRelation: 'contact' },
     organizations: { model: 'organization', code: 'accountCode', name: 'organizationName', organizationName: null, owned: true, emailRelation: 'organization' },
-    partnerCompanies: { model: 'partnerCompany', code: null, name: 'partnerName', organizationName: null, owned: true, emailRelation: null },
     referrals: { model: 'referral', code: null, name: 'name', organizationName: null, owned: true, emailRelation: 'referral' },
     products: { model: 'product', code: 'productCode', name: 'productName', organizationName: null, owned: false, emailRelation: null },
 };
@@ -102,15 +98,12 @@ interface Delegate {
 const delegate = (db: Db, module: DupModule): Delegate => (db as unknown as Record<string, Delegate>)[TABLES[module].model];
 const ORDER = [{ createdAt: 'asc' }, { id: 'asc' }] as const;
 
-/**
- * The base `where` of a target: scope and exclusions. Scope `all` takes deleted rows too, but never a record merged into
- * another (DAT-02): it is not a separate record any more. Only leads, contacts and organizations have `mergedIntoId`.
- */
+/** The base `where` of a target: live records, its scope and exclusions. */
 export function baseWhere(req: Pick<CandidateRequest, 'target' | 'exclude'>): Row {
     const { module, scope } = req.target;
     const excluded = req.exclude.filter((e) => e.module === module).map((e) => e.id);
     return {
-        ...(scope === 'all' ? (isMergeModule(module) ? { mergedIntoId: null } : {}) : { isDeleted: false }),
+        isDeleted: false,
         ...(scope === 'open' && module === 'leads' ? { status: { not: CONVERTED_STATUS } } : {}),
         ...(excluded.length > 0 ? { id: { notIn: excluded } } : {}),
     };
@@ -119,7 +112,7 @@ export function baseWhere(req: Pick<CandidateRequest, 'target' | 'exclude'>): Ro
 /** The columns a candidate row needs. */
 function selectFor(module: DupModule, fields: string[]): Record<string, true> {
     const t = TABLES[module];
-    const select: Record<string, true> = { id: true, createdBy: true, isDeleted: true, [t.name]: true };
+    const select: Record<string, true> = { id: true, createdBy: true, [t.name]: true };
     if (t.code) select[t.code] = true;
     if (t.organizationName) select[t.organizationName] = true;
     if (module !== 'products') select.assignedTo = true;
@@ -140,7 +133,6 @@ function toCandidate(module: DupModule, row: Row, hit: { matchedField: string; s
         organizationName: t.organizationName ? str(row[t.organizationName]) || null : null,
         assignedTo: str(row.assignedTo),
         createdBy: str(row.createdBy),
-        isDeleted: row.isDeleted === true,
         ...(module === 'organizations' ? { tradeName: str(row.tradeName) } : {}),
         ...hit,
     };
@@ -233,15 +225,14 @@ async function findEmails(db: Db, req: CandidateRequest, all = false): Promise<C
     return { rows: out, complete: rows.length <= (all ? req.limit : take) };
 }
 
-/** Live organizations / partner companies whose name contains one of `name`'s distinctive words (≤ 300). */
-async function nameCandidates(db: Db, module: 'organizations' | 'partnerCompanies', name: string, req: CandidateRequest): Promise<Row[]> {
+/** Live organizations whose name contains one of `name`'s distinctive words (≤ 300). */
+async function nameCandidates(db: Db, name: string, req: CandidateRequest): Promise<Row[]> {
     const { nameSearchTerms } = await import('../organizations/organization.service.js');
     const terms = nameSearchTerms(name);
     if (terms.length === 0) return [];
-    const columns = module === 'organizations' ? req.target.fields : ['partnerName'];
-    return delegate(db, module).findMany({
-        where: { ...baseWhere(req), OR: terms.flatMap((term) => columns.map((c) => ({ [c]: { contains: term } }))) },
-        select: selectFor(module, module === 'organizations' ? ['organizationName', 'tradeName'] : ['partnerName']),
+    return delegate(db, 'organizations').findMany({
+        where: { ...baseWhere(req), OR: terms.flatMap((term) => req.target.fields.map((c) => ({ [c]: { contains: term } }))) },
+        select: selectFor('organizations', ['organizationName', 'tradeName']),
         orderBy: ORDER,
         take: NAME_CANDIDATE_LIMIT,
     });
@@ -250,34 +241,21 @@ async function nameCandidates(db: Db, module: 'organizations' | 'partnerCompanie
 /**
  * Company name: the same legal name written differently. Organizations reuse the organization form's own check
  * (`findSameNamedOrganization`: exact legal name, exact trade name, then the best-ranked canonical twin among ≤ 300
- * candidates); partner companies an exact name, then a canonical twin among ≤ 300 candidates.
+ * candidates).
  */
 async function findCompanyNames(db: Db, req: CandidateRequest): Promise<CandidateRow[]> {
     const { module, fields } = req.target;
+    if (module !== 'organizations') return [];
+    const { findSameNamedOrganization } = await import('../organizations/organization.service.js');
+    // Every excluded organization is left out in SQL, so an excluded record (the one being edited) never hides the twin.
+    const excluded = req.exclude.filter((e) => e.module === module).map((e) => e.id);
     const out: CandidateRow[] = [];
-    if (module === 'organizations') {
-        const { findSameNamedOrganization } = await import('../organizations/organization.service.js');
-        // Every excluded organization is left out in SQL, so an excluded record (the one being edited) never hides the twin.
-        const excluded = req.exclude.filter((e) => e.module === module).map((e) => e.id);
-        for (const input of req.values) {
-            const match = await findSameNamedOrganization(db as TransactionClient, input.value, excluded);
-            if (!match || excluded.includes(match.record.id) || !fields.includes(match.matchedField)) continue;
-            out.push(sameNamedOrganizationRow(match, input));
-        }
-        return withOwners(db, module, out.slice(0, req.limit));
-    }
-    if (module !== 'partnerCompanies') return [];
     for (const input of req.values) {
-        const rows = await nameCandidates(db, module, input.value, req);
-        // Exact first (as typed, any case), then canonical twins, each oldest first.
-        const exact = rows.filter((r) => str(r.partnerName)?.trim().toLowerCase() === input.value.toLowerCase());
-        const canonical = rows.filter((r) => !exact.includes(r) && companyNameKey(str(r.partnerName) ?? '') === input.key);
-        for (const row of [...exact, ...canonical]) {
-            const stored = str(row.partnerName) ?? '';
-            out.push(toCandidate(module, row, { matchedField: 'partnerName', stored, input, matchKind: matchKindOf('companyName', stored, input.value) }));
-        }
+        const match = await findSameNamedOrganization(db as TransactionClient, input.value, excluded);
+        if (!match || excluded.includes(match.record.id) || !fields.includes(match.matchedField)) continue;
+        out.push(sameNamedOrganizationRow(match, input));
     }
-    return out.slice(0, req.limit);
+    return withOwners(db, module, out.slice(0, req.limit));
 }
 
 /** A `findSameNamedOrganization` match as a candidate row (no owner columns yet: `withOwners`). */
@@ -295,20 +273,13 @@ async function findSimilarNames(db: Db, req: CandidateRequest): Promise<Candidat
     const scored: CandidateRow[] = [];
     for (const input of req.values) {
         if (module === 'organizations') {
-            const rows = await nameCandidates(db, module, input.value, req);
+            const rows = await nameCandidates(db, input.value, req);
             const ranked = findSimilarOrganizations(rows as unknown as { id: string; organizationName: string; tradeName: string | null }[], input.value, { limit: NAME_CANDIDATE_LIMIT });
             for (const m of ranked) {
                 if (!FUZZY_KINDS.has(m.matchKind) || m.score < FUZZY_MIN_SCORE || !fields.includes(m.matchedField)) continue;
                 const row = m.record as unknown as Row;
                 const stored = m.matchedField === 'tradeName' ? (str(row.tradeName) ?? '') : (str(row.organizationName) ?? '');
                 scored.push(toCandidate(module, row, { matchedField: m.matchedField, stored, input, matchKind: 'fuzzy', score: m.score }));
-            }
-        } else if (module === 'partnerCompanies') {
-            const rows = await nameCandidates(db, module, input.value, req);
-            for (const row of rows) {
-                const stored = str(row.partnerName) ?? '';
-                const c = compareOrganizationNames(input.value, stored);
-                if (FUZZY_KINDS.has(c.matchKind) && c.score >= FUZZY_MIN_SCORE) scored.push(toCandidate(module, row, { matchedField: 'partnerName', stored, input, matchKind: 'fuzzy', score: c.score }));
             }
         } else {
             const first = input.value.trim().split(/\s+/)[0];

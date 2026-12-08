@@ -5,13 +5,11 @@ import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
-import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
 import StickyNote2OutlinedIcon from '@mui/icons-material/StickyNote2Outlined';
@@ -59,7 +57,6 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
     { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
     { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
-    { id: 'partner-contacts', label: 'Partner Contacts', icon: <GroupsOutlinedIcon /> },
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
     { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
     { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
@@ -67,7 +64,6 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
     { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
     { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
-    { id: 'partner-company', label: 'Partner Company', icon: <HandshakeOutlinedIcon /> },
     { id: 'security-groups', label: 'Security Groups', icon: <AdminPanelSettingsOutlinedIcon /> },
     { id: 'conversion-audit', label: 'Conversion Audit', icon: <SwapHorizOutlinedIcon /> },
 ];
@@ -81,13 +77,11 @@ export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
         'contracts',
         'history',
         'leads',
-        'partner-contacts',
         'opportunities',
         'member-organizations',
         'documents',
         'products',
         'quotations',
-        'partner-company',
         'security-groups',
     ],
     contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'history'],
@@ -185,7 +179,7 @@ export function normalizeRelatedModuleKey(moduleId: string): string {
 
 /**
  * The server module (`GET /api/related/:entityType/:id/:module`) behind a Related tab entry, or null when the tab is
- * filled in the browser (activities, history) or has no rows (documents, partner contacts…).
+ * filled in the browser (activities, history) or has no rows (documents).
  */
 export function relatedServerModule(entityType: CrmEntityType | undefined, moduleId: string): RelatedModuleKey | null {
     if (!entityType) return null;

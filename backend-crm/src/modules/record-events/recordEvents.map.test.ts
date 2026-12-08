@@ -37,7 +37,7 @@ describe('record events from audit rows', () => {
         assert.equal(recordEventTypeOf(row({ entityType: 'User' })), undefined);
         assert.equal(recordEventTypeOf(row({ entityType: 'Import', action: 'IMPORT' })), undefined);
         assert.equal(recordEventTypeOf(row({ category: 'SECURITY', action: 'ACCESS_DENIED' })), undefined);
-        for (const entityType of ['Organization', 'Contact', 'Opportunity', 'Quotation', 'Product', 'Ticket', 'Contract', 'Activity', 'PartnerCompany', 'Referral']) {
+        for (const entityType of ['Organization', 'Contact', 'Opportunity', 'Quotation', 'Product', 'Ticket', 'Contract', 'Activity', 'Referral']) {
             assert.equal(recordEventTypeOf(row({ entityType })), 'updated', entityType);
         }
     });

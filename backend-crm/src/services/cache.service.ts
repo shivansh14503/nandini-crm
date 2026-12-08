@@ -211,5 +211,4 @@ export type CachedEntity =
     | 'contracts'
     | 'activities'
     | 'referrals'
-    | 'users'
-    | 'partner-companies';
+    | 'users';

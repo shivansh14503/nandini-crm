@@ -26,7 +26,7 @@ export interface AdminCityDto {
     population: number | null;
     /** From the city master file (false = added by an admin). */
     isSeeded: boolean;
-    /** Live records (organizations, leads, quotations, partner companies) whose address uses this city. */
+    /** Live records (organizations, leads, quotations) whose address uses this city. */
     usageCount: number;
 }
 
@@ -55,11 +55,10 @@ const CITY_SELECT = { id: true, cityName: true, countryIso2: true, subdivisionCo
 type CityRow = Prisma.CityGetPayload<{ select: typeof CITY_SELECT }>;
 
 /** How each owner's records are named in the usage dialog. */
-const USAGE_SELECT: Record<CityOwner, { code?: string; name: string }> = {
+const USAGE_SELECT: Record<CityOwner, { code: string; name: string }> = {
     organization: { code: 'accountCode', name: 'organizationName' },
     lead: { code: 'leadCode', name: 'name' },
     quotation: { code: 'quotationCode', name: 'organizationName' },
-    partnerCompany: { name: 'partnerName' },
 };
 
 const toDto = (row: CityRow, usageCount = 0): AdminCityDto => ({
@@ -104,7 +103,7 @@ async function cityUsage(client: TransactionClient, cityId: number): Promise<Cit
         if (count === 0) continue;
         const { name } = USAGE_SELECT[owner];
         // Numbers without an admin-added series stay in the backend.
-        const code = owner !== 'partnerCompany' && shown.has(owner) ? USAGE_SELECT[owner].code : undefined;
+        const code = shown.has(owner) ? USAGE_SELECT[owner].code : undefined;
         const rows = await delegate.findMany({
             where,
             select: { id: true, [name]: true, ...(code ? { [code]: true } : {}) },
@@ -260,7 +259,7 @@ export const cityService = {
             const updatedRecords = await rewriteAddresses(
                 tx,
                 id,
-                (b) => Object.fromEntries([[b.cityField, cityName], ...(b.mirrorFields ?? []).map((m) => [m, cityName])]),
+                (b) => ({ [b.cityField]: cityName }),
                 actor,
             );
             await auditService.record(tx, {
@@ -308,14 +307,14 @@ export const cityService = {
                 updatedRecords = await rewriteAddresses(
                     tx,
                     id,
-                    (b) => Object.fromEntries([[b.idField, target.id], [b.cityField, target.cityName], ...(b.mirrorFields ?? []).map((m) => [m, target.cityName])]),
+                    (b) => ({ [b.idField]: target.id, [b.cityField]: target.cityName }),
                     actor,
                 );
             } else if (usage.total > 0 && action === 'clear') {
                 updatedRecords = await rewriteAddresses(
                     tx,
                     id,
-                    (b) => Object.fromEntries([[b.idField, null], [b.cityField, b.required ? '' : null], ...(b.mirrorFields ?? []).map((m) => [m, null])]),
+                    (b) => ({ [b.idField]: null, [b.cityField]: b.required ? '' : null }),
                     actor,
                 );
             }

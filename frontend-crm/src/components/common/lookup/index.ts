@@ -6,8 +6,6 @@ export { ContactLookupModal } from './ContactLookupModal';
 export {
     NatureOfCallLookupModal,
     OpportunityLookupModal,
-    PartnerCompanyLookupModal,
-    PartnerCompanyContactLookupModal,
     ProductLookupModal,
     ReferralLookupModal,
 } from './PresetLookupModals';

@@ -67,8 +67,6 @@ const LOADERS: Partial<Record<AuditEntityType, Loader>> = {
             r.id,
             { code: r.productCode, label: r.productName },
         ]),
-    PartnerCompany: async (c, ids) =>
-        (await c.partnerCompany.findMany({ ...inIds(ids), select: { id: true, partnerName: true } })).map((r) => [r.id, { label: r.partnerName }]),
     Referral: async (c, ids) =>
         (await c.referral.findMany({ ...inIds(ids), select: { id: true, name: true } })).map((r) => [r.id, { label: r.name }]),
     User: async (c, ids) =>

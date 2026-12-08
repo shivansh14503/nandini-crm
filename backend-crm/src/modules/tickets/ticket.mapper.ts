@@ -32,8 +32,6 @@ export interface TicketDto {
     problemObserved: string;
     rca: string;
     addDescription: string;
-    partnerCompany: string;
-    partnerCompanyContact: string;
     createdAt: string;
     updatedAt: string;
     createdBy: string;
@@ -72,8 +70,6 @@ export function toTicketDto(row: Ticket): TicketDto {
         problemObserved: text(row.problemObserved),
         rca: text(row.rca),
         addDescription: text(row.addDescription),
-        partnerCompany: text(row.partnerCompany),
-        partnerCompanyContact: text(row.partnerCompanyContact),
         createdAt: toIso(row.createdAt),
         updatedAt: toIso(row.updatedAt),
         createdBy: row.createdBy,
@@ -113,7 +109,5 @@ export function toTicketData(
         accountAddress: nullable(input.accountAddress),
         leftJob: input.leftJob,
         assignedTo: input.assignedTo,
-        partnerCompany: nullable(input.partnerCompany),
-        partnerCompanyContact: nullable(input.partnerCompanyContact),
     };
 }

@@ -1,18 +1,8 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
 import { isGstRegistrationType, isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '../config/constants';
-import { GST_REGEX, configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodEmailOptional, zodGstOptional, zodIfscOptional, zodPanOptional, zodPhoneOptional, zodPostalCodeOptional } from './common';
+import { GST_REGEX, configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredText, zodGstOptional, zodIfscOptional, zodPanOptional, zodPostalCodeOptional } from './common';
 import { corporateEmailSchema } from './contact.schema';
-
-export const partnerCompanySchema = z.object({
-    id: z.string(),
-    partnerCompanyName: requiredString('Partner Company Name'),
-    relationshipType: optionalString,
-    contactPerson: optionalString,
-    contactEmail: zodEmailOptional,
-    contactPhone: zodPhoneOptional,
-    status: z.enum(['Active', 'Inactive']).default('Active'),
-});
 
 /** Field rules of the Organization form (Convert Lead reuses them for the organization it creates). */
 export const organizationFieldsSchema = z.object({
@@ -80,9 +70,6 @@ export const organizationFieldsSchema = z.object({
         typeOfAccount: optionalString,
         bankAddress: optionalText('Bank Address', L.address),
 
-        // Partner Company
-        partnerCompanies: z.array(z.union([z.string(), partnerCompanySchema])).default([]),
-        partnerCompany: optionalString,
 
         /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
         customFields: customFieldsSchema,

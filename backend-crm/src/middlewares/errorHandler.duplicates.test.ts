@@ -59,13 +59,11 @@ describe('error handler: duplicate rules (DAT-01)', () => {
         assert.equal('duplicates' in handle(new Error('x')).body, false);
     });
 
-    it("marks partnerName on the partner name index's P2002", () => {
-        const err = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test', meta: { target: 'PartnerCompany_partnerName_key' } });
+    it('answers a unique index P2002 with DUPLICATE_RECORD and no field errors', () => {
+        const err = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test', meta: { target: 'Product_productCode_key' } });
         const [status, body] = fromPrismaError(err)!;
         assert.equal(status, 409);
         assert.equal(body.code, 'DUPLICATE_RECORD');
-        assert.deepEqual(body.errors?.[0].path, ['partnerName']);
-        const other = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test', meta: { target: 'Product_productCode_key' } });
-        assert.equal(fromPrismaError(other)![1].errors, undefined);
+        assert.equal(body.errors, undefined);
     });
 });

@@ -12,7 +12,7 @@ import type { LeaverParams } from './massAction.runner.js';
 import { memoryStore } from './testing/memoryStore.js';
 
 const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all' };
-const MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products', 'partnerCompanies'];
+const MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products'];
 const HR: AuthUser = { id: 7, username: 'hr', role: 'HR Admin' };
 const LEAVER = { id: 42, username: 'asha', fullName: 'Asha Rao', role: 'Sales', isActive: false };
 const BOSS = { id: 1, username: 'root', fullName: 'Root', role: 'Super Admin', isActive: false };
@@ -258,11 +258,9 @@ describe('leaver record transfer: selection SQL', () => {
         assert.deepEqual(ownerSql('contacts', { ...leaver, fullName: 'ASHA' }, ctx).values, ['asha']);
     });
 
-    it('counts organizations and partner companies without an owner as their creator’s', () => {
-        for (const module of ['organizations', 'partner-companies'] as const) {
-            const sql = flat(ownerSql(module, leaver, ctx));
-            assert.match(sql, /IS NULL OR LTRIM\(RTRIM\(\[(org|p)\]\.\[assignedTo\]\)\) = ''\) AND LTRIM\(RTRIM\(\[(org|p)\]\.\[createdBy\]\)\)/);
-        }
+    it('counts organizations without an owner as their creator’s', () => {
+        const sql = flat(ownerSql('organizations', leaver, ctx));
+        assert.match(sql, /IS NULL OR LTRIM\(RTRIM\(\[org\]\.\[assignedTo\]\)\) = ''\) AND LTRIM\(RTRIM\(\[org\]\.\[createdBy\]\)\)/);
         assert.doesNotMatch(flat(ownerSql('leads', leaver, ctx)), /createdBy/);
     });
 
@@ -294,7 +292,6 @@ describe('leaver record transfer: selection SQL', () => {
         assert.match(flat(open('referrals')), /\[r\]\.\[status\]/);
         assert.deepEqual(open('activities').values, ['Planned']);
         assert.equal(flat(open('contacts')), '1 = 1');
-        assert.equal(flat(open('partner-companies')), '1 = 1');
         // No closing statuses configured: every lead is open.
         assert.equal(flat(openSql('leads', { ...ctx, closingStatuses: [] })), '1 = 1');
         // Renamed Quote Stages (CRM-239) come from the context; none left: every quotation is open.

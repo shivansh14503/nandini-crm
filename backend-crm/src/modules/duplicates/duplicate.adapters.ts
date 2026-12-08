@@ -77,7 +77,7 @@ export async function legacyCheckDuplicates(query: unknown, user: AuthUser): Pro
     return result;
 }
 
-const TAX_MODULE: Record<TaxIdOwner, DupModule> = { organization: 'organizations', partnerCompany: 'partnerCompanies', lead: 'leads' };
+const TAX_MODULE: Record<TaxIdOwner, DupModule> = { organization: 'organizations', lead: 'leads' };
 
 export interface TaxIdHolderVerdict extends TaxIdHolder {
     /** Block: the save is refused; warn: the user may save after confirming. */
@@ -91,7 +91,6 @@ function holderName(hit: DuplicateHit): string {
     if (!hit.visible) return "a record you can't open";
     const { module, name, organizationName, code } = hit.target;
     if (module === 'organizations') return `organization "${name}"`;
-    if (module === 'partnerCompanies') return `partner company "${name}"`;
     return code ? `lead ${code} (${organizationName || name})` : `lead "${organizationName || name}"`;
 }
 

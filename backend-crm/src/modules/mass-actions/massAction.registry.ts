@@ -10,8 +10,6 @@ import { opportunityListQueries } from '../opportunities/opportunity.listQuery.j
 import { opportunityService } from '../opportunities/opportunity.service.js';
 import { organizationListQueries } from '../organizations/organization.listQuery.js';
 import { organizationService } from '../organizations/organization.service.js';
-import { partnerCompanyListQueries } from '../partner-companies/partnerCompany.listQuery.js';
-import { partnerCompanyService } from '../partner-companies/partnerCompany.service.js';
 import { productListQueries } from '../products/product.listQuery.js';
 import { productService } from '../products/product.service.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
@@ -41,5 +39,4 @@ export const MASS_RUNTIME: Readonly<Record<MassModuleKey, MassModuleRuntime>> = 
     referrals: { queries: referralListQueries, service: referralService },
     activities: { queries: activityListQueries, service: activityService },
     products: { queries: productListQueries, service: productService },
-    'partner-companies': { queries: partnerCompanyListQueries, service: partnerCompanyService },
 };

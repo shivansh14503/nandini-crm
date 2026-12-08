@@ -13,7 +13,6 @@ import { contactRowsByIds } from '../contacts/contact.listQuery.js';
 import { leadService } from '../leads/lead.service.js';
 import { opportunityFullRowsByIds } from '../opportunities/opportunity.listQuery.js';
 import { organizationService } from '../organizations/organization.service.js';
-import { partnerCompanyService } from '../partner-companies/partnerCompany.service.js';
 import { productService } from '../products/product.service.js';
 import { quotationService } from '../quotations/quotation.service.js';
 import { ticketService } from '../tickets/ticket.service.js';
@@ -36,7 +35,6 @@ export const GLOBAL_SEARCH_CATEGORIES = [
     'tickets',
     'contracts',
     'products',
-    'partnerCompanies',
 ] as const;
 export type GlobalSearchCategory = (typeof GLOBAL_SEARCH_CATEGORIES)[number];
 
@@ -781,7 +779,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     category: 'products',
                     title: p.productName,
                     subtitle,
-                    // Products carry a Status (Active / Inactive), not an isActive flag like partner companies.
+                    // Products carry a Status (Active / Inactive) instead of an isActive flag.
                     meta: p.status === 'Active' ? undefined : p.status,
                     match: findMatch(t, [p.productName, subtitle], [
                         ['Manufacturer', p.manufacturer],
@@ -793,89 +791,6 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         );
     },
 
-    partnerCompanies: (ctx) => {
-        const { t } = ctx;
-        const contactPhones = phoneClauses(t, ['mobile', 'officePhone'] as const);
-        const clauses: Prisma.PartnerCompanyWhereInput[] | null = t.code
-            ? null
-            : t.gst
-              ? [{ gstNumber: { startsWith: t.gst } }]
-              : t.pan
-                ? [{ panNumber: t.pan }, { gstNumber: { contains: t.pan } }]
-                : nonEmpty<Prisma.PartnerCompanyWhereInput>([
-                      ...(t.text
-                          ? [
-                                { partnerName: { contains: t.q } },
-                                { principalCompany: { contains: t.q } },
-                                { email: { contains: t.q } },
-                                { emailAddressJson: { contains: t.q } },
-                                { contacts: { some: { OR: [{ name: { contains: t.q } }, { email: { contains: t.q } }] } } },
-                            ]
-                          : []),
-                      ...(t.text && t.token
-                          ? [{ gstNumber: { contains: t.token } }, { panNumber: { contains: t.token } }, { cinNo: { contains: t.token } }]
-                          : []),
-                      ...phoneClauses(t, ['officePhone'] as const),
-                      ...(contactPhones.length > 0 ? [{ contacts: { some: { OR: contactPhones } } }] : []),
-                      ...(t.digits ? [{ accountNo: { contains: t.digits } }] : []),
-                  ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            where,
-            (w) =>
-                prisma.partnerCompany.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        partnerName: true,
-                        natureOfPartner: true,
-                        city: true,
-                        isActive: true,
-                        principalCompany: true,
-                        officePhone: true,
-                        email: true,
-                        emailAddressJson: true,
-                        gstNumber: true,
-                        panNumber: true,
-                        cinNo: true,
-                        accountNo: true,
-                        contacts: { select: { name: true, mobile: true, officePhone: true, email: true }, take: 20 },
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.partnerCompany.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (p) => {
-                const subtitle = joinParts(p.natureOfPartner, p.city);
-                const emails = [...new Set([p.email, ...parseEmails(p.emailAddressJson)].filter((e): e is string => Boolean(e)))];
-                return {
-                    id: p.id,
-                    category: 'partnerCompanies',
-                    title: p.partnerName,
-                    subtitle,
-                    meta: p.isActive ? undefined : 'Inactive',
-                    match: findMatch(t, [p.partnerName, subtitle], [
-                        ['PAN', p.panNumber],
-                        ['GSTIN', p.gstNumber],
-                        ['Bank A/c', p.accountNo, maskAccount],
-                        ['CIN', p.cinNo],
-                        ['Phone', p.officePhone],
-                        ...emails.map((e) => ['Email', e] as Candidate),
-                        ['Principal company', p.principalCompany],
-                        ...p.contacts.flatMap((c): Candidate[] => [
-                            ['Contact', c.name],
-                            ['Contact mobile', c.mobile, (v) => joinParts(c.name, v)],
-                            ['Contact phone', c.officePhone, (v) => joinParts(c.name, v)],
-                            ['Contact email', c.email, (v) => joinParts(c.name, v)],
-                        ]),
-                    ]),
-                    href: `/partner-companies/${p.id}`,
-                };
-            },
-        );
-    },
 };
 
 /**
@@ -990,5 +905,4 @@ const RECORD_LOADERS: Record<GlobalSearchCategory, (ids: string[], user: AuthUse
     tickets: (ids) => ticketService.listByIds(ids),
     contracts: (ids) => contractService.listByIds(ids),
     products: (ids) => productService.listByIds(ids),
-    partnerCompanies: (ids) => partnerCompanyService.listByIds(ids),
 };

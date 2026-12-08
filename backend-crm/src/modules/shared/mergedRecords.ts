@@ -7,7 +7,7 @@ import { assertDeletedRow } from './transactions.js';
  * Merged records (admin plan DAT-02): a lead, contact or organization merged into another is soft-deleted and points at
  * the survivor (`mergedIntoId`). It must never come back through a plain restore (Admin › Audit Log Restore, the
  * future DAT-06 recycle bin): its related records now sit on the survivor, so only the merge's own undo may bring it
- * back. Referrals, partner companies and products can't be merged and have no such column.
+ * back. Referrals and products can't be merged and have no such column.
  */
 
 type Db = TransactionClient | typeof prisma;

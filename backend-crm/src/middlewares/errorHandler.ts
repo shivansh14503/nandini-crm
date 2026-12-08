@@ -69,8 +69,6 @@ export function fromPrismaError(error: Prisma.PrismaClientKnownRequestError): [n
                 status: 'error',
                 code: 'DUPLICATE_RECORD',
                 message,
-                // The partner name's unique index (it covers deleted partner companies too): the form marks the field.
-                ...(fields && /partnerName/i.test(fields) ? { errors: [{ message, path: ['partnerName'] }] } : {}),
             }];
         }
         case 'P2025':

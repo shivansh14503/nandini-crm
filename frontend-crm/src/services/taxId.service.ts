@@ -5,5 +5,5 @@
  */
 
 /** Which kind of record a GSTIN / PAN belongs to (mirrors the backend's `TaxIdOwner`). */
-export type TaxIdOwner = 'organization' | 'partnerCompany' | 'lead';
+export type TaxIdOwner = 'organization' | 'lead';
 export type TaxIdField = 'gstNumber' | 'panNumber';

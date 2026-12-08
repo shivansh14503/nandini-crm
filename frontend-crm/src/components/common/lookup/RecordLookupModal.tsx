@@ -2,26 +2,19 @@
 
 import React from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import { resolveLookupRecord, resolvePartnerRecord, type ResolveLookupKind } from '@/hooks/queries/useRecordLookups';
+import { resolveLookupRecord, type ResolveLookupKind } from '@/hooks/queries/useRecordLookups';
 import { findCrmUser, getNatureOfCalls } from '@/services/masterData.store';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
 import type { EntityLookupModalProps, LookupKind, LookupRecordMap } from '@/types/lookup.types';
 import type { ExtendedOrganization } from '@/types/organization.types';
-import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
 import type { Referral } from '@/types/referral.types';
 import { canonicalizeOrgName } from '@/utils/organizationName';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { UserLookupModal } from './UserLookupModal';
 import { OrganizationLookupModal } from './OrganizationLookupModal';
 import { ContactLookupModal } from './ContactLookupModal';
-import {
-    NatureOfCallLookupModal,
-    OpportunityLookupModal,
-    PartnerCompanyLookupModal,
-    PartnerCompanyContactLookupModal,
-    ReferralLookupModal,
-} from './PresetLookupModals';
+import { NatureOfCallLookupModal, OpportunityLookupModal, ReferralLookupModal } from './PresetLookupModals';
 
 const LOOKUP_MODALS: { [K in LookupKind]: React.ComponentType<EntityLookupModalProps<LookupRecordMap[K]>> } = {
     user: UserLookupModal,
@@ -29,8 +22,6 @@ const LOOKUP_MODALS: { [K in LookupKind]: React.ComponentType<EntityLookupModalP
     contact: ContactLookupModal,
     opportunity: OpportunityLookupModal,
     natureOfCall: NatureOfCallLookupModal,
-    partnerCompany: PartnerCompanyLookupModal,
-    partnerCompanyContact: PartnerCompanyContactLookupModal,
     referral: ReferralLookupModal,
 };
 
@@ -41,8 +32,6 @@ export const LOOKUP_DISPLAY_VALUE: { [K in LookupKind]: (record: LookupRecordMap
     contact: (c) => c.name,
     opportunity: opportunityLabel,
     natureOfCall: (n) => n.name,
-    partnerCompany: (p) => p.partnerName,
-    partnerCompanyContact: (c) => c.name,
     referral: (r) => r.name,
 };
 
@@ -67,10 +56,6 @@ export interface LookupRecordPools {
     opportunities?: Opportunity[];
     /** Active referrals. */
     referrals?: Referral[];
-    /** Active partner companies. */
-    partnerCompanies?: PartnerCompany[];
-    /** Active partner contacts. */
-    partnerContacts?: PartnerCompanyContact[];
 }
 
 /** Resolves a typed / autocompleted field value back to its record (exact, case-insensitive match). */
@@ -92,10 +77,6 @@ export function findLookupRecord<K extends LookupKind>(
             return findByLabel(pools.opportunities ?? [], opportunityLabel, value) as LookupRecordMap[K] | undefined;
         case 'natureOfCall':
             return findByLabel(getNatureOfCalls(), (n) => n.name, value) as LookupRecordMap[K] | undefined;
-        case 'partnerCompany':
-            return findByLabel(pools.partnerCompanies ?? [], (p) => p.partnerName, value) as LookupRecordMap[K] | undefined;
-        case 'partnerCompanyContact':
-            return findByLabel(pools.partnerContacts ?? [], (c) => c.name, value) as LookupRecordMap[K] | undefined;
         case 'referral':
             return findByLabel(pools.referrals ?? [], (r) => r.name, value) as LookupRecordMap[K] | undefined;
     }
@@ -109,33 +90,21 @@ const SERVER_RESOLVED: { [K in LookupKind]?: ResolveLookupKind } = {
     referral: 'referral',
 };
 
-/** Partner masters: matched by name among the server's search answer (`GET /api/lookups/partner-*?search`). */
-const PARTNER_RESOLVED: { [K in LookupKind]?: 'partnerCompany' | 'partnerContact' } = {
-    partnerCompany: 'partnerCompany',
-    partnerCompanyContact: 'partnerContact',
-};
-
 /** Whether `kind`'s typed values are resolved on the server (async) rather than from master data. */
-export const isServerResolvedLookupKind = (kind: LookupKind): boolean => SERVER_RESOLVED[kind] !== undefined || PARTNER_RESOLVED[kind] !== undefined;
+export const isServerResolvedLookupKind = (kind: LookupKind): boolean => SERVER_RESOLVED[kind] !== undefined;
 
 /**
  * The record a typed / autocompleted field value names, with the same rules as the pickers: organizations by exact
  * name, else the same legal name written differently; contacts by name, still in their job first; opportunities by
  * label, those of `preferOrganization` (contains) first; Active referrals by name. Those four ask the server (within
- * the user's View scope, no table download); active partner companies and contacts (a contact of
- * `preferPartnerCompany` first) ask the partner lookups; users and nature of calls come from master data.
+ * the user's View scope, no table download); users and nature of calls come from master data.
  */
 export async function resolveLookupRecordValue<K extends LookupKind>(
     queryClient: QueryClient,
     kind: K,
     value: string,
-    options: { preferOrganization?: string; preferPartnerCompany?: string } = {}
+    options: { preferOrganization?: string } = {}
 ): Promise<LookupRecordMap[K] | undefined> {
-    const partnerKind = PARTNER_RESOLVED[kind];
-    if (partnerKind) {
-        const record = await resolvePartnerRecord(queryClient, partnerKind, value, { partnerCompany: options.preferPartnerCompany });
-        return (record ?? undefined) as LookupRecordMap[K] | undefined;
-    }
     const serverKind = SERVER_RESOLVED[kind];
     if (!serverKind) return findLookupRecord(kind, value);
     if (!value.trim()) return undefined;

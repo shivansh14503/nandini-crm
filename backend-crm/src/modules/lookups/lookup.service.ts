@@ -25,7 +25,7 @@ import { isListed, loadAssignScope, mayAssign } from '../assignment/assignmentPo
  * (Admin › Roles, the same row scope as the module's list); a role without View there gets an empty list. Only a
  * user who sees every record (View = All) shares the cached unfiltered list. Products are the catalogue (no owner
  * column) and stay open to every signed-in user, as before. Lists that CRM writes change
- * (organizations, contacts, products, partner companies and their contacts, cities) are dropped by those writes
+ * (organizations, contacts, products, cities) are dropped by those writes
  * (`cache:lookups:<entity>*`, `cache:address-master:cities:*`) and read with `getOrSetGuarded`, so a list read while
  * a write commits is never cached; so does the user directory (company emails are edited on Admin › Integrations).
  * Lists the CRM never writes (nature of calls, countries and states) only expire by TTL and use plain `getOrSet`.
@@ -42,7 +42,7 @@ export const lookupQuerySchema = z.object({
 
 /** Live GSTIN / PAN duplicate check for the forms (see `findTaxIdHolders`). */
 export const taxIdHoldersQuerySchema = z.object({
-    owner: z.enum(['organization', 'partnerCompany', 'lead']),
+    owner: z.enum(['organization', 'lead']),
     gstNumber: z.string().trim().max(15).optional(),
     panNumber: z.string().trim().max(10).optional(),
     excludeId: z.string().trim().max(64).optional(),
@@ -236,16 +236,6 @@ export const opportunitiesLookupQuerySchema = lookupQuerySchema.extend({
     /** Organization name contains (case-insensitive), as the opportunity picker's organization filter. */
     organizationName: z.string().trim().max(200).optional().catch(undefined),
     match: matchSchema,
-});
-export const partnerCompaniesQuerySchema = z.object({
-    search: z.string().trim().max(100).optional().catch(undefined),
-    limit: z.coerce.number().int().min(1).max(200).optional().catch(undefined),
-});
-export const partnerContactsQuerySchema = z.object({
-    partnerCompany: z.string().trim().max(200).optional(),
-    partnerCompanyId: z.string().trim().max(50).optional(),
-    search: z.string().trim().max(100).optional().catch(undefined),
-    limit: z.coerce.number().int().min(1).max(200).optional().catch(undefined),
 });
 
 /** Records of `module` the user may view, as a Prisma `where` part (AND it). */
@@ -549,72 +539,6 @@ export const lookupService = {
                 orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
             }),
         );
-    },
-
-    /**
-     * `PartnerCompany[]` (active). `?search` (partner name contains, case-insensitive) and `?limit` narrow it; without
-     * them the whole (small, cached) master, as before.
-     */
-    async partnerCompanies(query?: unknown) {
-        const { search, limit } = partnerCompaniesQuerySchema.parse(query ?? {});
-        const all = await this.allPartnerCompanies();
-        const q = search?.toLowerCase();
-        const matched = q ? all.filter((p) => p.partnerName.toLowerCase().includes(q)) : all;
-        return limit ? matched.slice(0, limit) : matched;
-    },
-
-    /** The cached active partner companies. */
-    async allPartnerCompanies() {
-        return cacheService.getOrSetGuarded(CACHE_KEYS.lookups('partner-companies'), MASTER_TTL_SECONDS, async () => {
-            const rows = await prisma.partnerCompany.findMany({ where: { isActive: true, isDeleted: false }, orderBy: { partnerName: 'asc' } });
-            return rows.map((p) => ({
-                id: p.id,
-                partnerName: p.partnerName,
-                natureOfPartner: p.natureOfPartner ?? '',
-                officePhone: p.officePhone ?? '',
-                email: p.email ?? '',
-                city: p.city ?? '',
-                billingCountry: p.billingCountry ?? '',
-                assignedTo: p.assignedTo ?? '',
-                createdAt: p.createdAt.toISOString(),
-            }));
-        });
-    },
-
-    /**
-     * `PartnerCompanyContact[]` (active), optionally for one partner company (by name or id), `?search` (name, mobile
-     * or email contains, case-insensitive) and `?limit`.
-     */
-    async partnerContacts(query: unknown) {
-        const { partnerCompany, partnerCompanyId, search, limit } = partnerContactsQuerySchema.parse(query ?? {});
-        // v2 key: the rows gained partnerCompanyId (an older cached list without it is never read).
-        const all = await cacheService.getOrSetGuarded(CACHE_KEYS.lookups('partner-contacts:v2'), MASTER_TTL_SECONDS, async () => {
-            const rows = await prisma.partnerCompanyContact.findMany({
-                where: { isActive: true, partnerCompany: { isActive: true, isDeleted: false } },
-                include: { partnerCompany: { select: { partnerName: true } } },
-                orderBy: { name: 'asc' },
-            });
-            return rows.map((c) => ({
-                id: c.id,
-                name: c.name,
-                designation: c.designation ?? '',
-                partnerCompany: c.partnerCompany.partnerName,
-                partnerCompanyId: c.partnerCompanyId,
-                mobile: c.mobile ?? '',
-                officePhone: c.officePhone ?? undefined,
-                email: c.email ?? '',
-                location: c.location ?? '',
-            }));
-        });
-        const target = partnerCompany?.toLowerCase();
-        const q = search?.toLowerCase();
-        const matched = all.filter(
-            (c) =>
-                (!target || c.partnerCompany.toLowerCase() === target) &&
-                (!partnerCompanyId || c.partnerCompanyId === partnerCompanyId) &&
-                (!q || [c.name, c.mobile, c.email].some((v) => (v ?? '').toLowerCase().includes(q))),
-        );
-        return limit ? matched.slice(0, limit) : matched;
     },
 
     /** ISO 3166 countries and subdivisions (`CountryMasterItem` / `StateRegionMasterItem`); `?country=IN` narrows subdivisions. */

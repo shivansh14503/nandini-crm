@@ -40,11 +40,6 @@ export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
         panNumber: { label: 'PAN', kind: 'pan', methods: ['pan'] },
         corporateEmails: { label: 'Corporate emails', kind: 'email', methods: ['email'] },
     },
-    partnerCompanies: {
-        partnerName: { label: 'Partner name', kind: 'companyName', methods: ['exact', 'companyName', 'fuzzyName'] },
-        gstNumber: { label: 'GSTIN', kind: 'gstin', methods: ['gstin'] },
-        panNumber: { label: 'PAN', kind: 'pan', methods: ['pan'] },
-    },
     referrals: {
         mobile: { label: 'Mobile', kind: 'phone', methods: ['phone'] },
         emailAddress: { label: 'Email', kind: 'email', methods: ['email'] },
@@ -55,16 +50,13 @@ export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
     },
 };
 
-/**
- * The columns a kind of value can be matched **against**, per target module. Partner emails are left out: they sit in
- * `emailAddressJson`, which has no index.
- */
+/** The columns a kind of value can be matched **against**, per target module. */
 export const TARGET_FIELDS: Record<ValueKind, Partial<Record<DupModule, string[]>>> = {
     phone: { leads: ['mobile', 'otherPhone'], contacts: ['mobile', 'officePhone'], referrals: ['mobile'] },
     email: { leads: ['emailAddress'], contacts: ['emailAddress'], organizations: ['corporateEmails'], referrals: ['emailAddress'] },
-    gstin: { leads: ['gstNumber'], organizations: ['gstNumber'], partnerCompanies: ['gstNumber'] },
-    pan: { organizations: ['panNumber'], partnerCompanies: ['panNumber'] },
-    companyName: { organizations: ['organizationName', 'tradeName'], partnerCompanies: ['partnerName'] },
+    gstin: { leads: ['gstNumber'], organizations: ['gstNumber'] },
+    pan: { organizations: ['panNumber'] },
+    companyName: { organizations: ['organizationName', 'tradeName'] },
     personName: { leads: ['name'], contacts: ['name'], referrals: ['name'] },
     productName: { products: ['productName'] },
 };
@@ -74,7 +66,6 @@ export const ALLOWED_TARGET_MODULES: Record<DupModule, DupModule[]> = {
     leads: ['leads', 'contacts', 'organizations'],
     contacts: ['contacts', 'leads', 'organizations'],
     organizations: ['organizations'],
-    partnerCompanies: ['partnerCompanies'],
     referrals: ['referrals'],
     products: ['products'],
 };
@@ -97,7 +88,6 @@ export const MODULE_LABELS: Record<DupModule, string> = {
     leads: 'Leads',
     contacts: 'Contacts',
     organizations: 'Organizations',
-    partnerCompanies: 'Partner companies',
     referrals: 'Referrals',
     products: 'Products',
 };
@@ -107,7 +97,6 @@ export const MODULE_NOUNS: Record<DupModule, { noun: string; article: 'a' | 'an'
     leads: { noun: 'lead', article: 'a' },
     contacts: { noun: 'contact', article: 'a' },
     organizations: { noun: 'organization', article: 'an' },
-    partnerCompanies: { noun: 'partner company', article: 'a' },
     referrals: { noun: 'referral', article: 'a' },
     products: { noun: 'product', article: 'a' },
 };
@@ -148,7 +137,7 @@ export const ON_UPDATE_LABELS: Record<OnUpdate, string> = {
     never: 'Never',
 };
 
-export const SCOPE_LABELS: Record<TargetScope, string> = { live: 'Live records', open: 'Open leads', all: 'Including deleted' };
+export const SCOPE_LABELS: Record<TargetScope, string> = { live: 'Live records', open: 'Open leads' };
 
 /** The label of a target column: the catalog label of that module's field, else the key. */
 export function targetFieldLabel(module: DupModule, field: string): string {

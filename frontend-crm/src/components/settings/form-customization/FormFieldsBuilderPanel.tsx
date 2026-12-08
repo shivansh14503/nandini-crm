@@ -804,7 +804,7 @@ function SharedPlaces({ places }: { places: FieldPlace[] }) {
                 </Box>
             </Tooltip>
             {places.map((p) => {
-                const color = getModuleColor(p.module === 'convert' ? 'leads' : p.module === 'partner-companies' ? 'partnerCompanies' : p.module);
+                const color = getModuleColor(p.module === 'convert' ? 'leads' : p.module);
                 return (
                     <Tooltip key={p.key} title={describePlace(p)} arrow>
                         <Box

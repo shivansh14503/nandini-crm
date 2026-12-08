@@ -21,7 +21,6 @@ export const SUBMODULE_IDS = [
     'organizations',
     'member-organizations',
     'contacts',
-    'partner-contacts',
     'leads',
     'opportunities',
     'quotations',
@@ -29,7 +28,6 @@ export const SUBMODULE_IDS = [
     'contracts',
     'tickets',
     'documents',
-    'partner-company',
     'security-groups',
     'conversion-audit',
 ] as const;

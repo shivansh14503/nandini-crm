@@ -5,7 +5,6 @@ import { invalidateCityCaches } from '../modules/cities/city.service.js';
 import { domainMailStatus } from '../modules/email-verification/localChecks.js';
 import { formConfigService, invalidateFormConfigCaches } from '../modules/form-configs/formConfig.service.js';
 import { invalidateUserLookupCaches, lookupService } from '../modules/lookups/lookup.service.js';
-import { invalidatePartnerCaches } from '../modules/partner-companies/partnerCompany.service.js';
 import { searchService } from '../modules/search/search.service.js';
 import { invalidateUserCaches } from '../modules/users/userEmail.service.js';
 import { auditService } from './audit.service.js';
@@ -64,8 +63,6 @@ describe('cached reads', () => {
         await lookupService.organizations({}, admin);
         await lookupService.contacts({ limit: '20' }, admin);
         await lookupService.products({});
-        await lookupService.partnerCompanies();
-        await lookupService.partnerContacts({});
         await lookupService.cities({ country: 'IN', state: 'IN-DL' });
         await formConfigService.getAllConfigs();
         await formConfigService.getAllConfigs(true);
@@ -80,8 +77,6 @@ describe('cached reads', () => {
             ['cache:lookups:organizations:50', 'organization writes', () => cacheService.invalidateEntityCaches('organizations')],
             ['cache:lookups:contacts:20', 'contact writes', () => cacheService.invalidateEntityCaches('contacts')],
             ['cache:lookups:products:50', 'product writes', () => cacheService.invalidateEntityCaches('products')],
-            ['cache:lookups:partner-companies', 'partner company writes', invalidatePartnerCaches],
-            ['cache:lookups:partner-contacts:v2', 'partner company writes', invalidatePartnerCaches],
             ['cache:address-master:cities:IN-DL:20', 'city admin writes', () => invalidateCityCaches()],
             ['cache:lookups:form-configs:active', 'form-config writes', invalidateFormConfigCaches],
             ['cache:lookups:form-configs:all', 'form-config writes', invalidateFormConfigCaches],

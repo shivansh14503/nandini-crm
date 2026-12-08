@@ -12,15 +12,13 @@ import { getSubdivision, resolveCountry, resolveSubdivision } from './addressPla
  * writes the new name through to every block that references the city.
  */
 
-export type CityOwner = 'organization' | 'lead' | 'quotation' | 'partnerCompany';
+export type CityOwner = 'organization' | 'lead' | 'quotation';
 
 export interface CityAddressBlock {
     idField: string;
     cityField: string;
     stateField: string;
     countryField: string;
-    /** Other columns that mirror this block's city name (partner companies' lookup `city`). */
-    mirrorFields?: string[];
     /** Column is NOT NULL: a cleared city is stored as ''. */
     required?: boolean;
 }
@@ -37,14 +35,12 @@ export const CITY_ADDRESS_BLOCKS: Record<CityOwner, CityAddressBlock[]> = {
     organization: [block('billing'), block('shipping')],
     lead: [block('primary'), block('other')],
     quotation: [block('billing', { required: true }), block('shipping')],
-    partnerCompany: [block('billing', { mirrorFields: ['city'] }), block('shipping')],
 };
 
 export const CITY_OWNER_LABELS: Record<CityOwner, { singular: string; plural: string; entity: CachedEntity }> = {
     organization: { singular: 'organization', plural: 'organizations', entity: 'organizations' },
     lead: { singular: 'lead', plural: 'leads', entity: 'leads' },
     quotation: { singular: 'quotation', plural: 'quotations', entity: 'quotations' },
-    partnerCompany: { singular: 'partner company', plural: 'partner companies', entity: 'partner-companies' },
 };
 
 export const CITY_OWNERS = Object.keys(CITY_ADDRESS_BLOCKS) as CityOwner[];
@@ -126,7 +122,6 @@ export async function resolveAddressPlaces<T extends object>(client: Transaction
 
         if (!name) {
             row[b.idField] = null;
-            for (const mirror of b.mirrorFields ?? []) row[mirror] = row[b.cityField] ?? null;
             continue;
         }
         const city = await findCity(client, memo, { subdivisionCode: state?.subdivisionCode, countryIso2: country.iso2Code }, name);
@@ -137,7 +132,6 @@ export async function resolveAddressPlaces<T extends object>(client: Transaction
         }
         row[b.idField] = city.id;
         row[b.cityField] = city.cityName;
-        for (const mirror of b.mirrorFields ?? []) row[mirror] = city.cityName;
         // A city picked without a state (country-wide search) fills its state in.
         if (!state && city.subdivisionCode && b.stateField in row) {
             const cityState = await getSubdivision(city.subdivisionCode);
@@ -177,7 +171,6 @@ export async function linkAddressCities(client: TransactionClient = prisma): Pro
                     continue;
                 }
                 const data: Record<string, unknown> = { [b.idField]: city.id, [b.cityField]: city.cityName };
-                for (const mirror of b.mirrorFields ?? []) data[mirror] = city.cityName;
                 await delegate.updateMany({ where: { id: r.id }, data });
                 linked++;
             }
