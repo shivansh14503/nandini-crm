@@ -20,6 +20,8 @@ import {
     textWithDefault,
 } from '../../validators/common.js';
 import { requiredLineItemListSchema, roundOffSchema } from '../shared/lineItems.js';
+import { BASE_CURRENCY, toCurrencyCode } from '../currencies/currency.catalog.js';
+import { exchangeRateSchema } from '../currencies/currencies.setting.js';
 
 /**
  * The built-in Quote Stages (QUOTE_STAGES in frontend-crm/src/types/quotation.types.ts). An admin may rename them
@@ -69,8 +71,21 @@ export const quotationInputSchema = z.preprocess(
             productCategory: stringList('Product Category', 30, L.option).optional(),
 
             // Line items
-            // The quotation's currency (Jira CRM-111: set per quotation, not on the opportunity).
-            currency: optionalText('Currency', 30),
+            // The quotation's currency (Jira CRM-111: set per quotation, not on the opportunity), stored as its ISO code
+            // (CRM-291); a name or a label saved before (`US Dollar: $`) is read as its code. Not sent: INR.
+            currency: z
+                .string({ error: 'Currency must be text.' })
+                .trim()
+                .max(30)
+                .nullish()
+                .transform((value, ctx) => {
+                    const code = toCurrencyCode(value);
+                    if (!code) ctx.addIssue({ code: 'custom', message: 'Pick a currency from the list.' });
+                    return code ?? BASE_CURRENCY;
+                }),
+            // Rupees for one unit of the currency (CRM-291). INR always saves 1; another currency needs one
+            // (quotationExchangeRate), except quotations saved before rates existed, which may keep none.
+            exchangeRate: z.preprocess((value) => (value === '' || value === null ? undefined : value), exchangeRateSchema().optional()),
             lineItems: requiredLineItemListSchema,
             lumpSumDiscount: z.coerce.number({ error: 'Lump Sum Discount must be a number.' }).min(0, { message: 'Lump Sum Discount cannot be negative.' }).default(0),
             // Summary Breakdown's Round Off checkbox (on unless sent false). GST type and the totals are computed, never taken.

@@ -125,8 +125,13 @@ export interface QuotationFormData {
     productCategory?: string[];
 
     // ── Tab 2: Line Items ─────────────────────────────────────────
-    /** The quotation's currency (`Indian Rupee: ₹`); opportunities have none. */
+    /** The quotation's currency, an ISO code (`INR`, `USD`; CRM-291); opportunities have none. */
     currency: string;
+    /**
+     * Rupees for one unit of the currency, as the quotation was saved with (1 for INR); null on older quotations in
+     * another currency, saved before rates existed. Editable on the quotation form only.
+     */
+    exchangeRate?: number | null;
     /**
      * The quote's lines. Only on the full record (`GET /:id`, global search hits, the CSV export, `withLineItems=true`):
      * list rows are lean (CRM-159) and leave them out.

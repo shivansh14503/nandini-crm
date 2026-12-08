@@ -29,8 +29,10 @@ export interface LineItem {
 
 /** Line items and the record totals, as stored on opportunities and quotations. */
 export interface LineItemsValues {
-    /** Quotations only: the quotation's currency (`Indian Rupee: ₹`). Opportunities have none (always ₹). */
+    /** Quotations only: the quotation's currency, an ISO code (`USD`, CRM-291). Opportunities have none (always ₹). */
     currency?: string;
+    /** Quotations only: rupees for one unit of the currency (1 for INR); null when not recorded (older quotations). */
+    exchangeRate?: number | null;
     lineItems: LineItem[];
     /** Taken off the Total Taxable Amount, before GST. */
     lumpSumDiscount: number;

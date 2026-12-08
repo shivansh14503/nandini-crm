@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (147 migrations,
-> latest `20270202090000_drop_quotation_opportunity_synced_at` (Jira CRM-289: drops `Quotation.opportunitySyncedAt`,
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (148 migrations,
+> latest `20270204090000_quotation_exchange_rate` (Jira CRM-291: `Quotation.exchangeRate`, currency labels turned into
+> ISO codes), as of 2026-12-08; before it `20270203090000_web_forms`; before it `20270202090000_drop_quotation_opportunity_synced_at` (Jira CRM-289: drops `Quotation.opportunitySyncedAt`,
 > which only served the opportunity drawer's retired "Revise Quote"), as of 2026-12-07; before it
 > `20270201090000_indiamart_leads` (Jira CRM-282, §4 `ConnectorRun` / `ConnectorItem`); before it
 > `20270131090000_retire_quotation_other_ref_remarks` (Jira CRM-285: quotation Other Ref. and Remarks leave the
@@ -475,7 +476,7 @@ quotation forms, the line items following it, Jira CRM-253; imports, and saves t
 opportunity's on create or relink; migration `20270105090000_quotation_product_category` added it and filled existing
 quotations from their opportunity, Jira CRM-190; `20270119090000_quotation_product_category_required` made its Form
 Builder field required by default, like the opportunity's),
-`currency` (the quotation's currency label, e.g. `US Dollar: $`; default `Indian Rupee: ₹`), totals
+`currency` (ISO code, e.g. `INR`, `USD`; migration `20270204090000_quotation_exchange_rate` turned the old labels such as `US Dollar: $` into codes, CRM-291), `exchangeRate` (DECIMAL(18,6) NULL: rupees for one unit, 1 for INR; NULL on an older non-INR quotation; a quotation outside INR has no GST: lines at `0%`, `gstType` NULL), totals
 (same set as Opportunity), customer snapshot (`organizationName`/`Id`, `contact`/`Id`,
 `contactNumber`, `contactEmail`, `mailingName`, `gstNumber`), billing address (required) and shipping address (with city
 FKs), legacy alias columns (`status`, `quotationSubject`, `notes`, `termsAndConditions`), `customDataJson`,
@@ -672,7 +673,7 @@ shows a section only while one of its fields is on it.
 Each form with a detail page (`organizations`, `contacts`, `leads`, `opportunities`, `quotations`, `tickets`,
 `contracts`, `products`) › `submodules` = `[{ id, shown }]`: its detail view sidebar's submodules (any of the CRM's) in the admin's order
 (Form Builder › Submodules, CRM-280). No row, or a submodule not listed, = the form's built-in ones shown in order, the
-others off.
+others off. `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
 
 Record side drawer layouts (Form Customization › Drawer Layout, migration `20261123140000_drawer_layouts`):
 
@@ -1225,7 +1226,7 @@ export column changes with them.
 
 Values are checked by the API (no CHECK constraints, like the rest of the schema); a stored value outside the lists
 reads as that field's default (with a warning in the log). The currency is not stored: it stays INR (`₹`, 2 decimals
-in documents), and opportunities and quotations keep their own per-record `currency` label. The timezone stays
+in documents), and quotations keep their own per-record `currency` code (opportunities are in rupees). The timezone stays
 `BUSINESS_TIMEZONE` (env). Saves and resets take the `company-formats` application lock and are audited as
 `CompanyFormats UPDATE` (entity id `company-formats`, audit module `company-formats`, CONFIG) with the changed fields
 and `customized`; saving the stored values again writes nothing.

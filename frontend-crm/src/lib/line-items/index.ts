@@ -1,4 +1,5 @@
 import type { LineItem, LineItemsValues } from '@/types/lineItem.types';
+import { BASE_CURRENCY, chargesGst } from '@/lib/currencies';
 import {
     clampDiscount,
     DEFAULT_DISCOUNT_TYPE,
@@ -77,32 +78,10 @@ export function roundOffText(amount: number, money: (n: number) => string): stri
 /** The Product Catalog's Tax Rate dropdown: the GST options of every line item. */
 export const LINE_ITEM_TAX_RATE_CATEGORY = 'product_tax_rate';
 
-export const DEFAULT_CURRENCY = 'Indian Rupee: ₹';
+/** A quotation's currency when none is picked: rupees (an ISO code since CRM-291). */
+export const DEFAULT_CURRENCY = BASE_CURRENCY;
 
-/** Quotation currencies (opportunities have none: their amounts are in ₹). */
-export const QUOTATION_CURRENCIES: string[] = [DEFAULT_CURRENCY, 'US Dollar: $', 'Euro: €', 'GBP: £', 'AED: د.إ'];
-
-const CURRENCY_KEYWORDS: [RegExp, string][] = [
-    [/rupee|₹|\binr\b/i, 'INR'],
-    [/dollar|\$|\busd\b/i, 'USD'],
-    [/euro|€|\beur\b/i, 'EUR'],
-    [/pound|£|\bgbp\b/i, 'GBP'],
-    [/dirham|د\.إ|\baed\b/i, 'AED'],
-];
-
-/** ISO code of a stored currency label (`US Dollar: $` → USD); INR when unknown. Same rule as the PDF (pdf/format.ts). */
-export function currencyCodeOf(currency: string | null | undefined): string {
-    const value = (currency ?? '').trim();
-    if (/^[A-Z]{3}$/.test(value)) return value;
-    for (const [pattern, code] of CURRENCY_KEYWORDS) if (pattern.test(value)) return code;
-    return 'INR';
-}
-
-/** Symbol of a stored currency label (`US Dollar: $` → `$`); ₹ when there is none. */
-export function currencySymbolOf(currency: string | null | undefined): string {
-    const symbol = (currency ?? '').split(':')[1]?.trim();
-    return symbol || '₹';
-}
+export { currencyCodeOf, currencySymbolOf } from '@/lib/currencies';
 
 let lineSeq = 0;
 /** A client-side id for a new line (the API assigns the real one). */
@@ -189,7 +168,8 @@ export interface LineItemSummaryLine {
 /**
  * A saved record's Summary Breakdown, in order: Total Taxable Amount, Lump Sum Discount (when there is one), Actual
  * (Before Tax), a GST line per rate, Round Off (while it is on) and the Grand Total. The record's saved totals are
- * shown (what lists and scorecards use); a missing one, and the per-rate GST lines, come from the lines.
+ * shown (what lists and scorecards use); a missing one, and the per-rate GST lines, come from the lines. A record in a
+ * currency other than the rupee carries no GST (CRM-291), so it has no GST lines.
  */
 export function lineItemSummaryLines(value: Partial<LineItemsValues>, gstTypeOverride?: GstType | null): LineItemSummaryLine[] {
     const items = Array.isArray(value.lineItems) ? value.lineItems : [];
@@ -199,12 +179,13 @@ export function lineItemSummaryLines(value: Partial<LineItemsValues>, gstTypeOve
     const lumpSumDiscount = Number(value.lumpSumDiscount) || 0;
     const computed = lineItemSummary(items, { lumpSumDiscount, roundOff, gstType });
     const stored = (key: keyof LineItemTotals): number => (typeof value[key] === 'number' && Number.isFinite(value[key]) ? (value[key] as number) : computed[key]);
+    const withGst = chargesGst(value.currency);
     const taxLines = summaryTaxLines(computed.taxes, gstType).map((line) => ({ key: line.key, label: line.label, amount: line.amount, tone: 'tax' as const }));
     return [
         { key: 'subtotal', label: LINE_ITEM_TOTAL_LABELS.subtotal, amount: stored('subtotal'), tone: 'strong' },
         ...(lumpSumDiscount > 0 ? [{ key: 'lumpSumDiscount', label: LINE_ITEM_TOTAL_LABELS.lumpSumDiscount, amount: lumpSumDiscount, tone: 'minus' as const }] : []),
         { key: 'actualBeforeTax', label: LINE_ITEM_TOTAL_LABELS.actualBeforeTax, amount: stored('actualBeforeTax'), tone: 'strong' },
-        ...(taxLines.length > 0 ? taxLines : [{ key: 'totalTax', label: `Add: ${gstType ? GST_TYPE_LABELS[gstType] : LINE_ITEM_TOTAL_LABELS.totalTax}`, amount: stored('totalTax'), tone: 'tax' as const }]),
+        ...(!withGst ? [] : taxLines.length > 0 ? taxLines : [{ key: 'totalTax', label: `Add: ${gstType ? GST_TYPE_LABELS[gstType] : LINE_ITEM_TOTAL_LABELS.totalTax}`, amount: stored('totalTax'), tone: 'tax' as const }]),
         ...(roundOff ? [{ key: 'roundOffAmount', label: LINE_ITEM_TOTAL_LABELS.roundOffAmount, amount: stored('roundOffAmount'), tone: 'roundOff' as const }] : []),
         { key: 'grandTotal', label: LINE_ITEM_TOTAL_LABELS.grandTotal, amount: stored('grandTotal'), tone: 'grand' },
     ];

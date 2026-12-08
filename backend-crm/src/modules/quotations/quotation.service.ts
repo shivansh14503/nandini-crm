@@ -24,6 +24,7 @@ import {
     type PreparedLineItems,
 } from '../shared/lineItems.js';
 import { quotationGstType } from '../shared/lineItemGst.js';
+import { applyQuotationCurrency, quotationLinePricing } from './quotation.currency.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere, canAccessRecord, normalizeAssignee } from '../shared/accessControl.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
@@ -190,7 +191,7 @@ async function prepareQuotationLines(
         : (verifiedOpportunity?.lineItems ?? (await tx.opportunityLineItem.findMany({ where: { opportunityId: input.opportunityId }, select: { productId: true } })));
     const linked = linkedProductIds([...saved, ...fromOpportunity]);
     if (categories) await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory ?? [], before: categories.before }, linked);
-    return prepareLineItems(tx, input.lineItems, linked, verified.products);
+    return prepareLineItems(tx, input.lineItems, linked, verified.products, quotationLinePricing(input));
 }
 
 /**
@@ -287,7 +288,8 @@ export async function inheritedOpportunityAssignee(tx: TransactionClient, input:
 
 /**
  * Inserts a quotation (totals computed server-side) inside the caller's transaction and advances
- * the linked opportunity's stage. `create` verifies client totals first; the seed uses this directly.
+ * the linked opportunity's stage. `create` verifies client totals first; the seed uses this directly. Callers apply
+ * the currency rules first (`applyQuotationCurrency`, CRM-291).
  * Returns the DTO and whether the opportunity stage changed (for cache invalidation). Imports pass the active users
  * read once per import (`lookups`) and the linked records each row already read (`verified`).
  */
@@ -409,6 +411,7 @@ export const quotationService = {
         const fieldConfig = await loadModuleFieldConfig('quotations');
         input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
         assertNotInPast(quotationPastChecks(input));
+        await applyQuotationCurrency(input, { linesWritten: true });
         assertTotalsMatch(asRecord(body), calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType: await quotationGstType(input) }).totals);
         const followProductCategory = followsProductCategory(fieldConfig);
 
@@ -442,15 +445,18 @@ export const quotationService = {
                 notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS,
             });
             assertNotInPast(quotationPastChecks(input, before));
+            // A new currency converts and re-prices the lines on the form: they are written again with it (CRM-291).
+            const linesWritten = 'lineItems' in patch || input.currency !== before.currency;
+            await applyQuotationCurrency(input, { linesWritten, previousCurrency: before.currency });
             const gstType = await quotationGstType(input);
             const options = { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType };
             assertTotalsMatch(patch, calculateLineItems(input.lineItems, options).totals);
             // The lines follow the Product Category (CRM-253), as on an opportunity: a selected category without a line
             // goes when the edit sends the lines (CRM-191), and the lines must fit the categories (CRM-173).
             const followCategory = followsProductCategory(fieldConfig);
-            const removedProductCategories = 'lineItems' in patch ? await dropUnusedProductCategories(tx, input, followCategory) : [];
+            const removedProductCategories = linesWritten ? await dropUnusedProductCategories(tx, input, followCategory) : [];
             const categoryRule = followCategory ? { before: before.productCategory } : undefined;
-            const lines = 'lineItems' in patch ? await prepareQuotationLines(tx, id, input, {}, categoryRule) : null;
+            const lines = linesWritten ? await prepareQuotationLines(tx, id, input, {}, categoryRule) : null;
             if (lines) input.lineItems = lines.items;
             // Product Category changed without the lines: the saved lines must still fit it.
             else if (categoryRule && 'productCategory' in patch) {

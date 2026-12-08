@@ -200,6 +200,17 @@ export interface PreparedLineItems {
     knownProductIds: Set<string>;
 }
 
+/**
+ * How a newly linked product is priced on the record (CRM-291): its MRP (rupees) divided by `exchangeRate` (rupees for
+ * one unit of the record's currency; 1 for INR and opportunities), and its Tax Rate only while `chargesGst`.
+ */
+export interface LinePricing {
+    exchangeRate: number;
+    chargesGst: boolean;
+}
+
+const RUPEE_PRICING: LinePricing = { exchangeRate: 1, chargesGst: true };
+
 /** The Product Catalog columns `prepareLineItems` checks a line's product against. */
 export const LINE_PRODUCT_SELECT = { id: true, status: true, isDeleted: true, productName: true, mrp: true, taxRate: true } as const;
 export type LineProductRow = Prisma.ProductGetPayload<{ select: typeof LINE_PRODUCT_SELECT }>;
@@ -208,7 +219,8 @@ export type LineProductRow = Prisma.ProductGetPayload<{ select: typeof LINE_PROD
  * Checks the lines' products and applies the catalog's pricing. An Inactive product can't be newly added: only lines
  * whose product is in `alreadyLinked` (the record's own saved lines, or the opportunity a quotation is made from) may
  * keep one. A newly linked product with an MRP sets the line's Rate, and one with a Tax Rate sets its GST (the form
- * shows both as not editable); lines already linked keep the values they were saved with.
+ * shows both as not editable); lines already linked keep the values they were saved with. `pricing`: a quotation in
+ * another currency converts the MRP and takes no GST.
  *
  * `readProducts` are product rows the caller already read in this transaction (an import row looks its product up
  * by code or name): when they cover every line's product, the catalog isn't read a second time.
@@ -218,6 +230,7 @@ export async function prepareLineItems(
     items: readonly LineItemInput[],
     alreadyLinked: ReadonlySet<string> = new Set(),
     readProducts: readonly LineProductRow[] = [],
+    pricing: LinePricing = RUPEE_PRICING,
 ): Promise<PreparedLineItems> {
     const ids = [...new Set(items.map((item) => item.productId).filter((id): id is string => Boolean(id)))];
     if (ids.length === 0) return { items: [...items], knownProductIds: new Set() };
@@ -237,8 +250,8 @@ export async function prepareLineItems(
         const product = item.productId ? catalog.get(item.productId) : undefined;
         if (!product) return item;
         const mrp = product.mrp ? decimalToNumber(product.mrp) : 0;
-        const taxRate = normalizeTaxRate(product.taxRate);
-        return { ...item, ...(mrp > 0 ? { rate: mrp } : {}), ...(taxRate ? { taxRate } : {}) };
+        const taxRate = pricing.chargesGst ? normalizeTaxRate(product.taxRate) : '';
+        return { ...item, ...(mrp > 0 ? { rate: roundMoney(mrp / pricing.exchangeRate) } : {}), ...(taxRate ? { taxRate } : {}) };
     });
     return { items: priced, knownProductIds: new Set(found.map((row) => row.id)) };
 }

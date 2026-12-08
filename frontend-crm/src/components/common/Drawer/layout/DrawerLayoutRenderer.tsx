@@ -11,6 +11,8 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { getCountryNameByCode } from '@/data/addressMaster';
 import { useDropdownOptionLabel, useFormConfigs } from '@/hooks/queries/useFormConfigs';
+import { chargesGst, currencyLabel } from '@/lib/currencies';
+import { exchangeRateText } from '@/utils/exchangeRateText';
 import { currencyCodeOf, LINE_ITEM_LABELS, LINE_ITEM_TAX_RATE_CATEGORY, lineItemSummaryLines, summaryLineText, toLineItem, lineDiscountText } from '@/lib/line-items';
 import type { LineItemsValues } from '@/types/lineItem.types';
 import { SUMMARY_LINE_COLORS } from '@/components/forms/rhf/CrmLineItemsReadOnly';
@@ -600,7 +602,10 @@ function LineItemsBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'li
     const items = lineItemsOf(ctx);
     const taxLabel = useDropdownOptionLabel(LINE_ITEM_TAX_RATE_CATEGORY);
     const money = moneyFor(ctx);
-    const currency = ctx.module === 'quotations' && typeof ctx.record?.currency === 'string' ? ctx.record.currency.trim() : '';
+    const currency = ctx.module === 'quotations' && typeof ctx.record?.currency === 'string' ? currencyCodeOf(ctx.record.currency) : '';
+    // Outside the rupee a quotation carries no GST (CRM-291).
+    const withGst = chargesGst(currency);
+    const rateText = exchangeRateText(currency, typeof ctx.record?.exchangeRate === 'number' ? ctx.record.exchangeRate : null);
     if (lineItemsPending(ctx)) return <LineItemsLoading ctx={ctx} />;
     if (items.length === 0) {
         return (
@@ -612,7 +617,10 @@ function LineItemsBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'li
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
             {currency && (
-                <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', textAlign: 'right' }}>Currency: {currency}</Typography>
+                <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', textAlign: 'right' }}>
+                    Currency: {currencyLabel(currency)}
+                    {rateText && ` · Exchange Rate: ${rateText}`}
+                </Typography>
             )}
             {items.map((item, idx) => (
                 <Box key={item.id || idx} sx={{ p: 1.5, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-paper)' }}>
@@ -630,7 +638,7 @@ function LineItemsBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'li
                             <Typography sx={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-green-700)', whiteSpace: 'nowrap' }}>{money(item.taxableAmount)}</Typography>
                         </Box>
                     </Box>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(5, minmax(0, 1fr))' }, gap: 1, pt: 1, borderTop: '1px dashed var(--mui-palette-border-main)', fontSize: '0.75rem' }}>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: `repeat(${withGst ? 5 : 4}, minmax(0, 1fr))` }, gap: 1, pt: 1, borderTop: '1px dashed var(--mui-palette-border-main)', fontSize: '0.75rem' }}>
                         <Box>
                             <Typography sx={smallLabelSx}>{LINE_ITEM_LABELS.quantity}</Typography>
                             <Typography sx={{ fontSize: '0.78rem', fontWeight: 600 }}>{fmtNumber(item.quantity, { maxDecimals: 2 })}</Typography>
@@ -649,10 +657,12 @@ function LineItemsBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'li
                                 {lineDiscountText(item, money, formatPercent) || '—'}
                             </Typography>
                         </Box>
-                        <Box>
-                            <Typography sx={smallLabelSx}>{LINE_ITEM_LABELS.taxRate}</Typography>
-                            <Typography sx={{ fontSize: '0.78rem', fontWeight: 600 }}>{item.taxRate ? taxLabel(item.taxRate) : '—'}</Typography>
-                        </Box>
+                        {withGst && (
+                            <Box>
+                                <Typography sx={smallLabelSx}>{LINE_ITEM_LABELS.taxRate}</Typography>
+                                <Typography sx={{ fontSize: '0.78rem', fontWeight: 600 }}>{item.taxRate ? taxLabel(item.taxRate) : '—'}</Typography>
+                            </Box>
+                        )}
                     </Box>
                 </Box>
             ))}

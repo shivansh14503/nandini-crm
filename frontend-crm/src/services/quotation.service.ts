@@ -104,6 +104,7 @@ export function buildQuotationDefaultsFromOpportunity(
         // Tab 2: Line Items
         // Opportunities have no currency (₹); the quotation's can be changed on its Line Items tab.
         currency: DEFAULT_CURRENCY,
+        exchangeRate: 1,
         lineItems: mappedLineItems,
         lumpSumDiscount: opportunity.lumpSumDiscount || 0,
         roundOff: toRoundOff(opportunity.roundOff),

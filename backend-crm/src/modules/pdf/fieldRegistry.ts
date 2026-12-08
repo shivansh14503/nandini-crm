@@ -57,6 +57,8 @@ const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     f('validationPeriod', 'quotation.validationPeriod', 'Validation Period', 'Quotation', 'text', false),
     f('issuingCompany', 'quotation.issuingCompany', 'Issuing Company', 'Quotation', 'text', false),
     f('currency', 'quotation.currency', 'Currency', 'Quotation', 'text', false),
+    // `1 USD = ₹84.25` on a quotation in another currency than INR; blank for INR (CRM-291).
+    f('exchangeRate', 'quotation.exchangeRate', 'Exchange Rate', 'Quotation', 'text', false),
     f('remarks', 'quotation.remarks', 'Remarks', 'Quotation', 'multiline'),
     f('organizationName', 'customer.organizationName', 'Organization', 'Customer'),
     f('mailingName', 'customer.mailingName', 'Mailing Name', 'Customer', 'text', false),

@@ -174,9 +174,13 @@ function imageHtml(src: string | null, widthMm: number, heightMm: number, alt: s
     return { html: `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="${size}object-fit:contain;display:inline-block;vertical-align:middle">`, empty: false };
 }
 
+/** A quotation in another currency than INR has no GST (CRM-291): its GST column and rows are left out. */
+const chargesGst = (ctx: RenderContext): boolean => !(isRecord(ctx.totals) && ctx.totals.chargesGst === false);
+const GST_TOTAL_ROWS: readonly string[] = ['taxes', 'totalTax'];
+
 function lineItemsHtml(block: BlockOf<'lineItems'>, ctx: RenderContext, theme: Theme): BlockRender {
     const p = block.props;
-    const visible = p.columns.filter((c) => c.visible);
+    const visible = p.columns.filter((c) => c.visible && (c.key !== 'taxRate' || chargesGst(ctx)));
     const underName = p.descriptionUnderName && visible.some((c) => c.key === 'description') && visible.some((c) => c.key === 'productName');
     const columns = underName ? visible.filter((c) => c.key !== 'description') : visible;
     const items = Array.isArray(ctx.lineItems) ? (ctx.lineItems as Record<string, unknown>[]) : [];
@@ -230,7 +234,7 @@ function totalsHtml(block: BlockOf<'totals'>, ctx: RenderContext, theme: Theme, 
         return `<tr><th data-total="${key}" style="text-align:left;font-weight:${key === 'grandTotal' ? 700 : 600};padding:1mm 2mm;width:${num(p.labelWidthPct)}%;${border}${grand}">${escapeHtml(label)}</th><td style="text-align:right;padding:1mm 2mm;white-space:nowrap;${border}${grand}">${escapeHtml(value)}</td></tr>`;
     };
     const rows = p.rows
-        .filter((row) => row.visible)
+        .filter((row) => row.visible && (chargesGst(ctx) || !GST_TOTAL_ROWS.includes(row.key)))
         .filter((row) => opts.mode === 'editor' || !row.hideIfZero || Number(totals[row.key] ?? 0) !== 0)
         .map((row) => {
             // One "Add: IGST" line (or "Add: CGST" and "Add: SGST"), combined over every GST rate, from totals.taxRows.

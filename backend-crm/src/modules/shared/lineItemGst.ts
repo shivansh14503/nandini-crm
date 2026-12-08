@@ -1,5 +1,6 @@
 import type { TransactionClient } from '../../config/prisma.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
+import { chargesGst } from '../currencies/currency.catalog.js';
 import { customerStateOf, gstTypeFor, type GstType } from './lineItemMath.js';
 
 /**
@@ -18,7 +19,13 @@ export async function opportunityGstType(tx: TransactionClient, organizationId: 
     return gstTypeFor(companyState, customerStateOf(organization));
 }
 
-/** A quotation: its own billing / shipping address (the customer's, as quoted). */
-export async function quotationGstType(address: { shippingState?: string | null; billingState?: string | null; copyAddressFromBilling?: boolean | null }): Promise<GstType | null> {
-    return gstTypeFor(await companySettingsService.companyState(), customerStateOf(address));
+/** A quotation: its own billing / shipping address (the customer's, as quoted). None outside INR (no GST, CRM-291). */
+export async function quotationGstType(quotation: {
+    currency: string;
+    shippingState?: string | null;
+    billingState?: string | null;
+    copyAddressFromBilling?: boolean | null;
+}): Promise<GstType | null> {
+    if (!chargesGst(quotation.currency)) return null;
+    return gstTypeFor(await companySettingsService.companyState(), customerStateOf(quotation));
 }

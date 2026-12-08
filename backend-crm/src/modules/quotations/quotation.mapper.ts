@@ -1,6 +1,7 @@
 import type { Prisma, Quotation, QuotationLineItem } from '../../generated/prisma/client.js';
 import { decimalToNumber, fromDateOnly, nullable, parseCustomFields, parseStringArray, serializeCustomFields, text, toDateOnly, toIso } from '../../utils/mappers.js';
 import { toGstType, toLineItemDtos, type GstType, type LineItemDto, type LineItemTotals } from '../shared/lineItems.js';
+import { currencyCodeOf } from '../currencies/currency.catalog.js';
 import type { QuotationInput } from './quotation.validator.js';
 
 export type QuotationRow = Quotation & {
@@ -9,7 +10,6 @@ export type QuotationRow = Quotation & {
     organizationRecord?: { tradeName: string | null } | null;
 };
 
-const DEFAULT_CURRENCY = 'Indian Rupee: ₹';
 const DEFAULT_COUNTRY = 'IN';
 
 /** `Quotation` from frontend-crm/src/types/quotation.types.ts (including its legacy aliases). */
@@ -33,7 +33,10 @@ export interface QuotationDto {
     productCategory: string[];
     /** Selected categories the save dropped because no line item holds them (CRM-191 / CRM-253); save responses only. */
     removedProductCategories?: string[];
+    /** ISO code (`INR`, `USD`, CRM-291). */
     currency: string;
+    /** Rupees for one unit of `currency` as saved (1 for INR); null on older quotations in another currency. */
+    exchangeRate: number | null;
     lineItems: LineItemDto[];
     lumpSumDiscount: number;
     /** Gross Amount. */
@@ -123,7 +126,8 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         paymentTermsDescription: text(row.paymentTermsDescription),
         preparedFor: row.preparedFor,
         productCategory: parseStringArray(row.productCategoryJson),
-        currency: row.currency,
+        currency: currencyCodeOf(row.currency),
+        exchangeRate: row.exchangeRate === null ? null : decimalToNumber(row.exchangeRate),
         lineItems: toLineItemDtos(row.lineItems),
         lumpSumDiscount: decimalToNumber(row.lumpSumDiscount),
         totalAmount: decimalToNumber(row.totalAmount),
@@ -219,7 +223,8 @@ export function toQuotationData(
         paymentTerms: nullable(input.paymentTerms),
         paymentTermsDescription: nullable(input.paymentTermsDescription),
         preparedFor: input.preparedFor,
-        currency: input.currency ?? DEFAULT_CURRENCY,
+        currency: input.currency,
+        exchangeRate: input.exchangeRate ?? null,
         lumpSumDiscount: input.lumpSumDiscount,
         roundOff: input.roundOff,
         gstType,
