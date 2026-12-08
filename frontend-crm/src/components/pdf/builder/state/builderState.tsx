@@ -55,7 +55,9 @@ function reducer(state: State, action: Action): State {
                 ...state,
                 doc: next,
                 selection,
-                panelTab: action.select ? 'styling' : selection ? state.panelTab : 'contents',
+                // Back to Contents only when this edit removed the selected item. A document-level edit (page margins,
+                // theme, company details) has no selection and must leave the Styling tab open (CRM-332).
+                panelTab: action.select ? 'styling' : state.selection && !selection ? 'contents' : state.panelTab,
                 past: coalesce ? state.past : [...state.past, state.doc].slice(-HISTORY_LIMIT),
                 future: [],
                 lastEdit: action.coalesceKey ? { key: action.coalesceKey, at: now } : null,
