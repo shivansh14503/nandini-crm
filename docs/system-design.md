@@ -3541,6 +3541,14 @@ Number / Amount / Percentage field gets it automatically. `NumberInputWheelGuard
 focused number field when the mouse wheel turns over it, so scrolling a form never edits a value; keyboard arrow up /
 down still step it. Date, time and select carets are not spinners and stay.
 
+Exception: the PDF template editor (CRM-331). Every number field there (`NumberInput` in
+`components/pdf/builder/panel/controls.tsx`: page margins, font sizes, line heights, widths, heights, borders, padding
+and margin) draws its own up / down stepper inside the box, styled with the theme tokens. A press steps by the field's
+`step` (0.5 for mm / pt values such as margins, padding and font size, 0.1 or 0.05 for line height, 1 for whole numbers such as
+percentages), holding repeats, the value stays inside the field's min / max, and an empty "auto" field starts at its
+minimum. The buttons are skipped by Tab (keyboard arrows already step the input) and are wider on phones for touch.
+The global rule above still hides the browser's own arrows.
+
 ### 8.15 Tab picks the option in every dropdown (CRM-201, CRM-202)
 
 Pressing Tab in an open dropdown picks an option and focus moves on, like spreadsheet autocomplete.
