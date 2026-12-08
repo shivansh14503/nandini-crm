@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import { Alert } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
@@ -14,8 +15,7 @@ import { useStandardReport } from '@/hooks/queries/useReports';
 import { SIGN_INS_REPORT_ID, standardAsReport } from '@/types/report.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 
-/** /reports/standard/<id> (RPT-03): a ready-made report, read only (Save a copy to change it). */
-export default function StandardReportPage() {
+function StandardReportPageContent() {
     const params = useParams();
     const id = (params?.id as string) || '';
     const { user, loading } = useAuth();
@@ -42,5 +42,17 @@ export default function StandardReportPage() {
                 </>
             )}
         </AppPageLayout>
+    );
+}
+
+/**
+ * /reports/standard/<id> (RPT-03): a ready-made report, read only (Save a copy to change it). Every hook runs inside
+ * the Suspense boundary so Next can prerender and validate the route.
+ */
+export default function StandardReportPage() {
+    return (
+        <Suspense fallback={<PendingPage variant="detail" label="Loading report..." />}>
+            <StandardReportPageContent />
+        </Suspense>
     );
 }

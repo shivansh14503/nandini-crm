@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import { Alert } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
@@ -11,8 +12,7 @@ import { errorMessage } from '@/components/settings/form-customization/builderUi
 import { ROUTES } from '@/config/constants';
 import { useReport } from '@/hooks/queries/useReports';
 
-/** /reports/<id> (RPT-02): opens a saved report (its owner may change it; roles it is shared with read it). */
-export default function ReportPage() {
+function ReportPageContent() {
     const params = useParams();
     const id = (params?.id as string) || '';
     const { user, loading } = useAuth();
@@ -28,5 +28,17 @@ export default function ReportPage() {
             {/* A save keeps the builder as it is (only the saved copy it compares with changes). */}
             {report.data && <ReportBuilder key={report.data.id} report={report.data} />}
         </AppPageLayout>
+    );
+}
+
+/**
+ * /reports/<id> (RPT-02): opens a saved report (its owner may change it; roles it is shared with read it). Every hook
+ * runs inside the Suspense boundary, like the other record pages, so Next can prerender and validate the route.
+ */
+export default function ReportPage() {
+    return (
+        <Suspense fallback={<PendingPage variant="detail" label="Loading report..." />}>
+            <ReportPageContent />
+        </Suspense>
     );
 }
