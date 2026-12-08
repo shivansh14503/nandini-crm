@@ -707,7 +707,7 @@ out when the layout is read (the builder says so and the next save drops it).
 
 | Table | Purpose |
 | --- | --- |
-| `PdfTemplate` | `name`, `module` (`QUOTATION`), `description` (NVARCHAR(MAX), no limit), `isSystem` (seeded, read-only except active/default), `isDefault`, `isActive`, `activatedAt` / `inactivatedAt` (last switched on / off; backfilled from the audit log, CRM-326), `pageSize`, `orientation`, `documentJson` (block document), `version` (optimistic concurrency), audit/soft-delete. Index `(module, isActive, isDeleted)` |
+| `PdfTemplate` | `name`, `module` (`QUOTATION`), `description` (NVARCHAR(MAX), no limit), `isSystem` (seeded, read-only except active/default), `isDefault`, `isActive`, `pageSize`, `orientation`, `documentJson` (block document), `version` (optimistic concurrency), audit/soft-delete. Index `(module, isActive, isDeleted)` |
 | `PdfAsset` | Logos: `key` UNIQUE, `fileName`, `mimeType` (PNG/JPEG/WebP), `sizeBytes` (≤ 1 MB), `data` VARBINARY(MAX) |
 | `RecordFile` | Files uploaded to a record field (an opportunity's Upload Doc, `Document.documentFileId`, a development project's files via `DevelopmentProjectFile`): `module` (`opportunities`: PDF, PNG/JPEG/WebP, Word, Excel ≤ 10 MB; `development-projects`: those plus TCP, TDL, TXT, CSV, XML, JSON, ZIP, RAR, 7Z ≤ 25 MB), `fileName`, `mimeType` (from the extension; checked against the content where the type has a signature, text types must hold no NUL byte), `sizeBytes`, `data` VARBINARY(MAX), `createdBy`. Uploaded before the record saves, then linked by id |
 | `PdfSavedItem` | Builder library: a saved `section` or `block` (`contentJson`) shared by a module's templates; soft delete |

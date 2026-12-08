@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PdfTemplate } from '../../generated/prisma/client.js';
-import { text, toIso, toIsoOrUndefined } from '../../utils/mappers.js';
+import { text, toIso } from '../../utils/mappers.js';
 import { documentSchema, type PdfDocument } from './document/index.js';
 import type { Orientation, PageSize, PdfModule } from './pdf.types.js';
 import { ORIENTATIONS, PAGE_SIZES, PDF_MODULES } from './pdf.types.js';
@@ -14,9 +14,6 @@ export interface PdfTemplateListItemDto {
     isSystem: boolean;
     isDefault: boolean;
     isActive: boolean;
-    /** Last time it was switched on / off (ISO); null when never / unknown. */
-    activatedAt: string | null;
-    inactivatedAt: string | null;
     pageSize: PageSize;
     orientation: Orientation;
     version: number;
@@ -55,8 +52,6 @@ export function toPdfTemplateListItem(row: PdfTemplate): PdfTemplateListItemDto 
         isSystem: row.isSystem,
         isDefault: row.isDefault,
         isActive: row.isActive,
-        activatedAt: toIsoOrUndefined(row.activatedAt) ?? null,
-        inactivatedAt: toIsoOrUndefined(row.inactivatedAt) ?? null,
         pageSize: oneOf(PAGE_SIZES, row.pageSize, 'A4'),
         orientation: oneOf(ORIENTATIONS, row.orientation, 'portrait'),
         version: row.version,
