@@ -278,9 +278,15 @@ const safeUrl = (url: string | null | undefined): string | null => (url && /^htt
 
 /**
  * Subject, HTML and plain text of a template with these values. `content` is the admin's wording (or the defaults);
- * `vars.link` is the button's target for templates with a link.
+ * `vars.link` is the button's target for templates with a link. `options.logoUrl`: the company logo's absolute address
+ * (Admin › Company Details, ORG-01), shown above the app name in the header band; none = the name only.
  */
-export function renderEmailTemplate(def: EmailTemplateDef, content: TemplateContent, vars: Readonly<Record<string, string | null | undefined>>): RenderedEmail {
+export function renderEmailTemplate(
+    def: EmailTemplateDef,
+    content: TemplateContent,
+    vars: Readonly<Record<string, string | null | undefined>>,
+    options: { logoUrl?: string } = {},
+): RenderedEmail {
     const known = new Set(def.mergeFields.map((f) => f.key));
     const merged = (text: string | null | undefined) => (text ? mergeText(text, vars, known) : '');
     const subject = merged(content.subject).replace(/\s+/g, ' ').trim().slice(0, 200) || APP_NAME;
@@ -290,6 +296,7 @@ export function renderEmailTemplate(def: EmailTemplateDef, content: TemplateCont
     const footer = paragraphsOf(merged(content.footer));
     const url = def.hasLink ? safeUrl(vars.link) : null;
     const buttonLabel = merged(content.buttonLabel).trim() || 'Open';
+    const logoUrl = safeUrl(options.logoUrl);
 
     const button = url
         ? `<div style="padding:6px 0 20px 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:8px;background-color:${C.brand};">${anchor(
@@ -321,6 +328,7 @@ export function renderEmailTemplate(def: EmailTemplateDef, content: TemplateCont
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${C.page};"><tr><td align="center" style="padding:24px 12px;">`,
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:${C.card};border:1px solid ${C.border};border-radius:12px;">`,
         `<tr><td style="padding:24px 24px 4px 24px;background-color:${C.band};border-radius:12px 12px 0 0;border-bottom:1px solid ${C.border};">`,
+        logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(APP_NAME)}" height="36" style="display:block;height:36px;width:auto;max-width:200px;border:0;margin:0 0 8px 0;">` : '',
         `<div style="font-family:${FONT};font-size:13px;line-height:19px;color:${C.muted};">${escapeHtml(APP_NAME)}</div>`,
         `<h1 style="margin:6px 0 16px 0;font-family:${FONT};font-size:20px;line-height:28px;color:${C.heading};overflow-wrap:anywhere;">${escapeHtml(heading)}</h1>`,
         '</td></tr>',

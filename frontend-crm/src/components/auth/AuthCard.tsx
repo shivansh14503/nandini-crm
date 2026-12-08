@@ -2,8 +2,7 @@
 
 import React from 'react';
 import { Box, Card, CardContent, Typography } from '@mui/material';
-import Image from 'next/image';
-import NIPLLogo from '@/public/images/NIPL-Updated-Logo-Large.png';
+import { CompanyLogo } from '@/components/common/CompanyLogo';
 import { APP_CONFIG } from '@/config/constants';
 
 interface AuthCardProps {
@@ -45,17 +44,7 @@ export function AuthCard({ children }: AuthCardProps) {
                             mb: 4,
                         }}
                     >
-                        <Image
-                            src={NIPLLogo}
-                            alt={APP_CONFIG.logoAlt}
-                            priority
-                            style={{
-                                width: 'auto',
-                                height: '56px',
-                                maxWidth: '240px',
-                                objectFit: 'contain',
-                            }}
-                        />
+                        <CompanyLogo height={56} maxWidth={240} />
                     </Box>
 
                     {/* Main Content (Form) */}

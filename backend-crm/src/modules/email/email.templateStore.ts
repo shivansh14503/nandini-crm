@@ -2,6 +2,7 @@ import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { queueMail, sendMail, type MailResult } from '../../services/mail.service.js';
 import type { RenderedEmail } from '../notifications/morningSummary.render.js';
+import { companySettingsService } from '../company-settings/companySettings.service.js';
 import { APP_NAME, EMAIL_TEMPLATES, renderEmailTemplate, type EmailTemplateKey, type TemplateContent } from './email.templates.js';
 
 /**
@@ -47,10 +48,11 @@ export function personVars(person: { firstName?: string | null; fullName?: strin
     return { appName: APP_NAME, firstName, fullName: fullName || firstName, username: person.username?.trim() ?? '' };
 }
 
-/** Renders a template with these values (the admin's wording or the default). */
+/** Renders a template with these values (the admin's wording or the default) and the company logo (ORG-01). */
 export async function renderTemplate(key: EmailTemplateKey, vars: Readonly<Record<string, string | null | undefined>>, content?: TemplateContent | null): Promise<RenderedEmail> {
     const def = EMAIL_TEMPLATES[key];
-    return renderEmailTemplate(def, content ?? (await templateContent(key)), { appName: APP_NAME, ...vars });
+    const [wording, logoUrl] = await Promise.all([content ?? templateContent(key), companySettingsService.logoEmailUrl()]);
+    return renderEmailTemplate(def, wording, { appName: APP_NAME, ...vars }, { logoUrl });
 }
 
 export interface TemplatedMailInput {

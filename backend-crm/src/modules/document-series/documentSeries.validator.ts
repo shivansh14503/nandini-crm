@@ -34,7 +34,6 @@ export const saveDocumentSeriesSchema = z
     .object({
         companyPrefix: text('Company prefix', 10).default(''),
         separator: z.enum(SEPARATORS),
-        fyStartMonth: z.number().int().min(1).max(12),
         fyFormat: z.enum(FY_FORMATS),
         series: z.array(seriesSchema).max(SERIES_MODULES.length),
     })

@@ -278,8 +278,6 @@ model DocumentSeriesSettings {
   companyPrefix String   @default("") @db.NVarChar(15)
   /// Joins the parts of a number: "/", "-", "_", "." or "" (none).
   separator     String   @default("/") @db.NVarChar(1)
-  /// Month the financial year starts (1-12; 4 = April for India).
-  fyStartMonth  Int      @default(4)
   /// YY-YY (26-27), YYYY-YY (2026-27), YYYY-YYYY (2026-2027), YYYY (2026) or YY (26).
   fyFormat      String   @default("YY-YY") @db.NVarChar(10)
   updatedBy     String?  @db.NVarChar(50)
@@ -302,11 +300,20 @@ model CompanyFormatSettings {
 
 /// Company details (Admin › Company Details). Single row, id = 1; no row = not set yet.
 model CompanySettings {
-  id           Int      @id
+  id            Int       @id
   /// The company's state (an Indian state's name): line items charge IGST to customers in another state, else CGST + SGST.
-  companyState String   @default("") @db.NVarChar(80)
-  updatedBy    String?  @db.NVarChar(50)
-  updatedAt    DateTime @default(now()) @updatedAt
+  companyState  String    @default("") @db.NVarChar(80)
+  /// Month the financial year starts (1-12; 4 = April for India). Document Series, forecasts and reports read it (ORG-01).
+  fyStartMonth  Int       @default(4)
+  /// The company logo (ORG-01): PNG, JPEG or WebP, at most 1 MB. The app header, the sign-in page, emails and PDFs
+  /// without a template logo show it; null = the built-in logo.
+  logoData      Bytes?    @db.VarBinary(Max)
+  logoMimeType  String?   @db.NVarChar(20)
+  logoFileName  String?   @db.NVarChar(200)
+  /// When the logo was last uploaded: its version in public URLs and the PDF cache key.
+  logoUpdatedAt DateTime?
+  updatedBy     String?   @db.NVarChar(50)
+  updatedAt     DateTime  @default(now()) @updatedAt
 }
 
 /// One of our companies (Admin › Company Details, Jira CRM-195): the principal company (head office, exactly one) and

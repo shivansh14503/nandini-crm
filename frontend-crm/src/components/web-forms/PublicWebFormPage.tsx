@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import { CompanyLogo } from '@/components/common/CompanyLogo';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, FormControlLabel, FormHelperText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
@@ -68,7 +68,7 @@ function PageFrame({ embed, children }: { embed: boolean; children: React.ReactN
         <Box sx={{ minHeight: '100dvh', backgroundColor: 'var(--mui-palette-background-default)', px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 4 } }}>
             <Box sx={{ maxWidth: 640, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Image src="/images/NIPL-Updated-Logo-Large.png" alt={APP_CONFIG.logoAlt} width={28} height={28} style={{ objectFit: 'contain' }} />
+                    <CompanyLogo height={28} maxWidth={84} />
                     <Typography sx={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>{APP_CONFIG.companyName}</Typography>
                 </Box>
                 {children}

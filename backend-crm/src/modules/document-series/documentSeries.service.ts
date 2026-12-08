@@ -25,6 +25,7 @@ import {
     type SeriesSettings,
     type Separator,
 } from './documentSeries.format.js';
+import { financialYearStartMonth } from '../company-settings/companySettings.service.js';
 import { saveDocumentSeriesSchema } from './documentSeries.validator.js';
 
 const SETTINGS_ID = 1;
@@ -79,9 +80,10 @@ interface LoadedConfig {
     };
 }
 
-function toSettings(row: { companyPrefix: string; separator: string; fyStartMonth: number; fyFormat: string } | null): SeriesSettings {
-    if (!row) return { ...DEFAULT_SETTINGS };
-    return { companyPrefix: row.companyPrefix, separator: row.separator as Separator, fyStartMonth: row.fyStartMonth, fyFormat: row.fyFormat as FyFormat };
+/** The stored settings with the financial year start month of Admin › Company Details (ORG-01). */
+function toSettings(row: { companyPrefix: string; separator: string; fyFormat: string } | null, fyStartMonth: number): SeriesSettings {
+    if (!row) return { ...DEFAULT_SETTINGS, fyStartMonth };
+    return { companyPrefix: row.companyPrefix, separator: row.separator as Separator, fyStartMonth, fyFormat: row.fyFormat as FyFormat };
 }
 
 /** Admin-added series always carry the financial year and restart every year. */
@@ -100,9 +102,10 @@ function seriesRule(row: Pick<SeriesRule, 'modulePrefix' | 'includeCompanyPrefix
 const isSeriesModule = (value: string): value is SeriesModule => (SERIES_MODULES as readonly string[]).includes(value);
 
 async function loadConfig(db: Db): Promise<LoadedConfig> {
-    const [settingsRow, seriesRows] = await Promise.all([
+    const [settingsRow, seriesRows, fyStartMonth] = await Promise.all([
         db.documentSeriesSettings.findUnique({ where: { id: SETTINGS_ID } }),
         db.documentSeries.findMany(),
+        financialYearStartMonth(db),
     ]);
     const rules: Rules = {};
     const seriesMeta: LoadedConfig['meta']['series'] = {};
@@ -112,7 +115,7 @@ async function loadConfig(db: Db): Promise<LoadedConfig> {
         seriesMeta[row.module] = { updatedBy: row.updatedBy, updatedAt: row.updatedAt };
     }
     return {
-        settings: toSettings(settingsRow),
+        settings: toSettings(settingsRow, fyStartMonth),
         rules,
         meta: { settings: { updatedBy: settingsRow?.updatedBy ?? null, updatedAt: settingsRow?.updatedAt ?? null }, series: seriesMeta },
     };
@@ -349,18 +352,15 @@ export const documentSeriesService = {
 
         const saved = await runInTransaction(async (tx) => {
             const before = await loadConfig(tx);
-            const settings: SeriesSettings = {
-                companyPrefix: input.companyPrefix,
-                separator: input.separator,
-                fyStartMonth: input.fyStartMonth,
-                fyFormat: input.fyFormat,
-            };
+            const stored = { companyPrefix: input.companyPrefix, separator: input.separator, fyFormat: input.fyFormat };
+            // The start month is Admin › Company Details' (ORG-01): shown here, not saved here.
+            const settings: SeriesSettings = { ...stored, fyStartMonth: before.settings.fyStartMonth };
             const rules: Rules = Object.fromEntries(input.series.map(({ module, ...rule }) => [module, seriesRule(rule)]));
 
             await tx.documentSeriesSettings.upsert({
                 where: { id: SETTINGS_ID },
-                create: { id: SETTINGS_ID, ...settings, updatedBy: user.username },
-                update: { ...settings, updatedBy: user.username },
+                create: { id: SETTINGS_ID, ...stored, updatedBy: user.username },
+                update: { ...stored, updatedBy: user.username },
             });
             await tx.documentSeries.deleteMany({ where: { module: { notIn: input.series.map((s) => s.module) } } });
             for (const { module, ...rest } of input.series) {

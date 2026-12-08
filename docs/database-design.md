@@ -519,11 +519,16 @@ Same migration. Module `backend-crm/src/modules/company-settings`. **Single row,
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INT PK | Always 1 |
-| `companyState` | NVARCHAR(80), default `''` | Our company's Indian state or union territory (canonical name from the address master); `''` = not set |
+| `companyState` | NVARCHAR(80), default `''` | Our company's Indian state or union territory (canonical name from the address master); `''` = not set. Follows the principal company's State |
+| `fyStartMonth` | INT, default `4` | Month the financial year starts, 1-12 (ORG-01, migration `20270205090000_company_profile`, moved here from `DocumentSeriesSettings` with its value). Document Series numbering reads it |
+| `logoData` | VARBINARY(MAX) NULL | The company logo (PNG / JPEG / WebP, at most 1 MB; ORG-01). NULL = the built-in logo. Never in the cached row: read on its own, held in process memory per version |
+| `logoMimeType` / `logoFileName` | NVARCHAR(20) / NVARCHAR(200) NULL | The logo's type (detected from its bytes) and the uploaded file's name |
+| `logoUpdatedAt` | DATETIME2 NULL | Upload time; its milliseconds are the logo's version (`?v=` in its URL, PDF cache keys) |
 | `updatedBy` | NVARCHAR(50) NULL | Username of the last admin who saved |
 | `updatedAt` | DATETIME2 | |
 
-Saves are audited as `CompanySettings UPDATE` (entity id `company-settings`, audit module `company-settings`, CONFIG).
+Saves are audited as `CompanySettings UPDATE` (entity id `company-settings`, audit module `company-settings`, CONFIG):
+`companyState`, `fyStartMonth` and `logo` (file name from / to) changes.
 
 ### 4.6b `Company` (Admin › Company Details: principal and branch companies, Jira CRM-195)
 
@@ -623,7 +628,7 @@ Ticket categories: `name` (UNIQUE), `priority` (`High`/`Medium`/`Low`, suggests 
 
 | Table | Rows | Columns |
 | --- | --- | --- |
-| `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `companyPrefix`, `separator` (`/ - _ .` or none), `fyStartMonth` (4 = April), `fyFormat` (`YY-YY`, `YYYY-YY`, …) |
+| `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `companyPrefix`, `separator` (`/ - _ .` or none), `fyFormat` (`YY-YY`, `YYYY-YY`, …). The financial year's start month is `CompanySettings.fyStartMonth` (ORG-01) |
 | `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `product`), `modulePrefix`, `includeCompanyPrefix`, `includeFinancialYear`, `suffix`, `padLength`, `startingNumber`, `resetEachFinancialYear` |
 | `SequenceCounter` | one per counter | `prefix` PK = legacy prefix (`LD`, `QT`, …) or `LD@2026` for a counter that restarts each FY; `currentValue` |
 
@@ -1854,6 +1859,7 @@ Indexes `(formId, submittedAt)`, `(submittedAt)`, `(outcome)`. Deleted after 400
 | Option value rename / field key rename | Stored values in records, saved filters and PDF template paths follow (`optionValueRename.ts`, `fieldKeyRename.ts`) |
 | Activity reminder due | One transaction: claim `Activity.reminderSentAt` (matching `remindAt` and `updatedAt`, writing `updatedAt` back unchanged) + insert the missing `Notification` rows |
 | Profile edit / photo (My Profile) | App lock on the user → UPDATE `Users` (or replace the `UserPhoto` row) → `AuditLog` UPDATE; user lookup caches dropped after commit |
+| Company logo / financial year start saved (Admin › Company Details, ORG-01) | Upsert the `CompanySettings` row → `AuditLog` CompanySettings UPDATE; `cache:lookups:company-settings` dropped after commit. A new logo changes its version, so PDFs render again with it; numbers already issued keep their financial year |
 | Company State saved (Admin › Company Details) | Upsert the `CompanySettings` row → `AuditLog` CompanySettings UPDATE; `cache:lookups:company-settings` dropped after commit; when the state changed, opportunities and quotations with `gstType` NULL are recomputed with the new split (`updatedAt` kept) |
 | Company formats saved / reset (Admin › Company formats) | App lock `company-formats` → upsert (or delete) the `CompanyFormatSettings` row → `AuditLog` CompanyFormats UPDATE; `cache:lookups:company-formats` dropped after commit. Nothing else is rewritten: stored notification texts, lead rating reasons and saved PDFs keep the format they were written in |
 | Notification preferences (My Profile › Notifications) | App lock on the user → upsert the `UserPreference` row → `AuditLog` User UPDATE; user lookup caches dropped after commit when the out-of-office changed |

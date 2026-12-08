@@ -158,6 +158,7 @@ function install() {
 function mailReturns(result: MailResult, configured = true) {
     mock.method(inviteMail, 'isMailConfigured', () => configured);
     mock.method(inviteMail, 'loadTemplate', async () => null);
+    mock.method(inviteMail, 'logoUrl', async () => '');
     mock.method(inviteMail, 'sendMail', async (input: MailInput) => {
         mails.push(input);
         return result;

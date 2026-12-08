@@ -1055,7 +1055,11 @@ changes for users until an admin turns them on.
       `GET/POST /api/admin/audit-logs/alerts…` (API plan §2.7); system-design §3.6, §5.8.
 
 **Company and localization (ORG)**
-- [ ] ORG-01 Company profile extras — S, Must, P4
+- [x] ORG-01 Company profile extras — S, Must, P4 (2026-12-08, CRM-295): Admin › Company Details › **Company Profile**:
+      the company logo (app header, sign-in and public pages, emails, PDFs whose template has no logo), the financial
+      year start month (moved here from Document Series, which shows it read only) and the business time zone (read
+      only, `BUSINESS_TIMEZONE`). `CompanySettings` logo and `fyStartMonth` columns, `/api/public/company` (api-plan,
+      system-design §8.30).
 - [x] ORG-02 Business hours — M, Must, P3 (2026-12-05, CRM-264): Admin › Company › **Business hours**
       (`company.businessHours`: up to three windows per weekday, holidays closed or not, Monday to Saturday 09:00–19:00
       by default) with a preview, and the business time core (`modules/business-hours/businessTime.ts`: open now, next
