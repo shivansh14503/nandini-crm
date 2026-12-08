@@ -10,6 +10,7 @@ import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
 import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchema } from './submodules.setting.js';
+import { STAGE_META_KEY, stageSettingsIssues } from '../stage-settings/core/stageSettings.js';
 
 /**
  * Request schemas for /api/form-configs. Rules that depend on the stored row (system options can't be renamed or
@@ -48,7 +49,8 @@ const label = (field: string, max: number) =>
  * lead" switch (`closesLead`), and a Followup Type option's "Send to calendars" switch (`calendarSync`, Admin › API
  * Integrations) and "Video meeting" switch (`videoMeeting`, Calendar Phase 3), and a quotation Terms / Payment Terms
  * template's description (`description`, Jira CRM-99), and the automatic rule a Quote Stage option stands for
- * (`quoteStageRule`, CRM-239). docs/lead-rating-rules.md, docs/api-plan.md (Opportunities, Integrations).
+ * (`quoteStageRule`, CRM-239), and a stage option's Stage settings (`stage`: probability, forecast category, entry
+ * fields, next stages; CUS-01, stage-settings/core). docs/lead-rating-rules.md, docs/api-plan.md (Opportunities, Integrations).
  */
 const OPTION_DESCRIPTION_META_KEY = 'description';
 
@@ -79,6 +81,9 @@ const metaSchema = z
         }
         if (QUOTE_STAGE_RULE_META_KEY in meta && !isQuoteStageRule(meta[QUOTE_STAGE_RULE_META_KEY])) {
             ctx.addIssue({ code: 'custom', path: [QUOTE_STAGE_RULE_META_KEY], message: `The Quote Stage rule must be one of ${QUOTE_STAGE_RULES.join(', ')}.` });
+        }
+        if (STAGE_META_KEY in meta) {
+            for (const issue of stageSettingsIssues(meta[STAGE_META_KEY])) ctx.addIssue({ code: 'custom', path: [STAGE_META_KEY, ...issue.path], message: issue.message });
         }
         // Long text: no length limit (.claude/rules/long-text-fields.md).
         if (OPTION_DESCRIPTION_META_KEY in meta && typeof meta[OPTION_DESCRIPTION_META_KEY] !== 'string') {

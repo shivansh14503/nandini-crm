@@ -1,5 +1,6 @@
 import { ACTIVITY_REMINDERS, ACTIVITY_STATUSES } from '../activities/activity.schedule.js';
 import { BUILT_IN_QUOTE_STAGES, QUOTE_STAGE_DESCRIPTION, QUOTE_STAGE_RULES, QUOTE_STAGE_RULE_META_KEY } from '../quotations/quotation.stageOptions.js';
+import { STAGE_META_KEY, type OpenForecastCategory } from '../stage-settings/core/stageSettings.js';
 
 /**
  * Default dropdown categories / options and built-in form field definitions, seeded by `formConfig.seed.ts`.
@@ -118,6 +119,45 @@ export interface DefaultCategory {
 /** Marks the listed values as system options (they drive backend logic). */
 const withSystem = (values: string[], system: string[]): DefaultOption[] =>
     values.map((value) => ({ value, isSystem: system.includes(value) }));
+
+/**
+ * Default Stage settings (CUS-01) of the stage dropdowns' built-in options: win probability and forecast category
+ * (Pipeline when not given). Closed stages take theirs from their outcome. Existing databases got the same values
+ * from migration 20270206090000_stage_settings, where an option had none.
+ */
+export const DEFAULT_STAGE_SETTINGS: Readonly<Record<string, Readonly<Record<string, { probability: number; forecast?: OpenForecastCategory }>>>> = {
+    lead_status: {
+        New: { probability: 5 },
+        'In Process': { probability: 10 },
+        Contacted: { probability: 15 },
+        'In Discussion': { probability: 25 },
+        'Demo Scheduled': { probability: 30 },
+        'Proposal Sent': { probability: 40 },
+        Qualified: { probability: 50 },
+        Negotiation: { probability: 60, forecast: 'best_case' },
+    },
+    opportunity_sales_stage: {
+        Qualification: { probability: 10 },
+        Demo: { probability: 25 },
+        'Proposal/Price Quote': { probability: 50, forecast: 'best_case' },
+        Negotiation: { probability: 70, forecast: 'best_case' },
+        'On Hold': { probability: 10, forecast: 'omitted' },
+        PO: { probability: 90, forecast: 'commit' },
+        'Advance Received': { probability: 95, forecast: 'commit' },
+    },
+    quote_stage: {
+        Draft: { probability: 30 },
+        Negotiation: { probability: 60, forecast: 'best_case' },
+        'On Hold': { probability: 10, forecast: 'omitted' },
+    },
+};
+
+/** Adds the default Stage settings of `categoryKey` to its options' meta. */
+const withStageDefaults = (categoryKey: string, options: DefaultOption[]): DefaultOption[] =>
+    options.map((o) => {
+        const stage = DEFAULT_STAGE_SETTINGS[categoryKey]?.[o.value];
+        return stage ? { ...o, meta: { ...(o.meta ?? {}), [STAGE_META_KEY]: stage } } : o;
+    });
 
 /**
  * Built-in dropdowns that CRM screens read directly by key, outside the configurable forms (lead conversion,
@@ -373,10 +413,13 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         module: 'leads',
         description:
             "'New' is the default and 'Converted' is set by the Convert action. Editing a lead still in 'New' moves it to 'In Process'. Statuses with 'Closes the lead' on mark a lead Lost.",
-        options: withSystem(
-            ['New', 'In Process', 'Contacted', 'In Discussion', 'Demo Scheduled', 'Proposal Sent', 'Qualified', 'Negotiation', 'Converted', 'Unqualified / Lost'],
-            ['New', 'In Process', 'Converted'],
-        ).map((o) => (o.value === 'Unqualified / Lost' ? { ...o, meta: { closesLead: true } } : o)),
+        options: withStageDefaults(
+            'lead_status',
+            withSystem(
+                ['New', 'In Process', 'Contacted', 'In Discussion', 'Demo Scheduled', 'Proposal Sent', 'Qualified', 'Negotiation', 'Converted', 'Unqualified / Lost'],
+                ['New', 'In Process', 'Converted'],
+            ).map((o) => (o.value === 'Unqualified / Lost' ? { ...o, meta: { closesLead: true } } : o)),
+        ),
     },
     // Lead Type is how the lead came in. Hot / Warm / Cold is the lead's Rating (`Lead.rating`, set by the system).
     { key: 'lead_type', label: 'Lead Type', module: 'leads', options: ['Inbound', 'Outbound', 'Marketing'] },
@@ -596,9 +639,12 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         module: 'opportunities',
         description:
             "'Proposal/Price Quote' is set when a quotation is raised; 'Closed Won' / 'Closed Lost' close the deal; 'PO' needs a document (Add Document Yes). Negotiation / On Hold / Closed Won / Closed Lost move the opportunity's quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
-        options: withSystem(
-            ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
-            ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO'],
+        options: withStageDefaults(
+            'opportunity_sales_stage',
+            withSystem(
+                ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
+                ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO'],
+            ),
         ),
     },
     {
@@ -631,7 +677,10 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         description: QUOTE_STAGE_DESCRIPTION,
         // Not locked (CRM-239): an admin may rename, delete and add options. The stage rules find each built-in
         // option by its `quoteStageRule`, which stays with it when renamed (quotation.stageRules.ts).
-        options: QUOTE_STAGE_RULES.map((rule) => ({ value: BUILT_IN_QUOTE_STAGES[rule], meta: { [QUOTE_STAGE_RULE_META_KEY]: rule } })),
+        options: withStageDefaults(
+            'quote_stage',
+            QUOTE_STAGE_RULES.map((rule) => ({ value: BUILT_IN_QUOTE_STAGES[rule], meta: { [QUOTE_STAGE_RULE_META_KEY]: rule } })),
+        ),
     },
     { key: 'quote_company', label: 'Issuing Company', module: 'quotations', options: ['Nandini Infosystems', 'Nandini Infosys Pvt. Ltd.'] },
     {
