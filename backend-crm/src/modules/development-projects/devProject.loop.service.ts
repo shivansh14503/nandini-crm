@@ -42,6 +42,7 @@ import {
     type CloseInput,
 } from './devProject.loop.validator.js';
 import { announceDevProject, type DevProjectEvent } from './devProject.notify.js';
+import { devProjectTimeline, type DevProjectTimelineEntry } from './devProject.timeline.js';
 
 /**
  * The version loop of a development project (Jira CRM-309, owner's answers Q8–Q12): the developer starts development,
@@ -184,6 +185,12 @@ export const devProjectLoopService = {
         await assertCanView(id, user);
         const rows = await prisma.developmentProjectComment.findMany({ where: { projectId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
         return rows.map(toDevProjectCommentDto);
+    },
+
+    /** The Timeline tab: every step, newest first (CRM-311). */
+    async timeline(id: string, user: AuthUser): Promise<DevProjectTimelineEntry[]> {
+        await assertCanView(id, user);
+        return devProjectTimeline(id);
     },
 
     /** Developer: Start development (from Project Created or Requirement Verification). */
