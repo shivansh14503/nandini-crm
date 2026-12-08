@@ -677,6 +677,12 @@ password only as `passwordSaved` (CRM-149).
 
 **Form & dropdown customisation** — `/form-configs` (`GET /` is open to every signed-in user)
 
+Writes need the Customization admin area, with two exceptions checked by the service (`formConfig.access.ts`): an
+Automation admin may `PATCH` an option's rule meta keys only (Rating & Response Rules pages), and a Sales setup admin
+may add, `PATCH` (name, `isDefault`, `meta.description` only), reorder and delete the options of
+`quote_terms_template` and `quote_payment_terms` (Admin › Quotation Settings › Terms library, SAL-01, CRM-297).
+Anything else is `403`.
+
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/` | `{ categories, fieldsByModule, moduleTabs, moduleSettings }` (`?includeInactive`); `moduleSettings.leads.ratingNewLead` = new-lead Rating limits (missing = default) |
@@ -1606,6 +1612,9 @@ on, no company defaults.
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/quotation-settings` | Any signed-in user. → `{ roundOff, companies: [{ companyId, companyName, pdfTemplateId, validationPeriod, termsTemplate, paymentTerms }] }`: active companies with at least one default, the option ids read as the options' current values (an option or template no longer active reads as `null`) |
+
+The Terms library tab edits the Terms & Condition and Payment Terms options through `/form-configs` (see Form &
+dropdown customisation: a Sales setup admin may write those two dropdowns).
 
 `GET /api/quotations/:id/pdf` without a `templateId` prints with the quotation's issuing company's
 template (matched by name like the issuer details) while it is active, else the module default.

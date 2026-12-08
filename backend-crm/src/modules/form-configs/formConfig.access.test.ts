@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { changesOnlyRuleMeta } from './formConfig.access.js';
+import { changesOnlyRuleMeta, changesOnlyTermsLibrary, TERMS_LIBRARY_CATEGORY_KEYS } from './formConfig.access.js';
 import { MODULE_SETTING_AREAS, MODULE_SETTING_SCHEMAS, moduleSettingArea } from './formConfig.validator.js';
 
 /** What an Automation-only admin (Rating & Response Rules pages) may change through Form Customization (SEC-10). */
@@ -40,6 +40,27 @@ describe('changesOnlyRuleMeta', () => {
     it('lets an unchanged name or default flag through, and an option without meta take rule keys', () => {
         assert.equal(changesOnlyRuleMeta({ label: 'Interested', isDefault: false }, option), true);
         assert.equal(changesOnlyRuleMeta({ meta: { closesLead: true } }, { label: 'Lost', isDefault: false, metaJson: null }), true);
+    });
+});
+
+describe('changesOnlyTermsLibrary', () => {
+    const terms = { metaJson: JSON.stringify({ description: 'Prices exclude GST.', color: 'blue' }) };
+
+    it('covers the quotation Terms & Condition and Payment Terms dropdowns only', () => {
+        assert.deepEqual([...TERMS_LIBRARY_CATEGORY_KEYS].sort(), ['quote_payment_terms', 'quote_terms_template']);
+    });
+
+    it('allows a new text, clearing the text, a rename and the default flag', () => {
+        assert.equal(changesOnlyTermsLibrary({ meta: { description: 'Prices include GST.', color: 'blue' } }, terms), true);
+        assert.equal(changesOnlyTermsLibrary({ meta: { color: 'blue' } }, terms), true);
+        assert.equal(changesOnlyTermsLibrary({}, terms), true);
+        assert.equal(changesOnlyTermsLibrary({ meta: { description: 'Net 30' } }, { metaJson: null }), true);
+    });
+
+    it('refuses any other meta change', () => {
+        assert.equal(changesOnlyTermsLibrary({ meta: { description: 'x', color: 'red' } }, terms), false);
+        assert.equal(changesOnlyTermsLibrary({ meta: null }, terms), false);
+        assert.equal(changesOnlyTermsLibrary({ meta: { description: 'x', color: 'blue', ratingRule: { rule: 'always', rating: 'Hot' } } }, terms), false);
     });
 });
 

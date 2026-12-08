@@ -4391,3 +4391,10 @@ saves the `sales.quotationSettings` setting (`modules/quotation-settings`). Part
     names no template; the user's own pick in the menu still wins. On the server `renderRecordPdf` without a template
     asks the record's `RecordMeta.preferredTemplateId` (quotation: `quotationSettingsService.pdfTemplateFor(company)`,
     which never throws) before the module default.
+
+Part 2 (**Terms library**, `?tab=terms`, `TermsLibraryPanel`): the Terms & Condition templates and Payment Terms with
+their text (long text, no limit, `LongTextInput`; shown 3 lines with Show more). They are the options of
+`quote_terms_template` / `quote_payment_terms` (text in option meta `description`), so the quotation form, Form Builder
+› Dropdowns and the company defaults all read the same list; add, edit (a rename renames saved quotations' value, as
+in the Dropdown Manager), delete (not built-in ones), one default (star), drag to reorder. A Sales setup admin may make
+exactly these writes (`TERMS_LIBRARY_CATEGORY_KEYS`, `changesOnlyTermsLibrary` in `formConfig.access.ts`).
