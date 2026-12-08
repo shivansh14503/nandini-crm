@@ -4508,3 +4508,13 @@ or the whole row wide on a large screen (one column on phones).
   `cache:dashboard:widget:<username>:<role>:<sha1 of module, definition and view>` (guarded read); every record write's
   `invalidateEntityCaches` drops all of them, and a standard report's date window is part of the key, so it moves on at
   midnight.
+
+**The page** (`/dashboard`, `/dashboard?id=<id>`; `components/dashboards`): the dashboard's name, a picker (My
+dashboards, Role dashboards, Starter), Edit (who may change it), New dashboard, and a menu with "Open on this
+dashboard" (home), Save a copy, Details and Delete. Widgets sit on a 12-column grid (a third, half or the whole row on a
+laptop; small ones in pairs on a tablet; one column on a phone) and reuse the Reports page's pieces: `SummaryChart`
+(the report's own chart type, a bar chart for a summary saved without one), `SummaryTableView`, and
+`TableResultView` without its pager. A chart of a report with nothing to chart falls back to its number or list. Edit
+turns the grid into a list of widgets: drag a row by its grip (touch too) or pick its Position in the widget dialog,
+change the report, view, width or title, remove, add (at most 24), then Save (409 `STALE_WRITE` when someone else
+saved first). New dashboards are personal; admins with Users & roles may make them for roles instead.

@@ -1638,7 +1638,7 @@ Widget: `{ id, source: { kind: 'saved' | 'standard', reportId }, view: 'number' 
 'small' | 'medium' | 'large' }` (at most 24, unique ids).
 
 `DashboardDto = { id, name, scope: 'personal' | 'role' | 'starter', canEdit, isHome, description, roleIds, owner,
-ownerName, widgets: [widget + report: { name, module, kind: 'table' | 'summary' } | null (deleted or not open to the
+ownerName, widgets: [widget + report: { name, module, kind: 'table' | 'summary', chart (a summary's chart, else null) } | null (deleted or not open to the
 viewer)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
 
 | Method | Path | Notes |

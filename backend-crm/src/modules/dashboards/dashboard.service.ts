@@ -6,7 +6,7 @@ import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { optionalLongText } from '../../validators/common.js';
-import type { ReportDefinition, ReportModule } from '../reports/report.definition.js';
+import type { ReportDefinition, ReportModule, SummaryDefinition } from '../reports/report.definition.js';
 import { reportService, roleIdOf, type ReportResult } from '../reports/report.service.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import {
@@ -80,6 +80,8 @@ export interface WidgetReport {
     name: string;
     module: ReportModule;
     kind: ReportDefinition['kind'];
+    /** A summary's chart ('none' when it has none); null for a table report. */
+    chart: SummaryDefinition['chart'] | null;
 }
 
 export interface WidgetDto extends Widget {
@@ -243,7 +245,17 @@ async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto
         ...rest,
         widgets: widgets.map((widget) => {
             const report = resolved.get(sourceKey(widget.source));
-            return { ...widget, report: report ? { name: report.name, module: report.module, kind: report.definition.kind } : null };
+            return {
+                ...widget,
+                report: report
+                    ? {
+                          name: report.name,
+                          module: report.module,
+                          kind: report.definition.kind,
+                          chart: report.definition.kind === 'summary' ? report.definition.chart : null,
+                      }
+                    : null,
+            };
         }),
     };
 }

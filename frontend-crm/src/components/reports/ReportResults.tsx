@@ -7,7 +7,8 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { ClampedText } from '@/components/common/ClampedText';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { bucketSuffix, MAX_SUMMARY_ROWS, type ReportModule, type SummaryReportResult, type SummaryRow, type TableReportResult } from '@/types/report.types';
+import { bucketSuffix, MAX_SUMMARY_ROWS, type ReportChart as ReportChartType, type ReportModule, type SummaryReportResult, type SummaryRow, type TableReportResult } from '@/types/report.types';
+import { ReportChart, type ChartPoint } from './ReportChart';
 import { formatMeasure, hintSx } from './reportUi';
 
 /** The Reports page's results (RPT-02): a table report's page of records, or a summary's groups with totals. */
@@ -46,8 +47,9 @@ export function TableResultView({
 }: {
     result: TableReportResult;
     module: ReportModule;
-    onPageChange: (page: number) => void;
-    onLimitChange: (limit: number) => void;
+    /** Without these the table shows the rows it has and no pager (a dashboard list widget). */
+    onPageChange?: (page: number) => void;
+    onLimitChange?: (limit: number) => void;
 }) {
     useDisplayFormats();
     const router = useRouter();
@@ -97,6 +99,7 @@ export function TableResultView({
                     </TableBody>
                 </Table>
             </TableContainer>
+            {onPageChange && onLimitChange && (
             <TablePagination
                 component="div"
                 count={result.total}
@@ -107,6 +110,45 @@ export function TableResultView({
                 onRowsPerPageChange={(e) => onLimitChange(Number(e.target.value))}
                 labelRowsPerPage="Rows"
                 sx={{ '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', px: 0 }, fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}
+            />
+            )}
+        </Box>
+    );
+}
+
+/** The value a summary charts per first-level group: the first total, or the record count without one. */
+export function summaryChartPoints(result: SummaryReportResult): ChartPoint[] {
+    const measure = result.measures[0];
+    const levelRows = result.groups.length > 1 ? result.subtotals : result.rows;
+    return levelRows.map((row) => ({
+        key: row.keys[0]?.value ?? '',
+        label: row.keys[0]?.label ?? '',
+        value: measure ? (row.values[0] ?? 0) : row.count,
+        display: measure ? formatMeasure(row.values[0] ?? null, measure) : fmtCount(row.count),
+    }));
+}
+
+/** A summary's chart with its caption: the first grouping by the first total (or the record count). Nothing without a grouping. */
+export function SummaryChart({ result, chart, caption = true }: { result: SummaryReportResult; chart: ReportChartType; caption?: boolean }) {
+    useDisplayFormats();
+    if (chart === 'none' || result.groups.length === 0) return null;
+    const measure = result.measures[0];
+    const valueLabel = measure ? measure.label : 'Records';
+    return (
+        <Box component="figure" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
+            <Typography
+                component="figcaption"
+                sx={caption ? { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' } : { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}
+            >
+                {valueLabel} by {result.groups[0].label}
+            </Typography>
+            <ReportChart
+                chart={chart}
+                points={summaryChartPoints(result)}
+                valueLabel={valueLabel}
+                byPeriod={Boolean(result.groups[0].bucket)}
+                additive={!measure || measure.fn === 'sum'}
+                formatValue={(v) => (measure ? formatMeasure(v, measure) : fmtCount(v))}
             />
         </Box>
     );
