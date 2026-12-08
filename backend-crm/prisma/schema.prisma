@@ -1259,6 +1259,14 @@ model DevelopmentProject {
   assignedTo        String    @db.NVarChar(50)
   requirementNotes  String?   @db.NVarChar(Max)
 
+  /// Why Support put the project On Hold or Cancelled it (the latest such action).
+  statusReason      String?   @db.NVarChar(Max)
+  /// The status an On Hold project goes back to on Resume.
+  statusBeforeHold  String?   @db.NVarChar(30)
+  /// Mark deployed: the day the final version went live at the customer, and Support's notes.
+  deployedOn        DateTime? @db.Date
+  deploymentNotes   String?   @db.NVarChar(Max)
+
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)
 
@@ -1273,6 +1281,8 @@ model DevelopmentProject {
   contactRecord Contact?                        @relation(fields: [contactId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   requirements  DevelopmentProjectRequirement[]
   files         DevelopmentProjectFile[]
+  versions      DevelopmentProjectVersion[]
+  comments      DevelopmentProjectComment[]
 
   @@index([status])
   @@index([assignedTo])
@@ -1294,6 +1304,8 @@ model DevelopmentProjectRequirement {
   sortOrder Int
   text      String   @db.NVarChar(Max)
   status    String   @default("Open") @db.NVarChar(20)
+  /// Number of the version that delivered the line (while Delivered or Done); null while Open.
+  deliveredInVersion Int?
   createdBy String   @db.NVarChar(50)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1303,22 +1315,67 @@ model DevelopmentProjectRequirement {
   @@index([projectId, sortOrder])
 }
 
-/// A file attached to a project, by what it is (`category`: sample_data, last_running_tdl, excel_template). The bytes
-/// live in RecordFile (module `development-projects`); removing the file from the project deletes this link only.
+/// A file attached to a project, by what it is (`category`: the form's sample_data, last_running_tdl, excel_template;
+/// a version's version_tcp, version_screenshot, version_document; a test result's test_file, with `versionId`). The
+/// bytes live in RecordFile (module `development-projects`); removing the file from the project deletes this link only.
 model DevelopmentProjectFile {
   id        String   @id @default(uuid()) @db.NVarChar(50)
   projectId String   @db.NVarChar(50)
+  /// The version a version / test file belongs to (NoAction: the project's cascade already removes it).
+  versionId String?  @db.NVarChar(50)
   fileId    String   @db.NVarChar(50)
   category  String   @db.NVarChar(30)
   createdBy String   @db.NVarChar(50)
   createdAt DateTime @default(now())
 
-  project DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  file    RecordFile         @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  project DevelopmentProject         @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  version DevelopmentProjectVersion? @relation(fields: [versionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  file    RecordFile                 @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([projectId, fileId])
   @@index([projectId, category])
+  @@index([versionId])
   @@index([fileId])
+}
+
+/// One delivery from the developer (Version 1, 2 …): a comment, its files and Support's test result. `result` moves
+/// Waiting → Passed / Issues found, or Replaced when a newer version arrives before this one was tested.
+model DevelopmentProjectVersion {
+  id            String    @id @default(uuid()) @db.NVarChar(50)
+  projectId     String    @db.NVarChar(50)
+  versionNumber Int
+  comment       String    @db.NVarChar(Max)
+  isFinal       Boolean   @default(false)
+  result        String    @default("Waiting") @db.NVarChar(20)
+  testNotes     String?   @db.NVarChar(Max)
+  testedBy      String?   @db.NVarChar(50)
+  testedAt      DateTime?
+  createdBy     String    @db.NVarChar(50)
+  createdAt     DateTime  @default(now())
+
+  project DevelopmentProject       @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  files   DevelopmentProjectFile[]
+
+  @@unique([projectId, versionNumber])
+}
+
+/// A message on a project's Discussion tab. A question (`isQuestion`) stays unanswered until someone else replies to
+/// it (`replyToId`).
+model DevelopmentProjectComment {
+  id         String    @id @default(uuid()) @db.NVarChar(50)
+  projectId  String    @db.NVarChar(50)
+  body       String    @db.NVarChar(Max)
+  isQuestion Boolean   @default(false)
+  /// The question this message answers.
+  replyToId  String?   @db.NVarChar(50)
+  answeredAt DateTime?
+  answeredBy String?   @db.NVarChar(50)
+  createdBy  String    @db.NVarChar(50)
+  createdAt  DateTime  @default(now())
+
+  project DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([projectId, createdAt])
 }
 
 // ── Activities ──────────────────────────────────────────────────────────────────

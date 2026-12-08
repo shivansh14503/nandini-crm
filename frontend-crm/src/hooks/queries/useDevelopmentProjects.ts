@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     developmentProjectService,
     type DevelopmentProjectListQuery,
@@ -34,5 +34,36 @@ export function useDevelopers(enabled = true) {
         queryFn: developmentProjectService.developers,
         enabled,
         staleTime: 60_000,
+    });
+}
+
+// ── The version loop ─────────────────────────────────────────────────────────
+
+const versionsKey = (id: string) => [...queryKeys['development-projects'].detail(id), 'versions'] as const;
+const commentsKey = (id: string) => [...queryKeys['development-projects'].detail(id), 'comments'] as const;
+
+/** A project's versions, newest first (the Versions tab). */
+export function useDevProjectVersions(id: string | undefined) {
+    return useQuery({ queryKey: versionsKey(id ?? ''), queryFn: () => developmentProjectService.versions(id!), enabled: Boolean(id) });
+}
+
+/** A project's Discussion tab, oldest first. */
+export function useDevProjectComments(id: string | undefined) {
+    return useQuery({ queryKey: commentsKey(id ?? ''), queryFn: () => developmentProjectService.comments(id!), enabled: Boolean(id) });
+}
+
+/**
+ * Runs a version loop action (send / test a version, start, deploy, hold, resume, cancel, a message). The service puts
+ * the updated project in the caches; this refreshes the project's versions and messages too.
+ */
+export function useDevProjectAction<A>(id: string, run: (args: A) => Promise<unknown>) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: run,
+        onSettled: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: versionsKey(id) }),
+                queryClient.invalidateQueries({ queryKey: commentsKey(id) }),
+            ]),
     });
 }

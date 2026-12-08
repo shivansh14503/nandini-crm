@@ -9,6 +9,8 @@ import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
 import AttachFileOutlinedIcon from '@mui/icons-material/AttachFileOutlined';
 import CurrencyRupeeOutlinedIcon from '@mui/icons-material/CurrencyRupeeOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { withListOrigin } from '@/utils/listOrigin';
@@ -23,18 +25,26 @@ import { DynamicDrawerCustomFields } from '@/components/common/Drawer/DynamicDra
 import { FileLinkList } from '@/components/forms/rhf/RhfFileList';
 import { DevProjectStatusPill } from './devProjectBadges';
 import { RequirementList } from './RequirementChecklistField';
+import { DevProjectWorkBar } from './DevProjectWorkBar';
+import { DevProjectVersionsPanel } from './DevProjectVersionsPanel';
+import { DevProjectDiscussionPanel } from './DevProjectDiscussionPanel';
+import type { DevProjectNotify } from './DevProjectActionDialogs';
 
 export interface DevelopmentProjectDetailDrawerProps {
     project: DevelopmentProject | null;
     open: boolean;
     onClose: () => void;
     onEdit?: (id: string) => void;
+    /** Messages of the project's actions (send / test a version …) for the list's toast. */
+    onNotify: DevProjectNotify;
     hideBackdrop?: boolean;
 }
 
 const DRAWER_TABS: FormTabDefinition[] = [
     { id: 'overview', label: 'Overview', icon: <IntegrationInstructionsOutlinedIcon sx={{ fontSize: 16 }} /> },
     { id: 'requirements', label: 'Requirements', icon: <ChecklistOutlinedIcon sx={{ fontSize: 16 }} /> },
+    { id: 'versions', label: 'Versions', icon: <LayersOutlinedIcon sx={{ fontSize: 16 }} /> },
+    { id: 'discussion', label: 'Discussion', icon: <ForumOutlinedIcon sx={{ fontSize: 16 }} /> },
     { id: 'files', label: 'Files', icon: <AttachFileOutlinedIcon sx={{ fontSize: 16 }} /> },
 ];
 
@@ -56,7 +66,7 @@ const rupees = (amount: string) => (amount === '' ? '-' : `₹ ${fmtMoney(Number
 const userName = (username: string) => (username ? findCrmUser(username)?.name || username : '-');
 
 /** The project's side drawer from the list: Overview, Requirements and Files, plus its Changes. */
-export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit, hideBackdrop }: DevelopmentProjectDetailDrawerProps) {
+export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit, onNotify, hideBackdrop }: DevelopmentProjectDetailDrawerProps) {
     const router = useRouter();
     const { data: fresh } = useDevelopmentProject(open && project?.id ? project.id : undefined);
     const p = fresh ?? project;
@@ -68,6 +78,7 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
 
     const overview = (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <DevProjectWorkBar project={p} onNotify={onNotify} />
             <DrawerSectionCard title="Project Details" icon={<BusinessOutlinedIcon sx={iconSx} />}>
                 <Box sx={gridSx}>
                     <Field label="Status">
@@ -156,7 +167,13 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
             formTabs={DRAWER_TABS.map((tab) =>
                 tab.id === 'requirements' ? { ...tab, badge: p.requirements.length || undefined } : tab.id === 'files' ? { ...tab, badge: fileCount || undefined } : tab
             )}
-            tabContents={{ overview, requirements, files }}
+            tabContents={{
+                overview,
+                requirements,
+                versions: <DevProjectVersionsPanel project={p} />,
+                discussion: <DevProjectDiscussionPanel project={p} onNotify={onNotify} />,
+                files,
+            }}
             auditEntity={{ type: 'development-projects', id: p.id }}
             recordAudit={p}
             includeChangesTab

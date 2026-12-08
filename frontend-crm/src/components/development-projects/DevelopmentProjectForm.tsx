@@ -7,6 +7,9 @@ import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/Integration
 import CurrencyRupeeOutlinedIcon from '@mui/icons-material/CurrencyRupeeOutlined';
 import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
 import AttachFileOutlinedIcon from '@mui/icons-material/AttachFileOutlined';
+import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import { Box } from '@mui/material';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
@@ -42,6 +45,7 @@ import {
     FormGridItem,
     FormSection,
     LockedField,
+    SectionCard,
     RhfAmountField,
     RhfEmailField,
     RhfFileList,
@@ -54,6 +58,9 @@ import {
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { RequirementChecklistField } from './RequirementChecklistField';
+import { DevProjectWorkBar } from './DevProjectWorkBar';
+import { DevProjectVersionsPanel } from './DevProjectVersionsPanel';
+import { DevProjectDiscussionPanel } from './DevProjectDiscussionPanel';
 
 // ─── Single Source of Truth for Development Project Form Tabs ─────────────────
 export const DEVELOPMENT_PROJECT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
@@ -146,6 +153,8 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
     // The saved project, through the query its page and drawer share: from a list, its row draws the form at once and
     // the record refreshes it; a refresh keeps what the user has changed.
     const projectQuery = useDevelopmentProject(projectId, { placeholderFromList: true });
+    // The saved project once loaded (not its list row), for the view page's work header, versions and discussion.
+    const workProject = mode === 'view' && projectQuery.data && !projectQuery.isPlaceholderData ? projectQuery.data : null;
     const load = useRecordFormSync(projectId, projectQuery, (found, { keepEdits }) => {
         setProjectNumber(found.projectNumber);
         setStatus(found.status);
@@ -245,6 +254,13 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                     mode={mode}
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
+                    {/* The project's work (view mode): status, actions, then its versions and discussion after the details. */}
+                    {workProject && (
+                        <Box sx={{ mb: 2 }}>
+                            <DevProjectWorkBar project={workProject} onNotify={showToast} />
+                        </Box>
+                    )}
+
                     {/* ── Project Details ── */}
                     <FormSection icon={<IntegrationInstructionsOutlinedIcon sx={{ fontSize: 18 }} />} label="Project Details">
                         <FormGrid columns={3}>
@@ -333,6 +349,17 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                         </FormGrid>
                     </FormSection>
                     <DynamicModuleCustomFields module="development-projects" tabKey="overview" sx={{ px: 0, pb: 0 }} />
+
+                    {workProject && (
+                        <>
+                            <SectionCard icon={<LayersOutlinedIcon sx={{ fontSize: 18 }} />} label="Versions">
+                                <DevProjectVersionsPanel project={workProject} />
+                            </SectionCard>
+                            <SectionCard icon={<ForumOutlinedIcon sx={{ fontSize: 18 }} />} label="Discussion">
+                                <DevProjectDiscussionPanel project={workProject} onNotify={showToast} />
+                            </SectionCard>
+                        </>
+                    )}
                 </CommonFormLayout>
             </FormConfigProvider>
         </FormProvider>

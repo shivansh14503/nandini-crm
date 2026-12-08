@@ -1343,7 +1343,9 @@ versions, Support tests them until it passes, and the creator closes it with the
       database, 25 MB). CRM-312: Send versions / Test & close rights in Admin › Roles; Developer picker by role (Q3).
 - [x] Step 2 — list, New / Edit form and project view (CRM-308, 2026-12-08): cards and pills, requirement checklist
       with drag, several files per attachment field, project drawer (system design §8.31).
-- [ ] Step 3 — version loop: questions, versions with TCP, Passed / Issues found, automatic status (CRM-309).
+- [x] Step 3 — version loop: questions, versions with TCP, Passed / Issues found, automatic status (CRM-309,
+      2026-12-08): Start development, Mark deployed, On Hold / Resume / Cancel with a reason, Versions and Discussion
+      tabs (system design §8.31).
 - [ ] Step 4 — emails, bell alerts and reminders (CRM-310).
 - [ ] Step 5 — closing with mandatory files, reopen, timeline (CRM-311).
 - [ ] Step 6 — "Create Development Project" on an opportunity at Sales Stage PO, Advance Received or Closed Won (Q2).
