@@ -6,6 +6,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { optionalLongText } from '../../validators/common.js';
+import { businessToday } from '../../validators/notInPast.js';
 import { exportColumnCatalog, formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
 import { EXPORT_FILE_FORMATS, EXPORT_HEADERS, loadCellContext, sendListExportFile, sendTabularFile } from '../exports/listExportFile.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
@@ -23,6 +24,7 @@ import {
     type TableDefinition,
 } from './report.definition.js';
 import { REPORT_QUERIES } from './report.queries.js';
+import { standardReports, type StandardReport } from './report.standard.js';
 import {
     fieldOf,
     groupLabeler,
@@ -382,6 +384,17 @@ export const reportService = {
         await ownReport(id, user);
         await prisma.report.delete({ where: { id } });
         return { id };
+    },
+
+    /** The standard reports (RPT-03) on modules the user can view, their date windows ending or starting today. */
+    standard(user: AuthUser): StandardReport[] {
+        return standardReports(businessToday()).filter((r) => canDo(user, REPORT_QUERIES[r.module].permissionModule, 'view'));
+    },
+
+    standardOne(id: string, user: AuthUser): StandardReport {
+        const report = this.standard(user).find((r) => r.id === id);
+        if (!report) throw notFound();
+        return report;
     },
 
     /** Roles a report can be shared with. */

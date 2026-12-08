@@ -65,6 +65,8 @@ export const ROUTES = {
     REPORTS: '/reports',
     REPORT_NEW: '/reports/new',
     REPORT_DETAIL: (id: string) => `/reports/${encodeURIComponent(id)}`,
+    /** A standard report (RPT-03), e.g. `/reports/standard/pipeline-by-stage`. */
+    REPORT_STANDARD: (id: string) => `/reports/standard/${encodeURIComponent(id)}`,
     DOCUMENTS: '/documents',
     DOCUMENT_DETAIL: (id: string | number) => `/documents/${id}`,
     REFERRALS: '/referrals',

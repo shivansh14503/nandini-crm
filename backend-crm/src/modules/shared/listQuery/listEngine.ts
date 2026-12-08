@@ -338,7 +338,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         } else if (!field && RECORD_DATE_COLUMNS.has(group.fieldKey)) {
             day = dayTextSql(col(A, group.fieldKey), 'timestamp', offsetMinutes);
         }
-        if (day) return Prisma.sql`ISNULL(${periodSql(day, group.bucket ?? 'day')}, '')`;
+        if (day) return Prisma.sql`ISNULL(${periodSql(day, group.bucket ?? 'day', parts.ctx.today)}, '')`;
         return groupExpr(parts, group.fieldKey);
     }
 

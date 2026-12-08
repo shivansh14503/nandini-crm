@@ -187,8 +187,9 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                         <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
                             {title}
                         </Typography>
-                        {dirty && <Badge tone="unsaved">Unsaved changes</Badge>}
-                        {report && !report.isOwner && <Badge tone="shared">Shared by {report.ownerName}</Badge>}
+                        {dirty && report?.isOwner && <Badge tone="unsaved">Unsaved changes</Badge>}
+                        {report?.standard && <Badge tone="system">Standard report</Badge>}
+                        {report && !report.isOwner && !report.standard && <Badge tone="shared">Shared by {report.ownerName}</Badge>}
                         {report?.isOwner && report.sharedRoleIds.length > 0 && <Badge tone="shared">Shared with {report.sharedRoleIds.length === 1 ? '1 role' : `${report.sharedRoleIds.length} roles`}</Badge>}
                     </Box>
                     {report?.description ? (
@@ -196,7 +197,9 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                     ) : (
                         <Typography sx={hintSx}>
                             {report
-                                ? report.isOwner
+                                ? report.standard
+                                    ? 'A ready-made report. Change the setup to explore, and save a copy to keep your changes.'
+                                    : report.isOwner
                                     ? 'Change the setup and save, or save a copy under another name.'
                                     : 'You can change the setup and run it, but only its owner can save it. Save a copy to keep your changes.'
                                 : 'Pick what to report on; the result updates as you go. Save it to come back to it.'}
@@ -233,7 +236,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                     )}
                     {report && (
                         <Button variant="outlined" disabled={!runnable} onClick={() => setDialog({ kind: 'copy' })} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
-                            Save as
+                            {report.standard ? 'Save a copy' : 'Save as'}
                         </Button>
                     )}
                     {isOwner && (
@@ -263,7 +266,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                                     disabled={Boolean(report)}
                                     onChange={(e) => onModuleChange(e.target.value as ReportModule)}
                                     sx={inputSx}
-                                    helperText={report ? 'A saved report keeps its module. Start a new report for another module.' : undefined}
+                                    helperText={report ? `A ${report.standard ? 'standard' : 'saved'} report keeps its module. Start a new report for another module.` : undefined}
                                     slotProps={{ htmlInput: { 'aria-label': 'Module' } }}
                                 >
                                     {modules.map((m) => (
@@ -361,7 +364,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                 <SaveReportDialog
                     title="Save a copy"
                     confirmLabel="Save copy"
-                    initial={{ name: `${report.name} (copy)`.slice(0, 120), description: report.description, sharedRoleIds: [] }}
+                    initial={{ name: (report.standard ? report.name : `${report.name} (copy)`).slice(0, 120), description: report.description, sharedRoleIds: [] }}
                     onSave={create}
                     onClose={() => setDialog(null)}
                 />

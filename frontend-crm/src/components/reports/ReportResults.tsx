@@ -7,7 +7,7 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { ClampedText } from '@/components/common/ClampedText';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { MAX_SUMMARY_ROWS, type ReportModule, type SummaryReportResult, type SummaryRow, type TableReportResult } from '@/types/report.types';
+import { bucketSuffix, MAX_SUMMARY_ROWS, type ReportModule, type SummaryReportResult, type SummaryRow, type TableReportResult } from '@/types/report.types';
 import { formatMeasure, hintSx } from './reportUi';
 
 /** The Reports page's results (RPT-02): a table report's page of records, or a summary's groups with totals. */
@@ -165,7 +165,7 @@ export function SummaryTableView({ result }: { result: SummaryReportResult }) {
                 <Table size="small" aria-label="Report summary">
                     <TableHead>
                         <TableRow>
-                            {groups.length ? groups.map((g) => <TableCell key={g.fieldKey} sx={headCellSx}>{g.bucket ? `${g.label} (by ${g.bucket})` : g.label}</TableCell>) : <TableCell sx={headCellSx} />}
+                            {groups.length ? groups.map((g) => <TableCell key={g.fieldKey} sx={headCellSx}>{g.bucket ? `${g.label} (${bucketSuffix(g.bucket)})` : g.label}</TableCell>) : <TableCell sx={headCellSx} />}
                             <TableCell sx={{ ...headCellSx, textAlign: 'right' }}>Records</TableCell>
                             {measures.map((m) => (
                                 <TableCell key={m.key} sx={{ ...headCellSx, textAlign: 'right' }}>

@@ -223,12 +223,12 @@ export function SummarySetup({ catalog, definition, onChange }: { catalog: Repor
                                             groups[i] = { ...g, bucket: e.target.value as DateBucket };
                                             onChange({ ...definition, groups });
                                         }}
-                                        sx={{ ...inputSx, flex: '0 0 120px' }}
-                                        slotProps={{ htmlInput: { 'aria-label': 'Group dates by' } }}
+                                        sx={{ ...inputSx, flex: '0 0 132px', minWidth: 0 }}
+                                        slotProps={{ htmlInput: { 'aria-label': 'Group dates by' }, select: { renderValue: (v) => (v === 'due' ? 'Due' : `By ${String(v)}`) } }}
                                     >
                                         {DATE_BUCKETS.map((b) => (
                                             <MenuItem key={b.value} value={b.value}>
-                                                By {b.label.toLowerCase()}
+                                                {b.value === 'due' ? b.label : `By ${b.label.toLowerCase()}`}
                                             </MenuItem>
                                         ))}
                                     </TextField>
