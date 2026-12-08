@@ -7,12 +7,15 @@ import { companySettingsService } from './companySettings.service.js';
 
 /**
  * /api/company-settings: the company's own details (Admin › Company Details).
- *   GET /   (any signed-in user) { companyState, updatedBy, updatedAt }; companyState '' while not set
+ *   GET /   (any signed-in user) { companyState, fyStartMonth, timeZone, logo: { url, fileName, updatedAt } | null,
+ *           updatedBy, updatedAt }; companyState '' while not set (it follows the principal company's State)
  *
  *   (Company admin area only)
- *   PUT /   { companyState }: an Indian state or union territory by name or ISO code ('' clears it). Line items charge
- *           IGST to customers in another state and CGST + SGST within it; records saved without a company state take
- *           the split when it is first set.
+ *   PUT    /      { fyStartMonth: 1-12 } (ORG-01): the month the financial year starts
+ *   PUT    /logo  { fileName, mimeType: image/png | image/jpeg | image/webp, data: base64 } (≤ 1 MB): the company logo
+ *   DELETE /logo  back to the built-in logo
+ *   Companies (principal and branches): see below.
+ * The logo itself is served without sign-in at /api/public/company/logo (companyBranding.public.routes.ts).
  */
 const router = Router();
 const companyAdmin = requireAdminArea('company');
@@ -23,6 +26,14 @@ router.get('/', authenticate, async (_req: Request, res: Response) => {
 
 router.put('/', authenticate, companyAdmin, async (req: Request, res: Response) => {
     sendSuccess(res, await companySettingsService.save(req.body, requireUser(req)), 'Company details saved');
+});
+
+router.put('/logo', authenticate, companyAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await companySettingsService.saveLogo(req.body, requireUser(req)), 'Logo saved');
+});
+
+router.delete('/logo', authenticate, companyAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await companySettingsService.removeLogo(requireUser(req)), 'Logo removed');
 });
 
 router.get('/companies', authenticate, async (_req: Request, res: Response) => {

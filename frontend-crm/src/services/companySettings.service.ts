@@ -1,6 +1,6 @@
 import type { ApiResponse } from '../types/api.types';
-import type { Company, CompanySettingsDto, SaveCompanyPayload, SaveCompanySettingsPayload } from '../types/companySettings.types';
-import { apiClient } from './apiClient';
+import type { Company, CompanyBranding, CompanyLogoUpload, CompanySettingsDto, SaveCompanyPayload, SaveCompanySettingsPayload } from '../types/companySettings.types';
+import { ApiClientError, apiClient } from './apiClient';
 
 const BASE = '/api/company-settings';
 
@@ -15,6 +15,27 @@ export const companySettingsService = {
     },
     async save(payload: SaveCompanySettingsPayload): Promise<CompanySettingsDto> {
         const res = await apiClient.put<ApiResponse<CompanySettingsDto>>(BASE, payload);
+        return res.data;
+    },
+    /** Uploads a PNG / JPEG / WebP file (at most 1 MB) as the company logo. */
+    async saveLogo(file: File): Promise<CompanySettingsDto> {
+        const data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new ApiClientError('Could not read the file.', undefined, { message: 'Could not read the file.' }));
+            reader.readAsDataURL(file);
+        });
+        const payload = { fileName: file.name, mimeType: file.type, data } as CompanyLogoUpload;
+        const res = await apiClient.put<ApiResponse<CompanySettingsDto>>(`${BASE}/logo`, payload);
+        return res.data;
+    },
+    async removeLogo(): Promise<CompanySettingsDto> {
+        const res = await apiClient.delete<ApiResponse<CompanySettingsDto>>(`${BASE}/logo`);
+        return res.data;
+    },
+    /** The logo's address without sign-in (the sign-in page and the app header). */
+    async branding(): Promise<CompanyBranding> {
+        const res = await apiClient.get<ApiResponse<CompanyBranding>>('/api/public/company/branding');
         return res.data;
     },
 

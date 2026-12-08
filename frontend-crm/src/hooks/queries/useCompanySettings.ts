@@ -1,15 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMPANY_SETTINGS_SYNC_ENTITY, companySettingsService } from '@/services/companySettings.service';
 import { notifyCrmUpdate } from '@/services/crmSync';
+import { ENV } from '@/config/env';
 import type { CompanySettingsDto, SaveCompanyPayload, SaveCompanySettingsPayload } from '@/types/companySettings.types';
+import { DOCUMENT_SERIES_QUERY_KEY } from './useDocumentSeries';
 import { FORM_CONFIGS_QUERY_KEY } from './useFormConfigs';
 
 export const COMPANY_SETTINGS_QUERY_KEY = ['company-settings'] as const;
 export const COMPANIES_QUERY_KEY = ['company-settings', 'companies'] as const;
+/** Under COMPANY_SETTINGS_QUERY_KEY, so a company settings sync refreshes the logo too. */
+export const COMPANY_BRANDING_QUERY_KEY = ['company-settings', 'branding'] as const;
+/** The built-in logo, shown while no company logo is uploaded (or the address can't be read). */
+export const DEFAULT_LOGO_SRC = '/images/NIPL-Updated-Logo-Large.png';
 /** Other users pick up an admin's change within this time (or on reload); tabs of the same browser at once (QueryProvider). */
 const COMPANY_SETTINGS_STALE_MS = 30 * 60 * 1000;
 
-/** The company details (Company State). */
+/** The company details (Company State, financial year start, time zone, logo). */
 export function useCompanySettings({ enabled = true }: { enabled?: boolean } = {}) {
     return useQuery({
         queryKey: COMPANY_SETTINGS_QUERY_KEY,
@@ -24,16 +30,50 @@ export function useCompanyState(): string {
     return useCompanySettings().data?.companyState ?? '';
 }
 
+/** Saves the financial year start month (ORG-01); Document Series shows it, so its page refreshes too. */
 export function useSaveCompanySettings() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (payload: SaveCompanySettingsPayload) => companySettingsService.save(payload),
         onSuccess: (dto: CompanySettingsDto) => {
             queryClient.setQueryData(COMPANY_SETTINGS_QUERY_KEY, dto);
-            // QueryProvider also refetches opportunities and quotations: records saved without a company state took the GST split.
+            void queryClient.invalidateQueries({ queryKey: DOCUMENT_SERIES_QUERY_KEY });
             notifyCrmUpdate(COMPANY_SETTINGS_SYNC_ENTITY);
         },
     });
+}
+
+/** Uploads (a file) or removes (null) the company logo: the header and sign-in page pick it up at once. */
+export function useSaveCompanyLogo() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (file: File | null) => (file ? companySettingsService.saveLogo(file) : companySettingsService.removeLogo()),
+        onSuccess: (dto: CompanySettingsDto) => {
+            queryClient.setQueryData(COMPANY_SETTINGS_QUERY_KEY, dto);
+            queryClient.setQueryData(COMPANY_BRANDING_QUERY_KEY, { logoUrl: dto.logo?.url ?? '' });
+            notifyCrmUpdate(COMPANY_SETTINGS_SYNC_ENTITY);
+        },
+    });
+}
+
+/**
+ * The logo to show in the app header and on the sign-in page (no sign-in needed): the company logo, else the built-in
+ * one. null only while the first read is in flight, so the built-in logo doesn't flash before the company's.
+ */
+export function useCompanyLogoSrc(): string | null {
+    const query = useQuery({
+        queryKey: COMPANY_BRANDING_QUERY_KEY,
+        queryFn: () => companySettingsService.branding(),
+        staleTime: COMPANY_SETTINGS_STALE_MS,
+        retry: false,
+    });
+    if (query.isPending) return null;
+    return companyLogoSrc(query.data?.logoUrl);
+}
+
+/** An image address for the company logo's API path (the API may be on another host), else the built-in logo. */
+export function companyLogoSrc(logoUrl: string | null | undefined): string {
+    return logoUrl ? `${ENV.API_URL}${logoUrl}` : DEFAULT_LOGO_SRC;
 }
 
 /** Our principal and branch companies (Admin › Company Details, Jira CRM-195). */

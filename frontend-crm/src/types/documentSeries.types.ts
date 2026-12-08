@@ -12,7 +12,7 @@ export type FyFormat = (typeof FY_FORMATS)[number];
 export interface SeriesSettings {
     companyPrefix: string;
     separator: Separator;
-    /** 1-12; 4 = April. */
+    /** 1-12; 4 = April. Admin › Company Details' financial year start (ORG-01): read only here. */
     fyStartMonth: number;
     fyFormat: FyFormat;
 }
@@ -65,7 +65,7 @@ export interface DocumentSeriesConfig {
 /** What an admin edits per series. */
 export type SeriesInput = Pick<SeriesRule, 'modulePrefix' | 'includeCompanyPrefix' | 'suffix' | 'padLength' | 'startingNumber'>;
 
-export interface SaveDocumentSeriesPayload extends SeriesSettings {
+export interface SaveDocumentSeriesPayload extends Omit<SeriesSettings, 'fyStartMonth'> {
     /** The full list: modules left out go back to their original numbering. */
     series: (SeriesInput & { module: SeriesModule })[];
 }

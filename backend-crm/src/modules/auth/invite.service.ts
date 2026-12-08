@@ -10,6 +10,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { AUTH_ME_SELECT, toAuthMeDto } from '../profile/profile.dto.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { hashPassword, historyHashOf, isReusedPassword, type LoginResult } from './auth.service.js';
+import { companySettingsService } from '../company-settings/companySettings.service.js';
 import { EMAIL_TEMPLATES, renderEmailTemplate, type EmailTemplateKey } from '../email/email.templates.js';
 import { loadTemplateOverride, personVars } from '../email/email.templateStore.js';
 import { formatExpiry } from './inviteEmail.render.js';
@@ -107,7 +108,7 @@ async function findUsable(token: unknown, now: Date) {
 }
 
 /** The mail calls, behind an object so tests can stand in for SMTP. */
-export const inviteMail = { sendMail, isMailConfigured, loadTemplate: loadTemplateOverride };
+export const inviteMail = { sendMail, isMailConfigured, loadTemplate: loadTemplateOverride, logoUrl: () => companySettingsService.logoEmailUrl() };
 
 /** The template of each set-password email (Admin › Email › Templates). */
 export function templateFor(purpose: InvitePurpose, selfService: boolean): EmailTemplateKey {
@@ -173,13 +174,18 @@ export const inviteService = {
         const admin = selfService ? null : await prisma.user.findUnique({ where: { id: actor.id }, select: { fullName: true } }).catch(() => null);
         // Admin › Email › Templates: the admin's wording of the template, or the built-in one.
         const templateKey = templateFor(purpose, selfService);
-        const email = renderEmailTemplate(EMAIL_TEMPLATES[templateKey], (await inviteMail.loadTemplate(templateKey)) ?? EMAIL_TEMPLATES[templateKey].defaults, {
-            ...personVars(user),
-            link: setPasswordUrl(ENV.MAIL.APP_PUBLIC_URL, token),
-            expiresAt: formatExpiry(expiresAt, ENV.BUSINESS_TIMEZONE),
-            linkValidHours: String(INVITE_TTL_HOURS),
-            sentBy: admin?.fullName?.trim() || 'Your administrator',
-        });
+        const email = renderEmailTemplate(
+            EMAIL_TEMPLATES[templateKey],
+            (await inviteMail.loadTemplate(templateKey)) ?? EMAIL_TEMPLATES[templateKey].defaults,
+            {
+                ...personVars(user),
+                link: setPasswordUrl(ENV.MAIL.APP_PUBLIC_URL, token),
+                expiresAt: formatExpiry(expiresAt, ENV.BUSINESS_TIMEZONE),
+                linkValidHours: String(INVITE_TTL_HOURS),
+                sentBy: admin?.fullName?.trim() || 'Your administrator',
+            },
+            { logoUrl: await inviteMail.logoUrl() },
+        );
         // A one-off send (unique dedupe key): EmailLog keeps the subject and recipient, never the body (the link is a
         // credential), so a failed link email is not retried in the background: the link is dropped below instead.
         const result = await inviteMail.sendMail({

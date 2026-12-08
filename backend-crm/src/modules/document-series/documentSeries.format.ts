@@ -50,7 +50,7 @@ export const MAX_CODE_LENGTH = 50;
 export interface SeriesSettings {
     companyPrefix: string;
     separator: Separator;
-    /** 1-12; 4 = April. */
+    /** 1-12; 4 = April. Admin › Company Details' financial year start (ORG-01), not stored with the series. */
     fyStartMonth: number;
     fyFormat: FyFormat;
 }

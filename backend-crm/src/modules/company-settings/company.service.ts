@@ -209,7 +209,7 @@ async function afterWrite(recordModules: CrmModuleKey[]): Promise<void> {
 async function syncCompanyState(company: CompanyDto, user: AuthUser): Promise<void> {
     if (company.kind !== 'principal' || !company.state) return;
     if ((await companySettingsService.companyState()) === company.state) return;
-    await companySettingsService.save({ companyState: company.state }, user);
+    await companySettingsService.setCompanyState(company.state, user);
 }
 
 /** The list with the principal company's State read from the Company State (the GST source of truth). */

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import NextLink from 'next/link';
 import {
     Alert,
     Box,
@@ -31,7 +32,9 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { ROUTES } from '@/config/constants';
 import { useDocumentSeries, useSaveDocumentSeries } from '@/hooks/queries/useDocumentSeries';
+import { MONTH_NAMES } from '@/types/companySettings.types';
 import {
     FY_FORMATS,
     SEPARATORS,
@@ -57,8 +60,6 @@ import {
     nextNumber,
     validateDraft,
 } from '@/utils/documentSeries';
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const SEPARATOR_LABELS: Record<Separator, string> = {
     '/': 'Slash  /',
@@ -299,7 +300,8 @@ export function DocumentSeriesView() {
 
     const onSave = async () => {
         try {
-            await save.mutateAsync({ ...draft.settings, series: draft.rows.map((row) => ({ module: row.module, ...toInput(row) })) });
+            const { companyPrefix, separator, fyFormat } = draft.settings;
+            await save.mutateAsync({ companyPrefix, separator, fyFormat, series: draft.rows.map((row) => ({ module: row.module, ...toInput(row) })) });
             setToast({ open: true, message: 'Document series saved. New records will use the updated numbering.', severity: 'success' });
         } catch (err) {
             setToast({ open: true, message: errorMessage(err), severity: 'error' });
@@ -366,7 +368,7 @@ export function DocumentSeriesView() {
             )}
 
             <Alert severity="info" icon={<InfoOutlinedIcon fontSize="small" />} sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                Every series restarts from its starting number at the beginning of each financial year ({MONTHS[draft.settings.fyStartMonth - 1]} 1).
+                Every series restarts from its starting number at the beginning of each financial year ({MONTH_NAMES[draft.settings.fyStartMonth - 1]} 1).
                 Changes apply to records created after saving; existing numbers never change. Modules without a series keep their current
                 numbering.
             </Alert>
@@ -416,24 +418,17 @@ export function DocumentSeriesView() {
                         </TextField>
                     </Box>
                     <Box>
-                        <Typography component="label" htmlFor="ds-fy-start" sx={fieldLabelSx}>
-                            Financial year starts in
+                        <Typography sx={fieldLabelSx}>Financial year starts in</Typography>
+                        <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-900)', minHeight: 40, display: 'flex', alignItems: 'center' }}>
+                            {MONTH_NAMES[draft.settings.fyStartMonth - 1]}
                         </Typography>
-                        <TextField
-                            id="ds-fy-start"
-                            select
-                            fullWidth
-                            size="small"
-                            value={draft.settings.fyStartMonth}
-                            onChange={(e) => setSettings({ fyStartMonth: Number(e.target.value) })}
-                            sx={inputSx}
-                        >
-                            {MONTHS.map((name, i) => (
-                                <MenuItem key={name} value={i + 1} sx={{ fontSize: '0.85rem' }}>
-                                    {name}
-                                </MenuItem>
-                            ))}
-                        </TextField>
+                        <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', mt: 0.4 }}>
+                            Set for the whole CRM on{' '}
+                            <Box component={NextLink} href={ROUTES.COMPANY_DETAILS} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600, '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                                Company Details
+                            </Box>
+                            .
+                        </Typography>
                     </Box>
                     <Box>
                         <Typography component="label" htmlFor="ds-fy-format" sx={fieldLabelSx}>

@@ -744,7 +744,7 @@ ageing and scorecards keep reading the record's own fields; the activity never c
 | --- | --- | --- |
 | GET | `/shown-modules` | Any user: `{ modules }` whose numbers the UI shows |
 | GET | `/` 🔐 | Settings, every module's rule, current FY, each module's next number |
-| PUT | `/` 🔐 | `{ companyPrefix, separator, fyStartMonth, fyFormat, series: [...] }` |
+| PUT | `/` 🔐 | `{ companyPrefix, separator, fyFormat, series: [...] }`. The response's `settings.fyStartMonth` is read from Company Details (ORG-01), set with `PUT /company-settings` |
 
 **Company formats** — `/company-formats` (Admin › Company formats, Profile Phase 5;
 `backend-crm/src/modules/company-formats/companyFormats.routes.ts`, route header comment = source of truth). How dates,
@@ -782,8 +782,10 @@ formatters are `backend-crm/src/modules/company-formats/core/displayFormats.ts`,
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/` | Any signed-in user: `{ companyState, updatedBy, updatedAt }`; `companyState` is `''` while not set |
-| PUT | `/` 🔐 | `{ companyState }`: an Indian state or union territory by name or ISO code (`IN-GJ`), `''` clears it; stored as the address master's name → `{ success, data, message: 'Company details saved' }`. `400` on `companyState` "Pick an Indian state or union territory." Audited `CompanySettings UPDATE`. A changed state recomputes the totals of records saved without one (`gstType` null) |
+| GET | `/` | Any signed-in user: `{ companyState, fyStartMonth, timeZone, logo: { url, fileName, updatedAt } \| null, updatedBy, updatedAt }`; `companyState` is `''` while not set (it follows the principal company's State, below); `fyStartMonth` 1-12 (4 = April); `timeZone` = `BUSINESS_TIMEZONE` (a server setting, read only); `logo.url` = `/api/public/company/logo?v=<version>`, `null` = the built-in logo |
+| PUT | `/` 🔐 | `{ fyStartMonth }` (1-12, ORG-01) → `{ success, data, message: 'Company details saved' }`. `400` on `fyStartMonth` "Pick the month the financial year starts." Audited `CompanySettings UPDATE` when it changed. Document Series numbering follows it at once; numbers already issued never change |
+| PUT | `/logo` 🔐 | `{ fileName, mimeType: 'image/png' \| 'image/jpeg' \| 'image/webp', data }` (base64 or a data URI, at most 1 MB; its own 2 MB JSON limit) → `'Logo saved'`. The type is checked against the bytes (`400` "Only PNG, JPEG or WebP images are allowed.", "The logo can be at most 1 MB.", or on `mimeType` when the bytes are another type). Audited (`logo` from / to the file name) |
+| DELETE | `/logo` 🔐 | Back to the built-in logo → `'Logo removed'`. Audited; no logo → no write |
 | GET | `/companies` | Any signed-in user (Jira CRM-195): `Company[]`, principal first, then branches in the order added, inactive included. Each: `{ id, kind: 'principal' \| 'branch', companyName, gstin, pan, phone, email, website, address, city, state, postalCode, isActive, sortOrder, updatedBy, updatedAt }`, blanks as `''`; the principal's `state` is the Company State |
 | POST | `/companies` 🔐 | `{ companyName, gstin?, pan?, phone?, email?, website?, address?, city?, state?, postalCode? }` → `201 'Company added'`. A branch, or the principal while there is none. Adds the company as an Issuing Company option (`quote_company`, system option; the principal's is the default). `400` field errors (GSTIN / PAN / phone / email / website / 6-digit PIN; `state` "Pick an Indian state or union territory."; the principal's `state` is required); `409` on `companyName` when taken. Audited `Company CREATE` |
 | PUT | `/companies/:id` 🔐 | Same body → `'Company saved'`. A rename renames the Issuing Company option and every quotation / filter storing the old name (as a Dropdown Manager rename). The principal's `state` is saved as the Company State (above). `404`, `400`, `409` as above. Audited `Company UPDATE` |
@@ -1545,6 +1547,12 @@ admin area, `Cache-Control: no-store`). Form writes are audited CONFIG on `WebFo
 | DELETE | `/:id` | the page stops answering at once; submissions stay in the log (`formId` cleared) |
 | GET | `/submissions` | `?formId&outcome (created \| linked \| skipped \| failed)&page&pageSize ≤100` → `{ items: [{ id, formId, formName, submittedAt, outcome, recordModule, recordId, recordLabel, error, attempts, name, email, phone, values, utm: { source, medium, campaign, term, content }, pageUrl, referrer, consentText, thankYouSent }], total, page, pageSize }` newest first |
 | POST | `/submissions/:id/retry` | adds a failed submission again with its form as it is now → the submission. 409 when it isn't failed or its form was deleted. Audited (`retrySubmission`) |
+
+**Public company branding** `/api/public/company` (`companyBranding.public.routes.ts`, ORG-01; no sign-in, mounted before
+the global body parser): `GET /branding` → `{ logoUrl }` (`''` = the built-in logo; `Cache-Control: no-cache`), read by the
+sign-in pages, the app header and the public booking / web form pages. `GET /logo` → the image bytes (`404` while none is
+uploaded); with the current `?v=` it is cached for a year (`immutable`), otherwise for 60 s; `Cross-Origin-Resource-Policy:
+cross-origin` so emails and another web host can show it.
 
 **Public** `/api/public/web-forms` (`webForm.public.routes.ts`): mounted before the global body parser with a 16 KB
 JSON limit, `Cache-Control: no-store`, `X-Robots-Tag: noindex`; a malformed slug is the same 404 as a missing or

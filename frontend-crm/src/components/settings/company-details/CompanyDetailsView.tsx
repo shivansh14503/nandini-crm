@@ -13,6 +13,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import type { Company, CompanyKind } from '@/types/companySettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { CompanyFormDialog } from './CompanyFormDialog';
+import { CompanyProfilePanel } from './CompanyProfilePanel';
 
 const buttonSize = { minHeight: 40 } as const;
 const smallButtonSx = { ...secondaryButtonSx, minHeight: 36, fontSize: '0.78rem' } as const;
@@ -110,7 +111,7 @@ function CompanyCard({
 }
 
 /**
- * Admin › Company Details (Jira CRM-195): our principal company (head office) and branch companies. Each company is an
+ * Admin › Company Details (Jira CRM-195): the company profile (logo, financial year, time zone; ORG-01), our principal company (head office) and branch companies. Each company is an
  * Issuing Company option on quotations, whose PDF prints that company's details. The principal company's State is the
  * Company State: line items (Jira CRM-111) charge IGST to a customer in another state and CGST + SGST within it.
  */
@@ -200,7 +201,7 @@ export function CompanyDetailsView() {
                         Company Details
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
-                        Your principal company and branch companies. Quotations are issued from one of them and print its details.
+                        Your logo, financial year, principal company and branch companies. Quotations are issued from one of them and print its details.
                     </Typography>
                 </Box>
                 <Button
@@ -224,6 +225,8 @@ export function CompanyDetailsView() {
                     CGST + SGST.
                 </Alert>
             )}
+
+            <CompanyProfilePanel notify={notify} />
 
             {/* Principal company */}
             <Box component="section" aria-labelledby="company-details-principal-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>

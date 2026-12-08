@@ -304,7 +304,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             return { html: renderRichText(block.props.content, ctx, theme, opts), empty: !richTextHasContent(block.props.content, ctx) };
         case 'image': {
             const key = block.props.source === 'logo' ? theme.logoAssetKey : block.props.assetKey;
-            const img = imageHtml(key ? opts.assetSrc(key) : null, block.props.widthMm, block.props.heightMm, block.props.alt, opts, block.props.source === 'logo' ? 'Company logo (upload one in Document settings)' : 'Choose an image');
+            const img = imageHtml(key ? opts.assetSrc(key) : null, block.props.widthMm, block.props.heightMm, block.props.alt, opts, block.props.source === 'logo' ? 'Company logo (Admin › Company Details, or one for this template in Document settings)' : 'Choose an image');
             return { html: img.html ? `<div style="text-align:${block.props.align}">${img.html}</div>` : '', empty: img.empty };
         }
         case 'divider': {

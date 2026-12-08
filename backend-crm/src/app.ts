@@ -35,6 +35,7 @@ import formConfigRouter from './modules/form-configs/formConfig.routes.js';
 import documentSeriesRouter from './modules/document-series/documentSeries.routes.js';
 import companyFormatsRouter from './modules/company-formats/companyFormats.routes.js';
 import companySettingsRouter from './modules/company-settings/companySettings.routes.js';
+import companyBrandingRouter from './modules/company-settings/companyBranding.public.routes.js';
 import holidayRouter from './modules/holidays/holiday.routes.js';
 import emailValidationRouter from './modules/email-verification/emailValidation.routes.js';
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
@@ -157,6 +158,10 @@ app.use('/api/files', recordFileRouter);
 app.use('/api/public/booking', publicBookingRouter);
 // Web forms (no sign-in; SAL-05): the same public set-up.
 app.use('/api/public/web-forms', publicWebFormRouter);
+// The company logo without sign-in (ORG-01: sign-in page, app header, emails); no body.
+app.use('/api/public/company', companyBrandingRouter);
+// The company logo upload (base64, ORG-01) parses with a 2 MB limit, like PDF logos; the rest of the route below.
+app.use('/api/company-settings/logo', express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // ── Health check ───────────────────────────────────────────────────────────────

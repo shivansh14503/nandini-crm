@@ -5,6 +5,7 @@ import { isRedisReady, redis } from '../../config/redis.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
+import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
 import { collectDocumentAssetKeys, renderDocument, type PdfDocument } from './document/index.js';
@@ -43,10 +44,26 @@ export function pdfCacheKey(module: PdfModule, parts: readonly unknown[]): strin
     return `pdf:${module}:${sha256(JSON.stringify(parts))}`;
 }
 
-/** Context input + the data: URIs of every image the document uses. */
-async function prepareInput(module: PdfModule, document: PdfDocument, user: AuthUser, customFields: CustomFieldMeta[], formats: DisplayFormats) {
-    const keys = collectDocumentAssetKeys(document);
-    const assets = keys.length ? await pdfAssetService.loadDataUris(keys) : {};
+/**
+ * Image key of the company logo (Admin › Company Details, ORG-01) in a document rendered without a logo of its own. Not
+ * a valid asset key (`:`), so it never meets an uploaded one.
+ */
+export const COMPANY_LOGO_ASSET_KEY = 'company:logo';
+
+/**
+ * The document as it is printed: one without a logo of its own (Document settings) takes the company logo, when one is
+ * uploaded. Returns the document unchanged otherwise.
+ */
+export function withCompanyLogo(document: PdfDocument, companyLogoDataUri: string): PdfDocument {
+    if (document.theme.logoAssetKey || !companyLogoDataUri) return document;
+    return { ...document, theme: { ...document.theme, logoAssetKey: COMPANY_LOGO_ASSET_KEY } };
+}
+
+/** Context input + the data: URIs of every image the document uses (the company logo under COMPANY_LOGO_ASSET_KEY). */
+async function prepareInput(module: PdfModule, document: PdfDocument, user: AuthUser, customFields: CustomFieldMeta[], formats: DisplayFormats, companyLogoDataUri: string) {
+    const keys = collectDocumentAssetKeys(document).filter((key) => key !== COMPANY_LOGO_ASSET_KEY);
+    const assets: Record<string, string> = keys.length ? await pdfAssetService.loadDataUris(keys) : {};
+    if (companyLogoDataUri) assets[COMPANY_LOGO_ASSET_KEY] = companyLogoDataUri;
     const input: ContextBuildInput = {
         registry: buildFieldRegistry(module, customFields),
         theme: document.theme,
@@ -99,13 +116,14 @@ export const pdfRenderService = {
     async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<RenderedPdf> {
         const { module, recordId, user } = params;
         const adapter = PDF_MODULE_ADAPTERS[module];
-        const [row, meta, customFields, formats] = await Promise.all([
+        const [row, meta, customFields, formats, companyLogo] = await Promise.all([
             pdfTemplateService.resolveTemplate(module, params.templateId),
             adapter.loadRecordMeta(recordId, user),
             loadCustomFieldMeta(module),
             companyFormatsService.load(),
+            companySettingsService.logoDataUri(),
         ]);
-        const document = documentOf(row);
+        const document = withCompanyLogo(documentOf(row), companyLogo.dataUri);
         const fileName = `${meta.fileBaseName}.pdf`;
 
         const cacheKey = pdfCacheKey(module, [
@@ -115,6 +133,7 @@ export const pdfRenderService = {
             meta.updatedAt.toISOString(),
             customFields.map((c) => `${c.fieldKey}:${c.label}:${c.fieldType}`),
             formats,
+            companyLogo.version,
         ]);
         const cached = await cacheGet(cacheKey);
         let buffer: Buffer;
@@ -122,7 +141,7 @@ export const pdfRenderService = {
             buffer = cached;
             logger.info({ templateId: row.id, recordId, bytes: buffer.length }, 'PDF served from cache');
         } else {
-            const { input, assets } = await prepareInput(module, document, user, customFields, formats);
+            const { input, assets } = await prepareInput(module, document, user, customFields, formats, companyLogo.dataUri);
             const context = await adapter.buildContext(recordId, input);
             buffer = await renderToPdf(document, context, assets, meta.fileBaseName, { templateId: row.id, recordId });
             await cacheSet(cacheKey, buffer);
@@ -146,9 +165,11 @@ export const pdfRenderService = {
         const adapter = PDF_MODULE_ADAPTERS[module];
         // Previewing against a real record reads it, so it gets the same 404 / 403 checks as a download.
         if (recordId) await adapter.loadRecordMeta(recordId, user);
-        const { input, assets } = await prepareInput(module, document, user, customFields, await companyFormatsService.load());
+        const [formats, companyLogo] = await Promise.all([companyFormatsService.load(), companySettingsService.logoDataUri()]);
+        const printed = withCompanyLogo(document, companyLogo.dataUri);
+        const { input, assets } = await prepareInput(module, printed, user, customFields, formats, companyLogo.dataUri);
         const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input);
-        return renderToPdf(document, context, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
+        return renderToPdf(printed, context, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
     },
 
     /**

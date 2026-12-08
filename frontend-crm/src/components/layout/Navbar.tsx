@@ -2,7 +2,7 @@
 
 import { Fragment, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { CompanyLogo } from '@/components/common/CompanyLogo';
 import Link from 'next/link';
 import {
     AppBar,
@@ -772,13 +772,7 @@ export function Navbar() {
                             '&:hover': { opacity: 0.82 },
                         }}
                     >
-                        <Image
-                            src="/images/NIPL-Updated-Logo-Large.png"
-                            alt={APP_CONFIG.logoAlt}
-                            width={32}
-                            height={32}
-                            style={{ width: '32px', height: '32px', objectFit: 'contain', borderRadius: '6px' }}
-                        />
+                        <CompanyLogo height={32} maxWidth={96} rounded />
                         {/* Docked drawer: the name only stays on extra-wide screens, where there is room for it.
                             Phones show the logo alone. */}
                         <Box sx={{ display: docked ? { xs: 'none', xl: 'block' } : { xs: 'none', sm: 'block' } }}>
