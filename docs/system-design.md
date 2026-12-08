@@ -4333,7 +4333,8 @@ contract-tested), `types/currency.types.ts`, `hooks/queries/useCurrencies.ts`.
   than the interval, one fetch at a time per process, no new try for 10 minutes after a failure; a failed source keeps
   the last good rates. Rates and source health live in `ModuleSetting (system, exchangeRates)`.
 - **Quotation form** (`CrmLineItemsSection` `CurrencyFields`): Currency (INR + the offered ones, plus the quotation's
-  own when it is no longer offered) and, outside INR, Exchange Rate (`1 USD = ₹ …`, prefilled from the fixed or latest
+  own when it is no longer offered; shown as `EUR (€) · Euro` by `currencyLabel`, as on the view page, drawer and PDF,
+  CRM-293) and, outside INR, Exchange Rate (`1 USD = ₹ …`, prefilled from the fixed or latest
   rate, editable on the quotation only; the hint shows the latest rate with "Use it"). A new currency or rate converts
   the Rate, amount discounts and Lump Sum Discount already entered (kept against their rupee values, so going back and
   forth is exact); a product picked later gets its MRP divided by the rate. The Exchange Rate is part of the line items

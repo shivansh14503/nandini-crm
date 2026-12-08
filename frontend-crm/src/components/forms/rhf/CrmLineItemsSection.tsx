@@ -75,7 +75,7 @@ import {
 } from '@/lib/line-items';
 import { LINE_ITEM_DISCOUNT_TYPES, type LineItemDiscountType } from '@/lib/line-items/lineItemMath';
 import { convertAmounts, emptyConversionMemo, rateFromRupees } from '@/lib/line-items/currencyConversion';
-import { chargesGst, findCurrency, NO_GST_RATE } from '@/lib/currencies';
+import { chargesGst, currencyLabel, findCurrency, NO_GST_RATE } from '@/lib/currencies';
 import { exchangeRateIssue } from '@/validations/quotation.schema';
 import { RATE_SOURCE_INFO, RATE_SOURCE_LABELS, type QuotationCurrency } from '@/types/currency.types';
 import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCategories, useLineProducts, WRITTEN_LINE_TOTALS } from './lineItemCategories';
@@ -460,11 +460,6 @@ const SummaryRow = ({ label, value, color, strong, field }: { label: React.React
 );
 
 /** `USD · US Dollar`: a Currency option. */
-const currencyOptionText = (code: string) => {
-    const currency = findCurrency(code);
-    return currency ? `${currency.code} · ${currency.name}` : code;
-};
-
 /** Where the starting rate of a currency comes from, for the Exchange Rate's hint. */
 function rateOriginText(option: QuotationCurrency): string {
     if (option.rateOrigin === 'fixed') return 'the fixed rate set in Admin › Currencies';
@@ -524,7 +519,7 @@ function CurrencyFields({
                     <Select
                         inputProps={{ 'aria-label': 'Currency' }}
                         value={code}
-                        renderValue={currencyOptionText}
+                        renderValue={currencyLabel}
                         onChange={(e) => {
                             const next = e.target.value;
                             if (next === code) return;
@@ -533,7 +528,7 @@ function CurrencyFields({
                     >
                         {choices.map((option) => (
                             <MenuItem key={option.code} value={option.code}>
-                                {currencyOptionText(option.code)}
+                                {currencyLabel(option.code)}
                             </MenuItem>
                         ))}
                         {optionsLoading && (

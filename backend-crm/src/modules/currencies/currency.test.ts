@@ -31,8 +31,9 @@ describe('currency catalog', () => {
     });
 
     it('labels a currency and charges GST only in rupees', () => {
-        assert.equal(currencyLabel('USD'), 'US Dollar (USD)');
-        assert.equal(currencyLabel('Indian Rupee: ₹'), 'Indian Rupee (INR)');
+        assert.equal(currencyLabel('USD'), 'USD ($) · US Dollar');
+        assert.equal(currencyLabel('CHF'), 'CHF · Swiss Franc');
+        assert.equal(currencyLabel('Indian Rupee: ₹'), 'INR (₹) · Indian Rupee');
         assert.equal(chargesGst('INR'), true);
         assert.equal(chargesGst(''), true);
         assert.equal(chargesGst('USD'), false);

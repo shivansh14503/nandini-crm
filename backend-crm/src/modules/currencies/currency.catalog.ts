@@ -95,10 +95,14 @@ export function toCurrencyCode(value: string | null | undefined): string | null 
 /** `toCurrencyCode`, INR when the value names no currency (display and PDFs never fail on an odd value). */
 export const currencyCodeOf = (value: string | null | undefined): string => toCurrencyCode(value) ?? BASE_CURRENCY;
 
-/** `US Dollar (USD)`: the Currency value lists, exports and PDFs show. */
+/**
+ * A currency as the Currency dropdown, view pages, drawers and PDFs show it: code, symbol and name, `EUR (€) · Euro`
+ * (`CHF · Swiss Franc` when the symbol is the code), CRM-293.
+ */
 export function currencyLabel(value: string | null | undefined): string {
     const currency = findCurrency(currencyCodeOf(value));
-    return currency ? `${currency.name} (${currency.code})` : BASE_CURRENCY;
+    if (!currency) return BASE_CURRENCY;
+    return currency.symbol === currency.code ? `${currency.code} · ${currency.name}` : `${currency.code} (${currency.symbol}) · ${currency.name}`;
 }
 
 /** GST is charged only on quotations in rupees (CRM-291): any other currency has no GST. */
