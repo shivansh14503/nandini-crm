@@ -8,6 +8,7 @@ import {
     FULL_PERMISSIONS,
     OWN_RECORDS_PERMISSIONS,
     PERMISSION_ACTION_LABELS,
+    MODULE_RIGHTS,
     PERMISSION_ACTIONS,
     PERMISSION_MODULES,
     levelLabel,
@@ -22,6 +23,10 @@ import {
 } from '@/utils/permissions';
 
 const RANK: Record<AccessLevel, number> = { none: 0, own: 1, group: 2, all: 3 };
+
+/** The table's own columns; a module's own rights (MODULE_RIGHTS) share the "Other rights" column. */
+const COMMON_ACTIONS = PERMISSION_ACTIONS.filter((action) => !MODULE_RIGHTS.has(action));
+const moduleRightsOf = (module: PermissionModuleDef) => module.actions.filter((action) => MODULE_RIGHTS.has(action));
 
 /** One-click starting points for the whole grid. */
 const PRESETS: { key: string; label: string; build: () => RolePermissions }[] = [
@@ -121,7 +126,7 @@ export interface PermissionGridProps {
 
 /**
  * The per-module permission grid of the role editor: a table (modules × View / Create / Edit / Delete / Export /
- * Import) from `md` up, one card per module below. Every change is normalized (permissions.ts): turning View to None
+ * Import, plus Other rights for a module's own rights) from `md` up, one card per module below. Every change is normalized (permissions.ts): turning View to None
  * clears the module, Edit / Delete never exceed View.
  */
 export function PermissionGrid({ value, onChange, disabled }: PermissionGridProps) {
@@ -185,6 +190,8 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             <b>All</b>: every record. <b>Group</b>: records assigned to or created by anyone in the user’s security groups (and their sub-groups;
             set up in Admin › Security Groups). <b>Own</b>: records the user is assigned to or created. <b>None</b>: hidden. Create, Export and
             Import are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
+            Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
+            close</b> (tests versions and closes projects).
         </Typography>
     );
 
@@ -232,15 +239,16 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             {presets}
             {legend}
             <TableContainer sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflowX: 'auto' }}>
-                <Table size="small" sx={{ minWidth: 760 }}>
+                <Table size="small" sx={{ minWidth: 980 }}>
                     <TableHead>
                         <TableRow>
                             <TableCell sx={headCellSx}>Module</TableCell>
-                            {PERMISSION_ACTIONS.map((action) => (
+                            {COMMON_ACTIONS.map((action) => (
                                 <TableCell key={action} sx={headCellSx} align="center">
                                     {PERMISSION_ACTION_LABELS[action]}
                                 </TableCell>
                             ))}
+                            <TableCell sx={headCellSx}>Other rights</TableCell>
                         </TableRow>
                     </TableHead>
                     <TableBody>
@@ -252,7 +260,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                                     <TableCell sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)' }}>
                                         <ModuleName module={module} />
                                     </TableCell>
-                                    {PERMISSION_ACTIONS.map((action) => (
+                                    {COMMON_ACTIONS.map((action) => (
                                         <TableCell key={action} align="center" sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)' }}>
                                             {module.actions.includes(action) ? (
                                                 <LevelSelect
@@ -270,6 +278,31 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                                             )}
                                         </TableCell>
                                     ))}
+                                    <TableCell sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)' }}>
+                                        {moduleRightsOf(module).length ? (
+                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                                {moduleRightsOf(module).map((action) => (
+                                                    <Box key={action} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                                                        <Typography component="span" sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--crm-slate-600)', whiteSpace: 'nowrap' }}>
+                                                            {PERMISSION_ACTION_LABELS[action]}
+                                                        </Typography>
+                                                        <LevelSelect
+                                                            module={module}
+                                                            action={action}
+                                                            value={perms[action] ?? 'none'}
+                                                            view={view}
+                                                            disabled={disabled}
+                                                            onChange={(level) => setLevel(module, action, level)}
+                                                        />
+                                                    </Box>
+                                                ))}
+                                            </Box>
+                                        ) : (
+                                            <Box component="span" title="This module has no rights of its own" sx={{ color: 'var(--mui-palette-text-muted)', fontSize: '0.85rem' }}>
+                                                —
+                                            </Box>
+                                        )}
+                                    </TableCell>
                                 </TableRow>
                             );
                         })}

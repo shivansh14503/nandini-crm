@@ -12,12 +12,14 @@ import { assertNotInPast } from '../../validators/notInPast.js';
 import { tallySerialIssue } from '../../validators/tallySerial.js';
 import { assertRecordFile } from '../files/recordFile.service.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { levelOf, normalizePermissions } from '../roles/permissions.js';
+import { isSuperAdminRole, normalizeRole } from '../roles/roleDefaults.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { findOrganizationByName } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { DEV_PROJECT_CODE_PREFIX, DEV_PROJECT_ENDED_STATUSES, DEV_PROJECT_START_STATUS, DEVELOPER_DEPARTMENT, PROJECT_FILE_FIELDS } from './devProject.constants.js';
+import { DEV_PROJECT_CODE_PREFIX, DEV_PROJECT_ENDED_STATUSES, DEV_PROJECT_START_STATUS, PROJECT_FILE_FIELDS } from './devProject.constants.js';
 import {
     DEV_PROJECT_INCLUDE,
     devProjectAuditSnapshot,
@@ -138,6 +140,17 @@ export async function createDevProjectRecord(tx: TransactionClient, input: DevPr
     return dto;
 }
 
+/** Whether a role's stored permissions give Development Projects' Send versions right. */
+function sendsVersions(permissionsJson: string): boolean {
+    let parsed: unknown = {};
+    try {
+        parsed = JSON.parse(permissionsJson);
+    } catch {
+        return false;
+    }
+    return levelOf(normalizePermissions(parsed), 'development-projects', 'develop') === 'all';
+}
+
 export interface DeveloperOption {
     username: string;
     fullName: string;
@@ -145,19 +158,23 @@ export interface DeveloperOption {
 
 export const devProjectService = {
     /**
-     * Who the Developer picker offers: the active users whose Department is Development, by name. `everyone` is true
-     * when nobody is in that department yet, and the list holds every active user instead.
+     * Who the Developer picker offers: the active users whose role (Admin › Roles) has Development Projects' Send
+     * versions right, by name. Super Admin's automatic full access doesn't count. `everyone` is true when no role
+     * gives it to anyone yet, and the list holds every active user instead.
      */
     async developers(): Promise<{ developers: DeveloperOption[]; everyone: boolean }> {
-        const users = await prisma.user.findMany({
-            where: { isActive: true, isGroupUser: false },
-            select: { username: true, fullName: true, department: true },
-            orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
-        });
-        const key = DEVELOPER_DEPARTMENT.toLowerCase();
-        const inDepartment = users.filter((u) => (u.department ?? '').trim().toLowerCase() === key);
-        const list = inDepartment.length ? inDepartment : users;
-        return { developers: list.map((u) => ({ username: u.username, fullName: u.fullName || u.username })), everyone: inDepartment.length === 0 };
+        const [roles, users] = await Promise.all([
+            prisma.role.findMany({ select: { name: true, permissionsJson: true } }),
+            prisma.user.findMany({
+                where: { isActive: true, isGroupUser: false },
+                select: { username: true, fullName: true, role: true },
+                orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
+            }),
+        ]);
+        const developerRoles = new Set(roles.filter((r) => !isSuperAdminRole(r.name) && sendsVersions(r.permissionsJson)).map((r) => normalizeRole(r.name)));
+        const developers = users.filter((u) => developerRoles.has(normalizeRole(u.role)));
+        const list = developers.length ? developers : users;
+        return { developers: list.map((u) => ({ username: u.username, fullName: u.fullName || u.username })), everyone: developers.length === 0 };
     },
 
     /**

@@ -8,7 +8,8 @@
  *   - `own`  only records the user owns (`assignedTo`) or created; offered only by modules whose records have an owner
  *   - `none` not allowed
  * A module only lists the actions it has: every module exports (CSV of the list); Documents are read-only (View and
- * Export only), every other module also has Create, Edit, Delete and Import.
+ * Export only), every other module also has Create, Edit, Delete and Import. A module may add rights of its own
+ * (MODULE_RIGHTS, allowed or not): Development Projects' Send versions and Test & close.
  *
  * Mirrors frontend-crm/src/utils/permissions.ts; src/validators/contractSync.test.ts checks the two agree, so change
  * both together.
@@ -17,7 +18,7 @@
 export const ACCESS_LEVELS = ['all', 'group', 'own', 'none'] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
-export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'import'] as const;
+export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'import', 'develop', 'test'] as const;
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 
 export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
@@ -27,10 +28,15 @@ export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
     delete: 'Delete',
     export: 'Export',
     import: 'Import',
+    develop: 'Send versions',
+    test: 'Test & close',
 };
 
+/** Rights only some modules have (shown apart from the common columns in Admin › Roles). */
+export const MODULE_RIGHTS: ReadonlySet<PermissionAction> = new Set(['develop', 'test']);
+
 /** Actions that are simply allowed or not (no "own records" / "group records" level). */
-export const YES_NO_ACTIONS: ReadonlySet<PermissionAction> = new Set(['create', 'export', 'import']);
+export const YES_NO_ACTIONS: ReadonlySet<PermissionAction> = new Set(['create', 'export', 'import', 'develop', 'test']);
 
 export const PERMISSION_MODULE_KEYS = [
     'leads',
@@ -70,8 +76,9 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'contracts', label: 'Contracts', owned: true, actions: ALL_ACTIONS },
     { key: 'tickets', label: 'Tickets', owned: true, actions: ALL_ACTIONS },
     // Owned by the developer (`assignedTo`) and the Support person who created it.
-    // No import: projects are created one by one from the form.
-    { key: 'development-projects', label: 'Development Projects', owned: true, actions: [...CRUD, 'export'] },
+    // No import: projects are created one by one from the form. Send versions: may be picked as a project's Developer
+    // and send versions; Test & close: tests versions and closes projects (Support).
+    { key: 'development-projects', label: 'Development Projects', owned: true, actions: [...CRUD, 'export', 'develop', 'test'] },
     { key: 'referrals', label: 'Referrals', owned: true, actions: ALL_ACTIONS },
     { key: 'activities', label: 'Activities', owned: true, actions: ALL_ACTIONS },
     // Read-only list: documents are written by the opportunity form; ownership follows the opportunity.
@@ -129,13 +136,17 @@ export function normalizePermissions(input: unknown): RolePermissions {
     return result;
 }
 
-/** Every action on every module at `level` (`own` / `group` only where offered, else `all`). */
+/**
+ * Every action on every module at `level` (`own` / `group` only where offered, else `all`). A module's own rights
+ * (MODULE_RIGHTS) are given only at `all`: Own / Group record access doesn't make someone a developer or tester.
+ */
 export function uniformPermissions(level: AccessLevel): RolePermissions {
     const raw: Record<string, Record<string, AccessLevel>> = {};
     for (const module of PERMISSION_MODULES) {
         raw[module.key] = {};
         for (const action of module.actions) {
-            raw[module.key][action] = (level === 'own' || level === 'group') && !levelsFor(module, action).includes(level) ? 'all' : level;
+            if (MODULE_RIGHTS.has(action)) raw[module.key][action] = level === 'all' ? 'all' : 'none';
+            else raw[module.key][action] = (level === 'own' || level === 'group') && !levelsFor(module, action).includes(level) ? 'all' : level;
         }
     }
     return normalizePermissions(raw);
