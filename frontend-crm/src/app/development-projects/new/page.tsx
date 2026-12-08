@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
+import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { useOpportunity } from '@/hooks/queries';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
@@ -26,33 +27,41 @@ function fromOpportunity(opp: Opportunity): Partial<DevelopmentProjectFormData> 
     };
 }
 
-/** `?opportunityId=` (the opportunity's "Create Development Project" button) fills the form in from it. */
-function NewDevelopmentProject() {
-    const opportunityId = useSearchParams().get('opportunityId') ?? undefined;
-    const opportunity = useOpportunity(opportunityId);
-
-    if (opportunityId && opportunity.isPending) return <PendingPage variant="form" label="Loading the opportunity..." />;
-    // An opportunity that can't be read (gone, no access) just leaves the form empty.
-    const initialData = opportunity.data ? fromOpportunity(opportunity.data) : undefined;
-    return <DevelopmentProjectForm key={opportunityId ?? 'new'} mode="create" initialData={initialData} />;
-}
-
-export default function NewDevelopmentProjectPage() {
+/**
+ * `/development-projects/new?opportunityId=` (the opportunity's "Create Development Project" button) fills the form in
+ * from that opportunity. Every hook, the query string included, runs inside the page's Suspense boundary so Next can
+ * validate the route's instant navigation (CRM-316).
+ */
+function NewDevelopmentProjectContent() {
+    const searchParams = useSearchParams();
     const { user, loading } = useAuth();
+    // Next keeps this page alive (cacheComponents): the form starts over on every return and for every opportunity.
+    const viewKey = useFreshOnReturn();
+    const opportunityId = searchParams?.get('opportunityId') || undefined;
+    const opportunity = useOpportunity(opportunityId);
 
     useRequireAuth();
 
-    if (loading) return <PendingPage variant="form" label="Loading..." />;
+    if (loading || (opportunityId && opportunity.isPending)) return <PendingPage variant="form" label="Loading..." />;
     if (!user) return null;
+
+    // An opportunity that can't be read (gone, no access) just leaves the form empty.
+    const initialData = opportunity.data ? fromOpportunity(opportunity.data) : undefined;
 
     return (
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <Navbar />
             <Container maxWidth="xl" sx={{ pt: 2.5, pb: 1 }}>
-                <Suspense fallback={<PendingPage variant="form" label="Loading..." />}>
-                    <NewDevelopmentProject />
-                </Suspense>
+                <DevelopmentProjectForm key={`${viewKey}:${opportunityId ?? ''}`} mode="create" initialData={initialData} />
             </Container>
         </Box>
+    );
+}
+
+export default function NewDevelopmentProjectPage() {
+    return (
+        <Suspense fallback={<PendingPage variant="form" label="Loading..." />}>
+            <NewDevelopmentProjectContent />
+        </Suspense>
     );
 }

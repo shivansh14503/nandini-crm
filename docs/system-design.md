@@ -4397,8 +4397,8 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
   - **Form** `/development-projects/new`, `/[id]/edit`, `/[id]` (view): Project Details (Organization / Contact Person
     lookups, picking a contact fills number, email and organization; Developer from the role-based picker; Status read
     only), Amount (Advance Amount only when Advance Received is Yes; Balance Due computed), Requirement & Customization
-    (`RequirementChecklistField`: one line per requirement, drag by the grip or add / remove; Requirement Notes long
-    text), Attachments (`RhfFileList`, several files per field). A Project Closed / Cancelled project has no Edit.
+    (`RequirementChecklistField`: one line per requirement, drag by the grip or add / remove, with no remove × while
+    only one line is left (CRM-317); Requirement Notes long text), Attachments (`RhfFileList`, several files per field). A Project Closed / Cancelled project has no Edit.
   - **Drawer** (`DevelopmentProjectDetailDrawer`): Overview, Requirements, Files and Changes tabs; Copy Project ID.
   - **Version loop** (step 3, CRM-309, owner's answers Q8–Q12): backend `devProject.loop.service.ts`; the work header
     (`DevProjectWorkBar`, on the drawer's Overview and the view page) shows status, "Waiting on", the hold / cancel
