@@ -11,7 +11,6 @@ export const GLOBAL_SEARCH_CATEGORIES = [
     'tickets',
     'contracts',
     'products',
-    'partnerCompanies',
 ] as const;
 
 export type GlobalSearchCategory = (typeof GLOBAL_SEARCH_CATEGORIES)[number];

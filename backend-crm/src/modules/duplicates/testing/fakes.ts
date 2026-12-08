@@ -27,7 +27,7 @@ export interface FakeTxOptions {
     shown?: string[];
     users?: { username: string; fullName: string }[];
     /** Stored rows `loadRecordValues` reads, by Prisma model then id. */
-    records?: Partial<Record<'lead' | 'contact' | 'organization' | 'partnerCompany' | 'referral' | 'product', Record<string, Record<string, unknown>>>>;
+    records?: Partial<Record<'lead' | 'contact' | 'organization' | 'referral' | 'product', Record<string, Record<string, unknown>>>>;
 }
 
 /** A transaction client stand-in: `$queryRaw` records the lock resources `acquireLocks` asks for. */
@@ -52,7 +52,6 @@ export function fakeTx(options: FakeTxOptions = {}) {
         lead: model('lead'),
         contact: model('contact'),
         organization: model('organization'),
-        partnerCompany: model('partnerCompany'),
         referral: model('referral'),
         product: model('product'),
     } as unknown as TransactionClient;
@@ -79,7 +78,6 @@ export function fakeSource(rows: FakeCandidate[]) {
             for (const row of rows) {
                 if (row.module !== req.target.module) continue;
                 if (req.exclude.some((e) => e.module === row.module && e.id === row.id)) continue;
-                if (row.isDeleted && req.target.scope !== 'all') continue;
                 if (req.target.scope === 'open' && row.status === 'Converted') continue;
                 let hit: CandidateRow | null = null;
                 for (const field of req.target.fields) {
@@ -112,7 +110,6 @@ export interface MemoryTables {
     lead?: MemoryRow[];
     contact?: MemoryRow[];
     organization?: MemoryRow[];
-    partnerCompany?: MemoryRow[];
     referral?: MemoryRow[];
     product?: MemoryRow[];
     entityEmail?: Record<string, unknown>[];
@@ -123,7 +120,7 @@ export interface MemoryTables {
 /** Raw SQL the finder's scan sends (`$queryRawUnsafe`): the test answers it. */
 export type RawHandler = (sql: string, params: unknown[]) => unknown[] | Promise<unknown[]>;
 
-const MODELS = ['lead', 'contact', 'organization', 'partnerCompany', 'referral', 'product'] as const;
+const MODELS = ['lead', 'contact', 'organization', 'referral', 'product'] as const;
 type Model = (typeof MODELS)[number];
 
 /** SQL Server's comparison under a case-insensitive collation (trailing spaces ignored); a missing column is NULL. */

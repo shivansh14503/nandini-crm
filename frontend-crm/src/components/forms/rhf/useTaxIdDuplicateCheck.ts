@@ -11,7 +11,7 @@ import { useDuplicateCheck } from '../useDuplicateCheck';
 
 const DUPLICATE_ERROR = 'duplicate';
 const CHECK_DEBOUNCE_MS = 300;
-const OWNER_MODULE: Record<TaxIdOwner, DupModule> = { organization: 'organizations', partnerCompany: 'partnerCompanies', lead: 'leads' };
+const OWNER_MODULE: Record<TaxIdOwner, DupModule> = { organization: 'organizations', lead: 'leads' };
 const NOTICE_TITLE: Record<TaxIdField, string> = { gstNumber: 'GSTIN already in CRM', panNumber: 'PAN already in CRM' };
 
 export interface UseTaxIdDuplicateCheckOptions {

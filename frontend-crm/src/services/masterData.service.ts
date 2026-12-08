@@ -12,9 +12,7 @@ import { setMasterData, type MasterData } from './masterData.store';
 export const MASTER_DATA_SYNC_ENTITY = 'master-data';
 
 /**
- * Loads users and Nature of Call from `/api/lookups/*` into the master-data store. Partner companies and contacts
- * are not loaded here (CRM-153): pickers ask `/api/lookups/partner-*?search&limit` as the user types and the
- * partner popups load the list only while open (`usePartnerMasterList`).
+ * Loads users and Nature of Call from `/api/lookups/*` into the master-data store.
  * Components pick it up through `useMasterData()`. Deliberately no `notifyCrmUpdate`: QueryProvider would
  * invalidate every query (including this one) and loop.
  */

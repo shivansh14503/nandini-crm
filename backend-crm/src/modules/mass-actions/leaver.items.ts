@@ -14,7 +14,6 @@ export const LEAVER_MODULES = [
     'tickets',
     'organizations',
     'contacts',
-    'partner-companies',
     'referrals',
     'activities',
 ] as const satisfies readonly MassModuleKey[];

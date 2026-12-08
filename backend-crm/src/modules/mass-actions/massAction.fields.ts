@@ -47,7 +47,6 @@ const COMMON_DENYLIST = [
     'assignedTo',
     'name',
     'organizationName',
-    'partnerName',
     'productName',
     'contact',
     'contactNumber',
@@ -190,7 +189,6 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         // Making a product Inactive needs a reason (and the Sales admin area), which "Set a field" can't send.
         'status',
     ],
-    'partner-companies': [...COMMON_DENYLIST],
 };
 
 /** One field "Set a field" offers (GET /api/admin/mass-actions/fields). */

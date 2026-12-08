@@ -34,7 +34,6 @@ export interface DuplicateMatchDto {
     name?: string;
     organizationName?: string | null;
     ownerName?: string | null;
-    deleted?: boolean;
 }
 
 /** The `duplicates` block of a 409 DUPLICATE_RECORD / DUPLICATE_WARNING. */

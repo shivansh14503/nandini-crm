@@ -10,10 +10,10 @@ import { GenericLookupModal } from './GenericLookupModal';
 import { applyLookupCopy, ORGANIZATION_LOOKUP_PRESET, partnerOrganizationPreset } from './lookupConfigs';
 import { useDropdownOptionLabel, useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { isPartnerCustomerType } from '@/config/constants';
-import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
+import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 import { splitMulti, type LookupFilterValues } from '@/types/lookup.types';
 
-/** Admin list of a partner's Nature of Partner (shared by partner companies and partner organizations). */
+/** Admin list of a partner organization's Nature of Partner. */
 const PARTNER_NATURE_CATEGORY = 'partner_nature';
 
 /** Whether the picker can only offer partner organizations: its Customer Type is locked to Partner. */

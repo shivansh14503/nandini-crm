@@ -60,7 +60,6 @@ export const MERGE_MODULES: Readonly<Record<string, { key: string; label: string
     tickets: { key: 'ticket', label: 'Ticket', codeField: 'ticketNumber' },
     contracts: { key: 'contract', label: 'Contract', codeField: 'contractNumber' },
     activities: { key: 'activity', label: 'Activity' },
-    'partner-companies': { key: 'partnerCompany', label: 'Partner Company' },
     referrals: { key: 'referral', label: 'Referral' },
 };
 

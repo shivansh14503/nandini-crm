@@ -41,7 +41,7 @@ import {
     FieldNotice,
 } from '@/components/forms';
 import { isPartnerCustomerType } from '@/config/constants';
-import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
+import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 import {
     NATURE_OF_BUSINESS,
     ACCOUNT_STATUSES,

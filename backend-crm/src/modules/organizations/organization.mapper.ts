@@ -1,5 +1,5 @@
 import type { EntityEmail, Organization } from '../../generated/prisma/client.js';
-import { parseCustomFields, parseStringArray, text, toIso, toIsoOrUndefined } from '../../utils/mappers.js';
+import { parseCustomFields, text, toIso, toIsoOrUndefined } from '../../utils/mappers.js';
 import { toEmailDtos, type CorporateEmailDto } from '../shared/entityEmails.js';
 
 export type OrganizationRow = Organization & { corporateEmails?: EntityEmail[] };
@@ -69,8 +69,6 @@ export interface OrganizationDto extends OrganizationViewerFlags {
     accountNo: string;
     typeOfAccount: string;
     bankAddress: string;
-
-    partnerCompanies: string[];
 
     createdAt: string;
     updatedAt: string;
@@ -143,8 +141,6 @@ export function toOrganizationDto(
         accountNo: text(row.accountNo),
         typeOfAccount: text(row.typeOfAccount),
         bankAddress: text(row.bankAddress),
-
-        partnerCompanies: parseStringArray(row.partnerCompaniesJson),
 
         createdAt: toIso(row.createdAt),
         updatedAt: toIso(row.updatedAt),

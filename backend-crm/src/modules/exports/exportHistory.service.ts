@@ -11,7 +11,7 @@ import { addDays, zonedStartOfDay } from '../../utils/zonedTime.js';
  */
 
 export const exportHistoryQuerySchema = z.object({
-    /** The Audit Log module key (`leads`, `partner-companies` …). */
+    /** The Audit Log module key (`leads`, `contacts` …). */
     module: z.string().trim().min(1).max(40).optional(),
     /** Username of who exported. */
     user: z.string().trim().min(1).max(50).optional(),

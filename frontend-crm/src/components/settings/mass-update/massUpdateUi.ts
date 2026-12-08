@@ -10,7 +10,7 @@ export const LEAVER_RUN_LABEL = 'Leaver transfer';
 
 export const moduleLabel = (module: MassRunModule): string => (module === LEAVER_RUN_MODULE ? LEAVER_RUN_LABEL : moduleNavLabel(module));
 
-/** "lead" / "leads", "activity" / "activities", "partner company" / "partner companies"; "record(s)" for a leaver transfer. */
+/** "lead" / "leads", "activity" / "activities", "record(s)" for a leaver transfer. */
 export function recordNoun(module: MassRunModule, count: number): string {
     if (module === LEAVER_RUN_MODULE) return count === 1 ? 'record' : 'records';
     const plural = (CRM_MODULE_LABELS[module] ?? module).toLowerCase();

@@ -10,8 +10,8 @@ import { importBodySchema, importEntityParamSchema, importIdParamSchema } from '
  * /api/import
  *   POST /:entity          { rows: [{ rowNumber, values }], fileName?, duplicates?: { onWarn: 'skip' | 'create' },
  *                            headers?: string[], mapping?: { fieldKey: header }, mappingId? }
- *                          entity = organizations|contacts|products|leads|opportunities|tickets|partner-companies|
- *                          quotations|contracts|referrals|activities. duplicates.onWarn (default 'skip'): a row matching
+ *                          entity = organizations|contacts|products|leads|opportunities|tickets|quotations|
+ *                          contracts|referrals|activities. duplicates.onWarn (default 'skip'): a row matching
  *                          a Warn duplicate rule is skipped, or created anyway (audited); a Block rule fails the row.
  *                          Every import gets an ImportRun (DAT-04: Admin › Data › Import history, /api/admin/imports);
  *                          `mapping` is kept on it as a snapshot, `headers` only as their sha256 `headersKey`.

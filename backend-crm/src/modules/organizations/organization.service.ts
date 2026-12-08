@@ -7,7 +7,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
-import { daysAgo, nullable, serializeCustomFields, stringifyStringArray } from '../../utils/mappers.js';
+import { daysAgo, nullable, serializeCustomFields } from '../../utils/mappers.js';
 import {
     extractCoreOrgName,
     findSimilarOrganizations,
@@ -363,8 +363,6 @@ export function toOrganizationData(
         accountNo: nullable(input.accountNo),
         typeOfAccount: nullable(input.typeOfAccount),
         bankAddress: nullable(input.bankAddress),
-
-        partnerCompaniesJson: stringifyStringArray(input.partnerCompanies),
     };
 }
 

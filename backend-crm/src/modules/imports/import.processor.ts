@@ -44,8 +44,6 @@ import type { ContractDropdownDefaults } from './builders/contracts.values.js';
 import { buildReferralImportRow } from './builders/referrals.js';
 import { buildActivityImportRow } from './builders/activities.js';
 import { opportunityInputSchema, opportunityNotApplicableKeys } from '../opportunities/opportunity.validator.js';
-import { createPartnerCompanyRecord, invalidatePartnerCaches } from '../partner-companies/partnerCompany.service.js';
-import { partnerCompanyImportSchema } from '../partner-companies/partnerCompany.validator.js';
 import { afterManufacturersAdded } from '../products/product.manufacturer.js';
 import { createProductRecord } from '../products/product.service.js';
 import { productInputSchema } from '../products/product.validator.js';
@@ -67,7 +65,6 @@ export const IMPORT_ENTITIES = [
     'leads',
     'opportunities',
     'tickets',
-    'partner-companies',
     'quotations',
     'contracts',
     'referrals',
@@ -230,8 +227,6 @@ const TICKET_IMPORT_DEFAULTS = {
 const TICKET_IMPORT_DUE_IN_MS = 24 * 60 * 60 * 1000;
 /** A Due Date given without a time is due at the end of that working day. */
 const TICKET_IMPORT_DUE_TIME = '18:00';
-/** Partner companies: Nature of Partner is required by the form; 'Other' is a standing option of that list. */
-const PARTNER_IMPORT_DEFAULT_NATURE = 'Other';
 /** Imported Remarks shorter than this are replaced by the default (the form asks for at least 3 characters). */
 const MIN_REMARKS_LENGTH = 3;
 
@@ -455,18 +450,6 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             return createTicketRecord(tx, { ...fields, natureOfCall }, user, ctx.lookups);
         };
     },
-    'partner-companies': (v, user, ctx) => {
-        const { payload, customFields } = buildImportPayload(ctx.fieldConfig, v);
-        const raw = {
-            ...payload,
-            natureOfPartner: orDefault(payload.natureOfPartner, PARTNER_IMPORT_DEFAULT_NATURE),
-            assignedTo: orDefault(payload.assignedTo, user.username),
-            customFields,
-        };
-        const input = partnerCompanyImportSchema.parse(raw);
-        input.customFields = checkRow(ctx, raw, customFields);
-        return (tx) => createPartnerCompanyRecord(tx, input, user, ctx.lookups);
-    },
     // One row = one quotation for an opportunity, with one line item (or the opportunity's lines): builders/quotations.ts.
     quotations: (v, user, ctx) => {
         if (!ctx.quotationDefaults) throw new Error('Quotation import context has no dropdown defaults.');
@@ -498,7 +481,6 @@ const cacheInvalidators: Partial<Record<ImportEntity, () => Promise<void>>> = {
     quotations: async () => {
         await Promise.all([cacheService.invalidateEntityCaches('quotations'), cacheService.invalidateEntityCaches('opportunities')]);
     },
-    'partner-companies': invalidatePartnerCaches,
     // Imported products add their new manufacturers to the Manufacturer dropdown (createProductRecord).
     products: async () => {
         await cacheService.invalidateEntityCaches('products');

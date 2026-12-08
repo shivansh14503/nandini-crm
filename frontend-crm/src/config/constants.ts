@@ -61,10 +61,6 @@ export const ROUTES = {
     REFERRAL_NEW: '/referrals/new',
     REFERRAL_DETAIL: (id: string | number) => `/referrals/${id}`,
     REFERRAL_EDIT: (id: string | number) => `/referrals/${id}/edit`,
-    PARTNER_COMPANIES: '/partner-companies',
-    PARTNER_COMPANY_NEW: '/partner-companies/new',
-    PARTNER_COMPANY_DETAIL: (id: string | number) => `/partner-companies/${id}`,
-    PARTNER_COMPANY_EDIT: (id: string | number) => `/partner-companies/${id}/edit`,
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',
     PROFILE_SECURITY: '/profile?tab=security',

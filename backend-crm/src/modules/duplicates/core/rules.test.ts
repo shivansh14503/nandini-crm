@@ -51,16 +51,12 @@ describe('default duplicate rules', () => {
             'organizations.gstin': 'gstin/warn/whenChanged',
             'organizations.pan': 'pan/warn/whenChanged',
             'organizations.email': 'email/warn/whenChanged',
-            'partnerCompanies.name': 'exact/block/whenChanged/locked',
-            'partnerCompanies.gstin': 'gstin/warn/whenChanged',
-            'partnerCompanies.pan': 'pan/warn/whenChanged',
             'referrals.mobile': 'phone/warn/whenChanged',
             'referrals.email': 'email/warn/whenChanged',
             'products.name': 'exact/block/never',
         });
-        // Lead targets are open leads; the partner name floor covers deleted partner companies.
+        // Lead targets are open leads.
         assert.equal(DEFAULT_RULES.contacts[0].targets.find((t) => t.module === 'leads')?.scope, 'open');
-        assert.equal(DEFAULT_RULES.partnerCompanies[0].targets[0].scope, 'all');
         // No fuzzy rule is on by default.
         assert.ok(DUP_MODULES.every((m) => DEFAULT_RULES[m].every((r) => r.method !== 'fuzzyName')));
     });
@@ -101,7 +97,6 @@ describe('validateModuleRules', () => {
         assert.match(check({ targets: [{ module: 'contacts', fields: [], scope: 'live' }] }), /at least one field/);
         assert.match(check({ targets: [] }), /at least one module/);
         assert.match(check({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'open' }] }), /Only leads can be limited to open/);
-        assert.match(check({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'all' }] }), /partner name rule/);
         assert.match(
             check({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'live' }, { module: 'contacts', fields: ['officePhone'], scope: 'live' }] }),
             /listed twice/,
@@ -147,10 +142,10 @@ describe('compileRulesDoc', () => {
     });
 
     it('ensureFloors puts a missing floor back and resets an altered one, keeping its name', () => {
-        const without = defaultRulesFor('partnerCompanies').slice(1);
-        assert.deepEqual(ensureFloors('partnerCompanies', without).map((r) => r.id), ['partnerCompanies.name', 'partnerCompanies.gstin', 'partnerCompanies.pan']);
-        const altered = defaultRulesFor('partnerCompanies').map((r) => (r.locked ? { ...r, action: 'warn' as const, label: 'Taken' } : r));
-        const fixed = ensureFloors('partnerCompanies', altered)[0];
+        const without = defaultRulesFor('organizations').slice(1);
+        assert.deepEqual(ensureFloors('organizations', without).map((r) => r.id), defaultRulesFor('organizations').map((r) => r.id));
+        const altered = defaultRulesFor('organizations').map((r) => (r.locked ? { ...r, action: 'warn' as const, label: 'Taken' } : r));
+        const fixed = ensureFloors('organizations', altered)[0];
         assert.equal(fixed.action, 'block');
         assert.equal(fixed.label, 'Taken');
     });
@@ -172,7 +167,7 @@ describe('describeRule', () => {
             describeRule(DEFAULT_RULES.leads[0], 'leads'),
             'Compares Mobile with Leads (Mobile, Other phone, open leads) and Contacts (Mobile, Office phone): same number in E.164 format',
         );
-        assert.equal(describeRule(DEFAULT_RULES.partnerCompanies[0]), 'Compares Partner name with Partner companies (Partner name, deleted ones too): same text, ignoring case');
+        assert.equal(describeRule(DEFAULT_RULES.organizations[0]), 'Compares Organization name with Organizations (Organization name): same text, ignoring case');
         assert.match(describeRule(DEFAULT_RULES.leads[1], 'leads'), /^Compares Email with Leads \(Email, open leads\), Contacts \(Email\) and Organizations \(Corporate emails\): /);
     });
 });

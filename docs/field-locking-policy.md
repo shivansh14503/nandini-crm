@@ -66,7 +66,7 @@ Fields not listed are ○ Free today and stay ○ Free.
 | Assigned to (Account Executive) | 🔒R | 🔒 | Ownership |
 | Registration Type | 🔒R | 🔒 | Drives GST requirement |
 | GST Number | 🔒 | 🔒 | Conditional |
-| Nature of Partner | 🔒 | 🔒 | Conditional: shown, and required, only when Customer Type is Partner (list `partner_nature`, shared with partner companies) |
+| Nature of Partner | 🔒 | 🔒 | Conditional: shown, and required, only when Customer Type is Partner (list `partner_nature`) |
 | Billing Street / City / State / PIN / Country | 🔒R | ⭐ | Address completeness; quotations keep their own required billing address |
 
 ### Opportunities
@@ -175,15 +175,6 @@ mirrored in `frontend-crm/src/utils/formConfig.ts`). Create, the API and CSV imp
 create forms leave it out through `relaxedFields`. Required still applies when a follow-up is recorded on an edit
 (CRM-270).
 
-### Partner companies
-
-| Field | Current | Final | Why |
-|---|---|---|---|
-| Partner Name | 🔒R | 🔒 | Identity |
-| Nature of Partner | 🔒R | ⭐ | Classification |
-| Office Phone | 🔒R | ⭐ | Contact data |
-| Billing Street / City / State / PIN / Country | 🔒R | ⭐ | Address completeness |
-
 ### Referrals
 
 | Field | Current | Final | Why |
@@ -196,8 +187,8 @@ create forms leave it out through `relaxedFields`. Required still applies when a
 
 ## Summary
 
-- Locked today: **~73** fields (every required field is locked: `isCoreLocked = req || lock`).
-- Final: **37 🔒 Locked**, **34 ⭐ Default required**, and Mailing Name / Account Status move to ○ Free.
+- Locked today: **~69** fields (every required field is locked: `isCoreLocked = req || lock`).
+- Final: **36 🔒 Locked**, **31 ⭐ Default required**, and Mailing Name / Account Status move to ○ Free.
 - Contracts (2026-11-25) added 5 🔒 and 6 ⭐ fields.
 - Referrals (2026-11-25) added 9 fields: 5 locked today (required: Name, Mobile, Organization Name, Status, Assigned
   to) and 1 ⭐ (Email Address); final 4 🔒, 2 ⭐ (Status, Email Address), and 3 ○ Free (Office Phone, Designation,
@@ -213,7 +204,7 @@ create forms leave it out through `relaxedFields`. Required still applies when a
    - Opportunity: `leadGivenBy`, `type`, `leadSource`, `nextFollowupDate`, `remarks`, `commission`, `productCategoryJson`
    - Quotation: `validationPeriod`, `termsAndCondition`, `paymentTerms`
    - Ticket: `natureOfCall`, `ticketPriority`, `supportMode`
-   - Partner company and organization billing columns are already nullable.
+   - Organization billing columns are already nullable.
 4. **Readers of those columns**: list columns, sorting, PDFs, kanban cards, imports and conversion must tolerate empty values. Check that the quotation PDF templates handle empty Terms / Payment Terms / Validation Period cleanly.
 5. **Builder guard**: block `fieldType` / dropdown changes on all built-in fields.
 6. **Frontend**: the hand-built form schemas (zod) for each module, and the import column configs (`importConfigs.ts` marks some of these `required: true`), must stop hard-requiring ⭐ fields.

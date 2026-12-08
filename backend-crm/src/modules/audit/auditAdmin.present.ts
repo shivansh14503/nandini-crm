@@ -203,7 +203,7 @@ const MODULE_LABELS: Record<string, string> = {
     'auto-assignment': 'Auto-assignment',
     jobs: 'Jobs Monitor',
 };
-/** `partner-companies` → `Partner Companies`. */
+/** `form-customization` → `Form Customization`. */
 export const moduleLabel = (key: string) => MODULE_LABELS[key] ?? humanize(key.replace(/-/g, ' '));
 
 export const CATEGORY_LABELS: Record<string, string> = { DATA: 'Data', CONFIG: 'Configuration', SECURITY: 'Security' };
@@ -407,7 +407,6 @@ const DUPLICATE_NOUNS: Record<string, string> = {
     leads: 'a lead',
     contacts: 'a contact',
     organizations: 'an organization',
-    partnerCompanies: 'a partner company',
     referrals: 'a referral',
     products: 'a product',
 };

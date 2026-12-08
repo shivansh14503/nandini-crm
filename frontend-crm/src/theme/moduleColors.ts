@@ -16,7 +16,6 @@ export type ModuleKey =
     | 'activities'
     | 'documents'
     | 'products'
-    | 'partnerCompanies'
     | 'referrals';
 
 export interface ModuleColor {
@@ -41,7 +40,6 @@ const CSS_NAME: Record<ModuleKey, string> = {
     activities: 'activities',
     documents: 'documents',
     products: 'products',
-    partnerCompanies: 'partner-companies',
     referrals: 'referrals',
 };
 
@@ -61,7 +59,7 @@ export const MODULE_COLORS: Record<ModuleKey, ModuleColor> = Object.fromEntries(
 
 export const getModuleColor = (key: ModuleKey): ModuleColor => MODULE_COLORS[key];
 
-/** Module for a table / module id in any spelling ('partner-companies', 'partner_companies', 'quotes', …). */
+/** Module for a table / module id in any spelling ('quotations', 'line_items', 'quotes', …). */
 export const moduleKeyFrom = (id: string | undefined): ModuleKey | undefined => {
     if (!id) return undefined;
     const compact = id.trim().toLowerCase().replace(/[-_\s]/g, '');
@@ -97,7 +95,6 @@ const ROUTE_PREFIX: [string, ModuleKey][] = [
     ['/calendar', 'activities'],
     ['/documents', 'documents'],
     ['/products', 'products'],
-    ['/partner-companies', 'partnerCompanies'],
     ['/referrals', 'referrals'],
 ];
 

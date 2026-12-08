@@ -11,7 +11,6 @@ export const IMPORT_PERMISSION_MODULE: Record<ImportEntity, PermissionModule> = 
     leads: 'leads',
     opportunities: 'opportunities',
     tickets: 'tickets',
-    'partner-companies': 'partnerCompanies',
     quotations: 'quotations',
     contracts: 'contracts',
     referrals: 'referrals',

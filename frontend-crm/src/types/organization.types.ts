@@ -126,7 +126,7 @@ export interface OrganizationFormData {
     inactivityReason?: string;
     typeOfEntity: TypeOfEntity | '';
     customerType: CustomerType | '';
-    /** Partner organizations only (Customer Type = Partner): the Partner Company form's Nature of Partner list. */
+    /** Partner organizations only (Customer Type = Partner): the Nature of Partner list. */
     natureOfPartner: string;
     sapCodeTallyId: string;
     showroomBranchCode: string;
@@ -182,11 +182,6 @@ export interface OrganizationFormData {
     accountNo?: string;
     typeOfAccount?: string;
     bankAddress?: string;
-
-    // Partner Company
-    partnerCompanies?: string[];
-    /** Form-only: the first entry of `partnerCompanies`, edited via the Overview tab's lookup. */
-    partnerCompany?: string;
 }
 
 export interface Organization extends OrganizationFormData {
@@ -217,3 +212,15 @@ export interface OrganizationListResponse {
     page: number;
     limit: number;
 }
+
+/** Nature of Partner options of a partner organization (Customer Type Partner); the admin's partner_nature list. */
+export const NATURE_OF_PARTNER_OPTIONS = [
+    'ISODA',
+    'TALLY-REFERRAL PARTNER',
+    'TALLY-3STAR',
+    'TALLY-3STAR PARTNER',
+    'TALLY-5STAR-SS',
+    'TALLY-5STARSI',
+    'TALLY-AP',
+    'Other',
+] as const;

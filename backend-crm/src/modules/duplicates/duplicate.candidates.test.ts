@@ -95,16 +95,11 @@ describe('duplicate candidates: organization company names', () => {
     });
 });
 
-describe('duplicate candidates: merged records (DAT-02)', () => {
+describe('duplicate candidates: base where', () => {
     const where = (module: CandidateRequest['target']['module'], scope: CandidateRequest['target']['scope']) => baseWhere({ target: { module, fields: [], scope }, exclude: [] });
 
-    it('scope `all` takes deleted records but never a merged one, for the three modules that can merge', () => {
-        for (const module of ['leads', 'contacts', 'organizations'] as const) assert.deepEqual(where(module, 'all'), { mergedIntoId: null });
-    });
-
-    it('is unchanged for referrals, partner companies and products (they have no mergedIntoId) and for live scopes', () => {
-        for (const module of ['referrals', 'partnerCompanies', 'products'] as const) assert.deepEqual(where(module, 'all'), {});
-        for (const module of DUP_MODULES) assert.equal((where(module, 'live') as Record<string, unknown>).isDeleted, false);
+    it('takes live records only (a merged record is soft-deleted), and open leads for scope `open`', () => {
+        for (const module of DUP_MODULES) assert.deepEqual(where(module, 'live'), { isDeleted: false });
         assert.deepEqual(where('leads', 'open'), { isDeleted: false, status: { not: 'Converted' } });
     });
 });

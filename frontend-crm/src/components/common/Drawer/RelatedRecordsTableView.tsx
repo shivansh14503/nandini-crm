@@ -20,13 +20,11 @@ import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
-import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 
@@ -151,8 +149,6 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
             return <PersonAddAlt1OutlinedIcon sx={{ fontSize: 17 }} />;
         case 'organizations':
             return <AccountTreeOutlinedIcon sx={{ fontSize: 17 }} />;
-        case 'partner_contacts':
-            return <GroupsOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'opportunities':
             return <TrendingUpOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'member_organizations':
@@ -163,8 +159,6 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
             return <Inventory2OutlinedIcon sx={{ fontSize: 17 }} />;
         case 'quotations':
             return <RequestQuoteOutlinedIcon sx={{ fontSize: 17 }} />;
-        case 'partner_company':
-            return <HandshakeOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'security_groups':
             return <AdminPanelSettingsOutlinedIcon sx={{ fontSize: 17 }} />;
         default:
@@ -290,13 +284,6 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                 { id: 'assignedTo', label: 'Assigned User', minWidth: 140, sortable: true, accessor: 'assignedTo' },
             ];
 
-        case 'partner_contacts':
-            return [
-                { id: 'name', label: 'Name', minWidth: 180, sortable: true, render: (r) => primary(r, r.name) },
-                { id: 'email', label: 'Email', minWidth: 200, sortable: true, accessor: 'email' },
-                { id: 'phone', label: 'Phone', minWidth: 150, sortable: true, accessor: 'phone' },
-            ];
-
         case 'member_organizations':
             return [
                 { id: 'name', label: 'Name', minWidth: 200, sortable: true, render: (r) => primary(r, r.name) },
@@ -334,14 +321,6 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                     sortable: true,
                     render: (r) => (r.taxableAmount !== undefined ? formatCurrency(r.taxableAmount) : formatCurrency(r.mrp)),
                 },
-            ];
-
-        case 'partner_company':
-            return [
-                { id: 'partnerName', label: 'Partner Name', minWidth: 200, sortable: true, render: (r) => primary(r, r.partnerName) },
-                { id: 'industry', label: 'Industry', minWidth: 160, sortable: true, accessor: 'industry' },
-                { id: 'officePhone', label: 'Office Phone', minWidth: 150, sortable: true, accessor: 'officePhone' },
-                { id: 'assignedTo', label: 'Assigned to', minWidth: 140, sortable: true, accessor: 'assignedTo' },
             ];
 
         case 'security_groups':
@@ -429,10 +408,7 @@ export function RelatedRecordsTableView({
 
     // Same field list as the module's main table: every built-in and custom form field (hidden until switched on in
     // Modify Columns, grouped by form tab), plus the scorecard colors when the admin enabled them.
-    const formModule = useMemo(() => {
-        const key = moduleKey === 'partner_company' ? 'partner-companies' : moduleKey;
-        return isCrmModuleKey(key) ? key : undefined;
-    }, [moduleKey]);
+    const formModule = useMemo(() => (isCrmModuleKey(moduleKey) ? moduleKey : undefined), [moduleKey]);
     const withFieldColumns = useScorecardColumns<RelatedRow>(useFormFieldColumns<RelatedRow>(columns, formModule), formModule);
     // Field columns come labelled in capitals; this table's headers are title case.
     const allColumns = useMemo(

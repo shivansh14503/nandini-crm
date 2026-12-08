@@ -172,7 +172,7 @@ describe('entryActions', () => {
         assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, { entity: 'holidays' }, null, false, null, refused), none);
         assert.deepEqual(entryActions({ action: 'IMPORT', entityType: 'Import' }, null, null, false, null, refused).undoImport, null);
         assert.equal(isImportHistoryEntry({ entity: 'holidays' }), false);
-        assert.equal(isImportHistoryEntry({ entity: 'partner-companies' }), true);
+        assert.equal(isImportHistoryEntry({ entity: 'referrals' }), true);
         assert.deepEqual(entryActions({ action: 'IMPORT_UNDO', entityType: 'Import' }, null, null, false, null, available), none);
         assert.deepEqual(entryActions({ action: 'UPDATE', entityType: 'Lead' }, diff, 'live', false, null, available).undoImport, null);
     });

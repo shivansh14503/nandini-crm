@@ -16,7 +16,7 @@ import {
  * it to frontend-crm/src/lib/duplicates for the admin page (Admin › Data › Duplicate Rules).
  */
 
-export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'partnerCompanies', 'referrals', 'products'] as const;
+export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', 'products'] as const;
 /** The same keys as the permission modules (roles/permissions.ts). */
 export type DupModule = (typeof DUP_MODULES)[number];
 export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstin', 'pan', 'companyName', 'fuzzyName'] as const;
@@ -26,8 +26,8 @@ export const DUP_ACTIONS = ['block', 'warn', 'allow'] as const;
 export type DupAction = (typeof DUP_ACTIONS)[number];
 export const ON_UPDATE_OPTIONS = ['whenChanged', 'always', 'never'] as const;
 export type OnUpdate = (typeof ON_UPDATE_OPTIONS)[number];
-/** `open` = live and not Converted (lead targets only); `all` = deleted rows too (the partner name floor only). */
-export const TARGET_SCOPES = ['live', 'open', 'all'] as const;
+/** `open` = live and not Converted (lead targets only). */
+export const TARGET_SCOPES = ['live', 'open'] as const;
 export type TargetScope = (typeof TARGET_SCOPES)[number];
 
 export interface DuplicateTarget {
@@ -109,11 +109,6 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
         { id: 'organizations.pan', label: 'Same PAN', field: 'panNumber', method: 'pan', action: 'warn', targets: [['organizations', ['panNumber']]] },
         { id: 'organizations.email', label: 'Same corporate email', field: 'corporateEmails', method: 'email', action: 'warn', targets: [['organizations', ['corporateEmails']]] },
     ],
-    partnerCompanies: [
-        { id: 'partnerCompanies.name', label: 'Same partner name', field: 'partnerName', method: 'exact', action: 'block', locked: true, targets: [['partnerCompanies', ['partnerName'], 'all']] },
-        { id: 'partnerCompanies.gstin', label: 'Same GSTIN', field: 'gstNumber', method: 'gstin', action: 'warn', targets: [['partnerCompanies', ['gstNumber']]] },
-        { id: 'partnerCompanies.pan', label: 'Same PAN', field: 'panNumber', method: 'pan', action: 'warn', targets: [['partnerCompanies', ['panNumber']]] },
-    ],
     referrals: [
         { id: 'referrals.mobile', label: 'Same mobile number', field: 'mobile', method: 'phone', action: 'warn', targets: [['referrals', ['mobile']]] },
         { id: 'referrals.email', label: 'Same email address', field: 'emailAddress', method: 'email', action: 'warn', targets: [['referrals', ['emailAddress']]] },
@@ -177,11 +172,6 @@ function targetIssues(module: DupModule, rule: Record<string, unknown>, raw: unk
         issues.push({ path: [...path, 'scope'], message: 'Choose which records to compare with.' });
     } else if (target.scope === 'open' && target.module !== 'leads') {
         issues.push({ path: [...path, 'scope'], message: 'Only leads can be limited to open records.' });
-    } else if (target.scope === 'all') {
-        const floor = typeof rule.id === 'string' ? defaultRule(module, rule.id) : undefined;
-        if (!floor?.locked || !floor.targets.some((t) => t.module === target.module && t.scope === 'all')) {
-            issues.push({ path: [...path, 'scope'], message: 'Deleted records can only be compared by the partner name rule.' });
-        }
     }
     return issues;
 }
@@ -359,7 +349,6 @@ export function describeRule(rule: Pick<DuplicateRule, 'field' | 'method' | 'tar
     const targets = rule.targets.map((target) => {
         const parts = target.fields.map((f) => targetFieldLabel(target.module, f));
         if (target.scope === 'open') parts.push('open leads');
-        if (target.scope === 'all') parts.push('deleted ones too');
         return `${MODULE_LABELS[target.module]} (${parts.join(', ')})`;
     });
     const list = targets.length <= 1 ? targets.join('') : `${targets.slice(0, -1).join(', ')} and ${targets[targets.length - 1]}`;

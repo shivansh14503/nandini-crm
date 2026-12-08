@@ -24,13 +24,6 @@ import { corporateEmailListSchema } from '../shared/entityEmails.js';
 import { isGstRegistrationType } from '../shared/registrationType.js';
 
 export const ACCOUNT_STATUSES = ['Active', 'Inactive'] as const;
-const MAX_PARTNER_COMPANIES = 100;
-
-/** Older records store partner companies as objects; the form stores names. Both normalize to a name. */
-const partnerCompanyEntry = z
-    .union([z.string(), z.object({ partnerCompanyName: z.string() }).loose()])
-    .transform((entry) => (typeof entry === 'string' ? entry : entry.partnerCompanyName).trim())
-    .pipe(z.string().max(L.organizationName, { message: `Partner company names cannot exceed ${L.organizationName} characters.` }));
 
 /**
  * Legacy spellings of GST registration types (older records, imports) and the shared dropdown value they mean.
@@ -133,12 +126,6 @@ const organizationFields = z.object({
     accountNo: optionalText('Account Number', L.bankAccount),
     typeOfAccount: optionalText('Type Of Account', 30),
     bankAddress: optionalText('Bank Address', L.address),
-
-    // Partner licensing
-    partnerCompanies: z
-        .array(partnerCompanyEntry)
-        .max(MAX_PARTNER_COMPANIES, { message: `At most ${MAX_PARTNER_COMPANIES} partner companies are allowed.` })
-        .optional(),
 
     customFields: customFieldsSchema,
 });

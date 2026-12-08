@@ -2,8 +2,7 @@ import type { ImportMatchBy } from '@/services/import.service';
 import type { ImportEntityConfig, ImportEntityType, ImportFieldDef } from './types';
 
 /**
- * Import update mode (DAT-04 PR B): rows find the existing record they edit by a key (record number, email, mobile,
- * or a partner company's name). Mirrors backend-crm/src/modules/imports/importMatch.ts (IMPORT_MATCH_KEYS, labels).
+ * Import update mode (DAT-04 PR B): rows find the existing record they edit by a key (record number, email or mobile). Mirrors backend-crm/src/modules/imports/importMatch.ts (IMPORT_MATCH_KEYS, labels).
  */
 
 export type ImportMode = 'add' | 'update';
@@ -18,7 +17,6 @@ export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntityType, readonly Impor
     tickets: ['number'],
     contracts: ['number'],
     referrals: ['email', 'mobile'],
-    'partner-companies': ['name'],
     quotations: [],
     activities: [],
 };
@@ -50,15 +48,14 @@ const NUMBER_SAMPLES: Partial<Record<ImportEntityType, [string, string]>> = {
 export function matchFieldKey(entity: ImportEntityType, by: ImportMatchBy): string {
     if (by === 'number') return RECORD_NUMBER_KEY;
     if (by === 'email') return entity === 'organizations' ? 'corporateEmails' : 'emailAddress';
-    return by === 'mobile' ? 'mobile' : 'partnerName';
+    return 'mobile';
 }
 
-/** "Lead Number", "Email", "Mobile", "Partner Name". */
+/** "Lead Number", "Email", "Mobile". */
 export function matchKeyLabel(entity: ImportEntityType, by: ImportMatchBy): string {
     if (by === 'number') return NUMBER_LABELS[entity] ?? 'Record Number';
     if (by === 'email') return 'Email';
-    if (by === 'mobile') return 'Mobile';
-    return 'Partner Name';
+    return 'Mobile';
 }
 
 export const canUpdateByImport = (entity: ImportEntityType) => IMPORT_MATCH_KEYS[entity].length > 0;

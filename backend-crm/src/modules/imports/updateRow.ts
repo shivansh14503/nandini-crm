@@ -31,7 +31,6 @@ const KEY_FIELDS: Record<ImportMatchBy, readonly string[]> = {
     number: [],
     email: ['emailAddress', 'corporateEmails', 'email'],
     mobile: ['mobile'],
-    name: ['partnerName'],
 };
 
 /** '18' → '18%' (spreadsheets often drop the percent sign), as the product create path does. */

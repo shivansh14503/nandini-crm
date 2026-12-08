@@ -88,15 +88,6 @@ export async function loadRecordValues(db: Db, module: DupModule, id: string): P
             const { corporateEmails, assignedTo, createdBy, isDeleted, ...rest } = row;
             return { values: { ...rest, corporateEmails: flat(corporateEmails) }, owner: { assignedTo, createdBy }, isDeleted, links: {} };
         }
-        case 'partnerCompanies': {
-            const row = await db.partnerCompany.findUnique({
-                where: { id },
-                select: { partnerName: true, gstNumber: true, panNumber: true, assignedTo: true, createdBy: true, isDeleted: true },
-            });
-            if (!row) return null;
-            const { assignedTo, createdBy, isDeleted, ...rest } = row;
-            return { values: rest, owner: { assignedTo, createdBy }, isDeleted, links: {} };
-        }
         case 'referrals': {
             const row = await db.referral.findUnique({
                 where: { id },

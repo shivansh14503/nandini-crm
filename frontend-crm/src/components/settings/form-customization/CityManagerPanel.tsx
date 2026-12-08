@@ -184,7 +184,7 @@ export function CityManagerPanel({ canEdit, notify }: { canEdit: boolean; notify
                     <Badge tone="shared">All address forms</Badge>
                 </Box>
                 <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5 }}>
-                    The City dropdown on every address (organizations, leads, quotations, partner companies). Users can only pick a city from
+                    The City dropdown on every address (organizations, leads, quotations). Users can only pick a city from
                     this list. Changes here apply immediately.
                 </Typography>
             </Box>
@@ -434,7 +434,7 @@ function CityRow({
             </Box>
             <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
                 {city.usageCount > 0 && (
-                    <Badge tone="active" title="Live organizations, leads, quotations and partner companies whose address uses this city">
+                    <Badge tone="active" title="Live organizations, leads and quotations whose address uses this city">
                         {plural(city.usageCount, 'record')}
                     </Badge>
                 )}

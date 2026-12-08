@@ -122,23 +122,6 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
             { key: 'supportMode', label: 'Support Mode', required: false, aliases: ['mode'], sample: ['Remote Support (AnyDesk/TeamViewer)', 'Phone Consultation'] },
         ],
     },
-    'partner-companies': {
-        entity: 'partner-companies',
-        singular: 'Partner Company',
-        plural: 'Partner Companies',
-        fields: [
-            { key: 'partnerName', label: 'Partner Name', required: true, aliases: ['partner name', 'name', 'company', 'organization', 'partner company'], sample: ['Apex Tally Solutions', 'Synergy Softwares'] },
-            { key: 'natureOfPartner', label: 'Nature of Partner', required: false, aliases: ['nature', 'partner type', 'type'], sample: ['TALLY-3STAR PARTNER', 'TALLY-REFERRAL PARTNER'] },
-            { key: 'officePhone', label: 'Office Phone', required: false, aliases: ['phone', 'mobile', 'contact number', 'telephone'], sample: ['9876543210', '9123456780'] },
-            { key: 'emailAddress', label: 'Email Address', required: true, aliases: ['email address', 'e-mail', 'mail'], sample: ['info@apextally.com', 'contact@synergysoft.in'] },
-            { key: 'billingAddress', label: 'Billing Street', required: false, aliases: ['street', 'address', 'billing address', 'billing street'], sample: ['12 Nehru Place', '45 MG Road'] },
-            { key: 'billingCity', label: 'Billing City', required: false, aliases: ['city'], sample: ['New Delhi', 'Mumbai'] },
-            { key: 'billingState', label: 'Billing State', required: false, aliases: ['state'], sample: ['Delhi', 'Maharashtra'] },
-            { key: 'billingPostalCode', label: 'Billing PIN Code', required: false, aliases: ['pin', 'pincode', 'postal code', 'zip'], sample: ['110019', '400001'] },
-            { key: 'gstNumber', label: 'GST Number', required: false, aliases: ['gst', 'gstin', 'gst no'], sample: ['07ABCDE1234F1Z5', '27ABCDE1234F1Z5'] },
-            { key: 'principalCompany', label: 'Principal Company', required: false, aliases: ['principal'], sample: ['Tally Solutions Pvt Ltd', 'Tally Solutions Pvt Ltd'] },
-        ],
-    },
     // One row = one quotation for an opportunity with one line item (backend imports/builders/quotations.ts). The line
     // item columns are import-only: Product / Quantity / Rate / Discount / GST, labelled as on the Line Items editor.
     quotations: {

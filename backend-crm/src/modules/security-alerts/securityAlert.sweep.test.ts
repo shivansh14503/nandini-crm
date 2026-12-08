@@ -18,7 +18,7 @@ function setup(opts: { rules?: AlertRules; claim?: boolean; failQuery?: boolean 
             const sql = query.sql;
             if (sql.includes('GROUP BY a.[ipAddress]')) return [{ subject: '203.0.113.5', count: 6, first: NOW, last: NOW }] as T[];
             if (sql.includes('GROUP BY a.[changedBy]')) return [{ subject: 'asha', count: BigInt(72), first: NOW, last: NOW }] as T[];
-            if (sql.includes('GROUP BY a.[module]')) return [{ module: 'leads', count: 60 }, { module: 'partner-companies', count: 12 }] as T[];
+            if (sql.includes('GROUP BY a.[module]')) return [{ module: 'leads', count: 60 }, { module: 'contacts', count: 12 }] as T[];
             if (sql.includes('a.[id], a.[changedBy]')) return [{ id: BigInt(9), changedBy: 'asha' }, { id: BigInt(8), changedBy: 'ravi' }, { id: BigInt(7), changedBy: 'asha' }] as T[];
             if (sql.includes('TOP')) return [{ id: BigInt(42) }] as T[];
             return [];
@@ -79,7 +79,7 @@ describe('security alert sweep', () => {
         assert.equal(deletes.title, '72 records deleted by asha in 10 minutes');
         assert.deepEqual(deletes.details.modules, [
             { module: 'leads', label: 'Leads', count: 60 },
-            { module: 'partner-companies', label: 'Partner Companies', count: 12 },
+            { module: 'contacts', label: 'Contacts', count: 12 },
         ]);
         assert.deepEqual(deletes.details.sampleAuditIds, ['42']);
     });

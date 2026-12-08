@@ -67,10 +67,6 @@ const cancelImportBtnSx = {
     },
 } as const;
 
-/** The Admin › Roles module each import fills. */
-const PERMISSION_MODULE: Record<string, PermissionModule> = { 'partner-companies': 'partnerCompanies' };
-const permissionModuleOf = (entity: string) => PERMISSION_MODULE[entity] ?? (entity as PermissionModule);
-
 /** The import wizard itself, loaded on demand by `DataImportModal` and mounted fresh each time it opens. */
 export function DataImportWizard({ open, entity, onClose, onImported }: DataImportModalProps) {
     // Every field of the module's creation form (Form Builder configuration), custom fields included.
@@ -78,7 +74,8 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
     const baseConfig = useMemo(() => buildImportConfig(entity, formConfigs), [entity, formConfigs]);
     // Update mode (DAT-04 PR B): the keys this module offers that its form has (a record number always can be).
     const permissions = usePermissions();
-    const permissionModule = permissionModuleOf(entity);
+    // The Admin › Roles module each import fills has the import entity's key.
+    const permissionModule = entity as PermissionModule;
     const canEdit = permissions.can(permissionModule, 'edit');
     const canCreate = permissions.can(permissionModule, 'create');
     const matchKeys = useMemo(

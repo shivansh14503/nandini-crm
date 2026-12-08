@@ -136,7 +136,6 @@ export function RelatedSecondaryDrawer({
             const recordTitle = String(
                 data.subject ||
                     data.name ||
-                    data.partnerName ||
                     (showNumber('ticket') ? data.ticketNumber : '') ||
                     moduleLabel
             );

@@ -10,7 +10,7 @@
 
 An internal sales and support CRM for Nandini Infosystems. Sales staff move work through
 **Leads → Opportunities → Quotations**, keep **Organizations** and **Contacts** as the customer master, log support
-**Tickets** and **Contracts**, browse the **Documents** added on opportunities, and manage **Products**, **Partner Companies** and **Referrals**. Admins customise forms and dropdowns, number
+**Tickets** and **Contracts**, browse the **Documents** added on opportunities, and manage **Products** and **Referrals**. Admins customise forms and dropdowns, number
 documents, maintain the city list and design printable PDF templates.
 
 ## 2. High-level architecture
@@ -210,7 +210,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 | `runSerializable` (SERIALIZABLE) | Lead conversion | Creating Organization + Contact + Opportunity and marking the lead converted sees a stable snapshot |
 | Retry with jittered backoff (4 attempts) | Both of the above | Deadlock victims, write conflicts, "transaction couldn't start" |
 | `sp_getapplock` application locks (`acquireLocks`, `lockRecords`) | Updates, deletes, duplicate checks | Read-modify-write races; "check duplicate, then insert" races. Keys are sorted to avoid lock-order deadlocks |
-| Duplicate rule locks `dup:<space>:<key>` (§3.11) | Creates, updates and restores of leads, contacts, organizations, partner companies, referrals, products; the import's bulk save | One lock per kind of value and normalised value (`phone`, `email`, `gstin`, `pan`, `org`, `exact`), global across modules, so a lead and a contact saved with one number at once queue behind each other. **Lock order:** the code counter (`generateEntityCode`) first, then the duplicate locks in one sorted call, then the record writes; updates and restores take the record lock first. A lead create generates its code before the duplicate check (it used to check the GSTIN first) |
+| Duplicate rule locks `dup:<space>:<key>` (§3.11) | Creates, updates and restores of leads, contacts, organizations, referrals, products; the import's bulk save | One lock per kind of value and normalised value (`phone`, `email`, `gstin`, `pan`, `org`, `exact`), global across modules, so a lead and a contact saved with one number at once queue behind each other. **Lock order:** the code counter (`generateEntityCode`) first, then the duplicate locks in one sorted call, then the record writes; updates and restores take the record lock first. A lead create generates its code before the duplicate check (it used to check the GSTIN first) |
 | `MERGE … WITH (HOLDLOCK)` on `SequenceCounter` | `generateDocumentCode` | Gap-free, unique document numbers even on the first call; a rolled-back insert releases its number |
 | Filtered unique index `Organization_organizationName_live_key` | DB | Two live organizations can't share a name; soft-deleted ones don't block reuse |
 | `version` column on `PdfTemplate` | PDF template updates | Optimistic concurrency → `409 VERSION_CONFLICT` |
@@ -512,7 +512,7 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   companies) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
   assigned to or created by anyone who shares a security group with the user, see *Security groups* below), **Own**
   (records the user is assigned to, `assignedTo`, or created, `createdBy`) or **None**. Create, Export and Import are Yes / No;
-  products and partner companies have no owner, so All or None. Edit / Delete never exceed View (All > Group > Own >
+  products have no owner, so All or None. Edit / Delete never exceed View (All > Group > Own >
   None), and View None
   allows nothing (the module leaves the menu and its list shows a notice).
 - **Super Admin** (`isSystem`): always full access and the admin panel; it can't be edited or deleted, and only a
@@ -527,7 +527,7 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
 | Activities (`modules/activities/activity.access.ts`) | The same rule **plus attendees**: a colleague invited to an activity (`ActivityAttendee.username`) can see it (lists, calendar, record, its audit trail) and reply to it (`POST /api/activities/:id/response`), but changing or deleting needs the role's Activities Edit / Delete. Linking an activity to a record (Related To, and the `link-targets` picker) needs access to that record under its own module's rule (403 otherwise); an unchanged link is kept even if the editor can't see the record. The calendar's lead / opportunity follow-ups and contract renewals follow their modules' rules. Activities are not in global search |
 | Global search | Results are cached unscoped as before; the categories the role can't view are emptied per request (`hideUnviewable`). Not row-scoped at Own or Group (unchanged); opening a result still checks the record |
 | Referrals | Follow the role like every module. Roles seeded from the old names keep Referrals View **All** (they were never scoped; the Referred By pickers read the lookups anyway) |
-| Export | Every CRM list (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partner companies; as of 2026-11-28) has a CSV export built in the browser: the list declares its file name, rows and columns as `exportConfig` (`MasterExportConfig`, passed through `CommonMasterView` to `MasterHeaderActions`, written by `runMasterExport` / `utils/csvExport.ts`; cells in one fixed format via `utils/exportCells.ts`); it writes the selected rows, else every row matching the filters and search (all pages). The Export button shows only with the module's Export permission; there is no export API except Leads' `POST /api/leads/export` (2026-11-28: the server returns the matching rows, or the selected ones, and the browser still writes the CSV), so the rows are the ones the role may already view |
+| Export | Every CRM list (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products; as of 2026-11-28) has a CSV export built in the browser: the list declares its file name, rows and columns as `exportConfig` (`MasterExportConfig`, passed through `CommonMasterView` to `MasterHeaderActions`, written by `runMasterExport` / `utils/csvExport.ts`; cells in one fixed format via `utils/exportCells.ts`); it writes the selected rows, else every row matching the filters and search (all pages). The Export button shows only with the module's Export permission; there is no export API except Leads' `POST /api/leads/export` (2026-11-28: the server returns the matching rows, or the selected ones, and the browser still writes the CSV), so the rows are the ones the role may already view |
 | Inactive organizations | Only roles with the admin panel (`isAdminUser`) can open an Inactive organization for editing; others get the view page. Enforced in the app only (`OrganizationForm`, `OrganizationsMasterView`); the API doesn't check it |
 
 **Role registry** (`roles/roleRegistry.ts`): an in-process snapshot of every role and of each user's current role,
@@ -569,7 +569,7 @@ the role snapshot holds each user's reports, `reportsOf`, rebuilt when a user is
 list only teammates. Roles with the admin panel are never limited.
 - **Enforced** in `assertAssigneeValid` (`accessControl.ts`), the one check every Assigned To goes through: with an
   `actor` (every create and update of leads, contacts, organizations, opportunities, quotations, tickets, contracts,
-  referrals, activities and partner companies, and their imports), a changed assignee outside the actor's scope is
+  referrals and activities, and their imports), a changed assignee outside the actor's scope is
   `400 ASSIGNEE_NOT_ALLOWED` on the field. Always allowed: the actor themselves, an unchanged assignee (`previous`),
   and an inherited one (`inherited`: Convert Lead keeps the lead's assignee; a quotation its opportunity's, only for an
   opportunity the actor may view). System writes (calendar sync, follow-up activities, booking links, series
@@ -579,8 +579,7 @@ list only teammates. Roles with the admin panel are never limited.
   second pool connection, and the snapshot `authenticate` refreshed is used as is). Imports work the scope out once,
   before their transactions (`loadAssignScope`, which refreshes the snapshot first, so the worker answers like the
   API). The check **fails closed**: if the setting can't be read the write fails (and can be retried) rather than
-  committing an unchecked assignee. Partner companies now check their (optional) Assigned To too: an active user,
-  under the rules.
+  committing an unchecked assignee.
 - **Pickers**: `GET /api/lookups/users` stays the whole directory (every stored username keeps its name), cached once
   for everyone; each row then gets the caller's `assignable` / `listed`. The app's Assigned to pickers
   (`getAssignableUserNames`, `UserLookupModal`) offer `assignable` and `listed` users; other user pickers (Lead Given
@@ -808,8 +807,7 @@ contract-tested.
   record's own access rule; sign-in history, PDF template and Form Customization trails are admin-only. The
   CRM-wide log (`GET /api/admin/audit-logs`, list / entry / facets / stats / users) is admin-only. Since SEC-12
   (2026-12-04) every list screen's **Export** is in it too: `POST /api/<module>/export` writes one EXPORT entry on
-  entity `ListExport` (id and module = the list's Audit Log module key, the kebab-case of its permission key:
-  `partnerCompanies` → `partner-companies`, `securityAlert.signals.ts` `auditModuleKey`) with `{ module, rows, total,
+  entity `ListExport` (id and module = the list's Audit Log module key, the same as its permission key) with `{ module, rows, total,
   truncated, selection: 'ids' | 'view' }` (queued, best effort: it never fails the export).
 - PDF rendering: Chromium runs with JavaScript disabled and every network request except `data:` / `about:blank`
   aborted; images are embedded as data URIs.
@@ -1012,8 +1010,7 @@ All errors use one envelope, produced by `middlewares/errorHandler.ts`:
 
 A duplicate refusal (§3.11) is `409 DUPLICATE_RECORD` (block) or `409 DUPLICATE_WARNING` (warn) and adds a
 `duplicates` object (`{ ackToken, expiresAt, matches, moreCount }`, api-plan §2.9): `HttpError` takes an optional
-`duplicates` option and the error handler copies it into the body. A P2002 on the partner name index gets
-`path: ['partnerName']`.
+`duplicates` option and the error handler copies it into the body.
 
 ### 3.8 Company settings registry (admin plan F-01, CRM-211)
 
@@ -1116,7 +1113,7 @@ to `frontend-crm/src/lib/merge-fields` by `npm run sync:merge-fields` (its impor
 
 ### 3.11 Duplicate rules (admin plan DAT-01, Jira CRM-258)
 
-One engine decides what counts as a duplicate of a lead, contact, organization, partner company, referral or product,
+One engine decides what counts as a duplicate of a lead, contact, organization, referral or product,
 and whether a match **blocks** the save, **warns** (the user sees the match and may save anyway, audited) or is only
 **shown** while typing (allow). It replaced the per-module checks (`assertUniqueMobile`, `assertUnique`,
 `assertUniqueName`, `assertTaxIdsUnique`). Code: `backend-crm/src/modules/duplicates/`. API: [api-plan §2.9](api-plan.md).
@@ -1155,7 +1152,7 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   as `_duplicatesAcknowledged` (a conversion creates two records in one transaction). An acknowledged match the saver
   couldn't open is stored without its id and number (`visible: false`), and a record's trail
   (`GET /api/audit-logs/:entityType/:entityId`) drops every item's id and number unless the reader is an audit admin.
-- **Visibility.** A match the user may not view (`canAccessRecord`; a plain View permission for partner companies and
+- **Visibility.** A match the user may not view (`canAccessRecord`; a plain View permission for
   products) carries no id, code, name, organization or owner, in the 409, the check endpoint and the old endpoints.
 - **Policy** (`duplicatePolicy.ts`, its own AsyncLocalStorage, so an undo's `runAsRevertOf`, which rebuilds the audit
   store, doesn't drop it): `onWarn` `refuse` (default: a warn passes only with a valid token), `accept` (seed, an
@@ -1264,7 +1261,7 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
     page then points at `npm run orgs:namekeys -- --apply`. Each rule carries its `targets`, so the page can describe it.
   - **Merged rows** (PR 2 sets them; PR 1 guards them): `Lead` / `Contact` / `Organization.mergedIntoId` (+
     `mergedAt`, `mergedBy`), always with `isDeleted = 1`. Candidate lookups with scope `all` add `mergedIntoId: null`
-    for those three modules only (`baseWhere`; referrals, partner companies and products have no such column); the
+    for those three modules only (`baseWhere`; referrals and products have no such column); the
     scan and the import batch read live rows, so they never see one. `restore()` of the three modules reads
     `mergedIntoId` and refuses a merged row with 409 `RECORD_MERGED_USE_UNDO` (`shared/mergedRecords.ts`), so Admin ›
     Audit Log Restore and the future recycle bin can't bring a merged record back beside its survivor.
@@ -1436,7 +1433,6 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:integration-test:user:{id}` | counter | 60 s | `POST /api/admin/integrations/providers/:provider/test` | 6 connection tests / min / admin (in-memory per process whenever Redis can't count) |
 | `cache:lookups:users:{all\|active}` | JSON, guarded ¹ | 5 min | lookups | User picker list; dropped by a company email change (`invalidateUserCaches`, Admin › Integrations › People), by every Admin › Users write (`invalidateUserCaches`) and by My Profile name / photo changes (`invalidateUserLookupCaches`) |
 | `cache:lookups:organizations:{limit}` / `contacts:{limit}` / `products:{limit}` | JSON, guarded ¹ | 5 min | lookups (no search term only) | Lookup dialogs' default lists |
-| `cache:lookups:partner-companies` / `partner-contacts` | JSON, guarded ¹ | 1 h | lookups | Partner master lists; dropped by partner company writes |
 | `cache:lookups:nature-of-calls` | JSON | 1 h | lookups (plain read) | Seeded master list; TTL only |
 | `cache:lookups:form-configs:{all\|active}` | JSON, guarded ¹ | 1 h | `formConfig.service` | Whole form/dropdown configuration |
 | `cache:lookups:company-settings` | JSON (the `CompanySettings` row, or `null` = not set), guarded ¹ | 1 h | `companySettings.service` (opportunity / quotation saves, Admin › Company Details) | Company State for the GST split of line items; dropped after a save commits |
@@ -1478,8 +1474,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 Caches are read-through. After a write **commits**, the service calls
 `cacheService.invalidateEntityCaches(entity)`, which deletes `cache:lookups:{entity}*`, every `cache:search:*` and
 every `cache:dashboard:*` using `SCAN` + `UNLINK` (never `KEYS`, so Redis isn't blocked). Form-config writes drop
-`cache:lookups:form-configs*` (`invalidateFormConfigCaches`), partner company writes also
-`cache:lookups:partner-contacts*`, city admin writes `cache:address-master:cities:*`. Two form-config writes rewrite
+`cache:lookups:form-configs*` (`invalidateFormConfigCaches`), city admin writes `cache:address-master:cities:*`. Two form-config writes rewrite
 records too, so they also call `invalidateEntityCaches` for the modules they touched: renaming a dropdown option (its
 stored value follows, e.g. every organization's Customer Type or product's Product Category; only the modules whose records
 held the old value) and renaming a custom field's key. The one-off `npm run align:backend-names -- --apply` drops the
@@ -1489,7 +1484,7 @@ to the template, the record or the company formats changes the key. A company fo
 `cache:lookups:company-formats` after its transaction commits.
 
 Every key a CRM write invalidates is read with **`cacheService.getOrSetGuarded`** (lookups of users,
-organizations, contacts, products, partner companies and partner contacts, cities, form configs, global search, unread counts). A
+organizations, contacts, products, cities, form configs, global search, unread counts). A
 plain read-through can cache a value it read just before a write *after* that write's invalidation, and serve it until
 the TTL (an hour for form configs, a day for cities). The guarded read closes that gap: on a miss it first writes a
 `pending:<uuid>` placeholder (`SET NX`), reads the source, then swaps the placeholder for the value only if the
@@ -1593,7 +1588,7 @@ organization / contact / catalog products of a quotation, contract or activity; 
 as its follow-up's related record; active users from the per-import prefetch, stored in their saved spelling).
 Cancel is checked at most once a second. Measured on 55 rows (local SQL Server, round trips per row before → after):
 organizations 20 → 10, contacts 19 → 10, products 17 → 7, leads 29 → 12, opportunities 31 → 12, tickets 14 → 5,
-partner companies 10 → 5, quotations 39 → 19, contracts 14 → 6, referrals 15 → 9, activities 15 → 7. Every trip
+quotations 39 → 19, contracts 14 → 6, referrals 15 → 9, activities 15 → 7. Every trip
 costs the network latency to SQL Server, so the API / worker should run close to the database.
 **Bulk save (CRM-179, as of 2026-11-30):** organizations, contacts and products write a whole chunk at once
 (`imports/bulkSave.ts`, `<module>/<module>.import.ts`) instead of one create per row. Behind one `SAVE TRANSACTION
@@ -2390,7 +2385,7 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
   CRM record, through the same transaction client. That covers single and bulk saves, buffered import chunks and
   undo. A change, its audit entry and its event commit or roll back together, so no event is lost and none is
   invented. Record entities are Organization, Contact, Lead, Opportunity, Quotation, Product, Ticket, Contract,
-  Activity, Partner Company and Referral. Actions map to event types:
+  Activity and Referral. Actions map to event types:
   - CREATE becomes `created`.
   - UPDATE, STATUS_CHANGE, FOLLOW_UP and REVERT become `updated`, carrying `changedFields` and the redacted diff.
   - DELETE becomes `deleted`, RESTORE becomes `restored`, and CONVERT becomes `converted`.
@@ -2419,8 +2414,8 @@ soft-deletes every record of one module that a Filter dialog selection keeps. Co
 (service, runner, store, field rules), `jobs/workers/massAction.worker.ts`. API: [api-plan §2.7 Mass update](api-plan.md);
 table: [database design `MassAction`](database-design.md).
 
-- **Modules.** Leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities,
-  products and partner companies. Not documents (read-only, no owner, no form). "Change owner" is not offered for
+- **Modules.** Leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities
+  and products. Not documents (read-only, no owner, no form). "Change owner" is not offered for
   products (no Assigned To); its label is the module's form label of `assignedTo` (e.g. "Contract Manager").
 - **Selection.** Criteria only (`listCriteriaSchema`, no search box, no pills), compiled by the module's list engine
   (`ListQueries.massSelection`: live + the admin's View scope + criteria, ordered by id). A condition the list would
@@ -2508,7 +2503,7 @@ API: [api-plan › Users](api-plan.md).
 - **One run, several modules.** One `MassAction` row with `module = 'leaver'`, `action = 'transfer'`, `subjectUserId` =
   the leaver, `paramsJson` `{ kind: 'leaver', leaverUserId, leaver, leaverName, scope, parts: [{ module, assignTo,
   assignToName }], ownerNames, selectedAt }` (one new owner per module; the names the selection matched; when it ran) and `idsJson` items `"<module>:<id>"` in the order leads,
-  opportunities, quotations, contracts, tickets, organizations, contacts, partner companies, referrals, activities
+  opportunities, quotations, contracts, tickets, organizations, contacts, referrals, activities
   (records before their activities), then `"activity-series:<id>"`. At most `MAX_LEAVER_RECORDS` = 50,000 items. It
   shares the one-active-run rule, the queue, resume and cancel with Mass Update and shows in its history ("Move Asha
   Rao's open records (3 modules)"). Products (no owner) and documents (they follow their opportunity) never move.
@@ -2516,13 +2511,13 @@ API: [api-plan › Users](api-plan.md).
   configuration (a hidden Assigned To) or on what the admin may see: live records whose `assignedTo` (trimmed) is the
   leaver's username or full name, an exact case-insensitive match (never `LIKE`). The full name counts only when no
   other user has it as username or full name (a leaver "Ravi" must not take the records of a colleague `ravi`); the
-  run stores the names it matched (`ownerNames`) and moves only records still held by one of them. Organizations and partner companies
+  run stores the names it matched (`ownerNames`) and moves only records still held by one of them. Organizations
   with no owner count for their creator, as their lists show it. **Open records**: leads whose status (blank = New)
   isn't a closing status (`loadRatingConfig().closingStatuses`: Converted and every `closesLead` option), opportunities
   not in `CLOSED_STAGES`, quotations not in `QUOTE_CLOSED_STAGES` (Confirmed, Closed Lost, Revised; all
   automatic stages), contracts not Expired (case-sensitive) and not past their End Date, tickets not in
   `TICKET_CLOSED_STATUSES`, organizations Active, referrals Active (blank = Active), activities Planned (notes
-  included); contacts and partner companies: all.
+  included); contacts: all.
 - **Activities and follow-ups.** Follow-up activities are never items: an open one moves with its lead / opportunity
   (`reconcileRecordFollowUp` in the record's own save), completed ones stay as history. Meetings organised outside the
   CRM (`externalOrganizer`) stay with their organiser. A repeating series the leaver owns that still creates
@@ -2627,8 +2622,7 @@ lead / opportunity, and they stay with a record that is kept.
   changes (one grouped `AuditLog` query per 1,000 ids: an entry after the CREATE from another request than the import
   or its undo; EMAIL_CHECK, PDF_GENERATED and the `job:lead-rating` ageing don't count), links made since
   (`importUndo.links.ts` `IMPORT_UNDO_LINKS`: one `UNION ALL` statement per 1,000 ids, ids as one `OPENJSON` parameter,
-  live children with no CREATE under the import id; links by name, an organization's leads and a partner company's
-  tickets, only from children newer than the import), and each updated record read through its service and planned
+  live children with no CREATE under the import id; links by name, an organization's leads, only from children newer than the import), and each updated record read through its service and planned
   with `planUndo` (8 at a time). Nothing is reserved.
 - **Start** (`importUndo.runner.ts`, `POST /:id/undo`): the plan again, then one conditional write queues the undo on
   the `ImportRun` (`undoStatus = queued`, the items frozen in `undoItemsJson`: reverts newest first (`u:<auditId>`),
@@ -2704,7 +2698,7 @@ flowchart LR
 | **Soft delete** | Core entities set `isDeleted` / `deletedAt`; lists and lookups always filter `isDeleted = false`. |
 | **Denormalised names** | Contacts, opportunities, quotations, tickets and contracts store the organization/contact *name* next to the id (for sort/search). `shared/nameSync.ts` writes renames through to all live linked rows in the same transaction. City names are written through the same way when an admin renames a city. |
 | **Audit trail / revisions** | Every create/update/delete stores a field-level diff in `AuditLog` (append-only ledger table, kept forever, with who / where / how per entry — [database design §4.16](database-design.md#416-auditlog)); `GET /api/audit-logs/:entityType/:entityId` turns it into a revision timeline. `GET /api/admin/audit-logs` queries the whole log for admins (filters, keyset paging, labelled entry, facets, stats, per-user activity for the Users tab) for Admin › Audit Log. From an entry an admin can **undo** an update (the `from` values go back through the module's own update, inside `runAsRevertOf` so its entry is written as `REVERT`; fields changed since are left alone) or **restore** a deleted record (`<module>Service.restore`, uniqueness checked again), each once; **export** the current filter to CSV / Excel; and **verify integrity** against ledger digests kept outside the database ([build plan Phase 11](build-plan.md)). |
-| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products, partner companies), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GSTIN prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which not every SQL Server install has); record numbers and GSTINs match by prefix. A search index table is a possible follow-up. |
+| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GSTIN prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which not every SQL Server install has); record numbers and GSTINs match by prefix. A search index table is a possible follow-up. |
 | **Table filters** | Each user's recent (last 10) and saved filters per module are stored in `TableFilter`. The Filter dialog's fields come from the module's form config (every active, visible field, numbers / amounts as at least / at most / exactly, countries as a country list), plus every list column that isn't a form field through the column's `filter` spec (`DataTableColumn.filter`, e.g. the lead Rating, Quote Created / Sent, Grand Total, record numbers), plus the audit fields (Date Created / Modified, Created By, Age, Unmodified Since). A column without a spec is logged in development, so the dialog stays in step with the table (as of 2026-11-27). |
 | **List table scrolling** | List pages scroll as a whole (`TablePageScrollContext` from `CommonMasterView`): the table grows with its rows, its header docks under the navbar (`usePageScrollHeader`) and, with a mouse or trackpad, its horizontal scrollbar is a rail pinned to the bottom of the window (`useStickyScrollbar`, a `position: sticky` box kept in step with the table) instead of sitting under the last row. Touch screens keep swiping the table. The table card uses `overflow: clip` so the rail can stick (as of 2026-11-30, CRM-171). |
 | **Email verification** | Free checks (syntax, typo of a common provider, disposable domain, DNS — the domain lookup is cached in Redis for a day) then QuickEmailVerification for the mailbox. **The database is the record of checked addresses**: an address saved on any lead / contact / organization with a result is never sent to the provider again from a form or a save, and there is no periodic re-check. Invalid addresses are never stored: the form refuses to save once its on-blur check said "invalid" (toast, no second call), and the save check rejects them server-side. No Redis cache of results; a 30-minute in-process memory of recent provider answers makes the on-blur check, the save check and the post-save background check of one new address cost one credit (lost on restart or across API instances, costing at most one extra credit). Admins re-check addresses in bulk under Settings › Email Validation; an `EmailValidationRun` is processed in the API process (one run at a time, cancellable, resumed at startup). Small runs call the single-address API per address and stop when the provider runs out of credits. Runs of at least `EMAIL_VERIFICATION_LIST_API_MIN` (default 1,000, the provider's own cut-off) use its **List API**: the free checks run first (8 at a time, failures decided for free), the rest are uploaded as one CSV (`POST /v1/bulk-verify`; credits for the whole list are taken at upload, "unknown" results refunded), the job is polled (`GET /v1/bulk-verify/status/{id}`, every 2 / 5 / 15 min by list size; no callback URL, so the API needn't be reachable from the internet; status `ready` = waiting for credits), then the safe-to-send / valid / invalid reports are downloaded and written onto the records (safe to send = valid, valid only = risky, invalid = invalid, unknown = undecided; reasons from the full report when its columns are recognised) and the job is deleted at the provider. **Every result that changes an address on a record is audited** (`EMAIL_CHECK` on the record, from / to result + reason; bulk runs by the admin who started them with the run id as request id, the post-save check by `system`; re-checks that confirm the stored result write nothing). Env: `EMAIL_VERIFICATION_ENABLED`, `QUICKEMAILVERIFICATION_API_KEY` (a fallback since INT-07: a key saved on Admin › Integrations wins, §8.25), `EMAIL_VERIFICATION_LIST_API_MIN`. |
@@ -2814,7 +2808,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   only `useRecordActivities` uses it, narrowed to one record's activities. The notification
   bell's unread count is the one polled query (every 60 s while the tab is visible, and on focus; §8.4).
 - **Server-side lists** (2026-11-28, CRM-152): every list screen (Leads, Opportunities, Quotations, Contacts,
-  Organizations, Products, Tickets, Contracts, Partner Companies, Referrals, Documents) asks `POST /api/<module>/query`
+  Organizations, Products, Tickets, Contracts, Referrals, Documents) asks `POST /api/<module>/query`
   for one page and `POST /summary` for the pill and card counts (`useServerListPage` / `useServerListSummary` in
   `hooks/queries/useServerList.ts`, `keepPreviousData` except across a page size change, which shows the skeleton
   (CRM-174); services spread `createListQueryApi`), sending the Filter
@@ -2861,11 +2855,9 @@ longer in it; the address master and libphonenumber remain there through the lea
     filters reach the server after 250 ms, selects and sort at once) from a preset's `serverSpec` in
     `lookupConfigs.tsx` (`toCriteria(filters)` with the browser predicate's matching, a fixed pill such as Active
     referrals / products, column → sort key; a column whose sort key is `null` shows no sort arrow in server mode).
-    Pickers without a spec stay in client mode: users and Nature of Call over the master data, partner companies
-    and partner contacts over their lists from `GET /api/lookups/partner-*`, loaded only while the popup is open
-    (`usePartnerMasterList`).
+    Pickers without a spec stay in client mode: users and Nature of Call over the master data.
   - `useLookupSuggestions(kind, text, opts)`: type-ahead names from `GET /api/lookups/{organizations|contacts|
-    opportunities|products|partner-companies|partner-contacts}` (referrals: `POST /referrals/query`, Active as the
+    opportunities|products}` (referrals: `POST /referrals/query`, Active as the
     list shows it, so a legacy blank status counts as Active, in the picker and in `/resolve` too; the old browser pool
     asked `?status=Active` and left those out),
     debounced 250 ms; the previous suggestions stay while the text changes but never across a change of the other
@@ -2873,12 +2865,9 @@ longer in it; the address master and libphonenumber remain there through the lea
     matched); `LookupField matchMode="none"` shows them as matched by the server,
     `optionsLoading` shows "Loading…". `useOrgContactSuggestions` narrows a form's contact suggestions to its
     organization when it has any contacts: by name (Ticket, Opportunity), or by id plus the contacts tied to it by
-    name only (Contract: `organizationId` and `organizationName` together). The Ticket form's partner contact
-    suggestions are the chosen partner's people when it has any (`RhfLookup partnerCompany`).
+    name only (Contract: `organizationId` and `organizationName` together).
   - `resolveLookupRecord` / `useResolveLookupRecord(kind)` / `useResolvedLookupRecord(kind, value)`: the record a
     typed value names (`POST /<module>/resolve`, `criteria` / `prefer`), the server twin of `findLookupRecord`.
-    Partner companies and contacts resolve with `resolvePartnerRecord` (the partner lookup's search answer, exact
-    name, a contact of the form's partner first).
   - `useRecordsByIds(module, ids)` (`POST /rows`, keyed by sorted ids) and `useModuleListSummary(module, body)`
     (`POST /summary`, same key as the list screen's; `scorecardSumBy` in `useModuleScorecard.tsx` gives `sumBy`).
     Admin › List Scorecards' preview (`ScorecardPreview`) counts this way for every module (no pill, no filter, every
@@ -2912,7 +2901,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   picker never offers a record the user could not open. Visible change (CRM-153): organization, contact and
   opportunity suggestions, and the Activities Attendees picker (contacts), list only the records the user may view
   in that module (none without View), where they used to list every record. Product lookups are the catalogue for
-  any signed-in user (no Products › View needed), partner lookups the active partner masters.
+  any signed-in user (no Products › View needed).
 - **Lean list rows** (2026-11-29, CRM-159): list responses carry no line items. Opportunity and quotation rows from
   `POST /query`, `/rows`, `/resolve` and the plain `GET /` list leave out `lineItems` (opportunities carry
   `lineItemProducts`, each line's product, for the Products column and its server-searched Product filter);
@@ -2963,11 +2952,11 @@ longer in it; the address master and libphonenumber remain there through the lea
     Nature of Call), `company-formats`, `company-settings` (also opportunity / quotation totals), `/api/admin/roles`
     (roles, Admin › Users, masters), `/api/admin/security-groups` (groups, Admin › Users) and `leadConversion` (leads,
     organizations, contacts, opportunities, documents, products, activities, audit trails). Any other unknown entity
-    refreshes nothing. Partner lookups sit under `partnerCompanies › list`, so partner company writes refresh them.
+    refreshes nothing.
   The `createEntityHooks` mutations (`useCreate`, `useUpdate`, `useDelete`, `useBulkDelete`) no longer invalidate
   anything themselves: the service's `notifyCrmUpdate` does it once.
 - **Record forms read the record's query (CRM-157):** the entity forms (Lead, Opportunity, Quotation
-  (`CreateQuoteForm` edit / view), Contact, Organization, Product, Ticket, Contract, Partner Company, Referral,
+  (`CreateQuoteForm` edit / view), Contact, Organization, Product, Ticket, Contract, Referral,
   Activity; Documents have no edit form) load their record through the same query as the record page and drawer
   (`useLead(id, { placeholderFromList: true })`…, key `queryKeys.<module>.detail(id)`), not a direct `getById` in an
   effect, so the page, its drawer and its form share one request. `placeholderFromList` shows the record's row from
@@ -2990,7 +2979,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   render) so the React Compiler can memoize the forms safely.
 - **Bootstrap (CRM-158):** `CrmDataBootstrap` starts the configuration every screen needs at app start-up,
   alongside `GET /api/auth/me` rather than after it: form & dropdown configs, list scorecards, the record-number
-  modules (`document-series/shown-modules`), the lookup masters (users, Nature of Call; partner companies and contacts are no longer loaded at start, CRM-153) and the company
+  modules (`document-series/shown-modules`), the lookup masters (users, Nature of Call) and the company
   display formats. The requests carry the session cookie, so they need nothing from the session check; they go out
   before it answers only when someone signed in on this browser before and did not sign out (`hasQueryCacheOwner`),
   so `/login` and `/book/<slug>` send none. A start-up request answered 401 is not retried (`QueryProvider`'s retry
@@ -3603,7 +3592,7 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   can't open" without one; "Go back" / "Save anyway") and on "Save anyway" resends with the token, up to 3 rounds
   (Convert Lead can warn for the organization, then the contact). Going back resolves `undefined` and the form does
   nothing (no toast, no navigation). Any other error, `DUPLICATE_RECORD` included, goes to the caller's own error
-  handling: the lead, contact, organization, partner company, referral and product forms mark `errors[].path` inline;
+  handling: the lead, contact, organization, referral and product forms mark `errors[].path` inline;
   Convert Lead and the audit log's Undo / Restore show the message as a toast. Used by those forms, the referral quick
   create, Convert Lead (with "Use this one" for a contact or organization match) and the audit log's Undo / Restore.
 - **While typing.** `useDuplicateCheck` (350 ms debounce, at most 20 values per list as the endpoint takes, only
@@ -3630,7 +3619,7 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
 - **Import (PR B).** The import wizard's mapping step (`components/common/import/`) has an MUI `Select`
   (`ImportDuplicateModeSelect`, above `ColumnMappingStep`) "If a row looks like an existing record": "Skip the row"
   (default) / "Create it anyway (audited)", sent as `duplicates.onWarn`. It shows only for the entities with duplicate
-  rules (`IMPORT_DUPLICATE_MODULE`: leads, contacts, organizations, partner companies, referrals, products).
+  rules (`IMPORT_DUPLICATE_MODULE`: leads, contacts, organizations, referrals, products).
   `ImportProgressPanel` shows "N skipped as possible duplicates" (live from the job's `skippedCount`, then
   `result.skipped`) with a "Download skipped rows" button and each row's matches, and "N created despite possible
   duplicates" from `result.warnedCreated`. `importErrorsFile.ts` adds a "Skipped" sheet (the file's own columns plus
@@ -4271,7 +4260,7 @@ already fails the form's required-field checks (a record made by Convert Lead or
 Then Update stays on, and clicking it runs the normal incomplete-save path: inline required errors, the error toast,
 the tab of the first missing field opens and that field takes focus; nothing is sent until every required field is in.
 The check lives once in `CommonFormLayout` (`stepwise.issues()` on an unchanged edit), so every module's edit form
-(Leads, Organizations, Contacts, Opportunities, Quotations, Products, Tickets, Contracts, Partner Companies,
+(Leads, Organizations, Contacts, Opportunities, Quotations, Products, Tickets, Contracts,
 Referrals, Activities, Convert Lead) follows it. Admin › Users' edit drawer does the same with its own schema. Save is
 otherwise disabled only while a save is in flight or the record itself hasn't loaded yet (`recordSaveGate`).
 Create forms are unchanged. The Organization form counts edits made straight on the form (custom fields, selects)

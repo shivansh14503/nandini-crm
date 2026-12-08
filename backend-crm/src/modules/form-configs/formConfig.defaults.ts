@@ -24,7 +24,6 @@ export const CRM_MODULES = [
     'tickets',
     'contracts',
     'activities',
-    'partner-companies',
     'referrals',
 ] as const;
 export type CrmModuleKey = (typeof CRM_MODULES)[number];
@@ -75,17 +74,9 @@ export const MODULE_TABS: Record<CrmModuleKey, { key: string; label: string }[]>
         { key: 'address', label: 'Address Information' },
     ],
     products: [{ key: 'overview', label: 'Overview' }],
-    tickets: [
-        { key: 'overview', label: 'Overview' },
-        { key: 'partner_company', label: 'Partner Company' },
-    ],
+    tickets: [{ key: 'overview', label: 'Overview' }],
     contracts: [{ key: 'overview', label: 'Overview' }],
     activities: [{ key: 'overview', label: 'Overview' }],
-    'partner-companies': [
-        { key: 'company_info', label: 'Company Information' },
-        { key: 'address', label: 'Address Information' },
-        { key: 'statutory', label: 'Statutory' },
-    ],
     referrals: [{ key: 'overview', label: 'Overview' }],
 };
 
@@ -796,12 +787,12 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         options: withSystem([...ACTIVITY_REMINDERS], [...ACTIVITY_REMINDERS]),
     },
 
-    // ── Partner companies ──
+    // ── Partners ──
     {
         key: 'partner_nature',
         label: 'Nature of Partner',
         module: 'shared',
-        description: 'Kind of partner (Partner Companies, and Organizations whose Customer Type is Partner).',
+        description: 'Kind of partner (Organizations whose Customer Type is Partner).',
         options: ['ISODA', 'TALLY-REFERRAL PARTNER', 'TALLY-3STAR', 'TALLY-3STAR PARTNER', 'TALLY-5STAR-SS', 'TALLY-5STARSI', 'TALLY-AP', 'Other'],
     },
 
@@ -992,7 +983,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('natureOfBusiness', 'Nature of Business', 'org_nature_of_business', { soft: true }),
         sel('typeOfEntity', 'Type of Entity', 'org_type_of_entity', { soft: true }),
         sel('customerType', 'Customer Type', 'org_customer_type', { soft: true }),
-        // Conditional (locked): shown, and required, only when Customer Type is Partner. Same list as partner companies.
+        // Conditional (locked): shown, and required, only when Customer Type is Partner.
         sel('natureOfPartner', 'Nature of Partner', 'partner_nature', { lock: true }),
         sel('accountStatus', 'Account Status', 'org_account_status'),
         t('sapCodeTallyId', 'SAP Code / Tally ID'),
@@ -1162,10 +1153,6 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('reasonForEscalatedCalls', 'Reason For Escalated Calls', { type: 'textarea' }),
         t('addDescription', 'Add Description', { type: 'textarea' }),
     ]),
-    ...section('tickets', 'partner_company', 'Partner Company', [
-        t('partnerCompany', 'Partner Company', { type: 'lookup' }),
-        t('partnerCompanyContact', 'Partner Company Contact', { type: 'lookup' }),
-    ]),
 
     // ── Contracts ──
     ...section('contracts', 'overview', 'Contract Details', [
@@ -1222,34 +1209,6 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         // Same key and label as on leads and opportunities, own list; recorded only (no Rating / Sales Stage rules).
         sel('customerResponse', 'Customer Response', CUSTOMER_RESPONSE_CATEGORY_KEYS.activities),
         t('remarks', 'Remarks', { type: 'textarea' }),
-    ]),
-
-    // ── Partner companies ──
-    ...section('partner-companies', 'company_info', 'Company Details', [
-        t('partnerName', 'Partner Name', { req: true }),
-        sel('natureOfPartner', 'Nature of Partner', 'partner_nature', { soft: true }),
-        t('officePhone', 'Office Phone', { type: 'phone', soft: true }),
-        t('website', 'Website'),
-        t('assignedTo', 'Assigned to', { type: 'lookup' }),
-        t('principalCompany', 'Principal Company', { type: 'lookup' }),
-        t('emailAddress', 'Email Address', { type: 'email', req: true }),
-        t('addDescription', 'Add Description', { type: 'textarea' }),
-        t('description', 'Description', { type: 'textarea' }),
-    ]),
-    ...section('partner-companies', 'company_info', 'BANK DETAILS', [
-        t('bankName', 'Bank Name'),
-        t('branch', 'Branch'),
-        t('accountNo', 'Account No'),
-        t('ifscCode', 'IFSC Code', { type: 'uppercase' }),
-    ]),
-    ...section('partner-companies', 'address', 'Billing Address', addressFields('billing', 'soft')),
-    ...section('partner-companies', 'address', 'Shipping Address', addressFields('shipping', 'optional')),
-    ...section('partner-companies', 'statutory', 'Statutory & Tax Identification', [
-        t('gstNumber', 'GST Number', { type: 'uppercase' }),
-        t('panNumber', 'PAN Number', { type: 'uppercase' }),
-        t('cinNo', 'CIN No', { type: 'uppercase' }),
-        t('msmeRegnNumber', 'MSME Regn. Number', { type: 'uppercase' }),
-        t('tanNumber', 'TAN Number', { type: 'uppercase' }),
     ]),
 
     // ── Referrals ── The Contact form's fields (same keys, labels and lists) without Left Job, Phone 3–5, Is Primary
@@ -1352,7 +1311,7 @@ export const CONVERT_FIELD_NAMES: Readonly<Record<ConvertModuleKey, Readonly<Rec
  */
 const CONVERT_FILLED_FIELDS: Readonly<Record<ConvertModuleKey, ReadonlySet<string>>> = {
     contacts: new Set(['assignedTo']),
-    organizations: new Set(['partnerCompany', 'assignedTo']),
+    organizations: new Set(['assignedTo']),
     opportunities: new Set(['contact', 'contactNumber', 'contactEmail', 'leadGivenBy', 'assignedTo']),
 };
 

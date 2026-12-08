@@ -9,7 +9,7 @@ export interface ExportHistoryItem {
     user: string;
     role: string | null;
     impersonatedBy: string | null;
-    /** The Audit Log module key (`leads`, `partner-companies`, `documents` …). */
+    /** The Audit Log module key (`leads`, `contacts`, `documents` …). */
     module: string;
     moduleLabel: string;
     rows: number;

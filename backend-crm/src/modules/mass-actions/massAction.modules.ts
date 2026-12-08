@@ -17,7 +17,6 @@ export const MASS_MODULE_KEYS = [
     'referrals',
     'activities',
     'products',
-    'partner-companies',
 ] as const satisfies readonly CrmModuleKey[];
 export type MassModuleKey = (typeof MASS_MODULE_KEYS)[number];
 
@@ -26,7 +25,7 @@ export type MassActionKind = (typeof MASS_ACTIONS)[number];
 
 export interface MassModuleInfo {
     key: MassModuleKey;
-    /** Role permission module (`partnerCompanies` for `partner-companies`). */
+    /** Role permission module (the same key for every mass module). */
     permission: PermissionModule;
     /** Audit entity type of its records. */
     entityType: AuditEntityType;
@@ -61,10 +60,9 @@ export const MASS_MODULES: Readonly<Record<MassModuleKey, MassModuleInfo>> = {
     referrals: info('referrals', 'referrals', 'Referral', 'referral', 'referrals', null),
     activities: info('activities', 'activities', 'Activity', 'activity', 'activities', null),
     products: info('products', 'products', 'Product', 'product', 'products', 'productCode', false),
-    'partner-companies': info('partner-companies', 'partnerCompanies', 'PartnerCompany', 'partner company', 'partner companies', null),
 };
 
-/** `128 leads`, `1 partner company`. */
+/** `128 leads`, `1 opportunity`. */
 export function countOf(module: MassModuleInfo, n: number): string {
     return `${n.toLocaleString('en-IN')} ${n === 1 ? module.singular : module.plural}`;
 }

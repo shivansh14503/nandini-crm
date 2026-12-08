@@ -19,7 +19,7 @@ import { LEAVER_MODULES, SERIES_ITEM, type LeaverModuleKey, type LeaverScope } f
  * writes every record through its module's service as the admin (row access, validation and audit apply there).
  *
  * Owner: `assignedTo` equals the leaver's username or full name (trimmed; case-insensitive under the database
- * collation; never LIKE: `ram` must not match `sriram`). Organizations and partner companies without an owner show
+ * collation; never LIKE: `ram` must not match `sriram`). Organizations without an owner show
  * their creator as owner, so those count too. Products have no owner and documents follow their opportunity: neither
  * is here.
  *
@@ -64,7 +64,7 @@ export interface LeaverSqlContext {
 interface ModuleTable {
     table: string;
     alias: string;
-    /** Organizations / partner companies: no owner = the creator is shown as owner. */
+    /** Organizations: no owner = the creator is shown as owner. */
     creatorIsOwner?: boolean;
 }
 
@@ -76,7 +76,6 @@ const TABLES: Readonly<Record<LeaverModuleKey, ModuleTable>> = {
     tickets: { table: '[dbo].[Ticket]', alias: 't' },
     organizations: { table: '[dbo].[Organization]', alias: 'org', creatorIsOwner: true },
     contacts: { table: '[dbo].[Contact]', alias: 'c' },
-    'partner-companies': { table: '[dbo].[PartnerCompany]', alias: 'p', creatorIsOwner: true },
     // `r`: referralStatusSql() reads [r].[status].
     referrals: { table: '[dbo].[Referral]', alias: 'r' },
     activities: { table: '[dbo].[Activity]', alias: 'a' },
@@ -115,7 +114,7 @@ export function ownerSql(module: LeaverModuleKey, leaver: Leaver, ctx: LeaverSql
     return Prisma.sql`${live} AND ISNULL(${col(A, 'origin')}, '') <> 'followup' AND ${col(A, 'externalOrganizer')} = 0 AND ${seriesMoves} = 0`;
 }
 
-/** The record is open (not closed, won, lost, expired, resolved or completed). Contacts and partner companies: all. */
+/** The record is open (not closed, won, lost, expired, resolved or completed). Contacts: all. */
 export function openSql(module: LeaverModuleKey, ctx: LeaverSqlContext): Prisma.Sql {
     const A = TABLES[module].alias;
     switch (module) {
@@ -142,7 +141,6 @@ export function openSql(module: LeaverModuleKey, ctx: LeaverSqlContext): Prisma.
         case 'activities':
             return Prisma.sql`${col(A, 'status')} = ${PLANNED_STATUS}`;
         case 'contacts':
-        case 'partner-companies':
             return Prisma.sql`1 = 1`;
     }
 }

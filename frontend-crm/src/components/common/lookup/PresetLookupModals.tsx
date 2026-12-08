@@ -4,7 +4,7 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 import { getNatureOfCalls, isListedUser } from '@/services/masterData.store';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { useModuleListSummary, usePartnerMasterList, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
+import { useModuleListSummary, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { isActiveReferral, type Referral } from '@/types/referral.types';
 import { isActiveProduct, type Product } from '@/types/product.types';
 import { useDropdownOptions } from '@/hooks/queries/useFormConfigs';
@@ -12,15 +12,12 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { NatureOfCallItem } from '@/types/ticket.types';
 import { OPPORTUNITY_SALES_STAGES, type Opportunity } from '@/types/opportunity.types';
 import { opportunityLabel } from '@/utils/opportunityLabel';
-import type { PartnerCompany, PartnerCompanyContact } from '@/types/partner.types';
 import type { EntityLookupModalProps, LookupFilterValues } from '@/types/lookup.types';
 import type { ListSummaryQuery } from '@/services/listQuery.service';
 import { GenericLookupModal } from './GenericLookupModal';
 import {
     NATURE_OF_CALL_LOOKUP_PRESET,
     OPPORTUNITY_LOOKUP_PRESET,
-    PARTNER_COMPANY_LOOKUP_PRESET,
-    PARTNER_COMPANY_CONTACT_LOOKUP_PRESET,
     PRODUCT_LOOKUP_PRESET,
     REFERRAL_LOOKUP_PRESET,
     type LookupPreset,
@@ -61,62 +58,6 @@ export const NatureOfCallLookupModal = createPresetLookupModal<NatureOfCallItem>
     (n) => n.name,
     'NatureOfCallLookupModal'
 );
-
-/** The active partner companies, loaded only while the popup is open (not at app start), filtered in the browser. */
-export function PartnerCompanyLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<PartnerCompany>) {
-    const { rows: partnerCompanies, isLoading } = usePartnerMasterList('partnerCompany', open);
-    // Partners and owners arrive after module import, so filter options are built from them here, not in the preset.
-    const { users } = useMasterData();
-    const filterFields = React.useMemo(() => {
-        const natures = [...new Set(partnerCompanies.map((p) => p.natureOfPartner).filter(Boolean))].sort();
-        const owners = users
-            .filter((u) => u.status === 'Active' && isListedUser(u))
-            .map((u) => ({ value: u.username, label: u.name || u.username }))
-            .sort((a, b) => a.label.localeCompare(b.label));
-        return PARTNER_COMPANY_LOOKUP_PRESET.filterFields.map((f) =>
-            f.key === 'natureOfPartner'
-                ? { ...f, options: natures.map((n) => ({ value: n, label: n })) }
-                : f.key === 'assignedTo'
-                  ? { ...f, options: owners }
-                  : f
-        );
-    }, [partnerCompanies, users]);
-
-    const selected = selectedValue?.trim().toLowerCase();
-    const selectedId = selected ? partnerCompanies.find((p) => p.partnerName.toLowerCase() === selected)?.id : undefined;
-    return (
-        <GenericLookupModal<PartnerCompany>
-            open={open}
-            onClose={onClose}
-            onSelect={onSelect}
-            data={partnerCompanies}
-            loading={isLoading}
-            selectedId={selectedId}
-            {...PARTNER_COMPANY_LOOKUP_PRESET}
-            filterFields={filterFields}
-        />
-    );
-}
-PartnerCompanyLookupModal.displayName = 'PartnerCompanyLookupModal';
-
-/** The active partner contacts, loaded only while the popup is open (not at app start), filtered in the browser. */
-export function PartnerCompanyContactLookupModal({ open, onClose, onSelect, selectedValue }: EntityLookupModalProps<PartnerCompanyContact>) {
-    const { rows, isLoading } = usePartnerMasterList('partnerContact', open);
-    const selected = selectedValue?.trim().toLowerCase();
-    const selectedId = selected ? rows.find((c) => c.name.toLowerCase() === selected)?.id : undefined;
-    return (
-        <GenericLookupModal<PartnerCompanyContact>
-            open={open}
-            onClose={onClose}
-            onSelect={onSelect}
-            data={rows}
-            loading={isLoading}
-            selectedId={selectedId}
-            {...PARTNER_COMPANY_CONTACT_LOOKUP_PRESET}
-        />
-    );
-}
-PartnerCompanyContactLookupModal.displayName = 'PartnerCompanyContactLookupModal';
 
 export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues }: EntityLookupModalProps<Opportunity>) {
     const stages = useDropdownOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES);

@@ -28,7 +28,7 @@ const BATCH = 200;
 export const MAX_PER_MODULE_RUN = 2000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Db = Pick<TransactionClient, 'lead' | 'contact' | 'organization' | 'opportunity' | 'quotation' | 'product' | 'ticket' | 'contract' | 'activity' | 'partnerCompany' | 'referral' | 'recordMerge'>;
+type Db = Pick<TransactionClient, 'lead' | 'contact' | 'organization' | 'opportunity' | 'quotation' | 'product' | 'ticket' | 'contract' | 'activity' | 'referral' | 'recordMerge'>;
 
 export interface PurgeDeps {
     db: Db;

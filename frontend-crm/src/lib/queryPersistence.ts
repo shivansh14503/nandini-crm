@@ -24,7 +24,7 @@ import { setCompanyFormats } from '@/utils/formats';
 
 /**
  * The queries kept across reloads (prefix match on the query key). Configuration only, never record data: the lookup
- * masters (`['masters']`: users, partner companies and partner contacts with their phones and emails) are records, so
+ * masters (`['masters']`: users with their phones and emails) are records, so
  * they are fetched on every load (started alongside the session check) and never written to storage.
  */
 export const PERSISTED_QUERY_KEYS: readonly QueryKey[] = [

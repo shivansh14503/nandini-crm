@@ -4,7 +4,7 @@
  * Reference data (every run, idempotent):
  *   • admin user (SEED_ADMIN_USERNAME / SEED_ADMIN_PASSWORD; a random password is generated and printed once
  *     when none is given); an existing admin's password is never changed
- *   • Nature of Call and partner masters (prisma/seed-data/masters.ts)
+ *   • Nature of Call master (prisma/seed-data/masters.ts)
  *   • ISO 3166 address master (prisma/seed-data/CRM_Address_Master.xlsx): new countries / states added, names refreshed
  *   • city master (prisma/seed-data/cities.csv.gz, built by `npm run build:city-master`): only cities not loaded
  *     before are added; admin renames and removals are kept
@@ -48,15 +48,8 @@ import { cacheService } from '../src/services/cache.service.js';
 import type { AuthUser } from '../src/types/user.types.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import { cityMasterSeedKey, normalizePlaceName, parseCsvRecords, parsePopulation } from '../src/utils/cityMaster.js';
-import { parseStringArray, stringifyStringArray } from '../src/utils/mappers.js';
 import { readSheets } from '../src/utils/xlsxReader.js';
-import {
-    NATURE_OF_CALLS,
-    ORGANIZATION_PRODUCT_COMPANIES,
-    PARTNER_COMPANIES,
-    PARTNER_CONTACTS,
-    PRODUCT_COMPANIES,
-} from './seed-data/masters.js';
+import { NATURE_OF_CALLS } from './seed-data/masters.js';
 
 
 const SEED_DIR = dirname(fileURLToPath(import.meta.url));
@@ -98,46 +91,7 @@ async function seedMasters(): Promise<void> {
             update: { priority: entry.priority, sortOrder: index },
         });
     }
-    for (const company of [...PARTNER_COMPANIES, ...PRODUCT_COMPANIES]) {
-        await prisma.partnerCompany.upsert({ where: { partnerName: company.partnerName }, create: company, update: company });
-    }
-    for (const { partnerCompany, ...contact } of PARTNER_CONTACTS) {
-        const company = await prisma.partnerCompany.findUnique({ where: { partnerName: partnerCompany }, select: { id: true } });
-        if (!company) continue;
-        const existing = await prisma.partnerCompanyContact.findFirst({ where: { partnerCompanyId: company.id, name: contact.name }, select: { id: true } });
-        if (existing) await prisma.partnerCompanyContact.update({ where: { id: existing.id }, data: contact });
-        else await prisma.partnerCompanyContact.create({ data: { ...contact, partnerCompanyId: company.id } });
-    }
-    log(
-        `masters: ${NATURE_OF_CALLS.length} natures of call, ${PARTNER_COMPANIES.length} partner companies, ` +
-            `${PRODUCT_COMPANIES.length} product companies, ${PARTNER_CONTACTS.length} partner contacts`,
-    );
-}
-
-/**
- * Links the product companies to organizations (Organization.partnerCompaniesJson, shown in the Partner Company
- * field / Partner Licensing tab). Merges by name and never removes partners, so it is idempotent and also
- * updates databases seeded before these companies existed. Runs after demo data so a fresh CRM is covered too.
- */
-async function syncOrganizationProductCompanies(): Promise<void> {
-    let updated = 0;
-    for (const [organizationName, companies] of Object.entries(ORGANIZATION_PRODUCT_COMPANIES)) {
-        const orgs = await prisma.organization.findMany({
-            where: { organizationName, isDeleted: false },
-            select: { id: true, partnerCompaniesJson: true },
-        });
-        for (const org of orgs) {
-            const current = parseStringArray(org.partnerCompaniesJson);
-            const missing = companies.filter((name) => !current.includes(name));
-            if (missing.length === 0) continue;
-            await prisma.organization.update({
-                where: { id: org.id },
-                data: { partnerCompaniesJson: stringifyStringArray([...current, ...missing]), updatedBy: 'system' },
-            });
-            updated++;
-        }
-    }
-    log(`product companies: linked to ${updated} organization(s)`);
+    log(`masters: ${NATURE_OF_CALLS.length} natures of call`);
 }
 
 interface CountryRow { country_name: string; iso2_code: string; iso3_code: string; numeric_code: string | number }
@@ -473,8 +427,7 @@ async function main(): Promise<void> {
     await seedAddressMaster();
     await seedCityMaster();
     await seedDemoData(admin);
-    await syncOrganizationProductCompanies();
-    // Partner masters are written straight to the table, and older databases have city names without ids.
+    // Older databases have city names without ids.
     const cityLinks = await linkAddressCities();
     log(`address cities: linked ${cityLinks.linked}, ${cityLinks.unmatched} not in the city list (left as they are)`);
     await invalidateCaches();

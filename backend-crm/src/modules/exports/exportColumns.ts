@@ -20,7 +20,7 @@ export const RECORD_PREFIX = 'record.';
 
 export type RecordColumn = 'number' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy';
 
-/** The record number property of each module's list row (none for activities, partner companies and referrals). */
+/** The record number property of each module's list row (none for activities and referrals). */
 export const RECORD_NUMBER_KEYS: Partial<Record<CrmModuleKey, { key: string; label: string }>> = {
     leads: { key: 'leadCode', label: 'Lead Number' },
     opportunities: { key: 'opportunityCode', label: 'Opportunity Number' },

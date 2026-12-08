@@ -22,7 +22,6 @@ export type AuditEntityType =
     | 'ActivitySeries'
     /** A file uploaded to a record field (an opportunity's Upload Doc); `changes.module` is its module. */
     | 'RecordFile'
-    | 'PartnerCompany'
     | 'Referral'
     /**
      * A person of Admin › Users: CREATE / UPDATE (diff) / STATUS_CHANGE and the sign-in actions. Groups set from the user
@@ -275,7 +274,6 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     Activity: 'activities',
     ActivitySeries: 'activities',
     RecordFile: 'files',
-    PartnerCompany: 'partner-companies',
     Referral: 'referrals',
     User: 'users',
     Role: 'roles',
@@ -485,7 +483,7 @@ export function redact<T>(value: T, depth = 0): T {
     return out as T;
 }
 
-/** Display name of a module key (`partner-companies` → `Partner Companies`), as used in entry labels. */
+/** Display name of a module key (`form-customization` → `Form Customization`), as used in entry labels. */
 export function moduleTitle(key: string | undefined | null): string | undefined {
     if (!key) return undefined;
     if (key === 'shared') return 'Shared';
@@ -539,8 +537,6 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('subject');
         case 'Product':
             return pick('productName');
-        case 'PartnerCompany':
-            return pick('partnerName');
         case 'City':
             return pick('cityName');
         case 'DropdownCategory':

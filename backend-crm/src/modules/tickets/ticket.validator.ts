@@ -55,9 +55,6 @@ export const ticketInputSchema = z.object({
     rca: optionalLongText(),
     addDescription: optionalLongText(),
 
-    partnerCompany: optionalText('Partner Company', L.organizationName),
-    partnerCompanyContact: optionalText('Partner Company Contact', L.personName),
-
     customFields: customFieldsSchema,
 });
 

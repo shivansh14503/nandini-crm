@@ -7,7 +7,6 @@ export type ImportEntityType =
     | 'leads'
     | 'opportunities'
     | 'tickets'
-    | 'partner-companies'
     | 'quotations'
     | 'contracts'
     | 'referrals'
@@ -21,7 +20,6 @@ export const IMPORT_DUPLICATE_MODULE: Partial<Record<ImportEntityType, DupModule
     leads: 'leads',
     contacts: 'contacts',
     organizations: 'organizations',
-    'partner-companies': 'partnerCompanies',
     referrals: 'referrals',
     products: 'products',
 };

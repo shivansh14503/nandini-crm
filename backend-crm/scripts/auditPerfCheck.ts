@@ -97,10 +97,10 @@ async function seedBatch(offset: number, count: number, total: number, start: Da
         CROSS APPLY (SELECT
             CASE WHEN b.k >= 995 THEN N'form-customization' WHEN act.[action] IN (N'LOGIN', N'LOGIN_FAILED', N'LOGOUT', N'ACCESS_DENIED') THEN N'users'
                  WHEN act.[action] = N'FOLLOW_UP' THEN N'leads'
-                 ELSE CHOOSE(1 + t.mi, N'leads', N'opportunities', N'quotations', N'organizations', N'contacts', N'products', N'tickets', N'partner-companies') END AS [module],
+                 ELSE CHOOSE(1 + t.mi, N'leads', N'opportunities', N'quotations', N'organizations', N'contacts', N'products', N'tickets', N'contracts') END AS [module],
             CASE WHEN b.k >= 995 THEN N'FormField' WHEN act.[action] IN (N'LOGIN', N'LOGIN_FAILED', N'LOGOUT', N'ACCESS_DENIED') THEN N'User'
                  WHEN act.[action] = N'FOLLOW_UP' THEN N'Lead' WHEN act.[action] = N'IMPORT' THEN N'Import'
-                 ELSE CHOOSE(1 + t.mi, N'Lead', N'Opportunity', N'Quotation', N'Organization', N'Contact', N'Product', N'Ticket', N'PartnerCompany') END AS [entityType]
+                 ELSE CHOOSE(1 + t.mi, N'Lead', N'Opportunity', N'Quotation', N'Organization', N'Contact', N'Product', N'Ticket', N'Contract') END AS [entityType]
         ) m
         ORDER BY n.g
         OPTION (MAXDOP 1)`);

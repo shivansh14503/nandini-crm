@@ -57,7 +57,6 @@ describe('field locking policy', () => {
             ['opportunities', 'commission'],
             ['quotations', 'paymentTerms'],
             ['tickets', 'ticketPriority'],
-            ['partner-companies', 'officePhone'],
             ['contracts', 'contractValue'],
             ['contracts', 'contractPeriod'],
             ['contracts', 'contractType'],

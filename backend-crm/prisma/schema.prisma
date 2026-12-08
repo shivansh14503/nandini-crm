@@ -4,7 +4,7 @@
 // Contracts mirror frontend-crm/src/types/*.types.ts; service mappers translate rows to those shapes.
 //
 // SQL Server rules applied throughout:
-// â€¢ No scalar lists: string arrays (productCategory, communicationType, partnerCompanies)
+// â€¢ No scalar lists: string arrays (productCategory, communicationType)
 //   are JSON in NVarChar(Max); repeating objects (emails, line items) are child tables.
 // â€¢ No multiple cascade paths (error 1785): every cross-entity FK is NoAction/NoAction. Only owned
 //   children (emails, line items) cascade from their single parent.
@@ -378,7 +378,7 @@ model Organization {
   inactivityReason       String?   @db.NVarChar(Max)
   typeOfEntity           String?   @db.NVarChar(50)
   customerType           String?   @db.NVarChar(50)
-  /// Partner organizations only (customerType = Partner): the Partner Company form's Nature of Partner list (partner_nature).
+  /// Partner organizations only (customerType = Partner): the Nature of Partner list (partner_nature).
   natureOfPartner        String?   @db.NVarChar(100)
   sapCodeTallyId         String?   @db.NVarChar(30)
   showroomBranchCode     String?   @db.NVarChar(30)
@@ -433,9 +433,6 @@ model Organization {
   accountNo        String? @db.NVarChar(18)
   typeOfAccount    String? @db.NVarChar(30)
   bankAddress      String? @db.NVarChar(250)
-
-  // Partner licensing: string[] as JSON
-  partnerCompaniesJson String? @db.NVarChar(Max)
 
   // Audit & soft delete
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
@@ -1135,8 +1132,6 @@ model Ticket {
   accountAddress          String?  @db.NVarChar(250)
   leftJob                 String   @default("No") @db.NVarChar(3)
   assignedTo              String   @db.NVarChar(50)
-  partnerCompany          String?  @db.NVarChar(200)
-  partnerCompanyContact   String?  @db.NVarChar(100)
 
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)
@@ -1503,101 +1498,6 @@ model NatureOfCall {
   updatedAt DateTime @updatedAt
 }
 
-/// Channel / referral partner firms involved in support tickets.
-/// `companyName` stays globally unique (seeds upsert by it), so a soft-deleted partner keeps its name reserved.
-/// `email` (primary of `emailAddressesJson`) and `city` (= `billingCity`) are kept in sync for the lookup projection.
-model PartnerCompany {
-  id              String   @id @default(uuid()) @db.NVarChar(50)
-  partnerName     String   @unique @db.NVarChar(200)
-  natureOfPartner String?  @db.NVarChar(100)
-  officePhone     String?  @db.NVarChar(20)
-  email           String?  @db.NVarChar(120)
-  city            String?  @db.NVarChar(80)
-  billingCountry  String?  @db.NVarChar(80)
-  assignedTo      String?  @db.NVarChar(50)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  // Overview
-  website          String? @db.NVarChar(200)
-  addDescription   String? @db.NVarChar(Max)
-  description      String? @db.NVarChar(Max)
-  principalCompany String? @db.NVarChar(200)
-  /// JSON `CorporateEmail[]` (without ids), primary first.
-  emailAddressJson String? @db.NVarChar(Max)
-
-  // Bank details
-  bankName  String? @db.NVarChar(100)
-  branch    String? @db.NVarChar(150)
-  accountNo String? @db.NVarChar(18)
-  ifscCode  String? @db.NVarChar(11)
-
-  // Billing address (`city` / `billingCountry` above double as billing city / country)
-  billingAddress    String? @db.NVarChar(250)
-  billingStreet     String? @db.NVarChar(250)
-  /// City master row; `billingCity` (and `city`) is its name, written through on rename. Same for `shippingCityId`.
-  billingCityId     Int?
-  billingCity       String? @db.NVarChar(80)
-  billingState      String? @db.NVarChar(80)
-  billingPostalCode String? @db.NVarChar(12)
-
-  // Shipping address
-  shippingAddress        String? @db.NVarChar(250)
-  shippingStreet         String? @db.NVarChar(250)
-  shippingCityId         Int?
-  shippingCity           String? @db.NVarChar(80)
-  shippingState          String? @db.NVarChar(80)
-  shippingPostalCode     String? @db.NVarChar(12)
-  shippingCountry        String? @db.NVarChar(80)
-  copyAddressFromBilling Boolean @default(false)
-
-  // Statutory
-  gstNumber      String? @db.NVarChar(15)
-  panNumber      String? @db.NVarChar(10)
-  cinNo          String? @db.NVarChar(21)
-  msmeRegnNumber String? @db.NVarChar(19)
-  tanNumber      String? @db.NVarChar(10)
-
-  // Audit & soft delete
-  /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
-  customDataJson String? @db.NVarChar(Max)
-
-  createdBy String    @default("system") @db.NVarChar(50)
-  updatedBy String?   @db.NVarChar(50)
-  isDeleted Boolean   @default(false)
-  deletedAt DateTime?
-
-  contacts        PartnerCompanyContact[]
-  billingCityRef  City?                   @relation("PartnerCompanyBillingCity", fields: [billingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  shippingCityRef City?                   @relation("PartnerCompanyShippingCity", fields: [shippingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([billingCityId])
-  @@index([shippingCityId])
-  // Duplicate rules (DAT-01): match columns.
-  @@index([gstNumber])
-  @@index([panNumber])
-  @@index([isDeleted, createdAt])
-}
-
-model PartnerCompanyContact {
-  id               String   @id @default(uuid()) @db.NVarChar(50)
-  partnerCompanyId String   @db.NVarChar(50)
-  name             String   @db.NVarChar(100)
-  designation      String?  @db.NVarChar(100)
-  mobile           String?  @db.NVarChar(20)
-  officePhone      String?  @db.NVarChar(20)
-  email            String?  @db.NVarChar(120)
-  location         String?  @db.NVarChar(80)
-  isActive         Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  partnerCompany PartnerCompany @relation(fields: [partnerCompanyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([partnerCompanyId])
-}
-
 /// ISO 3166-1 countries (seeded from CRM_Address_Master.xlsx â†’ Country_Master).
 model Country {
   iso2Code    String @id @db.NVarChar(2)
@@ -1651,8 +1551,6 @@ model City {
   leadOtherAddresses              Lead[]           @relation("LeadOtherCity")
   quotationBillingAddresses       Quotation[]      @relation("QuotationBillingCity")
   quotationShippingAddresses      Quotation[]      @relation("QuotationShippingCity")
-  partnerCompanyBillingAddresses  PartnerCompany[] @relation("PartnerCompanyBillingCity")
-  partnerCompanyShippingAddresses PartnerCompany[] @relation("PartnerCompanyShippingCity")
 
   @@index([seedKey])
   @@index([countryIso2, searchName])
@@ -1930,7 +1828,7 @@ model DropdownCategory {
   key         String    @unique @db.NVarChar(80)
   label       String    @db.NVarChar(120)
   /// 'shared' or a CRM module key: 'leads' | 'opportunities' | 'quotations' | 'organizations' | 'contacts' | 'products' |
-  /// 'tickets' | 'contracts' | 'activities' | 'partner-companies' | 'referrals' (CATEGORY_MODULES in formConfig.defaults.ts)
+  /// 'tickets' | 'contracts' | 'activities' | 'referrals' (CATEGORY_MODULES in formConfig.defaults.ts)
   module      String    @db.NVarChar(40)
   description String?   @db.NVarChar(300)
   isSystem    Boolean   @default(false)
@@ -2376,7 +2274,7 @@ model EmailValidationRun {
 /// through the module's own service as the admin who asked, so it can resume after a restart (`heartbeatAt`).
 model MassAction {
   id              String    @id @default(uuid()) @db.NVarChar(50)
-  /// The module key (`leads`, `partner-companies` …).
+  /// The module key (`leads`, `contacts` …).
   module          String    @db.NVarChar(40)
   /// transfer | update | delete
   action          String    @db.NVarChar(20)

@@ -20,7 +20,7 @@ export type ImportUndoStatus = 'queued' | 'running' | 'undone' | 'partly_undone'
 /** Add new records (today), or update existing records found by `matchBy` (PR B). */
 export type ImportRunMode = 'add' | 'update';
 
-/** How update mode finds the existing record (PR B): record number, email, mobile, or the partner company's name. */
+/** How update mode finds the existing record (PR B): record number, email or mobile. */
 export type ImportMatchBy = 'number' | 'email' | 'mobile' | 'name';
 
 /** One import in the history list. Counts are rows of the file the wizard sent (rows failing its preview are not sent). */

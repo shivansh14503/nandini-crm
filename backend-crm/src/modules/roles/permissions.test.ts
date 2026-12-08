@@ -60,7 +60,7 @@ describe('normalizePermissions', () => {
         assert.equal(p.products.view, 'all');
         assert.equal(p.products.edit, 'all');
         assert.equal(uniformPermissions('group').leads.view, 'group');
-        assert.equal(uniformPermissions('group').partnerCompanies.view, 'all');
+        assert.equal(uniformPermissions('group').products.view, 'all');
         assert.equal(levelLabel('view', 'group'), 'Group');
     });
 });

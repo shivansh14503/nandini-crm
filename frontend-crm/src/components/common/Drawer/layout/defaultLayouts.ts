@@ -560,20 +560,6 @@ function ticketsLayout(): DrawerLayoutDocument {
                 sec('s-owner', 'ASSIGNED REPRESENTATIVE', 'card', 1, [f('b-owner', 'assignedTo', 'person', { ...bare, hideEmpty: false, emptyText: 'Unassigned' })], 'Assigned Representative', false),
                 custom('s-custom'),
             ],
-            partner_company: [
-                sec(
-                    's-partner',
-                    'PARTNER COMPANY',
-                    'card',
-                    2,
-                    [
-                        f('b-partner', 'partnerCompany', 'standard', { hideEmpty: false, emptyText: 'No partner company linked' }),
-                        f('b-pcontact', 'partnerCompanyContact', 'standard', { hideEmpty: false, emptyText: 'No partner contact linked' }),
-                    ],
-                    'Partner Company',
-                    false,
-                ),
-            ],
         },
     };
 }
@@ -621,52 +607,6 @@ function contractsLayout(): DrawerLayoutDocument {
     };
 }
 
-function partnerCompaniesLayout(): DrawerLayoutDocument {
-    return {
-        version: DRAWER_LAYOUT_VERSION,
-        header: {
-            titleField: 'partnerName',
-            subtitleFields: ['billingCity', 'principalCompany'],
-            avatar: { kind: 'icon', icon: 'handshake' },
-            hotAvatar: false,
-            badges: [{ id: 'g-nature', field: 'natureOfPartner', prefix: '', style: 'brand', hideEmpty: true }],
-        },
-        tabs: {
-            company_info: [
-                sec('s-company', 'COMPANY DETAILS', 'card', 2, [
-                    f('b-name', 'partnerName', 'standard', full),
-                    f('b-nature', 'natureOfPartner', 'chip'),
-                    f('b-owner', 'assignedTo', 'standard'),
-                    f('b-principal', 'principalCompany', 'standard'),
-                    f('b-website', 'website', 'standard', { copy: true }),
-                ]),
-                sec('s-comm', 'COMMUNICATION', 'card', 1, [f('b-office', 'officePhone', 'channel'), f('b-email', 'emailAddress', 'channel')]),
-                sec('s-bank', 'BANK DETAILS', 'subtle', 2, [
-                    f('b-bank', 'bankName', 'standard'),
-                    f('b-branch', 'branch', 'standard'),
-                    f('b-accno', 'accountNo', 'masked'),
-                    f('b-ifsc', 'ifscCode', 'standard', { copy: true }),
-                ]),
-                custom('s-custom'),
-                sec('s-notes', 'NOTES', 'card', 1, [f('b-adddesc', 'addDescription', 'standard', bare), f('b-desc', 'description', 'standard', bare)]),
-            ],
-            address: [
-                address('s-billing', 'BILLING ADDRESS', 'billing', 'No billing address specified'),
-                address('s-shipping', 'SHIPPING ADDRESS', 'shipping', 'Same as billing address or not provided'),
-            ],
-            statutory: [
-                sec('s-statutory', 'STATUTORY & TAX IDENTIFICATION', 'card', 2, [
-                    f('b-gst', 'gstNumber', 'standard', { copy: true }),
-                    f('b-pan', 'panNumber', 'standard', { copy: true }),
-                    f('b-cin', 'cinNo', 'standard', { copy: true }),
-                    f('b-msme', 'msmeRegnNumber', 'standard', { copy: true }),
-                    f('b-tan', 'tanNumber', 'standard', { copy: true }),
-                ]),
-            ],
-        },
-    };
-}
-
 const DEFAULT_LAYOUTS: Record<DrawerLayoutModule, () => DrawerLayoutDocument> = {
     leads: leadsLayout,
     contacts: contactsLayout,
@@ -676,7 +616,6 @@ const DEFAULT_LAYOUTS: Record<DrawerLayoutModule, () => DrawerLayoutDocument> = 
     products: productsLayout,
     tickets: ticketsLayout,
     contracts: contractsLayout,
-    'partner-companies': partnerCompaniesLayout,
     referrals: referralsLayout,
 };
 

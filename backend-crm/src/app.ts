@@ -23,7 +23,6 @@ import contractRouter from './modules/contracts/contract.routes.js';
 import activityRouter from './modules/activities/activity.routes.js';
 import documentRouter from './modules/documents/document.routes.js';
 import referralRouter from './modules/referrals/referral.routes.js';
-import partnerCompanyRouter from './modules/partner-companies/partnerCompany.routes.js';
 import searchRouter from './modules/search/search.routes.js';
 import lookupRouter from './modules/lookups/lookup.routes.js';
 import relatedRouter from './modules/related/related.routes.js';
@@ -187,7 +186,6 @@ app.use('/api/contracts', contractRouter);
 app.use('/api/activities', activityRouter);
 app.use('/api/documents', documentRouter);
 app.use('/api/referrals', referralRouter);
-app.use('/api/partner-companies', partnerCompanyRouter);
 app.use('/api/search', searchRouter);
 app.use('/api/lookups', lookupRouter);
 // A record drawer's Related tab: counts and pages of its related records (CRM-153).

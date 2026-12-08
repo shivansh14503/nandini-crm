@@ -77,7 +77,7 @@ import {
  *                                series? (activities: repeating series), canTransfer, reason }], latestTransfer: MassActionDto | null }
  *                                What the user owns per module (leaver record transfer, SEC-11)   404
  *   POST   /:id/transfer        { scope: open | all, owners: { <module>: username } (≥ 1 of leads, opportunities, quotations,
- *                                contracts, tickets, organizations, contacts, partner-companies, referrals, activities) }
+ *                                contracts, tickets, organizations, contacts, referrals, activities) }
  *                                → 202 MassActionDto (module 'leaver'): moves an inactive user's records in one background run.
  *                                400 VALIDATION_ERROR (own records; user still active; owners.<module>: the leaver) ·
  *                                400 ASSIGNEE_NOT_ALLOWED / BAD_REQUEST (owners.<module>: not an active user) · 403 FORBIDDEN

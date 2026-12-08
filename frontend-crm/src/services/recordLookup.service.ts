@@ -1,5 +1,4 @@
 import type { ApiResponse, PaginationParams } from '../types/api.types';
-import type { PartnerCompany, PartnerCompanyContact } from '../types/partner.types';
 import { apiClient } from './apiClient';
 
 /**
@@ -119,9 +118,6 @@ export interface ProductLookupParams {
     anyStatus?: boolean;
 }
 
-/** A partner contact as `/api/lookups/partner-contacts` returns it (with its partner company's id). */
-export type PartnerContactLookupItem = PartnerCompanyContact & { partnerCompanyId?: string };
-
 /** Most ids one `GET /api/lookups/products?ids=` request takes (larger lists are asked in chunks). */
 const MAX_PRODUCT_LOOKUP_IDS = 100;
 
@@ -159,11 +155,4 @@ export const recordLookupService = {
         );
         return pages.flat();
     },
-    /** Active partner companies (name contains `search`), A to Z; without params the full list. */
-    partnerCompanies: (params: { search?: string; limit?: number } = {}, signal?: AbortSignal) => get<PartnerCompany[]>('partner-companies', params, signal),
-    /** Active partner contacts (name, mobile or email contains `search`), optionally of one partner company; without params the full list. */
-    partnerContacts: (
-        params: { partnerCompanyId?: string; partnerCompany?: string; search?: string; limit?: number } = {},
-        signal?: AbortSignal
-    ) => get<PartnerContactLookupItem[]>('partner-contacts', params, signal),
 };

@@ -39,7 +39,7 @@ export interface IntakeResult {
 
 /** What the module's own `create` does after its commit: caches, email checks, follow-up work. */
 async function afterCreate(module: DupModule, id: string, user: AuthUser, followUpRows: ActivityCommitRow[] = []): Promise<void> {
-    await cacheService.invalidateEntityCaches((module === 'partnerCompanies' ? 'partner-companies' : module) satisfies CachedEntity);
+    await cacheService.invalidateEntityCaches(module satisfies CachedEntity);
     const emailOwner: Partial<Record<DupModule, EmailOwner>> = {
         leads: { leadId: id },
         contacts: { contactId: id },
@@ -76,7 +76,7 @@ export async function intakeRecord(args: IntakeArgs, deps: IntakeDeps = defaultD
         const choice = blocked ? args.onBlock : args.onWarn;
         if (choice === 'fail') throw err;
         if (choice === 'link' || choice === 'linkElseCreate') {
-            const exact = matches.find((m) => m.visible && !m.deleted && m.matchKind === 'exact' && m.id);
+            const exact = matches.find((m) => m.visible && m.matchKind === 'exact' && m.id);
             if (exact?.id) return { outcome: 'linked', record: { module: exact.module, id: exact.id }, matches };
         }
         // Warn matches only, none to link to: saved anyway (the acknowledged matches are audited with the record).

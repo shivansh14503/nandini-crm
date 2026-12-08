@@ -43,9 +43,9 @@ export type LeaverTransferBody = z.infer<typeof leaverTransferBodySchema>;
 export const deactivateBodySchema = z.strictObject({ transfer: leaverTransferBodySchema.optional() });
 
 export interface LeaverModuleRow extends LeaverModuleCount {
-    /** `Leads`, `Partner companies`. */
+    /** `Leads`, `Opportunities`. */
     label: string;
-    /** `leads`, `partner companies`. */
+    /** `leads`, `opportunities`. */
     plural: string;
     /** False: nothing to move, or the admin can't edit that module (`reason`). */
     canTransfer: boolean;

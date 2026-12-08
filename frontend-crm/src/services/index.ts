@@ -16,7 +16,6 @@ export * from './contract.service';
 export * from './activity.service';
 export * from './notification.service';
 export * from './referral.service';
-export * from './partnerCompany.service';
 export * from './crmSync';
 export * from './import.service';
 

@@ -25,7 +25,6 @@ const ContactForm = dynamic(() => import('@/components/contacts/ContactForm'), {
 const ProductForm = dynamic(() => import('@/components/products/ProductForm'), { ssr: false });
 const TicketForm = dynamic(() => import('@/components/tickets/TicketForm'), { ssr: false });
 const ContractForm = dynamic(() => import('@/components/contracts/ContractForm'), { ssr: false });
-const PartnerCompanyForm = dynamic(() => import('@/components/partner-companies/PartnerCompanyForm'), { ssr: false });
 const ReferralForm = dynamic(() => import('@/components/referrals/ReferralForm'), { ssr: false });
 const ActivityForm = dynamic(() => import('@/components/activities/ActivityForm'), { ssr: false });
 
@@ -54,8 +53,6 @@ function ModuleForm({ module }: { module: CrmModuleKey }) {
             return <TicketForm mode="create" />;
         case 'contracts':
             return <ContractForm mode="create" />;
-        case 'partner-companies':
-            return <PartnerCompanyForm mode="create" />;
         case 'referrals':
             return <ReferralForm mode="create" />;
         case 'activities':

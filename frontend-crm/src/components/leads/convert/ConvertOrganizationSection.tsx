@@ -23,7 +23,7 @@ import { CONVERT_FIELD_NAMES, type ConvertLeadFormValues } from '@/validations';
 import { useDropdownOptionsGetter, useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { extraValuesFrom } from '@/utils/convertLeadFields';
 import { isPartnerCustomerType } from '@/config/constants';
-import { NATURE_OF_PARTNER_OPTIONS } from '@/types/partner.types';
+import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 
 type F = ConvertLeadFormValues;
 

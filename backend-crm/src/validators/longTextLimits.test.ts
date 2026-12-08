@@ -34,7 +34,6 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     Ticket: ['problemReported', 'problemObserved', 'resolution', 'reasonForEscalatedCalls', 'rca', 'addDescription'],
     Contract: ['description'],
     Activity: ['remarks'],
-    PartnerCompany: ['addDescription', 'description'],
     BookingLink: ['note'],
     WebForm: ['intro', 'successMessage', 'consentText'],
     Role: ['description'],

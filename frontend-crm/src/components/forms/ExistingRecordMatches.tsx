@@ -64,7 +64,7 @@ function MatchRow({ view, hover, showCode, showMatchedOn }: { view: RecordMatchV
     const Icon = DUPLICATE_MODULE_ICON[view.module];
     const colors = getModuleColor(view.module);
     const details = view.visible
-        ? [showCode ? view.code : undefined, view.module !== 'organizations' ? view.organizationName : undefined, view.ownerName ? `Owner: ${view.ownerName}` : undefined, view.deleted ? 'Deleted' : undefined]
+        ? [showCode ? view.code : undefined, view.module !== 'organizations' ? view.organizationName : undefined, view.ownerName ? `Owner: ${view.ownerName}` : undefined]
               .filter(Boolean)
               .join(' • ')
         : '';

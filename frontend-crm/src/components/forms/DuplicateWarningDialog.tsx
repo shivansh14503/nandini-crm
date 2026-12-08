@@ -83,7 +83,7 @@ function MatchItem({ match, showCode, onPick }: { match: DuplicateMatch; showCod
     const href = visible && match.id ? DUPLICATE_MODULE_ROUTE[match.module](match.id) : '';
     const title = [showCode ? match.code : undefined, match.name].filter(Boolean).join(' · ');
     const details = visible
-        ? [match.module !== 'organizations' ? match.organizationName : undefined, match.ownerName ? `Owner: ${match.ownerName}` : undefined, match.deleted ? 'Deleted' : undefined]
+        ? [match.module !== 'organizations' ? match.organizationName : undefined, match.ownerName ? `Owner: ${match.ownerName}` : undefined]
               .filter(Boolean)
               .join(' • ')
         : '';

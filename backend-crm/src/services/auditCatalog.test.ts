@@ -14,7 +14,6 @@ import {
 describe('moduleFor', () => {
     it('maps records to their CRM module and admin rows to their admin area', () => {
         assert.equal(moduleFor('Lead'), 'leads');
-        assert.equal(moduleFor('PartnerCompany'), 'partner-companies');
         assert.equal(moduleFor('Contract'), 'contracts');
         assert.equal(moduleFor('CompanyFormats'), 'company-formats');
         assert.equal(moduleFor('Activity'), 'activities');
@@ -37,23 +36,23 @@ describe('moduleFor', () => {
         assert.equal(labelFromChanges('Import', 'imp-1', changes), 'leads.xlsx');
     });
     it('files a mass update (DAT-03) under the module it changed, as a DATA notice labelled by its summary', () => {
-        const changes = { entity: 'partner-companies', action: 'transfer', summary: 'Change Assigned To to Ravi on 3 partner companies', succeeded: 3 };
-        assert.equal(moduleFor('MassAction', changes), 'partner-companies');
+        const changes = { entity: 'contacts', action: 'transfer', summary: 'Change Assigned To to Ravi on 3 contacts', succeeded: 3 };
+        assert.equal(moduleFor('MassAction', changes), 'contacts');
         assert.equal(moduleFor('MassAction', {}), 'mass-update');
         assert.equal(categoryFor('MassAction', 'MASS_ACTION'), 'DATA');
         assert.equal(severityFor('MASS_ACTION', 'DATA'), 'NOTICE');
         assert.equal(changedFieldsOf('MASS_ACTION', changes), null);
-        assert.equal(labelFromChanges('MassAction', 'run-1', changes), 'Change Assigned To to Ravi on 3 partner companies');
+        assert.equal(labelFromChanges('MassAction', 'run-1', changes), 'Change Assigned To to Ravi on 3 contacts');
     });
 });
 
 describe('security alerts and list exports (SEC-12)', () => {
     it('a list export is a SECURITY notice filed under the module it exported', () => {
-        const changes = { module: 'partner-companies', rows: 12, total: 12, truncated: false, selection: 'view' };
-        assert.equal(moduleFor('ListExport', changes), 'partner-companies');
+        const changes = { module: 'form-customization', rows: 12, total: 12, truncated: false, selection: 'view' };
+        assert.equal(moduleFor('ListExport', changes), 'form-customization');
         assert.equal(categoryFor('ListExport', 'EXPORT'), 'SECURITY');
         assert.equal(severityFor('EXPORT', 'SECURITY'), 'NOTICE');
-        assert.equal(labelFromChanges('ListExport', 'partner-companies', changes), 'Partner Companies list export');
+        assert.equal(labelFromChanges('ListExport', 'form-customization', changes), 'Form Customization list export');
     });
     it('an alert raised is a SECURITY warning on the Audit Log; acknowledging and resolving it are notices', () => {
         assert.equal(moduleFor('SecurityAlert'), 'audit-log');
@@ -228,7 +227,7 @@ describe('integration audit entities', () => {
 
 describe('moduleTitle', () => {
     it('formats module keys', () => {
-        assert.equal(moduleTitle('partner-companies'), 'Partner Companies');
+        assert.equal(moduleTitle('form-customization'), 'Form Customization');
         assert.equal(moduleTitle('leads'), 'Leads');
         assert.equal(moduleTitle('shared'), 'Shared');
         assert.equal(moduleTitle(undefined), undefined);

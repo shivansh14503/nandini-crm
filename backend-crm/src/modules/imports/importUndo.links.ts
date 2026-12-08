@@ -57,12 +57,11 @@ export const UNDO_TABLES: Readonly<Record<MassModuleKey, string>> = {
     referrals: 'Referral',
     activities: 'Activity',
     products: 'Product',
-    'partner-companies': 'PartnerCompany',
 };
 
 /**
  * The links that keep a created record (spec §5.3, checked against the schema): Referral links run through Lead /
- * Opportunity `referredById`, and a partner company is named by tickets (`Ticket.partnerCompany`), not by referrals.
+ * Opportunity `referredById`.
  */
 export const IMPORT_UNDO_LINKS: Readonly<Record<MassModuleKey, readonly UndoLinkSpec[]>> = {
     organizations: [
@@ -102,7 +101,6 @@ export const IMPORT_UNDO_LINKS: Readonly<Record<MassModuleKey, readonly UndoLink
         fk('OpportunityLineItem', 'productId', 'opportunity line item', 'opportunity line items', { via: { table: 'Opportunity', column: 'opportunityId' } }),
         fk('QuotationLineItem', 'productId', 'quotation line item', 'quotation line items', { via: { table: 'Quotation', column: 'quotationId' } }),
     ],
-    'partner-companies': [fk('Ticket', 'partnerCompany', 'ticket', 'tickets', { byName: 'partnerName' })],
 };
 
 /** A statement and its positional parameters (`@P1`…), for `$queryRawUnsafe`. */

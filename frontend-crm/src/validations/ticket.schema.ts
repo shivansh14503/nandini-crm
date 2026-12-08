@@ -38,10 +38,6 @@ export const ticketFormSchema = z.object({
     rca: optionalLongText,
     addDescription: optionalLongText,
 
-    // Partner Company tab
-    partnerCompany: optionalString,
-    partnerCompanyContact: optionalString,
-
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,
 });

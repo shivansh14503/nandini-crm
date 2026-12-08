@@ -8,7 +8,6 @@ import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
-import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
@@ -59,7 +58,6 @@ export const SCORECARD_MODULES: Readonly<Record<CrmModuleKey, ScorecardModuleInf
     contacts: { allLabel: 'All Contacts', allIcon: <PeopleOutlinedIcon />, builtInCards: false },
     products: { allLabel: 'All Products', allIcon: <CategoryOutlinedIcon />, builtInCards: false },
     tickets: { allLabel: 'All Tickets', allIcon: <ConfirmationNumberOutlinedIcon />, builtInCards: false },
-    'partner-companies': { allLabel: 'All Partner Companies', allIcon: <HandshakeOutlinedIcon />, builtInCards: false },
     referrals: { allLabel: 'All Referrals', allIcon: <ConnectWithoutContactOutlinedIcon />, builtInCards: false },
     contracts: {
         allLabel: 'All Contracts',

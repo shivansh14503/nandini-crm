@@ -87,7 +87,6 @@ export const NAV_ITEMS: readonly NavGroup[] = [
     {
         label: 'All',
         items: [
-            { label: 'Partner Company', href: ROUTES.PARTNER_COMPANIES, module: 'partnerCompanies' },
             { label: 'Referrals', href: ROUTES.REFERRALS, module: 'referrals' },
             { label: 'Integrations', href: ROUTES.ADMIN_INTEGRATIONS, adminArea: 'channels' },
         ],

@@ -33,7 +33,7 @@
 | Engine | Microsoft SQL Server (schema `dbo`) |
 | Access | Prisma 7 ORM through `@prisma/adapter-mssql`; a few raw SQL statements (`MERGE` for counters, `sp_getapplock` for locks, `OPENJSON`) |
 | Tables | **59** application tables + Prisma's `_prisma_migrations` |
-| Owned child tables ("sub tables") | 8: `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem`, `PartnerCompanyContact`, `DropdownOption`, `ActivityAttendee`, `UserPhoto`, `UserPreference` |
+| Owned child tables ("sub tables") | 7: `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem`, `DropdownOption`, `ActivityAttendee`, `UserPhoto`, `UserPreference` |
 | Migrations | `backend-crm/prisma/migrations/` (`npm run db:migrate` in dev, `npm run db:deploy` in prod) |
 | Seed | `backend-crm/prisma/seed.ts` (`npm run seed`) |
 
@@ -45,7 +45,6 @@
 | CRM core | `Organization`, `Contact`, `Lead`, `Opportunity`, `Quotation`, `Ticket`, `Contract`, `Document`, `Product` |
 | Activities & calendar | `Activity`, `ActivityAttendee`, `ActivityExternalLink` (an activity's copy in a connected calendar + push outbox, P2-3b), `ActivitySeries` (a recurring activity's rule; its occurrences are `Activity` rows, Calendar Phase 4) |
 | Owned children | `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem` |
-| Partner master | `PartnerCompany`, `PartnerCompanyContact` |
 | Referral master | `Referral` (Referred By of leads and opportunities) |
 | Reference masters | `NatureOfCall`, `Country`, `Subdivision`, `City` |
 | Numbering | `DocumentSeriesSettings`, `DocumentSeries`, `SequenceCounter` |
@@ -71,13 +70,13 @@ These rules come from SQL Server's constraints and apply across the schema:
    `SequenceCounter.prefix`, `DocumentSeriesSettings.id` and `CompanyFormatSettings.id` (always 1).
 2. **Business codes:** every core entity has a unique human code (`leadCode`, `accountCode`, `quotationCode`, …)
    issued by the document-series engine. Unique constraints cover deleted rows too, so a code is never reused.
-3. **Soft delete:** core entities, `PartnerCompany`, `PdfTemplate` and `PdfSavedItem` have `isDeleted` + `deletedAt`.
+3. **Soft delete:** core entities, `PdfTemplate` and `PdfSavedItem` have `isDeleted` + `deletedAt`.
    Rows are never physically deleted by the app, so foreign keys never block a "delete". `DropdownCategory` uses
    `deletedAt` as a tombstone; `NatureOfCall` uses `isActive`; `DropdownOption.isActive` is always true (archiving was removed, migration `20261120180000_remove_archive`).
 4. **No cascade cycles:** SQL Server rejects multiple cascade paths (error 1785). Every cross-entity foreign key is
    `ON DELETE NO ACTION / ON UPDATE NO ACTION`. Only owned children cascade from their single parent.
 5. **No scalar arrays:** string lists are stored as JSON in `NVARCHAR(MAX)` columns suffixed `Json`
-   (`productCategoryJson`, `communicationTypeJson`, `partnerCompaniesJson`, `emailAddressJson`, `contractTypeJson`). Repeating
+   (`productCategoryJson`, `communicationTypeJson`, `emailAddressJson`, `contractTypeJson`). Repeating
    objects with their own fields (emails, line items) are child tables.
 6. **Custom fields:** each customisable entity has `customDataJson` = `{ "cf_fieldKey": value }`, described by
    `FormFieldDefinition` rows.
@@ -136,14 +135,12 @@ erDiagram
     Quotation ||--o{ QuotationLineItem : lineItems
     Product ||--o{ OpportunityLineItem : "priced in"
     Product ||--o{ QuotationLineItem : "priced in"
-    PartnerCompany ||--o{ PartnerCompanyContact : contacts
     Country ||--o{ Subdivision : has
     Country ||--o{ City : has
     Subdivision ||--o{ City : has
     City ||--o{ Organization : "billing/shipping city"
     City ||--o{ Lead : "primary/other city"
     City ||--o{ Quotation : "billing/shipping city"
-    City ||--o{ PartnerCompany : "billing/shipping city"
     DropdownCategory ||--o{ DropdownOption : options
     DropdownCategory ||--o{ FormFieldDefinition : "feeds select fields"
     Users ||--o| UserPhoto : "profile photo"
@@ -158,7 +155,7 @@ Not drawn (no foreign keys, linked by convention):
 - `DocumentSeries.module` → module name; `SequenceCounter.prefix` → series key.
 - `CompanyFormatSettings` (one row, `id = 1`) stands alone: it relates to no table.
 - `PdfTemplate.documentJson` may reference `PdfAsset.key` (logo) — deletion of a referenced asset is blocked in code.
-- `Ticket.natureOfCall` → `NatureOfCall.name`; `Ticket.partnerCompany` → `PartnerCompany.partnerName` (names, not ids).
+- `Ticket.natureOfCall` → `NatureOfCall.name` (a name, not an id).
 - `Activity.relatedModule + relatedId` → the linked record (a lead, opportunity, contact, organization, quotation,
   ticket or contract; polymorphic, checked by the API). `ActivityAttendee.username` → `Users.Username`.
 - `Notification.username` / `EmailLog.toUsername` → `Users.Username`; `Notification.entityModule + entityId` → the
@@ -236,7 +233,7 @@ role a user can hold; `Users.Role` stores the role's `name`.
 | `description` | NVARCHAR(MAX) NULL | Shown on the role card (2 lines); long text, no limit |
 | `adminPanel` | BIT NOT NULL, default 0 | Holds at least one admin area (opens the admin panel). Off = no admin access, whatever `adminAreasJson` holds |
 | `adminAreasJson` | NVARCHAR(MAX) NULL | Admin areas (SEC-10, migration `20270110090000_role_admin_areas`): NULL with `adminPanel` on = **full admin** (every area, including areas added later: every role that had the admin panel before reads this way); a JSON array of area keys (`users`, `company`, `customization`, `automation`, `sales`, `service`, `channels`, `data`, `monitoring`) = only those. Writes store every area ticked as NULL and none as `adminPanel` 0 |
-| `permissionsJson` | NVARCHAR(MAX) NOT NULL | `{ "<module>": { "<action>": "all" \| "group" \| "own" \| "none" } }` (`group` since migration `20261230090000_security_groups`; offered wherever `own` is) for the 12 modules of `PERMISSION_MODULES` (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partnerCompanies) and the actions each offers (view, create, edit, delete, export, import: every module has all six except documents, which has view and export; as of 2026-11-28 a stored role that predates a module's export / import reads it as `none` until an admin turns it on). Read through `normalizePermissions`: a missing or unknown value is `none`, Create / Export / Import are only `all` or `none`, modules without an owner (products, partner companies) only `all` or `none`, Edit / Delete never exceed View, and a module at View `none` allows nothing |
+| `permissionsJson` | NVARCHAR(MAX) NOT NULL | `{ "<module>": { "<action>": "all" \| "group" \| "own" \| "none" } }` (`group` since migration `20261230090000_security_groups`; offered wherever `own` is) for the 11 modules of `PERMISSION_MODULES` (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products) and the actions each offers (view, create, edit, delete, export, import: every module has all six except documents, which has view and export; as of 2026-11-28 a stored role that predates a module's export / import reads it as `none` until an admin turns it on). Read through `normalizePermissions`: a missing or unknown value is `none`, Create / Export / Import are only `all` or `none`, the module without an owner (products) only `all` or `none`, Edit / Delete never exceed View, and a module at View `none` allows nothing |
 | `exportRowLimit` | INT NULL | Most rows one list export may hold for the role's users (DAT-05, migration `20270127090000_role_export_limit`); NULL = only the system limit (10,000). Ignored for Super Admin |
 | `isSystem` | BIT NOT NULL, default 0 | Super Admin: always full access and the admin panel whatever the row says; can't be edited, renamed or deleted |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
@@ -355,11 +352,11 @@ old row and inserts a new one with a **new id** (one transaction, serialized per
 | Group | Columns |
 | --- | --- |
 | Identity | `id`, `accountCode` (UNIQUE), `organizationName` (stored UPPERCASE), `mailingName`, `tradeName` |
-| Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: set, and required, when `customerType` is Partner; same `partner_nature` list as partner companies, now a shared dropdown; migration `20261125170000_org_nature_of_partner`, which also removes the organization form's Partner Company field while keeping `partnerCompaniesJson`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
+| Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: set, and required, when `customerType` is Partner; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
 | Billing address | `billingAddress`, `billingStreet`, `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry`, `billingLatitude` |
 | Shipping address | same set with `shipping*`, `shippingLongitude`, `copyAddressFromBilling` |
 | Tax & bank | `registrationType`, `panNumber`, `msmeRegnNumber`, `gstNumber`, `cinNo`, `tanNumber`, `accountName`, `bankName`, `ifscCode`, `accountNo`, `typeOfAccount`, `bankAddress` |
-| JSON | `partnerCompaniesJson` (string[]), `customDataJson` |
+| JSON | `customDataJson` |
 | Audit | `createdBy`, `updatedBy`, `createdAt`, `updatedAt`, `isDeleted`, `deletedAt` |
 
 Indexes: `organizationName`, `accountStatus`, `assignedTo`, `gstNumber`, `billingCityId`, `shippingCityId`,
@@ -562,7 +559,7 @@ Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assigned
 `contactId`, `contactNumber`, `contactEmail`, `ticketPriority`, `source`, `supportType`, `supportMode`,
 `natureOfCall` (name from `NatureOfCall`), `ticketStatus` (default `New`), `dueDate` (DATETIME), `problemReported`,
 `problemObserved`, `resolution`, `reasonForEscalatedCalls`, `rca`, `addDescription`, `accountAddress`, `leftJob`,
-`assignedTo`, `partnerCompany`, `partnerCompanyContact`, `customDataJson`, audit/soft-delete.
+`assignedTo`, `customDataJson`, audit/soft-delete.
 
 Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`, scoped composites
 (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
@@ -595,15 +592,13 @@ existing result onto a new row with the same address. Only an admin bulk check (
 Returned as `corporateEmails` (organizations) or `emailAddress` (contacts, leads, referrals). Writes replace the full set
 (`replaceEmails`). Indexes on each FK and on `email` (duplicate checks).
 
-### 4.10 `PartnerCompany` and `PartnerCompanyContact`
+### 4.10 Partner Companies (removed)
 
-Channel / referral partners. `partnerName` is **globally unique** (soft-deleted partners keep their name reserved,
-because seeds upsert by name). Holds overview, `emailAddressJson` (array of `{ email, isPrimary, … }`), bank details (`branch`, `accountNo`, `ifscCode`), `officePhone`, `gstNumber`,
-billing/shipping addresses with city FKs, statutory IDs, `customDataJson`, soft delete. `email` and `city` mirror the
-primary email and billing city for the lookup projection.
-
-`PartnerCompanyContact` (cascades from partner): `name`, `designation`, `mobile`, `officePhone`, `email`, `location`,
-`isActive`.
+The Partner Companies module (tables `PartnerCompany` and `PartnerCompanyContact`, `Ticket.partnerCompany` /
+`partnerCompanyContact`, the legacy `Organization.partnerCompaniesJson`) was removed in migration
+`20270208090000_remove_partner_companies` (CRM-304), with every setting saved for module `partner-companies`. The
+Lead / Opportunity **Partner Company** field is unrelated: a text name picked from organizations whose Customer Type is
+Partner. Audit Log rows about partner companies stay (append-only).
 
 ### 4.11 Address masters: `Country`, `Subdivision`, `City`
 
@@ -667,7 +662,7 @@ already storing one keeps it), and neither can be the dropdown's default. Activi
 timestamps. Module `company` holds the **settings registry** (admin plan F-01, `modules/settings`): one row per
 registered company setting, key = the setting key (`security.passwordPolicy`), no row = the setting's default, and a
 save from a screen showing an older `version` is refused (409). Duplicate rules (DAT-01) are the row `(company,
-data.duplicateRules)`: `{ version: 1, modules: { leads | contacts | organizations | partnerCompanies | referrals |
+data.duplicateRules)`: `{ version: 1, modules: { leads | contacts | organizations | referrals |
 products: [{ id, label, enabled, field, method, targets: [{ module, fields, scope }], action, onUpdate, builtIn,
 locked? }] } }` (system-design §3.11; rule ids are strings inside the JSON, so they stay stable; a module list that no
 longer validates reads as that module's defaults). Today `leads` / `ratingNewLead` = `{ hot, warm }` (no row = default Hot 0–5 days, then Warm),
@@ -688,7 +683,7 @@ Record side drawer layouts (Form Customization › Drawer Layout, migration `202
 
 | Table | Purpose | Key rules |
 | --- | --- | --- |
-| `DrawerLayout` | The admin's layout of one module's record drawer | PK `module` (any CRM module key: `leads`, `contacts`, `organizations`, `opportunities`, `quotations`, `products`, `tickets`, `contracts`, `partner-companies`, `referrals`); `layoutJson` = the layout document (header: title / subtitle fields, avatar, badges; per form tab key: sections → blocks), validated by `modules/drawer-layouts/document/schema.ts` on save; `version` (default 1, +1 per save, optimistic concurrency: a stale save is a 409); `updatedBy`, timestamps. No row = the built-in layout (`frontend-crm/src/components/common/Drawer/layout/defaultLayouts.ts`); Reset deletes the row |
+| `DrawerLayout` | The admin's layout of one module's record drawer | PK `module` (any CRM module key: `leads`, `contacts`, `organizations`, `opportunities`, `quotations`, `products`, `tickets`, `contracts`, `referrals`); `layoutJson` = the layout document (header: title / subtitle fields, avatar, badges; per form tab key: sections → blocks), validated by `modules/drawer-layouts/document/schema.ts` on save; `version` (default 1, +1 per save, optimistic concurrency: a stale save is a 409); `updatedBy`, timestamps. No row = the built-in layout (`frontend-crm/src/components/common/Drawer/layout/defaultLayouts.ts`); Reset deletes the row |
 | `DrawerPiece` | A section saved to the builder's Pieces library | `id` (uuid), `module`, `name`, `sectionJson` (one layout section), `createdBy`, `createdAt`; index `(module)`; at most 100 per module; deletes are permanent |
 
 Layouts and pieces reference fields by `fieldKey` (plus the module's system values, e.g. `leadCode`, `rating`) and
@@ -754,7 +749,7 @@ Per-user list filters: `username`, `module`, `kind` (`recent` — last 10 kept �
 
 Admin settings of a list screen's summary cards (Admin › List Scorecards), one row per module (PK `module`; no row =
 the screen's built-in cards: Leads' status buckets, Opportunities' one card per sales stage totalling Actual (Before Tax), Quotations' one card per quote stage totalling
-Grand Total, Contracts' one card per contract status totalling Contract Value; Contacts, Organizations, Products, Tickets and Partner Companies show no cards until an admin saves one). `fieldKey` (a single-choice `select` form field: one card per option), `currencyFieldKey` (optional
+Grand Total, Contracts' one card per contract status totalling Contract Value; Contacts, Organizations, Products and Tickets show no cards until an admin saves one). `fieldKey` (a single-choice `select` form field: one card per option), `currencyFieldKey` (optional
 `amount` / `number` field totalled per card, or a `builtin.*` key for a total the list works out from the record's
 line items, e.g. `builtin.grandTotal`; null = the screen's default total), `optionsJson` (`[{ value, color: "#RRGGBB", hidden? }]` in card
 order; values must be options of the field's dropdown), `listViewColor` / `drawerViewColor` (colors also mark the
@@ -1366,7 +1361,7 @@ One mass update run: change the owner of, set a field on, or soft-delete every r
 dialog selection kept (migration `20270111090000_mass_actions`; system-design §5.7). Columns:
 
 - `id` NVARCHAR(50) uuid, also the BullMQ job id and the `requestId` of every audit entry the run writes.
-- `module` NVARCHAR(40): the module key (`leads` … `partner-companies`), or `leaver` for a leaver record transfer
+- `module` NVARCHAR(40): the module key (`leads` … `referrals`), or `leaver` for a leaver record transfer
   (Admin › Users, SEC-11: several modules in one run); `action` NVARCHAR(20): `transfer` | `update` | `delete`
   (`leaver`: always `transfer`).
 - `criteriaJson` NVARCHAR(MAX): the Filter dialog criteria (`{ conditions }`) the records were picked by.
@@ -1379,7 +1374,7 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
 - `summary` NVARCHAR(300): the run in words for the history list ("Change Assigned To to Asha Rao on 128 leads").
 - `idsJson` NVARCHAR(MAX): the matching record ids, frozen when the run was created, ordered by id (≤ 10,000). A leaver
   run holds `"<module>:<id>"` items, modules in the order leads, opportunities, quotations, contracts, tickets,
-  organizations, contacts, partner-companies, referrals, activities, ids ascending in each, then
+  organizations, contacts, referrals, activities, ids ascending in each, then
   `"activity-series:<seriesId>"` per repeating activity series (≤ 50,000 in all).
 - `status` NVARCHAR(20): `queued` | `running` | `completed` | `cancelled` | `failed`.
 - `total`, `processed` (index of the next id in `idsJson`, so a resumed run carries on there), `succeeded`, `skipped`,
@@ -1818,7 +1813,7 @@ Indexes `(formId, submittedAt)`, `(submittedAt)`, `(outcome)`. Deleted after 400
 - **Duplicate rules** (DAT-01, migration `20270122090000_duplicate_rule_indexes`): a rule's check runs inside the save
   under its app locks, so every column a default rule matches on is indexed: new `Lead(gstNumber)`, `Lead(otherPhone)`,
   `Lead(name)` (similar-name rules: `name LIKE 'first word%'`), `Contact(officePhone)`, `Organization(panNumber)`,
-  `Organization(tradeName)`, `PartnerCompany(gstNumber)`, `PartnerCompany(panNumber)`; already indexed: `Lead.mobile`,
+  `Organization(tradeName)`; already indexed: `Lead.mobile`,
   `Contact.mobile` / `name`, `Referral.mobile` / `name`, `Organization.gstNumber` / `organizationName`,
   `Product.productName`, `EntityEmail.email` and the partner name unique. Custom fields can't be used in rules
   (`customDataJson` has no index).
@@ -1912,7 +1907,7 @@ Indexes `(formId, submittedAt)`, `(submittedAt)`, `(outcome)`. Deleted after 400
   `IF NOT EXISTS` so it can run again.
 - `20270104090000_lead_status_in_process` adds the `In Process` system option to `lead_status`, right after `New`
   (an existing "In Process" option of any case is made the system one instead).
-- `npm run seed` is idempotent: admin user, Nature of Call and partner masters, address master, city master, address→city
+- `npm run seed` is idempotent: admin user, Nature of Call master, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
   `SEED_DEMO_DATA=true`.
 - `npm run align:backend-names` is a one-off dry-run-by-default script that renames builder-created keys/values to

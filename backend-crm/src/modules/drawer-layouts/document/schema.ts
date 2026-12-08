@@ -14,7 +14,7 @@ import { z } from 'zod';
 export const DRAWER_LAYOUT_VERSION = 1;
 
 /** Modules whose record drawer is drawn from a layout (every CRM module). */
-export const DRAWER_LAYOUT_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'products', 'tickets', 'contracts', 'partner-companies', 'referrals'] as const;
+export const DRAWER_LAYOUT_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'products', 'tickets', 'contracts', 'referrals'] as const;
 export type DrawerLayoutModule = (typeof DRAWER_LAYOUT_MODULES)[number];
 
 /** Values a drawer can show that aren't form fields (set by the system, never typed in). */
@@ -28,7 +28,6 @@ export const SYSTEM_FIELDS: Record<DrawerLayoutModule, readonly string[]> = {
     products: ['productCode', 'inactiveSince', 'inactivityReason', 'inactivatedBy'],
     tickets: ['ticketNumber', 'amcFlag', 'cloudFlag'],
     contracts: ['contractNumber'],
-    'partner-companies': [],
     referrals: [],
 };
 
@@ -42,7 +41,6 @@ export const ADDRESS_PREFIXES: Record<DrawerLayoutModule, readonly string[]> = {
     products: [],
     tickets: [],
     contracts: [],
-    'partner-companies': ['billing', 'shipping'],
     referrals: [],
 };
 

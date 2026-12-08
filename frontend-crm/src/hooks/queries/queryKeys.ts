@@ -39,7 +39,6 @@ export const queryKeys = {
     },
     quotations: createEntityKeys('quotations'),
     products: createEntityKeys('products'),
-    partnerCompanies: createEntityKeys('partner-companies'),
     referrals: createEntityKeys('referrals'),
     /**
      * A record's Related tab (`GET /api/related/:entityType/:id`): spans modules, so `useRelatedRecords` refreshes it
@@ -117,7 +116,7 @@ export type QueryEntity = keyof typeof queryKeys;
  * namespace, or undefined when no queries are cached under it.
  */
 export function queryEntityFromSync(entity?: string): QueryEntity | undefined {
-    // Endpoints are kebab-case (`/api/partner-companies`); query namespaces are camelCase (`partnerCompanies`).
+    // Endpoints are kebab-case (`/api/pdf-templates`); query namespaces are camelCase (`pdfTemplates`).
     const name = entity
         ?.split('/')
         .filter(Boolean)

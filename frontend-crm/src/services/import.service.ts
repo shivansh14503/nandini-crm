@@ -32,7 +32,7 @@ export interface ImportSkippedRow {
 }
 
 /** Update mode (DAT-04): the key each row finds its existing record by. Mirrors backend importMatch.ts. */
-export type ImportMatchBy = 'number' | 'email' | 'mobile' | 'name';
+export type ImportMatchBy = 'number' | 'email' | 'mobile';
 
 export interface ImportMatch {
     by: ImportMatchBy;

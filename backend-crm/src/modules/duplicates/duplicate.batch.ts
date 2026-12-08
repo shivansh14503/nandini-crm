@@ -204,7 +204,6 @@ const toRow = (module: DupModule, record: ChunkRecord, hit: Pick<CandidateRow, '
     organizationName: record.organizationName,
     assignedTo: record.assignedTo,
     createdBy: record.createdBy,
-    isDeleted: false,
     ...(module === 'organizations' ? { tradeName: text(record.values.tradeName) } : {}),
     ...hit,
 });
