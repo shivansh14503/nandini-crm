@@ -26,7 +26,7 @@ import { UserAvatar, displayName } from '@/components/common/UserAvatar';
 import type { User } from '@/types/auth.types';
 import { glassSurfaceSx, GLASS_RADIUS, GLASS_SHADOW, FLOAT_INSET } from '@/theme/glass';
 import { moduleForPath } from '@/theme/moduleColors';
-import { APP_CONFIG, ROUTES } from '@/config/constants';
+import { ROUTES } from '@/config/constants';
 import { isAdminUser } from '@/utils/adminRoles';
 import { ModuleDot, type NavGroup, type NavLinkItem } from './navItems';
 import { ThemeModeToggle } from './ThemeModeToggle';
@@ -188,22 +188,6 @@ export function MobileNavDrawer({ open, onClose, groups, currentPath, user, onLo
                     sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', minWidth: 0 }}
                 >
                     <CompanyLogo height={32} maxWidth={96} rounded />
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography noWrap sx={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--crm-slate-900)', lineHeight: 1.15 }}>
-                            {APP_CONFIG.companyName}
-                        </Typography>
-                        <Typography
-                            sx={{
-                                fontSize: '0.62rem',
-                                color: 'var(--mui-palette-text-secondary)',
-                                lineHeight: 1.2,
-                                letterSpacing: '0.04em',
-                                textTransform: 'uppercase',
-                            }}
-                        >
-                            Enterprise CRM
-                        </Typography>
-                    </Box>
                 </Box>
                 <IconButton
                     onClick={onClose}
