@@ -6,7 +6,8 @@ import { instantToZonedWallClock } from '../../../utils/zonedTime.js';
  * month, quarter, year) and the totals a summary can show. Pure; unit tested in reportSql.test.ts.
  */
 
-export const DATE_BUCKETS = ['day', 'week', 'month', 'quarter', 'year'] as const;
+/** `due` sorts a date against today: overdue, today, the next 7 days, later (follow-ups, renewals). */
+export const DATE_BUCKETS = ['day', 'week', 'month', 'quarter', 'year', 'due'] as const;
 export type DateBucket = (typeof DATE_BUCKETS)[number];
 
 export const MEASURE_FNS = ['sum', 'avg', 'min', 'max'] as const;
@@ -41,10 +42,16 @@ export function dayTextSql(expr: Prisma.Sql, storage: DateStorage, offsetMinutes
 
 /**
  * The period key of a day (`dayTextSql`), or NULL: `2026-12-08` (day), the Monday of its week `2026-12-07` (week),
- * `2026-12` (month), `2026-Q4` (quarter), `2026` (year). Keys sort in time order as text.
+ * `2026-12` (month), `2026-Q4` (quarter), `2026` (year), or against `today` (`YYYY-MM-DD`, business clock):
+ * `1-overdue`, `2-today`, `3-next7`, `4-later` (due). Keys sort in time order as text.
  */
-export function periodSql(day: Prisma.Sql, bucket: DateBucket): Prisma.Sql {
+export function periodSql(day: Prisma.Sql, bucket: DateBucket, today: string): Prisma.Sql {
     switch (bucket) {
+        case 'due': {
+            const week = addDays(today, 7);
+            // YYYY-MM-DD text compares in date order.
+            return Prisma.sql`(CASE WHEN ${day} IS NULL THEN NULL WHEN ${day} < ${today} THEN '1-overdue' WHEN ${day} = ${today} THEN '2-today' WHEN ${day} <= ${week} THEN '3-next7' ELSE '4-later' END)`;
+        }
         case 'day':
             return day;
         case 'month':
@@ -66,6 +73,16 @@ export function measureSql(fn: MeasureFn, expr: Prisma.Sql): Prisma.Sql {
     return Prisma.sql`${Prisma.raw(fn.toUpperCase())}(${expr})`;
 }
 
+/** `YYYY-MM-DD` plus `days` calendar days. */
+export function addDays(day: string, days: number): string {
+    const d = new Date(`${day}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+}
+
+/** How a `due` key reads. */
+export const DUE_LABELS: Readonly<Record<string, string>> = { '1-overdue': 'Overdue', '2-today': 'Today', '3-next7': 'Next 7 days', '4-later': 'Later' };
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** `2026-12-08` → `08-Dec-2026`. */
@@ -74,7 +91,7 @@ const dayLabel = (day: string) => {
     return `${d}-${MONTHS[Number(m) - 1] ?? m}-${y}`;
 };
 
-/** How a period key reads: `08-Dec-2026`, `Week of 07-Dec-2026`, `Dec 2026`, `Q4 2026`, `2026`. */
+/** How a period key reads: `08-Dec-2026`, `Week of 07-Dec-2026`, `Dec 2026`, `Q4 2026`, `2026`, `Overdue`. */
 export function periodLabel(key: string, bucket: DateBucket): string {
     if (!key) return '';
     switch (bucket) {
@@ -92,5 +109,7 @@ export function periodLabel(key: string, bucket: DateBucket): string {
         }
         case 'year':
             return key;
+        case 'due':
+            return DUE_LABELS[key] ?? key;
     }
 }

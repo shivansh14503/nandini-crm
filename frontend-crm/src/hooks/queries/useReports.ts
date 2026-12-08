@@ -16,6 +16,15 @@ export function useReport(id: string | null) {
     return useQuery({ queryKey: reportKey(id ?? ''), queryFn: () => reportService.get(id!), enabled: Boolean(id), staleTime: 30_000 });
 }
 
+/** Standard reports (RPT-03) on modules the user can view. */
+export function useStandardReports() {
+    return useQuery({ queryKey: ['reports-standard'], queryFn: () => reportService.standard(), staleTime: 5 * 60_000 });
+}
+
+export function useStandardReport(id: string | null) {
+    return useQuery({ queryKey: ['reports-standard', id], queryFn: () => reportService.standardOne(id!), enabled: Boolean(id), staleTime: 5 * 60_000 });
+}
+
 /** What a module's reports can show (columns, groupings, totals). */
 export function useReportCatalog(module: ReportModule) {
     return useQuery({ queryKey: ['report-catalog', module], queryFn: () => reportService.catalog(module), staleTime: 60_000 });

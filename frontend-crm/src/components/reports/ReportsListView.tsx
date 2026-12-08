@@ -7,13 +7,16 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
+import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import { Badge, EmptyState, errorMessage, inputSx, PillTabs, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
-import { useReports } from '@/hooks/queries/useReports';
+import { useAuth } from '@/context/AuthContext';
+import { useReports, useStandardReports } from '@/hooks/queries/useReports';
 import { getModuleColor } from '@/theme/moduleColors';
 import { moduleNavLabel } from '@/types/formConfig.types';
-import type { ReportDto } from '@/types/report.types';
+import { SIGN_INS_REPORT_ID, type ReportDto, type StandardReportDto } from '@/types/report.types';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { useReportModules } from './ReportBuilder';
 import { hintSx } from './reportUi';
@@ -88,6 +91,90 @@ function ReportCard({ report }: { report: ReportDto }) {
     );
 }
 
+const cardLinkSx = {
+    ...surfaceSx,
+    p: { xs: 1.5, sm: 1.75 },
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 1.25,
+    minWidth: 0,
+    textDecoration: 'none',
+    color: 'inherit',
+    transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+    '&:hover, &:focus-visible': { borderColor: 'var(--crm-blue-300)', boxShadow: '0 4px 14px rgb(var(--crm-accent-rgb) / 0.14)' },
+} as const;
+
+/** A ready-made report (RPT-03): opens read only in the builder. */
+function StandardCard({ href, name, description, module, icon }: { href: string; name: string; description: string; module?: StandardReportDto['module']; icon: React.ReactNode }) {
+    const color = module ? getModuleColor(module) : null;
+    return (
+        <Box component={Link} href={href} sx={cardLinkSx}>
+            <Box
+                aria-hidden
+                sx={{
+                    width: 30,
+                    height: 30,
+                    flexShrink: 0,
+                    borderRadius: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: color ? color.text : 'var(--crm-text-blue-600)',
+                    backgroundColor: color ? color.soft : 'var(--mui-palette-primary-soft)',
+                    border: `1px solid ${color ? color.border : 'var(--mui-palette-primary-softBorder)'}`,
+                }}
+            >
+                {icon}
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography component="h3" sx={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                    {name}
+                </Typography>
+                <Typography sx={{ ...hintSx, fontSize: '0.74rem', overflowWrap: 'anywhere' }}>
+                    {module ? `${moduleNavLabel(module)} · ` : ''}
+                    {description}
+                </Typography>
+            </Box>
+        </Box>
+    );
+}
+
+function StandardReports() {
+    const { user } = useAuth();
+    const standard = useStandardReports();
+    const signIns = hasAdminArea(user, 'monitoring');
+    const reports = standard.data ?? [];
+    if (!signIns && reports.length === 0) return null;
+    return (
+        <Box component="section" aria-labelledby="standard-reports" sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
+            <Typography id="standard-reports" component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>
+                Standard reports
+            </Typography>
+            {standard.isError && <Alert severity="error">{errorMessage(standard.error, 'Could not load the standard reports.')}</Alert>}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 1.25 }}>
+                {reports.map((r) => (
+                    <StandardCard
+                        key={r.id}
+                        href={ROUTES.REPORT_STANDARD(r.id)}
+                        name={r.name}
+                        description={r.description}
+                        module={r.module}
+                        icon={r.definition.kind === 'summary' ? <InsightsOutlinedIcon sx={{ fontSize: 17 }} /> : <TableChartOutlinedIcon sx={{ fontSize: 17 }} />}
+                    />
+                ))}
+                {signIns && (
+                    <StandardCard
+                        href={ROUTES.REPORT_STANDARD(SIGN_INS_REPORT_ID)}
+                        name="Sign-ins by user"
+                        description="Sign-ins and failed sign-ins per user, from the sign-in history."
+                        icon={<LoginRoundedIcon sx={{ fontSize: 17 }} />}
+                    />
+                )}
+            </Box>
+        </Box>
+    );
+}
+
 export function ReportsListView() {
     useDisplayFormats();
     const reports = useReports();
@@ -123,6 +210,11 @@ export function ReportsListView() {
                 {newButton}
             </Box>
 
+            <StandardReports />
+
+            <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)', mt: 1 }}>
+                Saved reports
+            </Typography>
             {all.length > 0 && (
                 <Box sx={{ display: 'flex', gap: 1.5, alignItems: { xs: 'stretch', sm: 'center' }, flexDirection: { xs: 'column', sm: 'row' } }}>
                     <PillTabs<Scope>
@@ -164,8 +256,8 @@ export function ReportsListView() {
                 <Box sx={surfaceSx}>
                     <EmptyState
                         icon={<AssessmentOutlinedIcon sx={{ fontSize: 36 }} />}
-                        title="No reports yet"
-                        description="Build a table of records or a summary with totals and a chart, from any module you can view. Save it to come back to it, or share it with roles."
+                        title="No saved reports yet"
+                        description="Build a table of records or a summary with totals and a chart, from any module you can view, or save a copy of a standard report. Save it to come back to it, or share it with roles."
                         action={newButton || undefined}
                     />
                 </Box>

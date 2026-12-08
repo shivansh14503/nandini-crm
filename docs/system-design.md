@@ -4454,7 +4454,7 @@ and the role's export limit apply exactly as on the list screen.
   reads exactly as in a list export. Their export is the list export file (`sendListExportFile` with the report's
   `columnKeys` and name).
 - **Summary reports** use the engine's `aggregate`: up to two groups (a field's value as text, or a date field's
-  period: day, Monday week, month, quarter, year, on the business clock by one fixed offset: exact for IST), COUNT and
+  period: day, Monday week, month, quarter, year, or due (overdue / today / next 7 days / later), on the business clock by one fixed offset: exact for IST), COUNT and
   up to six SUM / AVG / MIN / MAX of number fields or line item totals (`builtin.*`; quotations in rupees through the
   module's `amountExprFor`), the largest 1,000 groups plus the totals of every record. Group values are labelled in
   `report.run.ts` (dropdown option labels, user names, countries, periods; empty = `(Empty)`) and ordered dates by
@@ -4477,3 +4477,12 @@ summary's chart plots the first grouping by the first total (or the record count
 (counts and sums only). Charts are plain SVG / boxes, no chart library; series colours are the `--crm-chart-series-*`
 tokens (validated for colour-blind separation in both modes), a single series uses the brand accent, and every mark
 has a tooltip. Shared readers may change and run a report but only save a copy.
+
+**Standard reports** (RPT-03, CRM-321; `report.standard.ts`): ready-made definitions in code, listed above the saved
+reports and opened at `/reports/standard/<id>` in the same builder, read only ("Save a copy"). They name only built-in
+fields and system dropdown values (checked by `report.standard.test.ts`), and their date windows are worked out from
+today on each request. Pipeline by stage and month, lead source performance and conversion, follow-ups due and
+overdue by person (Planned activities by Assigned to and Start, due), activities by person (last 30 days), quotation
+win rate and value, lost reasons (Closed Lost opportunities by Customer Response), tickets by status, contract
+renewals (ending in the next 90 days). "Sign-ins by user" reads the sign-in history instead of a module, so the page
+builds it for Monitoring admins from the Audit Log's users summary.

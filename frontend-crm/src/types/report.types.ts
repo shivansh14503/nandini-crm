@@ -8,7 +8,7 @@ import type { CrmModuleKey } from './formConfig.types';
 
 export type ReportModule = CrmModuleKey;
 export type ReportKind = 'table' | 'summary';
-export type DateBucket = 'day' | 'week' | 'month' | 'quarter' | 'year';
+export type DateBucket = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'due';
 export type MeasureFn = 'sum' | 'avg' | 'min' | 'max';
 export type ReportChart = 'none' | 'bar' | 'line' | 'pie';
 
@@ -18,7 +18,11 @@ export const DATE_BUCKETS: { value: DateBucket; label: string }[] = [
     { value: 'month', label: 'Month' },
     { value: 'quarter', label: 'Quarter' },
     { value: 'year', label: 'Year' },
+    { value: 'due', label: 'Due (overdue, today, next 7 days, later)' },
 ];
+
+/** How a summary column names a date grouping: `Start (by month)`, `Start (due)`. */
+export const bucketSuffix = (bucket: DateBucket): string => (bucket === 'due' ? 'due' : `by ${bucket}`);
 
 export const MEASURE_FNS: { value: MeasureFn; label: string }[] = [
     { value: 'sum', label: 'Sum' },
@@ -135,6 +139,8 @@ export type ReportResult = TableReportResult | SummaryReportResult;
 
 export interface ReportDto {
     id: string;
+    /** A standard report (RPT-03) opened in the builder: read only, "Save a copy" to change it. Never sent by the API. */
+    standard?: boolean;
     name: string;
     description: string | null;
     module: ReportModule;
@@ -146,6 +152,32 @@ export interface ReportDto {
     isOwner: boolean;
     createdAt: string;
     updatedAt: string;
+}
+
+/** A standard report (RPT-03): a ready-made report defined by the CRM. */
+export interface StandardReportDto {
+    id: string;
+    name: string;
+    description: string;
+    module: ReportModule;
+    definition: ReportDefinition;
+}
+
+/** The id of the standard "Sign-ins by user" report, built by the page from the sign-in history (Monitoring admins). */
+export const SIGN_INS_REPORT_ID = 'sign-ins';
+
+/** A standard report as the builder opens it (owned by no one, so read only). */
+export function standardAsReport(report: StandardReportDto): ReportDto {
+    return {
+        ...report,
+        standard: true,
+        sharedRoleIds: [],
+        owner: '',
+        ownerName: 'Nandini CRM',
+        isOwner: false,
+        createdAt: '',
+        updatedAt: '',
+    };
 }
 
 export interface ReportCreateInput {

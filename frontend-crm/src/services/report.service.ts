@@ -1,5 +1,5 @@
 import type { ApiResponse } from '../types/api.types';
-import type { ReportCatalog, ReportCreateInput, ReportDefinition, ReportDto, ReportModule, ReportResult, ReportUpdateInput } from '../types/report.types';
+import type { ReportCatalog, ReportCreateInput, ReportDefinition, ReportDto, ReportModule, ReportResult, ReportUpdateInput, StandardReportDto } from '../types/report.types';
 import { apiClient } from './apiClient';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import type { ExportFileFormat, ExportFileResult } from './listQuery.service';
@@ -31,6 +31,9 @@ export const reportService = {
         };
     },
     shareRoles: async (): Promise<{ id: number; name: string }[]> => (await apiClient.get<ApiResponse<{ id: number; name: string }[]>>(`${BASE}/share-roles`)).data,
+    /** Standard reports (RPT-03) on modules the user can view. */
+    standard: async (): Promise<StandardReportDto[]> => (await apiClient.get<ApiResponse<StandardReportDto[]>>(`${BASE}/standard`)).data,
+    standardOne: async (id: string): Promise<StandardReportDto> => (await apiClient.get<ApiResponse<StandardReportDto>>(`${BASE}/standard/${encodeURIComponent(id)}`)).data,
     list: async (): Promise<ReportDto[]> => (await apiClient.get<ApiResponse<ReportDto[]>>(BASE)).data,
     get: async (id: string): Promise<ReportDto> => (await apiClient.get<ApiResponse<ReportDto>>(`${BASE}/${encodeURIComponent(id)}`)).data,
     create: async (input: ReportCreateInput): Promise<ReportDto> => (await apiClient.post<ApiResponse<ReportDto>>(BASE, input)).data,

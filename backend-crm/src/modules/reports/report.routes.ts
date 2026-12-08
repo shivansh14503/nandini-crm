@@ -15,6 +15,8 @@ import { reportIdParamSchema, reportModuleParamSchema, reportService } from './r
  *   POST   /export            { module, definition, format: csv | xlsx, name? } → the file (X-Export-Rows / -Total /
  *                             -Limited-By headers)                                     400 · 403 (no Export)
  *   GET    /share-roles       → [{ id, name }]  (roles a report can be shared with)
+ *   GET    /standard          → [{ id, name, description, module, definition }]  (RPT-03, modules the user can view)
+ *   GET    /standard/:id      → one of them                                          404
  *   GET    /                  → ReportDto[]  (own reports and those shared with the user's role)
  *   GET    /:id               → ReportDto    404
  *   POST   /                  { name, description?, module, definition, sharedRoleIds? } → 201 ReportDto
@@ -40,6 +42,14 @@ router.post('/export', async (req: Request, res: Response) => {
 
 router.get('/share-roles', async (_req: Request, res: Response) => {
     sendSuccess(res, await reportService.shareRoles());
+});
+
+router.get('/standard', (req: Request, res: Response) => {
+    sendSuccess(res, reportService.standard(requireUser(req)));
+});
+
+router.get('/standard/:id', validateRequest({ params: reportIdParamSchema }), (req: Request, res: Response) => {
+    sendSuccess(res, reportService.standardOne(String(req.params.id), requireUser(req)));
 });
 
 router.get('/', async (req: Request, res: Response) => {
