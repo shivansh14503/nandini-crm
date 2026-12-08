@@ -24,7 +24,7 @@ import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 
@@ -158,7 +158,7 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
         case 'products':
             return <Inventory2OutlinedIcon sx={{ fontSize: 17 }} />;
         case 'quotations':
-            return <RequestQuoteOutlinedIcon sx={{ fontSize: 17 }} />;
+            return <QuotationIcon sx={{ fontSize: 17 }} />;
         case 'security_groups':
             return <AdminPanelSettingsOutlinedIcon sx={{ fontSize: 17 }} />;
         default:

@@ -3,7 +3,7 @@
 import React from 'react';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
@@ -51,7 +51,7 @@ export const SCORECARD_MODULES: Readonly<Record<CrmModuleKey, ScorecardModuleInf
     },
     quotations: {
         allLabel: 'All Quotations',
-        allIcon: <RequestQuoteOutlinedIcon />,
+        allIcon: <QuotationIcon />,
         builtInCards: true,
         amounts: QUOTATION_CARD_AMOUNTS as readonly ScorecardAmount<never>[],
     },

@@ -23,14 +23,50 @@ export const DOCK = {
     /** Below the floating navbar: inset + navbar + inset. */
     top: FLOAT_INSET + NAVBAR_HEIGHT + FLOAT_INSET,
     railWidth: 64,
-    expandedWidth: 240,
+    /** The open dock is as wide as its longest submodule name needs (useDockExpandedWidth), within these bounds. */
+    minExpandedWidth: 240,
+    maxExpandedWidth: 360,
     /** Gap between the dock and the page content / module table (same 12px as every other floating surface). */
     contentGap: FLOAT_INSET,
 } as const;
 
-/** Left space the page content reserves for the dock. */
-export function dockContentOffset(expanded: boolean): number {
-    return DOCK.inset + (expanded ? DOCK.expandedWidth : DOCK.railWidth) + DOCK.contentGap;
+/**
+ * Space a row takes besides its name (px): the dock's 8px padding on both sides, the 48px icon column, the row's 8px
+ * right padding and the count chip (8px gap + up to 40px for "999"), plus a few px so the bold name never clips.
+ */
+const ROW_CHROME = 8 * 2 + 48 + 8 + 8 + 40 + 4;
+/** Labels are 0.8rem; measured bold, as the selected row shows its name in 700. */
+const LABEL_FONT_REM = 0.8;
+
+/**
+ * Width of the open dock: wide enough for the longest submodule name in full, never narrower than
+ * `DOCK.minExpandedWidth` nor wider than `DOCK.maxExpandedWidth` (a longer name ellipsizes, with the full name in its
+ * tooltip). Measured with the page's own font once fonts load.
+ */
+export function useDockExpandedWidth(labels: readonly string[]): number {
+    const key = labels.join('\n');
+    const [width, setWidth] = useState<number>(DOCK.minExpandedWidth);
+    useEffect(() => {
+        let cancelled = false;
+        const measure = () => {
+            const ctx = document.createElement('canvas').getContext('2d');
+            if (cancelled || !ctx) return;
+            const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+            ctx.font = `700 ${LABEL_FONT_REM * rootPx}px ${getComputedStyle(document.body).fontFamily}`;
+            const longest = key ? Math.max(...key.split('\n').map((label) => ctx.measureText(label).width)) : 0;
+            setWidth(Math.min(DOCK.maxExpandedWidth, Math.max(DOCK.minExpandedWidth, Math.ceil(longest) + ROW_CHROME)));
+        };
+        void document.fonts.ready.then(measure);
+        return () => {
+            cancelled = true;
+        };
+    }, [key]);
+    return width;
+}
+
+/** Left space the page content reserves for the dock (`expandedWidth` from useDockExpandedWidth). */
+export function dockContentOffset(expanded: boolean, expandedWidth: number): number {
+    return DOCK.inset + (expanded ? expandedWidth : DOCK.railWidth) + DOCK.contentGap;
 }
 
 /**
@@ -49,6 +85,8 @@ export interface RelatedModulesSidebarProps {
     /** Pinned: stays expanded and the page makes room for it. Unpinned: an icon rail that peeks open on hover. */
     pinned: boolean;
     onTogglePinned: () => void;
+    /** Width of the open dock, from useDockExpandedWidth over the same modules' labels. */
+    expandedWidth: number;
     /** Distance from the viewport top; defaults to just below the floating navbar. */
     top?: number;
 }
@@ -67,6 +105,7 @@ export function RelatedModulesSidebar({
     onModuleSelect,
     pinned,
     onTogglePinned,
+    expandedWidth,
     top = DOCK.top,
 }: RelatedModulesSidebarProps) {
     const [peek, setPeek] = useState(false);
@@ -193,9 +232,9 @@ export function RelatedModulesSidebar({
                 left: DOCK.inset,
                 zIndex: 1300,
                 width: asButton
-                    ? `min(${DOCK.expandedWidth + 40}px, calc(100vw - ${DOCK.inset * 2}px))`
+                    ? `min(${expandedWidth + 40}px, calc(100vw - ${DOCK.inset * 2}px))`
                     : expanded
-                      ? DOCK.expandedWidth
+                      ? expandedWidth
                       : DOCK.railWidth,
                 maxHeight: `calc(100vh - ${top + DOCK.inset}px)`,
                 ...(!asButton && { display: 'flex' }),
@@ -354,6 +393,7 @@ export function RelatedModulesSidebar({
 
                                     <Typography
                                         component="span"
+                                        title={item.label}
                                         sx={{
                                             ...labelSx,
                                             flex: 1,
