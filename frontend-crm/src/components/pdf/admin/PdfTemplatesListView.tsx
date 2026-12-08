@@ -25,6 +25,7 @@ import {
 } from '@/hooks/queries/usePdfTemplates';
 import { PDF_MODULE_LABELS, PDF_MODULES, type PdfModule, type PdfTemplateListItem } from '@/types/pdfTemplate.types';
 import { NewTemplateDialog } from './NewTemplateDialog';
+import { PdfTemplatePreviewDrawer } from './PdfTemplatePreviewDrawer';
 import { StatusChip } from './PdfTemplateChips';
 import { fmtInstant } from '@/utils/formats';
 
@@ -47,6 +48,7 @@ export function PdfTemplatesListView() {
     const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('ALL');
     const [newOpen, setNewOpen] = useState(false);
     const [toDelete, setToDelete] = useState<PdfTemplateListItem | null>(null);
+    const [previewId, setPreviewId] = useState<string | null>(null);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
 
     const query = usePdfTemplates({ includeInactive: true });
@@ -57,6 +59,9 @@ export function PdfTemplatesListView() {
     const busy = duplicate.isPending || setDefault.isPending || setActive.isPending || remove.isPending;
 
     const rows = useMemo(() => (query.data ?? []).filter((t) => moduleFilter === 'ALL' || t.module === moduleFilter), [query.data, moduleFilter]);
+
+    // Read from the list so the drawer follows edits (activate, make default) made while it is open.
+    const previewing = (query.data ?? []).find((t) => t.id === previewId) ?? null;
 
     const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
     const run = async (action: () => Promise<unknown>, success: string) => {
@@ -150,8 +155,9 @@ export function PdfTemplatesListView() {
 
     const renderActions = (t: PdfTemplateListItem) => (
         <TableRowActions
-            editHref={ROUTES.PDF_TEMPLATE_EDIT(t.id)}
-            editTooltip={t.isSystem ? 'View (read-only)' : 'Edit'}
+            // System templates are read-only: no Edit action (the row's preview drawer links to the builder).
+            editHref={t.isSystem ? undefined : ROUTES.PDF_TEMPLATE_EDIT(t.id)}
+            editTooltip="Edit"
             onDelete={t.isSystem || t.isDefault ? undefined : () => setToDelete(t)}
             deleteTooltip="Delete"
         >
@@ -233,7 +239,8 @@ export function PdfTemplatesListView() {
                     keyExtractor={(t) => t.id}
                     renderActions={renderActions}
                     actionsWidth={190}
-                    onRowClick={(t) => router.push(ROUTES.PDF_TEMPLATE_EDIT(t.id))}
+                    onRowClick={(t) => setPreviewId(t.id)}
+                    activeRowId={previewId}
                     getRowHref={(t) => ROUTES.PDF_TEMPLATE_EDIT(t.id)}
                     emptyTitle="No PDF templates"
                     emptyDescription="Create a template, or restart the API to restore the built-in ones."
@@ -241,6 +248,8 @@ export function PdfTemplatesListView() {
                     loading={query.isLoading}
                 />
             </Box>
+
+            <PdfTemplatePreviewDrawer template={previewing} onClose={() => setPreviewId(null)} />
 
             <NewTemplateDialog
                 open={newOpen}

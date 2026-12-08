@@ -27,6 +27,16 @@ export function usePdfTemplate(id: string | undefined) {
     });
 }
 
+/** The saved template as a PDF filled with sample data (the list's preview drawer). */
+export function usePdfTemplatePreview(template: PdfTemplate | undefined) {
+    return useQuery({
+        queryKey: keys.preview(template?.id ?? '', template?.updatedAt ?? ''),
+        queryFn: ({ signal }) => pdfTemplateService.previewPdf((template as PdfTemplate).module, (template as PdfTemplate).document, undefined, signal),
+        enabled: Boolean(template),
+        staleTime: TEMPLATE_STALE_MS,
+    });
+}
+
 export function usePdfFields(module: PdfModule) {
     return useQuery({
         queryKey: keys.fields(module),
