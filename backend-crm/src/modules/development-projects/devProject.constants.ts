@@ -7,12 +7,6 @@
 export const DEV_PROJECT_CODE_PREFIX = 'DP';
 
 /**
- * The Admin › Users Department of developers: the Developer picker lists the active users in it (every active user
- * while nobody is).
- */
-export const DEVELOPER_DEPARTMENT = 'Development';
-
-/**
  * Project statuses in flow order (dev_project_status dropdown). Every one is a system option: the project's actions set
  * them (create, start development, send / test a version, mark deployed, close), never the form.
  */

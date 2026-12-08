@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (153 migrations,
-> latest `20270209090000_development_projects` (Jira CRM-307: `DevelopmentProject`, `DevelopmentProjectRequirement`,
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (154 migrations,
+> latest `20270209100000_dev_project_rights` (Jira CRM-312: Send versions / Test & close rights); before it
+> `20270209090000_development_projects` (Jira CRM-307: `DevelopmentProject`, `DevelopmentProjectRequirement`,
 > `DevelopmentProjectFile` (§4.48), the Support Team / Developer Team starting roles), as of 2026-12-08; before it
 > `20270204090000_quotation_exchange_rate` (Jira CRM-291: `Quotation.exchangeRate`, currency labels turned into
 > ISO codes), as of 2026-12-08; before it `20270203090000_web_forms`; before it `20270202090000_drop_quotation_opportunity_synced_at` (Jira CRM-289: drops `Quotation.opportunitySyncedAt`,
@@ -1800,6 +1801,8 @@ contact renames write through (`nameSync`); record merge repoints both links.
 The migration gives roles with the admin panel full Development Projects access and adds two starting roles when
 missing: **Support Team** (projects: view / edit all, create, export; organizations and contacts: view all, create) and
 **Developer Team** (projects: view Own, nothing else). Own = Developer (`assignedTo`) or creator.
+Migration `20270209100000_dev_project_rights` (CRM-312) adds the module's own rights: **Test & close** (`test`) to
+admin-panel roles and Support Team, **Send versions** (`develop`) to Developer Team.
 
 ## 5. Index strategy
 
