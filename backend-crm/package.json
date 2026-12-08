@@ -27,6 +27,7 @@
     "sync:display-formats": "tsx scripts/syncDisplayFormats.ts",
     "sync:conditions": "tsx scripts/syncConditions.ts",
     "sync:duplicates": "tsx scripts/syncDuplicates.ts",
+    "sync:stage-settings": "tsx scripts/syncStageSettings.ts",
     "sync:merge-fields": "tsx scripts/syncMergeFields.ts",
     "sync:auth-rules": "tsx scripts/syncAuthRules.ts",
     "build:city-master": "tsx scripts/buildCityMaster.ts",

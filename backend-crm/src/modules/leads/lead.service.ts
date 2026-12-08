@@ -53,6 +53,7 @@ import {
     NEW_STATUS,
     type LeadInput,
 } from './lead.validator.js';
+import { assertStageChange, loadStageRules } from '../stage-settings/stageSettings.service.js';
 
 export const leadInclude = { emailAddress: emailsInclude } as const;
 
@@ -236,6 +237,8 @@ export const leadService = {
         // Task and Note are Followup Types of Activities only.
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
         assertStatusTransition(null, input.status);
+        // The fields its Status needs (Form Builder › Stage Settings, CUS-01).
+        assertStageChange(await loadStageRules('leads'), { from: null, to: input.status, values: input });
         // Every new lead needs its first follow-up, date and time, later than now (checked at save time).
         const now = businessNow();
         assertFutureSlot({ date: input.nextFollowupDate ?? '', time: input.nextFollowupTime ?? '' }, now);
@@ -265,6 +268,7 @@ export const leadService = {
      */
     async update(id: string, body: Record<string, unknown>, user: AuthUser): Promise<LeadDto> {
         const fieldConfig = await loadModuleFieldConfig('leads');
+        const stageRules = await loadStageRules('leads');
         const context = await loadFollowUpContext();
         const { followUpDecision, ...rest } = body;
         const response = typeof rest.customerResponse === 'string' ? rest.customerResponse.trim() : '';
@@ -291,6 +295,9 @@ export const leadService = {
                 previousCustomFields: before.customFields,
             });
             assertStatusTransition(existing.status, input.status);
+            // A Status the edit picks: allowed after the current one, with the fields it needs (CUS-01). The move from
+            // New to In Process the save makes itself isn't checked.
+            if ('status' in patch) assertStageChange(stageRules, { from: existing.status, to: input.status, values: input });
             // Re-checked when the edit touches them, so other edits of an older record aren't refused.
             if (LEAD_SOURCE_DETAIL_KEYS.some((key) => key in patch)) assertLeadSourceDetails(input);
             // Task / Note are Activities-only: refused when the value changes to one (a stored one stays editable).
