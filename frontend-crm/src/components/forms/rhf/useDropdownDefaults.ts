@@ -54,6 +54,25 @@ export function withDropdownDefaults<T extends object>(
 }
 
 /**
+ * Changes what a new record starts with after the form was created (a setting loaded late): the values become the
+ * form's defaults too, so an untouched form stays clean (no "unsaved changes" prompt).
+ */
+export function setStartingValues<T extends FieldValues>(methods: UseFormReturn<T>, changes: Record<string, unknown>): void {
+    methods.reset({ ...(methods.control._defaultValues as Record<string, unknown>), ...changes } as T, {
+        keepValues: true,
+        keepDirty: true,
+        keepErrors: true,
+        keepTouched: true,
+        keepIsSubmitted: true,
+        keepSubmitCount: true,
+        keepIsValid: true,
+    });
+    for (const [key, value] of Object.entries(changes)) {
+        methods.setValue(key as Path<T>, value as PathValue<T, Path<T>>, { shouldDirty: false });
+    }
+}
+
+/**
  * Keeps a new record's dropdown fields on the admin's defaults (and the user's own `personal` ones) when the
  * configuration or the user's preferences load after the form was created, or change while it is open. Only fields
  * the user hasn't changed follow; the new values become the form's defaults, so an untouched form stays clean (no
@@ -83,18 +102,7 @@ export function useDropdownDefaults<T extends FieldValues>(
             changed[key] = value;
         }
         if (Object.keys(changed).length === 0) return;
-        methods.reset({ ...defaults, ...changed } as T, {
-            keepValues: true,
-            keepDirty: true,
-            keepErrors: true,
-            keepTouched: true,
-            keepIsSubmitted: true,
-            keepSubmitCount: true,
-            keepIsValid: true,
-        });
-        for (const [key, value] of Object.entries(changed)) {
-            methods.setValue(key as Path<T>, value as PathValue<T, Path<T>>, { shouldDirty: false });
-        }
+        setStartingValues(methods, changed);
         latest.current.onApply?.(changed);
     }, [configs, enabled, module, methods, personalKey]);
 }

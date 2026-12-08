@@ -13,6 +13,8 @@ import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import { useQuotation } from '@/hooks/queries/useQuotations';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { useQuotationSettings } from '@/hooks/queries/useQuotationSettings';
+import { companyQuotationDefaults } from '@/types/quotationSettings.types';
 
 const MODULE = 'QUOTATION' as const;
 
@@ -25,9 +27,14 @@ function QuotationPrintContent() {
     const { user, loading: authLoading, isAuthenticated } = useAuth();
 
     const templatesQuery = usePdfTemplates({ module: MODULE }, { enabled: isAuthenticated });
-    const { selected, select } = useSelectedPdfTemplate(MODULE, templatesQuery.data, searchParams.get('templateId'));
     const quotationQuery = useQuotation(id);
-    const templateId = selected?.id;
+    // No template in the link: the issuing company's (SAL-01), once the quotation and the settings are known.
+    const linkTemplateId = searchParams.get('templateId');
+    const quotationSettings = useQuotationSettings({ enabled: isAuthenticated && !linkTemplateId });
+    const companyTemplateId = companyQuotationDefaults(quotationSettings.data, quotationQuery.data?.company)?.pdfTemplateId ?? null;
+    const preferredKnown = Boolean(linkTemplateId) || (quotationQuery.isFetched && !quotationSettings.isPending);
+    const { selected, select } = useSelectedPdfTemplate(MODULE, templatesQuery.data, linkTemplateId ?? companyTemplateId);
+    const templateId = preferredKnown ? selected?.id : undefined;
 
     const [attempt, setAttempt] = useState(0);
     /** Result of the latest request, tagged with its key so a stale result reads as "loading". */
@@ -61,7 +68,7 @@ function QuotationPrintContent() {
 
     const configError = templatesQuery.isError
         ? pdfErrorMessage(templatesQuery.error, 'PDF templates could not be loaded.')
-        : templatesQuery.isSuccess && !templateId
+        : templatesQuery.isSuccess && !selected
           ? 'No active PDF templates are available. Ask an administrator to activate one.'
           : null;
     const current = result && result.key === requestKey ? result : null;

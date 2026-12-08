@@ -1105,7 +1105,10 @@ changes for users until an admin turns them on.
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14
 
 **Sales configuration (SAL)**
-- [ ] SAL-01 Quotation settings — M, Must, P4
+- [ ] SAL-01 Quotation settings — M, Must, P4. Jira CRM-297. **PR A** (2026-12-08): Admin › Sales setup › Quotation
+      Settings with the Defaults (default Round Off on new opportunities; per issuing company the PDF template and the
+      starting Validation Period, Terms & Condition and Payment Terms), applied on the new quotation form and when
+      printing (system-design §8.32, api-plan §2.20). Next: PR B Terms library, PR C Tax rates.
 - [x] SAL-02 Quotation revisions — L, Must, P4. Done 2026-12-03 (Jira CRM-235 / 236 / 237 / 206 / 250): "Revise
       Quotation" beside Edit (drawer and page, for anyone with Create on Quotations) makes `<original>-R1`, `-R2`…;
       only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product
