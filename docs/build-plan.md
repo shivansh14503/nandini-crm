@@ -1068,8 +1068,8 @@ changes for users until an admin turns them on.
       6 / 12 / 24 hours, on read; fixed rates per currency), Test and Fetch rates now. Quotations store an ISO code and
       `exchangeRate` (rupees for one unit): the form starts with the latest rate, the user may change it, and a new rate
       or currency converts the amounts already entered. No GST outside INR. Both sources quote INR (checked). See
-      system-design §8.29, api-plan §2.19. Follow-ups: scorecard totals across currencies are not converted to rupees;
-      the rate sources are not listed on Admin › Integrations.
+      system-design §8.29, api-plan §2.19. Quotation scorecard totals and the High Value pill count
+      in rupees at each quotation's rate (CRM-292). Follow-up: the rate sources are not listed on Admin › Integrations.
 
 **Customization (CUS)**
 - [ ] CUS-01 Stage settings (probability, meaning on dropdown options) — M, Must, P4

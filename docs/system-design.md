@@ -4342,5 +4342,9 @@ contract-tested), `types/currency.types.ts`, `hooks/queries/useCurrencies.ts`.
   the GST column, GST split and GST rows disappear from the form, view page, drawer and PDF (`totals.chargesGst`), and
   the API stores `gstType` null. Each quotation keeps its rate; a revision copies it. Older quotations kept their
   amounts; a non-INR one saved before has no rate until it is next saved.
-- Not converted: list scorecards add Grand Totals as they are, whatever the currency.
+- **Totals in rupees** (CRM-292): the Quotations scorecard's built-in totals (Grand Total, Actual (Before Tax), …) and
+  the High Value (₹1L+) pill count each quotation in rupees, amount × the rate it was saved with (`rupeeFactorSql` in
+  `quotation.listQuery.ts`; `rupeeFactor` in `lib/currencies.ts` for the search results view, which counts in the
+  browser). An older non-INR quotation without a rate counts in the cards but adds nothing to the money. An admin's own
+  amount fields are summed as entered.
 

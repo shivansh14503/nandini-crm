@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { quotationSearchSql } from './quotation.listQuery.js';
+import { quotationAmountExpr, quotationSearchSql, rupeeFactorSql } from './quotation.listQuery.js';
 
 const parts = (shown: string[]) => ({ extra: { shownNumbers: new Set(shown) } });
 
@@ -32,4 +32,14 @@ test('free text matches subject, organization and contact (not the retired title
 test('LIKE wildcards in the search are escaped', () => {
     const sql = quotationSearchSql('50%_off', parts([]))!;
     assert.ok(sql.values.every((v) => v === '%50[%][_]off%'));
+});
+
+test('scorecard totals count each quotation in rupees at its saved rate (CRM-292)', () => {
+    assert.match(rupeeFactorSql.sql, /CASE WHEN \[q\]\.\[currency\] = \? THEN CAST\(1 AS DECIMAL\(18, 6\)\) ELSE \[q\]\.\[exchangeRate\] END/);
+    assert.deepEqual(rupeeFactorSql.values, ['INR']);
+    const grand = quotationAmountExpr('builtin.grandTotal')!;
+    assert.match(grand.sql, /^\(\[q\]\.\[grandTotal\] \* \(CASE WHEN/);
+    const plusTax = quotationAmountExpr('builtin.subtotalPlusTax')!;
+    assert.match(plusTax.sql, /ISNULL\(\[q\]\.\[subtotal\], 0\) \+ ISNULL\(\[q\]\.\[totalTax\], 0\)\) \* \(CASE WHEN/);
+    assert.equal(quotationAmountExpr('builtin.noSuchTotal'), null);
 });

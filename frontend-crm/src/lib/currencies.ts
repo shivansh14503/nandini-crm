@@ -86,6 +86,13 @@ export function currencyLabel(value: string | null | undefined): string {
 /** GST is charged only on quotations in rupees (CRM-291): any other currency has no GST. */
 export const chargesGst = (currency: string | null | undefined): boolean => currencyCodeOf(currency) === BASE_CURRENCY;
 
+/**
+ * Rupees for one unit of a record's currency, to add amounts in different currencies up in rupees (CRM-292): 1 for
+ * INR, else the exchange rate the quotation was saved with; 0 when an older quotation in another currency has none.
+ */
+export const rupeeFactor = (currency: string | null | undefined, exchangeRate: number | null | undefined): number =>
+    chargesGst(currency) ? 1 : typeof exchangeRate === 'number' && exchangeRate > 0 ? exchangeRate : 0;
+
 /** Rupees for one unit of a currency: more than 0, at most this, 6 decimals. Same limits as the API. */
 export const MAX_EXCHANGE_RATE = 1_000_000;
 export const EXCHANGE_RATE_DECIMALS = 6;
