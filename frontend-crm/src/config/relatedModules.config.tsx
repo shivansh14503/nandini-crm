@@ -9,7 +9,7 @@ import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
 import StickyNote2OutlinedIcon from '@mui/icons-material/StickyNote2Outlined';
@@ -59,7 +59,7 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
     { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
-    { id: 'quotations', label: 'Quotations', icon: <RequestQuoteOutlinedIcon /> },
+    { id: 'quotations', label: 'Quotations', icon: <QuotationIcon /> },
     { id: 'products', label: 'Products / Line Items', icon: <Inventory2OutlinedIcon /> },
     { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
     { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },

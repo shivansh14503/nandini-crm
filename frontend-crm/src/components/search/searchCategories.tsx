@@ -5,7 +5,7 @@ import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumb
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import { QuotationIcon } from '@/components/common/QuotationIcon';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined';
 import type { SvgIconComponent } from '@mui/icons-material';
@@ -18,7 +18,7 @@ export const SEARCH_CATEGORY_META: Record<
 > = {
     leads: { label: 'Leads', singular: 'Lead', Icon: TrendingUpIcon, listHref: '/leads', color: MODULE_COLORS.leads },
     opportunities: { label: 'Opportunities', singular: 'Opportunity', Icon: WorkspacePremiumOutlinedIcon, listHref: '/opportunities', color: MODULE_COLORS.opportunities },
-    quotations: { label: 'Quotations', singular: 'Quotation', Icon: RequestQuoteOutlinedIcon, listHref: '/quotations', color: MODULE_COLORS.quotations },
+    quotations: { label: 'Quotations', singular: 'Quotation', Icon: QuotationIcon, listHref: '/quotations', color: MODULE_COLORS.quotations },
     organizations: { label: 'Organizations', singular: 'Organization', Icon: ApartmentIcon, listHref: '/organizations', color: MODULE_COLORS.organizations },
     contacts: { label: 'Contacts', singular: 'Contact', Icon: PersonOutlinedIcon, listHref: '/contacts', color: MODULE_COLORS.contacts },
     tickets: { label: 'Tickets', singular: 'Ticket', Icon: ConfirmationNumberOutlinedIcon, listHref: '/tickets', color: MODULE_COLORS.tickets },

@@ -2884,7 +2884,9 @@ longer in it; the address master and libphonenumber remain there through the lea
     each module from one summary request; the Related table (`RelatedRecordsTableView`) shows those rows at once,
     then pages, searches (debounced 250 ms, the module's own search box rules) and sorts the opened module on the
     server (25 / 50 / 100 a page). Only Activities and History are still filled from the record's own lists
-    (`useRelatedDatasets`, loaded for the opened tab only).
+    (`useRelatedDatasets`, loaded for the opened tab only). The open dock is as wide as its longest submodule name
+    needs (`useDockExpandedWidth`, measured in the page font, 240 to 360 px), so no name is cut off; the page makes
+    room for that same width when the dock is pinned (CRM-313).
   - Derived list columns read the row only: Quote Created / Quote Sent (`opportunityQuoteCreated` / `Sent`) and the
     contact Location (`contactLocation`) come from the server on every row source (`/query`, `/rows`,
     `POST /search/records`, `/api/related`), so no column hook loads quotations or organizations.

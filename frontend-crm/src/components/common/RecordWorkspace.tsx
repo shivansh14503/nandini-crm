@@ -10,6 +10,7 @@ import {
     DOCK,
     dockContentOffset,
     useDockAsButton,
+    useDockExpandedWidth,
     type DrawerStackContextValue,
 } from './Drawer';
 import { RelatedSecondaryDrawer, type SecondaryDrawerEntity } from './RelatedSecondaryDrawer';
@@ -87,9 +88,6 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [togglePinned]);
-    // Phones: the dock is a floating "Related" button, so the page keeps its full width.
-    const dockAsButton = useDockAsButton();
-    const sidebarWidth = dockAsButton ? 0 : dockContentOffset(pinned && !isSmallScreen);
 
     const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
     const [drawerEntity, setDrawerEntity] = useState<SecondaryDrawerEntity | null>(null);
@@ -107,6 +105,10 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     );
 
     const modules = useRelatedModulesForEntity(entityType, entity ?? null);
+    const dockWidth = useDockExpandedWidth(modules.map((m) => m.label));
+    // Phones: the dock is a floating "Related" button, so the page keeps its full width.
+    const dockAsButton = useDockAsButton();
+    const sidebarWidth = dockAsButton ? 0 : dockContentOffset(pinned && !isSmallScreen, dockWidth);
     const activeModule = modules.find((m) => m.id === activeModuleId);
 
     const selectModule = useCallback((moduleId: string) => {
@@ -136,6 +138,7 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
                 onModuleSelect={selectModule}
                 pinned={pinned}
                 onTogglePinned={togglePinned}
+                expandedWidth={dockWidth}
             />
 
             {/* The navbar (<header>) keeps the full width; only the page below it makes room for the floating dock. */}
