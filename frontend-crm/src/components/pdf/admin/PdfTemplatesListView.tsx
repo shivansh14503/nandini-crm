@@ -37,8 +37,18 @@ const actionIconSx = {
     '&:hover': { color: 'var(--crm-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' },
 } as const;
 
-/** `03 Dec 2026, 09:04 am` on the business clock (the company formats once saved); '—' when invalid. */
-const formatUpdated = (iso: string) => fmtInstant(iso, { legacyDate: 'DD MMM YYYY', legacyTime: 'hh:mm a' }) || '—';
+/** `03 Dec 2026, 09:04 am` on the business clock (the company formats once saved); '—' when empty or invalid. */
+const formatInstant = (iso: string | null) => fmtInstant(iso, { legacyDate: 'DD MMM YYYY', legacyTime: 'hh:mm a' }) || '—';
+
+/** A date column: the moment, and under it who did it (when known). */
+function WhenCell({ iso, by }: { iso: string | null; by?: string }) {
+    return (
+        <Box>
+            <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)', whiteSpace: 'nowrap' }}>{formatInstant(iso)}</Typography>
+            {by && <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>{by}</Typography>}
+        </Box>
+    );
+}
 
 type ModuleFilter = PdfModule | 'ALL';
 
@@ -140,17 +150,10 @@ export function PdfTemplatesListView() {
         { id: 'status', label: 'Status', align: 'center', render: (t) => <StatusChip tone={t.isActive ? 'active' : 'inactive'}>{t.isActive ? 'Active' : 'Inactive'}</StatusChip> },
         { id: 'type', label: 'Type', align: 'center', render: (t) => <StatusChip tone={t.isSystem ? 'system' : 'custom'}>{t.isSystem ? 'System' : 'Custom'}</StatusChip> },
         { id: 'page', label: 'Page', render: (t) => `${t.pageSize} · ${t.orientation === 'portrait' ? 'Portrait' : 'Landscape'}` },
-        {
-            id: 'updated',
-            label: 'Updated',
-            minWidth: 170,
-            render: (t) => (
-                <Box>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)' }}>{formatUpdated(t.updatedAt)}</Typography>
-                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>{t.updatedBy || t.createdBy}</Typography>
-                </Box>
-            ),
-        },
+        { id: 'updated', label: 'Last Modified', minWidth: 170, render: (t) => <WhenCell iso={t.updatedAt} by={t.updatedBy || t.createdBy} /> },
+        { id: 'created', label: 'Created At', minWidth: 170, render: (t) => <WhenCell iso={t.createdAt} by={t.createdBy} /> },
+        { id: 'activated', label: 'Activated Date', minWidth: 170, render: (t) => <WhenCell iso={t.activatedAt} /> },
+        { id: 'inactivated', label: 'Inactivated Date', minWidth: 170, render: (t) => <WhenCell iso={t.inactivatedAt} /> },
     ];
 
     const renderActions = (t: PdfTemplateListItem) => (

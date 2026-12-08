@@ -2084,6 +2084,10 @@ model PdfTemplate {
   isSystem     Boolean   @default(false)
   isDefault    Boolean   @default(false)
   isActive     Boolean   @default(true)
+  /// Last time the template became active (created / duplicated active, or switched on); null when unknown.
+  activatedAt   DateTime?
+  /// Last time the template became inactive (created inactive, switched off or deleted); null when never / unknown.
+  inactivatedAt DateTime?
   /// A4 | Letter | Legal
   pageSize     String    @db.NVarChar(10)
   /// portrait | landscape

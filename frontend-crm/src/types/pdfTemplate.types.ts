@@ -59,6 +59,9 @@ export interface PdfTemplateListItem {
     isSystem: boolean;
     isDefault: boolean;
     isActive: boolean;
+    /** Last time it was switched on / off (ISO); null when never / unknown. */
+    activatedAt: string | null;
+    inactivatedAt: string | null;
     pageSize: PageSize;
     orientation: Orientation;
     version: number;
