@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (157 migrations,
-> latest `20270209120000_dev_project_closing` (Jira CRM-311: closing columns, closing files, unique key per
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (158 migrations,
+> latest `20270209130000_advance_received_system_stage` (Jira CRM-315: Sales Stage Advance Received becomes a system
+> option); before it `20270209120000_dev_project_closing` (Jira CRM-311: closing columns, closing files, unique key per
 > category); before it `20270209110000_dev_project_versions` (Jira CRM-309); before it
 > `20270209100000_dev_project_rights` (Jira CRM-312: Send versions / Test & close rights); before it
 > `20270209090000_development_projects` (Jira CRM-307: `DevelopmentProject`, `DevelopmentProjectRequirement`,

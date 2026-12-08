@@ -8,3 +8,4 @@ export { DevelopmentProjectDetailDrawer, type DevelopmentProjectDetailDrawerProp
 export * from './DevelopmentProjectsMasterView';
 export * from './developmentProjectColumns';
 export * from './devProjectBadges';
+export { CreateDevProjectButton } from './CreateDevProjectButton';

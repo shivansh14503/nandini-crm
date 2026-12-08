@@ -158,6 +158,11 @@ export const OPPORTUNITY_COMMISSION_TYPES: string[] = ['Self', 'Other'];
 export const SMALL_COMMISSION_LIMIT = 1000;
 /** Sales Stage that needs a document: Add Document Yes, with the file (Upload Doc). */
 export const PO_SALES_STAGE = 'PO';
+/**
+ * Sales Stages at which an opportunity offers "Create Development Project" (owner's answer Q2, CRM-315). System options
+ * of `opportunity_sales_stage`, so an admin can rename but not remove them.
+ */
+export const DEV_PROJECT_SALES_STAGES: readonly string[] = ['PO', 'Advance Received', 'Closed Won'];
 
 export const OPPORTUNITY_DOCUMENT_OPTIONS: string[] = [
     'No',

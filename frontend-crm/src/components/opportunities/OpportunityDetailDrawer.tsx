@@ -18,6 +18,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { useOpportunity, useOpportunityQuoteReadiness, usePaginatedQuotations } from '@/hooks/queries';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 import { QuoteReadinessList, quoteReadinessMessage } from './QuoteReadinessList';
+import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 
 const quoteButtonSx = { fontSize: '0.78rem', textTransform: 'none', fontWeight: 700, height: 36, px: 1.8, borderRadius: '6px' } as const;
 
@@ -122,6 +123,7 @@ export function OpportunityDetailDrawer({
             emails={{ module: 'opportunities', id: opp.id }}
             recordAudit={opp}
             includeChangesTab={true}
+            footerActions={<CreateDevProjectButton opportunityId={opp.id} salesStage={opp.salesStage} />}
             primaryAction={{
                 label: 'Edit Opportunity',
                 onClick: handleEdit,
