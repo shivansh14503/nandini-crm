@@ -139,6 +139,9 @@ erDiagram
     Contact ||--o{ DevelopmentProject : "contact of"
     DevelopmentProject ||--o{ DevelopmentProjectRequirement : requirements
     DevelopmentProject ||--o{ DevelopmentProjectFile : files
+    DevelopmentProject ||--o{ DevelopmentProjectVersion : versions
+    DevelopmentProjectVersion ||--o{ DevelopmentProjectFile : "version files"
+    DevelopmentProject ||--o{ DevelopmentProjectComment : discussion
     RecordFile ||--o{ DevelopmentProjectFile : "file of"
     Quotation ||--o{ QuotationLineItem : lineItems
     Product ||--o{ OpportunityLineItem : "priced in"
@@ -1772,7 +1775,7 @@ auto-assignment's fallback), `consentText` NVARCHAR(MAX) NULL (a tick box is ask
 `ipAddress`, `userAgent`, `thankYouSent` BIT, `updatedAt`. Written in the same transaction as the lead or note it made.
 Indexes `(formId, submittedAt)`, `(submittedAt)`, `(outcome)`. Deleted after 400 days by the nightly purge.
 
-### 4.48 `DevelopmentProject`, `DevelopmentProjectRequirement`, `DevelopmentProjectFile` (Support › Development Projects, CRM-306)
+### 4.48 `DevelopmentProject`, `DevelopmentProjectRequirement`, `DevelopmentProjectFile`, `DevelopmentProjectVersion`, `DevelopmentProjectComment` (Support › Development Projects, CRM-306)
 
 Migration `20270209090000_development_projects` (Jira CRM-307). A Tally customization job: Support opens it, a
 developer sends versions, Support tests them, and the creator closes it (version loop, emails and closing come in later
@@ -1803,6 +1806,22 @@ missing: **Support Team** (projects: view / edit all, create, export; organizati
 **Developer Team** (projects: view Own, nothing else). Own = Developer (`assignedTo`) or creator.
 Migration `20270209100000_dev_project_rights` (CRM-312) adds the module's own rights: **Test & close** (`test`) to
 admin-panel roles and Support Team, **Send versions** (`develop`) to Developer Team.
+
+Migration `20270209110000_dev_project_versions` (CRM-309, the version loop):
+
+- `DevelopmentProject` gains `statusReason` NVARCHAR(MAX) NULL (why it is On Hold / Cancelled), `statusBeforeHold`
+  NULL (where Resume goes back to), `deployedOn` DATE NULL and `deploymentNotes` NVARCHAR(MAX) NULL (Mark deployed).
+- `DevelopmentProjectRequirement` gains `deliveredInVersion` INT NULL: the version number that delivered the line
+  (Delivered, then Done when that version passes; back to NULL / Open on Issues found or when it is Replaced).
+- `DevelopmentProjectVersion`: `projectId` (FK, cascade), `versionNumber` (UNIQUE per project, 1, 2 …), `comment`
+  NVARCHAR(MAX), `isFinal`, `result` (`Waiting` → `Passed` \| `Issues found`, or `Replaced` when a newer version
+  arrives first), `testNotes` NVARCHAR(MAX) NULL, `testedBy`, `testedAt`, `createdBy`, `createdAt`.
+- `DevelopmentProjectFile` gains `versionId` NULL (FK version, no action: the project's cascade removes both) and the
+  categories `version_tcp`, `version_screenshot`, `version_document`, `test_file`; the form's fields read only rows
+  without a version.
+- `DevelopmentProjectComment`: the Discussion tab: `projectId` (FK, cascade), `body` NVARCHAR(MAX), `isQuestion`,
+  `replyToId` NULL (the question it answers), `answeredAt` / `answeredBy` NULL (set by the first reply from someone
+  else), `createdBy`, `createdAt`; index `(projectId, createdAt)`.
 
 ## 5. Index strategy
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
-import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, requiredString, requiredText, tallySerialNoOptional, zodEmailOptional, zodPhoneOptional } from './common';
+import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, requiredLongText, requiredString, requiredText, tallySerialNoOptional, zodEmailOptional, zodPhoneOptional } from './common';
 
 // Same shapes the API accepts (backend-crm/src/validators/common.ts optionalAmountString / optionalDate).
 const AMOUNT_PATTERN = /^\d{1,16}(\.\d{1,2})?$/;
@@ -76,3 +76,33 @@ export const developmentProjectFormSchema = z
     });
 
 export type DevelopmentProjectFormSchemaType = z.infer<typeof developmentProjectFormSchema>;
+
+// ── The version loop (backend devProject.loop.validator.ts) ──────────────────
+
+/** Uploaded files of a dialog field (no default: the dialogs start every field empty). */
+const fileList = z.array(z.object({ id: z.string().min(1) }).passthrough());
+
+/** Send version: a comment and at least one TCP file. */
+export const sendVersionFormSchema = z.object({
+    comment: requiredLongText('Comment'),
+    isFinal: z.boolean(),
+    requirementIds: z.array(z.string()),
+    tcpFiles: fileList.refine((list) => list.length > 0, { message: 'Upload the TCP file of this version.' }),
+    screenshotFiles: fileList,
+    documentFiles: fileList,
+});
+export type SendVersionFormValues = z.infer<typeof sendVersionFormSchema>;
+
+/** Test a version: Issues found needs testing notes. */
+export const testVersionFormSchema = z
+    .object({
+        result: z.enum(['Passed', 'Issues found'], { message: 'Pick Passed or Issues found.' }),
+        notes: optionalLongText,
+        files: fileList,
+    })
+    .superRefine((input, ctx) => {
+        if (input.result === 'Issues found' && !input.notes?.trim()) {
+            ctx.addIssue({ code: 'custom', path: ['notes'], message: 'Write what is wrong, so the developer can fix it.' });
+        }
+    });
+export type TestVersionFormValues = z.infer<typeof testVersionFormSchema>;

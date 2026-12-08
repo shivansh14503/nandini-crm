@@ -102,6 +102,7 @@ export function DevelopmentProjectsMasterView({ view: initialView }: Development
     });
 
     const closeDrawer = useCallback(() => setDrawerId(null), []);
+    const notify = useCallback((message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity }), []);
     const goToFirstPage = useCallback(() => setPage(0), []);
 
     // ── Cards & counts ────────────────────────────────────────────────────────
@@ -365,6 +366,7 @@ export function DevelopmentProjectsMasterView({ view: initialView }: Development
                     open={Boolean(drawerProject)}
                     onClose={closeDrawer}
                     onEdit={(id) => router.push(ROUTES.DEVELOPMENT_PROJECT_EDIT(id))}
+                    onNotify={notify}
                 />
             }
             isDrawerOpen={Boolean(drawerProject)}

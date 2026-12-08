@@ -1,6 +1,14 @@
 import type { ApiResponse } from '../types/api.types';
-import type { DevelopmentProject, DevelopmentProjectPayload } from '../types/developmentProject.types';
+import type {
+    DevelopmentProject,
+    DevelopmentProjectComment,
+    DevelopmentProjectPayload,
+    DevelopmentProjectVersion,
+    TestResult,
+    VersionFileKey,
+} from '../types/developmentProject.types';
 import { apiClient } from './apiClient';
+import { notifyCrmUpdate } from './crmSync';
 import { createCrudService } from './base.service';
 import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 
@@ -16,6 +24,16 @@ const ENDPOINT = '/api/development-projects';
 
 const baseDevelopmentProjectService = createCrudService<DevelopmentProject, DevelopmentProjectPayload, Partial<DevelopmentProjectPayload>>(ENDPOINT);
 
+/** What Send version posts: file ids per file field. */
+export type SendVersionPayload = { comment: string; isFinal: boolean; requirementIds: string[] } & Record<VersionFileKey, string[]>;
+
+/** A version loop action: the saved project goes into this tab's caches and lists, as a save does. */
+async function projectAction(id: string, path: string, body: object = {}): Promise<DevelopmentProject> {
+    const project = (await apiClient.post<ApiResponse<DevelopmentProject>>(`${ENDPOINT}/${id}/${path}`, body)).data;
+    notifyCrmUpdate(ENDPOINT, id, project);
+    return project;
+}
+
 /** A user the Developer picker offers. */
 export interface DeveloperOption {
     username: string;
@@ -30,6 +48,21 @@ export const developmentProjectService = {
      */
     developers: async (): Promise<{ developers: DeveloperOption[]; everyone: boolean }> =>
         (await apiClient.get<ApiResponse<{ developers: DeveloperOption[]; everyone: boolean }>>(`${ENDPOINT}/developers`)).data,
+    // ── The version loop: each action answers the updated project ──────────────
+    versions: async (id: string): Promise<DevelopmentProjectVersion[]> =>
+        (await apiClient.get<ApiResponse<DevelopmentProjectVersion[]>>(`${ENDPOINT}/${id}/versions`)).data,
+    comments: async (id: string): Promise<DevelopmentProjectComment[]> =>
+        (await apiClient.get<ApiResponse<DevelopmentProjectComment[]>>(`${ENDPOINT}/${id}/comments`)).data,
+    addComment: async (id: string, body: { body: string; isQuestion?: boolean; replyToId?: string }): Promise<DevelopmentProjectComment> =>
+        (await apiClient.post<ApiResponse<DevelopmentProjectComment>>(`${ENDPOINT}/${id}/comments`, body)).data,
+    startDevelopment: (id: string) => projectAction(id, 'start-development'),
+    sendVersion: (id: string, body: SendVersionPayload) => projectAction(id, 'versions', body),
+    testVersion: (id: string, versionId: string, body: { result: TestResult; notes?: string; files: string[] }) =>
+        projectAction(id, `versions/${versionId}/test`, body),
+    deploy: (id: string, body: { deployedOn?: string; notes?: string }) => projectAction(id, 'deploy', body),
+    hold: (id: string, reason: string) => projectAction(id, 'hold', { reason }),
+    resume: (id: string) => projectAction(id, 'resume'),
+    cancel: (id: string, reason: string) => projectAction(id, 'cancel', { reason }),
     /** Server-side list: page, counts, export rows, ids, count and rows by id (POST /query, /summary, /export, /ids, /count, /rows). */
     ...createListQueryApi<DevelopmentProject, DevelopmentProjectListPill, DevelopmentProjectListBucket>(ENDPOINT),
 };

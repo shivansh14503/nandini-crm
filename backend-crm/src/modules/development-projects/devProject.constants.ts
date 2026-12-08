@@ -79,3 +79,30 @@ export type ProjectFileCategory = (typeof PROJECT_FILE_FIELDS)[number]['category
 export const MAX_FILES_PER_FIELD = 20;
 /** Most requirement lines one project holds. */
 export const MAX_REQUIREMENTS = 200;
+
+// ── The version loop (step 3, CRM-309) ───────────────────────────────────────
+
+/** A version's test result: Waiting for Support, Passed, Issues found, or Replaced by a newer version before its test. */
+export const VERSION_RESULTS = ['Waiting', 'Passed', 'Issues found', 'Replaced'] as const;
+export type VersionResult = (typeof VERSION_RESULTS)[number];
+
+/** Results Support picks when testing a version. */
+export const TEST_RESULTS = ['Passed', 'Issues found'] as const;
+export type TestResult = (typeof TEST_RESULTS)[number];
+
+/** A version's file fields (the Send version dialog) and their DevelopmentProjectFile categories. */
+export const VERSION_FILE_FIELDS = [
+    { key: 'tcpFiles', category: 'version_tcp', label: 'TCP File' },
+    { key: 'screenshotFiles', category: 'version_screenshot', label: 'Screenshots' },
+    { key: 'documentFiles', category: 'version_document', label: 'Documentation' },
+] as const;
+export type VersionFileKey = (typeof VERSION_FILE_FIELDS)[number]['key'];
+
+/** Files Support attaches to a test result (error screenshots, updated sample data). */
+export const TEST_FILE_CATEGORY = 'test_file';
+
+/** Statuses from which the developer may start development (or ask a question that moves it to verification). */
+export const DEV_PROJECT_BEFORE_DEVELOPMENT: readonly DevProjectStatus[] = ['Project Created', 'Requirement Verification'];
+
+/** Statuses in which no action other than Resume (On Hold) or none at all (closed, cancelled) is open. */
+export const DEV_PROJECT_PAUSED_STATUSES: readonly DevProjectStatus[] = ['On Hold', 'Project Closed', 'Cancelled'];

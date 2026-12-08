@@ -38,8 +38,8 @@ const STATUS_TONE: Record<RequirementStatus, { color: string; bg: string; border
     Done: { color: 'var(--mui-palette-success-main)', bg: 'var(--mui-palette-success-soft)', border: 'var(--mui-palette-success-softBorder)' },
 };
 
-/** A requirement line's status (Open / Delivered / Done) as a small pill. */
-export function RequirementStatusChip({ status }: { status: RequirementStatus }) {
+/** A requirement line's status (Open / Delivered in V2 / Done in V2) as a small pill. */
+export function RequirementStatusChip({ status, version }: { status: RequirementStatus; version?: number }) {
     const tone = STATUS_TONE[status] ?? STATUS_TONE.Open;
     return (
         <Box
@@ -58,13 +58,13 @@ export function RequirementStatusChip({ status }: { status: RequirementStatus })
                 border: `1px solid ${tone.border}`,
             }}
         >
-            {status}
+            {version && status !== 'Open' ? `${status} in V${version}` : status}
         </Box>
     );
 }
 
 /** The checklist read only: numbered lines with their status (view mode and the drawer). */
-export function RequirementList({ lines }: { lines: readonly { id?: string; text: string; status?: RequirementStatus }[] }) {
+export function RequirementList({ lines }: { lines: readonly { id?: string; text: string; status?: RequirementStatus; deliveredInVersion?: number }[] }) {
     return (
         <Box component="ol" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
             {lines.map((line, index) => (
@@ -75,7 +75,7 @@ export function RequirementList({ lines }: { lines: readonly { id?: string; text
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <ClampedText sx={{ fontSize: '0.88rem', color: 'var(--crm-slate-900)' }}>{line.text}</ClampedText>
                     </Box>
-                    {line.status && <RequirementStatusChip status={line.status} />}
+                    {line.status && <RequirementStatusChip status={line.status} version={line.deliveredInVersion} />}
                 </Box>
             ))}
         </Box>
@@ -156,7 +156,7 @@ export function RequirementChecklistField({ label = 'Customization Requirement C
                             </Box>
                             {item.status && item.status !== 'Open' && (
                                 <Box sx={{ pt: 1.1 }}>
-                                    <RequirementStatusChip status={item.status} />
+                                    <RequirementStatusChip status={item.status} version={item.deliveredInVersion} />
                                 </Box>
                             )}
                             <Tooltip title="Remove requirement">

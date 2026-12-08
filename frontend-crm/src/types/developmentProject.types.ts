@@ -13,6 +13,8 @@ export interface DevelopmentProjectRequirement {
     text: string;
     /** Set by the server; new lines are Open. */
     status?: RequirementStatus;
+    /** Number of the version that delivered the line (Delivered / Done). */
+    deliveredInVersion?: number;
 }
 
 /** The project's file fields, in form order (`category` is how the API files them). */
@@ -73,6 +75,11 @@ export interface DevelopmentProject extends DevelopmentProjectFormData {
     /** Project Amount less the Advance Amount; `''` without a Project Amount. */
     balanceDue: string;
     requirements: (DevelopmentProjectRequirement & { id: string; status: RequirementStatus })[];
+    /** Why the project is On Hold or Cancelled (`''` otherwise). */
+    statusReason: string;
+    /** `YYYY-MM-DD` the final version went live (`''` until Mark deployed). */
+    deployedOn: string;
+    deploymentNotes: string;
     createdAt: string;
     updatedAt: string;
     createdBy: string;
@@ -141,4 +148,58 @@ export function toDevelopmentProjectPayload(values: DevelopmentProjectFormData):
         lastRunningTdlFiles: values.lastRunningTdlFiles.map((f) => f.id),
         excelTemplateFiles: values.excelTemplateFiles.map((f) => f.id),
     };
+}
+
+// ─── The version loop (step 3) ────────────────────────────────────────────────
+
+/** A version's test result: Waiting for Support, Passed, Issues found, or Replaced by a newer version first. */
+export type VersionResult = 'Waiting' | 'Passed' | 'Issues found' | 'Replaced';
+export const TEST_RESULTS = ['Passed', 'Issues found'] as const;
+export type TestResult = (typeof TEST_RESULTS)[number];
+
+/** A version's file fields (the Send version dialog), in order. */
+export const VERSION_FILE_FIELDS = [
+    { key: 'tcpFiles', label: 'TCP File', hint: 'The compiled TDL to test (required)' },
+    { key: 'screenshotFiles', label: 'Screenshots', hint: 'What this version looks like' },
+    { key: 'documentFiles', label: 'Documentation', hint: 'Notes or a manual for this version' },
+] as const;
+export type VersionFileKey = (typeof VERSION_FILE_FIELDS)[number]['key'];
+
+/** One delivery from the developer and its test result. */
+export type DevelopmentProjectVersion = {
+    id: string;
+    versionNumber: number;
+    comment: string;
+    isFinal: boolean;
+    result: VersionResult;
+    testNotes: string;
+    testedBy: string;
+    testedAt: string;
+    testFiles: RecordFile[];
+    /** Requirement line ids this version delivered. */
+    deliveredRequirementIds: string[];
+    createdBy: string;
+    createdAt: string;
+} & Record<VersionFileKey, RecordFile[]>;
+
+/** A message on the Discussion tab; a question stays unanswered until someone else replies to it. */
+export interface DevelopmentProjectComment {
+    id: string;
+    body: string;
+    isQuestion: boolean;
+    replyToId: string;
+    answeredBy: string;
+    answeredAt: string;
+    createdBy: string;
+    createdAt: string;
+}
+
+/** Statuses before development starts (Start development is offered). */
+export const DEV_PROJECT_BEFORE_DEVELOPMENT: readonly string[] = ['Project Created', 'Requirement Verification'];
+
+/** Who the project waits on, by status (the drawer header's "Waiting on"). */
+export function devProjectWaitingOn(status: string): 'Developer' | 'Support' | '' {
+    if (['Project Created', 'Requirement Verification', 'Development Started', 'Rework In Progress'].includes(status)) return 'Developer';
+    if (['Testing In Progress', 'Final Testing', 'Ready for Deployment', 'Deployed'].includes(status)) return 'Support';
+    return '';
 }
