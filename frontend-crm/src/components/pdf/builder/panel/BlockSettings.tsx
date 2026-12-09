@@ -4,7 +4,7 @@ import React from 'react';
 import { Box, Button, Checkbox, IconButton, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { BLOCK_LABELS, columnHidesWhenEmpty, newId, type Block, type BlockOf, type BlockType } from '@/lib/pdf-document';
+import { BLOCK_LABELS, columnHidesWhenEmpty, newId, type Block, type BlockOf, type BlockType, type TermsNameDisplay, type TermsSectionKey } from '@/lib/pdf-document';
 import type { PdfFieldDefinition } from '@/types/pdfTemplate.types';
 import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
@@ -463,6 +463,13 @@ function TotalsSettings({ block, set, disabled, accent }: Props<'totals'>) {
     );
 }
 
+const TERMS_SECTION_LABELS: Record<TermsSectionKey, string> = { paymentTerms: 'Payment Terms', termsAndConditions: 'Terms & Conditions', remarks: 'Remarks' };
+const TERMS_NAME_OPTIONS: { value: TermsNameDisplay; label: string }[] = [
+    { value: 'subheading', label: 'Line under the title' },
+    { value: 'inTitle', label: 'In the title' },
+    { value: 'hidden', label: 'Hidden' },
+];
+
 function TermsSettings({ block, set, disabled, accent }: Props<'terms'>) {
     const p = block.props;
     return (
@@ -482,6 +489,28 @@ function TermsSettings({ block, set, disabled, accent }: Props<'terms'>) {
                     </DragList>
                 </Box>
             </Field>
+            {p.sections.some((s) => s.key !== 'remarks') && (
+                <Field label="Set name" hint="Name of the Payment Terms / Terms & Conditions picked on the quotation">
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                        {p.sections.map((s, i) =>
+                            s.key === 'remarks' ? null : (
+                                <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                                    <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', flex: '0 0 42%', minWidth: 0, overflowWrap: 'anywhere' }}>{s.title || TERMS_SECTION_LABELS[s.key]}</Typography>
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <SelectInput
+                                            value={s.nameDisplay ?? 'subheading'}
+                                            onChange={(v) => set((pp) => void (v === 'subheading' ? delete pp.sections[i].nameDisplay : (pp.sections[i].nameDisplay = v)))}
+                                            options={TERMS_NAME_OPTIONS}
+                                            disabled={disabled}
+                                            ariaLabel={`${TERMS_SECTION_LABELS[s.key]} set name`}
+                                        />
+                                    </Box>
+                                </Box>
+                            ),
+                        )}
+                    </Box>
+                </Field>
+            )}
             <SwitchRow label="Show section titles" checked={p.showTitles} onChange={(v) => set((pp) => void (pp.showTitles = v))} disabled={disabled} />
             <Field label="Title colour">
                 <ColorInput value={p.titleColor} onChange={(v) => set((pp) => void (pp.titleColor = v ?? 'accent'))} accent={accent} allowNone={false} disabled={disabled} ariaLabel="Title colour" />

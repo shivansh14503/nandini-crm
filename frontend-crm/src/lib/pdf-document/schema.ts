@@ -223,7 +223,12 @@ export const TOTAL_ROW_KEYS = ['totalAmount', 'totalDiscount', 'lumpSumDiscount'
 const totalRowSchema = z.object({ key: z.enum(TOTAL_ROW_KEYS), label: shortText(60), visible: z.boolean(), hideIfZero: z.boolean() });
 
 export const TERMS_SECTION_KEYS = ['paymentTerms', 'termsAndConditions', 'remarks'] as const;
-const termsSectionSchema = z.object({ key: z.enum(TERMS_SECTION_KEYS), title: shortText(80), visible: z.boolean() });
+export type TermsSectionKey = (typeof TERMS_SECTION_KEYS)[number];
+/** Where a Payment Terms / Terms & Conditions section prints the name of the set the quotation picked (Jira CRM-354).
+ *  Missing means `subheading`; the Remarks section has no set name and ignores it. */
+export const TERMS_NAME_DISPLAYS = ['subheading', 'inTitle', 'hidden'] as const;
+export type TermsNameDisplay = (typeof TERMS_NAME_DISPLAYS)[number];
+const termsSectionSchema = z.object({ key: z.enum(TERMS_SECTION_KEYS), title: shortText(80), visible: z.boolean(), nameDisplay: z.enum(TERMS_NAME_DISPLAYS).optional() });
 
 /** The rows a Bank Details block can print, keys of `company.bankAccounts[]` (Jira CRM-350). */
 export const BANK_DETAIL_KEYS = ['accountName', 'bankName', 'accountNo', 'ifscCode', 'typeOfAccount', 'bankAddress', 'upiId', 'swiftCode'] as const;

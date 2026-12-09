@@ -2759,6 +2759,11 @@ flowchart LR
   the default account or all active accounts one under another, with its own row list (show / rename / drag to
   reorder; rows with no value are left out) and drops out of the PDF when the company has no account. The template
   preview's sample data has two accounts.
+- **Terms set name (CRM-354):** the Terms block's Payment Terms and Terms & Conditions sections print the name of the
+  set picked on the quotation (`terms.paymentTerms` / `terms.termsAndCondition`, from the Quotation Settings library)
+  per section option `nameDisplay`: `subheading` (bold line under the title, the default, also for older templates),
+  `inTitle` ("Terms & Conditions – Export Terms"; with section titles off it falls back to the line) or `hidden`.
+  Remarks has no set name. Set in the builder's Terms block settings under "Set name".
 - **Empty line-item columns (CRM-347):** each Line items column has a "Hide when empty" option (`hideIfEmpty`;
   omitted = on for Description, Note and Discount, off for the rest, so older templates hide them too). A column
   that is blank, `-` or zero on every line item is left out of the table in the PDF and the builder canvas alike
