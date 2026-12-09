@@ -10,7 +10,6 @@ export * from './SectionCard';
 export * from './EmailRow';
 export * from './FieldNotice';
 export * from './ExistingRecordMatches';
-export * from './useExistingRecordCheck';
 export * from './useDuplicateCheck';
 export * from './useDuplicateConfirm';
 export * from './DuplicateWarningDialog';

@@ -12,6 +12,7 @@ import { MODULE_LABELS } from '@/lib/duplicates/catalog';
 import {
     DUP_MODULES,
     MAX_RULES_PER_MODULE,
+    RULES_DOC_VERSION,
     compileRulesDoc,
     defaultRulesFor,
     validateModuleRules,
@@ -127,7 +128,7 @@ export function DuplicateRulesView() {
             return;
         }
         try {
-            await save.mutateAsync({ version: 1, modules: draft });
+            await save.mutateAsync({ version: RULES_DOC_VERSION, modules: draft });
             setToast({ open: true, severity: 'success', message: 'Duplicate rules saved. They apply to the next record anyone saves.' });
         } catch (err) {
             if (isConflict(err)) setConflict(true);
@@ -204,7 +205,8 @@ export function DuplicateRulesView() {
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
                         What counts as a duplicate in each module, and whether a match blocks the save, warns with a link to the existing record, or is only
-                        shown while typing. Forms, the API, Convert Lead, imports and restores all follow these rules.
+                        shown while typing. Every way a record is saved follows these rules on the server: the forms (which also show matches as you type),
+                        quick create, Convert Lead, imports, mass update, restores, merges, web forms and IndiaMART.
                     </Typography>
                 </Box>
             </Box>

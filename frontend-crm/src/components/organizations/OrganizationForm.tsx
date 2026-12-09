@@ -40,7 +40,7 @@ import { fieldFormName, moduleFields, validateConfiguredFields, type ConfigValid
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { FormStepwise } from '@/components/forms/formStepwise';
 import { useDropdownDefaults, withDropdownDefaults } from '@/components/forms/rhf/useDropdownDefaults';
-import { useTaxIdDuplicateCheck } from '@/components/forms/rhf/useTaxIdDuplicateCheck';
+import { useDuplicateFieldCheck } from '@/components/forms/rhf/useDuplicateFieldCheck';
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { withDefaultAssignee } from '@/components/forms/rhf/useRhfForm';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
@@ -67,6 +67,9 @@ export const ORGANIZATION_FORM_TABS: (FormTabDefinition & { id: TabKey })[] = [
 ];
 
 /** Country/state pairs normalised to the ISO address master when a saved organization is loaded. */
+/** The organization form's fields a duplicate rule can be on, besides the name (its own check). */
+const ORGANIZATION_DUPLICATE_FIELDS = ['gstNumber', 'panNumber'] as const;
+
 const ORGANIZATION_ADDRESS_PAIRS = [
     ['billingCountry', 'billingState'],
     ['shippingCountry', 'shippingState'],
@@ -278,7 +281,8 @@ export default function OrganizationForm({
     });
     const formConfigs = useFormConfigs();
     // GSTIN / PAN another organization already uses are shown as soon as they're fully typed (blocked when a rule blocks).
-    const { notices: taxIdNotices } = useTaxIdDuplicateCheck(methods, { owner: 'organization', excludeId: organizationId, enabled: mode !== 'view' });
+    // (The organization name has its own check with suggestions, `useOrganizationNameCheck`, on the same rules.)
+    const { notices: taxIdNotices } = useDuplicateFieldCheck(methods, { module: 'organizations', fields: ORGANIZATION_DUPLICATE_FIELDS, recordId: organizationId, enabled: mode !== 'view' });
     // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     // Configuration loaded (or changed) after the form opened: untouched dropdowns follow, in the mirror too.

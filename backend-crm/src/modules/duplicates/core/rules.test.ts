@@ -8,6 +8,8 @@ import {
     describeRule,
     DUP_MODULES,
     ensureFloors,
+    RULES_DOC_VERSION,
+    upgradeRulesDoc,
     rulesEqualDefaults,
     validateModuleRules,
     validateRulesDoc,
@@ -116,9 +118,33 @@ describe('validateModuleRules', () => {
         assert.match(check([adminRule({ label: '   ' })]), /Give the rule a name/);
         assert.match(check([adminRule({ label: 'x'.repeat(81) })]), /at most 80/);
         assert.match(check([adminRule(), adminRule()]), /same id/);
-        const many = Array.from({ length: 19 }, (_, i) => adminRule({ id: `r_${String(i).padStart(10, '0')}` }));
+        // Off but one, so they don't overlap each other.
+        const many = Array.from({ length: 19 }, (_, i) => adminRule({ id: `r_${String(i).padStart(10, '0')}`, enabled: i === 0 }));
         assert.match(check(many), /at most 20 rules/);
         assert.equal(check(many.slice(0, 18)), '');
+    });
+
+    it('refuses two enabled rules comparing one field the same way with one column (CRM-357), unless lenient', () => {
+        const second = adminRule({ id: 'r_bbbbbbbbbb', label: 'Office phone again', targets: [{ module: 'contacts', fields: ['officePhone'], scope: 'live' }], action: 'block' });
+        const list = [...defaultRulesFor('contacts'), adminRule(), second];
+        const issues = validateModuleRules('contacts', list);
+        assert.deepEqual(
+            issues.map((i) => i.path),
+            [
+                [3, 'targets'],
+                [2, 'targets'],
+            ],
+        );
+        assert.match(issues[0].message, /"Same office phone" already compares Office phone with Contacts \(Office phone\)/);
+        assert.match(issues[1].message, /"Office phone again" also compares/);
+        // Turned off, a different column, or another comparison: fine.
+        assert.deepEqual(validateModuleRules('contacts', [...defaultRulesFor('contacts'), adminRule(), { ...second, enabled: false }]), []);
+        assert.deepEqual(validateModuleRules('contacts', [...defaultRulesFor('contacts'), adminRule({ targets: [{ module: 'contacts', fields: ['mobile'], scope: 'live' }] }), second]), []);
+        // The stored rules still compile (a list saved before this check keeps working).
+        assert.deepEqual(validateModuleRules('contacts', list, { strict: false }), []);
+        const compiled = compileRulesDoc({ version: 2, modules: { contacts: list } });
+        assert.deepEqual(compiled.fallbacks, []);
+        assert.equal(compiled.modules.contacts.length, list.length);
     });
 
     it('keeps ids unique across the document', () => {
@@ -148,6 +174,46 @@ describe('compileRulesDoc', () => {
         const fixed = ensureFloors('organizations', altered)[0];
         assert.equal(fixed.action, 'block');
         assert.equal(fixed.label, 'Taken');
+    });
+});
+
+describe('upgradeRulesDoc (CRM-357)', () => {
+    const v1Gstin = (over: Partial<DuplicateRule> = {}): DuplicateRule => ({
+        ...defaultRulesFor('leads').find((r) => r.id === 'leads.gstin')!,
+        targets: [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }],
+        ...over,
+    });
+    const leadsOf = (rule: DuplicateRule) => defaultRulesFor('leads').map((r) => (r.id === rule.id ? rule : r));
+
+    it('makes the built-in lead GSTIN rule compare with organizations too', () => {
+        assert.deepEqual(
+            DEFAULT_RULES.leads.find((r) => r.id === 'leads.gstin')?.targets,
+            [
+                { module: 'leads', fields: ['gstNumber'], scope: 'open' },
+                { module: 'organizations', fields: ['gstNumber'], scope: 'live' },
+            ],
+        );
+        assert.equal(defaultRulesDoc().version, RULES_DOC_VERSION);
+    });
+
+    it("upgrades a version 1 lead GSTIN rule still on version 1's targets, keeping its name, action and switch", () => {
+        const doc = { version: 1 as const, modules: { leads: leadsOf(v1Gstin({ label: 'GST taken', action: 'block', enabled: false })) } };
+        const up = upgradeRulesDoc(doc);
+        assert.equal(up.version, 2);
+        const rule = up.modules.leads!.find((r) => r.id === 'leads.gstin')!;
+        assert.deepEqual(rule.targets.map((t) => t.module), ['leads', 'organizations']);
+        assert.equal(rule.label, 'GST taken');
+        assert.equal(rule.action, 'block');
+        assert.equal(rule.enabled, false);
+        // The rules in force compare with organizations.
+        assert.deepEqual(compileRulesDoc(doc).modules.leads.find((r) => r.id === 'leads.gstin')!.targets.map((t) => t.module), ['leads', 'organizations']);
+    });
+
+    it('keeps targets an admin changed, and leaves version 2 alone', () => {
+        const live = v1Gstin({ targets: [{ module: 'leads', fields: ['gstNumber'], scope: 'live' }] });
+        assert.deepEqual(upgradeRulesDoc({ version: 1 as const, modules: { leads: leadsOf(live) } }).modules.leads!.find((r) => r.id === 'leads.gstin')!.targets, live.targets);
+        const v2 = { version: 2 as const, modules: { leads: leadsOf(v1Gstin()) } };
+        assert.equal(upgradeRulesDoc(v2), v2);
     });
 });
 

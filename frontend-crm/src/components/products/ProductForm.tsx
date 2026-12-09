@@ -18,7 +18,7 @@ import { ACTIVE_PRODUCT_STATUS, type ProductFormData } from '@/types/product.typ
 import { productService } from '@/services';
 import { ApiClientError } from '@/services/apiClient';
 import { useProduct, useProductManufacturers } from '@/hooks/queries/useProducts';
-import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
+import { KEEP_USER_EDITS, recordSaveGate, useDuplicateFieldCheck, useRecordFormSync } from '@/components/forms/rhf';
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { FORM_CONFIGS_QUERY_KEY, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { PRODUCT_CATEGORIES } from '@/types/lead.types';
@@ -63,6 +63,9 @@ const NO_MANUFACTURERS: readonly string[] = [];
 const CONTRACT_CREATE_OPTIONS = ['Yes', 'No'];
 
 // ─── Default Form State ────────────────────────────────────────────────────────
+/** The product form's fields a duplicate rule can be on. */
+const PRODUCT_DUPLICATE_FIELDS = ['productName'] as const;
+
 const DEFAULT_FORM: ProductFormData = {
     productName: '',
     hsnCode: '',
@@ -118,6 +121,8 @@ export default function ProductForm({
     const { reset, control, formState } = methods;
     // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
+    // The product name is checked against the duplicate rules as it is typed, like every record form's rule fields.
+    const { notices: duplicateNotices } = useDuplicateFieldCheck(methods, { module: 'products', fields: PRODUCT_DUPLICATE_FIELDS, recordId: productId, enabled: mode !== 'view' });
     const { isDirty, isSubmitting } = formState;
     const productName = useWatch({ control, name: 'productName' });
     const [recordCode, setRecordCode] = useState('');
@@ -244,6 +249,7 @@ export default function ProductForm({
                                 label="Product Name"
                                 required
                                 placeholder="Enter product name"
+                                notice={duplicateNotices.productName}
                             />
                             <RhfSelect<ProductFormData>
                                 name="productCategory"

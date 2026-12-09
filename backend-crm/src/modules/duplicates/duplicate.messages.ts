@@ -51,7 +51,8 @@ export function duplicateMessage(hit: MessageHit, shown: ReadonlySet<string>): s
     if (!hit.visible) return `${fieldLabel} ${hit.value} is already on ${article} ${noun} you can't open.`;
     const code = shownCode(hit.target.module, hit.target.code, shown);
     const own = hit.target.module === hit.subjectModule;
-    switch (own ? hit.rule.id : '') {
+    // A lead's GSTIN names its holder whether that is a lead or an organization.
+    switch (own || hit.rule.id === 'leads.gstin' ? hit.rule.id : '') {
         case 'contacts.mobile':
             if (hit.target.matchedField === 'mobile') return `A contact with mobile ${hit.value} already exists (${code ? `${code} · ${hit.target.name}` : hit.target.name}).`;
             break;

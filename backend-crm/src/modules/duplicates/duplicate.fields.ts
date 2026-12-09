@@ -20,8 +20,8 @@ const asObject = (value: unknown): Record<string, unknown> =>
 
 /**
  * The rule fields (FIELD_CATALOG keys) of an input, DTO or row. Emails may be a string, a list of strings or a list of
- * `{ email }`. An organization's GSTIN counts only for a GST registration type (as `gstFor` stores it) when the source
- * says which type it is.
+ * `{ email }`. A lead's or organization's GSTIN counts only for a GST registration type (as `gstFor` stores it) when the
+ * source says which type it is.
  */
 export function subjectValues(module: DupModule, source: unknown): Record<string, unknown> {
     const record = asObject(source);
@@ -29,7 +29,7 @@ export function subjectValues(module: DupModule, source: unknown): Record<string
     for (const field of Object.keys(FIELD_CATALOG[module])) {
         if (record[field] !== undefined) values[field] = record[field];
     }
-    if (module === 'organizations' && 'registrationType' in record && !isGstRegistrationType(record.registrationType as string | null | undefined)) {
+    if ((module === 'organizations' || module === 'leads') && 'registrationType' in record && !isGstRegistrationType(record.registrationType as string | null | undefined)) {
         values.gstNumber = null;
     }
     return values;

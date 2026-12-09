@@ -23,13 +23,12 @@ import {
     RhfEmailList,
     RhfDateTimeField,
     LockedInputs,
-    ExistingRecordMatches,
     FieldNotice,
-    useExistingRecordCheck,
     useLeadSourceDetails,
     PartnerCompanyLookup,
     ReferredByLookup,
 } from '@/components/forms';
+import type { DuplicateFieldCheck } from '@/components/forms/rhf';
 import { isGstRegistrationType } from '@/config/constants';
 import {
     LEAD_SOURCES,
@@ -64,7 +63,6 @@ import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
 const CONVERT_ONLY_STATUSES = ['Converted'];
 
 export interface LeadOverviewSectionProps {
-    leadId?: string;
     /** Top-right toast of the form (e.g. "previous follow-up has expired"). */
     notify?: (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
     /** Told while the user still owes the next follow-up decision; the form refuses to save until it's made. */
@@ -74,8 +72,11 @@ export interface LeadOverviewSectionProps {
     /** The saved lead's status and Rating (edit), to tell closing / reopening apart and say which Rating stays. */
     savedStatus?: string;
     savedRating?: string;
-    /** Records already using the GSTIN that a duplicate rule warns about (`useTaxIdDuplicateCheck` in the form). */
-    gstNotice?: React.ReactNode;
+    /**
+     * The duplicate rules' notes per field (`useDuplicateFieldCheck` in the form): Mobile, Other Phone, Name, GST Number
+     * and, per address, Email.
+     */
+    duplicateNotices?: Pick<DuplicateFieldCheck, 'notices' | 'listNotices'>;
     /** A new lead while lead auto-assignment is on (AUT-02): Assigned To is optional, blank lets the rules pick. */
     autoAssign?: boolean;
 }
@@ -105,7 +106,7 @@ function ClosingNote({ rating }: { rating: string }) {
 }
 
 /** Overview tab of the Lead form. Must be rendered inside a `FormProvider<LeadFormData>`. */
-export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, onDecisionChange, savedStatus = '', savedRating = '', gstNotice, autoAssign = false }: LeadOverviewSectionProps = {}) {
+export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisionChange, savedStatus = '', savedRating = '', duplicateNotices, autoAssign = false }: LeadOverviewSectionProps = {}) {
     const getOptions = useDropdownOptionsGetter();
     const { control, setValue, getValues, getFieldState } = useFormContext<LeadFormData>();
     const { mode } = useFormMode();
@@ -134,27 +135,8 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
     const followUpLocked = isEdit && !response.trim();
     const followUpActivities = useFollowUpActivitiesOn();
 
-    // Informational only: lists (and links to) the records that already use the mobile / email; never blocks the save.
-    const mobile = useWatch({ control, name: 'mobile' });
-    const emailAddress = useWatch({ control, name: 'emailAddress' });
-    const { mobileMatches, emailMatches } = useExistingRecordCheck({
-        mobile,
-        emailAddress,
-        excludeId: leadId,
-        owner: 'lead',
-        enabled: mode !== 'view',
-    });
-    const mobileNotice = mobileMatches.length > 0 ? <ExistingRecordMatches matches={mobileMatches} title="Mobile already in CRM" /> : undefined;
-    const emailNotices = React.useMemo(
-        () =>
-            Object.fromEntries(
-                Object.entries(emailMatches).map(([email, matches]) => [
-                    email,
-                    <ExistingRecordMatches key={email} matches={matches} title="Email already in CRM" />,
-                ])
-            ),
-        [emailMatches]
-    );
+    const notices = duplicateNotices?.notices ?? {};
+    const emailNotices = duplicateNotices?.listNotices?.emailAddress;
     const turnoverOptions = getOptions('lead_turnover', LEAD_TURNOVER_RANGES);
     const employeeOptions = getOptions('lead_employee_range', LEAD_EMPLOYEE_RANGES);
     const leadSourceOptions = getOptions('shared_lead_source', LEAD_SOURCES);
@@ -212,9 +194,9 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
             {/* ── Contact person ── */}
             <FormSection icon={<PersonOutlineOutlinedIcon />} label="CONTACT PERSON">
                 <FormGrid columns={3}>
-                    <RhfTextField<LeadFormData> name="name" label="Name" required personName hint="Contact person name" placeholder="Enter contact person name" />
-                    <RhfPhoneField<LeadFormData> name="mobile" label="Mobile" required hint="Primary number" notice={mobileNotice} />
-                    <RhfPhoneField<LeadFormData> name="otherPhone" label="Other Phone" hint="Landline / alternate" placeholder="e.g. 0114567890" />
+                    <RhfTextField<LeadFormData> name="name" label="Name" required personName hint="Contact person name" placeholder="Enter contact person name" notice={notices.name} />
+                    <RhfPhoneField<LeadFormData> name="mobile" label="Mobile" required hint="Primary number" notice={notices.mobile} />
+                    <RhfPhoneField<LeadFormData> name="otherPhone" label="Other Phone" hint="Landline / alternate" placeholder="e.g. 0114567890" notice={notices.otherPhone} />
                     <RhfSelect<LeadFormData> name="designation" label="Designation" options={LEAD_DESIGNATIONS} placeholder="Select Designation" />
                     <RhfSelect<LeadFormData> name="department" label="Department" options={LEAD_DEPARTMENTS} placeholder="Select Department" />
                     <RhfEmailList name="emailAddress" emailNotices={emailNotices} />
@@ -265,7 +247,7 @@ export function LeadOverviewSection({ leadId, notify, onDecisionPendingChange, o
                             hint="15-character GSTIN"
                             placeholder="e.g. 06AFZFS3757G1Z9"
                             maxLength={FIELD_MAX_LENGTH.gstin}
-                            notice={gstNotice}
+                            notice={notices.gstNumber}
                         />
                     )}
                     <RhfSelect<LeadFormData> name="turnover" label="Turnover" hint="Annual bracket" options={turnoverOptions} placeholder="Select Turnover" />

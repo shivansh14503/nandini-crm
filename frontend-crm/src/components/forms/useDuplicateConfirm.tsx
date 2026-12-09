@@ -31,7 +31,7 @@ export interface DuplicateConfirm {
 /**
  * Duplicate rules (DAT-01): server first. A form saves as usual; when the save answers 409 DUPLICATE_WARNING the user
  * sees the possible duplicates and may save anyway (the server re-checks and audits it) or go back. The as-you-type
- * notes (`useExistingRecordCheck`, `useTaxIdDuplicateCheck`) already show matches while the user types.
+ * notes (`useDuplicateFieldCheck`) already show matches while the user types.
  */
 export function useDuplicateConfirm(): DuplicateConfirm {
     const [prompt, setPrompt] = React.useState<{ payload: DuplicatePayload; opts?: DuplicateConfirmOptions; resolve: (choice: Choice) => void } | null>(null);

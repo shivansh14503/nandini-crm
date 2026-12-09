@@ -8,6 +8,5 @@ export * from './auth/LoginForm';
 export * from './layout/Navbar';
 export { default as OrganizationForm } from './organizations/OrganizationForm';
 export * from './organizations/OrganizationsMasterView';
-export * from './organizations/QuickCreateDrawer';
 export { default as ContactForm } from './contacts/ContactForm';
 export * from './forms';

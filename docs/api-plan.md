@@ -1203,13 +1203,15 @@ as a duplicate and whether a match **blocks** the save, **warns** (the user may 
 restore of those six modules, lead conversion, audit undo / restore, mass update and import go through it.
 
 **Rules.** The company setting `data.duplicateRules` (`GET` / `PUT` / `DELETE /api/admin/settings/data.duplicateRules`,
-§2.7, area Data): `{ version: 1, modules: { <module>: DuplicateRule[] } }`, a rule being `{ id, label, enabled, field,
+§2.7, area Data): `{ version: 2, modules: { <module>: DuplicateRule[] } }` (CRM-357: a stored version 1 reads upgraded;
+a `PUT` with another version is 400 on `value.version`, "Reload it and save again"), a rule being `{ id, label, enabled, field,
 method: exact|phone|email|gstin|pan|companyName|fuzzyName, targets: [{ module, fields, scope: live|open|all }], action:
 block|warn|allow, onUpdate: whenChanged|always|never, builtIn, locked? }`. A save is validated by the shared core
 (`validateRulesDoc`: 400 `VALIDATION_ERROR` on `value.modules.<module>.<index>.<field>`): built-in rules can't be
 deleted or change field / method; the **floor** (`organizations.legalName`, `locked`,
 mirroring a database unique index) can't be disabled, lowered or re-targeted; fuzzy rules can't block; at most 20
-rules per module; custom fields can't be used. A stored module list that no longer validates reads as that module's
+rules per module; custom fields can't be used; two enabled rules with the same field and method can't both compare
+with one column of one module (CRM-357; the stored rules are read without this check). A stored module list that no longer validates reads as that module's
 defaults (logged).
 
 **409 contract.** A refused save answers `409 DUPLICATE_RECORD` (something blocks; `ackToken: null`) or

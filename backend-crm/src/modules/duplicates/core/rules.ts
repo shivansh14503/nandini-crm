@@ -54,8 +54,14 @@ export interface DuplicateRule {
     locked?: boolean;
 }
 
+/**
+ * The stored document's version. 2 (CRM-357): the built-in "Same GSTIN" lead rule also compares with organizations.
+ * A version 1 document is upgraded when read (`upgradeRulesDoc`); a save always writes the current version.
+ */
+export const RULES_DOC_VERSION = 2;
+
 export interface DuplicateRulesDoc {
-    version: 1;
+    version: 1 | 2;
     modules: Partial<Record<DupModule, DuplicateRule[]>>;
 }
 
@@ -95,7 +101,9 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
     leads: [
         { id: 'leads.mobile', label: 'Same mobile number', field: 'mobile', method: 'phone', action: 'warn', targets: [['leads', ['mobile', 'otherPhone'], 'open'], ['contacts', ['mobile', 'officePhone']]] },
         { id: 'leads.email', label: 'Same email address', field: 'emailAddress', method: 'email', action: 'warn', targets: [['leads', ['emailAddress'], 'open'], ['contacts', ['emailAddress']], ['organizations', ['corporateEmails']]] },
-        { id: 'leads.gstin', label: 'Same GSTIN', field: 'gstNumber', method: 'gstin', action: 'warn', targets: [['leads', ['gstNumber'], 'open']] },
+        // A lead's GSTIN is compared with open leads and with organizations (customers), as its mobile and email are with
+        // contacts (CRM-357: a lead for a business already in the CRM used to pass unnoticed).
+        { id: 'leads.gstin', label: 'Same GSTIN', field: 'gstNumber', method: 'gstin', action: 'warn', targets: [['leads', ['gstNumber'], 'open'], ['organizations', ['gstNumber']]] },
     ],
     contacts: [
         { id: 'contacts.mobile', label: 'Same mobile number', field: 'mobile', method: 'phone', action: 'warn', targets: [['contacts', ['mobile', 'officePhone']], ['leads', ['mobile', 'otherPhone'], 'open']] },
@@ -130,7 +138,7 @@ export const DEFAULT_RULES: Readonly<Record<DupModule, readonly DuplicateRule[]>
 
 /** The stored document's default: every module's built-in rules. */
 export function defaultRulesDoc(): DuplicateRulesDoc {
-    return { version: 1, modules: Object.fromEntries(DUP_MODULES.map((module) => [module, defaultRulesFor(module)])) };
+    return { version: RULES_DOC_VERSION, modules: Object.fromEntries(DUP_MODULES.map((module) => [module, defaultRulesFor(module)])) };
 }
 
 const defaultRule = (module: DupModule, id: string): DuplicateRule | undefined => DEFAULT_RULES[module].find((rule) => rule.id === id);
@@ -231,8 +239,55 @@ function ruleIssues(module: DupModule, raw: unknown, index: number): RuleIssue[]
     return issues;
 }
 
+/**
+ * Rules that contradict each other: two enabled rules on the same field, compared the same way, that both look at one
+ * column of one module. Which of them decides a match would depend on their actions alone, so the admin page and the
+ * server refuse to save it (CRM-357): one rule per field, comparison and column.
+ */
+function overlapIssues(module: DupModule, rules: readonly unknown[]): RuleIssue[] {
+    const issues: RuleIssue[] = [];
+    const seen = new Map<string, { index: number; label: string }>();
+    rules.forEach((raw, index) => {
+        const rule = asRecord(raw);
+        if (!rule || rule.enabled !== true || typeof rule.field !== 'string' || typeof rule.method !== 'string' || !Array.isArray(rule.targets)) return;
+        const fieldLabel = FIELD_CATALOG[module][rule.field]?.label ?? rule.field;
+        const reported = new Set<number>();
+        rule.targets.forEach((rawTarget) => {
+            const target = asRecord(rawTarget);
+            if (!target || !isDupModule(target.module) || !Array.isArray(target.fields)) return;
+            for (const column of target.fields) {
+                if (typeof column !== 'string') continue;
+                const key = `${rule.field}|${rule.method}|${target.module}|${column}`;
+                const earlier = seen.get(key);
+                if (!earlier) {
+                    seen.set(key, { index, label: typeof rule.label === 'string' ? rule.label.trim() : '' });
+                    continue;
+                }
+                if (earlier.index === index || reported.has(earlier.index)) continue;
+                reported.add(earlier.index);
+                const what = `${fieldLabel} with ${MODULE_LABELS[target.module]} (${targetFieldLabel(target.module, column)})`;
+                const label = typeof rule.label === 'string' ? rule.label.trim() : '';
+                // On both rules, so whichever one the admin opens says why.
+                issues.push(
+                    { path: [index, 'targets'], message: `"${earlier.label || 'Another rule'}" already compares ${what} the same way. Change that rule instead, or turn one of them off.` },
+                    { path: [earlier.index, 'targets'], message: `"${label || 'Another rule'}" also compares ${what} the same way. Keep one rule for it, or turn one of them off.` },
+                );
+            }
+        });
+    });
+    return issues;
+}
+
+export interface ValidateOptions {
+    /**
+     * Also refuse rules that contradict each other (`overlapIssues`). On for a save and the admin page; off when the
+     * stored rules are compiled, so a list saved before this check keeps working until an admin saves it again.
+     */
+    strict?: boolean;
+}
+
 /** Issues of one module's rule list (paths relative to the list). Pure. */
-export function validateModuleRules(module: DupModule, rules: unknown): RuleIssue[] {
+export function validateModuleRules(module: DupModule, rules: unknown, { strict = true }: ValidateOptions = {}): RuleIssue[] {
     if (!Array.isArray(rules)) return [{ path: [], message: 'The rules must be a list.' }];
     const issues: RuleIssue[] = [];
     if (rules.length > MAX_RULES_PER_MODULE) issues.push({ path: [], message: `A module can have at most ${MAX_RULES_PER_MODULE} rules.` });
@@ -248,6 +303,7 @@ export function validateModuleRules(module: DupModule, rules: unknown): RuleIssu
     for (const rule of DEFAULT_RULES[module]) {
         if (!ids.has(rule.id)) issues.push({ path: [], message: `The built-in rule "${rule.label}" can't be deleted; turn it off instead.` });
     }
+    if (strict) issues.push(...overlapIssues(module, rules));
     return issues;
 }
 
@@ -273,6 +329,30 @@ export function validateRulesDoc(doc: unknown): RuleIssue[] {
         });
     }
     return issues;
+}
+
+// ── Upgrade ──────────────────────────────────────────────────────────────────
+
+/** Version 1's built-in "Same GSTIN" lead rule compared with open leads only. */
+const V1_LEADS_GSTIN_TARGETS: DuplicateTarget[] = [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }];
+
+/**
+ * A stored document as the current version reads it. Version 1 → 2 (CRM-357): the built-in lead rule "Same GSTIN"
+ * still on version 1's targets (an admin never changed them) also compares with organizations, as the default now
+ * does. Targets an admin changed are kept. Pure; returns the input when nothing changes.
+ */
+export function upgradeRulesDoc<T extends Partial<DuplicateRulesDoc> | null | undefined>(doc: T): T {
+    const modules = asRecord(doc?.modules);
+    if (!doc || !modules || doc.version === RULES_DOC_VERSION) return doc;
+    const leads = modules.leads;
+    if (!Array.isArray(leads)) return { ...doc, version: RULES_DOC_VERSION };
+    const gstin = defaultRule('leads', 'leads.gstin');
+    const upgraded = leads.map((raw) => {
+        const rule = asRecord(raw);
+        if (!gstin || rule?.id !== gstin.id || !Array.isArray(rule.targets) || !sameTargets(rule.targets as DuplicateTarget[], V1_LEADS_GSTIN_TARGETS)) return raw;
+        return { ...rule, targets: gstin.targets.map((t) => ({ ...t, fields: [...t.fields] })) };
+    });
+    return { ...doc, version: RULES_DOC_VERSION, modules: { ...modules, leads: upgraded } };
 }
 
 // ── Compile ──────────────────────────────────────────────────────────────────
@@ -306,7 +386,7 @@ export interface CompiledRules {
  * `fallbacks`); a missing module uses its defaults. Floors are always present and unaltered. Pure.
  */
 export function compileRulesDoc(doc: Partial<DuplicateRulesDoc> | null | undefined): CompiledRules {
-    const stored = asRecord(doc?.modules) ?? {};
+    const stored = asRecord(upgradeRulesDoc(doc)?.modules) ?? {};
     const fallbacks: DupModule[] = [];
     const modules = {} as Record<DupModule, DuplicateRule[]>;
     for (const key of DUP_MODULES) {
@@ -315,7 +395,7 @@ export function compileRulesDoc(doc: Partial<DuplicateRulesDoc> | null | undefin
             modules[key] = defaultRulesFor(key);
             continue;
         }
-        if (validateModuleRules(key, rules).length > 0) {
+        if (validateModuleRules(key, rules, { strict: false }).length > 0) {
             fallbacks.push(key);
             modules[key] = defaultRulesFor(key);
             continue;

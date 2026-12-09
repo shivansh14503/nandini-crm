@@ -9,9 +9,9 @@ import type { ContactFormData } from '@/types/contact.types';
 /**
  * Basic contact identity & organization association, plus primary-contact and left-job status.
  * Must be rendered inside a `FormProvider<ContactFormData>`.
- * `mobileNotice`: the records already using the mobile number (see `ExistingRecordMatches`).
+ * `notices`: per field (Name, Mobile, Office Phone), the duplicate rules' note (`useDuplicateFieldCheck` in the form).
  */
-export function ContactBasicInfoSection({ mobileNotice }: { mobileNotice?: React.ReactNode } = {}) {
+export function ContactBasicInfoSection({ notices = {} }: { notices?: Partial<Record<string, React.ReactNode>> } = {}) {
     const { setValue, control } = useFormContext<ContactFormData>();
     // Server suggestions for the typed name, same / similar legal names included (CRM-153: no whole-table download).
     const organizationName = useWatch({ control, name: 'organizationName' }) ?? '';
@@ -19,9 +19,9 @@ export function ContactBasicInfoSection({ mobileNotice }: { mobileNotice?: React
 
     return (
         <FormGrid columns={3}>
-            <RhfTextField<ContactFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" />
-            <RhfPhoneField<ContactFormData> name="mobile" label="Mobile" required hint="Primary mobile" placeholder="e.g. 9876543210" notice={mobileNotice} />
-            <RhfPhoneField<ContactFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" />
+            <RhfTextField<ContactFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" notice={notices.name} />
+            <RhfPhoneField<ContactFormData> name="mobile" label="Mobile" required hint="Primary mobile" placeholder="e.g. 9876543210" notice={notices.mobile} />
+            <RhfPhoneField<ContactFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" notice={notices.officePhone} />
             {/* Every field is a plain cell (as on the lead form), so the form builder's order and Width apply to all. */}
             <RhfLookup<ContactFormData>
                 name="organizationName"
