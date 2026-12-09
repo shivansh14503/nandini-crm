@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { ApiClientError } from '@/services/apiClient';
@@ -26,7 +26,7 @@ import { contactFormSchema } from '../../validations';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 
 // Reusable Production-grade Form Primitives
-import { ExistingRecordMatches, FormSection, useDuplicateConfirm, useExistingRecordCheck, useRhfForm } from '@/components/forms';
+import { FormSection, useDuplicateConfirm, useDuplicateFieldCheck, useRhfForm } from '@/components/forms';
 
 // Modular Contact Form Sections
 import {
@@ -54,6 +54,9 @@ export interface ContactFormProps {
     contactId?: string;
     breadcrumbItems?: BreadcrumbItem[];
 }
+
+/** The contact form's fields a duplicate rule can be on. */
+const CONTACT_DUPLICATE_FIELDS = ['name', 'mobile', 'officePhone', 'emailAddress'] as const;
 
 const DEFAULT_FORM: ContactFormData = {
     name: '',
@@ -100,32 +103,18 @@ export default function ContactForm({
     const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
     const contactName = useWatch({ control, name: 'name' });
-    const mobile = useWatch({ control, name: 'mobile' });
-    const emailAddress = useWatch({ control, name: 'emailAddress' });
     const [audit, setAudit] = useState<RecordAuditStamp>();
     const [recordCode, setRecordCode] = useState('');
     const showNumber = useShowRecordNumber();
 
-    // Leads / contacts / organizations already using this mobile or these emails, listed as links under the fields.
-    const { mobileMatches, emailMatches } = useExistingRecordCheck({
-        mobile,
-        emailAddress,
-        excludeId: contactId,
-        owner: 'contact',
+    // Every contact field a duplicate rule can be on, checked as it is typed (Block marks the field, Warn / Allow are notes).
+    const { notices: duplicateNotices, listNotices } = useDuplicateFieldCheck(methods, {
+        module: 'contacts',
+        fields: CONTACT_DUPLICATE_FIELDS,
+        recordId: contactId,
         enabled: mode !== 'view',
     });
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
-    const mobileNotice = mobileMatches.length > 0 ? <ExistingRecordMatches matches={mobileMatches} title="Mobile already in CRM" /> : undefined;
-    const emailNotices = useMemo(
-        () =>
-            Object.fromEntries(
-                Object.entries(emailMatches).map(([email, matches]) => [
-                    email,
-                    <ExistingRecordMatches key={email} matches={matches} title="Email already in CRM" />,
-                ])
-            ),
-        [emailMatches]
-    );
 
     const defaultBreadcrumbs: BreadcrumbItem[] = [
         { label: 'Sales' },
@@ -210,11 +199,11 @@ export default function ContactForm({
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
                     <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Contact Details & Association">
-                        <ContactBasicInfoSection mobileNotice={mobileNotice} />
+                        <ContactBasicInfoSection notices={duplicateNotices} />
                     </FormSection>
 
                     <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Alternate Communication Channels">
-                        <ContactPhonesEmailsSection emailNotices={emailNotices} />
+                        <ContactPhonesEmailsSection emailNotices={listNotices.emailAddress} />
                     </FormSection>
 
                     <FormSection icon={<BusinessOutlinedIcon sx={{ fontSize: 18 }} />} label="Internal Assignment & Department Role">

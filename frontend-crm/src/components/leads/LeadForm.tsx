@@ -16,7 +16,7 @@ import { AppToast } from '../common/AppToast';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
-import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useTaxIdDuplicateCheck } from '../forms/rhf';
+import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useDuplicateFieldCheck } from '../forms/rhf';
 import { useDuplicateConfirm } from '../forms/useDuplicateConfirm';
 import { ROUTES } from '@/config/constants';
 import { leadAutoAssignFormSchema, leadFormSchema } from '../../validations';
@@ -120,6 +120,9 @@ const DEFAULT_FORM: LeadFormData = {
 };
 
 /** Country/state pairs normalised to the ISO address master when a saved lead is loaded. */
+/** The lead form's fields a duplicate rule can be on (Organization Name has its own check, shared with organizations). */
+const LEAD_DUPLICATE_FIELDS = ['name', 'mobile', 'otherPhone', 'emailAddress', 'gstNumber'] as const;
+
 const LEAD_ADDRESS_PAIRS = [
     ['primaryCountry', 'primaryState'],
     ['otherCountry', 'otherState'],
@@ -208,8 +211,8 @@ export default function LeadForm({
         // With auto-assignment on, Assigned To starts blank instead of the signed-in user.
         assigneeField: autoAssign ? undefined : 'assignedTo',
     });
-    // Leads carry a GSTIN only (no PAN); show another open lead using it as soon as it's fully typed.
-    const { notices: taxIdNotices } = useTaxIdDuplicateCheck(methods, { owner: 'lead', excludeId: leadId, fields: ['gstNumber'], enabled: mode !== 'view' });
+    // Every lead field a duplicate rule can be on, checked as it is typed (Block marks the field, Warn / Allow are notes).
+    const duplicateNotices = useDuplicateFieldCheck(methods, { module: 'leads', fields: LEAD_DUPLICATE_FIELDS, recordId: leadId, enabled: mode !== 'view' });
     // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const { reset, control, formState } = methods;
@@ -338,13 +341,12 @@ export default function LeadForm({
                     {/* Keep both panels mounted so validation state of hidden tab is preserved */}
                     <div hidden={activeTab !== 'overview'}>
                         <LeadOverviewSection
-                            leadId={leadId}
                             notify={showToast}
                             onDecisionPendingChange={setFollowUpPending}
                             onDecisionChange={setFollowUpDecision}
                             savedStatus={saved.status}
                             savedRating={saved.rating}
-                            gstNotice={taxIdNotices.gstNumber}
+                            duplicateNotices={duplicateNotices}
                             autoAssign={autoAssign}
                         />
                         <DynamicModuleCustomFields module="leads" tabKey="overview" />

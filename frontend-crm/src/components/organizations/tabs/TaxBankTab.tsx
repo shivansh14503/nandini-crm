@@ -30,8 +30,8 @@ import type { OrganizationFormData } from '@/types/organization.types';
 export interface TaxBankTabProps {
     form: OrganizationFormData;
     set: <K extends keyof OrganizationFormData>(key: K, value: OrganizationFormData[K]) => void;
-    /** Records already using the GSTIN / PAN that a duplicate rule warns about (`useTaxIdDuplicateCheck` in the form). */
-    taxIdNotices?: Partial<Record<'gstNumber' | 'panNumber', React.ReactNode>>;
+    /** Records already using the GSTIN / PAN that a duplicate rule warns about (`useDuplicateFieldCheck` in the form). */
+    taxIdNotices?: Partial<Record<string, React.ReactNode>>;
 }
 
 function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {

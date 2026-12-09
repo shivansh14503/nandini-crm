@@ -1185,7 +1185,8 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   `duplicate.errors.ts` / `duplicate.messages.ts` (the 409), `duplicateAck.ts`, `duplicatePolicy.ts`,
   `duplicateRules.setting.ts`, `duplicate.intake.ts`, `duplicate.adapters.ts` (the deprecated endpoints),
   `duplicate.routes.ts` / `duplicateRules.admin.routes.ts`.
-- **Rules.** One company setting, `data.duplicateRules` (§3.8; `{ version: 1, modules: Record<module, DuplicateRule[]> }`),
+- **Rules.** One company setting, `data.duplicateRules` (§3.8; `{ version: 2, modules: Record<module, DuplicateRule[]> }`;
+  a stored version 1 is upgraded when read by `upgradeRulesDoc`, a save must send version 2, CRM-357),
   no table. A rule is on one field of the saved record (`FIELD_CATALOG`; custom fields not allowed in v1: no index),
   with a method (`exact`, `phone` (E.164), `email`, `gstin`, `pan`, `companyName` (the "Pvt Ltd" canonical name and
   the trade name), `fuzzyName` (similar names, warn / allow only, never locked)), targets (modules and their columns,
@@ -1193,12 +1194,18 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   scope `live`, `open` = not Converted (lead targets only), `all` = deleted too (the partner name floor only)), an
   action and `onUpdate` (`whenChanged`: only values the edit adds, compared normalised; `always`; `never`).
 - **Defaults** (`DEFAULT_RULES`, today's checks plus the Q24 warnings): leads mobile / email / GSTIN warn (mobile and
-  email also against contacts and organization emails; lead targets open leads only); contacts mobile / email warn (also
+  email also against contacts and organization emails, GSTIN also against organizations' GSTIN since CRM-357: a lead
+  for a business already in the CRM used to pass unnoticed; version 1's "Same GSTIN" still on its old targets gets the
+  organization target on read, targets an admin changed are kept; lead targets open leads only; a lead's GSTIN counts
+  only under a GST registration type, as an organization's, matching what the lead stores); contacts mobile / email warn (also
   against open leads); organizations `legalName` (exact legal name, block, **locked floor** mirroring the live filtered
   unique index), `name` (canonical name + trade name, block, may be lowered), GSTIN / PAN / emails warn; partner
   companies `name` (exact, scope `all`, block, **locked floor** mirroring the `@unique`), GSTIN / PAN warn; referrals
   mobile / email warn; products `name` block with `onUpdate: never` (CRM-108). Floors can't be disabled, lowered or
-  re-targeted; built-ins can't be deleted. A stored module list that no longer validates falls back to that module's
+  re-targeted; built-ins can't be deleted. Two **enabled** rules on the same field and method that both compare with
+  one column of one module contradict each other and can't be saved (`validateModuleRules` strict, the admin page and
+  the `PUT` alike, CRM-357); compiling the stored rules skips that check (`{ strict: false }`), so a list saved before
+  keeps working until it is saved again. A stored module list that no longer validates falls back to that module's
   defaults (`compileRulesDoc`, logged, shown as a banner on the admin page).
 - **Reads.** `loadDuplicateRules(db)` reads the setting (Redis cache, §3.8) through `importMemo` (once per import),
   compiles it memoised by the stored JSON, and inside a write is called with the transaction and **fails closed**: a
@@ -3718,9 +3725,14 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
 - **While typing.** `useDuplicateCheck` (350 ms debounce, at most 20 values per list as the endpoint takes, only
   complete values: a phone from 7 digits, an email with `@`, a full GSTIN / PAN, a name from 2 characters; on edit the
   server compares with the stored values).
-  `useExistingRecordCheck` (lead / contact mobile and emails) and `useTaxIdDuplicateCheck` (GSTIN / PAN: only a block
-  sets a field error; warn matches come back as `notices` shown under the input through `RhfTextField`'s `notice`)
-  are built on it, and `ExistingRecordMatches` lists the matches (red for block, amber for warn, muted "Similar:" for
+  Every record form uses one hook on it, `useDuplicateFieldCheck(methods, { module, fields, recordId })` (`forms/rhf`,
+  CRM-357), with every field of the form a rule can be on, so admin-made rules show as they are typed too: leads
+  Name, Mobile, Other Phone, Email, GST Number; contacts Name, Mobile, Office Phone, Email; organizations GSTIN, PAN;
+  referrals Name, Mobile, Email (full form and quick create, through `ReferralFormFields`); products Product Name.
+  A **block** match on a scalar field sets a `duplicate` field error (the form can't be saved); warn / allow matches
+  are `notices` under the input (`notice` of `RhfTextField` / `RhfPhoneField` / `RhfUppercaseField`); email rows get
+  one note per address (`listNotices`, red for block; the save's 409 refuses it). It replaced `useExistingRecordCheck`
+  and `useTaxIdDuplicateCheck`. Organization names (on the organization and lead forms) keep `useOrganizationNameCheck`, and `ExistingRecordMatches` lists the matches (red for block, amber for warn, muted "Similar:" for
   allow; module colour chips). `useOrganizationNameCheck` reads `check-unique`'s `warning` as a note, never an error.
 - **Convert Lead.** `useConversionPreview` (300 ms debounce) asks `POST /api/leads/:id/convert/preview` and shares the
   answer with both sections (`ConversionPreviewContext`): the organization that will be linked (an organization the

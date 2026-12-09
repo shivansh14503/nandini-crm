@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FormProvider, useWatch, type Path, type UseFormReturn } from 'react-hook-form';
+import { FormProvider, useFormContext, useWatch, type Path, type UseFormReturn } from 'react-hook-form';
 import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
 import ContactPhoneOutlinedIcon from '@mui/icons-material/ContactPhoneOutlined';
 
@@ -30,7 +30,7 @@ import {
     FormSection,
     useRhfForm,
 } from '@/components/forms';
-import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
+import { KEEP_USER_EDITS, recordSaveGate, useDuplicateFieldCheck, useRecordFormSync } from '@/components/forms/rhf';
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
@@ -73,14 +73,22 @@ export const REFERRAL_DEFAULT_FORM: ReferralFormData = {
 
 const STATUS_OPTIONS = [...REFERRAL_STATUSES];
 
-/** The referral form's fields, in one section (the full form and the Referral Search popup's quick create). */
-export function ReferralFormFields() {
+/** The referral form's fields a duplicate rule can be on. */
+const REFERRAL_DUPLICATE_FIELDS = ['name', 'mobile', 'emailAddress'] as const;
+
+/**
+ * The referral form's fields, in one section (the full form and the Referral Search popup's quick create). Both check
+ * the duplicate rules as the user types (`useDuplicateFieldCheck`), like every record form.
+ */
+export function ReferralFormFields({ referralId, readOnly = false }: { referralId?: string; readOnly?: boolean } = {}) {
+    const methods = useFormContext<ReferralFormData>();
+    const { notices, listNotices } = useDuplicateFieldCheck(methods, { module: 'referrals', fields: REFERRAL_DUPLICATE_FIELDS, recordId: referralId, enabled: !readOnly });
     return (
         <>
             <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Referral Details">
                 <FormGrid columns={3}>
-                    <RhfTextField<ReferralFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" />
-                    <RhfPhoneField<ReferralFormData> name="mobile" label="Mobile" required hint="Primary mobile" placeholder="e.g. 9876543210" />
+                    <RhfTextField<ReferralFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" notice={notices.name} />
+                    <RhfPhoneField<ReferralFormData> name="mobile" label="Mobile" required hint="Primary mobile" placeholder="e.g. 9876543210" notice={notices.mobile} />
                     <RhfPhoneField<ReferralFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" />
                     {/* Plain text, not an organization picker. */}
                     <RhfTextField<ReferralFormData>
@@ -99,7 +107,7 @@ export function ReferralFormFields() {
                         placeholder="Select Status"
                     />
                     {/* Required by default; the form builder can relax it. */}
-                    <RhfEmailList name="emailAddress" />
+                    <RhfEmailList name="emailAddress" emailNotices={listNotices.emailAddress} />
                     <RhfSelect<ReferralFormData> name="designation" label="Designation" options={CONTACT_DESIGNATIONS} placeholder="Select Designation" />
                     <RhfSelect<ReferralFormData> name="department" label="Department" options={CONTACT_DEPARTMENTS} placeholder="Select Department" />
                     <RhfLookup<ReferralFormData> name="assignedTo" label="Assigned to" lookupType="user" required placeholder="Select assigned sales rep" />
@@ -211,7 +219,7 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
                     mode={mode}
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
                 >
-                    <ReferralFormFields />
+                    <ReferralFormFields referralId={referralId} readOnly={mode === 'view'} />
                 </CommonFormLayout>
                 {duplicateDialog}
             </FormConfigProvider>

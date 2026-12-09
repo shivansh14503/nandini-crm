@@ -4,7 +4,7 @@ import type { prisma, TransactionClient } from '../../config/prisma.js';
 import { importMemo } from '../../services/importScope.js';
 import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
-import { compileRulesDoc, defaultRulesDoc, validateRulesDoc, type CompiledRules, type DupModule, type DuplicateRulesDoc } from './core/rules.js';
+import { compileRulesDoc, defaultRulesDoc, RULES_DOC_VERSION, validateRulesDoc, type CompiledRules, type DupModule, type DuplicateRulesDoc } from './core/rules.js';
 
 /**
  * Duplicate rules (DAT-01, Jira CRM-258): one company setting, `data.duplicateRules` (Admin › Data › Duplicate Rules),
@@ -18,11 +18,16 @@ import { compileRulesDoc, defaultRulesDoc, validateRulesDoc, type CompiledRules,
 type Db = TransactionClient | typeof prisma;
 
 const lenientDocSchema = z.object({
-    version: z.literal(1),
+    // 1 is read and upgraded (`upgradeRulesDoc`); a save must send the current version.
+    version: z.union([z.literal(1), z.literal(2)]),
     modules: z.record(z.string(), z.array(z.unknown())),
 }) as unknown as z.ZodType<DuplicateRulesDoc>;
 
 const strictDocSchema = (lenientDocSchema as z.ZodType<DuplicateRulesDoc>).superRefine((doc, ctx) => {
+    if (doc.version !== RULES_DOC_VERSION) {
+        ctx.addIssue({ code: 'custom', path: ['version'], message: 'These rules were opened on an older version of the page. Reload it and save again.' });
+        return;
+    }
     for (const issue of validateRulesDoc(doc)) ctx.addIssue({ code: 'custom', path: ['modules', ...issue.path], message: issue.message });
 });
 

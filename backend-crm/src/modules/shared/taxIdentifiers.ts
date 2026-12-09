@@ -3,10 +3,9 @@ import type { AuthUser } from '../../types/user.types.js';
 import { taxIdHoldersViaRules, type TaxIdHolderVerdict } from '../duplicates/duplicate.adapters.js';
 
 /**
- * GSTIN / PAN holders. One GSTIN or PAN identifies one business, so within each kind of record it is checked: two
- * organizations or two open leads sharing one get a duplicate warning (the duplicate rules
- * `<module>.gstin` / `.pan`, which enforce it on save). Across kinds it may repeat (a lead for an existing customer
- * carries that organization's GSTIN; quotations copy their customer's).
+ * GSTIN / PAN holders. One GSTIN or PAN identifies one business, so it is checked by the duplicate rules
+ * `<module>.gstin` / `.pan` on save: two organizations, or a lead and an open lead or an organization (CRM-357),
+ * sharing one get a duplicate warning (Save anyway allowed). Quotations copy their customer's and aren't checked.
  */
 export type TaxIdOwner = 'organization' | 'lead';
 export type TaxIdField = 'gstNumber' | 'panNumber';

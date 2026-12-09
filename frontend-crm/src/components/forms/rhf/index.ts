@@ -16,7 +16,7 @@ export * from './RhfDateTimeField';
 export * from './RhfEmailList';
 export * from './useRhfForm';
 export * from './useDropdownDefaults';
-export * from './useTaxIdDuplicateCheck';
+export * from './useDuplicateFieldCheck';
 export * from './RhfAddressFields';
 export * from './RhfAddressSection';
 export * from './CrmLineItemsSection';
