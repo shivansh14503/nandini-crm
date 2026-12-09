@@ -579,9 +579,9 @@ fields.
 | `id` | NVARCHAR(50) PK | uuid |
 | `companyId` | NVARCHAR(50) FK → `Company` | Cascade delete |
 | `accountName` / `bankName` / `accountNo` | NVARCHAR(200) / (100) / (18) | Required. Account No: 6-18 letters or digits, uppercased |
-| `ifscCode` / `swiftCode` | NVARCHAR(11) NULL | Uppercased, format-checked (IFSC 11 characters, SWIFT 8 or 11) |
+| `ifscCode` / `swiftCode` | NVARCHAR(11) NULL | Uppercased, format-checked (IFSC 11 characters, SWIFT 8 or 11). IFSC Code is required on every save (CRM-351); the column stays NULL-able for accounts saved before that |
 | `typeOfAccount` | NVARCHAR(30) NULL | The Organization form's Type Of Account options |
-| `bankAddress` | NVARCHAR(250) NULL | Branch and its address |
+| `bankAddress` | NVARCHAR(250) NULL | Branch and its address; required on every save (CRM-351), NULL-able as above |
 | `upiId` | NVARCHAR(100) NULL | `handle@provider`, lowercased |
 | `isDefault` | BIT, default 0 | Exactly one active account is the default while the company has any (`withOneDefault`: the first marked, else the first active one) |
 | `isActive` | BIT, default 1 | Inactive accounts never print |
