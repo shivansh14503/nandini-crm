@@ -4548,3 +4548,31 @@ laptop; small ones in pairs on a tablet; one column on a phone) and reuse the Re
 turns the grid into a list of widgets: drag a row by its grip (touch too) or pick its Position in the widget dialog,
 change the report, view, width or title, remove, add (at most 24), then Save (409 `STALE_WRITE` when someone else
 saved first). New dashboards are personal; admins with Users & roles may make them for roles instead.
+
+### 8.34 Quotation settings (SAL-01, CRM-297)
+
+Admin › Sales setup › **Quotation Settings** (`/admin/quotation-settings`, `components/settings/quotation-settings`)
+saves the `sales.quotationSettings` setting (`modules/quotation-settings`). Part 1 (Defaults):
+
+- **Round Off** a new opportunity's form starts with (`OpportunityForm`, applied once the setting loads while the user
+  hasn't changed it, through `setStartingValues` so the form stays clean). A quotation is made from an opportunity and
+  keeps its Round Off. API creates (Convert Lead, imports) keep the built-in default, on.
+- **Per issuing company** (each active company of Admin › Company Details): the PDF template its quotations print with
+  and the Validation Period, Terms & Condition and Payment Terms a new quotation starts with. Stored as ids, read by
+  `GET /api/quotation-settings` as current option values (`useQuotationSettings`).
+  - New quotation (`useIssuingCompanyDefaults` in `CreateQuoteForm`): once the opportunity has loaded, the starting
+    company's defaults replace the Form Builder's (fields the caller passed or the user changed stay); picking another
+    Issuing Company fills in its defaults, and a field it has none for goes back to the Form Builder default while it
+    still holds the previous company's. A terms description follows its template while it is empty or still the old
+    template's text, like a pick by hand.
+  - PDF: `PdfActionsButton` takes `preferredTemplateId` (drawer and view page) and the print page uses it when the link
+    names no template; the user's own pick in the menu still wins. On the server `renderRecordPdf` without a template
+    asks the record's `RecordMeta.preferredTemplateId` (quotation: `quotationSettingsService.pdfTemplateFor(company)`,
+    which never throws) before the module default.
+
+Part 2 (**Terms library**, `?tab=terms`, `TermsLibraryPanel`): the Terms & Condition templates and Payment Terms with
+their text (long text, no limit, `LongTextInput`; shown 3 lines with Show more). They are the options of
+`quote_terms_template` / `quote_payment_terms` (text in option meta `description`), so the quotation form, Form Builder
+› Dropdowns and the company defaults all read the same list; add, edit (a rename renames saved quotations' value, as
+in the Dropdown Manager), delete (not built-in ones), one default (star), drag to reorder. A Sales setup admin may make
+exactly these writes (`TERMS_LIBRARY_CATEGORY_KEYS`, `changesOnlyTermsLibrary` in `formConfig.access.ts`).

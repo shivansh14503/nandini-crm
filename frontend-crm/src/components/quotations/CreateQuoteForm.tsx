@@ -53,6 +53,8 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { DEFAULT_CURRENCY } from '@/lib/line-items';
 import { useQuotationRevisionRules } from './quotationRevisions';
+import { useIssuingCompanyDefaults } from './useIssuingCompanyDefaults';
+import { useQuotationPdfTemplate } from '@/hooks/queries/useQuotationSettings';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
 export interface CreateQuoteFormProps {
@@ -337,6 +339,8 @@ export function CreateQuoteForm({
     // no line items (CRM-159): the Line items tab and Save wait for the record itself (`load.complete`).
     const editedId = isEdit ? quotationId : undefined;
     const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
+    // Prints with its issuing company's template unless the user picks another (SAL-01).
+    const companyTemplateId = useQuotationPdfTemplate(quotation?.company);
     const load = useRecordFormSync(editedId, quotationQuery, (found, { keepEdits }) => {
         setQuotation(found);
         const values = normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...(isRevise ? revisionStart() : {}), ...initialData }, QUOTATION_ADDRESS_PAIRS);
@@ -345,6 +349,8 @@ export function CreateQuoteForm({
         else reset(values);
     });
     const loading = isEdit ? load.loading : creatingFromOpportunity;
+    // A new quotation starts with its issuing company's terms (Admin › Quotation Settings, SAL-01).
+    useIssuingCompanyDefaults(methods, { enabled: mode === 'create', ready: !loading, keep: quoteDefaultsKeep(initialData) });
     const quotationMissing = Boolean(editedId) && quotationQuery.data === null;
     const quotationLoadError = Boolean(editedId) && quotationQuery.isError && quotationQuery.data === undefined ? quotationQuery.error : null;
     useEffect(() => {
@@ -567,7 +573,7 @@ export function CreateQuoteForm({
                                 {revisions.canRevise(quotation) && (
                                     <ReviseQuotationButton onClick={() => router.push(ROUTES.QUOTATION_REVISE(quotationId))} />
                                 )}
-                                <PdfActionsButton module="QUOTATION" recordId={quotationId} />
+                                <PdfActionsButton module="QUOTATION" recordId={quotationId} preferredTemplateId={companyTemplateId} />
                             </>
                         ) : undefined
                     }
