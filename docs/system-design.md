@@ -5126,15 +5126,20 @@ linked id) stays plain text. Off by default; on for the Opportunities Organizati
 - The Development Projects list's Organization column stays the link to the project itself (it is the record's title).
 
 **Record link custom fields (CRM-395).** An admin can add a custom field of type **Record Link** in Form Builder and
-choose which module it **Links to** (Organizations, Contacts, Opportunities or Referrals: the modules with a record
-picker and a page; `RECORD_LINK_TARGET_MODULES`). The module is stored as `validationRules.linkModule`, required on
+choose which module it **Links to**: any module with a record page (Leads, Opportunities, Quotations, Organizations,
+Contacts, Products, Tickets, Contracts, Development Projects, Activities, Referrals and Documents since CRM-397;
+`RECORD_LINK_TARGET_MODULES`). The module is stored as `validationRules.linkModule`, required on
 create and fixed after that (an update keeps it, whatever rules are sent). The value is `{ id, label }` in
 `customFields` (only the id and the name are kept; a cleared picker stores `null`). Such a field gets a `recordLink`
 of `{ idKey: 'id', module, inValue: true }` (the id is in the field's own value), so it has the New tab switch like a
 built-in linking field, on by default for a new Record Link field.
 
-- Form control: `RhfRecordLinkField` (suggestions while typing and the module's picker behind `[ > ]`); typed text
-  that names no record is replaced by the picked record's name when the field loses focus.
+- Form control: `RhfRecordLinkField`, one picker for every module (CRM-397): a search by record number (prefix) or
+  name through `GET /api/lookups/record-targets` (`lookups/recordTargets.ts`), showing number, name and a detail line
+  (usually the organization). Only live records the user may view in that module are offered (its View scope;
+  products are the shared catalogue; a document follows its opportunity). The modules an activity's Related To
+  offers reuse its loaders (`RELATED_LOADERS`), so both pickers label records the same way. A typed name is never
+  saved: the record is always picked.
 - Shown by its name everywhere (lists, drawers, record page, PDFs, merge fields, exports); lists filter and sort it by
   the name (`JSON_VALUE(…, '$.label')`). The name is the one saved with the value: a later rename of the linked record
   shows after the field is saved again.

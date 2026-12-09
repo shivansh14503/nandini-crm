@@ -139,7 +139,27 @@ function paramsOf(input: object): PaginationParams {
 const get = async <T>(path: string, params: object, signal?: AbortSignal): Promise<T> =>
     (await apiClient.get<ApiResponse<T>>(`/api/lookups/${path}`, { params: paramsOf(params), signal })).data;
 
+/** A record a "Record link" field can point to (`GET /api/lookups/record-targets`, CRM-397). */
+export interface RecordTargetItem {
+    id: string;
+    /** Record number; '' for modules without one (activities, referrals). */
+    code: string;
+    /** The name the field stores and shows. */
+    label: string;
+    /** What tells records of the same name apart (usually the organization). */
+    detail: string;
+}
+
+export interface RecordTargetParams {
+    module: string;
+    search?: string;
+    /** 1–50 (default 20). */
+    limit?: number;
+}
+
 export const recordLookupService = {
+    /** Live records of `module` the caller may view, by number prefix or name, most recently changed first. */
+    recordTargets: (params: RecordTargetParams, signal?: AbortSignal) => get<RecordTargetItem[]>('record-targets', params, signal),
     organizations: (params: OrganizationLookupParams = {}, signal?: AbortSignal) => get<OrganizationLookupItem[]>('organizations', params, signal),
     contacts: (params: ContactLookupParams = {}, signal?: AbortSignal) => get<ContactLookupItem[]>('contacts', params, signal),
     /** Newest first; never cached on the server. */

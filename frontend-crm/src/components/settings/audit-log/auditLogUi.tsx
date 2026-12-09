@@ -39,6 +39,8 @@ export function recordHref(module: string, entityId: string): string | null {
             return ROUTES.REFERRAL_DETAIL(entityId);
         case 'activities':
             return ROUTES.ACTIVITY_DETAIL(entityId);
+        case 'documents':
+            return ROUTES.DOCUMENT_DETAIL(entityId);
         default:
             return null;
     }

@@ -1460,6 +1460,8 @@ Tickets under the Opportunities epic (CRM-25), raised by the sales team.
       (CRM-380, 2026-12-09; system design §8.40, database design `FormFieldDefinition`, API plan `PATCH /fields/:fieldId`).
 - [x] Record Link custom field type: admins add fields that link to an organization, contact, opportunity or referral,
       with the New tab switch (CRM-395, 2026-12-09; system design §8.40, API plan `POST /fields`).
+- [x] Record Link fields can link to every module with a record page, Documents included, through one picker
+      (CRM-397, 2026-12-09; API plan `GET /lookups/record-targets`).
 
 ## Part 3 — Keeping these documents current
 
