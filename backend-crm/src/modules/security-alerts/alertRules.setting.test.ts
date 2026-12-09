@@ -13,9 +13,15 @@ describe('security.alertRules setting', () => {
             deletes: { enabled: true, threshold: 50, windowMinutes: 10 },
             largeExport: { enabled: true, rows: 1000 },
             adminGranted: { enabled: true },
+            virusFound: { enabled: true },
             cooldownMinutes: 60,
             emailAdmins: true,
         });
+    });
+
+    it('rules saved before virus scanning (CRM-344) read with the virus found alert on', () => {
+        const { virusFound: _dropped, ...saved } = defaultAlertRules();
+        assert.deepEqual(alertRulesSchema.parse(saved).virusFound, { enabled: true });
     });
 
     it('refuses thresholds outside the ranges, failed sign-ins above the sign-in limiter included', () => {

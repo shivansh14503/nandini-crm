@@ -74,6 +74,7 @@ function actionTone(action: string): Tone {
         case 'IMPERSONATE_END':
             return TONES.warning;
         case 'SECURITY_ALERT':
+        case 'VIRUS_FOUND':
             return TONES.error;
         case 'SECURITY_ALERT_RESOLVE':
             return TONES.success;

@@ -332,7 +332,7 @@ async function start(): Promise<Server> {
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
 
-/** Start-up lines on Admin › Integrations readiness and file encryption (the admin pages show the same). */
+/** Start-up lines on Admin › Integrations readiness, file encryption and virus scanning (the admin pages show the same). */
 function logIntegrationsReadiness(): void {
     const { READY_REASON, PUBLIC_API_URL } = ENV.INTEGRATIONS;
     if (READY_REASON === 'key_missing') {
@@ -340,6 +340,9 @@ function logIntegrationsReadiness(): void {
     }
     if (!ENV.FILES.ENCRYPTION_KEY_CONFIGURED) {
         (ENV.IS_PRODUCTION ? logger.warn : logger.info).call(logger, 'FILES_ENCRYPTION_KEY is not set: uploaded files, profile photos and PDF images are stored unencrypted');
+    }
+    if (!ENV.VIRUS_SCAN.HOST) {
+        (ENV.IS_PRODUCTION ? logger.warn : logger.info).call(logger, 'CLAMAV_HOST is not set: uploads are not scanned for viruses');
     }
     if (ENV.INTEGRATIONS.FAKE_PROVIDER_IGNORED) {
         logger.warn('CALENDAR_FAKE_PROVIDER is ignored in production: the test calendar provider is off');

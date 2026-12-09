@@ -3,6 +3,7 @@ import { prisma } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import { fileAad, fileCipher } from '../../services/fileCipher.js';
 import { openStoredFile } from '../../services/storedFile.js';
+import { assertNotInfected, scanUpload } from '../files/uploadScan.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { toIso } from '../../utils/mappers.js';
@@ -75,6 +76,7 @@ export const pdfAssetService = {
         const base = slugify(input.fileName.replace(/\.[a-z0-9]+$/i, ''), 40) || 'image';
         const key = input.key ?? `logo-${base}-${randomBytes(3).toString('hex')}`;
 
+        const scanStatus = await scanUpload(data, { kind: 'pdf-image', fileName: input.fileName, username: user.username });
         // Encrypted at rest (CRM-342), bound to the row id made here.
         const id = randomUUID();
         const sealed = fileCipher.seal(data, fileAad('PdfAsset', id));
@@ -82,7 +84,7 @@ export const pdfAssetService = {
             const exists = await tx.pdfAsset.findUnique({ where: { key }, select: { id: true } });
             if (exists) throw HttpError.conflict(`An asset with key "${key}" already exists.`, [{ message: 'Key is already in use.', path: ['key'] }]);
             const created = await tx.pdfAsset.create({
-                data: { id, key, fileName: input.fileName, mimeType: detected, sizeBytes: data.length, data: new Uint8Array(sealed.data), encKeyId: sealed.keyId, createdBy: user.username },
+                data: { id, key, fileName: input.fileName, mimeType: detected, sizeBytes: data.length, data: new Uint8Array(sealed.data), encKeyId: sealed.keyId, scanStatus, createdBy: user.username },
                 select: { id: true, key: true, fileName: true, mimeType: true, sizeBytes: true, createdAt: true },
             });
             await auditService.record(tx, {
@@ -98,8 +100,9 @@ export const pdfAssetService = {
     },
 
     async get(key: string): Promise<{ data: Buffer; mimeType: string; fileName: string }> {
-        const row = await prisma.pdfAsset.findUnique({ where: { key }, select: { id: true, data: true, encKeyId: true, mimeType: true, fileName: true } });
+        const row = await prisma.pdfAsset.findUnique({ where: { key }, select: { id: true, data: true, encKeyId: true, scanStatus: true, mimeType: true, fileName: true } });
         if (!row) throw HttpError.notFound('Asset not found');
+        assertNotInfected(row.scanStatus);
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('PdfAsset', row.id)), mimeType: row.mimeType, fileName: row.fileName };
     },
 
@@ -132,8 +135,10 @@ export const pdfAssetService = {
             else missing.push(key);
         }
         if (missing.length) {
-            const rows = await prisma.pdfAsset.findMany({ where: { key: { in: missing } }, select: { id: true, key: true, mimeType: true, data: true, encKeyId: true } });
+            const rows = await prisma.pdfAsset.findMany({ where: { key: { in: missing } }, select: { id: true, key: true, mimeType: true, data: true, encKeyId: true, scanStatus: true } });
             for (const row of rows) {
+                // An image the rescan found infected is left out of PDFs (as an unknown key).
+                if (row.scanStatus === 'infected') continue;
                 const content = openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('PdfAsset', row.id));
                 const uri = `data:${row.mimeType};base64,${content.toString('base64')}`;
                 result[row.key] = uri;

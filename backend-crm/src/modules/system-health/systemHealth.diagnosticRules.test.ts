@@ -47,6 +47,7 @@ describe('diagnostics rules (SYS-03)', () => {
         filesKey: true,
         unencryptedFiles: 0,
         dbConnectionEncrypted: true,
+        virusScan: { configured: true, scannerOk: true, whenDown: 'block', unscannedFiles: 0, infectedFiles: 0 },
         auditDigestDirSet: true,
         backup: 'ok',
         workersLive: 1,
@@ -83,6 +84,14 @@ describe('diagnostics rules (SYS-03)', () => {
         const db = (over: Partial<ReadinessFacts>) => readinessChecks(facts(over)).find((c) => c.key === 'dbConnection')?.status;
         assert.equal(db({ dbConnectionEncrypted: false }), 'warning');
         assert.equal(db({ dbConnectionEncrypted: null }), 'info');
+        const virus = (v: Partial<ReadinessFacts['virusScan']>, over: Partial<ReadinessFacts> = {}) =>
+            readinessChecks(facts({ ...over, virusScan: { ...facts().virusScan, ...v } })).find((c) => c.key === 'virusScan');
+        assert.equal(virus({ configured: false })?.status, 'warning');
+        assert.equal(virus({ configured: false }, { production: false })?.status, 'info');
+        assert.match(virus({ scannerOk: false })?.message ?? '', /refused/);
+        assert.match(virus({ scannerOk: false, whenDown: 'allow' })?.message ?? '', /unscanned/);
+        assert.match(virus({ unscannedFiles: 4 })?.message ?? '', /4 older file\(s\).*files:scan/);
+        assert.equal(virus({ infectedFiles: 1 })?.href, '/admin/audit-log?tab=alerts');
         const push = readinessChecks(facts({ push: 'no_keys' })).find((c) => c.key === 'push');
         assert.equal(push?.status, 'info');
         assert.equal(push?.href, '/admin/notifications');

@@ -17,7 +17,8 @@ import { runInTransaction } from '../shared/transactions.js';
 import { alertPath, AUDIT_LOG_ENTITY_MODULE } from './alertLinks.js';
 import { loadAlertRules, type AlertRules } from './alertRules.setting.js';
 import {
-    adminGrantDedupeKey,
+    eventDedupeKey,
+    isPerEventRule,
     alertDedupeKey,
     alertDetailLines,
     alertQuietMinutes,
@@ -47,9 +48,9 @@ import { alertIdParamSchema, alertListQuerySchema, resolveAlertBodySchema } from
 
 export interface RaiseAlertInput {
     rule: SecurityAlertRule;
-    /** What the rule counted by: an IP, a username, `<username>:<module>`. Ignored for admin_granted (`eventId`). */
+    /** What the rule counted by: an IP, a username, `<username>:<module>`. Per-event rules dedupe by `eventId` instead. */
     subjectKey: string;
-    /** admin_granted: the grant's own id (each grant alerts once). */
+    /** admin_granted / virus_found: the event's own id (each event alerts once). */
     eventId?: string;
     title: string;
     /** Counts, window, ip / user / module, sample audit ids (frontend SecurityAlertDetails). */
@@ -163,6 +164,8 @@ export function ruleEnabled(rules: AlertRules, rule: SecurityAlertRule): boolean
             return rules.largeExport.enabled;
         case 'admin_granted':
             return rules.adminGranted.enabled;
+        case 'virus_found':
+            return rules.virusFound.enabled;
     }
 }
 
@@ -253,7 +256,7 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
                 if (!ruleEnabled(rules, input.rule)) return null;
                 const now = deps.now();
                 const subjectKey = input.subjectKey.slice(0, SUBJECT_KEY_MAX);
-                if (input.rule !== 'admin_granted') {
+                if (!isPerEventRule(input.rule)) {
                     // A sliding cooldown: the bucketed dedupe key below only absorbs concurrent raises.
                     const quietMs = alertQuietMinutes(rules.cooldownMinutes, ruleWindowMinutes(rules, input.rule)) * 60_000;
                     const recent = await deps.db.securityAlert.findFirst({
@@ -263,7 +266,9 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
                     if (recent) return null;
                 }
                 const dedupeKey =
-                    input.rule === 'admin_granted' ? adminGrantDedupeKey(input.eventId ?? `${input.subjectKey}:${now.getTime()}`) : alertDedupeKey(input.rule, input.subjectKey, now, rules.cooldownMinutes);
+                    isPerEventRule(input.rule)
+                        ? eventDedupeKey(input.rule, input.eventId ?? `${input.subjectKey}:${now.getTime()}`)
+                        : alertDedupeKey(input.rule, input.subjectKey, now, rules.cooldownMinutes);
                 let row: SecurityAlert;
                 try {
                     row = await deps.db.securityAlert.create({

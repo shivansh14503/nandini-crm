@@ -167,6 +167,15 @@ const envSchema = z
             }
         }),
         /**
+         * Virus scanning of uploads (CRM-344): ClamAV's clamd daemon over TCP (services/virusScanner.ts). Unset host →
+         * scanning is off (start-up and System Health warn). VIRUS_SCAN_WHEN_DOWN: `block` (default) refuses uploads
+         * while the scanner can't be reached; `allow` stores them marked unscanned (`npm run files:scan` checks them later).
+         */
+        CLAMAV_HOST: optionalText,
+        CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+        CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
+        VIRUS_SCAN_WHEN_DOWN: z.enum(['block', 'allow'], { error: 'VIRUS_SCAN_WHEN_DOWN must be block or allow.' }).default('block'),
+        /**
          * Uploaded files (RecordFile, CRM-340): the key ring that encrypts file contents in the database
          * (src/services/fileCipher.ts), written like INTEGRATIONS_ENCRYPTION_KEY. Unset → new files are stored
          * unencrypted (start-up and System Health warn); malformed → start-up fails.
@@ -396,6 +405,13 @@ export const ENV = {
     FILES: {
         /** Whether FILES_ENCRYPTION_KEY is set (new files are encrypted). */
         ENCRYPTION_KEY_CONFIGURED: filesKeyRing !== null,
+    },
+    /** Virus scanning of uploads with ClamAV (CRM-344); null host = off. */
+    VIRUS_SCAN: {
+        HOST: env.CLAMAV_HOST ?? null,
+        PORT: env.CLAMAV_PORT,
+        TIMEOUT_MS: env.CLAMAV_TIMEOUT_MS,
+        WHEN_DOWN: env.VIRUS_SCAN_WHEN_DOWN,
     },
     /** Booking links (Calendar Phase 4). */
     BOOKING: {

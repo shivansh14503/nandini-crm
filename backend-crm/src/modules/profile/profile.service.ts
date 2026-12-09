@@ -6,6 +6,7 @@ import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { fileAad, fileCipher } from '../../services/fileCipher.js';
 import { openStoredFile } from '../../services/storedFile.js';
+import { assertNotInfected, scanUpload } from '../files/uploadScan.js';
 import type { AuthSession, AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { invalidateUserLookupCaches } from '../lookups/lookup.service.js';
@@ -111,6 +112,7 @@ export const profileService = {
     /** Replaces the caller's photo with a new row (new id → new URL, so caches never show the old one). */
     async setPhoto(user: AuthUser, input: PhotoUploadInput): Promise<{ photoUrl: string }> {
         const { data, mimeType } = preparePhoto(input);
+        const scanStatus = await scanUpload(data, { kind: 'profile-photo', fileName: 'profile photo', username: user.username });
         // Encrypted at rest (CRM-342), bound to the row id made here.
         const id = randomUUID();
         const sealed = fileCipher.seal(data, fileAad('UserPhoto', id));
@@ -119,7 +121,7 @@ export const profileService = {
             const old = await tx.userPhoto.findUnique({ where: { userId: user.id }, select: { id: true } });
             if (old) await tx.userPhoto.delete({ where: { id: old.id } });
             const created = await tx.userPhoto.create({
-                data: { id, userId: user.id, mimeType, sizeBytes: data.length, data: new Uint8Array(sealed.data), encKeyId: sealed.keyId },
+                data: { id, userId: user.id, mimeType, sizeBytes: data.length, data: new Uint8Array(sealed.data), encKeyId: sealed.keyId, scanStatus },
                 select: { id: true },
             });
             await auditService.record(tx, {
@@ -157,8 +159,9 @@ export const profileService = {
 
     /** GET /api/user-photos/:id — any signed-in user may see any user's photo (it is shown next to their name). */
     async photo(id: string): Promise<{ data: Buffer; mimeType: string }> {
-        const row = await prisma.userPhoto.findUnique({ where: { id }, select: { data: true, encKeyId: true, mimeType: true } });
+        const row = await prisma.userPhoto.findUnique({ where: { id }, select: { data: true, encKeyId: true, scanStatus: true, mimeType: true } });
         if (!row) throw HttpError.notFound('Photo not found');
+        assertNotInfected(row.scanStatus);
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('UserPhoto', id)), mimeType: row.mimeType };
     },
 

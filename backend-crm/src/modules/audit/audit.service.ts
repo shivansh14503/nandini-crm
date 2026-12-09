@@ -184,6 +184,7 @@ const ACTION_TITLES: Record<string, { title: string; tag: string }> = {
     SECURITY_ALERT: { title: 'Security alert raised', tag: 'Security' },
     SECURITY_ALERT_ACK: { title: 'Security alert acknowledged', tag: 'Security' },
     SECURITY_ALERT_RESOLVE: { title: 'Security alert resolved', tag: 'Security' },
+    VIRUS_FOUND: { title: 'Virus found in a file', tag: 'Security' },
 };
 
 const EMAIL_RESULT_LABELS: Record<string, string> = {

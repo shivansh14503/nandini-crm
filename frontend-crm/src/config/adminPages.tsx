@@ -459,7 +459,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         highlights: ['Diagnostics', 'Clear caches', 'Database size', 'Last backup'],
         keywords: ['health', 'status', 'diagnostics', 'version', 'migrations', 'cache', 'storage', 'disk', 'database size', 'size limit', 'express', 'backup', 'restore', 'msdb', 'audit log size'],
         settings: [
-            { label: 'Diagnostics', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=diagnostics`, keywords: ['diagnostics', 'status', 'redis', 'database', 'chromium', 'pdf', 'mail', 'workers', 'version', 'migrations', 'readiness', 'clear caches', 'diagnostic bundle', 'support'] },
+            { label: 'Diagnostics', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=diagnostics`, keywords: ['diagnostics', 'status', 'redis', 'database', 'chromium', 'pdf', 'mail', 'workers', 'virus', 'scanner', 'clamav', 'version', 'migrations', 'readiness', 'clear caches', 'diagnostic bundle', 'support'] },
             { label: 'Backup status', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=backups`, keywords: ['backup', 'restore drill', 'last backup', 'msdb'] },
             { label: 'Database size', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=storage`, keywords: ['storage', 'disk', 'database size', 'biggest tables', 'audit log size'] },
         ],

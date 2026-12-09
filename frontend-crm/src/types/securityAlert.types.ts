@@ -4,7 +4,7 @@
  */
 
 /** Rules that raise an alert. */
-export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'admin_granted'] as const;
+export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'admin_granted', 'virus_found'] as const;
 export type SecurityAlertRule = (typeof SECURITY_ALERT_RULES)[number];
 
 export const SECURITY_ALERT_RULE_LABELS: Record<SecurityAlertRule, string> = {
@@ -12,6 +12,7 @@ export const SECURITY_ALERT_RULE_LABELS: Record<SecurityAlertRule, string> = {
     mass_deletes: 'Many deletes',
     large_export: 'Large export',
     admin_granted: 'Admin access granted',
+    virus_found: 'Virus found',
 };
 
 /** A rule's label; a rule this build doesn't know yet shows its key. */
@@ -59,6 +60,7 @@ export interface SecurityAlertGrantedUser {
  * - large_export: `username`, `module`, `moduleLabel`, `rows`, `total`, `truncated`, `threshold`, `source`, `exportId`
  *   (Audit Log exports).
  * - admin_granted: `actor`, `role`, `users` (at most 20), `userCount`, `via`.
+ * - virus_found (CRM-344): `kind`, `whereLabel`, `fileName`, `signature`, `sizeBytes`, `username`, `stored`, `fileRef`.
  */
 export interface SecurityAlertDetails {
     ip?: string | null;
@@ -85,6 +87,14 @@ export interface SecurityAlertDetails {
     via?: AdminGrantVia | (string & {});
     /** Ids of up to 20 audit entries the alert counted (newest first). */
     sampleAuditIds?: string[];
+    /** virus_found: the virus's name as the scanner reported it. */
+    signature?: string;
+    fileName?: string;
+    /** virus_found: where it was uploaded ("Opportunity document", "Profile photo"…). */
+    whereLabel?: string;
+    sizeBytes?: number;
+    /** virus_found: true = found in a stored file (downloads blocked); false = an upload that was refused. */
+    stored?: boolean;
 }
 
 /** One row of the Alerts list. Instants are ISO; `time` is `createdAt` in the business timezone. */
@@ -140,6 +150,8 @@ export interface AlertRules {
     deletes: { enabled: boolean; threshold: number; windowMinutes: number };
     largeExport: { enabled: boolean; rows: number };
     adminGranted: { enabled: boolean };
+    /** Virus found in an upload or a stored file (CRM-344). */
+    virusFound: { enabled: boolean };
     /** One alert per rule and subject (IP, user…) in this many minutes, or the rule's window when that is longer. */
     cooldownMinutes: number;
     /** Email the alert to every Monitoring admin too (the bell always gets it). */

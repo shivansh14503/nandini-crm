@@ -1038,7 +1038,8 @@ tab, Monitoring area), `backend-crm/src/modules/system-health/systemHealth.diagn
   side is shown.
 - **Readiness.** One line per thing production needs, ok / warning / info with an Open link: migrations, Redis,
   workers, outgoing email (and the morning summary when it is on but mail isn't), `APP_PUBLIC_URL` and
-  `PUBLIC_API_URL` on https, `INTEGRATIONS_ENCRYPTION_KEY`, `FILES_ENCRYPTION_KEY` with no file left unencrypted, an
+  `PUBLIC_API_URL` on https, `INTEGRATIONS_ENCRYPTION_KEY`, `FILES_ENCRYPTION_KEY` with no file left unencrypted, virus
+  scanning (`CLAMAV_HOST`, scanner reachable, no unscanned or infected files), an
   encrypted database connection (`CONNECTIONPROPERTY('encrypt_option')`), `JWT_SECRET` not the development one, `AUDIT_DIGEST_DIR`,
   a recent full backup (§3.6a), the PDF browser.
 - **Clear caches.** Deletes every Redis `cache:*` key (`invalidatePattern`), drops the in-process mail config and
@@ -4126,7 +4127,24 @@ the sign-in page and isn't encrypted):
   checks the certificate unless `DB_TRUST_SERVER_CERT=true`. Once SQL Server has a certificate the API machine trusts,
   set `DB_TRUST_SERVER_CERT=false`.
 - **Access.** A file opens only for someone who may see a record it is on (§ API plan `GET /files/:id`).
-- Not yet (future steps): virus scanning of uploads, and moving file content out of the database into object storage.
+- **Virus scanning** (CRM-344, `modules/files/uploadScan.ts`, `services/virusScanner.ts`). Every upload (record files,
+  profile photos, PDF images, the company logo) is scanned in memory by ClamAV's daemon `clamd` over TCP (`zINSTREAM`)
+  before it is encrypted and saved. Clean → saved with `scanStatus` `clean`. Infected → `422 VIRUS_FOUND`, nothing
+  saved, a CRITICAL `VIRUS_FOUND` audit entry (entity `VirusScan`, never the file) and a `virus_found` security alert
+  (one per detection, bell + email to Monitoring admins, switchable in Alert rules). Scanner off (`CLAMAV_HOST` empty) →
+  saved `unscanned`. Scanner down or erroring → `503 VIRUS_SCANNER_UNAVAILABLE` (`VIRUS_SCAN_WHEN_DOWN=block`, default)
+  or saved `unscanned` (`allow`). `npm run files:scan` scans unscanned / older rows (`--all` re-checks everything not
+  infected); a stored file found infected is marked `infected`: `GET` answers `403 FILE_INFECTED`, PDFs leave the image
+  out, nothing is deleted. System Health shows the scanner (engine, definitions age: warning past 3 days) and a
+  readiness line (off, down, unscanned or infected files). Set-up:
+  1. Run clamd where the API can reach it: Docker `docker run -d --name clamav -p 3310:3310 clamav/clamav:stable`
+     (includes freshclam), or the Windows / Linux package with `freshclam` scheduled. In `clamd.conf`: `TCPSocket 3310`,
+     `StreamMaxLength 30M` (uploads go to 25 MB); on another machine also `TCPAddr` and a firewall rule for the API only.
+  2. `.env`: `CLAMAV_HOST=127.0.0.1` (or the scanner's address), `CLAMAV_PORT=3310`; restart; check System Health.
+  3. `npm run db:deploy` (adds `scanStatus`), then `npm run files:scan -- --dry-run` and `npm run files:scan`.
+  Test with the harmless EICAR test file (eicar.org): its upload must be refused and raise an alert.
+- Not yet (future steps): moving file content out of the database into object storage (MinIO's free edition was
+  archived in late 2025; Garage / SeaweedFS self-hosted, or S3 / Azure Blob / R2) once files reach several GB.
 
 ### 9.1 Workers: reminders, the morning email and calendar sync need one
 

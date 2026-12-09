@@ -209,7 +209,7 @@ export type ServiceStatus = 'ok' | 'warning' | 'error';
 export type ReadinessStatus = 'ok' | 'warning' | 'info';
 
 export interface ServiceCheck {
-    key: 'api' | 'database' | 'redis' | 'pdf' | 'mail' | 'workers';
+    key: 'api' | 'database' | 'redis' | 'pdf' | 'mail' | 'workers' | 'virusScanner';
     label: string;
     status: ServiceStatus;
     summary: string;

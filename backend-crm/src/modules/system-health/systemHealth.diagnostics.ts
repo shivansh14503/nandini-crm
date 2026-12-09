@@ -26,6 +26,10 @@ import {
     type ReadinessCheckDto,
     type ServiceCheckDto,
 } from './systemHealth.diagnosticRules.js';
+import { clamd } from '../../services/virusScanner.js';
+
+/** Virus definitions older than this many days are flagged (freshclam normally updates them several times a day). */
+const SCANNER_DEFINITIONS_MAX_AGE_DAYS = 3;
 import { systemHealthReaders, systemHealthService } from './systemHealth.service.js';
 
 /**
@@ -117,6 +121,7 @@ export const diagnosticsService = {
         let redisVersion = '';
         let pdfVersion = '';
         let liveWorkers = 0;
+        let scannerOk = false;
         let mailState: { ready: boolean; reason: string | null } = { ready: false, reason: null };
 
         const services = await Promise.all([
@@ -161,6 +166,17 @@ export const diagnosticsService = {
                     ? { status: 'warning', summary: `${failed} email(s) failed in the last 24 hours`, detail: `Sends through ${via} as ${readiness.fromEmail}. See Admin › Email › Email Queue.` }
                     : { status: 'ok', summary: 'Sending', detail: `Through ${via} as ${readiness.fromEmail}` };
             }),
+            timed('virusScanner', 'Virus scanner (ClamAV)', async () => {
+                const { HOST, PORT, TIMEOUT_MS } = ENV.VIRUS_SCAN;
+                if (!HOST) return { status: 'warning', summary: 'Off', detail: 'CLAMAV_HOST is not set: uploads are not scanned for viruses.' };
+                const version = await clamd.version({ host: HOST, port: PORT, timeoutMs: Math.min(TIMEOUT_MS, CHECK_TIMEOUT_MS) });
+                scannerOk = true;
+                const ageDays = version.definitionsDate ? Math.floor((checkedAt.getTime() - version.definitionsDate.getTime()) / 86_400_000) : null;
+                const detail = `${version.engine}${version.definitions ? `, definitions ${version.definitions}` : ''}${ageDays !== null ? ` (${ageDays === 0 ? 'today' : `${ageDays} day(s) old`})` : ''}`;
+                return ageDays !== null && ageDays > SCANNER_DEFINITIONS_MAX_AGE_DAYS
+                    ? { status: 'warning', summary: 'Definitions out of date', detail: `${detail}. Check that freshclam (the definitions updater) is running.` }
+                    : { status: 'ok', summary: 'Scanning', detail };
+            }),
             timed('workers', 'Background workers', async () => {
                 if (!isRedisReady()) return { status: 'warning', summary: 'Unknown', detail: 'Workers check in through Redis, which is not connected.' };
                 const workers = await readWorkers();
@@ -192,7 +208,18 @@ export const diagnosticsService = {
             { label: 'Business time zone', value: ENV.BUSINESS_TIMEZONE },
         ];
 
-        const [push, unencryptedFiles, dbConnectionEncrypted] = await Promise.all([
+        const scanCount = (statuses: (string | null)[]) =>
+            Promise.all([
+                prisma.recordFile.count({ where: { scanStatus: { in: statuses.filter((s): s is string => s !== null) } } }),
+                prisma.userPhoto.count({ where: { scanStatus: { in: statuses.filter((s): s is string => s !== null) } } }),
+                prisma.pdfAsset.count({ where: { scanStatus: { in: statuses.filter((s): s is string => s !== null) } } }),
+                ...(statuses.includes(null)
+                    ? [prisma.recordFile.count({ where: { scanStatus: null } }), prisma.userPhoto.count({ where: { scanStatus: null } }), prisma.pdfAsset.count({ where: { scanStatus: null } })]
+                    : []),
+            ])
+                .then((counts) => counts.reduce((a, b) => a + b, 0))
+                .catch(() => null);
+        const [push, unencryptedFiles, dbConnectionEncrypted, unscannedFiles, infectedFiles] = await Promise.all([
             pushKeys(),
             // Uploaded files, profile photos and PDF images still stored unencrypted (CRM-340 / CRM-342).
             Promise.all([
@@ -205,6 +232,8 @@ export const diagnosticsService = {
             prisma.$queryRaw<{ encrypted: string | null }[]>`SELECT CAST(CONNECTIONPROPERTY('encrypt_option') AS NVARCHAR(10)) AS [encrypted]`
                 .then((rows) => (rows[0]?.encrypted == null ? null : rows[0].encrypted.toUpperCase() === 'TRUE'))
                 .catch(() => null),
+            scanCount([null, 'unscanned']),
+            scanCount(['infected']),
         ]);
         const readiness = readinessChecks({
             production: process.env.NODE_ENV === 'production',
@@ -216,6 +245,7 @@ export const diagnosticsService = {
             filesKey: ENV.FILES.ENCRYPTION_KEY_CONFIGURED,
             unencryptedFiles,
             dbConnectionEncrypted,
+            virusScan: { configured: Boolean(ENV.VIRUS_SCAN.HOST), scannerOk, whenDown: ENV.VIRUS_SCAN.WHEN_DOWN, unscannedFiles, infectedFiles },
             auditDigestDirSet: ENV.AUDIT.DIGEST_DIR_CONFIGURED,
             backup: backups,
             workersLive: liveWorkers,

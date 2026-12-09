@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FULL_ADMIN_AREAS, NO_ADMIN_AREAS } from '../roles/adminAreas.js';
 import {
-    adminGrantDedupeKey,
+    eventDedupeKey,
     adminGrantedTitle,
     alertDedupeKey,
     alertDetailLines,
@@ -42,8 +42,9 @@ describe('security alert dedupe keys', () => {
     });
 
     it('admin access granted alerts once per grant (its own event id, no bucket); keys fit the column', () => {
-        assert.equal(adminGrantDedupeKey('e1'), 'admin_granted:e1');
-        assert.notEqual(adminGrantDedupeKey('e1'), adminGrantDedupeKey('e2'));
+        assert.equal(eventDedupeKey('admin_granted', 'e1'), 'admin_granted:e1');
+        assert.notEqual(eventDedupeKey('admin_granted', 'e1'), eventDedupeKey('admin_granted', 'e2'));
+        assert.equal(eventDedupeKey('virus_found', 'e1'), 'virus_found:e1');
         assert.ok(alertDedupeKey('large_export', 'x'.repeat(500), new Date(), 60).length <= 300);
         assert.equal(exportSubjectKey(' Ravi ', 'leads'), 'ravi:leads');
     });

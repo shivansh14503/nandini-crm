@@ -5,6 +5,7 @@ import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { fileAad, fileCipher } from '../../services/fileCipher.js';
 import { openStoredFile } from '../../services/storedFile.js';
+import { assertNotInfected, scanUpload } from './uploadScan.js';
 import { HttpError } from '../../utils/httpError.js';
 import { canAccessRecord, ownsRecord } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
@@ -148,7 +149,7 @@ type Owner = { assignedTo: string | null; createdBy: string };
 /** The reads `get` makes (an object so tests can stub them). */
 export const recordFileStore = {
     find: (id: string) =>
-        prisma.recordFile.findUnique({ where: { id }, select: { data: true, encKeyId: true, mimeType: true, fileName: true, module: true, createdBy: true } }),
+        prisma.recordFile.findUnique({ where: { id }, select: { data: true, encKeyId: true, scanStatus: true, mimeType: true, fileName: true, module: true, createdBy: true } }),
     /** Owners of the live opportunities whose document has this file. */
     async opportunitiesOf(fileId: string): Promise<Owner[]> {
         const rows = await prisma.document.findMany({
@@ -182,6 +183,7 @@ export const recordFileService = {
             throw HttpError.badRequest("The file's content doesn't match its type. " + rule.typesMessage, [{ message: 'File type does not match its content.', path: ['fileName'] }]);
         }
         const mimeType = type.mime;
+        const scanStatus = await scanUpload(data, { kind: input.module, fileName: input.fileName, username: user.username });
 
         // The id is made here because the encryption binds the content to its row.
         const id = randomUUID();
@@ -196,6 +198,7 @@ export const recordFileService = {
                     sizeBytes: data.length,
                     data: new Uint8Array(sealed.data),
                     encKeyId: sealed.keyId,
+                    scanStatus,
                     createdBy: user.username,
                 },
                 select: RECORD_FILE_SELECT,
@@ -222,6 +225,7 @@ export const recordFileService = {
         if (!row) throw HttpError.notFound('File not found');
         const allowed = row.module === 'development-projects' ? await canOpenDevProjectFile(id, row.createdBy, user) : await canOpenOpportunityFile(id, row.createdBy, user);
         if (!allowed) throw HttpError.notFound('File not found');
+        assertNotInfected(row.scanStatus);
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('RecordFile', id)), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
     },
 };
