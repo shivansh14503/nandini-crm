@@ -43,6 +43,7 @@ import {
     type RecordFollowUpWrite,
 } from '../activities/activity.followUp.js';
 import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.js';
+import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
 import {
     documentationIssues,
     opportunityNotApplicableKeys,
@@ -444,7 +445,9 @@ export const opportunityService = {
                 await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
             // A new Sales Stage moves the opportunity's quotations to the matching Quote Stage (CRM-102).
-            const quotationsMoved = before.salesStage.trim() !== after.salesStage.trim() ? await syncQuotationsToSalesStage(tx, id, after.salesStage, user) : 0;
+            const stageMoved = before.salesStage.trim() !== after.salesStage.trim() ? await syncQuotationsToSalesStage(tx, id, after.salesStage, user) : 0;
+            // A new owner takes the opportunity's quotations the previous owner held (CRM-379).
+            const quotationsMoved = stageMoved + (await moveQuotationsWithOpportunityOwner(tx, id, existing.assignedTo, saved.assignedTo, user));
 
             // The follow-up activity follows the save (activity.followUp.ts).
             const outcome = opportunityFollowUpOutcome(

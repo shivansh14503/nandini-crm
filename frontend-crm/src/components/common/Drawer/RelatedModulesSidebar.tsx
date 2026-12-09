@@ -13,6 +13,8 @@ export interface RelatedModuleItem {
     label: string;
     icon: React.ReactNode;
     count: number;
+    /** No count badge or chip: an entry that isn't a list of records (the record's own Details, CRM-376). */
+    hideCount?: boolean;
     onClick?: () => void;
 }
 
@@ -318,7 +320,7 @@ export function RelatedModulesSidebar({
                 <List disablePadding sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                     {modules.map((item) => {
                         const isActive = item.id === activeModuleId;
-                        const hasCount = item.count > 0;
+                        const hasCount = !item.hideCount && item.count > 0;
 
                         return (
                             <ListItem key={item.id} disablePadding>
@@ -329,7 +331,7 @@ export function RelatedModulesSidebar({
                                         setSheetOpen(false);
                                     }}
                                     selected={isActive}
-                                    aria-label={`${item.label} (${item.count})`}
+                                    aria-label={item.hideCount ? item.label : `${item.label} (${item.count})`}
                                     sx={{
                                         borderRadius: '12px',
                                         minHeight: 44,
@@ -407,7 +409,7 @@ export function RelatedModulesSidebar({
                                         {item.label}
                                     </Typography>
 
-                                    <Box
+                                    {!item.hideCount && <Box
                                         component="span"
                                         sx={{
                                             ...labelSx,
@@ -429,7 +431,7 @@ export function RelatedModulesSidebar({
                                         }}
                                     >
                                         {item.count}
-                                    </Box>
+                                    </Box>}
                                 </ListItemButton>
                             </ListItem>
                         );

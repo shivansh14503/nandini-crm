@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
+import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import {
     RelatedModulesSidebar,
     RelatedRecordsTableView,
@@ -13,6 +14,7 @@ import {
     useDockExpandedWidth,
     type DrawerStackContextValue,
 } from './Drawer';
+import type { RelatedModuleItem } from './Drawer/RelatedModulesSidebar';
 import { RelatedSecondaryDrawer, type SecondaryDrawerEntity } from './RelatedSecondaryDrawer';
 import { useRelatedModulesForEntity, type CrmEntityType } from '@/config/relatedModules.config';
 import { useListOrigin } from '@/utils/listOrigin';
@@ -48,6 +50,10 @@ function subscribeDockPinned(listener: () => void) {
         window.removeEventListener('storage', listener);
     };
 }
+/** The dock's first entry: the record's own details, shown again when a module table is closed this way (CRM-376). */
+const DETAILS_ID = '__details';
+const DETAILS_ITEM: RelatedModuleItem = { id: DETAILS_ID, label: 'Details', icon: <ArticleOutlinedIcon />, count: 0, hideCount: true };
+
 /** Width of the record drawer on desktop (EntityDetailDrawer's default `md` width). */
 const DRAWER_WIDTH = 580;
 
@@ -66,8 +72,9 @@ export interface RecordWorkspaceProps {
 /**
  * Detail page workspace: the record's related modules sidebar on the left with the detail view beside it.
  * Picking a module lays that module's table over the detail view; clicking a row opens the row's drawer beside the
- * table (sidebar + table + drawer). The drawer's eye button opens that record's own detail page, and so on; closing
- * the module table returns to the list the user started from.
+ * table (sidebar + table + drawer). The drawer's eye button opens that record's own detail page, and so on. The dock's
+ * Details entry and the table's back button show the record again (CRM-376); closing the module table returns to the
+ * list the user started from.
  */
 export function RecordWorkspace({ entityType, entity, title, listHref, children }: RecordWorkspaceProps) {
     const router = useRouter();
@@ -105,16 +112,18 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     );
 
     const modules = useRelatedModulesForEntity(entityType, entity ?? null);
-    const dockWidth = useDockExpandedWidth(modules.map((m) => m.label));
+    const dockItems = useMemo(() => [DETAILS_ITEM, ...modules], [modules]);
+    const dockWidth = useDockExpandedWidth(dockItems.map((m) => m.label));
     // Phones: the dock is a floating "Related" button, so the page keeps its full width.
     const dockAsButton = useDockAsButton();
     const sidebarWidth = dockAsButton ? 0 : dockContentOffset(pinned && !isSmallScreen, dockWidth);
     const activeModule = modules.find((m) => m.id === activeModuleId);
 
     const selectModule = useCallback((moduleId: string) => {
-        setActiveModuleId(moduleId);
+        setActiveModuleId(moduleId === DETAILS_ID ? null : moduleId);
         setDrawerEntity(null);
     }, []);
+    const showDetails = useCallback(() => selectModule(DETAILS_ID), [selectModule]);
 
     // Stable handlers: the drawer re-runs its expand-on-open effect whenever `onCollapseReset` changes identity.
     const toggleDrawerCollapsed = useCallback(() => setDrawerCollapsed((prev) => !prev), []);
@@ -133,8 +142,8 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     return (
         <>
             <RelatedModulesSidebar
-                modules={modules}
-                activeModuleId={activeModuleId ?? undefined}
+                modules={dockItems}
+                activeModuleId={activeModuleId ?? DETAILS_ID}
                 onModuleSelect={selectModule}
                 pinned={pinned}
                 onTogglePinned={togglePinned}
@@ -171,6 +180,7 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
                     // The drawer floats 12px in from the edge; leave the same 12px gap before it.
                     rightOffset={drawerEntity ? DRAWER_WIDTH + DOCK.inset * 2 : 0}
                     isRightDrawerCollapsed={drawerCollapsed}
+                    onBack={showDetails}
                     onClose={() => router.push(listOrigin)}
                     closeTooltip="Close & return to list"
                     onRowClick={(row, moduleKey) => setDrawerEntity({ type: moduleKey, data: row })}

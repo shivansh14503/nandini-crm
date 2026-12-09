@@ -3628,7 +3628,7 @@ expand button off (`expandable={false}`). A counter shows only when a `maxLength
 does. Read-only places show long text through `ClampedText` (`components/common/ClampedText.tsx`): the first 3 lines
 and a "Show more / Show less" toggle that appears only when the text runs longer (measured, follows resizes; a click
 doesn't reach the table row; unbroken strings wrap). `ReadOnlyField` (record views, drawer field blocks, drawer custom
-fields) clamps text values by default; the generated textarea table columns, Latest Remarks columns, line item
+fields) clamps text values by default; the generated textarea table columns, line item
 descriptions, the follow-up history and the activity drawer use it too. PDFs print long text in full: line breaks kept
 and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New long text fields follow
 `.claude/rules/long-text-fields.md`.
@@ -4552,7 +4552,8 @@ as changes too.
 ### 8.26 Detail view submodules (Form Builder › Submodules, CRM-280)
 
 A record's detail page (`RecordWorkspace`) has a sidebar of related submodules (Activities, Contacts, Quotations,
-History…) with a count pill each. Form Builder has a **Submodules** tab on every form that has a detail page
+History…) with a count pill each. The dock's first entry is **Details** (no count): picking it, or the module table's back
+button, closes the table and shows the record again; the table's ✕ still returns to the list (Jira CRM-376). Form Builder has a **Submodules** tab on every form that has a detail page
 (Organizations, Contacts, Leads, Opportunities, Quotations, Tickets, Contracts, Products) where an admin with the
 Customization area switches each submodule on or off and drags it (by its grip, mouse or touch) into place. Every form lists every submodule of the
 CRM (the union of all detail views' lists); the ones outside the form's built-in list start off. A submodule that is
