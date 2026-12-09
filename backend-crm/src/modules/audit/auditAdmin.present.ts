@@ -202,6 +202,7 @@ const MODULE_LABELS: Record<string, string> = {
     'system-health': 'System Health',
     'auto-assignment': 'Auto-assignment',
     workflows: 'Workflows',
+    'report-schedules': 'Scheduled Reports',
     jobs: 'Jobs Monitor',
 };
 /** `form-customization` → `Form Customization`. */

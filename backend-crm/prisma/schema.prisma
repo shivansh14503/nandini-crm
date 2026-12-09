@@ -3262,7 +3262,8 @@ model AssignmentCursor {
 /// it, for "Why was this assigned?" and a rule's run log. Rows are never edited; kept 180 days.
 model RuleRun {
   id         BigInt   @id @default(autoincrement())
-  /// The engine: `assignment` (AUT-02) | `workflow` (AUT-01); SLAs and approvals follow.
+  /// The engine: `assignment` (AUT-02) | `workflow` (AUT-01) | `schedule` (scheduled reports, RPT-04: entity and rule are
+  /// the ReportSchedule, module the report's or `dashboards`); SLAs and approvals follow.
   engine     String   @db.NVarChar(30)
   module     String   @db.NVarChar(30)
   entityType String   @db.NVarChar(50)
@@ -3272,6 +3273,7 @@ model RuleRun {
   ruleName   String?  @db.NVarChar(120)
   /// Assignment: rule (a rule picked the owner) | fallback (the fallback owner) | creator (nothing applied).
   /// Workflow: done (every action done or skipped) | partial | failed (no action done) | capped (over the daily cap).
+  /// Schedule: done | partial | failed | skipped (nobody emailed, nothing failed).
   outcome    String   @db.NVarChar(20)
   /// What the run did, e.g. the username picked.
   result     String?  @db.NVarChar(200)
@@ -3286,6 +3288,46 @@ model RuleRun {
   @@index([ruleId, id])
   @@index([engine, module, id])
   @@index([createdAt])
+}
+
+/// RPT-04 scheduled reports (Jira CRM-343): a report or dashboard emailed on a schedule. Each recipient gets their own
+/// file, run with their own record access (report-schedules module).
+model ReportSchedule {
+  id             String    @id @default(uuid()) @db.NVarChar(50)
+  name           String    @db.NVarChar(120)
+  /// report | dashboard
+  targetKind     String    @db.NVarChar(20)
+  /// report: saved | standard; null for a dashboard
+  reportSource   String?   @db.NVarChar(20)
+  /// Report.id, a standard report's id, or Dashboard.id
+  targetId       String    @db.NVarChar(50)
+  /// pdf | xlsx | csv (a dashboard: pdf)
+  format         String    @db.NVarChar(10)
+  /// daily | workdays (business days of Admin › Business Hours) | weekly | monthly
+  frequency      String    @db.NVarChar(20)
+  /// weekly: 1 (Monday) … 7 (Sunday); monthly: 1–28, or 31 for the last day; null otherwise
+  dayOfPeriod    Int?
+  /// The hour it is sent, 0–23, business time zone.
+  hour           Int
+  /// { users: string[], roleIds: number[] }
+  recipientsJson String    @db.NVarChar(Max)
+  /// No email when the report has no records.
+  skipEmpty      Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  /// When it is next due (UTC); null while off.
+  nextRunAt      DateTime?
+  lastRunAt      DateTime?
+  /// done | partial | failed | skipped
+  lastOutcome    String?   @db.NVarChar(20)
+  lastResult     String?   @db.NVarChar(500)
+  createdBy      String    @db.NVarChar(50)
+  updatedBy      String?   @db.NVarChar(50)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+
+  @@index([isActive, nextRunAt])
+  @@index([createdBy])
+  @@index([targetKind, targetId])
 }
 
 /// Workflow rule (admin plan AUT-01, Jira CRM-341; Admin › Automation › Workflows): when a record of `module` is

@@ -1520,6 +1520,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `bull:crm-import-undo:*` | BullMQ internals (one job per undo) | 1 day / 200 jobs (completed) / 7 days (failed) | `POST /api/admin/imports/:id/undo`, import undo worker | Job id `<importId>-undo-<ms>` (a resumed undo: `<importId>-undo-resume-<window>`, one per 2-minute stale window); the frozen items, cursor and counts live on the `ImportRun` (§5.11) |
 | `bull:crm-mass-action:*` | BullMQ internals (one job per run) | 1 day / 200 jobs (completed) / 7 days (failed) | `POST /api/admin/mass-actions`, mass update worker | Job id = the run id (a resumed run: `<runId>-resume-<window>`, one per 2-minute stale window); the run's ids, progress and outcome live in the `MassAction` table (§5.7) |
 | `bull:crm-events:*` | BullMQ internals (2 job schedulers, runs) | 1 h / 200 jobs (completed) / 7 days (failed) | record events worker | Schedulers `record-events-drain` (every 10 s) and `record-events-purge` (nightly); the events themselves live in SQL Server (§5.6) |
+| `bull:crm-scheduled-reports:*` | BullMQ internals (1 job scheduler, runs) | 1 day / 200 jobs (completed) / 7 days (failed) | scheduled reports worker | Scheduler `scheduled-reports-sweep` (every 15 min); the schedules and their next send times live in `ReportSchedule` (§8.38) |
 | `calsync:notified:{connectionId}` | string (ms time of the last verified ping) | 600 s | calendar webhooks (P2-7) | D26: a `pull` job that finishes `done` after a ping arrived while it ran queues one follow-up pull (`pull-<connectionId>-n<stamp ms>`, so a follow-up of a follow-up gets its own id). Without Redis no stamp: the in-process pull runs once more instead (as of 2026-11-26) |
 | `ratelimit:calendar-webhooks:ip:{ip}` | counter | 60 s | `/api/webhooks/*` (P2-7) | 600 notifications / min / IP (in-memory per process whenever Redis can't count; never fails open) |
 | `calendar:worker:heartbeat` | string (ISO time) | 120 s | calendar sync worker, every 60 s and on each Redis `ready` | Admin › Integrations shows whether a calendar worker is running (`worker` in `GET /api/admin/integrations`) |
@@ -1622,6 +1623,7 @@ flowchart LR
 | `crm-events` (admin plan F-03) | Job schedulers `record-events-drain` (every 10 s) and `record-events-purge` (`30 3 * * *`, `BUSINESS_TIMEZONE`), upserted when the worker starts; the outbox rows are written by every audited CRM record change (§5.6) | 1 | 1 (the outbox row carries the retries) | done 1 h / 200 jobs; failed 7 days | `drain`: up to 20 batches of 100 events; `purge`: done events after 30 days, failed after 90. See §5.6 |
 | `crm-mass-action` (DAT-03) | `POST /api/admin/mass-actions` (job id = run id); the resume sweep of the API and the standalone worker (at start-up and every 30 s) and the next start re-queue stale runs (`<runId>-resume-<window>`) | 1 | **1** (the `MassAction` row is the progress; a stalled run is resumed from it, not retried) | done 1 day / 200 jobs; failed 7 days | One run of Admin › Data › Mass Update: every frozen record through its module's service, 25 records (or 5 s) per chunk, progress + heartbeat + cancel check per chunk, heartbeat also every 15 s. Without Redis the run goes on in the API process. See §5.7 |
 | `crm-import-undo` (DAT-04 PR D) | `POST /api/admin/imports/:id/undo` (job id `<importId>-undo-<ms>`); the import run sweep of the API and the standalone worker (every 60 s) re-queues stale undos (`<importId>-undo-resume-<window>`) | **1** (one undo at a time) | **1** (the `ImportRun` holds the frozen items and the cursor; a stalled undo is resumed from it) | done 1 day / 200 jobs; failed 7 days | "Undo this import": every frozen item re-checked and done through its module's service, 25 items per chunk, cancel and admin check per chunk, progress + heartbeat after every item, heartbeat also every 15 s. Without Redis the undo goes on in the API process. See §5.11 |
+| `crm-scheduled-reports` (RPT-04) | Job scheduler `scheduled-reports-sweep`, cron `*/15 * * * *` in `BUSINESS_TIMEZONE`, upserted when the worker starts | 1 | 1 (the next sweep picks up what is due) | done 1 day / 200 jobs; failed 7 days | Emails the scheduled reports and dashboards whose `nextRunAt` has come, at most 20 a sweep, each claimed by a conditional update of `nextRunAt` (so several workers never send one twice). Without Redis nothing is sent; when it is back each missed schedule is sent once. See §8.38 |
 | `crm-record-merge` (DAT-02) | `POST /api/record-merge` above 1,500 related rows and `POST /api/record-merge/:id/undo` above 1,500 manifest rows (job id `<mergeId>-<ms>`); `POST /:id/retry` and the resume ticker (`<mergeId>-resume-<window>`) | 2 (merges of different records run side by side) | **1** (the `RecordMerge` row holds the phase; a stalled run is resumed from it) | done 1 day / 200 jobs; failed 7 days | Phases `move` / `finish` (merge), `undo_move` / `undo_finish` (undo); without Redis the run goes on in the API process. See §3.12, §5.9 |
 
 **Spreadsheet libraries:** exceljs is the only .xlsx library, in both apps (the SheetJS `xlsx` package was removed: frontend PR 188, backend CRM-248). The backend reads .xlsx only in dev tooling, through `utils/xlsxReader.ts` (`readSheets`: the seed's `CRM_Address_Master.xlsx` and `npm run build:city-master`), and writes the audit export with its own streaming `xlsxWriter.ts`.
@@ -4799,3 +4801,37 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   picker of COM-01) and Limits sections, plus "Test on a record". The run log filters by rule and result and opens
   each run's conditions and action messages. Frontend types `types/workflow.types.ts` are checked against the
   backend constants by `contractSync.test.ts`.
+
+### 8.38 Scheduled reports (RPT-04, CRM-343)
+
+A person emails a report or a dashboard to people and roles on a schedule, from Reports › Scheduled. Code:
+`backend-crm/src/modules/report-schedules/` (core, files, runner, service), the `crm-scheduled-reports` worker. Table:
+database-design §4.54. API: api-plan §2.26.
+
+- **What is sent.** A saved report the owner can open or a standard report (RPT-03) as PDF, Excel or CSV, or a
+  dashboard (RPT-01) as a PDF. The report or dashboard is the owner's; **each recipient's file is run as that
+  recipient**: only the records their role lets them view, their export limit. A report needs Export on its module
+  (like a download; without it the person is skipped and the run log says so); a dashboard needs View on each widget's
+  module (a widget they can't view is left out with a note). Files are made one person at a time.
+- **The files.** Report files are the export of §8.32 (`buildReportFile`: CSV / Excel like Export, the PDF of CRM-336
+  with up to 2,000 records). A dashboard PDF has one section per widget, in order: a number as a big figure, a chart as
+  bars (a chart of a table report shows its list, of a summary without grouping its number, as on the page), a list as
+  its first 25 records (or the summary's rows). Over 10 MB, the email goes without the file and says to open it in the
+  CRM.
+- **When.** Every day, every working day (Admin › Business Hours days that aren't holidays), every week on a weekday,
+  or every month on day 1–28 or the last day; at an hour (0–23) of the business time zone. `nextRunAt` is worked out
+  on save (and on turning on) and after each run, from now: a time missed while nothing ran is sent once, not once per
+  missed time. The sweep runs every 15 minutes, so a 09:00 schedule goes out between 09:00 and 09:15.
+- **Who.** Picked active users (≤ 50) and the members of picked roles (≤ 20), deduped: active, non-group users with an
+  email address, at most 200 a run (the rest are logged as left out). Only CRM users, never outside addresses.
+- **The email.** Template `scheduled_report` (Admin › Email › Templates): the report's name as the subject, what is
+  attached, a link to the report or dashboard, and who scheduled it. Queued through the mail service (`queueMail`,
+  daily limit, retries) with dedupe key `scheduled_report:<id>:<due time>:<username>`, so a rerun never sends twice.
+  "Skip when empty" sends nothing to a person whose file has no records.
+- **Run log.** One `RuleRun` row per run (`engine = schedule`, kept 180 days): done / partial / failed / skipped, "3 of
+  4 people emailed", and each person's result. The schedule keeps its last run, outcome and summary. When the owner's
+  account is switched off, or the report or dashboard was deleted or is no longer open to the owner, the run fails and
+  turns the schedule off.
+- **Access.** Anyone signed in manages their own schedules (at most 50); admins of the Automation area see and change
+  everyone's (the owner stays the creator; the report must still be open to the owner). Changes are audited as CONFIG
+  on `ReportSchedule`. "Send a test to me" builds the file as the caller and emails it at once (10 per 10 minutes).

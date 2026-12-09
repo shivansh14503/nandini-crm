@@ -16,6 +16,7 @@ export const QUEUE_NAMES = {
     massAction: 'crm-mass-action',
     recordMerge: 'crm-record-merge',
     importUndo: 'crm-import-undo',
+    scheduledReports: 'crm-scheduled-reports',
 } as const;
 
 /** How long a producer waits for Redis before falling back to synchronous processing. */
@@ -174,6 +175,17 @@ export const importUndoQueue = () =>
     });
 
 /** Background jobs are usable only while Redis is reachable (checked on the shared client). */
+/**
+ * Scheduled reports (RPT-04; src/jobs/workers/scheduledReports.worker.ts): the 15-minute sweep. Once each: the
+ * ReportSchedule row's next send time is the claim, and the next sweep picks up what is due.
+ */
+export const scheduledReportsQueue = () =>
+    getQueue(QUEUE_NAMES.scheduledReports, {
+        attempts: 1,
+        removeOnComplete: { age: 24 * 60 * 60, count: 200 },
+        removeOnFail: { age: 7 * 24 * 60 * 60 },
+    });
+
 export const isQueueAvailable = (): boolean => isRedisReady();
 
 /**

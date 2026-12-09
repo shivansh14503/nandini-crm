@@ -3,8 +3,9 @@ import { getPdfRenderer } from '../pdf/renderer/puppeteerRenderer.js';
 import type { Orientation, PdfMargins } from '../pdf/pdf.types.js';
 
 /**
- * A report as a PDF (Jira CRM-336, ahead of RPT-04 scheduled reports): the company logo, the report's name and what it
- * covers, a summary's chart as horizontal bars, then the table (a summary's subtotal and Total lines in bold). A4,
+ * A report as a PDF (Jira CRM-336; a dashboard for RPT-04 scheduled reports): the company logo, the title and what it
+ * covers, then one section per report: a summary's chart as horizontal bars, then the table (a summary's subtotal and
+ * Total lines in bold), or a dashboard number widget's figure. A4,
  * landscape once there are more than six columns; page numbers in the footer. The HTML is built here from plain
  * text (every value escaped), so no template or user HTML reaches the renderer.
  */
@@ -34,15 +35,24 @@ export interface ReportPdfChart {
     bars: { label: string; value: number; display: string }[];
 }
 
+/** One report in the document: a dashboard (RPT-04) holds one per widget, a report export just one. */
+export interface ReportPdfSection {
+    /** A dashboard widget's title; none for a single report (the document's title names it). */
+    heading?: string | null;
+    /** A warning above the table (the PDF row cap, a cut summary, a widget the reader can't open). */
+    note?: string | null;
+    /** A dashboard number widget: one big figure instead of a table. */
+    stat?: { label: string; value: string } | null;
+    chart?: ReportPdfChart | null;
+    columns: ReportPdfColumn[];
+    rows: ReportPdfRow[];
+}
+
 export interface ReportPdfInput {
     title: string;
     /** Lines under the title: the module and kind, who made it and when. */
     subtitle: string[];
-    /** A warning above the table (the PDF row cap, a cut summary). */
-    note?: string | null;
-    columns: ReportPdfColumn[];
-    rows: ReportPdfRow[];
-    chart?: ReportPdfChart | null;
+    sections: ReportPdfSection[];
     /** The company logo as a data: URI, '' for none. */
     logoDataUri: string;
 }
@@ -108,34 +118,55 @@ tbody tr:nth-child(even) td{background:#f8fafc}
 tr.subtotal td{font-weight:700;background:#f1f5f9}
 tr.total td{font-weight:700;border-top:2px solid #94a3b8;background:#e2e8f0}
 .empty{padding:16px;text-align:center;color:#64748b}
+section+section{margin-top:18px}
+h2{margin:0 0 8px;font-size:11.5pt;color:#0f172a;page-break-after:avoid;break-after:avoid}
+.stat{display:inline-block;padding:10px 16px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc}
+.stat-value{font-size:20pt;font-weight:700;color:#0f172a;line-height:1.2}
 .avoid-break{page-break-inside:avoid;break-inside:avoid}
 `;
 
-/** The whole document. Pure. */
-export function reportPdfHtml(input: ReportPdfInput): string {
-    const orientation = orientationFor(input.columns.length);
-    const head = input.columns.map((c) => `<th${c.numeric ? ' class="num"' : ''}>${escapeHtml(c.header)}</th>`).join('');
-    const body = input.rows.length
-        ? input.rows
+function tableHtml(section: ReportPdfSection): string {
+    if (section.columns.length === 0) return '';
+    const head = section.columns.map((c) => `<th${c.numeric ? ' class="num"' : ''}>${escapeHtml(c.header)}</th>`).join('');
+    const body = section.rows.length
+        ? section.rows
               .map(
                   (row) =>
-                      `<tr${row.kind ? ` class="${row.kind}"` : ''}>${row.cells.map((cell, i) => `<td${input.columns[i]?.numeric ? ' class="num"' : ''}>${escapeHtml(cell)}</td>`).join('')}</tr>`,
+                      `<tr${row.kind ? ` class="${row.kind}"` : ''}>${row.cells.map((cell, i) => `<td${section.columns[i]?.numeric ? ' class="num"' : ''}>${escapeHtml(cell)}</td>`).join('')}</tr>`,
               )
               .join('')
-        : `<tr><td class="empty" colspan="${Math.max(1, input.columns.length)}">No records match this report.</td></tr>`;
+        : `<tr><td class="empty" colspan="${section.columns.length}">No records match this report.</td></tr>`;
+    return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function sectionHtml(section: ReportPdfSection): string {
+    return [
+        '<section>',
+        section.heading ? `<h2>${escapeHtml(section.heading)}</h2>` : '',
+        section.note ? `<p class="note">${escapeHtml(section.note)}</p>` : '',
+        section.stat ? `<div class="stat avoid-break"><div class="stat-value">${escapeHtml(section.stat.value)}</div><div class="muted">${escapeHtml(section.stat.label)}</div></div>` : '',
+        section.chart ? chartSvg(section.chart) : '',
+        tableHtml(section),
+        '</section>',
+    ].join('');
+}
+
+/** The widest section decides the page's direction. */
+export const orientationOf = (input: Pick<ReportPdfInput, 'sections'>): Orientation => orientationFor(Math.max(0, ...input.sections.map((s) => s.columns.length)));
+
+/** The whole document. Pure. */
+export function reportPdfHtml(input: ReportPdfInput): string {
     return [
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
         `<title>${escapeHtml(input.title)}</title>`,
         `<style>${getFontFaceCss()}</style>`,
-        `<style>${CSS}@page{size:A4 ${orientation}}</style>`,
+        `<style>${CSS}@page{size:A4 ${orientationOf(input)}}</style>`,
         '</head><body>',
         '<div class="head">',
         input.logoDataUri.startsWith('data:image/') ? `<img src="${escapeHtml(input.logoDataUri)}" alt="">` : '',
         `<div><h1>${escapeHtml(input.title)}</h1>${input.subtitle.map((line) => `<p class="sub">${escapeHtml(line)}</p>`).join('')}</div>`,
         '</div>',
-        input.note ? `<p class="note">${escapeHtml(input.note)}</p>` : '',
-        input.chart ? chartSvg(input.chart) : '',
-        `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`,
+        input.sections.map(sectionHtml).join(''),
         '</body></html>',
     ].join('');
 }
@@ -149,7 +180,7 @@ export async function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
         html: reportPdfHtml(input),
         footerHtml: wrapHeaderFooter(footer, 'footer', { offsetMm: MARGINS.footer, leftMm: MARGINS.left, rightMm: MARGINS.right }),
         pageSize: 'A4',
-        orientation: orientationFor(input.columns.length),
+        orientation: orientationOf(input),
         margins: MARGINS,
         meta: { templateId: 'report' },
     });

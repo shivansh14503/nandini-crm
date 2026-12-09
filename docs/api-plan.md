@@ -1783,6 +1783,31 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
 | POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], actions: [{ type, status, message }] \| null }`. Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
 | GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped', result, detail: { trigger, record, depth, conditions, actions, cap? } }], nextCursor }` |
 
+### 2.26 Scheduled reports (RPT-04, Jira CRM-343) 🔐
+
+`/api/report-schedules`, every signed-in user (`modules/report-schedules/schedule.routes.ts` is the source of truth).
+Each person manages their own schedules; admins of the Automation area see and change everyone's. Nothing cached.
+Changes are audited as Configuration (`ReportSchedule`).
+
+`ReportScheduleDto`: `{ id, name, targetKind: 'report' | 'dashboard', reportSource: 'saved' | 'standard' | null,
+targetId, targetName (null: deleted), module (the report's, null for a dashboard), format: 'pdf' | 'xlsx' | 'csv',
+frequency: 'daily' | 'workdays' | 'weekly' | 'monthly', dayOfPeriod (weekly 1–7 from Monday; monthly 1–28 or 31 = last
+day; else null), hour (0–23, business time zone), timing ("Every Monday at 09:00"), recipients: { users: string[],
+roleIds: number[] }, skipEmpty, isActive, nextRunAt, lastRunAt, lastOutcome: 'done' | 'partial' | 'failed' | 'skipped'
+| null, lastResult, owner, ownerName, createdAt, updatedAt }`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/options` | `{ users: [{ username, fullName }] (active users with an email), roles: [{ id, name }], managesAll }` |
+| GET | `/` | The caller's schedules (everyone's for an Automation admin), by name |
+| GET | `/runs?scheduleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `schedule`) of the schedules the caller sees, newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, scheduleId, scheduleName, outcome, result, detail: { trigger, dueAt, target, results: [{ username, status: 'sent' \| 'skipped' \| 'failed', message }], left, problem } }], nextCursor }` |
+| POST | `/test` | `{ name, targetKind, reportSource?, targetId, format }` → `{ username, status, message }`: the file made as the caller and emailed to them now. `400` (deleted report, no email address on the user). 10 per 10 minutes per user (`ratelimit:report-schedule-test`, `429`) |
+| GET | `/:id` | `404` when the caller can't see it |
+| POST | `/` | `{ name (≤ 120), targetKind, reportSource? (reports), targetId, format (a dashboard: pdf), frequency, dayOfPeriod?, hour, recipients: { users (≤ 50), roleIds (≤ 20), at least one }, skipEmpty?, isActive? }` → `201`. `400 VALIDATION_ERROR`: a report or dashboard the owner can't open (`targetId`), inactive users (`recipients.users`), missing roles. 50 per person (`409 SCHEDULE_LIMIT`) |
+| PUT | `/:id` | The whole schedule plus `updatedAt` (`409 STALE_WRITE` when it changed since; `409 SCHEDULE_OWNER_INACTIVE` when the owner's account is off). The next send time is worked out again when the timing changes or it is turned on |
+| PATCH | `/:id/active` | `{ isActive, updatedAt }` |
+| DELETE | `/:id` | `204` (its runs stay in the log) |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |
@@ -1797,6 +1822,7 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
 | Admin password reset (`ratelimit:admin-password-reset`) | 20 / 10 min (every request) | admin | 429 "Too many password resets. Please wait a few minutes." |
 | Bulk add users (`ratelimit:admin-user-import`, `POST /admin/users/import` with `dryRun: false`) | 60 / 10 min (≤ 10 users each, so ≤ 600 users and invite emails) | admin | 429 `RATE_LIMITED` "Too many users added in a short time. Please wait a few minutes, then try the rest." (dry runs aren't counted) |
 | Sign in as (`ratelimit:admin-impersonate`, `POST /admin/users/:id/impersonate`) | 10 / 10 min (every request) | admin | 429 "Too many sign-ins as other users. Please wait a few minutes." |
+| Scheduled report test (`ratelimit:report-schedule-test`, `POST /report-schedules/test`) | 10 / 10 min | user | 429 |
 | Busy times (`ratelimit:activity-busy`, `GET /activities/busy`) | 60 / 60 s | user | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count it; never fails open, since Redis down also means no busy-times cache) |
 | Busy times provider calls (`ratelimit:activity-busy-calls`) | 120 Google / Microsoft calls / 60 s | user | no 429: the calendar part of people not yet read is `unavailable` and the CRM part is still returned (in-memory per process whenever Redis can't count it) |
 | Public booking page view (`ratelimit:booking-view`, `GET /public/booking/:slug`) | 60 / 60 s | IP | 429 `RATE_LIMITED` + `Retry-After` (in-memory per process whenever Redis can't count; never fails open) |

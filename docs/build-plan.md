@@ -1359,7 +1359,9 @@ stays. Earlier entries below that mention partner companies are history.
 - [x] RPT-03 Standard reports — M, Must, P5. Jira CRM-321, done 2026-12-08: eight ready-made reports on the Reports
       page (read only, Save a copy; system-design §8.32), a `due` date grouping, and Sign-ins by user for Monitoring
       admins.
-- [ ] RPT-04 Scheduled reports — M, Should, P8
+- [ ] RPT-04 Scheduled reports — M, Should, P8. Jira CRM-343: backend done 2026-12-09 (`ReportSchedule`, the
+      `crm-scheduled-reports` sweep, `/api/report-schedules`, email template `scheduled_report`; system-design §8.38);
+      the Reports › Scheduled page follows.
 
 **Mobile and field work (MOB)**
 - [ ] MOB-01 Installable app and push — M, Later, P13
