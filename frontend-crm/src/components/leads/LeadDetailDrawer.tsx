@@ -133,6 +133,7 @@ export function LeadDetailDrawer({
             auditEntity={{ type: 'leads', id: l.id }}
             activities={recordActivitiesContext('leads', l)}
             emails={{ module: 'leads', id: l.id }}
+            customerEmail={{ module: 'leads', id: l.id }}
             recordAudit={l}
             includeChangesTab={true}
             primaryAction={{

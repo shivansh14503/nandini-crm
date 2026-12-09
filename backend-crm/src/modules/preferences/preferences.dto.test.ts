@@ -28,6 +28,7 @@ describe('toPreferencesDto', () => {
             defaultReminder: null,
             outOfOffice: null,
             onLeave: false,
+            emailSignature: '',
             email: '',
             mail: { summaryEnabled: true, mailEnabled: false },
             updatedAt: null,
@@ -104,6 +105,7 @@ describe('preferenceAuditSnapshot', () => {
             outOfOfficeFrom: '2026-12-01',
             outOfOfficeTo: '2026-12-05',
             outOfOfficeMessage: 'Away',
+            emailSignature: null,
         });
         assert.equal('updatedAt' in snapshot, false);
         assert.equal(preferenceAuditSnapshot(PREFERENCE_DEFAULTS).outOfOfficeFrom, null);

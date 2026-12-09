@@ -1130,7 +1130,11 @@ stays. Earlier entries below that mention partner companies are history.
 - [ ] SVC-03 Customer satisfaction — M, Later, P14
 
 **Communication channels (COM)**
-- [ ] COM-01 Customer email templates and sending — L, Must, P8 (moved from P4 at the owner's request, 2026-12-09)
+- [x] COM-01 Customer email templates and sending — L, Must, P8 (moved from P4 at the owner's request, 2026-12-09).
+  Jira CRM-339 (2026-12-09): Email Templates page (`/email-templates`, personal or shared, folders, merge fields), an
+  email signature on My Profile, and Send email on leads, opportunities, quotations, contacts and tickets (quotation PDF
+  attached, files, sent through the mail queue, kept on the record's Emails tab). Admin › Email › Outbound Email ›
+  Customer emails: send from the person's own Gmail mailbox. See system-design §8.36.
 - [x] COM-02 Notification centre — M, Should, P8. Jira CRM-338 (2026-12-09): Admin › Notifications
   (`/admin/notifications`, setting `notifications.center`) lists every notification type with Email, Browser
   notification, "People may turn it off" and Also notify (manager, roles); My Profile › Notifications shows the types

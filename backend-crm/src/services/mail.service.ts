@@ -5,7 +5,7 @@ import { logger } from '../config/logger.js';
 import { prisma, type TransactionClient } from '../config/prisma.js';
 import { mailQueue, tryEnqueue } from '../jobs/queues.js';
 import { currentMailConfig, getMailConfig, maskSecret, readinessOf, smtpSettingsOf, type MailConfig, type MailReadiness, type SmtpSettings } from '../modules/email/email.settings.js';
-import { MailSendError, sendViaGmail, type OutgoingMessage } from '../modules/email/gmail.sender.js';
+import { MailSendError, mimeAttachment, sendViaGmail, type OutgoingMessage } from '../modules/email/gmail.sender.js';
 import { isUniqueViolation } from '../utils/prismaErrors.js';
 import { zonedDayOf, zonedStartOfDay, addDays } from '../utils/zonedTime.js';
 import { secretBox } from './secretBox.js';
@@ -124,6 +124,36 @@ export interface MailInput {
     retainBody?: boolean;
     /** Sent even past the daily limit (set-password links, test emails, security notices). */
     essential?: boolean;
+    /** More recipients, a sender of its own, a Reply-To, attachments (customer emails, COM-01). Kept sealed with the body. */
+    extras?: MailExtras;
+}
+
+/** One file attached to an email. */
+export interface MailAttachment {
+    fileName: string;
+    contentType: string;
+    content: Buffer;
+}
+
+/** What a customer email adds to the plain one-recipient message (COM-01). */
+export interface MailExtras {
+    /** More To addresses after `to`. */
+    to?: string[];
+    cc?: string[];
+    /** Wins over the Reply-To of Admin › Email › Outbound Email. */
+    replyTo?: string | null;
+    /** Send from this mailbox instead of the company sender (Gmail only: the service account sends as the user). */
+    fromEmail?: string | null;
+    /** The sender's display name (default: the company sender's name). */
+    fromName?: string | null;
+    attachments?: MailAttachment[];
+}
+
+/** One message as the queue keeps and sends it. */
+export interface MailBody {
+    html: string;
+    text: string;
+    extras?: MailExtras;
 }
 
 export interface MailResult {
@@ -241,29 +271,62 @@ function smtpRetryable(err: unknown): boolean {
 
 const bodyAad = (dedupeKey: string) => `EmailLog:${dedupeKey}:body`;
 
+type SealedAttachment = { fileName: string; contentType: string; data: string };
+type SealedExtras = Omit<MailExtras, 'attachments'> & { attachments?: SealedAttachment[] };
+
+function sealExtras(extras: MailExtras): SealedExtras {
+    const { attachments, ...rest } = extras;
+    return { ...rest, ...(attachments ? { attachments: attachments.map((a) => ({ fileName: a.fileName, contentType: a.contentType, data: a.content.toString('base64') })) } : {}) };
+}
+
+function openExtras(value: unknown): MailExtras | undefined {
+    if (!value || typeof value !== 'object') return undefined;
+    const { attachments, ...rest } = value as SealedExtras;
+    return {
+        ...rest,
+        ...(Array.isArray(attachments)
+            ? { attachments: attachments.map((a) => ({ fileName: String(a.fileName), contentType: String(a.contentType), content: Buffer.from(String(a.data), 'base64') })) }
+            : {}),
+    };
+}
+
 /** The sealed message, or null when it isn't kept (credential inside, or no encryption key on the server). */
-export function sealBody(dedupeKey: string, html: string, text: string, retain = true): string | null {
+export function sealBody(dedupeKey: string, html: string, text: string, retain = true, extras?: MailExtras): string | null {
     if (!retain || !secretBox.ready()) return null;
     try {
-        return secretBox.seal(JSON.stringify({ html, text }), bodyAad(dedupeKey));
+        return secretBox.seal(JSON.stringify({ html, text, ...(extras ? { extras: sealExtras(extras) } : {}) }), bodyAad(dedupeKey));
     } catch (err) {
         logger.warn({ err: (err as Error).message }, 'Email body could not be sealed; it will not be retried');
         return null;
     }
 }
 
-export function openBody(dedupeKey: string, sealed: string): { html: string; text: string } {
-    const parsed = JSON.parse(secretBox.open(sealed, bodyAad(dedupeKey))) as { html?: unknown; text?: unknown };
-    return { html: String(parsed.html ?? ''), text: String(parsed.text ?? '') };
+export function openBody(dedupeKey: string, sealed: string): MailBody {
+    const parsed = JSON.parse(secretBox.open(sealed, bodyAad(dedupeKey))) as { html?: unknown; text?: unknown; extras?: unknown };
+    const extras = openExtras(parsed.extras);
+    return { html: String(parsed.html ?? ''), text: String(parsed.text ?? ''), ...(extras ? { extras } : {}) };
+}
+
+/** The sender a message goes out as: its own mailbox only through Gmail (the service account may send as any mailbox of the domain). */
+export function senderOf(readiness: Extract<MailReadiness, { ready: true }>, extras: MailExtras | undefined): { email: string; name: string | null } {
+    const own = readiness.provider === 'gmail' ? extras?.fromEmail?.trim() : '';
+    return { email: own || readiness.fromEmail, name: extras?.fromName?.trim() || readiness.fromName };
 }
 
 /** The send itself, through the configured provider. Throws MailSendError (or a transport error). */
 export const mailTransport = {
-    async deliver(readiness: Extract<MailReadiness, { ready: true }>, config: MailConfig, message: Omit<OutgoingMessage, 'from' | 'replyTo'>): Promise<{ messageId: string | null }> {
-        const from = { email: readiness.fromEmail, name: readiness.fromName };
-        const replyTo = config.settings.replyTo;
+    async deliver(readiness: Extract<MailReadiness, { ready: true }>, config: MailConfig, message: { to: string; subject: string; html: string; text: string; extras?: MailExtras }): Promise<{ messageId: string | null }> {
+        const { extras, ...base } = message;
+        const from = senderOf(readiness, extras);
+        const replyTo = extras?.replyTo?.trim() || config.settings.replyTo;
+        const outgoing: Omit<OutgoingMessage, 'from' | 'replyTo'> = {
+            ...base,
+            ...(extras?.to?.length ? { to: [base.to, ...extras.to] } : {}),
+            ...(extras?.cc?.length ? { cc: extras.cc } : {}),
+            ...(extras?.attachments?.length ? { attachments: extras.attachments } : {}),
+        };
         if (readiness.provider === 'gmail') {
-            return sendViaGmail({ ...message, from, replyTo }, { clientId: config.googleKey.clientId });
+            return sendViaGmail({ ...outgoing, from, replyTo }, { clientId: config.googleKey.clientId });
         }
         let smtp: SmtpSettings | null = null;
         try {
@@ -272,10 +335,12 @@ export const mailTransport = {
             const info = await getTransport(smtp).sendMail({
                 from: from.name ? { name: from.name, address: from.email } : from.email,
                 ...(replyTo ? { replyTo } : {}),
-                to: message.to,
-                subject: message.subject,
-                html: message.html,
-                text: message.text,
+                to: outgoing.to,
+                ...(outgoing.cc ? { cc: outgoing.cc } : {}),
+                subject: outgoing.subject,
+                html: outgoing.html,
+                text: outgoing.text,
+                ...(outgoing.attachments ? { attachments: outgoing.attachments.map(mimeAttachment) } : {}),
             });
             return { messageId: typeof info.messageId === 'string' ? info.messageId : null };
         } catch (err) {
@@ -301,6 +366,7 @@ interface Attempt {
     row: EmailLogRow;
     html: string;
     text: string;
+    extras?: MailExtras;
     /** The message is kept, so a failure can be retried later. */
     kept: boolean;
 }
@@ -309,12 +375,18 @@ interface Attempt {
 async function attemptSend(db: EmailLogDb, attempt: Attempt, readiness: Extract<MailReadiness, { ready: true }>, config: MailConfig): Promise<MailResult> {
     const who = recipientForLog(attempt.row.toEmail, attempt.row.toUsername);
     try {
-        const info = await mailTransport.deliver(readiness, config, { to: attempt.row.toEmail, subject: attempt.row.subject, html: attempt.html, text: attempt.text });
+        const info = await mailTransport.deliver(readiness, config, {
+            to: attempt.row.toEmail,
+            subject: attempt.row.subject,
+            html: attempt.html,
+            text: attempt.text,
+            ...(attempt.extras ? { extras: attempt.extras } : {}),
+        });
         const messageId = info.messageId ? info.messageId.slice(0, MESSAGE_ID_MAX) : null;
         await db.emailLog
             .update({
                 where: { id: attempt.id },
-                data: { status: 'sent', messageId, sentAt: new Date(), error: null, bodyEnc: null, nextAttemptAt: null, provider: readiness.provider, fromEmail: readiness.fromEmail },
+                data: { status: 'sent', messageId, sentAt: new Date(), error: null, bodyEnc: null, nextAttemptAt: null, provider: readiness.provider, fromEmail: senderOf(readiness, attempt.extras).email },
             })
             .catch((err: Error) => logger.warn({ err: err.message, kind: attempt.row.kind, ...who }, 'Email sent but its log row could not be updated'));
         logger.info({ kind: attempt.row.kind, ...who, attempt: attempt.attempts, provider: readiness.provider }, 'Email sent');
@@ -324,7 +396,7 @@ async function attemptSend(db: EmailLogDb, attempt: Attempt, readiness: Extract<
         const retryable = err instanceof MailSendError ? err.retryable : true;
         const nextAttemptAt = attempt.kept && retryable ? nextAttemptAfter(attempt.attempts, new Date()) : null;
         await db.emailLog
-            .update({ where: { id: attempt.id }, data: { status: 'failed', error, nextAttemptAt, provider: readiness.provider, fromEmail: readiness.fromEmail } })
+            .update({ where: { id: attempt.id }, data: { status: 'failed', error, nextAttemptAt, provider: readiness.provider, fromEmail: senderOf(readiness, attempt.extras).email } })
             .catch((updateErr: Error) => logger.warn({ err: updateErr.message, kind: attempt.row.kind, ...who }, 'Email log row could not be updated'));
         logger.warn({ kind: attempt.row.kind, ...who, attempt: attempt.attempts, provider: readiness.provider, err: error, retryAt: nextAttemptAt?.toISOString() }, 'Email could not be sent');
         return { status: 'failed', logId: attempt.id, error };
@@ -381,7 +453,7 @@ async function dispatch(input: MailInput, db: EmailLogDb, mode: 'now' | 'queue')
         return { status: 'skipped', ...(logId ? { logId } : {}) };
     }
 
-    const bodyEnc = sealBody(row.dedupeKey, input.html, input.text, input.retainBody !== false);
+    const bodyEnc = sealBody(row.dedupeKey, input.html, input.text, input.retainBody !== false, input.extras);
     const kept = bodyEnc !== null;
 
     if (!input.essential && kept) {
@@ -406,7 +478,7 @@ async function dispatch(input: MailInput, db: EmailLogDb, mode: 'now' | 'queue')
         logger.debug({ kind: row.kind, ...who, reason: claim.reason }, 'Email already sent or being sent');
         return { status: 'duplicate' };
     }
-    return attemptSend(db, { id: claim.id, attempts: claim.attempts, row, html: input.html, text: input.text, kept }, readiness, config);
+    return attemptSend(db, { id: claim.id, attempts: claim.attempts, row, html: input.html, text: input.text, ...(input.extras ? { extras: input.extras } : {}), kept }, readiness, config);
 }
 
 export interface QueueRunResult {
@@ -433,7 +505,7 @@ async function claimRow(db: EmailLogDb, row: Pick<QueueRow, 'id' | 'status' | 'a
 }
 
 async function sendQueuedRow(db: EmailLogDb, row: QueueRow, attempts: number, readiness: Extract<MailReadiness, { ready: true }>, config: MailConfig): Promise<MailResult> {
-    let body: { html: string; text: string };
+    let body: MailBody;
     try {
         body = openBody(row.dedupeKey, row.bodyEnc ?? '');
     } catch (err) {

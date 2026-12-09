@@ -75,6 +75,8 @@ import recordFileRouter from './modules/files/recordFile.routes.js';
 import profileRouter from './modules/profile/profile.routes.js';
 import pushRouter from './modules/push/push.routes.js';
 import notificationCenterRouter from './modules/notifications/notificationCenter.routes.js';
+import { emailTemplatesRouter, recordEmailsRouter } from './modules/customer-emails/customerEmail.routes.js';
+import { SEND_BODY_LIMIT } from './modules/customer-emails/customerEmail.constants.js';
 import userPhotoRouter from './modules/profile/userPhoto.routes.js';
 import { seedPdfTemplatesSafely } from './modules/pdf/pdfTemplate.seed.js';
 import { shutdownPdfRenderer } from './modules/pdf/renderer/puppeteerRenderer.js';
@@ -169,6 +171,8 @@ app.use('/api/public/web-forms', publicWebFormRouter);
 app.use('/api/public/company', companyBrandingRouter);
 // The company logo upload (base64, ORG-01) parses with a 2 MB limit, like PDF logos; the rest of the route below.
 app.use('/api/company-settings/logo', express.json({ limit: '2mb' }));
+// A customer email carries its attachments base64 encoded (COM-01: 10 MB of files at most).
+app.use('/api/record-emails', express.json({ limit: SEND_BODY_LIMIT }));
 app.use(express.json({ limit: '1mb' }));
 
 // ── Health check ───────────────────────────────────────────────────────────────
@@ -243,6 +247,8 @@ app.use('/api/user-photos', userPhotoRouter);
 app.use('/api/admin/integrations', integrationRouter);
 // Admin › Notifications (COM-02): the notification types and what the page needs besides the setting.
 app.use('/api/admin/notifications', notificationCenterRouter);
+app.use('/api/email-templates', emailTemplatesRouter);
+app.use('/api/record-emails', recordEmailsRouter);
 app.use('/api/admin/web-forms', webFormRouter);
 app.use('/api/admin/jobs', jobsRouter);
 app.use('/api/admin/users', userAdminRouter);

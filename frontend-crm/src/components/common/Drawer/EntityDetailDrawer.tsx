@@ -53,11 +53,13 @@ const RecordActivitiesPanel = dynamic(() => import('./RecordActivitiesPanel').th
     ssr: false,
     loading: () => <FormFieldsSkeleton fields={4} columns={1} />,
 });
-// Email logging (Calendar Phase 4): loaded when the Emails tab opens.
-const RecordEmailsPanel = dynamic(() => import('@/components/email-log/RecordEmailsPanel').then((m) => m.RecordEmailsPanel), {
+// The Emails tab (sent from the CRM, COM-01; logged from mailboxes, Calendar Phase 4): loaded when it opens.
+const RecordEmailsTab = dynamic(() => import('@/components/customer-emails/RecordEmailsTab').then((m) => m.RecordEmailsTab), {
     ssr: false,
     loading: () => <FormFieldsSkeleton fields={3} columns={1} />,
 });
+// Send email (COM-01): the compose dialog loads with the button.
+const SendEmailButton = dynamic(() => import('@/components/customer-emails/SendEmailButton').then((m) => m.SendEmailButton), { ssr: false });
 
 interface FooterButtonProps {
     label: React.ReactNode;
@@ -109,6 +111,7 @@ export function EntityDetailDrawer({
     includeChangesTab = true,
     activities,
     emails,
+    customerEmail,
     changesTabLabel = 'Changes',
     defaultTabIndex = 0,
     primaryAction: primaryActionProp,
@@ -266,12 +269,13 @@ export function EntityDetailDrawer({
             content: <RecordActivitiesPanel {...activities} />,
         });
     }
-    if (emails && emailLoggingOn) {
+    const loggedEmails = emails && emailLoggingOn ? emails : undefined;
+    if (customerEmail || loggedEmails) {
         allTabs.push({
             id: EMAILS_TAB_ID,
             label: 'Emails',
             icon: <MailOutlineRoundedIcon sx={{ fontSize: 16 }} />,
-            content: <RecordEmailsPanel module={emails.module} id={emails.id} />,
+            content: <RecordEmailsTab sent={customerEmail} logged={loggedEmails} />,
         });
     }
     if (includeChangesTab && auditEntity) {
@@ -483,6 +487,8 @@ export function EntityDetailDrawer({
                                 </IconButton>
                             </Tooltip>
                         )}
+
+                        {customerEmail && <SendEmailButton module={customerEmail.module} recordId={customerEmail.id} />}
 
                         {headerActions?.custom}
 

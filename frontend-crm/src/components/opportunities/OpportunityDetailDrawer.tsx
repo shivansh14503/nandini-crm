@@ -121,6 +121,7 @@ export function OpportunityDetailDrawer({
             auditEntity={{ type: 'opportunities', id: opp.id }}
             activities={recordActivitiesContext('opportunities', opp)}
             emails={{ module: 'opportunities', id: opp.id }}
+            customerEmail={{ module: 'opportunities', id: opp.id }}
             recordAudit={opp}
             includeChangesTab={true}
             footerActions={<CreateDevProjectButton opportunityId={opp.id} salesStage={opp.salesStage} />}

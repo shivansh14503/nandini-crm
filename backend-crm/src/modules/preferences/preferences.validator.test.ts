@@ -31,6 +31,13 @@ describe('preferencesPatchSchema', () => {
         assert.deepEqual(issues({ morningSummaryEmail: 1 }), [{ path: 'morningSummaryEmail', message: '"Morning summary email" must be on or off.' }]);
     });
 
+    it('takes an email signature of any length; blank clears it (COM-01)', () => {
+        assert.equal(parse({ emailSignature: `  Asha K\n${'x'.repeat(20_000)}  ` }).emailSignature?.length, 20_007);
+        assert.deepEqual(parse({ emailSignature: '  ' }), { emailSignature: null });
+        assert.deepEqual(parse({ emailSignature: null }), { emailSignature: null });
+        assert.deepEqual(issues({ emailSignature: 5 }), [{ path: 'emailSignature', message: 'Email signature must be text.' }]);
+    });
+
     it('takes every reminder label, none and null as the default reminder', () => {
         for (const reminder of [...ACTIVITY_REMINDERS, 'none', null]) assert.deepEqual(parse({ defaultReminder: reminder }), { defaultReminder: reminder });
         assert.deepEqual(issues({ defaultReminder: '15 min' }), [{ path: 'defaultReminder', message: 'Pick a reminder from the list.' }]);

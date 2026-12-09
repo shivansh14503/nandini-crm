@@ -15,6 +15,7 @@ import type { OutboundEmailDto, OutboundProvider } from '@/types/emailAdmin.type
 import { fmtInstant } from '@/utils/formats';
 import { buttonSize, Fact, fieldLabelSx, hintSx, StatusChip } from './emailUi';
 import { SmtpServerSection, smtpDraftOf, type SmtpDraft } from './SmtpServerSection';
+import { CustomerEmailsCard } from './CustomerEmailsCard';
 
 interface Draft extends SmtpDraft {
     provider: OutboundProvider;
@@ -367,6 +368,8 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                     </Box>
                 </Box>
             </Box>
+
+            <CustomerEmailsCard gmail={dto.provider === 'gmail'} />
 
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} autoHideDuration={6000} />
         </Box>

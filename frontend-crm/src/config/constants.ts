@@ -63,6 +63,7 @@ export const ROUTES = {
     CALENDAR: '/calendar',
     /** Reports (RPT-02): saved reports; `/reports/new` builds one, `/reports/<id>` opens a saved one. */
     REPORTS: '/reports',
+    EMAIL_TEMPLATES: '/email-templates',
     REPORT_NEW: '/reports/new',
     REPORT_DETAIL: (id: string) => `/reports/${encodeURIComponent(id)}`,
     /** A standard report (RPT-03), e.g. `/reports/standard/pipeline-by-stage`. */

@@ -42,6 +42,7 @@ export const NAV_ITEMS: readonly NavGroup[] = [
             { label: 'My Activities', href: `${ROUTES.ACTIVITIES}?mine=1`, module: 'activities' },
             { label: 'Calendar', href: ROUTES.CALENDAR, module: 'activities' },
             { label: 'Reports', href: ROUTES.REPORTS },
+            { label: 'Email Templates', href: ROUTES.EMAIL_TEMPLATES },
         ],
     },
     {
