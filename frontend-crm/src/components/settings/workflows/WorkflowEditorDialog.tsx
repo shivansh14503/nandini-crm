@@ -51,6 +51,7 @@ import {
 } from '@/types/workflow.types';
 import { actionForApi, actionIssue, actionTypesFor, draftKey, newDraftAction, WorkflowActionEditor, type DraftAction } from './WorkflowActionEditor';
 import { ACTION_LABELS, STATUS_COLOR, STATUS_LABELS, TRIGGER_LABELS, hintSx, hourLabel, labelSx, recordNounOf, runsOnUpdate } from './workflowUi';
+import { keyedOption } from '@/components/common/keyedOption';
 
 interface Draft {
     name: string;
@@ -251,6 +252,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                             value={trigger.fields.map((k) => options.fields.find((f) => f.key === k) ?? { key: k, label: k, kind: 'text' as const })}
                             getOptionLabel={(f) => f.label}
                             isOptionEqualToValue={(a, b) => a.key === b.key}
+                            renderOption={(props, f) => keyedOption(props, f.key, f.label)}
                             onChange={(_, next) => set({ trigger: { type: 'fieldChanged', fields: next.slice(0, MAX_WATCHED_FIELDS).map((f) => f.key) } })}
                             renderInput={(params) => (
                                 <TextField {...params} label="Fields" error={touched && Boolean(triggerIssue)} helperText={touched && triggerIssue ? triggerIssue : 'Runs when any of these changes on a save.'} sx={inputSx} />

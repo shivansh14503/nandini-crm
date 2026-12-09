@@ -27,6 +27,7 @@ import {
 } from '@/types/autoAssignment.types';
 import { RuleEditorDialog } from './RuleEditorDialog';
 import { RuleRunLog } from './RuleRunLog';
+import { keyedOption } from '@/components/common/keyedOption';
 
 type Tab = 'rules' | 'log';
 
@@ -154,6 +155,7 @@ export function AutoAssignmentView() {
                                 value={activeUsers.find((u) => u.username === moduleSetting.fallbackOwner) ?? null}
                                 getOptionLabel={(u) => u.name || u.username}
                                 isOptionEqualToValue={(a, b) => a.username === b.username}
+                                renderOption={(props, u) => keyedOption(props, u.username, u.name || u.username)}
                                 disabled={saveSetting.isPending}
                                 onChange={(_, u) => saveModule({ fallbackOwner: u?.username ?? null })}
                                 renderInput={(params) => <TextField {...params} label="Fallback owner" placeholder="The person who created the lead" sx={inputSx} />}
