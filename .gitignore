@@ -48,6 +48,9 @@ coverage/
 *.sqlite3
 *.db
 uploads/
+# PDF golden corpus dumps and template exports (npm run pdf:golden -- --dump, npm run pdf:export-templates)
+/backend-crm/pdf-golden-dump/
+/backend-crm/pdf-golden-export/
 # Audit log ledger digests saved by a development API (production points AUDIT_DIGEST_DIR elsewhere)
 /backend-crm/storage/
 

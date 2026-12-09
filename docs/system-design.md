@@ -2809,6 +2809,16 @@ flowchart LR
   nothing, and the margin is never grown for it (no amber warning). The canvas draws it inside the body's page-break
   guides from that same top. A page number block can't sit in such a header (validation issue): Chromium only fills
   page numbers in its own header / footer.
+- **Golden render tests (CRM-365):** `src/modules/pdf/golden/` holds a corpus of stored templates (`templates/*.json`,
+  raw v1 JSON that is never upgraded on disk, so every run walks the same upgrade path a stored template does) next to
+  the live system templates. `golden.ts` renders each one against five fixed quotations (sample, 40 lines over several
+  pages with IGST, USD, no bank accounts, nearly empty) in `pdf` mode (the whole Chromium input from
+  `buildPdfRenderInput` in `document.ts`, the same function `pdfRender.service` prints with; fonts left out) and
+  `editor` mode (the builder canvas), and `golden.test.ts` compares sha256 hashes with `golden/expected.json`. Any
+  change that alters a printed byte fails the suite. `npm run pdf:golden -- --dump <dir>` writes the outputs to diff two
+  commits; `-- --update` accepts an intended change (commit `expected.json` with it). `npm run pdf:export-templates`
+  (read only, production `.env`) writes the admins' own templates and saved items as corpus files, with company details
+  and typed words blanked out unless `--keep-text`; copy them into `templates/` and `--update` on a known-good commit.
 - Module support is pluggable through `moduleAdapters.ts` (only `QUOTATION` today). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —

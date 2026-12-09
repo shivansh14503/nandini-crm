@@ -3,8 +3,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { logger } from '../../config/logger.js';
-import type { Theme } from './document/schema.js';
+import { renderDocument, type PdfDocument, type RenderContext, type Theme } from './document/index.js';
 import type { Orientation, PageSize } from './pdf.types.js';
+import type { PdfRenderInput } from './renderer/PdfRenderer.js';
 
 /**
  * Wraps rendered template HTML in a complete document: embedded Noto Sans (latin + latin-ext, which carries
@@ -116,4 +117,22 @@ export function wrapHeaderFooter(html: string | null | undefined, kind: 'header'
         `-webkit-print-color-adjust:exact;print-color-adjust:exact;${padding};` +
         `padding-left:${layout.leftMm}mm;padding-right:${layout.rightMm}mm;">${html}</div>`
     );
+}
+
+/**
+ * Template + record context → everything Chromium gets (body page, header / footer templates, page setup). Pure, so the
+ * golden render tests (golden/golden.ts) hash exactly what the server prints.
+ */
+export function buildPdfRenderInput(document: PdfDocument, context: RenderContext, assetSrc: (key: string) => string | null, title: string): Omit<PdfRenderInput, 'meta'> {
+    const rendered = renderDocument(document, context, { mode: 'pdf', assetSrc });
+    const { margins } = document.page;
+    const layout = (offsetMm: number) => ({ offsetMm, leftMm: margins.left, rightMm: margins.right });
+    return {
+        html: buildHtmlDocument({ bodyHtml: rendered.body, theme: document.theme, pageSize: document.page.size, orientation: document.page.orientation, title, firstPageTopMm: rendered.firstPageTopMm }),
+        headerHtml: rendered.header ? wrapHeaderFooter(rendered.header, 'header', layout(margins.header)) : undefined,
+        footerHtml: rendered.footer ? wrapHeaderFooter(rendered.footer, 'footer', layout(margins.footer)) : undefined,
+        pageSize: document.page.size,
+        orientation: document.page.orientation,
+        margins,
+    };
 }
