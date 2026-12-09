@@ -2771,6 +2771,11 @@ flowchart LR
   per section option `nameDisplay`: `subheading` (bold line under the title, the default, also for older templates),
   `inTitle` ("Terms & Conditions – Export Terms"; with section titles off it falls back to the line) or `hidden`.
   Remarks has no set name. Set in the builder's Terms block settings under "Set name".
+- **Section title colours (CRM-361):** the titled blocks (Terms, Bank details, Custom fields) share one heading style
+  (`sectionTitle` in `render.ts`) and one settings control (`SectionTitleColorFields`): "Title colour" (`titleColor`,
+  omitted = accent) and "Title background" (`titleBackground`, omitted = none, so older templates look unchanged).
+  With a background the title becomes a padded band with the rule under it. Bank details / Custom fields show the
+  two options only while their heading is filled in.
 - **Empty line-item columns (CRM-347):** each Line items column has a "Hide when empty" option (`hideIfEmpty`;
   omitted = on for Description, Note and Discount, off for the rest, so older templates hide them too). A column
   that is blank, `-` or zero on every line item is left out of the table in the PDF and the builder canvas alike

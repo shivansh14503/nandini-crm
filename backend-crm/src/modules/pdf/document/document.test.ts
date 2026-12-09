@@ -314,6 +314,30 @@ describe('renderer', () => {
         assert.doesNotMatch(renderBlock(terms, sample, DEFAULT_THEME, pdf), /Export Terms/);
     });
 
+    it('gives titled blocks an optional title colour and background band (CRM-361)', () => {
+        const terms = createBlock('terms', QUOTATION_FACTORY);
+        const sample = { terms: { paymentTermsDescription: 'Pay soon.' } };
+        const plain = renderBlock(terms, sample, DEFAULT_THEME, pdf);
+        assert.match(plain, /padding-bottom:0\.5mm;border-bottom:1px solid/, 'no background: unchanged look');
+        assert.doesNotMatch(plain, /background:/);
+
+        terms.props.titleBackground = 'accent';
+        terms.props.titleColor = '#ffffff';
+        assert.equal(documentSchema.safeParse(docWith([terms])).success, true);
+        const band = renderBlock(terms, sample, DEFAULT_THEME, pdf);
+        assert.match(band, new RegExp(`color:#ffffff;background:${DEFAULT_THEME.accentColor};padding:0\\.8mm 1\\.5mm;border-bottom:1px solid`));
+
+        const bank = createBlock('bankDetails', QUOTATION_FACTORY);
+        bank.props.titleBackground = '#eff6ff';
+        const custom = createBlock('customFields', QUOTATION_FACTORY);
+        custom.props.title = 'More';
+        custom.props.titleColor = '#123456';
+        custom.props.titleBackground = '#fef3c7';
+        assert.equal(documentSchema.safeParse(docWith([bank, custom])).success, true);
+        assert.match(renderBlock(bank, ctx, DEFAULT_THEME, pdf), /background:#eff6ff;padding:0\.8mm 1\.5mm/);
+        assert.match(renderBlock(custom, { customList: [{ label: 'A', value: 'B' }] }, DEFAULT_THEME, pdf), /color:#123456;background:#fef3c7;/);
+    });
+
     it('fills the Company Bank fields from the default account', () => {
         const company = ctx.company as { bank: { accountNo: string; bankName: string } };
         assert.equal(company.bank.accountNo, '50200012345678');
