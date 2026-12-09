@@ -6,13 +6,14 @@ import { Box, Tooltip, Typography } from '@mui/material';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import {
-    BLOCK_LABELS,
-    PAGE_DIMENSIONS_MM,
     bandBaseCss,
     bandMarginMm,
+    BLOCK_LABELS,
     blockCss,
-    firstPageTopMm,
+    blockName,
     columnCss,
+    firstPageTopMm,
+    PAGE_DIMENSIONS_MM,
     renderBlockContent,
     sectionCss,
     type Band,
@@ -22,7 +23,6 @@ import {
     type Section,
     type Theme,
 } from '@/lib/pdf-document';
-import { blockName } from '../blockMeta';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';

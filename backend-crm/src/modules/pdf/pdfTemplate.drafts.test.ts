@@ -10,7 +10,7 @@ import { QUOTATION_FACTORY } from './systemTemplates/types.js';
 import { pdfTemplateService } from './pdfTemplate.service.js';
 
 /**
- * Draft and Publish (CRM-366) against a Prisma double: PdfTemplate and PdfTemplateVersion rows in memory, a
+ * Draft and Publish (CRM-366) and version history (CRM-367) against a Prisma double: PdfTemplate and PdfTemplateVersion rows in memory, a
  * `$transaction` that rolls them back when the callback throws, audit entries captured.
  */
 
@@ -58,7 +58,16 @@ function table(defaults: () => Record<string, unknown>) {
                 if (key) found.sort((a, b) => ((a[key] as number) - (b[key] as number)) * (dir === 'desc' ? -1 : 1));
                 return copy(found[0]);
             },
-            findMany: async (args: { where?: Record<string, unknown> } = {}) => rows.filter((r) => matches(r, args.where)).map((r) => ({ ...r })),
+            findMany: async (args: { where?: Record<string, unknown>; orderBy?: Record<string, 'asc' | 'desc'> } = {}) => {
+                const found = rows.filter((r) => matches(r, args.where)).map((r) => ({ ...r }));
+                const [[key, dir] = []] = Object.entries(args.orderBy ?? {});
+                if (key) found.sort((a, b) => ((a[key] as number) - (b[key] as number)) * (dir === 'desc' ? -1 : 1));
+                return found;
+            },
+            findUnique: async ({ where }: { where: Record<string, unknown> }) => {
+                const key = Object.values(where)[0] as Record<string, unknown>;
+                return copy(rows.find((r) => matches(r, typeof key === 'object' ? key : where)));
+            },
             findUniqueOrThrow: async ({ where }: { where: { id: string } }) => {
                 const row = rows.find((r) => r.id === where.id);
                 if (!row) throw new Error('not found');
@@ -262,5 +271,70 @@ describe('PDF template drafts and publishing (CRM-366)', () => {
         assert.deepEqual(copy.document, created.document);
         const row = db.versions.find((v) => v.templateId === copy.id);
         assert.equal(row?.note, 'Copied from "Export quote" version 1');
+    });
+
+    describe('version history (CRM-367)', () => {
+        /** A template with versions 1 and 2 published (2 prints) and no draft. */
+        async function twoVersions() {
+            const created = await create();
+            const v2 = await pdfTemplateService.publish(created.id, { version: created.version, document: changed(created.document), note: 'Wider top margin' }, admin);
+            return { created, v2 };
+        }
+
+        it('lists the versions newest first, marking the one that prints', async () => {
+            const { created } = await twoVersions();
+            const list = await pdfTemplateService.listVersions(created.id);
+            assert.deepEqual(
+                list.map((v) => [v.versionNo, v.isPublished, v.note, v.createdBy]),
+                [
+                    [2, true, 'Wider top margin', 'asha'],
+                    [1, false, '', 'asha'],
+                ],
+            );
+        });
+
+        it('reads one version with its document; an unknown one is a 404', async () => {
+            const { created } = await twoVersions();
+            const v1 = await pdfTemplateService.getVersion({ id: created.id, versionNo: '1' });
+            assert.deepEqual(v1.document, created.document);
+            assert.equal(v1.isPublished, false);
+            await assert.rejects(pdfTemplateService.getVersion({ id: created.id, versionNo: '9' }), httpError(404));
+        });
+
+        it('restores an older version into the draft: what prints stays the same', async () => {
+            const { created, v2 } = await twoVersions();
+            const restored = await pdfTemplateService.restoreVersion({ id: created.id, versionNo: '1' }, { version: v2.version }, admin);
+            assert.equal(restored.publishedVersionNo, 2);
+            assert.equal(restored.hasDraft, true);
+            assert.deepEqual(restored.draft, created.document);
+            assert.deepEqual(restored.document, changed(created.document));
+            const entry = db.audits.at(-1);
+            assert.equal(entry?.action, 'UPDATE');
+            assert.equal((entry?.changes as Record<string, unknown>).reason, 'Restored version 1 as the draft');
+        });
+
+        it('restores and publishes in one step as the next version', async () => {
+            const { created, v2 } = await twoVersions();
+            const restored = await pdfTemplateService.restoreVersion({ id: created.id, versionNo: '1' }, { version: v2.version, publish: true }, admin);
+            assert.equal(restored.publishedVersionNo, 3);
+            assert.equal(restored.hasDraft, false);
+            assert.deepEqual(restored.document, created.document);
+            assert.equal(db.versions.find((v) => v.versionNo === 3)?.note, 'Restored version 1');
+        });
+
+        it('restoring the version that prints just drops the draft', async () => {
+            const { created, v2 } = await twoVersions();
+            const drafted = await pdfTemplateService.update(created.id, { version: v2.version, document: created.document }, admin);
+            assert.equal(drafted.hasDraft, true);
+            const restored = await pdfTemplateService.restoreVersion({ id: created.id, versionNo: '2' }, { version: drafted.version }, admin);
+            assert.equal(restored.hasDraft, false);
+            await assert.rejects(pdfTemplateService.restoreVersion({ id: created.id, versionNo: '2' }, { version: restored.version, publish: true }, admin), httpError(400, 'NOTHING_TO_PUBLISH'));
+        });
+
+        it('system templates cannot be restored', async () => {
+            const { created, v2 } = await twoVersions();
+            db.templates[0].isSystem = true;
+            await assert.rejects(pdfTemplateService.restoreVersion({ id: created.id, versionNo: '1' }, { version: v2.version }, admin), httpError(403));
+        });
     });
 });

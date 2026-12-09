@@ -16,7 +16,7 @@ import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import NumbersRoundedIcon from '@mui/icons-material/NumbersRounded';
 import DrawOutlinedIcon from '@mui/icons-material/DrawOutlined';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
-import { BLOCK_LABELS, richTextPlain, type Block, type BlockType } from '@/lib/pdf-document';
+import { type BlockType } from '@/lib/pdf-document';
 
 /** Icons, descriptions and palette groups of the builder's blocks. */
 
@@ -66,12 +66,3 @@ export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
     { label: 'Quotation', types: ['lineItems', 'totals', 'amountInWords', 'terms', 'bankDetails'] },
     { label: 'Page', types: ['pageNumber', 'signature'] },
 ];
-
-/** Short human name of a block for breadcrumbs / layer labels. */
-export function blockName(block: Block): string {
-    if (block.type === 'title' || block.type === 'text') {
-        const text = richTextPlain(block.props.content);
-        return text ? `${BLOCK_LABELS[block.type]}: ${text.length > 28 ? `${text.slice(0, 28)}…` : text}` : BLOCK_LABELS[block.type];
-    }
-    return BLOCK_LABELS[block.type];
-}

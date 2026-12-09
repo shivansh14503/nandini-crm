@@ -1412,7 +1412,7 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
 
 - [x] PR 1 — golden render tests and the template export script (CRM-365, 2026-12-09; system design §6).
 - [x] PR 2 — Draft and Publish (CRM-366, 2026-12-09; system design §6, database design §4.15).
-- [ ] PR 3 — version history: restore and side-by-side compare (CRM-367).
+- [x] PR 3 — version history: restore and side-by-side compare (CRM-367, 2026-12-09; system design §6).
 - [ ] PR 4 — line-item data: product code, HSN/SAC, category, manufacturer, product custom fields, discount and GST
       amounts per line (CRM-368).
 - [ ] PR 5 — cell parts in line-item columns and document v2 with its upgrade chain (CRM-369).

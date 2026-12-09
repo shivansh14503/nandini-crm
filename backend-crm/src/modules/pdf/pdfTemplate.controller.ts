@@ -43,6 +43,17 @@ export const pdfTemplateController = {
     async discardDraft(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await pdfTemplateService.discardDraft(param(req, 'id'), req.body, requireUser(req)), 'Unpublished changes discarded');
     },
+    async listVersions(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await pdfTemplateService.listVersions(param(req, 'id')));
+    },
+    async getVersion(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await pdfTemplateService.getVersion(req.params));
+    },
+    async restoreVersion(req: Request, res: Response): Promise<void> {
+        const row = await pdfTemplateService.restoreVersion(req.params, req.body, requireUser(req));
+        const published = (req.body as { publish?: boolean }).publish === true;
+        sendSuccess(res, row, published ? `Version ${row.publishedVersionNo} published` : 'Version restored into the draft');
+    },
     async duplicate(req: Request, res: Response): Promise<void> {
         sendCreated(res, await pdfTemplateService.duplicate(param(req, 'id'), req.body, requireUser(req)), 'PDF template duplicated');
     },

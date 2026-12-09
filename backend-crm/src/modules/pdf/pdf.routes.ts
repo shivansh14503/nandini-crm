@@ -12,6 +12,8 @@ import {
     duplicateBodySchema,
     fieldsQuerySchema,
     recordPdfQuerySchema,
+    restoreBodySchema,
+    versionParamsSchema,
 } from './pdfTemplate.validator.js';
 import type { PdfModule } from './pdf.types.js';
 
@@ -35,6 +37,9 @@ const jsonBody = express.json({ limit: '2mb' });
  *   POST   /:id/publish { version, document?, note? }  the sent document (or the saved draft) prints from now on, as a new
  *                                                  version; 400 NOTHING_TO_PUBLISH when it matches the published one
  *   POST   /:id/discard-draft { version }         drops the unpublished changes
+ *   GET    /:id/versions                          published versions, newest first (CRM-367)
+ *   GET    /:id/versions/:versionNo               one version with its document
+ *   POST   /:id/versions/:versionNo/restore { version, publish? }  into the draft, or published as the next version
  *   POST   /:id/duplicate { name? }
  *   POST   /:id/set-default
  *   PATCH  /:id/active { isActive }               the default can't be deactivated
@@ -63,6 +68,9 @@ pdfTemplateRouter.post('/', admin, pdfTemplateController.create);
 pdfTemplateRouter.put('/:id', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.update);
 pdfTemplateRouter.post('/:id/publish', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.publish);
 pdfTemplateRouter.post('/:id/discard-draft', admin, validateRequest({ params: idParamSchema, body: discardDraftBodySchema }), pdfTemplateController.discardDraft);
+pdfTemplateRouter.get('/:id/versions', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.listVersions);
+pdfTemplateRouter.get('/:id/versions/:versionNo', admin, validateRequest({ params: versionParamsSchema }), pdfTemplateController.getVersion);
+pdfTemplateRouter.post('/:id/versions/:versionNo/restore', admin, validateRequest({ params: versionParamsSchema, body: restoreBodySchema }), pdfTemplateController.restoreVersion);
 pdfTemplateRouter.post('/:id/duplicate', admin, validateRequest({ params: idParamSchema, body: duplicateBodySchema }), pdfTemplateController.duplicate);
 pdfTemplateRouter.post('/:id/set-default', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setDefault);
 pdfTemplateRouter.put('/:id/companies', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setCompanies);

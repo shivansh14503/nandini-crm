@@ -95,6 +95,15 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     signature: 'Signature',
 };
 
+/** Short human name of a block for layer labels, breadcrumbs and version comparisons ("Title: Quotation"). */
+export function blockName(block: Block): string {
+    if (block.type === 'title' || block.type === 'text') {
+        const text = richTextPlain(block.props.content);
+        return text ? `${BLOCK_LABELS[block.type]}: ${text.length > 28 ? `${text.slice(0, 28)}…` : text}` : BLOCK_LABELS[block.type];
+    }
+    return BLOCK_LABELS[block.type];
+}
+
 const style = (s: Style = {}): Style => s;
 
 export function lineItemColumnsFrom(columns: LineItemColumnInfo[]): BlockOf<'lineItems'>['props']['columns'] {

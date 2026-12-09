@@ -2821,6 +2821,15 @@ flowchart LR
   PDF cache key holds `publishedVersionNo` and the document schema version instead of the row's `version`, so saving a
   draft or renaming doesn't throw cached PDFs away. Version history, restore and compare build on the version rows
   (CRM-367).
+- **Version history (CRM-367):** the History drawer (list row action, and History in the builder) has two tabs.
+  **Versions** lists the unpublished draft and every `PdfTemplateVersion` (who, when, note, "Printing" on the one that
+  prints). **Compare** opens two versions (or a version and the draft) side by side, each printed with sample data
+  through the preview endpoint, next to "What changed": `diffDocuments` (`document/diff.ts`, shared with the
+  frontend) lists page setup, theme and company details with old → new values, and sections and blocks added,
+  removed, changed (which parts) or moved, matched by id; a block that only shifted because another moved is not
+  flagged (longest increasing run). On phones the two PDFs and the list are tabs of a full-screen dialog. **Restore**
+  puts a version into the draft, or publishes it again as the next version ("Restored version N") to take back a
+  change that printed wrong; built-in templates can be compared but not restored. **Change log** is the audit trail.
 - **Golden render tests (CRM-365):** `src/modules/pdf/golden/` holds a corpus of stored templates (`templates/*.json`,
   raw v1 JSON that is never upgraded on disk, so every run walks the same upgrade path a stored template does) next to
   the live system templates. `golden.ts` renders each one against five fixed quotations (sample, 40 lines over several

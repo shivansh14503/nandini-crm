@@ -101,6 +101,21 @@ export interface PdfTemplatePublishInput {
     note?: string;
 }
 
+/** A published version of a template (CRM-367); mirrors PdfTemplateVersionItemDto. */
+export interface PdfTemplateVersionItem {
+    versionNo: number;
+    schemaVersion: number;
+    note: string;
+    createdBy: string;
+    createdAt: string;
+    /** The version PDFs print now. */
+    isPublished: boolean;
+}
+
+export interface PdfTemplateVersionDetail extends PdfTemplateVersionItem {
+    document: PdfDocument;
+}
+
 export type PdfDisposition = 'inline' | 'attachment';
 
 export interface PdfAsset {

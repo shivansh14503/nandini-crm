@@ -13,6 +13,8 @@ import type {
     PdfTemplateListItem,
     PdfTemplatePublishInput,
     PdfTemplateUpdateInput,
+    PdfTemplateVersionDetail,
+    PdfTemplateVersionItem,
 } from '../types/pdfTemplate.types';
 import type { PdfDocument, SavedItemContent } from '../lib/pdf-document';
 import { ApiClientError, apiClient } from './apiClient';
@@ -75,6 +77,20 @@ export const pdfTemplateService = {
     /** Drops the unpublished changes. */
     discardDraft: async (id: string, version: number): Promise<PdfTemplate> => {
         const res = await apiClient.post<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}/discard-draft`, { version });
+        writeNotify(id);
+        return res.data;
+    },
+
+    /** Published versions, newest first (CRM-367). */
+    versions: async (id: string): Promise<PdfTemplateVersionItem[]> =>
+        (await apiClient.get<ApiResponse<PdfTemplateVersionItem[]>>(`${ENDPOINT}/${encodeURIComponent(id)}/versions`)).data,
+
+    version: async (id: string, versionNo: number): Promise<PdfTemplateVersionDetail> =>
+        (await apiClient.get<ApiResponse<PdfTemplateVersionDetail>>(`${ENDPOINT}/${encodeURIComponent(id)}/versions/${versionNo}`)).data,
+
+    /** Into the draft, or with `publish` straight away as the next version. */
+    restoreVersion: async (id: string, versionNo: number, input: { version: number; publish: boolean }): Promise<PdfTemplate> => {
+        const res = await apiClient.post<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}/versions/${versionNo}/restore`, input);
         writeNotify(id);
         return res.data;
     },

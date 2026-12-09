@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PdfTemplate } from '../../generated/prisma/client.js';
+import type { PdfTemplate, PdfTemplateVersion } from '../../generated/prisma/client.js';
 import { text, toIso } from '../../utils/mappers.js';
 import { documentSchema, type PdfDocument } from './document/index.js';
 import type { Orientation, PageSize, PdfModule } from './pdf.types.js';
@@ -36,6 +36,33 @@ export interface PdfTemplateDto extends PdfTemplateListItemDto {
     document: PdfDocument;
     /** Unpublished changes (what the builder edits), or null. */
     draft: PdfDocument | null;
+}
+
+/** `PdfTemplateVersionItem` in frontend-crm/src/types/pdfTemplate.types.ts (CRM-367). */
+export interface PdfTemplateVersionItemDto {
+    versionNo: number;
+    schemaVersion: number;
+    note: string;
+    createdBy: string;
+    createdAt: string;
+    /** The version PDFs print now. */
+    isPublished: boolean;
+}
+
+/** `PdfTemplateVersionDetail`: the version's document, upgraded to the current model when read. */
+export interface PdfTemplateVersionDto extends PdfTemplateVersionItemDto {
+    document: PdfDocument;
+}
+
+export function toPdfTemplateVersionItem(row: Omit<PdfTemplateVersion, 'documentJson'>, publishedVersionNo: number): PdfTemplateVersionItemDto {
+    return {
+        versionNo: row.versionNo,
+        schemaVersion: row.schemaVersion,
+        note: text(row.note),
+        createdBy: row.createdBy,
+        createdAt: toIso(row.createdAt),
+        isPublished: row.versionNo === publishedVersionNo,
+    };
 }
 
 const oneOf = <T extends string>(values: readonly T[], value: string, fallback: T): T => ((values as readonly string[]).includes(value) ? (value as T) : fallback);

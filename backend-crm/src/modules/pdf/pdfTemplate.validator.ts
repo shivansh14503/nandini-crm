@@ -54,6 +54,15 @@ export type PublishBody = z.infer<typeof publishBodySchema>;
 
 export const discardDraftBodySchema = z.object({ version: versionToken });
 
+/** `/:id/versions/:versionNo` (CRM-367). */
+export const versionParamsSchema = z.object({
+    id: z.string().trim().min(1).max(50),
+    versionNo: z.coerce.number({ error: 'Invalid version number.' }).int().min(1, { message: 'Invalid version number.' }),
+});
+
+/** Restore a version into the draft, or (`publish`) publish it straight away as the next version. */
+export const restoreBodySchema = z.object({ version: versionToken, publish: z.boolean().default(false) });
+
 export const previewBodySchema = z.object({
     module: pdfModuleSchema,
     document: documentSchema,
