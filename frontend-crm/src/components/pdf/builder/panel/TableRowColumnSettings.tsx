@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
-import { TABLE_ZONES, type TableCellPlace, type TableRow, type TableRowRepeat, type TableZone } from '@/lib/pdf-document';
+import { TABLE_ZONES, type TableCellPlace, type TableRow, type TableRowHide, type TableRowRepeat, type TableZone } from '@/lib/pdf-document';
 import { tableCellActions, TABLE_ZONE_LABELS } from '../canvas/tableActions';
 import type { TableProps } from '../canvas/tableDom';
 import { useBuilderEnv } from '../state/builderState';
@@ -152,6 +152,29 @@ export function TableRowSettings({ blockId, props: p, cellId, place, set, disabl
                         />
                     </Field>
                 </>
+            )}
+
+            {!repeat && (
+                <Field label="Hide this row" hint="In the PDF, when every record field and sum in it prints nothing (texts don't count)">
+                    <SelectInput<TableRowHide | 'never'>
+                        value={row.hideWhen ?? 'never'}
+                        options={[
+                            { value: 'never', label: 'Never' },
+                            { value: 'empty', label: 'When its fields are empty' },
+                            { value: 'zero', label: 'When its fields are empty or zero' },
+                        ]}
+                        onChange={(v) =>
+                            set((pp) => {
+                                const target = findRow(pp, row.id);
+                                if (!target) return;
+                                if (v === 'never') delete target.hideWhen;
+                                else target.hideWhen = v;
+                            })
+                        }
+                        disabled={disabled}
+                        ariaLabel="When to leave this row out"
+                    />
+                </Field>
             )}
 
             <Typography sx={headingSx}>Row look</Typography>

@@ -1444,7 +1444,9 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
 - [x] PR 9 — Table settings: Cell / Row / Column / Table views in the panel; a row's part of the table and its repeat
       over a list (only entries with a value, sort, most rows, empty text); column width and look; six ready-made
       table styles (CRM-373, 2026-12-09; system design §6).
-- [ ] PR 10 — Turn Details list, Bank details and Totals into a Table block (CRM-374).
+- [x] PR 10 — Turn Details list, Bank details and Totals into a Table block printing the same; table rows can hide
+      when their fields are empty or zero; labels with their own colour and weight; the totals' GST lines as a list
+      (CRM-374, 2026-12-09; system design §6). Phase 2 done.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)
 
