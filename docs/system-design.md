@@ -2774,6 +2774,14 @@ flowchart LR
   `content + 5.4 mm Chromium inset + 2 mm gap` when that is larger (`document/bandFit.ts`: `fitMarginsToBands`,
   shared with the canvas). Bands that fit keep the template's margins. The canvas shows a "Taller than the top margin"
   warning on the band when this happens, with the margin the PDF will use.
+- **Header on the first page only (CRM-348):** `page.headerOn` is `everyPage` (default; stored templates without the
+  key parse to it) or `firstPage`, set in Document settings › Page › "Show header on". A first-page-only header is
+  not given to Chromium: `renderDocument` puts it at the top of the body and returns `firstPageTopMm`
+  (`header offset + 5.4 mm`, `bandFit.ts` `firstPageTopMm`, the spot a repeating header prints at), which
+  `buildHtmlDocument` prints as `@page:first{margin-top:…}`. Later pages keep the template's top margin and reserve
+  nothing, and the margin is never grown for it (no amber warning). The canvas draws it inside the body's page-break
+  guides from that same top. A page number block can't sit in such a header (validation issue): Chromium only fills
+  page numbers in its own header / footer.
 - Module support is pluggable through `moduleAdapters.ts` (only `QUOTATION` today). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —

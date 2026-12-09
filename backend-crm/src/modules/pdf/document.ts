@@ -78,6 +78,8 @@ export interface BuildDocumentInput {
     pageSize: PageSize;
     orientation: Orientation;
     title?: string;
+    /** Page 1's top margin when the header prints on the first page only (RenderedDocument.firstPageTopMm). */
+    firstPageTopMm?: number;
 }
 
 const escapeHtmlText = (value: string): string =>
@@ -85,7 +87,8 @@ const escapeHtmlText = (value: string): string =>
 
 /** Full HTML document for the body band. */
 export function buildHtmlDocument(input: BuildDocumentInput): string {
-    const pageCss = `@page{size:${input.pageSize} ${input.orientation}}`;
+    const firstPage = input.firstPageTopMm === undefined ? '' : `@page:first{margin-top:${input.firstPageTopMm}mm}`;
+    const pageCss = `@page{size:${input.pageSize} ${input.orientation}}${firstPage}`;
     const textColor = /^#[0-9a-f]{3,6}$/i.test(input.theme.textColor) ? input.theme.textColor : '#1f2937';
     return [
         '<!DOCTYPE html>',

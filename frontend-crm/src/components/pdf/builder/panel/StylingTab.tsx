@@ -13,7 +13,7 @@ import { BLOCK_ICONS, blockName } from '../blockMeta';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, findBlock, findColumn, findSection, removeColumn, setColumnWidths, type Selection } from '../state/docOps';
 import { BlockSettings } from './BlockSettings';
-import { ColorInput, Field, NumberInput, PanelSection, SelectInput, StyleEditor, TextInput } from './controls';
+import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
 
 /** Template-level fields that live outside the document (not part of undo history). */
@@ -40,6 +40,7 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
     const m = doc.page.margins;
     const t = doc.theme;
     const setMargin = (key: keyof typeof m, v: number | undefined) => edit((d) => void (d.page.margins[key] = v ?? 0), { coalesceKey: `margin:${key}` });
+    const headerHasPageNumber = doc.header.some((section) => section.columns.some((column) => column.blocks.some((block) => block.type === 'pageNumber')));
     const setTheme = <K extends keyof typeof t>(key: K, v: (typeof t)[K], coalesce = true) => edit((d) => void (d.theme[key] = v), coalesce ? { coalesceKey: `theme:${String(key)}` } : undefined);
 
     return (
@@ -98,8 +99,29 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                         ))}
                     </Box>
                 </Field>
+                <Field
+                    label="Show header on"
+                    hint={
+                        doc.page.headerOn === 'firstPage'
+                            ? headerHasPageNumber
+                                ? 'Move the page number out of the header (to the footer): it can only print in a header shown on every page.'
+                                : 'Page 1 opens with the header; later pages start at the top margin and leave no room for it.'
+                            : 'The header prints inside the top margin of every page.'
+                    }
+                >
+                    <Segmented
+                        value={doc.page.headerOn}
+                        onChange={(v) => edit((d) => void (d.page.headerOn = v))}
+                        options={[
+                            { value: 'everyPage', label: 'Every page' },
+                            { value: 'firstPage', label: 'First page only' },
+                        ]}
+                        disabled={disabled}
+                        ariaLabel="Show header on"
+                    />
+                </Field>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                    <Field label="Header offset" hint="From the page top">
+                    <Field label="Header offset" hint={doc.page.headerOn === 'firstPage' ? 'From the page top, on page 1' : 'From the page top'}>
                         <NumberInput value={m.header} onChange={(v) => setMargin('header', v)} min={0} max={60} step={0.5} unit="mm" disabled={disabled} ariaLabel="Header offset (mm)" />
                     </Field>
                     <Field label="Footer offset" hint="From the page bottom">

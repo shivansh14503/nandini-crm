@@ -216,7 +216,7 @@ export function createSection(widths: number[], blocks: Block[][] = [], sectionS
 export function blankDocument(input: BlockFactoryInput): PdfDocument {
     return {
         version: DOCUMENT_VERSION,
-        page: { size: 'A4', orientation: 'portrait', margins: { ...DEFAULT_MARGINS } },
+        page: { size: 'A4', orientation: 'portrait', margins: { ...DEFAULT_MARGINS }, headerOn: 'everyPage' },
         theme: { ...DEFAULT_THEME },
         header: [],
         body: [createSection([100], [[createBlock('title', input)]]), createSection([100], [[createBlock('lineItems', input)]])],

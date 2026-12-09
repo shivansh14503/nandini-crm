@@ -17,6 +17,9 @@ export const PAGE_SIZES = ['A4', 'Letter', 'Legal'] as const;
 export const ORIENTATIONS = ['portrait', 'landscape'] as const;
 export const BANDS = ['header', 'body', 'footer'] as const;
 export type Band = (typeof BANDS)[number];
+/** Which pages print the header: every page (Chromium's repeating header) or only the first, in the body flow. */
+export const HEADER_PAGES = ['everyPage', 'firstPage'] as const;
+export type HeaderPages = (typeof HEADER_PAGES)[number];
 
 /** Page sizes in millimetres (portrait). */
 export const PAGE_DIMENSIONS_MM: Record<(typeof PAGE_SIZES)[number], { width: number; height: number }> = {
@@ -402,7 +405,13 @@ export type Theme = z.infer<typeof themeSchema>;
 
 export const documentSchema = z.object({
     version: z.literal(DOCUMENT_VERSION),
-    page: z.object({ size: z.enum(PAGE_SIZES), orientation: z.enum(ORIENTATIONS), margins: marginsSchema }),
+    page: z.object({
+        size: z.enum(PAGE_SIZES),
+        orientation: z.enum(ORIENTATIONS),
+        margins: marginsSchema,
+        /** Templates saved before CRM-348 have no value: they keep the header on every page. */
+        headerOn: z.enum(HEADER_PAGES).default('everyPage'),
+    }),
     theme: themeSchema,
     header: z.array(sectionSchema).max(10),
     body: z.array(sectionSchema).max(100),
@@ -437,11 +446,11 @@ const walkInline = (content: RichText, visit: (path: string, at: (string | numbe
 
 /**
  * Checks a schema-valid document against the module's registry and band rules: field paths must exist (and not
- * be image fields), line-item columns must be known, band-restricted blocks must sit in an allowed band and
- * column widths of a section must add up to 100%.
+ * be image fields), line-item columns must be known, band-restricted blocks must sit in an allowed band,
+ * column widths of a section must add up to 100% and a first-page-only header holds no page number.
  */
 export function validateDocumentRefs(doc: PdfDocument, refs: RegistryRefs): DocumentIssue[] {
-    return BANDS.flatMap((band) =>
+    const issues = BANDS.flatMap((band) =>
         doc[band].flatMap((section, si) => {
             const issues = validateSectionRefs(section, band, refs, [band, si]);
             const total = section.columns.reduce((sum, c) => sum + c.widthPct, 0);
@@ -449,6 +458,17 @@ export function validateDocumentRefs(doc: PdfDocument, refs: RegistryRefs): Docu
             return issues;
         }),
     );
+    // A first-page-only header prints in the body, where Chromium can't fill in page numbers.
+    if (doc.page.headerOn === 'firstPage') {
+        doc.header.forEach((section, si) =>
+            section.columns.forEach((column, ci) =>
+                column.blocks.forEach((block, bi) => {
+                    if (block.type === 'pageNumber') issues.push({ path: ['header', si, 'columns', ci, 'blocks', bi], message: 'A page number can only print in a header shown on every page, or in the footer.' });
+                }),
+            ),
+        );
+    }
+    return issues;
 }
 
 /** Registry checks for one section; `band` null skips the band rules (saved library items). */

@@ -81,7 +81,7 @@ async function renderToPdf(document: PdfDocument, context: PdfContext, assets: R
     const { margins } = document.page;
     const layout = (offsetMm: number) => ({ offsetMm, leftMm: margins.left, rightMm: margins.right });
     return getPdfRenderer().renderPdf({
-        html: buildHtmlDocument({ bodyHtml: rendered.body, theme: document.theme, pageSize: document.page.size, orientation: document.page.orientation, title }),
+        html: buildHtmlDocument({ bodyHtml: rendered.body, theme: document.theme, pageSize: document.page.size, orientation: document.page.orientation, title, firstPageTopMm: rendered.firstPageTopMm }),
         headerHtml: rendered.header ? wrapHeaderFooter(rendered.header, 'header', layout(margins.header)) : undefined,
         footerHtml: rendered.footer ? wrapHeaderFooter(rendered.footer, 'footer', layout(margins.footer)) : undefined,
         pageSize: document.page.size,
