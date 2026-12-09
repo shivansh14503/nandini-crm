@@ -173,7 +173,7 @@ Exit: the critical flows above run in CI.
       which toggle off on re-click.
 - [x] **List Scorecards admin page** (2026-11-25) — the scorecard settings moved from a dialog on each list to
       Admin › List Scorecards (`/admin/scorecards`): pick a list, switch its cards on or off, choose the dropdown it
-      counts by, the "All" card's wording, card order (drag or move up / down), shown cards and colors, the total and
+      counts by, the "All" card's wording, card order (drag), shown cards and colors, the total and
       the list column / drawer colors, with a live preview over the list's records. Saves are refused (409) when
       another admin saved first. Contacts, Organizations, Products, Tickets and Partner Companies can now have cards
       too (off until an admin switches them on). On the lists, admins get a gear on the "All" card that opens the page.

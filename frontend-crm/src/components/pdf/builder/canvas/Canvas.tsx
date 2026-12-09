@@ -25,7 +25,7 @@ import {
 import { blockName } from '../blockMeta';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
-import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, nudge, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';
+import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';
 import { InlineTextEditor } from '../richtext/InlineTextEditor';
 import { cssToStyle, useMergedRef } from './cssToStyle';
 import { ElementTag, ElementToolbar } from './ElementToolbar';
@@ -181,8 +181,6 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     label={BLOCK_LABELS[block.type]}
                     handleListeners={listeners}
                     handleAttributes={attributes}
-                    onUp={index > 0 ? () => edit((d) => nudge(d, { kind: 'block', id: block.id }, -1)) : undefined}
-                    onDown={index < column.blocks.length - 1 ? () => edit((d) => nudge(d, { kind: 'block', id: block.id }, 1)) : undefined}
                     onDuplicate={() => {
                         let id: string | null = null;
                         edit((d) => {
@@ -313,7 +311,7 @@ function ColumnResizer({ section, index, leftPct }: { section: Section; index: n
     );
 }
 
-const SectionView = memo(function SectionView({ section, band, index, count, theme }: { section: Section; band: Band; index: number; count: number; theme: Theme }) {
+const SectionView = memo(function SectionView({ section, band, index, theme }: { section: Section; band: Band; index: number; theme: Theme }) {
     const { selection, select, edit } = useBuilder();
     const { readOnly, saveToLibrary } = useBuilderEnv();
     const target = useDropTarget();
@@ -357,8 +355,6 @@ const SectionView = memo(function SectionView({ section, band, index, count, the
                     handleRef={setActivatorNodeRef}
                     handleListeners={listeners}
                     handleAttributes={attributes}
-                    onUp={index > 0 ? () => edit((d) => nudge(d, { kind: 'section', id: section.id }, -1)) : undefined}
-                    onDown={index < count - 1 ? () => edit((d) => nudge(d, { kind: 'section', id: section.id }, 1)) : undefined}
                     onDuplicate={() => {
                         let id: string | null = null;
                         edit((d) => {
@@ -502,7 +498,7 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
             )}
             <Box ref={contentRef} sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 0 }}>
                 {sections.map((section, i) => (
-                    <SectionView key={section.id} section={section} band={band} index={i} count={sections.length} theme={doc.theme} />
+                    <SectionView key={section.id} section={section} band={band} index={i} theme={doc.theme} />
                 ))}
                 {sections.length === 0 && (
                     <Box sx={{ border: '1.5px dashed #cbd5e1', borderRadius: '6px', p: '4mm', textAlign: 'center', color: '#94a3b8', fontFamily: UI_FONT, fontSize: '8.5pt' }}>

@@ -2,13 +2,12 @@
 
 import React from 'react';
 import { Box, Button, Checkbox, IconButton, Tooltip, Typography } from '@mui/material';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { BLOCK_LABELS, newId, type Block, type BlockOf, type BlockType } from '@/lib/pdf-document';
+import { BLOCK_LABELS, columnHidesWhenEmpty, newId, type Block, type BlockOf, type BlockType } from '@/lib/pdf-document';
 import type { PdfFieldDefinition } from '@/types/pdfTemplate.types';
-import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { FieldPickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
@@ -25,30 +24,53 @@ type Props<T extends BlockType> = {
     accent: string;
 };
 
-function moveItem<T>(list: T[], from: number, to: number): void {
-    if (to < 0 || to >= list.length) return;
-    const [item] = list.splice(from, 1);
-    list.splice(to, 0, item);
+/** Puts `list` in the order of `ids` (in place, as the builder's edit recipes expect). */
+function reorderInPlace<T>(list: T[], idOf: (item: T) => string, ids: string[]): void {
+    const byId = new Map(list.map((item) => [idOf(item), item]));
+    const next = ids.map((id) => byId.get(id)).filter((item): item is T => item !== undefined);
+    if (next.length === list.length) list.splice(0, list.length, ...next);
 }
 
-function RowActions({ index, count, onMove, onRemove, disabled, label }: { index: number; count: number; onMove: (to: number) => void; onRemove?: () => void; disabled: boolean; label: string }) {
-    const btn = { width: 24, height: 24, color: 'var(--mui-palette-text-secondary)' } as const;
+/**
+ * Rows reordered by drag and drop (grip at the start of each row; Alt+↑ / Alt+↓ from a control in the row).
+ * `children` renders a row's content, given its index in `items` and the grip to place.
+ */
+function DragList<T>({
+    items,
+    idOf,
+    disabled,
+    onReorder,
+    gap,
+    rowSxOf,
+    children,
+}: {
+    items: T[];
+    idOf: (item: T) => string;
+    disabled: boolean;
+    onReorder: (ids: string[]) => void;
+    gap: number;
+    rowSxOf: (item: T) => object;
+    children: (item: T, index: number, handle: React.ReactNode) => React.ReactNode;
+}) {
+    const rows = React.useMemo(() => items.map((item, index) => ({ id: idOf(item), item, index })), [items, idOf]);
+    const canDrag = !disabled && rows.length > 1;
+    const { orderedItems, getRowDragProps } = useDragReorder({ items: rows, canDrag, onReorder });
+    const handle = <DragHandle disabled={!canDrag} title="Drag to reorder" />;
     return (
-        <Box sx={{ display: 'flex', flexShrink: 0 }}>
-            <IconButton size="small" aria-label={`Move ${label} up`} disabled={disabled || index === 0} onClick={() => onMove(index - 1)} sx={btn}>
-                <ArrowUpwardRoundedIcon sx={{ fontSize: 15 }} />
-            </IconButton>
-            <IconButton size="small" aria-label={`Move ${label} down`} disabled={disabled || index === count - 1} onClick={() => onMove(index + 1)} sx={btn}>
-                <ArrowDownwardRoundedIcon sx={{ fontSize: 15 }} />
-            </IconButton>
-            {onRemove && (
-                <IconButton size="small" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove} sx={{ ...btn, '&:hover': { color: 'var(--mui-palette-error-main)' } }}>
-                    <CloseRoundedIcon sx={{ fontSize: 15 }} />
-                </IconButton>
-            )}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap }}>
+            {orderedItems.map((row) => (
+                <Box key={row.id} {...getRowDragProps(row)} sx={rowSxOf(row.item)}>
+                    {children(row.item, row.index, handle)}
+                </Box>
+            ))}
         </Box>
     );
 }
+
+const rowIdOf = (row: { id: string }) => row.id;
+const keyOf = (item: { key: string }) => item.key;
+
+const removeButtonSx = { width: 24, height: 24, flexShrink: 0, color: 'var(--mui-palette-text-secondary)', '&:hover': { color: 'var(--mui-palette-error-main)' } } as const;
 
 const rowSx = { display: 'flex', alignItems: 'center', gap: 0.75, p: 0.75, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' } as const;
 
@@ -203,28 +225,33 @@ function DetailsListSettings({ block, set, disabled, fields, accent }: Props<'de
         <>
             <Field label="Rows">
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {p.rows.map((row, i) => (
-                        <Box key={row.id} sx={{ ...rowSx, flexDirection: 'column', alignItems: 'stretch' }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <TextInput value={row.label} onChange={(v) => set((pp) => void (pp.rows[i].label = v), `row-${row.id}`)} disabled={disabled} ariaLabel={`Row ${i + 1} label`} maxLength={80} />
-                                </Box>
-                                <RowActions index={i} count={p.rows.length} label={`row ${i + 1}`} disabled={disabled} onMove={(to) => set((pp) => moveItem(pp.rows, i, to))} onRemove={() => set((pp) => void pp.rows.splice(i, 1))} />
-                            </Box>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', flex: 1, minWidth: 0 }} noWrap title={row.path}>
-                                    {fieldLabel(fields, row.path)}
-                                </Typography>
-                                <Tooltip title="Hide the row when the value is empty" arrow>
-                                    <Box component="label" sx={{ display: 'flex', alignItems: 'center', fontSize: '0.68rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                        <Checkbox size="small" checked={row.hideIfEmpty} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].hideIfEmpty = e.target.checked))} sx={{ p: 0.25 }} />
-                                        Hide empty
+                    <DragList items={p.rows} idOf={rowIdOf} disabled={disabled} gap={0.75} onReorder={(ids) => set((pp) => reorderInPlace(pp.rows, rowIdOf, ids))} rowSxOf={() => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch' })}>
+                        {(row, i, handle) => (
+                            <>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    {handle}
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <TextInput value={row.label} onChange={(v) => set((pp) => void (pp.rows[i].label = v), `row-${row.id}`)} disabled={disabled} ariaLabel={`Row ${i + 1} label`} maxLength={80} />
                                     </Box>
-                                </Tooltip>
-                                <FieldPickerButton fields={fields} label="Field" variant="compact" disabled={disabled} onPick={(f) => set((pp) => void (pp.rows[i].path = f.path))} />
-                            </Box>
-                        </Box>
-                    ))}
+                                    <IconButton size="small" aria-label={`Remove row ${i + 1}`} disabled={disabled} onClick={() => set((pp) => void pp.rows.splice(i, 1))} sx={removeButtonSx}>
+                                        <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                                    </IconButton>
+                                </Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', flex: 1, minWidth: 0 }} noWrap title={row.path}>
+                                        {fieldLabel(fields, row.path)}
+                                    </Typography>
+                                    <Tooltip title="Hide the row when the value is empty" arrow>
+                                        <Box component="label" sx={{ display: 'flex', alignItems: 'center', fontSize: '0.68rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                            <Checkbox size="small" checked={row.hideIfEmpty} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].hideIfEmpty = e.target.checked))} sx={{ p: 0.25 }} />
+                                            Hide empty
+                                        </Box>
+                                    </Tooltip>
+                                    <FieldPickerButton fields={fields} label="Field" variant="compact" disabled={disabled} onPick={(f) => set((pp) => void (pp.rows[i].path = f.path))} />
+                                </Box>
+                            </>
+                        )}
+                    </DragList>
                     <FieldPickerButton
                         fields={fields}
                         label="Add row"
@@ -286,38 +313,46 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
     const missing = registry.lineItemColumns.filter((c) => !p.columns.some((col) => col.key === c.key));
     return (
         <>
-            <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Tip: double-click a heading on the page to rename it.">
+            <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Hide when empty drops a column no line item has a value in. Tip: double-click a heading on the page to rename it.">
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {p.columns.map((col, i) => (
-                        <Box key={col.key} sx={{ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.5, opacity: col.visible ? 1 : 0.7 }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <Checkbox size="small" checked={col.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.columns[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${col.label}` } }} />
-                                <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <TextInput value={col.label} onChange={(v) => set((pp) => void (pp.columns[i].label = v), `col-${col.key}`)} disabled={disabled} ariaLabel={`${col.key} column label`} maxLength={60} />
+                    <DragList items={p.columns} idOf={keyOf} disabled={disabled} gap={0.75} onReorder={(ids) => set((pp) => reorderInPlace(pp.columns, keyOf, ids))} rowSxOf={(col) => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.5, opacity: col.visible ? 1 : 0.7 })}>
+                        {(col, i, handle) => (
+                            <>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    {handle}
+                                    <Checkbox size="small" checked={col.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.columns[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${col.label}` } }} />
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <TextInput value={col.label} onChange={(v) => set((pp) => void (pp.columns[i].label = v), `col-${col.key}`)} disabled={disabled} ariaLabel={`${col.key} column label`} maxLength={60} />
+                                    </Box>
                                 </Box>
-                                <RowActions index={i} count={p.columns.length} label={`${col.label} column`} disabled={disabled} onMove={(to) => set((pp) => moveItem(pp.columns, i, to))} />
-                            </Box>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 3.5 }}>
-                                <Typography component="span" sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                    Width
-                                </Typography>
-                                <NumberInput value={col.widthPct} onChange={(v) => set((pp) => void (pp.columns[i].widthPct = v), `colw-${col.key}`)} min={2} max={90} unit="%" optional disabled={disabled} ariaLabel={`${col.label} width`} width={96} />
-                                <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <Segmented
-                                        value={col.align}
-                                        onChange={(v) => set((pp) => void (pp.columns[i].align = v))}
-                                        options={[
-                                            { value: 'left', label: 'L', title: 'Align left' },
-                                            { value: 'center', label: 'C', title: 'Align center' },
-                                            { value: 'right', label: 'R', title: 'Align right' },
-                                        ]}
-                                        disabled={disabled}
-                                        ariaLabel={`${col.label} alignment`}
-                                    />
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 3.5 }}>
+                                    <Typography component="span" sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                        Width
+                                    </Typography>
+                                    <NumberInput value={col.widthPct} onChange={(v) => set((pp) => void (pp.columns[i].widthPct = v), `colw-${col.key}`)} min={2} max={90} unit="%" optional disabled={disabled} ariaLabel={`${col.label} width`} width={96} />
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <Segmented
+                                            value={col.align}
+                                            onChange={(v) => set((pp) => void (pp.columns[i].align = v))}
+                                            options={[
+                                                { value: 'left', label: 'L', title: 'Align left' },
+                                                { value: 'center', label: 'C', title: 'Align center' },
+                                                { value: 'right', label: 'R', title: 'Align right' },
+                                            ]}
+                                            disabled={disabled}
+                                            ariaLabel={`${col.label} alignment`}
+                                        />
+                                    </Box>
                                 </Box>
-                            </Box>
-                        </Box>
-                    ))}
+                                <Tooltip title="Leave this column out when no line item has a value in it (blank, - or 0)" arrow>
+                                    <Box component="label" sx={{ display: 'flex', alignItems: 'center', alignSelf: 'flex-start', gap: 0.5, pl: 3.25, minHeight: 32, fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', cursor: disabled ? 'default' : 'pointer' }}>
+                                        <Checkbox size="small" checked={columnHidesWhenEmpty(col)} disabled={disabled} onChange={(e) => set((pp) => void (pp.columns[i].hideIfEmpty = e.target.checked))} sx={{ p: 0.25 }} />
+                                        Hide when empty
+                                    </Box>
+                                </Tooltip>
+                            </>
+                        )}
+                    </DragList>
                     {missing.length > 0 && (
                         <Button
                             size="small"
@@ -373,18 +408,20 @@ function TotalsSettings({ block, set, disabled, accent }: Props<'totals'>) {
         <>
             <Field label="Rows">
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    {p.rows.map((row, i) => (
-                        <Box key={row.key} sx={rowSx}>
-                            <Checkbox size="small" checked={row.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${row.label}` } }} />
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <TextInput value={row.label} onChange={(v) => set((pp) => void (pp.rows[i].label = v), `tot-${row.key}`)} disabled={disabled} ariaLabel={`${row.key} label`} maxLength={60} />
-                            </Box>
-                            <Tooltip title="Hide when zero" arrow>
-                                <Checkbox size="small" checked={row.hideIfZero} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].hideIfZero = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Hide ${row.label} when zero` } }} />
-                            </Tooltip>
-                            <RowActions index={i} count={p.rows.length} label={row.label} disabled={disabled} onMove={(to) => set((pp) => moveItem(pp.rows, i, to))} />
-                        </Box>
-                    ))}
+                    <DragList items={p.rows} idOf={keyOf} disabled={disabled} gap={0.5} onReorder={(ids) => set((pp) => reorderInPlace(pp.rows, keyOf, ids))} rowSxOf={() => rowSx}>
+                        {(row, i, handle) => (
+                            <>
+                                {handle}
+                                <Checkbox size="small" checked={row.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${row.label}` } }} />
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <TextInput value={row.label} onChange={(v) => set((pp) => void (pp.rows[i].label = v), `tot-${row.key}`)} disabled={disabled} ariaLabel={`${row.key} label`} maxLength={60} />
+                                </Box>
+                                <Tooltip title="Hide when zero" arrow>
+                                    <Checkbox size="small" checked={row.hideIfZero} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].hideIfZero = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Hide ${row.label} when zero` } }} />
+                                </Tooltip>
+                            </>
+                        )}
+                    </DragList>
                     <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>Second tick box: hide the row when its amount is zero.</Typography>
                     {p.rows.some((row) => row.key === 'taxes') && (
                         <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>
@@ -432,15 +469,17 @@ function TermsSettings({ block, set, disabled, accent }: Props<'terms'>) {
         <>
             <Field label="Sections">
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    {p.sections.map((s, i) => (
-                        <Box key={s.key} sx={rowSx}>
-                            <Checkbox size="small" checked={s.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.sections[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${s.title}` } }} />
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <TextInput value={s.title} onChange={(v) => set((pp) => void (pp.sections[i].title = v), `terms-${s.key}`)} disabled={disabled} ariaLabel={`${s.key} title`} maxLength={80} />
-                            </Box>
-                            <RowActions index={i} count={p.sections.length} label={s.title} disabled={disabled} onMove={(to) => set((pp) => moveItem(pp.sections, i, to))} />
-                        </Box>
-                    ))}
+                    <DragList items={p.sections} idOf={keyOf} disabled={disabled} gap={0.5} onReorder={(ids) => set((pp) => reorderInPlace(pp.sections, keyOf, ids))} rowSxOf={() => rowSx}>
+                        {(s, i, handle) => (
+                            <>
+                                {handle}
+                                <Checkbox size="small" checked={s.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.sections[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${s.title}` } }} />
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <TextInput value={s.title} onChange={(v) => set((pp) => void (pp.sections[i].title = v), `terms-${s.key}`)} disabled={disabled} ariaLabel={`${s.key} title`} maxLength={80} />
+                                </Box>
+                            </>
+                        )}
+                    </DragList>
                 </Box>
             </Field>
             <SwitchRow label="Show section titles" checked={p.showTitles} onChange={(v) => set((pp) => void (pp.showTitles = v))} disabled={disabled} />

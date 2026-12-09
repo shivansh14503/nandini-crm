@@ -203,6 +203,28 @@ describe('renderer', () => {
         assert.doesNotMatch(html, />Disc</);
     });
 
+    it('leaves out a hide-when-empty column that is empty on every line item (CRM-347)', () => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        items.props.columns = [
+            { key: 'productName', label: 'Item', visible: true, align: 'left' },
+            { key: 'discount', label: 'Disc', visible: true, align: 'left' },
+            { key: 'note', label: 'Remark', visible: true, align: 'left', hideIfEmpty: false },
+            { key: 'quantity', label: 'Qty', visible: true, align: 'left', hideIfEmpty: true },
+        ];
+        const noDiscount = { lineItems: [{ productName: 'A', discount: 0, discountFormatted: '-', note: '', quantity: 1 }, { productName: 'B', discount: null, discountFormatted: '-', note: '', quantity: 2 }] };
+        for (const mode of [pdf, editor]) {
+            const html = renderBlock(items, noDiscount, DEFAULT_THEME, mode);
+            assert.doesNotMatch(html, />Disc</);
+            assert.match(html, />Remark</, 'hideIfEmpty: false keeps an empty column');
+            assert.match(html, />Qty</, 'a column with values stays');
+        }
+        const oneDiscount = { lineItems: [{ productName: 'A', discount: 0, discountFormatted: '-' }, { productName: 'B', discount: 5, discountFormatted: '5%' }] };
+        assert.match(renderBlock(items, oneDiscount, DEFAULT_THEME, pdf), />Disc</);
+        items.props.columns[1].hideIfEmpty = false;
+        assert.match(renderBlock(items, noDiscount, DEFAULT_THEME, pdf), />Disc</);
+        assert.match(renderBlock(items, { lineItems: [] }, DEFAULT_THEME, editor), />Qty</, 'an empty table keeps its headings');
+    });
+
     it('only uses images it was given (data URIs on the server)', () => {
         const doc = docWith([createBlock('image', QUOTATION_FACTORY)]);
         doc.theme.logoAssetKey = 'logo-1';

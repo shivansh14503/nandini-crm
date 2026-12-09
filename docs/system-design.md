@@ -2752,6 +2752,12 @@ flowchart LR
   name, address (street, "City - PIN", State), phone, email, GSTIN, website, plus `companyPan` / `companyState`. A
   blank detail, or a quotation whose Issuing Company is none of our companies, falls back to the template theme's
   company details. The builder canvas does the same (`contextWithTheme`, keyed on `company.fromCompanyDetails`).
+- **Empty line-item columns (CRM-347):** each Line items column has a "Hide when empty" option (`hideIfEmpty`;
+  omitted = on for Description, Note and Discount, off for the rest, so older templates hide them too). A column
+  that is blank, `-` or zero on every line item is left out of the table in the PDF and the builder canvas alike
+  (`columnHidesWhenEmpty` / `isEmptyCell` in `render.ts`); the table stays 100% wide, so the other columns take the
+  space. A table with no line items keeps all its headings. The block's own "Hide when empty" still drops the whole
+  table when there are no line items.
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
@@ -3887,8 +3893,8 @@ formats (the browser's `utils/exportCells.ts` rules). The answer's `X-Export-*` 
 note. Lists keep the browser CSV (`columns`) for search results and for Documents, which has no form. **Admin › Data ›
 Export fields** (`/admin/export-fields`, `ExportFieldSetsView`, `useExportFieldSets`): module pill tabs, the module's
 sets (name, Default badge, first fields, Edit / Delete), and an editor dialog (full screen on phones) with the form's
-fields grouped by tab (search, tick, Select all / Clear) beside the picked columns in file order (move up / down /
-remove buttons, no drag), name and "Default for Export". Export history shows the file type and field set.
+fields grouped by tab (search, tick, Select all / Clear) beside the picked columns in file order (drag by the grip
+to reorder, remove button), name and "Default for Export". Export history shows the file type and field set.
 
 ### 8.20 Recycle bin (DAT-06, CRM-263)
 
@@ -3942,7 +3948,7 @@ assigned?" reads what happened even after the rule changed. "Test on a record" r
 or written. Off by default: until an admin turns it on, nothing changes.
 
 The admin page (PR B, `/admin/auto-assignment`, `components/settings/auto-assignment/`) has the on/off switch and the
-fallback owner (one save of the `automation.autoAssignment` setting each), the rules in order (on/off, move up / down,
+fallback owner (one save of the `automation.autoAssignment` setting each), the rules in order (drag by the grip to reorder, on/off,
 edit, delete with confirmation), and a Run log tab (filter by rule and result, Load more, each entry's reasoning). The
 rule editor builds a flat all / any condition list from `/fields` with the shared conditions code, and its "Test on a
 lead" runs the rule as on screen against a lead number. `components/common/AssignmentExplanation.tsx` draws a decision
@@ -4873,3 +4879,19 @@ database-design §4.54. API: api-plan §2.26.
   send and the file, How often / On / At, People and Roles, "Don't send when there are no records", On, and "Send a
   test to me". Frontend types `types/reportSchedule.types.ts` are checked against `schedule.core.ts` by
   `contractSync.test.ts`.
+
+### 8.39 Reordering is drag and drop (CRM-346)
+
+Every reorderable list moves its items by drag and drop; the app has no up / down (or left / right) arrow buttons
+for moving items (project owner's rule, `.claude/rules/drag-reorder.md`). Lists use `useDragReorder` with the
+`DragHandle` grip: Scorecards, Export field sets, Auto-assignment rules, Web form fields (Name stays first), the PDF
+template builder's Details list rows, Line items columns, Totals rows and Terms sections, Workflow rules and actions,
+Submodules, Dropdown Manager, Form Builder, Dashboards, Reports, Terms library and requirement checklists.
+
+Keyboard: the hook registers each draggable row in one shared map, and one window `keydown` listener moves the
+innermost registered row around the focused element one place on Alt + ↑ / Alt + ↓ (also across a group header in
+grouped mode, as a drag would). It is skipped in textareas, selects and comboboxes, where Alt + arrow has its own
+meaning. The PDF template canvas keeps dnd-kit's `KeyboardSensor` on its drag handle (its Move up / down toolbar
+actions and `nudge` were removed); the Drawer Layout builder moves the selected block or section with Alt + ↑ / ↓
+and a header badge with Alt + ← / → (its Settings panel no longer has Move buttons).
+

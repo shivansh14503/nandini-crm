@@ -3,10 +3,6 @@
 import React, { useState } from 'react';
 import { Autocomplete, Box, Button, ButtonBase, IconButton, MenuItem, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
-import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
@@ -32,7 +28,7 @@ import { inputSx, primaryButtonSx, secondaryButtonSx } from '../builderUi';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { AvatarPicker } from './AvatarPicker';
 import type { CanvasTab } from './BuilderCanvas';
-import { findBadge, findBlock, findSection, insertSection, moveBadge, moveBlock, moveSection, type LayoutEditor, type Selection } from './layoutEditor';
+import { findBadge, findBlock, findSection, insertSection, moveBlock, moveSection, type LayoutEditor, type Selection } from './layoutEditor';
 
 /**
  * Right panel of the Drawer Layout builder: settings of whatever is selected on the drawer (header, a badge, a
@@ -41,7 +37,7 @@ import { findBadge, findBlock, findSection, insertSection, moveBadge, moveBlock,
 
 // ─── Small controls ─────────────────────────────────────────────────────────────
 
-function Group({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) {
+function Group({ title, children, hint }: { title: string; children?: React.ReactNode; hint?: string }) {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
             <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--mui-palette-text-secondary)' }}>{title}</Typography>
@@ -150,29 +146,6 @@ const iconButtonSx = {
     backgroundColor: 'var(--mui-palette-background-paper)',
     '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
 } as const;
-
-function MoveButtons({ onBack, onForward, backDisabled, forwardDisabled, horizontal, disabled }: { onBack: () => void; onForward: () => void; backDisabled: boolean; forwardDisabled: boolean; horizontal?: boolean; disabled?: boolean }) {
-    const Back = horizontal ? ArrowBackRoundedIcon : ArrowUpwardRoundedIcon;
-    const Forward = horizontal ? ArrowForwardRoundedIcon : ArrowDownwardRoundedIcon;
-    return (
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
-            <Tooltip title={horizontal ? 'Move left' : 'Move up'} arrow>
-                <span>
-                    <IconButton size="small" aria-label={horizontal ? 'Move left' : 'Move up'} disabled={disabled || backDisabled} onClick={onBack} sx={iconButtonSx}>
-                        <Back sx={{ fontSize: 17 }} />
-                    </IconButton>
-                </span>
-            </Tooltip>
-            <Tooltip title={horizontal ? 'Move right' : 'Move down'} arrow>
-                <span>
-                    <IconButton size="small" aria-label={horizontal ? 'Move right' : 'Move down'} disabled={disabled || forwardDisabled} onClick={onForward} sx={iconButtonSx}>
-                        <Forward sx={{ fontSize: 17 }} />
-                    </IconButton>
-                </span>
-            </Tooltip>
-        </Box>
-    );
-}
 
 function RemoveButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
     return (
@@ -328,8 +301,8 @@ function HeaderSettings({ editor, fields, readOnly, title, hotAvatarAvailable, o
     );
 }
 
-function BadgeSettings({ editor, fields, readOnly, badge, index, onRemove }: PanelProps & { badge: DrawerBadge; index: number; onRemove: () => void }) {
-    const { doc, edit } = editor;
+function BadgeSettings({ editor, fields, readOnly, badge, onRemove }: PanelProps & { badge: DrawerBadge; onRemove: () => void }) {
+    const { edit } = editor;
     const update = (patch: Partial<DrawerBadge>, key?: string) =>
         edit(
             (d) => {
@@ -348,16 +321,7 @@ function BadgeSettings({ editor, fields, readOnly, badge, index, onRemove }: Pan
                 <SelectInput<BadgeStyle> label="Colour" value={badge.style} options={BADGE_STYLES.map((s) => [s, BADGE_STYLE_LABELS[s]] as const)} disabled={readOnly} onChange={(v) => update({ style: v })} />
             </Group>
             <Toggle label="Hide when empty" hint="Off: shows a dash when the record has no value." checked={badge.hideEmpty} disabled={readOnly} onChange={(v) => update({ hideEmpty: v })} />
-            <Group title="Position">
-                <MoveButtons
-                    horizontal
-                    disabled={readOnly}
-                    backDisabled={index === 0}
-                    forwardDisabled={index >= doc.header.badges.length - 1}
-                    onBack={() => edit((d) => moveBadge(d, badge.id, index - 1))}
-                    onForward={() => edit((d) => moveBadge(d, badge.id, index + 2))}
-                />
-            </Group>
+            {!readOnly && <Group title="Position" hint="Drag it on the preview, or select it and press Alt + ← / Alt + →." />}
             <RemoveButton label="Remove badge" disabled={readOnly} onClick={onRemove} />
         </>
     );
@@ -453,15 +417,8 @@ function SectionSettings({
                 </Box>
             </Group>
             <Toggle label="Hide when empty" hint="Hides the whole section when none of its fields has a value." checked={section.hideEmpty} disabled={readOnly} onChange={(v) => update({ hideEmpty: v })} />
-            <Group title="Position">
+            <Group title="Position" hint={readOnly ? undefined : 'Drag it on the preview, or select it and press Alt + ↑ / Alt + ↓.'}>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <MoveButtons
-                        disabled={readOnly}
-                        backDisabled={index === 0}
-                        forwardDisabled={index >= count - 1}
-                        onBack={() => edit((d) => moveSection(d, section.id, tab, index - 1))}
-                        onForward={() => edit((d) => moveSection(d, section.id, tab, index + 2))}
-                    />
                     {tabs.length > 1 && (
                         <Box sx={{ flex: '1 1 150px', minWidth: 0 }}>
                             <SelectInput
@@ -526,9 +483,8 @@ function BlockSettings({
     readOnly,
     block,
     section,
-    index,
     onRemove,
-}: PanelProps & { block: DrawerBlock; section: DrawerSection; index: number; onRemove: () => void }) {
+}: PanelProps & { block: DrawerBlock; section: DrawerSection; onRemove: () => void }) {
     const { doc, edit } = editor;
     const update = (patch: Partial<DrawerBlock>, key?: string) =>
         edit(
@@ -544,15 +500,8 @@ function BlockSettings({
     );
 
     const position = (
-        <Group title="Position">
+        <Group title="Position" hint={readOnly ? undefined : 'Drag it on the preview, or select it and press Alt + ↑ / Alt + ↓.'}>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-                <MoveButtons
-                    disabled={readOnly}
-                    backDisabled={index === 0}
-                    forwardDisabled={index >= section.blocks.length - 1}
-                    onBack={() => edit((d) => moveBlock(d, block.id, section.id, index - 1))}
-                    onForward={() => edit((d) => moveBlock(d, block.id, section.id, index + 2))}
-                />
                 {sectionOptions.length > 1 && (
                     <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
                         <SelectInput
@@ -705,7 +654,7 @@ export function BuilderSettings({
         body = <HeaderSettings {...base} title={title} hotAvatarAvailable={hotAvatarAvailable} onAddBadge={onAddBadge} />;
     } else if (selection?.kind === 'badge') {
         const at = findBadge(doc, selection.id);
-        if (at) body = <BadgeSettings key={at.badge.id} {...base} badge={at.badge} index={at.index} onRemove={() => onRemove(selection)} />;
+        if (at) body = <BadgeSettings key={at.badge.id} {...base} badge={at.badge} onRemove={() => onRemove(selection)} />;
     } else if (selection?.kind === 'section') {
         const at = findSection(doc, selection.id);
         if (at)
@@ -724,7 +673,7 @@ export function BuilderSettings({
             );
     } else if (selection?.kind === 'block') {
         const at = findBlock(doc, selection.id);
-        if (at) body = <BlockSettings key={at.block.id} {...base} block={at.block} section={at.section} index={at.index} onRemove={() => onRemove(selection)} />;
+        if (at) body = <BlockSettings key={at.block.id} {...base} block={at.block} section={at.section} onRemove={() => onRemove(selection)} />;
     }
 
     return (
