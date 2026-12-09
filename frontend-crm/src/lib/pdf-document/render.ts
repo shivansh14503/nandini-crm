@@ -266,9 +266,15 @@ function totalsHtml(block: BlockOf<'totals'>, ctx: RenderContext, theme: Theme, 
     return { html: `<table style="width:100%;border-collapse:collapse">${rows}</table>`, empty: rows === '' };
 }
 
-/** Title of a titled section (Terms & Conditions, Payment Terms, Bank Details, Custom Fields): bold, coloured, with a rule under it. */
-function sectionTitle(text: string, color: string): string {
-    return `<div style="font-weight:700;color:${color};border-bottom:1px solid ${BORDER};padding-bottom:0.5mm;margin-bottom:1mm;break-after:avoid;page-break-after:avoid">${escapeHtml(text)}</div>`;
+/**
+ * Title of a titled section (Terms & Conditions, Payment Terms, Bank Details, Custom Fields): bold, coloured, with a
+ * rule under it. With a background the title becomes a padded band and the rule sits under the band.
+ */
+function sectionTitle(text: string, colors: { titleColor?: string; titleBackground?: string }, theme: Theme): string {
+    const color = resolveColor(colors.titleColor, theme) ?? theme.accentColor;
+    const bg = resolveColor(colors.titleBackground, theme);
+    const band = bg && bg !== 'transparent' ? `background:${bg};padding:0.8mm 1.5mm;` : 'padding-bottom:0.5mm;';
+    return `<div style="font-weight:700;color:${color};${band}border-bottom:1px solid ${BORDER};margin-bottom:1mm;break-after:avoid;page-break-after:avoid">${escapeHtml(text)}</div>`;
 }
 
 /** Path of the set name each terms section prints, from the quotation's picked Payment Terms / Terms & Conditions. */
@@ -281,7 +287,6 @@ const TERMS_DETAIL_PATHS: Record<TermsSectionKey, string> = {
 
 function termsHtml(block: BlockOf<'terms'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
     const p = block.props;
-    const titleColor = resolveColor(p.titleColor, theme) ?? theme.accentColor;
     const parts = p.sections
         .filter((s) => s.visible)
         .map((s) => {
@@ -295,7 +300,7 @@ function termsHtml(block: BlockOf<'terms'>, ctx: RenderContext, theme: Theme, op
             const body = (nameLine ? `<div style="font-weight:700">${escapeHtml(name)}</div>` : '') + (detail ? `<div>${multiline(detail)}</div>` : '');
             if (!body && opts.mode === 'pdf') return '';
             const content = body || placeholder(`${s.title} (empty for this record)`);
-            const title = p.showTitles && s.title ? sectionTitle(nameInTitle && name ? `${s.title} – ${name}` : s.title, titleColor) : '';
+            const title = p.showTitles && s.title ? sectionTitle(nameInTitle && name ? `${s.title} – ${name}` : s.title, p, theme) : '';
             return `<div style="margin-bottom:3mm;break-inside:avoid;page-break-inside:avoid">${title}${content}</div>`;
         })
         .join('');
@@ -323,7 +328,7 @@ function bankAccountsOf(ctx: RenderContext, which: 'default' | 'all'): Record<st
 
 function bankDetailsHtml(block: BlockOf<'bankDetails'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
     const p = block.props;
-    const title = p.title ? sectionTitle(p.title, theme.accentColor) : '';
+    const title = p.title ? sectionTitle(p.title, p, theme) : '';
     const shown = p.rows.filter((r) => r.visible);
     const tables = bankAccountsOf(ctx, p.accounts)
         .map((account) =>
@@ -416,7 +421,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
         case 'customFields': {
             const list = Array.isArray(ctx.customList) ? (ctx.customList as { label?: unknown; value?: unknown }[]) : [];
             const rows = list.filter((r) => typeof r.label === 'string' && typeof r.value === 'string' && r.value !== '').map((r) => ({ label: String(r.label), value: multiline(String(r.value)) }));
-            const title = block.props.title ? sectionTitle(block.props.title, theme.accentColor) : '';
+            const title = block.props.title ? sectionTitle(block.props.title, block.props, theme) : '';
             if (!rows.length) return { html: editor ? `${title}${placeholder('Custom fields with values appear here')}` : '', empty: true };
             return { html: `${title}${kvTable(rows, block.props.labelWidthPct, `color:${MUTED};font-weight:600;`, '', false)}`, empty: false };
         }

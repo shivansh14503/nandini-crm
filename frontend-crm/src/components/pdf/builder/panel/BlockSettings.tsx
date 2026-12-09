@@ -512,8 +512,22 @@ function TermsSettings({ block, set, disabled, accent }: Props<'terms'>) {
                 </Field>
             )}
             <SwitchRow label="Show section titles" checked={p.showTitles} onChange={(v) => set((pp) => void (pp.showTitles = v))} disabled={disabled} />
+            <SectionTitleColorFields value={p} onChange={(fn) => set((pp) => fn(pp))} accent={accent} disabled={disabled} />
+        </>
+    );
+}
+
+type SectionTitleColors = { titleColor?: string; titleBackground?: string };
+
+/** "Title colour" + "Title background" of a titled block (Terms, Bank details, Custom fields): accent text, no background by default. */
+function SectionTitleColorFields({ value, onChange, accent, disabled }: { value: SectionTitleColors; onChange: (fn: (pp: SectionTitleColors) => void) => void; accent: string; disabled?: boolean }) {
+    return (
+        <>
             <Field label="Title colour">
-                <ColorInput value={p.titleColor} onChange={(v) => set((pp) => void (pp.titleColor = v ?? 'accent'))} accent={accent} allowNone={false} disabled={disabled} ariaLabel="Title colour" />
+                <ColorInput value={value.titleColor ?? 'accent'} onChange={(v) => onChange((pp) => void (pp.titleColor = v ?? 'accent'))} accent={accent} allowNone={false} disabled={disabled} ariaLabel="Title colour" />
+            </Field>
+            <Field label="Title background" hint="Leave empty for none">
+                <ColorInput value={value.titleBackground} onChange={(v) => onChange((pp) => void (v && v !== 'transparent' ? (pp.titleBackground = v) : delete pp.titleBackground))} accent={accent} disabled={disabled} ariaLabel="Title background" />
             </Field>
         </>
     );
@@ -529,6 +543,7 @@ function BankDetailsSettings({ block, set, disabled, accent }: Props<'bankDetail
             <Field label="Heading" hint="Leave empty for none">
                 <TextInput value={p.title} onChange={(v) => set((pp) => void (pp.title = v), 'bank-title')} disabled={disabled} ariaLabel="Heading" maxLength={80} />
             </Field>
+            {p.title && <SectionTitleColorFields value={p} onChange={(fn) => set((pp) => fn(pp))} accent={accent} disabled={disabled} />}
             <Field label="Accounts">
                 <Segmented
                     value={p.accounts}
@@ -697,6 +712,9 @@ export function BlockSettings({ block }: { block: Block }) {
                     <Field label="Heading" hint="Leave empty for none">
                         <TextInput value={block.props.title} onChange={(v) => set(((pp: BlockOf<'customFields'>['props']) => void (pp.title = v)) as never, 'cf')} disabled={disabled} ariaLabel="Heading" maxLength={80} />
                     </Field>
+                    {block.props.title && (
+                        <SectionTitleColorFields value={block.props} onChange={(fn) => set(((pp: BlockOf<'customFields'>['props']) => fn(pp)) as never)} accent={accent} disabled={disabled} />
+                    )}
                     <Field label="Label column width">
                         <NumberInput value={block.props.labelWidthPct} onChange={(v) => set(((pp: BlockOf<'customFields'>['props']) => void (pp.labelWidthPct = v ?? 35)) as never, 'cf-w')} min={10} max={80} unit="%" disabled={disabled} ariaLabel="Label column width" />
                     </Field>

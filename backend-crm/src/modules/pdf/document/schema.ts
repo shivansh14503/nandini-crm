@@ -312,15 +312,17 @@ const totalsBlock = z.object({
     }),
 });
 const amountInWordsBlock = z.object({ ...blockBase, type: z.literal('amountInWords'), props: z.object({ label: shortText(80), showLabel: z.boolean() }) });
+/** Heading colours of a titled block (Bank details, Custom fields); omitted = accent text, no background. */
+const sectionTitleColors = { titleColor: colorSchema.optional(), titleBackground: colorSchema.optional() };
 const termsBlock = z.object({
     ...blockBase,
     type: z.literal('terms'),
-    props: z.object({ sections: z.array(termsSectionSchema).max(5), titleColor: colorSchema, showTitles: z.boolean() }),
+    props: z.object({ sections: z.array(termsSectionSchema).max(5), titleColor: colorSchema, titleBackground: colorSchema.optional(), showTitles: z.boolean() }),
 });
 const customFieldsBlock = z.object({
     ...blockBase,
     type: z.literal('customFields'),
-    props: z.object({ title: shortText(80), labelWidthPct: z.number().min(10).max(80) }),
+    props: z.object({ title: shortText(80), ...sectionTitleColors, labelWidthPct: z.number().min(10).max(80) }),
 });
 /**
  * The issuing company's bank details (Admin › Company Details): its default account, or every active account one
@@ -332,6 +334,7 @@ const bankDetailsBlock = z.object({
     props: z.object({
         /** '' = no heading. */
         title: shortText(80),
+        ...sectionTitleColors,
         accounts: z.enum(['default', 'all']),
         rows: z.array(bankDetailRowSchema).max(BANK_DETAIL_KEYS.length),
         labelWidthPct: z.number().min(10).max(80),
