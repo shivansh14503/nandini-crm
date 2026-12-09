@@ -4,3 +4,4 @@ export * from './render';
 export * from './defaults';
 export * from './bandFit';
 export * from './diff';
+export * from './upgrades';

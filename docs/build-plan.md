@@ -1415,8 +1415,9 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
 - [x] PR 3 — version history: restore and side-by-side compare (CRM-367, 2026-12-09; system design §6).
 - [x] PR 4 — line-item data: product code, HSN/SAC, category, manufacturer, product custom fields, discount and GST
       amounts per line, and the Add column picker (CRM-368, 2026-12-09; system design §6).
-- [ ] PR 5 — cell parts in line-item columns and document v2 with its upgrade chain (CRM-369).
-- [ ] PR 6 — parts editor: drag fields onto columns, drag column headings (CRM-370).
+- [x] PR 5 — cell parts in line-item columns and document v2 with its upgrade chain, with the "Fields in this cell"
+      editor in the column settings (CRM-369, 2026-12-09; system design §6).
+- [ ] PR 6 — on the page: drag fields onto columns, drag column headings, select a cell part to style it (CRM-370).
 - [ ] PR 7–10 — Table block: model and renderer, canvas editing, settings (zones, repeat, totals, presets), Turn into
       table (CRM-371 to CRM-374).
 

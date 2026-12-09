@@ -5,7 +5,7 @@ import { prisma } from '../../config/prisma.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { blankDocument, createBlock, createSection, documentSchema, type PdfDocument } from './document/index.js';
+import { blankDocument, createBlock, createSection, DOCUMENT_VERSION, documentSchema, type PdfDocument } from './document/index.js';
 import { QUOTATION_FACTORY } from './systemTemplates/types.js';
 import { pdfTemplateService } from './pdfTemplate.service.js';
 
@@ -169,7 +169,7 @@ describe('PDF template drafts and publishing (CRM-366)', () => {
         assert.equal(created.draft, null);
         assert.deepEqual(
             db.versions.map((v) => [v.templateId, v.versionNo, v.schemaVersion, v.createdBy]),
-            [[created.id, 1, 1, 'asha']],
+            [[created.id, 1, DOCUMENT_VERSION, 'asha']],
         );
         assert.equal(db.versions[0].documentJson, db.templates[0].documentJson);
     });
