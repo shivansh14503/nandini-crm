@@ -27,8 +27,15 @@ export const MODULE_TABLES: Record<CrmModuleKey, { table: string; lock: LockedEn
     referrals: { table: 'Referral', lock: 'referral' },
 };
 
-/** Modules whose records PDF templates render (PDF_MODULES in modules/pdf/pdf.types.ts). */
-const PDF_MODULE_OF: Partial<Record<CrmModuleKey, string>> = { quotations: 'QUOTATION' };
+/**
+ * Where PDF templates name a module's custom fields (PDF_MODULES in modules/pdf/pdf.types.ts): the `custom.<key>` field
+ * paths of the module's own PDFs, and the `productCustom.<key>` line-item columns (Jira CRM-368) of every PDF whose
+ * line items carry products.
+ */
+const PDF_REFERENCES: Partial<Record<CrmModuleKey, { pdfModules: string[]; prefix: string }>> = {
+    quotations: { pdfModules: ['QUOTATION'], prefix: 'custom.' },
+    products: { pdfModules: ['QUOTATION'], prefix: 'productCustom.' },
+};
 
 // ── Pure helpers (unit-tested) ───────────────────────────────────────────────
 
@@ -109,11 +116,14 @@ export function filterFingerprint(json: string): string {
     return createHash('sha256').update(JSON.stringify({ conditions, sort: criteria.sort ?? null })).digest('hex');
 }
 
-/** A PDF template / saved block document with field paths `custom.<from>` renamed (null when it has none). */
-export function renamePdfFieldPaths(json: string, from: string, to: string): string | null {
-    // Paths are JSON string values (`"path":"custom.po_number"`); keys only hold [a-z0-9_], so the match is exact.
-    const pattern = new RegExp(`"custom\\.${from}"`, 'g');
-    return pattern.test(json) ? json.replace(pattern, `"custom.${to}"`) : null;
+/**
+ * A PDF template / saved block document with the references `<prefix><from>` (field paths `custom.<key>`, line-item
+ * columns `productCustom.<key>`) renamed; null when it has none.
+ */
+export function renamePdfFieldPaths(json: string, from: string, to: string, prefix = 'custom.'): string | null {
+    // References are whole JSON string values (`"path":"custom.po_number"`); keys only hold [a-z0-9_], so the match is exact.
+    const pattern = new RegExp(`"${prefix.replace(/\./g, '\\.')}${from}"`, 'g');
+    return pattern.test(json) ? json.replace(pattern, `"${prefix}${to}"`) : null;
 }
 
 // ── Database work ────────────────────────────────────────────────────────────
@@ -158,9 +168,10 @@ export interface FieldKeyMigration {
 
 /**
  * Moves everything stored under custom field `from` to `to` within the module: record values (each record locked
- * like an edit, so a concurrent save can't write back the old data), saved / recent table filters, and the
- * `custom.<key>` paths of PDF templates (their version bumped, so an editor open on the old document gets a
- * conflict instead of saving it back) and saved builder blocks. Other fields' aliases equal to `to` are dropped.
+ * like an edit, so a concurrent save can't write back the old data), saved / recent table filters, and the PDF
+ * references to the field (PDF_REFERENCES) in templates (published document and draft, their version bumped so an
+ * editor open on the old document gets a conflict instead of saving it back), their saved versions (so they can still
+ * be restored and compared) and saved builder blocks. Other fields' aliases equal to `to` are dropped.
  */
 export async function migrateFieldKey(tx: TransactionClient, module: CrmModuleKey, from: string, to: string): Promise<FieldKeyMigration> {
     const { table, lock } = MODULE_TABLES[module];
@@ -190,19 +201,35 @@ export async function migrateFieldKey(tx: TransactionClient, module: CrmModuleKe
 
     let pdfTemplates = 0;
     let pdfSavedItems = 0;
-    const pdfModule = PDF_MODULE_OF[module];
-    if (pdfModule) {
-        const needle = `"custom.${from}"`;
-        const templates = await tx.pdfTemplate.findMany({ where: { module: pdfModule, documentJson: { contains: needle } }, select: { id: true, documentJson: true } });
+    const pdf = PDF_REFERENCES[module];
+    if (pdf) {
+        const needle = `"${pdf.prefix}${from}"`;
+        const rename = (json: string | null) => (json ? renamePdfFieldPaths(json, from, to, pdf.prefix) : null);
+        const templates = await tx.pdfTemplate.findMany({
+            where: { module: { in: pdf.pdfModules }, OR: [{ documentJson: { contains: needle } }, { draftJson: { contains: needle } }] },
+            select: { id: true, documentJson: true, draftJson: true },
+        });
         for (const row of templates) {
-            const next = renamePdfFieldPaths(row.documentJson, from, to);
-            if (next === null) continue;
-            await tx.pdfTemplate.update({ where: { id: row.id }, data: { documentJson: next, version: { increment: 1 } } });
+            const document = rename(row.documentJson);
+            const draft = rename(row.draftJson);
+            if (document === null && draft === null) continue;
+            await tx.pdfTemplate.update({
+                where: { id: row.id },
+                data: { ...(document !== null ? { documentJson: document } : {}), ...(draft !== null ? { draftJson: draft } : {}), version: { increment: 1 } },
+            });
             pdfTemplates++;
         }
-        const saved = await tx.pdfSavedItem.findMany({ where: { module: pdfModule, contentJson: { contains: needle } }, select: { id: true, contentJson: true } });
+        const versions = await tx.pdfTemplateVersion.findMany({
+            where: { template: { module: { in: pdf.pdfModules } }, documentJson: { contains: needle } },
+            select: { id: true, documentJson: true },
+        });
+        for (const row of versions) {
+            const next = rename(row.documentJson);
+            if (next !== null) await tx.pdfTemplateVersion.update({ where: { id: row.id }, data: { documentJson: next } });
+        }
+        const saved = await tx.pdfSavedItem.findMany({ where: { module: { in: pdf.pdfModules }, contentJson: { contains: needle } }, select: { id: true, contentJson: true } });
         for (const row of saved) {
-            const next = renamePdfFieldPaths(row.contentJson, from, to);
+            const next = rename(row.contentJson);
             if (next === null) continue;
             await tx.pdfSavedItem.update({ where: { id: row.id }, data: { contentJson: next } });
             pdfSavedItems++;

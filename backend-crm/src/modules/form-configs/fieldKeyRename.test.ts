@@ -59,6 +59,14 @@ describe('renamePdfFieldPaths', () => {
         assert.equal(renamePdfFieldPaths(doc, 'cf_a', 'cf_z'), '{"a":{"path":"custom.cf_z"},"b":{"path":"custom.cf_ab"},"c":"custom.cf_z"}');
         assert.equal(renamePdfFieldPaths('{"path":"quotation.number"}', 'cf_a', 'cf_z'), null);
     });
+    it("renames a product custom field's line-item columns, not a quotation field with the same key (CRM-368)", () => {
+        const doc = '{"columns":[{"key":"productCustom.warranty"},{"key":"productCustom.warranty_years"}],"path":"custom.warranty"}';
+        assert.equal(
+            renamePdfFieldPaths(doc, 'warranty', 'cover', 'productCustom.'),
+            '{"columns":[{"key":"productCustom.cover"},{"key":"productCustom.warranty_years"}],"path":"custom.warranty"}',
+        );
+        assert.equal(renamePdfFieldPaths('{"key":"productCustom.warranty"}', 'warranty', 'cover'), null);
+    });
 });
 
 describe('describeMigration', () => {

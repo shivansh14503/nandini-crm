@@ -1,5 +1,5 @@
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { assembleQuotationContext, sampleCustomValues, type QuotationSource } from './contexts/quotationContext.js';
+import { assembleQuotationContext, sampleCustomValues, type QuotationLineProduct, type QuotationSource } from './contexts/quotationContext.js';
 import type { PdfContext } from './pdf.types.js';
 import { lineItemTotals } from '../shared/lineItemMath.js';
 
@@ -69,6 +69,7 @@ export const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> 
     },
     lineItems: [
         {
+            product: { productCode: 'PR-00007', hsnCode: '85176290', productCategory: 'Networking', type: 'Product', manufacturer: 'Cisco', customValues: {} },
             productName: '24-Port Managed Gigabit Switch',
             description: 'Layer 2+ managed switch with 4 × SFP uplinks, rack mountable',
             note: '',
@@ -81,6 +82,7 @@ export const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> 
             taxableAmount: 144400,
         },
         {
+            product: { productCode: 'PR-00012', hsnCode: '85176290', productCategory: 'Networking', type: 'Product', manufacturer: 'Ubiquiti', customValues: {} },
             productName: 'Wi-Fi 6 Access Point (Ceiling Mount)',
             description: 'Dual-band 802.11ax, PoE+ powered, cloud managed',
             note: 'Includes mounting kit',
@@ -95,6 +97,7 @@ export const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> 
             taxableAmount: 118750,
         },
         {
+            product: { productCode: 'PR-00031', hsnCode: '998732', productCategory: 'Services', type: 'Service', manufacturer: '', customValues: {} },
             productName: 'Installation & Configuration',
             description: 'On-site installation, VLAN configuration and handover documentation',
             note: '',
@@ -114,5 +117,8 @@ export const SAMPLE_TOTAL_OPTIONS = { lumpSumDiscount: 1200, roundOff: true, gst
 const SAMPLE_TOTALS: QuotationSource['totals'] = { ...lineItemTotals(SAMPLE_QUOTATION.lineItems, SAMPLE_TOTAL_OPTIONS), ...SAMPLE_TOTAL_OPTIONS };
 
 export function buildSampleQuotationContext(input: ContextBuildInput): PdfContext {
-    return assembleQuotationContext({ ...SAMPLE_QUOTATION, totals: SAMPLE_TOTALS, customValues: sampleCustomValues(input.customFields) }, input);
+    // Each sample product shows a sample value in every product custom field.
+    const productValues = sampleCustomValues(input.productCustomFields);
+    const lineItems = SAMPLE_QUOTATION.lineItems.map((item) => ({ ...item, product: item.product ? ({ ...item.product, customValues: productValues } satisfies QuotationLineProduct) : null }));
+    return assembleQuotationContext({ ...SAMPLE_QUOTATION, lineItems, totals: SAMPLE_TOTALS, customValues: sampleCustomValues(input.customFields) }, input);
 }

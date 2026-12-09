@@ -10,7 +10,7 @@
  *   Discount       = a percentage of the Gross Amount, or a flat amount off the line (`discountType`), never more
  *                    than the Gross Amount (the line stores what was entered and the amount it comes to)
  *   Taxable Amount = Gross Amount − Discount
- *   GST            = Taxable Amount × the line's GST rate (not shown per line; summed into the totals)
+ *   GST            = worked out per rate on the totals (below); a PDF can print each line's share (lineItemTaxes)
  * Totals (to the paisa; see lineItemSummary): Total Taxable Amount (subtotal), Lump Sum Discount, Actual (Before Tax),
  *   GST per rate (IGST, or CGST + SGST, by the company's and the customer's states), Round Off and Grand Total. Gross
  *   Amount (totalAmount) and Discount (totalDiscount) are kept for reports and PDFs.
@@ -317,6 +317,76 @@ export function lineItemTotals(items: readonly LineItemMathInput[], options: Lin
         roundOffAmount: s.roundOffAmount,
         grandTotal: s.grandTotal,
     };
+}
+
+/** One line's share of the document's GST (PDF line-item columns, Jira CRM-368). */
+export interface LineItemTax {
+    /** IGST, or plain GST while the company state isn't set (gstType null); 0 for CGST + SGST. */
+    igst: number;
+    /** Half-rate CGST and SGST (equal); 0 for IGST. */
+    cgst: number;
+    sgst: number;
+    /** igst + cgst + sgst. */
+    tax: number;
+}
+
+/**
+ * `amount` paisa shared over lines in proportion to `weights` (paisa): each line's share rounded half up, and the last
+ * line with a weight takes what rounding left over, so the shares add up to `amount` exactly. Should that leave the
+ * last line below zero (many tiny lines before it), the largest remainders take the paisa instead.
+ */
+function shareByWeight(amount: number, weights: readonly number[]): number[] {
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    const shares = weights.map(() => 0);
+    if (amount <= 0 || total <= 0) return shares;
+    const last = weights.reduce((at, w, i) => (w > 0 ? i : at), -1);
+    const exact = weights.map((w) => BigInt(amount) * BigInt(w));
+    const whole = BigInt(total);
+    weights.forEach((w, i) => {
+        if (i !== last && w > 0) shares[i] = Number(divRound(exact[i], whole));
+    });
+    const rest = amount - shares.reduce((sum, s) => sum + s, 0);
+    if (rest >= 0) {
+        shares[last] = rest;
+        return shares;
+    }
+    weights.forEach((_, i) => (shares[i] = Number(exact[i] / whole)));
+    let left = amount - shares.reduce((sum, s) => sum + s, 0);
+    const order = weights.map((_, i) => i).sort((a, b) => (exact[a] % whole === exact[b] % whole ? a - b : exact[a] % whole > exact[b] % whole ? -1 : 1));
+    for (const i of order) {
+        if (left <= 0) break;
+        shares[i] += 1;
+        left -= 1;
+    }
+    return shares;
+}
+
+/**
+ * Each line's GST, adding up exactly to the Summary Breakdown's (lineItemSummary): the GST of each rate shared over
+ * the lines at that rate in proportion to their Taxable Amount (so each line also carries its share of the Lump Sum
+ * Discount), with any paisa left over by rounding on the last line of that rate. CGST and SGST stay equal on every line.
+ * Lines at 0% or with nothing taxable get 0.
+ */
+export function lineItemTaxes(items: readonly LineItemMathInput[], options: LineItemTotalsOptions = {}): LineItemTax[] {
+    const summary = lineItemSummary(items, options);
+    const result: LineItemTax[] = items.map(() => ({ igst: 0, cgst: 0, sgst: 0, tax: 0 }));
+    const byRate = new Map<number, number[]>();
+    items.forEach((item, i) => {
+        const rate = rateBasisPoints(item.taxRate);
+        const lines = byRate.get(rate);
+        if (lines) lines.push(i);
+        else byRate.set(rate, [i]);
+    });
+    for (const row of summary.taxes) {
+        const lines = byRate.get(Math.round(row.rate * 100)) ?? [];
+        const weights = lines.map((i) => Math.max(0, toPaisa(lineItemAmounts(items[i]).taxableAmount)));
+        const igst = shareByWeight(toPaisa(row.igst), weights);
+        const half = shareByWeight(toPaisa(row.cgst), weights);
+        lines.forEach((i, k) => {
+            result[i] = { igst: fromPaisa(igst[k]), cgst: fromPaisa(half[k]), sgst: fromPaisa(half[k]), tax: fromPaisa(igst[k] + 2 * half[k]) };
+        });
+    }
+    return result;
 }
 
 /** Σ of one GST component over the rows (IGST, CGST or SGST). */

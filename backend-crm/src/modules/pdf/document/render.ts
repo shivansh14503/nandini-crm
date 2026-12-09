@@ -176,13 +176,32 @@ function imageHtml(src: string | null, widthMm: number, heightMm: number, alt: s
     return { html: `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="${size}object-fit:contain;display:inline-block;vertical-align:middle">`, empty: false };
 }
 
-/** A quotation in another currency than INR has no GST (CRM-291): its GST column and rows are left out. */
+/** A quotation in another currency than INR has no GST (CRM-291): its GST columns and rows are left out. */
 const chargesGst = (ctx: RenderContext): boolean => !(isRecord(ctx.totals) && ctx.totals.chargesGst === false);
 const GST_TOTAL_ROWS: readonly string[] = ['taxes', 'totalTax'];
+/** Line-item columns that only mean something when GST is charged. */
+const GST_LINE_COLUMNS: ReadonlySet<string> = new Set(['taxRate', 'gstAmount', 'cgstRate', 'cgst', 'sgstRate', 'sgst', 'igstRate', 'igst', 'amountWithGst']);
+
+/**
+ * What a line item shows in a column: its `<key>Formatted` text when it has one, else the value; `group.field` keys
+ * (`productCustom.warranty`) read a field of a group of values.
+ */
+function lineItemValue(item: Record<string, unknown>, key: string): unknown {
+    const dot = key.indexOf('.');
+    if (dot > 0) {
+        const group = item[key.slice(0, dot)];
+        return isRecord(group) ? group[key.slice(dot + 1)] : undefined;
+    }
+    const formatted = item[`${key}Formatted`];
+    return formatted !== undefined ? formatted : item[key];
+}
+
+/** Columns whose text keeps its line breaks (the rest print on one line). */
+const isMultilineColumn = (key: string): boolean => key === 'description' || key === 'note' || key.includes('.');
 
 /** True when a line item has nothing to show in a column: no value, a blank or "-" text, or zero. */
 function isEmptyCell(item: Record<string, unknown>, key: string): boolean {
-    const value = item[key];
+    const value = key.includes('.') ? lineItemValue(item, key) : item[key];
     if (value === null || value === undefined || value === 0) return true;
     if (typeof value === 'string' && value.trim() === '') return true;
     const formatted = item[`${key}Formatted`];
@@ -191,7 +210,7 @@ function isEmptyCell(item: Record<string, unknown>, key: string): boolean {
 
 function lineItemsHtml(block: BlockOf<'lineItems'>, ctx: RenderContext, theme: Theme): BlockRender {
     const p = block.props;
-    const visible = p.columns.filter((c) => c.visible && (c.key !== 'taxRate' || chargesGst(ctx)));
+    const visible = p.columns.filter((c) => c.visible && (!GST_LINE_COLUMNS.has(c.key) || chargesGst(ctx)));
     const underName = p.descriptionUnderName && visible.some((c) => c.key === 'description') && visible.some((c) => c.key === 'productName');
     const items = Array.isArray(ctx.lineItems) ? (ctx.lineItems as Record<string, unknown>[]) : [];
     // A column set to hide when empty drops out when no line item has a value in it (CRM-347): blank, "-" or zero.
@@ -210,10 +229,9 @@ function lineItemsHtml(block: BlockOf<'lineItems'>, ctx: RenderContext, theme: T
         )
         .join('');
     const cell = (item: Record<string, unknown>, key: string): string => {
-        const formatted = item[`${key}Formatted`];
-        const raw = formatted !== undefined ? formatted : item[key];
+        const raw = lineItemValue(item, key);
         const text = raw === null || raw === undefined ? '' : String(raw);
-        return key === 'description' || key === 'note' ? multiline(text) : escapeHtml(text.replace(/\r?\n/g, ' '));
+        return isMultilineColumn(key) ? multiline(text) : escapeHtml(text.replace(/\r?\n/g, ' '));
     };
     const rows = items.length
         ? items

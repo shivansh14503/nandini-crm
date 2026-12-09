@@ -2785,6 +2785,23 @@ flowchart LR
   (`columnHidesWhenEmpty` / `isEmptyCell` in `render.ts`); the table stays 100% wide, so the other columns take the
   space. A table with no line items keeps all its headings. The block's own "Hide when empty" still drops the whole
   table when there are no line items.
+- **Line-item product and GST columns (CRM-368):** the registry's line-item columns (`QUOTATION_LINE_ITEM_COLUMNS`,
+  each in a `group`: Line item, Product or GST) add Discount Amount; the line's catalog product: Product No. (only
+  while product numbers are shown), HSN Code, Product Category, Type, Manufacturer and one `productCustom.<fieldKey>`
+  column per active product custom field (labels as in the Product Catalog; Cost / MSP are internal and not offered);
+  and the line's GST: GST Amount, CGST Rate, CGST, SGST Rate, SGST, IGST Rate, IGST and Amount with GST (Taxable
+  Amount + GST Amount). Per-line GST comes from `lineItemTaxes` (`lineItemMath.ts`): each rate's GST of the Summary
+  Breakdown shared over that rate's lines in proportion to their Taxable Amount (so each carries its share of the
+  Lump Sum Discount), rounded half up, the paisa left over on the last line of the rate, so the lines add up exactly
+  to the totals (IGST holds plain GST while the company state isn't set, as in the totals). The new columns are
+  `inNewTables: false`: a new Line items block still gets the usual ten, and the builder's **Add column** picker
+  (grouped, searchable) adds any missing one; every column has a remove (×) button, and a column whose product custom
+  field was deleted says so (the template can't be saved with it). They hide when empty by default; the GST ones
+  drop out of quotations in another currency. Product values are read live from the catalog (deleted products
+  included), so the PDF cache key's record time is the later of the quotation's and its products' `updatedAt`.
+  Renaming a product custom field's key renames its columns in templates (published, draft and saved versions) and
+  saved blocks (`fieldKeyRename.ts` `PDF_REFERENCES`); a quotation field's `custom.<key>` paths now follow into drafts
+  and versions too.
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link

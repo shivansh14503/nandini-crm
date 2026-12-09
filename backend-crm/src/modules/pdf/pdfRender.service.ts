@@ -10,7 +10,7 @@ import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
 import { collectDocumentAssetKeys, DOCUMENT_VERSION, type PdfDocument } from './document/index.js';
 import { buildPdfRenderInput } from './document.js';
-import { buildFieldRegistry, loadCustomFieldMeta, type CustomFieldMeta } from './fieldRegistry.js';
+import { buildFieldRegistry, loadCustomFieldMeta, type PdfCustomFields } from './fieldRegistry.js';
 import { PDF_MODULE_ADAPTERS } from './moduleAdapters.js';
 import type { PdfContext, PdfModule } from './pdf.types.js';
 import { pdfAssetService } from './pdfAsset.service.js';
@@ -60,7 +60,7 @@ export function withCompanyLogo(document: PdfDocument, companyLogoDataUri: strin
 }
 
 /** Context input + the data: URIs of every image the document uses (the company logo under COMPANY_LOGO_ASSET_KEY). */
-async function prepareInput(module: PdfModule, document: PdfDocument, user: AuthUser, customFields: CustomFieldMeta[], formats: DisplayFormats, companyLogoDataUri: string) {
+async function prepareInput(module: PdfModule, document: PdfDocument, user: AuthUser, customFields: PdfCustomFields, formats: DisplayFormats, companyLogoDataUri: string) {
     const keys = collectDocumentAssetKeys(document).filter((key) => key !== COMPANY_LOGO_ASSET_KEY);
     const assets: Record<string, string> = keys.length ? await pdfAssetService.loadDataUris(keys) : {};
     if (companyLogoDataUri) assets[COMPANY_LOGO_ASSET_KEY] = companyLogoDataUri;
@@ -68,7 +68,8 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
         registry: buildFieldRegistry(module, customFields),
         theme: document.theme,
         logoDataUri: document.theme.logoAssetKey ? (assets[document.theme.logoAssetKey] ?? '') : '',
-        customFields,
+        customFields: customFields.record,
+        productCustomFields: customFields.product,
         generatedBy: user.username,
         timeZone: ENV.BUSINESS_TIMEZONE,
         formats,
@@ -125,7 +126,7 @@ export const pdfRenderService = {
             DOCUMENT_VERSION,
             recordId,
             meta.updatedAt.toISOString(),
-            customFields.map((c) => `${c.fieldKey}:${c.label}:${c.fieldType}`),
+            [customFields.record, customFields.product].map((list) => list.map((c) => `${c.fieldKey}:${c.label}:${c.fieldType}`)),
             formats,
             companyLogo.version,
         ]);
@@ -179,7 +180,8 @@ export const pdfRenderService = {
             registry: buildFieldRegistry(module, customFields),
             theme: { accentColor: '#1d4ed8', textColor: '#1f2937', fontSize: 10, lineHeight: 1.4, companyName: '', companyAddress: '', companyPhone: '', companyEmail: '', companyGstin: '', companyWebsite: '' },
             logoDataUri: '',
-            customFields,
+            customFields: customFields.record,
+            productCustomFields: customFields.product,
             generatedBy: user.username,
             timeZone: ENV.BUSINESS_TIMEZONE,
             formats: await companyFormatsService.load(),

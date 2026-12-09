@@ -38,12 +38,19 @@ export interface PdfFieldDefinition {
     defaultVisible: boolean;
 }
 
+/** Where a line-item column is listed in the builder's Add column picker. */
+export type LineItemColumnGroup = 'Line item' | 'Product' | 'GST';
+
 export interface LineItemColumnDefinition {
+    /** The line item's value (`hsnCode`), or `productCustom.<fieldKey>` for a custom field of the line's product. */
     key: string;
     label: string;
+    group: LineItemColumnGroup;
     defaultVisible: boolean;
     align: 'left' | 'right' | 'center';
     widthPct?: number;
+    /** False: only added from the Add column picker, not part of a new Line items block. Missing = part of it. */
+    inNewTables?: boolean;
 }
 
 export interface PdfFieldRegistry {
