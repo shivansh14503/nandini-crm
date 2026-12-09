@@ -174,25 +174,6 @@ export function duplicateBlock(doc: PdfDocument, id: string): string | null {
     return copy.id;
 }
 
-/** Moves the selected element one step up / down within its list. */
-export function nudge(doc: PdfDocument, selection: Selection, direction: -1 | 1): void {
-    if (selection.kind === 'section') {
-        const at = findSection(doc, selection.id);
-        if (!at) return;
-        const list = doc[at.band];
-        const to = at.index + direction;
-        if (to < 0 || to >= list.length) return;
-        [list[at.index], list[to]] = [list[to], list[at.index]];
-    } else if (selection.kind === 'block') {
-        const at = findBlock(doc, selection.id);
-        if (!at) return;
-        const list = at.column.blocks;
-        const to = at.blockIndex + direction;
-        if (to < 0 || to >= list.length) return;
-        [list[at.blockIndex], list[to]] = [list[to], list[at.blockIndex]];
-    }
-}
-
 export function removeSelected(doc: PdfDocument, selection: Selection): void {
     if (selection.kind === 'section') removeSection(doc, selection.id);
     else if (selection.kind === 'block') removeBlock(doc, selection.id);

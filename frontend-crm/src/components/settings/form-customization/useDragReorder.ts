@@ -156,6 +156,38 @@ export interface GroupDragProps {
 
 const NO_SX: Record<string, unknown> = {};
 
+/** Keyboard reordering: Alt+↑ / Alt+↓ while focus is anywhere inside a row moves that row one slot. */
+const KEYBOARD_SKIP_SELECTOR = 'textarea, select, [contenteditable="true"], [role="combobox"], .MuiSelect-select';
+/** Row element → "move me" (one shared registry, so with nested lists the innermost row under focus moves). */
+const keyboardRows = new WeakMap<Element, (direction: -1 | 1) => void>();
+let keyboardUsers = 0;
+
+/**
+ * React reorders keyed rows by moving DOM nodes, and a moved node loses focus: put it back once the new order has
+ * rendered, so Alt + ↑ / ↓ can be pressed again and again.
+ */
+export function keepFocus(el: Element | null): void {
+    if (!(el instanceof HTMLElement)) return;
+    requestAnimationFrame(() => {
+        if (el.isConnected && document.activeElement !== el) el.focus();
+    });
+}
+
+function onReorderKey(e: KeyboardEvent): void {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target.closest(KEYBOARD_SKIP_SELECTOR)) return;
+    for (let node: Element | null = target; node; node = node.parentElement) {
+        const move = keyboardRows.get(node);
+        if (move) {
+            e.preventDefault();
+            move(e.key === 'ArrowUp' ? -1 : 1);
+            keepFocus(target);
+            return;
+        }
+    }
+}
+
 /**
  * Zero-dependency, pointer-driven drag-to-reorder with a physical feel — and no React work while dragging.
  *
@@ -175,6 +207,8 @@ const NO_SX: Record<string, unknown> = {};
  *
  * Spread `getRowDragProps(item)` on each row (and `getRowDragSx(item)` into its `sx`; it is static now). Presses
  * on inputs, buttons, selects and switches inside a row never start a drag.
+ * - Keyboard: Alt+↑ / Alt+↓ while focus is inside a row (on its buttons, switches, text inputs) moves it one slot.
+ *   This is the non-drag way to reorder: the app has no up / down arrow buttons (project rule).
  */
 export function useDragReorder<T extends { id: string }>({
     items,
@@ -233,6 +267,13 @@ export function useDragReorder<T extends { id: string }>({
         clearOnCommit.current = null;
         els.forEach(clearDragStyles);
     }, [orderedItems]);
+
+    useEffect(() => {
+        if (keyboardUsers++ === 0) window.addEventListener('keydown', onReorderKey);
+        return () => {
+            if (--keyboardUsers === 0) window.removeEventListener('keydown', onReorderKey);
+        };
+    }, []);
 
     const restoreBody = (s: Session) => unlockBody({ userSelect: s.bodyUserSelect, cursor: s.bodyCursor });
 
@@ -427,6 +468,36 @@ export function useDragReorder<T extends { id: string }>({
         return true;
     };
 
+    /** Moves node `from` to slot `to` and reports the new row order (and, grouped, each row's group). */
+    const commitMove = (nodes: DragNode[], from: number, to: number) => {
+        const next = [...nodes];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        // Each row's group is the header above it in the new order.
+        const groupById: Record<string, string> = {};
+        let group = '';
+        const order: string[] = [];
+        for (const node of next) {
+            if (node.kind === 'group') group = node.key;
+            else {
+                order.push(node.key);
+                groupById[node.key] = group || node.group;
+            }
+        }
+        setPending({ order, basis: itemsKeyRef.current });
+        onReorderRef.current(order, groupById);
+    };
+
+    /** Keyboard move by one slot; passing a group header moves the row into that group, as a drag does. */
+    const keyboardMove = (id: string, direction: -1 | 1) => {
+        if (session.current) return;
+        const nodes = buildNodes();
+        const from = nodes.findIndex((n) => n.kind === 'item' && n.key === id);
+        const to = from + direction;
+        if (from < 0 || to < (nodes[0]?.kind === 'group' ? 1 : 0) || to >= nodes.length) return;
+        commitMove(nodes, from, to);
+    };
+
     /** Glides the row into its slot (or back home when cancelled), then commits. */
     const finish = (commit: boolean) => {
         const s = session.current;
@@ -469,24 +540,9 @@ export function useDragReorder<T extends { id: string }>({
                     s.els.forEach(clearDragStyles);
                     return;
                 }
-                const next = [...s.nodes];
-                const [moved] = next.splice(from, 1);
-                next.splice(to, 0, moved);
-                // Each row's group is the header above it in the new order.
-                const groupById: Record<string, string> = {};
-                let group = '';
-                const order: string[] = [];
-                for (const node of next) {
-                    if (node.kind === 'group') group = node.key;
-                    else {
-                        order.push(node.key);
-                        groupById[node.key] = group || node.group;
-                    }
-                }
-                // The layout effect of the render that applies `next` clears the offsets before that frame paints.
+                // The layout effect of the render that applies the new order clears the offsets before that frame paints.
                 clearOnCommit.current = s.els;
-                setPending({ order, basis: itemsKeyRef.current });
-                onReorderRef.current(order, groupById);
+                commitMove(s.nodes, from, to);
             },
             to === from ? Math.max(SETTLE_MS, SHIFT_MS) : SETTLE_MS,
         );
@@ -559,8 +615,13 @@ export function useDragReorder<T extends { id: string }>({
 
     const getRowDragProps = (item: T, isDraggable = true): RowDragProps => ({
         ref: (el) => {
-            if (el) rowEls.current.set(item.id, el);
-            else rowEls.current.delete(item.id);
+            const previous = rowEls.current.get(item.id);
+            if (previous && previous !== el) keyboardRows.delete(previous);
+            if (el) {
+                rowEls.current.set(item.id, el);
+                if (canDrag && isDraggable) keyboardRows.set(el, (direction) => keyboardMove(item.id, direction));
+                else keyboardRows.delete(el);
+            } else rowEls.current.delete(item.id);
         },
         onPointerDown: (e) => {
             if (!canDrag || !isDraggable || e.button !== 0 || !e.isPrimary) return;

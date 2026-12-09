@@ -3,13 +3,11 @@
 import React from 'react';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import OpenWithRoundedIcon from '@mui/icons-material/OpenWithRounded';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 
-/** Floating action bar shown on the selected section / block (drag, move, duplicate, save to library, delete). */
+/** Floating action bar shown on the selected section / block (drag, duplicate, save to library, delete). */
 
 interface Props {
     label: string;
@@ -17,8 +15,6 @@ interface Props {
     handleRef?: (node: HTMLElement | null) => void;
     handleListeners?: object;
     handleAttributes?: object;
-    onUp?: () => void;
-    onDown?: () => void;
     onDuplicate?: () => void;
     onSave?: () => void;
     onDelete?: () => void;
@@ -47,7 +43,7 @@ function Action({ title, onClick, children, danger }: { title: string; onClick?:
     );
 }
 
-export function ElementToolbar({ label, handleRef, handleListeners, handleAttributes, onUp, onDown, onDuplicate, onSave, onDelete, placement = 'top' }: Props) {
+export function ElementToolbar({ label, handleRef, handleListeners, handleAttributes, onDuplicate, onSave, onDelete, placement = 'top' }: Props) {
     return (
         <Box
             role="toolbar"
@@ -83,12 +79,6 @@ export function ElementToolbar({ label, handleRef, handleListeners, handleAttrib
                     </Box>
                 </Tooltip>
             )}
-            <Action title="Move up" onClick={onUp}>
-                <ArrowUpwardRoundedIcon sx={{ fontSize: 16 }} />
-            </Action>
-            <Action title="Move down" onClick={onDown}>
-                <ArrowDownwardRoundedIcon sx={{ fontSize: 16 }} />
-            </Action>
             <Action title="Duplicate" onClick={onDuplicate}>
                 <ContentCopyOutlinedIcon sx={{ fontSize: 15 }} />
             </Action>

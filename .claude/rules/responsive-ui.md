@@ -15,7 +15,8 @@ desktops from the start. Changes to existing UI must not make it less responsive
    handles and actions must also show or work on tap). Drag and drop must work on touch while a swipe still
    scrolls (a dnd-kit `TouchSensor` with a short press delay, or touch drags that start only from a grip with
    `touch-action: none`, as `useDragReorder` and the Drawer Layout builder do) **and** have a non-drag way to do
-   the same thing (an add button, move up / down buttons).
+   the same thing (an add button; for reordering, Alt + arrow keys, never up / down arrow buttons: see
+   [drag-reorder.md](drag-reorder.md)).
 5. **Tables and wide content** scroll inside their own container (`overflowX: 'auto'`), never the page. Toolbars
    wrap (`flexWrap: 'wrap'`) instead of overflowing.
 6. **Dialogs and drawers** fit a phone screen: full width minus a small margin, content scrolls inside.

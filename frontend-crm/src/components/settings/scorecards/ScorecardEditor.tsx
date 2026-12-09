@@ -8,7 +8,6 @@ import {
     ButtonBase,
     Checkbox,
     Drawer,
-    IconButton,
     ListSubheader,
     MenuItem,
     Popover,
@@ -19,8 +18,6 @@ import {
     useMediaQuery,
     useTheme,
 } from '@mui/material';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import ColorizeOutlinedIcon from '@mui/icons-material/ColorizeOutlined';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
@@ -48,18 +45,6 @@ import { draftOptionsFor, type DraftOption, type ScorecardDraft } from './scorec
 
 const fieldLabelSx = { fontSize: '0.75rem', fontWeight: 600, color: 'var(--crm-slate-700)', mb: 0.5 } as const;
 const helperSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', mt: 0.5 } as const;
-
-/** Outlined icon button (Move up / Move down); 32 px tap target on touch screens. */
-const iconButtonSx = {
-    width: { xs: 32, md: 28 },
-    height: { xs: 32, md: 28 },
-    border: '1px solid var(--mui-palette-border-main)',
-    borderRadius: '8px',
-    color: 'var(--mui-palette-text-secondary)',
-    backgroundColor: 'var(--mui-palette-background-paper)',
-    transition: 'all 0.15s ease',
-    '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
-} as const;
 
 /** Small text action in a panel toolbar (Show all, Hide all, Suggest colors). */
 const toolbarButtonSx = {
@@ -121,13 +106,6 @@ function CardsPanel({ module, configs, draft, base, edit, disabled }: ScorecardE
 
     const setOptions = (next: DraftOption[]) => edit({ options: next });
     const updateOption = (value: string, patch: Partial<DraftOption>) => setOptions(options.map((o) => (o.value === value ? { ...o, ...patch } : o)));
-    const move = (index: number, by: -1 | 1) => {
-        const target = index + by;
-        if (target < 0 || target >= options.length) return;
-        const next = [...options];
-        [next[index], next[target]] = [next[target], next[index]];
-        setOptions(next);
-    };
 
     // `rows`, not the hook's `orderedItems`: a drop updates the draft in the same render, and `orderedItems` would
     // bring a dropped order back if Discard returns the cards to the order they had before that drop.
@@ -280,7 +258,7 @@ function CardsPanel({ module, configs, draft, base, edit, disabled }: ScorecardE
                         {draft.fieldKey ? 'This dropdown has no options yet.' : 'Pick a field to set up its cards.'}
                     </Typography>
                 ) : (
-                    rows.map((option, index) => (
+                    rows.map((option) => (
                         <Box
                             key={option.value}
                             role="listitem"
@@ -323,32 +301,6 @@ function CardsPanel({ module, configs, draft, base, edit, disabled }: ScorecardE
                                     </Tooltip>
                                 )}
                             </Box>
-                            <Tooltip title="Move up" arrow>
-                                <span>
-                                    <IconButton
-                                        size="small"
-                                        aria-label={`Move ${option.label} up`}
-                                        disabled={disabled || index === 0}
-                                        onClick={() => move(index, -1)}
-                                        sx={iconButtonSx}
-                                    >
-                                        <ArrowUpwardRoundedIcon sx={{ fontSize: 16 }} />
-                                    </IconButton>
-                                </span>
-                            </Tooltip>
-                            <Tooltip title="Move down" arrow>
-                                <span>
-                                    <IconButton
-                                        size="small"
-                                        aria-label={`Move ${option.label} down`}
-                                        disabled={disabled || index === options.length - 1}
-                                        onClick={() => move(index, 1)}
-                                        sx={iconButtonSx}
-                                    >
-                                        <ArrowDownwardRoundedIcon sx={{ fontSize: 16 }} />
-                                    </IconButton>
-                                </span>
-                            </Tooltip>
                             <Tooltip title="Change color" arrow>
                                 <ButtonBase
                                     onClick={(e) => setColorTarget({ el: e.currentTarget, value: option.value })}

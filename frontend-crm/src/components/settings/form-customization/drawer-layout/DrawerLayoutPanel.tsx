@@ -48,7 +48,8 @@ import { BuilderCanvas, type CanvasTab } from './BuilderCanvas';
 import { BuilderPalette } from './BuilderPalette';
 import { BuilderSettings } from './BuilderSettings';
 import { LayoutDrag, type DragSource, type DropPlan, type DropResult, type DropTarget } from './LayoutDrag';
-import { findBlock, findSection, insertBlock, insertSection, moveBlock, placeBadge, placeBlock, placeSection, removeBlock, removeSection, useLayoutEditor, type Selection } from './layoutEditor';
+import { keepFocus } from '../useDragReorder';
+import { findBadge, findBlock, findSection, insertBlock, insertSection, moveBadge, moveBlock, moveSection, placeBadge, placeBlock, placeSection, removeBlock, removeSection, useLayoutEditor, type Selection } from './layoutEditor';
 import { SAMPLE_RECORDS, SAMPLE_RECORD_ID } from './sampleRecords';
 import { previewRecordLabel, usePreviewRecords } from './previewRecords';
 
@@ -524,7 +525,28 @@ function LayoutBuilder({
         [readOnly, edit, doc, notify],
     );
 
-    // Keyboard: Delete removes the selection, Esc clears it, Ctrl + Z / Ctrl + Shift + Z (or Ctrl + Y) undo and redo.
+    /** Moves the selected block / section / badge one place within its list. */
+    const nudgeSelection = useCallback(
+        (s: Selection, direction: -1 | 1) => {
+            if (s.kind === 'block') {
+                const at = findBlock(doc, s.id);
+                const to = at ? at.index + direction : -1;
+                if (at && to >= 0 && to < at.section.blocks.length) edit((d) => moveBlock(d, s.id, at.section.id, direction < 0 ? to : to + 1));
+            } else if (s.kind === 'section') {
+                const at = findSection(doc, s.id);
+                const to = at ? at.index + direction : -1;
+                if (at && to >= 0 && to < (doc.tabs[at.tab]?.length ?? 0)) edit((d) => moveSection(d, s.id, at.tab, direction < 0 ? to : to + 1));
+            } else if (s.kind === 'badge') {
+                const at = findBadge(doc, s.id);
+                const to = at ? at.index + direction : -1;
+                if (at && to >= 0 && to < doc.header.badges.length) edit((d) => moveBadge(d, s.id, direction < 0 ? to : to + 1));
+            }
+        },
+        [doc, edit],
+    );
+
+    // Keyboard: Delete removes the selection, Esc clears it, Ctrl + Z / Ctrl + Shift + Z (or Ctrl + Y) undo and redo,
+    // Alt + ↑ / ↓ (badges: ← / →) moves the selection one place: the non-drag way to reorder.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement | null;
@@ -542,11 +564,15 @@ function LayoutBuilder({
                 onRemove(selection);
             } else if (e.key === 'Escape' && selection) {
                 select(null);
+            } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^Arrow(Up|Down|Left|Right)$/.test(e.key) && selection && selection.kind !== 'header' && !readOnly && mode === 'edit') {
+                e.preventDefault();
+                nudgeSelection(selection, e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1);
+                keepFocus(target);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [selection, readOnly, mode, undo, redo, select, onRemove]);
+    }, [selection, readOnly, mode, undo, redo, select, onRemove, nudgeSelection]);
 
     // ─── Rendering ──────────────────────────────────────────────────────────────
     const customFieldsPlaced = useMemo(() => Object.values(doc.tabs).some((sections) => sections.some((s) => s.blocks.some((b) => b.type === 'customFields'))), [doc]);
