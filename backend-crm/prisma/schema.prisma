@@ -260,6 +260,8 @@ model UserPreference {
   outOfOfficeMessage    String?   @db.NVarChar(200)
   /// The dashboard the Dashboard page opens on (RPT-01): a `Dashboard.id`; NULL = the role's dashboard, else the starter.
   homeDashboardId       String?   @db.NVarChar(50)
+  /// Added under the body of the emails the user sends from a record (COM-01); plain text, no limit. NULL = none.
+  emailSignature        String?   @db.NVarChar(Max)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @default(now()) @updatedAt
 }
@@ -3493,4 +3495,52 @@ model Dashboard {
 
   @@index([owner])
   @@index([scope])
+}
+
+/// A customer email template (COM-01): subject and plain-text body with {{merge fields}}, for one module's records or
+/// any (`general`). Personal (only the owner sees and changes it) or shared (everyone picks it; Channels admins change
+/// it). `folder` is a free label that groups templates in the picker.
+model CustomerEmailTemplate {
+  id        String   @id @default(uuid()) @db.NVarChar(50)
+  name      String   @db.NVarChar(120)
+  /// general | leads | opportunities | quotations | contacts | tickets
+  module    String   @db.NVarChar(40)
+  folder    String?  @db.NVarChar(80)
+  subject   String   @db.NVarChar(200)
+  body      String   @db.NVarChar(Max)
+  shared    Boolean  @default(false)
+  /// Username of who made it.
+  owner     String   @db.NVarChar(50)
+  updatedBy String?  @db.NVarChar(50)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([owner])
+  @@index([shared])
+}
+
+/// An email sent from a CRM record's Email button (COM-01): what went out, kept for the record's Emails tab. The send
+/// itself is an EmailLog row (`emailLogId`, kind `customer_email`), which holds the delivery status.
+model RecordEmail {
+  id              String   @id @default(uuid()) @db.NVarChar(50)
+  /// leads | opportunities | quotations | contacts | tickets
+  module          String   @db.NVarChar(40)
+  recordId        String   @db.NVarChar(50)
+  emailLogId      String?  @db.NVarChar(50)
+  /// Username of who sent it.
+  sentBy          String   @db.NVarChar(50)
+  fromEmail       String   @db.NVarChar(254)
+  fromName        String?  @db.NVarChar(200)
+  /// JSON string[] of the To / Cc addresses (lower-cased).
+  toJson          String   @db.NVarChar(4000)
+  ccJson          String   @db.NVarChar(4000)
+  subject         String   @db.NVarChar(200)
+  /// The text as sent (merge fields filled in, signature included).
+  body            String   @db.NVarChar(Max)
+  /// JSON [{ fileName, size }] of the attachments (the files themselves are not kept).
+  attachmentsJson String?  @db.NVarChar(4000)
+  templateId      String?  @db.NVarChar(50)
+  createdAt       DateTime @default(now())
+
+  @@index([module, recordId, createdAt])
 }

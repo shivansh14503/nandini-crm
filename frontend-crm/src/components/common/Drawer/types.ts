@@ -1,3 +1,4 @@
+import type { CustomerEmailModule } from '@/types/customerEmail.types';
 import type { ModuleKey } from '@/theme/moduleColors';
 import React from 'react';
 import type { SxProps, Theme } from '@mui/material';
@@ -109,6 +110,8 @@ export interface EntityDetailDrawerProps {
     activities?: RecordActivitiesContext;
     /** Adds an 'Emails' tab (after Activities) with the emails logged on the record, while email logging is on (Calendar Phase 4). */
     emails?: { module: EmailLogModule; id: string };
+    /** Adds the Send email button (header) and the emails sent from the CRM to the Emails tab (COM-01). */
+    customerEmail?: { module: CustomerEmailModule; id: string };
     changesTabLabel?: string; // Default 'Changes'
     defaultTabIndex?: number;
     /** Shown at the right end of the badge row (e.g. a lead's Rating box). */

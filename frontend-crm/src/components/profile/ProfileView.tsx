@@ -20,6 +20,7 @@ import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { ProfileHeaderCard } from './ProfileHeaderCard';
 import { SessionsCard } from './SessionsCard';
 import { WorkDetailsCard } from './WorkDetailsCard';
+import { EmailSignatureCard } from './EmailSignatureCard';
 
 export type ToastSeverity = 'success' | 'error' | 'info' | 'warning';
 /** Shows a top-right toast on the profile page. */
@@ -104,13 +105,12 @@ export function ProfileView() {
                 );
             default:
                 return (
-                    <Box
-                        role="tabpanel"
-                        aria-label="Profile"
-                        sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 2, alignItems: 'start' }}
-                    >
-                        <PersonalDetailsCard profile={data} notify={notify} />
-                        <WorkDetailsCard profile={data} />
+                    <Box role="tabpanel" aria-label="Profile" sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 2, alignItems: 'start' }}>
+                            <PersonalDetailsCard profile={data} notify={notify} />
+                            <WorkDetailsCard profile={data} />
+                        </Box>
+                        <EmailSignatureCard notify={notify} />
                     </Box>
                 );
         }

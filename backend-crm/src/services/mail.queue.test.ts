@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { setMailConfigForTests, type MailConfig } from '../modules/email/email.settings.js';
 import { MailSendError } from '../modules/email/gmail.sender.js';
-import { deliverDueEmails, mailTransport, MAX_SEND_ATTEMPTS, nextAttemptAfter, openBody, retryEmailNow, RETRY_DELAYS_MS, sendMail, type EmailLogDb } from './mail.service.js';
+import { deliverDueEmails, mailTransport, MAX_SEND_ATTEMPTS, nextAttemptAfter, openBody, retryEmailNow, RETRY_DELAYS_MS, senderOf, sendMail, type EmailLogDb } from './mail.service.js';
 import { configureSecretBox, parseKeyRing } from './secretBox.js';
 
 type Row = Record<string, unknown> & { id: string; dedupeKey: string; status: string; attempts: number };
@@ -209,5 +209,45 @@ describe('retryEmailNow', () => {
         assert.equal(run.interrupted, 1);
         assert.equal(rows[0].status, 'failed');
         assert.equal(deliver.mock.callCount(), 0);
+    });
+});
+
+describe('customer email extras (COM-01)', () => {
+    const extras = {
+        to: ['ravi@acme.in'],
+        cc: ['accounts@acme.in'],
+        replyTo: 'asha@nandiniinfosys.com',
+        fromEmail: 'asha@nandiniinfosys.com',
+        fromName: 'Asha K',
+        attachments: [{ fileName: 'QT-1.pdf', contentType: 'application/pdf', content: Buffer.from('%PDF-1.4 test') }],
+    };
+
+    it('keeps recipients, sender and attachments sealed with the body, so a retry sends the same email', async () => {
+        const { db, rows } = fakeDb();
+        mock.method(mailTransport, 'deliver', async () => {
+            throw new MailSendError('network', 'down', true);
+        });
+        await sendMail({ ...mail, to: 'mehul@acme.in', toUsername: null, kind: 'customer_email', extras }, db);
+        const opened = openBody(rows[0].dedupeKey, String(rows[0].bodyEnc));
+        assert.deepEqual(opened.extras?.cc, ['accounts@acme.in']);
+        assert.equal(opened.extras?.attachments?.[0].content.toString(), '%PDF-1.4 test');
+        assert.doesNotMatch(String(rows[0].bodyEnc), /acme/);
+
+        mock.restoreAll();
+        const seen: { extras?: unknown }[] = [];
+        mock.method(mailTransport, 'deliver', async (_r: unknown, _c: unknown, message: { extras?: unknown }) => {
+            seen.push(message);
+            return { messageId: 'x' };
+        });
+        await retryEmailNow(rows[0].id, db);
+        assert.deepEqual((seen[0].extras as typeof extras).to, ['ravi@acme.in']);
+        assert.equal(rows[0].fromEmail, 'asha@nandiniinfosys.com');
+    });
+
+    it('sends from the user only through Gmail; SMTP keeps the company sender with the user’s name', () => {
+        const gmail = { ready: true as const, provider: 'gmail' as const, fromEmail: 'crm@nandiniinfosys.com', fromName: 'Nandini CRM' };
+        assert.deepEqual(senderOf(gmail, extras), { email: 'asha@nandiniinfosys.com', name: 'Asha K' });
+        assert.deepEqual(senderOf({ ...gmail, provider: 'smtp' }, extras), { email: 'crm@nandiniinfosys.com', name: 'Asha K' });
+        assert.deepEqual(senderOf(gmail, undefined), { email: 'crm@nandiniinfosys.com', name: 'Nandini CRM' });
     });
 });

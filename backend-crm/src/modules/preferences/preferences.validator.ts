@@ -23,6 +23,8 @@ export const preferencesPatchSchema = z.strictObject({
     /** Per notification type (COM-02): only types the admin lets users change (the service refuses the others). */
     notifications: z.partialRecord(z.enum(NOTIFICATION_KINDS, { error: 'Unknown notification type.' }), channelSwitches, { error: 'Notification switches must be an object.' }).optional(),
     morningSummaryEmail: onOff('Morning summary email').optional(),
+    /** Email signature (COM-01): long text, no limit; '' / null clears it. */
+    emailSignature: clearable(z.string({ error: 'Email signature must be text.' }).trim()),
     /** A reminder label, 'none' (No reminder) or null (company default). */
     defaultReminder: z
         .union([z.enum(ACTIVITY_REMINDERS), z.literal(DEFAULT_REMINDER_NONE)], { error: 'Pick a reminder from the list.' })

@@ -495,6 +495,7 @@ interface PreferencesDto {
   defaultReminder: ActivityReminder | 'none' | null;          // null = company default (pre-fills new activities only)
   outOfOffice: { from: string; to: string; message: string | null; active: boolean } | null; // null when none or ended
   onLeave: boolean;                                            // the admin switch, read-only here
+  emailSignature: string;                                      // COM-01: '' when none
   email: string;                                               // '' when the account has none
   mail: { summaryEnabled: boolean; mailEnabled: boolean };     // MORNING_SUMMARY_ENABLED; SMTP configured
   updatedAt: string | null;                                    // null = never saved
@@ -504,6 +505,7 @@ interface PreferencesPatch {                                   // every key opti
   morningSummaryEmail?: boolean;
   defaultReminder?: ActivityReminder | 'none' | null;
   outOfOffice?: { from: string; to: string; message?: string | null } | null; // null clears all three columns
+  emailSignature?: string | null;                              // long text, no limit; '' / null clears it
 }
 ```
 
@@ -1719,6 +1721,37 @@ email or none (Development Projects, Security alert, System health, Background j
 | DELETE | `/api/me/push/devices/:id` | Removes one of the caller's devices; `404` "That device is not in your list." |
 | POST | `/api/me/push/test` | A test notification to every device of the caller → `{ sent, failed }`. `400` when push isn't set up or the caller has no device |
 | | | `POST` / `DELETE` routes answer `403 IMPERSONATION_FORBIDDEN` while an admin is signed in as the user |
+
+### 2.24 Customer emails: templates and Send email (COM-01, Jira CRM-339)
+
+Any signed-in user (`modules/customer-emails/customerEmail.routes.ts` is the source of truth). Writes answer `403
+IMPERSONATION_FORBIDDEN` while an admin is signed in as the user.
+
+`EmailTemplateDto`: `{ id, name, module: 'general' | 'leads' | 'opportunities' | 'quotations' | 'contacts' | 'tickets',
+folder, subject, body, shared, owner, ownerName, canEdit, createdAt, updatedAt }`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/email-templates?module=` | The caller's own and the shared templates (≤ 500, by folder then name); with `module`, that module's and the `general` ones |
+| GET | `/api/email-templates/merge-fields/:module` | The merge field catalog a template for `module` may use (`general`: Sender, Company, System) |
+| GET | `/api/email-templates/:id` | `404` when it is neither the caller's nor shared |
+| POST | `/api/email-templates` | `{ name (≤ 120), module, folder? (≤ 80), subject (≤ 200), body (long text, no limit), shared? }` → `201`. `shared: true` needs the Channels admin area (`403`). An unknown merge field → `400` with `errors[].path` `['subject']` / `['body']` |
+| PUT | `/api/email-templates/:id` | Same body. Personal: only the owner; shared: Channels admins (`403` otherwise) |
+| DELETE | `/api/email-templates/:id` | Same rights |
+
+`/api/record-emails/:module/:recordId` (`module`: leads, opportunities, quotations, contacts, tickets): `404` / `403`
+like opening the record.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/` | `RecordEmailDto[]` newest first (≤ 200): `{ id, sentBy, sentByName, fromEmail, fromName, to[], cc[], subject, body, attachments: [{ fileName, size }], templateId, createdAt, status: 'queued' \| 'sending' \| 'sent' \| 'failed' \| 'skipped' \| null, retrying }` |
+| POST | `/draft` | `{ templateId? }` → `{ to[] (the first address that may be emailed), suggestions: [{ email, name, primary }], subject, body, signature, empty[] (merge fields without a value), pdf: { fileName } \| null (quotations), mail: { ready } }`. The record's (leads, contacts) or its contact's addresses, opted-out and bounced ones left out. A template for another module → `400` |
+| POST | `/send` | `{ to[] (1+), cc[], subject (≤ 200), body (no limit), templateId?, attachPdf?, files: [{ fileName, contentType?, data (base64) }] }` → `201 RecordEmailDto`, `message` says sent / queued / retrying. At most 20 addresses, 5 attachments, 10 MB of attachments together (the quotation PDF, rendered with its issuing company's template, counts). An opted-out address of the record → `400`; outgoing email off → `503 MAIL_DISABLED`. The body may be up to 15 MB (base64 files). 30 sends / 10 min per user |
+
+Setting `email.customerEmails` (`GET / PUT /api/admin/settings/email.customerEmails`, Channels area, audited as
+Configuration): `{ sendAsUser: boolean }`, default `false`. On with Gmail: an email goes out from the sender's own
+mailbox when their address is on the sender's domain; otherwise from the company sender with the sender's name and
+Reply-To their address.
 
 ## 3. Rate limits
 

@@ -62,7 +62,7 @@
 | Company settings | `CompanyFormatSettings` (Admin › Company formats: date, time and number display) |
 | PDF & files | `PdfTemplate`, `PdfAsset`, `PdfSavedItem`, `RecordFile` |
 | Audit & UI state | `AuditLog`, `AuditExport`, `AuditDigest`, `SecurityAlert` (Admin › Audit Log › Alerts, §4.36), `TableFilter`, `ModuleScorecard` |
-| Notifications & outgoing mail | `Notification` (navbar bell), `EmailLog` (every email the CRM sends) |
+| Notifications & outgoing mail | `Notification` (navbar bell), `EmailLog` (every email the CRM sends), `PushSubscription` (browser notifications), `CustomerEmailTemplate` / `RecordEmail` (customer emails, COM-01) |
 | Email checks | `EmailValidationRun` |
 | Data tools | `MassAction` (Admin › Data › Mass Update runs, §4.35) |
 | Storage & backups | `DbSizeSnapshot` (daily database size), `SystemHealthWarning` (storage / backup warnings raised), `RestoreDrill` (restore drills logged), Admin › System Health, §4.37 |
@@ -1218,6 +1218,7 @@ default reminder, not out of office), which is the behaviour before this table, 
 | `defaultReminder` | NVARCHAR(30) NULL | Pre-fills Reminder on activities the user creates (client side): an `ACTIVITY_REMINDERS` label, `none` (No reminder), NULL = company default |
 | `outOfOfficeFrom`, `outOfOfficeTo` | DATE NULL | Inclusive business-timezone days, stored at UTC midnight like `Holiday` / `Contract` dates; both set or both NULL. At most 365 days; a new or changed range can't end in the past or start more than 365 days ahead (`preferences.rules.ts`). While today is in range: no morning summary, and "Out of office until …" next to the user in pickers and Admin › Users. Bell notifications keep arriving. An ended range stays stored but reads as none |
 | `outOfOfficeMessage` | NVARCHAR(200) NULL | Optional; shown as the tooltip of the away label |
+| `emailSignature` | NVARCHAR(MAX) NULL | Plain text added under the emails the user sends from a record (COM-01, migration `20270214090000_customer_emails`); may hold merge fields (`{{sender.phone}}`); no limit; NULL = none |
 | `homeDashboardId` | NVARCHAR(50) NULL | The dashboard the Dashboard page opens on (RPT-01, migration `20270210100000_dashboards`): a `Dashboard.id` or `starter`; NULL = the first dashboard of the user's role, else the starter. Not a foreign key: a dashboard the user can no longer open falls back the same way, and deleting a dashboard clears it |
 | `createdAt`, `updatedAt` | DATETIME2 | |
 
@@ -1899,6 +1900,45 @@ user turned browser notifications on in (My Profile › Notifications › Browse
 
 Index: `(userId)`. The VAPID key pair used to sign sends is in `Connector` row `web-push` (§4.45) unless the server
 sets `WEB_PUSH_PUBLIC_KEY` / `WEB_PUSH_PRIVATE_KEY`.
+
+### 4.52 `CustomerEmailTemplate`, `RecordEmail` (customer emails, COM-01)
+
+Migration `20270214090000_customer_emails` (Jira CRM-339; `modules/customer-emails`; api-plan §2.24). Not audited
+(like saved reports); no foreign keys.
+
+`CustomerEmailTemplate`: a template for the Send email dialog.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `name` | NVARCHAR(120) | Not unique |
+| `module` | NVARCHAR(40) | `general` (any record) or `leads` / `opportunities` / `quotations` / `contacts` / `tickets`; decides which merge fields it may use |
+| `folder` | NVARCHAR(80) NULL | Free label grouping templates in the list and the picker |
+| `subject` | NVARCHAR(200) | May hold merge fields |
+| `body` | NVARCHAR(MAX) | Plain text with merge fields; long text, no limit |
+| `shared` | BIT, default 0 | 0 = personal (only `owner` sees and changes it); 1 = everyone picks it, Channels admins change it |
+| `owner` | NVARCHAR(50) | Username of who made it |
+| `updatedBy`, `createdAt`, `updatedAt` | | |
+
+Indexes: `(owner)`, `(shared)`. An unknown merge field is refused on save.
+
+`RecordEmail`: one email sent from a record's Send email; what the record's Emails tab lists.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `module`, `recordId` | NVARCHAR(40) / NVARCHAR(50) | The record it was sent from |
+| `emailLogId` | NVARCHAR(50) NULL | The `EmailLog` row of the send (kind `customer_email`): its status is the email's status; gone after the log's 180-day retention |
+| `sentBy` | NVARCHAR(50) | Username |
+| `fromEmail`, `fromName` | NVARCHAR(254) / NVARCHAR(200) NULL | The address it went out as (the company sender, or the user's own Gmail mailbox) and the display name |
+| `toJson`, `ccJson` | NVARCHAR(4000) | JSON string arrays (lower-cased), at most 20 addresses together |
+| `subject` | NVARCHAR(200) | |
+| `body` | NVARCHAR(MAX) | The text as sent (merge fields filled in, signature included); no limit |
+| `attachmentsJson` | NVARCHAR(4000) NULL | JSON `[{ fileName, size }]`; the files themselves are not kept (only sealed in `EmailLog.bodyEnc` until sent) |
+| `templateId` | NVARCHAR(50) NULL | The template it started from (not a foreign key) |
+| `createdAt` | DATETIME2 | |
+
+Index: `(module, recordId, createdAt)`. A record's merge or delete leaves its rows (they stay with the old id).
 
 ## 5. Index strategy
 

@@ -25,6 +25,7 @@ export const PREFERENCE_SELECT = {
     outOfOfficeFrom: true,
     outOfOfficeTo: true,
     outOfOfficeMessage: true,
+    emailSignature: true,
     updatedAt: true,
 } as const;
 
@@ -68,6 +69,8 @@ export interface PreferencesDto {
     outOfOffice: (OutOfOfficeDto & { active: boolean }) | null;
     /** The admin On leave switch (read-only here). */
     onLeave: boolean;
+    /** Added under emails sent from a record (COM-01); '' when none. */
+    emailSignature: string;
     /** '' when the account has none (no email can be sent to them). */
     email: string;
     /** Server switches: the morning summary is scheduled; outgoing email (SMTP) is configured. */
@@ -131,6 +134,7 @@ export function toPreferencesDto(row: PreferenceRow | null, ctx: PreferencesDtoC
         defaultReminder: values.defaultReminder as PreferencesDto['defaultReminder'],
         outOfOffice: outOfOffice ? { ...outOfOffice, active: isOutOfOfficeOn(outOfOffice, ctx.today) } : null,
         onLeave: ctx.onLeave,
+        emailSignature: values.emailSignature ?? '',
         email: (ctx.email ?? '').trim(),
         mail: { summaryEnabled: ctx.summaryEnabled, mailEnabled: ctx.mailEnabled },
         updatedAt: row ? row.updatedAt.toISOString() : null,
@@ -155,5 +159,6 @@ export function preferenceAuditSnapshot(values: PreferenceValues): Record<string
         outOfOfficeFrom: values.outOfOfficeFrom ? dayOf(values.outOfOfficeFrom) : null,
         outOfOfficeTo: values.outOfOfficeTo ? dayOf(values.outOfOfficeTo) : null,
         outOfOfficeMessage: values.outOfOfficeMessage,
+        emailSignature: values.emailSignature,
     };
 }

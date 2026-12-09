@@ -33,6 +33,8 @@ export interface PreferencesDto {
     outOfOffice: { from: string; to: string; message: string | null; active: boolean } | null;
     /** The admin's On leave switch (Admin › Users), read-only here. */
     onLeave: boolean;
+    /** Added under emails sent from a record (COM-01); '' when none. */
+    emailSignature: string;
     /** The account's email address ('' when it has none: no email can be sent). */
     email: string;
     /** Server switches: the morning summary is scheduled (`summaryEnabled`) and SMTP is configured (`mailEnabled`). */
@@ -49,4 +51,6 @@ export interface PreferencesPatch {
     defaultReminder?: ActivityReminder | 'none' | null;
     /** null clears the range and its message. */
     outOfOffice?: { from: string; to: string; message?: string | null } | null;
+    /** '' / null clears it. */
+    emailSignature?: string | null;
 }

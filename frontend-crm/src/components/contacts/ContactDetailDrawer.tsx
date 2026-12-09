@@ -62,6 +62,7 @@ export function ContactDetailDrawer({ contact, open, onClose, onEdit }: ContactD
             auditEntity={{ type: 'contacts', id: c.id }}
             activities={recordActivitiesContext('contacts', c)}
             emails={{ module: 'contacts', id: c.id }}
+            customerEmail={{ module: 'contacts', id: c.id }}
             recordAudit={c}
             includeChangesTab={true}
             primaryAction={{

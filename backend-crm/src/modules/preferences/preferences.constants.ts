@@ -71,6 +71,8 @@ export interface PreferenceValues {
     outOfOfficeFrom: Date | null;
     outOfOfficeTo: Date | null;
     outOfOfficeMessage: string | null;
+    /** Added under emails sent from a record (COM-01); plain text, no limit. */
+    emailSignature: string | null;
 }
 
 /** What a user without a UserPreference row has: the behaviour before Profile Phase 3. */
@@ -81,4 +83,5 @@ export const PREFERENCE_DEFAULTS: Readonly<PreferenceValues> = Object.freeze({
     outOfOfficeFrom: null,
     outOfOfficeTo: null,
     outOfOfficeMessage: null,
+    emailSignature: null,
 });

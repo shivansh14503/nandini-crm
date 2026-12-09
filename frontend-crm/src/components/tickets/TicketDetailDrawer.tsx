@@ -40,6 +40,7 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
         <EntityDetailDrawer
             open={open}
             module="tickets"
+            customerEmail={{ module: 'tickets', id: t.id }}
             onClose={onClose}
             hideBackdrop={hideBackdrop}
             title={view.title}

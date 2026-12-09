@@ -32,12 +32,17 @@ export class MailSendError extends Error {
 
 export interface OutgoingMessage {
     from: { email: string; name: string | null };
-    to: string;
+    to: string | string[];
+    cc?: string[];
     replyTo?: string | null;
     subject: string;
     html: string;
     text: string;
+    attachments?: { fileName: string; contentType: string; content: Buffer }[];
 }
+
+/** An attachment as nodemailer takes it. */
+export const mimeAttachment = (a: { fileName: string; contentType: string; content: Buffer }) => ({ filename: a.fileName, contentType: a.contentType, content: a.content });
 
 const builder = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
 
@@ -46,10 +51,12 @@ export async function buildMime(message: OutgoingMessage): Promise<{ raw: Buffer
     const info = await builder.sendMail({
         from: message.from.name ? { name: message.from.name, address: message.from.email } : message.from.email,
         to: message.to,
+        ...(message.cc?.length ? { cc: message.cc } : {}),
         ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         subject: message.subject,
         html: message.html,
         text: message.text,
+        ...(message.attachments?.length ? { attachments: message.attachments.map(mimeAttachment) } : {}),
     });
     const raw = Buffer.isBuffer(info.message) ? info.message : Buffer.from(String(info.message));
     return { raw, messageId: typeof info.messageId === 'string' ? info.messageId : null };

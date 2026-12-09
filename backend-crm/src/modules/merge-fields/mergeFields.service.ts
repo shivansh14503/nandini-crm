@@ -48,6 +48,9 @@ const RECORD_LOADERS: Readonly<Record<CrmModuleKey, RecordLoader>> = {
     referrals: async (id, user) => (await import('../referrals/referral.service.js')).referralService.getById(id, user),
 };
 
+/** A record as its drawer shows it, read with `user`'s access (the module's own 404 / 403). */
+export const loadRecord = (module: CrmModuleKey, id: string, user: AuthUser): Promise<unknown> => RECORD_LOADERS[module](id, user);
+
 const isCrmModule = (value: string): value is CrmModuleKey => (CRM_MODULES as readonly string[]).includes(value);
 
 const asObject = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});

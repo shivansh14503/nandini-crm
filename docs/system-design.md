@@ -4673,3 +4673,29 @@ push service answering 404 / 410, or 10 failures in a row, deletes the device. K
 generated pair in the `Connector` row `web-push` (§9). Admin › System Health › Diagnostics shows "Browser
 notifications" as ready or not set up. Push needs https (or localhost) and, on iPhone / iPad, the CRM added to the
 Home Screen (iOS 16.4+).
+
+### 8.36 Customer emails (COM-01, CRM-339)
+
+**Send email** (the envelope button in the drawer header of leads, opportunities, quotations, contacts and tickets, and
+on their Emails tab) opens `EmailComposeDialog` (`components/customer-emails`): To / Cc (the record's addresses that may
+be emailed, or typed), a template, subject, message (plain text, long text input), the sender's signature at the end,
+the quotation PDF on quotations (removable) and up to 5 files from the computer (10 MB together). The draft
+(`POST …/draft`) fills the template's merge fields from the record with the sender's access (`mergeFieldsService`,
+§3.10) and lists fields that had no value; the sender edits the text and sends. `POST …/send` refuses opted-out
+addresses, renders the quotation PDF (`pdfRenderService.renderRecordPdf`, the issuing company's template) and sends
+through `sendMail` (kind `customer_email`): the HTML part is the text escaped with paragraphs and links
+(`customerEmail.text.ts`). Recipients, sender, Reply-To and attachments travel as `MailInput.extras` and are sealed with
+the body in `EmailLog.bodyEnc`, so a failed send is retried (and an admin can retry it) as the same email. Sender: the
+company sender with the person's name and Reply-To their address; with Gmail and the `email.customerEmails` switch,
+their own mailbox when it is on the sender's domain (the service account sends as them). Each send is a `RecordEmail`
+row, listed under "Sent from the CRM" on the record's Emails tab with the email log's status; the tab also shows the
+logged mailbox emails while email logging is on.
+
+**Email Templates** (`/email-templates`, Home menu, `EmailTemplatesView`): personal and shared templates by folder,
+with search and a module filter; New / Edit / Save a copy / Delete. A template is for one module or any record
+(`general`), and "Insert field" puts a merge field at the caret (catalog from `/api/email-templates/merge-fields`,
+open to every user). Shared ones are made and changed by Channels admins. **Email signature**: My Profile › Profile
+(`UserPreference.emailSignature`), plain text that may use merge fields.
+
+Not built (not asked): rich text (bold, images), scheduling a send, tracking opens, and sending from records of other
+modules.

@@ -55,6 +55,7 @@ export function applyPreferencesPatch(before: PreferenceValues, patch: Preferenc
     }
     if (patch.morningSummaryEmail !== undefined) next.emailMorningSummary = patch.morningSummaryEmail;
     if (patch.defaultReminder !== undefined) next.defaultReminder = patch.defaultReminder;
+    if (patch.emailSignature !== undefined) next.emailSignature = patch.emailSignature;
     if (patch.outOfOffice === null) {
         next.outOfOfficeFrom = null;
         next.outOfOfficeTo = null;

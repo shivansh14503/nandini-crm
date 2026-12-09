@@ -58,6 +58,7 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
         <EntityDetailDrawer
             open={open}
             module="quotations"
+            customerEmail={{ module: 'quotations', id: quotation.id }}
             onClose={onClose}
             title={view.title}
             subtitle={view.subtitle}
