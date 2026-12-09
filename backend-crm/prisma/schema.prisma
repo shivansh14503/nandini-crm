@@ -2119,12 +2119,15 @@ model PdfAsset {
 /// A file uploaded to a record field (an opportunity's Upload Doc). Uploaded first, then linked when the record saves.
 model RecordFile {
   id        String   @id @default(uuid()) @db.NVarChar(50)
-  /// CRM module the file was uploaded for (`opportunities`).
+  /// CRM module the file was uploaded for (`opportunities`, `development-projects`).
   module    String   @db.NVarChar(30)
   fileName  String   @db.NVarChar(200)
   mimeType  String   @db.NVarChar(100)
   sizeBytes Int
+  /// The file's content: encrypted (iv | tag | ciphertext, src/services/fileCipher.ts) when encKeyId is set.
   data      Bytes    @db.VarBinary(Max)
+  /// FILES_ENCRYPTION_KEY key id the content is encrypted with; NULL = stored unencrypted (before CRM-340 or no key).
+  encKeyId  String?  @db.NVarChar(8)
   createdBy String   @db.NVarChar(50)
   createdAt DateTime @default(now())
 

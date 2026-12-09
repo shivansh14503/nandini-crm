@@ -327,11 +327,14 @@ async function start(): Promise<Server> {
     return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
 }
 
-/** One start-up line on Admin › Integrations readiness (the admin page shows the same). */
+/** Start-up lines on Admin › Integrations readiness and file encryption (the admin pages show the same). */
 function logIntegrationsReadiness(): void {
     const { READY_REASON, PUBLIC_API_URL } = ENV.INTEGRATIONS;
     if (READY_REASON === 'key_missing') {
         logger.info('INTEGRATIONS_ENCRYPTION_KEY is not set: Admin › Integrations can\'t store secrets yet');
+    }
+    if (!ENV.FILES.ENCRYPTION_KEY_CONFIGURED) {
+        (ENV.IS_PRODUCTION ? logger.warn : logger.info).call(logger, 'FILES_ENCRYPTION_KEY is not set: uploaded files are stored unencrypted');
     }
     if (ENV.INTEGRATIONS.FAKE_PROVIDER_IGNORED) {
         logger.warn('CALENDAR_FAKE_PROVIDER is ignored in production: the test calendar provider is off');

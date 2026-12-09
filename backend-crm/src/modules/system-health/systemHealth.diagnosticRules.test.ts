@@ -44,6 +44,9 @@ describe('diagnostics rules (SYS-03)', () => {
         appPublicUrl: 'https://crm.example.in',
         publicApiUrl: 'https://api.example.in',
         integrationsKey: true,
+        filesKey: true,
+        unencryptedFiles: 0,
+        dbConnectionEncrypted: true,
         auditDigestDirSet: true,
         backup: 'ok',
         workersLive: 1,
@@ -73,6 +76,13 @@ describe('diagnostics rules (SYS-03)', () => {
         assert.equal(by.backups.status, 'warning');
         assert.match(by.migrations.message, /2 migration/);
         assert.equal(readinessChecks(facts({ production: false, appPublicUrl: 'http://localhost:3000' })).find((c) => c.key === 'appUrl')?.status, 'info');
+        const files = (over: Partial<ReadinessFacts>) => readinessChecks(facts(over)).find((c) => c.key === 'filesKey');
+        assert.equal(files({ filesKey: false })?.status, 'warning');
+        assert.equal(files({ filesKey: false, production: false })?.status, 'info');
+        assert.match(files({ unencryptedFiles: 3 })?.message ?? '', /3 file\(s\).*files:encrypt/);
+        const db = (over: Partial<ReadinessFacts>) => readinessChecks(facts(over)).find((c) => c.key === 'dbConnection')?.status;
+        assert.equal(db({ dbConnectionEncrypted: false }), 'warning');
+        assert.equal(db({ dbConnectionEncrypted: null }), 'info');
         const push = readinessChecks(facts({ push: 'no_keys' })).find((c) => c.key === 'push');
         assert.equal(push?.status, 'info');
         assert.equal(push?.href, '/admin/notifications');

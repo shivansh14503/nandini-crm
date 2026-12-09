@@ -1,7 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
+import { logger } from '../../config/logger.js';
+import { fileCipher } from '../../services/fileCipher.js';
+import { SecretBoxError } from '../../services/secretBox.js';
 import { HttpError } from '../../utils/httpError.js';
 import { canAccessRecord, ownsRecord } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
@@ -11,7 +15,8 @@ import { detectImageMime } from '../pdf/pdfAsset.service.js';
  * Files uploaded to a record field (an opportunity's Upload Doc, a development project's files). The form uploads the
  * file as soon as it is picked (base64 JSON), keeps the returned id, and the record links it when saved. Each module
  * has its own types and size (`RECORD_FILE_RULES`); content is checked against the type by its first bytes wherever
- * the type has a signature.
+ * the type has a signature. Contents are encrypted at rest with FILES_ENCRYPTION_KEY (fileCipher.ts, CRM-340), and a
+ * file opens only for someone who may see a record it is on (or who uploaded it, until that record is saved).
  */
 
 /** Content families, by the signature their bytes must start with. */
@@ -139,6 +144,30 @@ function decodeBase64(input: string): Buffer {
 /** Types shown in the browser (the rest download). */
 const INLINE_TYPES: ReadonlySet<string> = new Set(Object.values(OFFICE_TYPES).filter((t) => t.family === 'pdf' || t.family === 'image').map((t) => t.mime));
 
+type Owner = { assignedTo: string | null; createdBy: string };
+
+/** The reads `get` makes (an object so tests can stub them). */
+export const recordFileStore = {
+    find: (id: string) =>
+        prisma.recordFile.findUnique({ where: { id }, select: { data: true, encKeyId: true, mimeType: true, fileName: true, module: true, createdBy: true } }),
+    /** Owners of the live opportunities whose document has this file. */
+    async opportunitiesOf(fileId: string): Promise<Owner[]> {
+        const rows = await prisma.document.findMany({
+            where: { documentFileId: fileId, opportunity: { isDeleted: false } },
+            select: { opportunity: { select: { assignedTo: true, createdBy: true } } },
+        });
+        return rows.map((r) => r.opportunity);
+    },
+    /** Owners of the live development projects that have this file. */
+    async devProjectsOf(fileId: string): Promise<Owner[]> {
+        const rows = await prisma.developmentProjectFile.findMany({
+            where: { fileId, project: { isDeleted: false } },
+            select: { project: { select: { assignedTo: true, createdBy: true } } },
+        });
+        return rows.map((r) => r.project);
+    },
+};
+
 export const recordFileService = {
     async upload(body: unknown, user: AuthUser): Promise<RecordFileDto> {
         const input = recordFileUploadSchema.parse(body);
@@ -155,9 +184,21 @@ export const recordFileService = {
         }
         const mimeType = type.mime;
 
+        // The id is made here because the encryption binds the content to its row.
+        const id = randomUUID();
+        const sealed = fileCipher.seal(data, id);
         const row = await runInTransaction(async (tx) => {
             const created = await tx.recordFile.create({
-                data: { module: input.module, fileName: input.fileName, mimeType, sizeBytes: data.length, data: new Uint8Array(data), createdBy: user.username },
+                data: {
+                    id,
+                    module: input.module,
+                    fileName: input.fileName,
+                    mimeType,
+                    sizeBytes: data.length,
+                    data: new Uint8Array(sealed.data),
+                    encKeyId: sealed.keyId,
+                    createdBy: user.username,
+                },
                 select: RECORD_FILE_SELECT,
             });
             await auditService.record(tx, {
@@ -173,24 +214,40 @@ export const recordFileService = {
     },
 
     /**
-     * A file's bytes. A development project's file opens only for someone who can see a project it is on (or who
-     * uploaded it and hasn't saved the project yet); other files open for any signed-in user.
+     * A file's content (decrypted). It opens only for someone who may see a record it is on: a development project
+     * (Development Projects View) or an opportunity (Opportunities View, or Documents View through its document). A
+     * file on no saved record yet opens only for who uploaded it. Anyone else gets "not found", so ids can't be probed.
      */
     async get(id: string, user: AuthUser): Promise<{ data: Buffer; mimeType: string; fileName: string; inline: boolean }> {
-        const row = await prisma.recordFile.findUnique({ where: { id }, select: { data: true, mimeType: true, fileName: true, module: true, createdBy: true } });
+        const row = await recordFileStore.find(id);
         if (!row) throw HttpError.notFound('File not found');
-        if (row.module === 'development-projects') await assertDevProjectFileAccess(id, row.createdBy, user);
-        return { data: Buffer.from(row.data), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
+        const allowed = row.module === 'development-projects' ? await canOpenDevProjectFile(id, row.createdBy, user) : await canOpenOpportunityFile(id, row.createdBy, user);
+        if (!allowed) throw HttpError.notFound('File not found');
+        return { data: openContent(id, Buffer.from(row.data), row.encKeyId), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
     },
 };
 
-async function assertDevProjectFileAccess(fileId: string, uploadedBy: string, user: AuthUser): Promise<void> {
-    const projects = await prisma.developmentProjectFile.findMany({
-        where: { fileId, project: { isDeleted: false } },
-        select: { project: { select: { assignedTo: true, createdBy: true } } },
-    });
-    const allowed = projects.length === 0 ? ownsRecord(user, { createdBy: uploadedBy }) : projects.some((p) => canAccessRecord(user, p.project, 'development-projects', 'view'));
-    if (!allowed) throw HttpError.notFound('File not found');
+/** Decrypts a stored file; a key problem is logged by file id and key id only (never the key or the content). */
+function openContent(id: string, stored: Buffer, keyId: string | null): Buffer {
+    try {
+        return fileCipher.open(stored, keyId, id);
+    } catch (err) {
+        if (!(err instanceof SecretBoxError)) throw err;
+        logger.error({ fileId: id, keyId, code: err.code }, `Stored file can't be decrypted: ${err.message}`);
+        throw new HttpError("This file can't be opened right now: its encryption key is missing or wrong on the server. Ask your administrator.", 500, { code: 'FILE_KEY_UNAVAILABLE' });
+    }
+}
+
+async function canOpenOpportunityFile(fileId: string, uploadedBy: string, user: AuthUser): Promise<boolean> {
+    const documents = await recordFileStore.opportunitiesOf(fileId);
+    if (documents.length === 0) return ownsRecord(user, { createdBy: uploadedBy });
+    return documents.some((o) => canAccessRecord(user, o, 'opportunities', 'view') || canAccessRecord(user, o, 'documents', 'view'));
+}
+
+async function canOpenDevProjectFile(fileId: string, uploadedBy: string, user: AuthUser): Promise<boolean> {
+    const projects = await recordFileStore.devProjectsOf(fileId);
+    if (projects.length === 0) return ownsRecord(user, { createdBy: uploadedBy });
+    return projects.some((p) => canAccessRecord(user, p, 'development-projects', 'view'));
 }
 
 /** Rejects a file id that isn't an upload for `module` (a value kept from before, `previousId`, always passes). */

@@ -74,6 +74,12 @@ export interface ReadinessFacts {
     appPublicUrl: string;
     publicApiUrl: string | null;
     integrationsKey: boolean;
+    /** FILES_ENCRYPTION_KEY is set (CRM-340). */
+    filesKey: boolean;
+    /** Uploaded files still stored unencrypted (null when they couldn't be counted). */
+    unencryptedFiles: number | null;
+    /** This API's own SQL Server connection is encrypted (null when it couldn't be read). */
+    dbConnectionEncrypted: boolean | null;
     auditDigestDirSet: boolean;
     /** Backup level from Admin › System Health › Backups (`unknown` when msdb can't be read). */
     backup: 'ok' | 'stale' | 'unknown';
@@ -146,6 +152,26 @@ export function readinessChecks(f: ReadinessFacts): ReadinessCheckDto[] {
         f.integrationsKey ? 'ok' : 'warning',
         f.integrationsKey ? 'Set: provider keys and passwords are stored sealed.' : 'INTEGRATIONS_ENCRYPTION_KEY is not set: calendar, Gmail and connector keys cannot be saved.',
         '/admin/integrations',
+    );
+    add(
+        'filesKey',
+        'File encryption',
+        f.filesKey && f.unencryptedFiles === 0 ? 'ok' : f.production || f.filesKey ? 'warning' : 'info',
+        !f.filesKey
+            ? 'FILES_ENCRYPTION_KEY is not set: uploaded files are stored in the database unencrypted.'
+            : f.unencryptedFiles
+              ? `Set, but ${f.unencryptedFiles} file(s) uploaded before it are still unencrypted: run \`npm run files:encrypt\` on the server.`
+              : 'Set: uploaded files are stored encrypted.',
+    );
+    add(
+        'dbConnection',
+        'Encrypted database connection',
+        f.dbConnectionEncrypted ? 'ok' : f.dbConnectionEncrypted === null ? 'info' : f.production ? 'warning' : 'info',
+        f.dbConnectionEncrypted
+            ? 'Traffic between the API and SQL Server is encrypted.'
+            : f.dbConnectionEncrypted === null
+              ? "Couldn't read whether the database connection is encrypted."
+              : 'Traffic between the API and SQL Server is not encrypted: set DB_ENCRYPT=true (or encrypt=true in DATABASE_URL).',
     );
     add(
         'push',

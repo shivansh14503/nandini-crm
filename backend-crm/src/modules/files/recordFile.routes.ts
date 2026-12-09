@@ -12,8 +12,10 @@ import { RECORD_FILE_LARGEST_BYTES, recordFileService } from './recordFile.servi
  *               opportunities 10 MB, development-projects 25 MB; recordFile.service.ts RECORD_FILE_RULES)
  *   POST   /        { module: opportunities | development-projects, fileName, mimeType?, data (base64) }
  *                    → { id, fileName, mimeType, sizeBytes, url }   (type from the file's extension)
- *   GET    /:id     the file (PDF and images inline, others as a download): any signed-in user; a development
- *                    project's file only for who can see the project (or uploaded it, until the project is saved)
+ *   GET    /:id     the file, decrypted (PDF and images inline, others as a download), only for who can see a record
+ *                    it is on: its development project, or its opportunity (Opportunities or Documents View); a file on
+ *                    no saved record yet only for who uploaded it. Anyone else: 404. Key missing / wrong on the
+ *                    server: 500 FILE_KEY_UNAVAILABLE.
  */
 const router = Router();
 // Base64 is 4/3 of the bytes, plus the JSON around it.
