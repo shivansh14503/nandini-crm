@@ -2839,7 +2839,8 @@ flowchart LR
   bold / italic): fixed `text`; a record `field` (registry path); an `item` field of the repeating row (list field
   key); an `aggregate` (`sum` / `count` / `min` / `max` / `avg` of an item field, `currency` or `number`; items that
   print no value, such as GST columns of a line without GST, are left out, so an all-blank column sums to nothing).
-  One body row may `repeat` over a list (`list`, optional `sortBy` / `sortDir`, `limit` ≤ 500, `emptyText` printed
+  One body row may `repeat` over a list (`list`, optional `onlyWith` (only items with a value in that field: not
+  blank, "-" or zero; CRM-373), `sortBy` / `sortDir`, `limit` ≤ 500, `emptyText` printed
   across the table when the list is empty; the builder keeps showing the row). Item fields only go in that row and
   aggregates only outside it. Looks merge column < row < cell (`align`, `valign`, `background`, `color`, bold,
   italic, size); table options: `borders` (grid / rows / outer / none) and `borderColor`, heading background and text
@@ -2868,6 +2869,18 @@ flowchart LR
   makes room in set widths; merges that reach across an inserted / deleted row or column grow / shrink, and one
   starting on a deleted row or column carries on from the next. The canvas measures columns and rows from the cells'
   `data-cell` / rows' `data-row` as fractions of the table (`canvas/tableDom.ts`), so its overlays hold at any zoom.
+- **Table settings (CRM-373):** with a cell selected, the panel's Table settings switch between four views. Cell: its
+  parts and look, and merge / split. Row: insert / delete, which part of the table it is in (Heading / Body / Footer,
+  through `moveRow`), whether it repeats for each entry of a list (list, "Only entries with", sort field and order,
+  most rows, text when the list is empty; the `repeat` edit of `editTable`, refused with a reason when only one row may
+  repeat, the row isn't in the body, or its list fields / the table's sums still need it; a repeating row stays in the
+  body) and its look. Column: insert / delete, width (% of the table, empty = shares what is left; "Share widths
+  evenly" clears them) and its look. Table (also shown with no cell selected): a style from `TABLE_STYLE_PRESETS`
+  (`document/defaults.ts`: Accent heading, the new table's, Lines, Striped, Boxed, Plain grid, No lines; each sets
+  borders, border colour, heading background / text, footer background and stripes, drawn as small previews;
+  `tableStylePresetOf` marks the current one, any other change makes it "your own style"), then each of those
+  settings, font size, cell padding, Repeat heading on every page and buttons adding heading / body / footer rows and
+  columns. Looks merge column < row < cell, so each view's "default" option names where the value comes from.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

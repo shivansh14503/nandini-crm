@@ -407,9 +407,13 @@ function itemRaw(item: ListItem, key: string): unknown {
     return item[key];
 }
 
-/** The items a repeating row prints: sorted, cut to the limit, each with its row number (`rowNo`). */
+/** The items a repeating row prints: those with a value in `onlyWith`, sorted, cut to the limit, each with its row number (`rowNo`). */
 export function tableRowItems(ctx: RenderContext, repeat: NonNullable<TableRow['repeat']>): ListItem[] {
     let items = tableListItems(ctx, repeat.list);
+    if (repeat.onlyWith) {
+        const key = repeat.onlyWith;
+        items = items.filter((item) => !isEmptyCell(item, key));
+    }
     if (repeat.sortBy) {
         const key = repeat.sortBy;
         const dir = repeat.sortDir === 'desc' ? -1 : 1;

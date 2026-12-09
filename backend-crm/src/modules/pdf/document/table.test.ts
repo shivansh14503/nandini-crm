@@ -19,9 +19,12 @@ import {
     newTableCell,
     newTableRow,
     newTableText,
+    applyTableStylePreset,
     renderBlock,
     tableAggregate,
     tableRowItems,
+    tableStylePresetOf,
+    TABLE_STYLE_PRESETS,
     validateDocumentRefs,
     type BlockOf,
     type PdfDocument,
@@ -186,16 +189,17 @@ describe('Table block model (CRM-371)', () => {
         }
     });
 
-    it('follows a custom field key rename (record fields, item fields and sort field)', () => {
+    it('follows a custom field key rename (record fields, item fields, sort and pick fields)', () => {
         const block = gstSummary();
         block.props.head[0].cells[0].parts = [field('custom.cf_po_number')];
-        block.props.body[0] = row('b', [[item('productCustom.warranty')], [item('quantity')], [item('taxableAmount')]], { repeat: { list: 'lineItems', sortBy: 'productCustom.warranty' } });
+        block.props.body[0] = row('b', [[item('productCustom.warranty')], [item('quantity')], [item('taxableAmount')]], { repeat: { list: 'lineItems', sortBy: 'productCustom.warranty', onlyWith: 'productCustom.warranty' } });
         block.props.foot = [];
         const json = renamePdfFieldPaths(renamePdfFieldPaths(JSON.stringify(docWith(block)), 'cf_po_number', 'cf_po', 'custom.') ?? '', 'warranty', 'guarantee', 'productCustom.') ?? '';
         const renamed = documentSchema.parse(JSON.parse(json)).body[0].columns[0].blocks[0] as BlockOf<'table'>;
         assert.deepEqual(renamed.props.head[0].cells[0].parts[0], { ...field('custom.cf_po'), id: 'f-custom_cf_po_number' });
         assert.equal((renamed.props.body[0].cells[0].parts[0] as Extract<TablePart, { kind: 'item' }>).key, 'productCustom.guarantee');
         assert.equal(renamed.props.body[0].repeat?.sortBy, 'productCustom.guarantee');
+        assert.equal(renamed.props.body[0].repeat?.onlyWith, 'productCustom.guarantee');
     });
 
     it('gives a copied table new ids throughout', () => {
@@ -343,5 +347,56 @@ describe('Table block renderer (CRM-371)', () => {
         assert.match(html, /<td [^>]*>Switch<div style="margin-top:0\.5mm">!<\/div><\/td>/);
         // Cells with nothing to print (two empty body cells, two sums of a field the items lack) keep a line's height (CRM-372).
         assert.equal((html.match(/<td [^>]*>&nbsp;<\/td>/g) ?? []).length, 4);
+    });
+});
+
+describe('Table settings (CRM-373)', () => {
+    it('prints only the items with a value in the "only items with" field, and sums and counts only those', () => {
+        const block = gstSummary();
+        block.props.body[0].repeat = { list: 'lineItems', onlyWith: 'discountAmount' };
+        block.props.body[0].cells = [newTableCell([item('rowNo'), item('productName', { separator: ' ' } as Partial<TablePart>)]), newTableCell([item('discountAmount')]), newTableCell()];
+        block.props.foot[0].cells = [newTableCell([sum('', 'count')]), newTableCell([sum('discountAmount', 'sum', 'number')]), newTableCell()];
+        const lines = [
+            { productName: 'A', discountAmount: 10 },
+            { productName: 'B', discountAmount: 0 },
+            { productName: 'C', discountAmount: 5.5 },
+            { productName: 'D', discountAmount: 3, discountAmountFormatted: '-' },
+            { productName: 'E', discountAmount: null },
+        ];
+        const html = renderBlock(block, { lineItems: lines }, DEFAULT_THEME, pdf);
+        assert.match(html, />1 <span>A<\/span><\/td><td [^>]*>10<\/td>.*>2 <span>C<\/span><\/td><td [^>]*>5\.5<\/td>/, 'numbered after picking');
+        assert.doesNotMatch(html, /<span>[BDE]</);
+        assert.match(html, /<td [^>]*>2<\/td><td [^>]*>15\.5<\/td>/, 'count and sum of the printed rows');
+        assert.deepEqual(
+            tableRowItems({ lineItems: lines }, { list: 'lineItems', onlyWith: 'productName', limit: 2 }).map((i) => i.productName),
+            ['A', 'B'],
+            'a text field picks the items that have any text',
+        );
+        const bad = gstSummary();
+        bad.props.body[0].repeat = { list: 'gstRates', onlyWith: 'nope' };
+        assert.deepEqual(
+            validateDocumentRefs(documentSchema.parse(docWith(bad)), refs).map((i) => i.message),
+            ['Unknown field "nope" to pick items by.'],
+        );
+    });
+
+    it('gives a table a ready-made look and tells which one it has', () => {
+        const block = createBlock('table', QUOTATION_FACTORY) as BlockOf<'table'>;
+        assert.equal(tableStylePresetOf(block.props)?.key, TABLE_STYLE_PRESETS[0].key, 'a new table has the first look');
+        assert.equal(new Set(TABLE_STYLE_PRESETS.map((p) => p.key)).size, TABLE_STYLE_PRESETS.length);
+        for (const preset of TABLE_STYLE_PRESETS) {
+            applyTableStylePreset(block.props, preset);
+            assert.equal(tableStylePresetOf(block.props)?.key, preset.key, preset.key);
+            assert.deepEqual(issuesOf(block), [], preset.key);
+        }
+        const striped = TABLE_STYLE_PRESETS.find((p) => p.key === 'striped')!;
+        applyTableStylePreset(block.props, striped);
+        assert.equal(block.props.zebra, true);
+        applyTableStylePreset(block.props, TABLE_STYLE_PRESETS.find((p) => p.key === 'grid')!);
+        assert.equal(block.props.headBackground, undefined, "a look without a heading background clears the last one's");
+        assert.equal(block.props.footBackground, undefined);
+        assert.equal(block.props.zebra, false);
+        block.props.borderColor = '#000000';
+        assert.equal(tableStylePresetOf(block.props), undefined, 'a changed colour is a look of its own');
     });
 });

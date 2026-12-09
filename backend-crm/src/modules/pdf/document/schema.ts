@@ -272,6 +272,8 @@ export type TableCell = z.infer<typeof tableCellSchema>;
 
 const tableRepeatSchema = z.object({
     list: listKey,
+    /** Only items with a value in this field (not blank, "-" or zero); omitted = every item. */
+    onlyWith: lineItemKey.optional(),
     /** Item field to sort by; omitted = the list's own order. */
     sortBy: lineItemKey.optional(),
     sortDir: z.enum(['asc', 'desc']).optional(),
@@ -280,6 +282,9 @@ const tableRepeatSchema = z.object({
     /** Printed across the table when the list is empty; omitted = no row. */
     emptyText: shortText(120).optional(),
 });
+
+/** How a body row repeats over a list. */
+export type TableRowRepeat = z.infer<typeof tableRepeatSchema>;
 
 const tableRowSchema = z.object({
     id,
@@ -718,6 +723,7 @@ export function validateBlockRefs(block: Block, band: Band | null, refs: Registr
             if (repeat && !fields) issues.push({ path: repeatAt, message: `Unknown list "${repeat.list}".` });
             const itemType = (key: string) => (key === TABLE_ROW_NO_KEY ? 'number' : fields?.get(key));
             if (repeat?.sortBy && fields && !itemType(repeat.sortBy)) issues.push({ path: [...repeatAt, 'sortBy'], message: `Unknown field "${repeat.sortBy}" to sort by.` });
+            if (repeat?.onlyWith && fields && !itemType(repeat.onlyWith)) issues.push({ path: [...repeatAt, 'onlyWith'], message: `Unknown field "${repeat.onlyWith}" to pick items by.` });
             for (const zone of TABLE_ZONES) {
                 block.props[zone].forEach((row, ri) =>
                     row.cells.forEach((cell, ci) =>
