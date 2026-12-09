@@ -114,6 +114,9 @@ const STATE_CACHE_TTL_SECONDS = 600;
 /** A failed fetch is not tried again sooner than this (both sources limit how often they may be called). */
 export const RETRY_AFTER_FAILURE_MS = 10 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+/** How long a read with no rates at all waits for the first fetch before it answers without them. */
+export const FIRST_FETCH_WAIT_MS = 8_000;
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.());
 
 const emptyStatus = (): SourceStatus => ({ lastOkAt: null, lastError: null, lastErrorAt: null });
 export const emptyRateState = (): ExchangeRateState => ({
@@ -261,8 +264,11 @@ async function currentState(settings: CurrencySettings): Promise<ExchangeRateSta
         return null;
     });
     if (Object.keys(state.rates).length > 0) return state;
-    await pending;
-    return readState();
+    // No rates yet: wait for the fetch, but not longer than FIRST_FETCH_WAIT_MS, so the quotation dropdown always
+    // answers (CRM-375); it then offers the currencies without rates until the fetch lands.
+    const settled = await Promise.race([pending.then(() => true), delay(FIRST_FETCH_WAIT_MS).then(() => false)]);
+    if (!settled) logger.warn({ waitedMs: FIRST_FETCH_WAIT_MS }, 'Exchange rates are still being fetched; answering without rates');
+    return settled ? readState() : state;
 }
 
 /** The rate a quotation in `code` starts with (pure): the fixed rate, else the fetched one. */

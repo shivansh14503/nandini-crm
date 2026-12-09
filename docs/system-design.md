@@ -3118,7 +3118,8 @@ longer in it; the address master and libphonenumber remain there through the lea
   configuration queries in `localStorage` (`crm.queryCache`) with `@tanstack/react-query-persist-client` and the
   sync-storage persister (throttled to one write a second, entries older than 24 h dropped). Only an allow-list is
   written (`PERSISTED_QUERY_KEYS` through `dehydrateOptions.shouldDehydrateQuery`): `form-configs`,
-  `drawer-layouts`, `scorecards`, `company-formats`, `company-settings` and `document-series/shown-modules`; never
+  `drawer-layouts`, `scorecards`, `company-formats`, `company-settings`, `document-series/shown-modules` and
+  `currencies/quotation` (the quotation Currency dropdown, CRM-375); never
   record data (lists, records, activities, notifications, search, and the lookup `masters`, whose users
   carry names, phones and emails: they are fetched on every load, alongside the session check). Its buster
   is `<build id>:<user id>`: the build id is `NEXT_PUBLIC_CRM_BUILD_ID` (`next.config.ts`: `CRM_BUILD_ID`, else the
@@ -4540,14 +4541,20 @@ contract-tested), `types/currency.types.ts`, `hooks/queries/useCurrencies.ts`.
   once per interval.
 - **Refresh on read**: no timer. `GET /api/currencies` (and the admin overview) fetch when the stored rates are older
   than the interval, one fetch at a time per process, no new try for 10 minutes after a failure; a failed source keeps
-  the last good rates. Rates and source health live in `ModuleSetting (system, exchangeRates)`.
+  the last good rates. Rates and source health live in `ModuleSetting (system, exchangeRates)`. With no rates stored
+  at all a read waits for the first fetch at most 8 s (`FIRST_FETCH_WAIT_MS`), then answers without rates (CRM-375).
+  A source that can't be reached logs its network cause (`networkCause`: e.g. `ENOTFOUND`, `ECONNREFUSED`) as
+  "Exchange rate source request failed"; the admin page shows only the short message.
 - **Quotation form** (`CrmLineItemsSection` `CurrencyFields`): Currency (INR + the offered ones, plus the quotation's
   own when it is no longer offered; shown as `EUR (€) · Euro` by `currencyLabel`, as on the view page, drawer and PDF,
   CRM-293) and, outside INR, Exchange Rate (`1 USD = ₹ …`, prefilled from the fixed or latest
   rate, editable on the quotation only; the hint shows the latest rate with "Use it"). A new currency or rate converts
   the Rate, amount discounts and Lump Sum Discount already entered (kept against their rupee values, so going back and
   forth is exact); a product picked later gets its MRP divided by the rate. The Exchange Rate is part of the line items
-  block, like Currency, so it is not a Form Builder field.
+  block, like Currency, so it is not a Form Builder field. The options are fetched whenever the form isn't a view,
+  locked line items included (a quote created from an opportunity keeps Currency editable). "Loading currencies…" shows
+  only while a request runs; a failed or offline request with no list shows "The currencies could not be loaded.
+  Retry" under the field, and a list already loaded (this visit or the browser's saved copy) stays offered (CRM-375).
 - **No GST outside INR**: the lines go to Tax Rate `0%` (put back when the quotation returns to INR on the same form),
   the GST column, GST split and GST rows disappear from the form, view page, drawer and PDF (`totals.chargesGst`), and
   the API stores `gstType` null. Each quotation keeps its rate; a revision copies it. Older quotations kept their

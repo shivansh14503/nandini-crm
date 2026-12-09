@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { chargesGst, currencyCodeOf, currencyLabel, CURRENCY_CATALOG, FOREIGN_CURRENCY_CODES, toCurrencyCode } from './currency.catalog.js';
 import { currencySettingsSchema, defaultCurrencySettings, type CurrencySettings } from './currencies.setting.js';
 import { emptyRateState, fetchRound, nextRefreshAt, parseRateState, quotationCurrencies, rateFor, RETRY_AFTER_FAILURE_MS, shouldRefresh } from './currency.service.js';
-import { httpFailure, parseFrankfurter, parseOpenErApi, type SourceResult } from './rateSources.js';
+import { httpFailure, networkCause, parseFrankfurter, parseOpenErApi, type SourceResult } from './rateSources.js';
 
 describe('currency catalog', () => {
     it('has unique codes, INR first', () => {
@@ -59,6 +59,15 @@ describe('currency settings', () => {
 });
 
 describe('rate sources', () => {
+    it('names the network cause of a failed request for the server log (CRM-375)', () => {
+        const refused = Object.assign(new Error('getaddrinfo ENOTFOUND api.frankfurter.dev'), { code: 'ENOTFOUND' });
+        assert.equal(networkCause(new TypeError('fetch failed', { cause: refused })), 'ENOTFOUND getaddrinfo ENOTFOUND api.frankfurter.dev');
+        const timeout = new Error('The operation was aborted due to timeout');
+        timeout.name = 'TimeoutError';
+        assert.equal(networkCause(timeout), 'TimeoutError: The operation was aborted due to timeout');
+        assert.equal(networkCause('odd'), 'odd');
+    });
+
     it('reads Frankfurter: rupees for one unit, the latest date, only wanted codes', () => {
         const result = parseFrankfurter(
             [

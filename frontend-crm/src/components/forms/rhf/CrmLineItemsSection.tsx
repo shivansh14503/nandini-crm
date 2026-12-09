@@ -459,7 +459,19 @@ const SummaryRow = ({ label, value, color, strong, field }: { label: React.React
     </Box>
 );
 
-/** `USD · US Dollar`: a Currency option. */
+type CurrencyOptionsStatus = 'loading' | 'error' | 'ready';
+
+/**
+ * Where the Currency dropdown's options stand (CRM-375). Loading only while a request is actually running, so a
+ * failed, paused (offline) or not-yet-started request never leaves the dropdown on "Loading currencies…"; a list
+ * already loaded (this visit, or this browser's saved copy) stays in use when a later request fails.
+ */
+function currencyOptionsStatus(query: ReturnType<typeof useQuotationCurrencies>): CurrencyOptionsStatus {
+    if (query.data) return 'ready';
+    if (query.fetchStatus === 'fetching') return 'loading';
+    return query.isError || query.fetchStatus === 'paused' ? 'error' : 'ready';
+}
+
 /** Where the starting rate of a currency comes from, for the Exchange Rate's hint. */
 function rateOriginText(option: QuotationCurrency): string {
     if (option.rateOrigin === 'fixed') return 'the fixed rate set in Admin › Company Formats › Currencies';
@@ -477,7 +489,8 @@ function CurrencyFields({
     exchangeRate,
     exchangeRateError,
     options,
-    optionsLoading,
+    optionsStatus,
+    onRetry,
     onChange,
     sx,
 }: {
@@ -485,7 +498,9 @@ function CurrencyFields({
     exchangeRate: number | null;
     exchangeRateError?: string;
     options: QuotationCurrency[] | undefined;
-    optionsLoading: boolean;
+    /** `loading` only while a request runs; `error` when it failed (or the browser is offline) with no list to show. */
+    optionsStatus: CurrencyOptionsStatus;
+    onRetry: () => void;
     onChange: (code: string, rate: number | null) => void;
     sx?: SxProps<Theme>;
 }) {
@@ -531,13 +546,26 @@ function CurrencyFields({
                                 {currencyLabel(option.code)}
                             </MenuItem>
                         ))}
-                        {optionsLoading && (
+                        {optionsStatus === 'loading' && (
                             <MenuItem disabled value="">
                                 Loading currencies…
                             </MenuItem>
                         )}
+                        {optionsStatus === 'error' && (
+                            <MenuItem disabled value="">
+                                The other currencies could not be loaded.
+                            </MenuItem>
+                        )}
                     </Select>
                 </FormControl>
+                {optionsStatus === 'error' && (
+                    <FormHelperText error component="div">
+                        The currencies could not be loaded.{' '}
+                        <Link component="button" type="button" onClick={onRetry} sx={{ fontSize: 'inherit', verticalAlign: 'baseline', color: 'var(--crm-text-blue-700)', '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                            Retry
+                        </Link>
+                    </FormHelperText>
+                )}
             </FormField>
             {foreign && (
                 <FormField name="exchangeRate" label="Exchange Rate" size="sm" required hint={`Rupees for 1 ${code}. Changing it converts the amounts below.`}>
@@ -632,7 +660,8 @@ export function CrmLineItemsEditor({
     // The rupee values behind converted amounts (exact round trips), and the GST each line had before leaving INR.
     const conversion = useRef(emptyConversionMemo());
     const gstBeforeConversion = useRef(new Map<string, string>());
-    const currencies = useQuotationCurrencies(withCurrency && editable);
+    // Locked line items keep the Currency editable (CRM-375), so the options are fetched whenever the form isn't a view.
+    const currencies = useQuotationCurrencies(withCurrency && !isView);
 
     // One empty line is always there: with no saved lines it is a stand-in that becomes real on the first edit
     // (so opening a form doesn't count as a change).
@@ -855,7 +884,8 @@ export function CrmLineItemsEditor({
             exchangeRate={exchangeRate}
             exchangeRateError={exchangeRateError}
             options={currencies.data?.currencies}
-            optionsLoading={currencies.isPending}
+            optionsStatus={currencyOptionsStatus(currencies)}
+            onRetry={() => void currencies.refetch()}
             onChange={changeCurrency}
             sx={locked ? undefined : { mb: 3 }}
         />
