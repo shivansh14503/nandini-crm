@@ -10,7 +10,7 @@ export const compactTemplate: SystemTemplate = {
     isDefaultCandidate: false,
     build: () => ({
         version: DOCUMENT_VERSION,
-        page: { size: 'A4', orientation: 'portrait', margins: { top: 8, right: 8, bottom: 14, left: 8, header: 0, footer: 4 } },
+        page: { size: 'A4', orientation: 'portrait', margins: { top: 8, right: 8, bottom: 14, left: 8, header: 0, footer: 4 }, headerOn: 'everyPage' },
         theme: { ...DEFAULT_THEME, fontSize: 8, lineHeight: 1.3 },
         header: [],
         body: [

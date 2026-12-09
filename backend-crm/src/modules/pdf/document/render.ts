@@ -1,4 +1,5 @@
 import type { Band, Block, BlockOf, Box, Column, PdfDocument, RichMark, RichText, Section, Style, Theme } from './schema.js';
+import { firstPageTopMm } from './bandFit.js';
 
 /**
  * PdfDocument + record context → HTML. The server feeds the result to Chromium; the builder canvas renders each
@@ -412,12 +413,22 @@ export function renderBand(doc: PdfDocument, band: Band, ctx: RenderContext, opt
 
 export interface RenderedDocument {
     body: string;
+    /** The repeating header; '' when there is none or it prints on the first page only. */
     header: string;
     footer: string;
+    /**
+     * Set when the header prints on the first page only: it then opens the body, and page 1's top margin is the
+     * header offset plus Chromium's band inset (`@page :first`), the spot a repeating header prints at,, so later pages keep the normal top margin and reserve nothing for it.
+     */
+    firstPageTopMm?: number;
 }
 
 export function renderDocument(doc: PdfDocument, ctx: RenderContext, opts: RenderOptions): RenderedDocument {
-    return { body: renderBand(doc, 'body', ctx, opts), header: renderBand(doc, 'header', ctx, opts), footer: renderBand(doc, 'footer', ctx, opts) };
+    const header = renderBand(doc, 'header', ctx, opts);
+    const body = renderBand(doc, 'body', ctx, opts);
+    const footer = renderBand(doc, 'footer', ctx, opts);
+    if (doc.page.headerOn === 'firstPage' && header) return { body: header + body, header: '', footer, firstPageTopMm: firstPageTopMm(doc.page.margins) };
+    return { body, header, footer };
 }
 
 /** Every uploaded image the document references (logo included), for prefetching data: URIs. */

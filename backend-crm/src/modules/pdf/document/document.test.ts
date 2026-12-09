@@ -212,6 +212,33 @@ describe('renderer', () => {
         assert.doesNotMatch(renderDocument(doc, ctx, pdf).body, /<img/);
     });
 
+    it('a first-page-only header opens the body and moves page 1 up to the header offset', () => {
+        const doc = docWith([createBlock('title', QUOTATION_FACTORY)], 'header');
+        doc.page.margins.header = 6;
+        doc.page.headerOn = 'firstPage';
+        const out = renderDocument(doc, ctx, pdf);
+        assert.equal(out.header, '');
+        assert.match(out.body, />Title</);
+        assert.equal(out.firstPageTopMm, 11.4);
+        doc.page.headerOn = 'everyPage';
+        const repeating = renderDocument(doc, ctx, pdf);
+        assert.notEqual(repeating.header, '');
+        assert.equal(repeating.firstPageTopMm, undefined);
+    });
+
+    it('templates saved before the header option keep the header on every page', () => {
+        const stored = JSON.parse(JSON.stringify(blankDocument(QUOTATION_FACTORY))) as Record<string, Record<string, unknown>>;
+        delete stored.page.headerOn;
+        assert.equal(documentSchema.parse(stored).page.headerOn, 'everyPage');
+    });
+
+    it('rejects a page number in a first-page-only header', () => {
+        const doc = docWith([createBlock('pageNumber', QUOTATION_FACTORY)], 'header');
+        assert.deepEqual(validateDocumentRefs(doc, refs), []);
+        doc.page.headerOn = 'firstPage';
+        assert.match(validateDocumentRefs(doc, refs)[0]?.message ?? '', /page number/i);
+    });
+
     it('page numbers become Chromium spans in the footer', () => {
         const out = renderDocument(docWith([createBlock('pageNumber', QUOTATION_FACTORY)], 'footer'), ctx, pdf);
         assert.match(out.footer, /Page <span class="pageNumber"><\/span> of <span class="totalPages"><\/span>/);

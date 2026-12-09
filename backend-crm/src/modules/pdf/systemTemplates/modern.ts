@@ -12,7 +12,7 @@ export const modernTemplate: SystemTemplate = {
     isDefaultCandidate: false,
     build: () => ({
         version: DOCUMENT_VERSION,
-        page: { size: 'A4', orientation: 'portrait', margins: { top: 18, right: 12, bottom: 18, left: 12, header: 6, footer: 5 } },
+        page: { size: 'A4', orientation: 'portrait', margins: { top: 18, right: 12, bottom: 18, left: 12, header: 6, footer: 5 }, headerOn: 'everyPage' },
         theme: { ...DEFAULT_THEME },
         header: [
             section(

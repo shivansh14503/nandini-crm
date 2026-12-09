@@ -12,7 +12,7 @@ export const classicTemplate: SystemTemplate = {
     isDefaultCandidate: true,
     build: () => ({
         version: DOCUMENT_VERSION,
-        page: { size: 'A4', orientation: 'portrait', margins: { top: 12, right: 10, bottom: 18, left: 10, header: 0, footer: 5 } },
+        page: { size: 'A4', orientation: 'portrait', margins: { top: 12, right: 10, bottom: 18, left: 10, header: 0, footer: 5 }, headerOn: 'everyPage' },
         theme: { ...DEFAULT_THEME },
         header: [],
         body: [

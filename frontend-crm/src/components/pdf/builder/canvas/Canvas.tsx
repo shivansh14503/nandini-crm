@@ -11,6 +11,7 @@ import {
     bandBaseCss,
     bandMarginMm,
     blockCss,
+    firstPageTopMm,
     columnCss,
     renderBlockContent,
     sectionCss,
@@ -415,7 +416,8 @@ function useGrownMargin(band: Band, doc: PdfDocument, pageWidthMm: number, bandR
         observer.observe(bandEl);
         return () => observer.disconnect();
     }, [band, hasSections, pageWidthMm, bandRef, contentRef]);
-    if (band === 'body' || contentMm === 0) return null;
+    // A first-page-only header flows in the body, so it never needs the top margin.
+    if (band === 'body' || contentMm === 0 || (band === 'header' && doc.page.headerOn === 'firstPage')) return null;
     const m = doc.page.margins;
     const offset = band === 'header' ? m.header : m.footer;
     const margin = band === 'header' ? m.top : m.bottom;
@@ -439,6 +441,9 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
     const ref = useMergedRef(setNodeRef, setBandEl);
     const grownMargin = useGrownMargin(band, doc, pageWidthMm, bandRef, contentRef);
     const marginName = band === 'header' ? 'top' : 'bottom';
+    const firstPageHeader = band === 'header' && doc.page.headerOn === 'firstPage';
+    // Under a first-page-only header the body follows it directly, as in the PDF.
+    const bodyAfterFlowingHeader = isBody && doc.page.headerOn === 'firstPage' && doc.header.length > 0;
 
     return (
         <Box
@@ -448,7 +453,10 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
                 pr: `${m.right}mm`,
                 pl: `${m.left}mm`,
                 py: isBody ? '4mm' : '3mm',
-                ...(band === 'header' ? { minHeight: `${Math.max(m.top, 12)}mm`, borderBottom: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
+                ...(bodyAfterFlowingHeader ? { pt: 0 } : {}),
+                ...(band === 'header' && !firstPageHeader ? { minHeight: `${Math.max(m.top, 12)}mm`, borderBottom: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
+                // Starts where page 1 starts in the PDF; ends with its content, the body right after.
+                ...(firstPageHeader ? { pt: `${firstPageTopMm(m)}mm`, pb: 0, minHeight: '12mm', borderBottom: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
                 ...(band === 'footer' ? { minHeight: `${Math.max(m.bottom, 12)}mm`, borderTop: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
                 ...(isOver && active ? { backgroundColor: '#eff6ff' } : {}),
             }}
@@ -458,7 +466,7 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
                 sx={{ position: 'absolute', left: 6, [band === 'footer' ? 'bottom' : 'top']: 4, fontFamily: UI_FONT, fontSize: '9px', fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: '#94a3b8', pointerEvents: 'none', zIndex: 1 }}
             >
                 {BAND_LABELS[band]}
-                {!isBody ? ' · every page' : ''}
+                {firstPageHeader ? ' · first page only' : !isBody ? ' · every page' : ''}
             </Typography>
             {grownMargin !== null && (
                 <Tooltip
@@ -515,6 +523,8 @@ export function Canvas({ zoom }: { zoom: number }) {
     const height = landscape ? dims.width : dims.height;
     const m = doc.page.margins;
     const pageContent = Math.max(height - m.top - m.bottom, 20);
+    // A first-page-only header opens the body: it sits inside the page-break guides, page 1 ending where any page does.
+    const headerInFlow = doc.page.headerOn === 'firstPage' && doc.header.length > 0;
     const onBackgroundClick = useCallback(() => select(null), [select]);
 
     return (
@@ -541,16 +551,18 @@ export function Canvas({ zoom }: { zoom: number }) {
                     '& img': { maxWidth: '100%' },
                 }}
             >
-                <BandView doc={doc} band="header" pageWidthMm={width} />
+                {!headerInFlow && <BandView doc={doc} band="header" pageWidthMm={width} />}
                 <Box
                     sx={{
                         flex: 1,
                         position: 'relative',
                         // Approximate page-break guides every printable page height.
                         backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${pageContent}mm - 1px), #fca5a5 calc(${pageContent}mm - 1px), #fca5a5 ${pageContent}mm)`,
-                        backgroundPosition: '0 4mm',
+                        // With the header in the flow the first break falls at the page height minus the bottom margin.
+                        ...(headerInFlow ? { backgroundPosition: `0 ${m.top}mm`, backgroundRepeat: 'no-repeat' } : { backgroundPosition: '0 4mm' }),
                     }}
                 >
+                    {headerInFlow && <BandView doc={doc} band="header" pageWidthMm={width} />}
                     <BandView doc={doc} band="body" pageWidthMm={width} />
                 </Box>
                 <BandView doc={doc} band="footer" pageWidthMm={width} />

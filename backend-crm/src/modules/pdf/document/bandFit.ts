@@ -21,3 +21,12 @@ export function bandMarginMm(contentMm: number): number {
 export function fitMarginsToBands<M extends Pick<PageMargins, 'top' | 'bottom'>>(margins: M, bands: { headerMm?: number; footerMm?: number }): M {
     return { ...margins, top: Math.max(margins.top, bandMarginMm(bands.headerMm ?? 0)), bottom: Math.max(margins.bottom, bandMarginMm(bands.footerMm ?? 0)) };
 }
+
+/**
+ * Page 1's top margin when the header prints on the first page only (CRM-348): the header then opens the body, so
+ * page 1 starts where a repeating header would print (its offset plus Chromium's inset) and later pages keep the
+ * template's top margin, reserving nothing for the header.
+ */
+export function firstPageTopMm(margins: Pick<PageMargins, 'header'>): number {
+    return Math.round((margins.header + CHROMIUM_BAND_INSET_MM) * 10) / 10;
+}
