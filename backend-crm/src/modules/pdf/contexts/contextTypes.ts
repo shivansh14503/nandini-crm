@@ -27,6 +27,8 @@ export interface RecordMeta {
     fileBaseName: string;
     /** Human label for logs / the print toolbar. */
     title: string;
+    /** Template to print with when the caller picks none (e.g. the issuing company's, SAL-01); null = module default. */
+    preferredTemplateId?: string | null;
 }
 
 export interface PdfModuleAdapter {

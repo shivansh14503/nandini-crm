@@ -17,6 +17,7 @@ import { QUOTATION_FORM_TABS } from './CreateQuoteForm';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { QuotationVersionsLine, useQuotationRevisionRules } from './quotationRevisions';
+import { useQuotationPdfTemplate } from '@/hooks/queries/useQuotationSettings';
 
 export interface QuotationDetailDrawerProps {
     quotation: Quotation | null;
@@ -36,6 +37,8 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
     // Header, badges and tabs come from the Quotations drawer layout (Admin › Form Customization › Drawer Layout).
     // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.
     const view = useLayoutDrawerProps('quotations', quotation, QUOTATION_FORM_TABS, { failed: freshQuotation === null || (isError && !freshQuotation), retry: () => void refetch() });
+    // Prints with its issuing company's template unless the user picks another (SAL-01).
+    const companyTemplateId = useQuotationPdfTemplate(quotation?.company);
 
     if (!quotation) return null;
 
@@ -65,7 +68,7 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
             headerActions={{
                 onEdit: superseded ? undefined : handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.QUOTATION_DETAIL(quotation.id))),
-                custom: <PdfActionsButton module="QUOTATION" recordId={quotation.id} variant="icon" />,
+                custom: <PdfActionsButton module="QUOTATION" recordId={quotation.id} variant="icon" preferredTemplateId={companyTemplateId} />,
             }}
             footerActions={<ViewOpportunityButton opportunityId={quotation.opportunityId} />}
             secondaryAction={

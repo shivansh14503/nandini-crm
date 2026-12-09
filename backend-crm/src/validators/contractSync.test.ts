@@ -100,6 +100,7 @@ import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/syste
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
 import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySettings } from '../modules/currencies/currencies.setting.js';
+import { QUOTATION_SETTINGS } from '../modules/quotation-settings/quotationSettings.setting.js';
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
@@ -1021,6 +1022,11 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(frontend.RATE_SOURCE_LABELS, RATE_SOURCE_LABELS);
         assert.deepEqual([...frontend.REFRESH_HOURS], [...REFRESH_HOURS]);
         assert.deepEqual(frontend.defaultCurrencySettings(), defaultCurrencySettings());
+    });
+    it('frontend types/quotationSettings.types.ts matches the quotation settings (SAL-01)', async () => {
+        const frontend = await loadFrontend<{ QUOTATION_SETTINGS_KEY: string; defaultQuotationSettings: () => unknown }>('types/quotationSettings.types.ts');
+        assert.equal(frontend.QUOTATION_SETTINGS_KEY, QUOTATION_SETTINGS.key);
+        assert.deepEqual(frontend.defaultQuotationSettings(), QUOTATION_SETTINGS.defaultValue());
     });
     it('frontend lib/currencies.ts matches the currency catalog (ORG-04)', async () => {
         const frontend = await loadFrontend<{

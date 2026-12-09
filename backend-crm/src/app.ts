@@ -50,6 +50,7 @@ import exportHistoryRouter from './modules/exports/exportHistory.routes.js';
 import recycleBinRouter from './modules/recycle-bin/recycleBin.routes.js';
 import businessHoursRouter from './modules/business-hours/businessHours.routes.js';
 import { currencyAdminRouter, currencyRouter } from './modules/currencies/currency.routes.js';
+import quotationSettingsRouter from './modules/quotation-settings/quotationSettings.routes.js';
 import { autoAssignAdminRouter, autoAssignRouter } from './modules/auto-assignment/autoAssign.routes.js';
 import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
 import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
@@ -213,6 +214,7 @@ app.use('/api/admin/business-hours', businessHoursRouter);
 // Currencies and exchange rates (ORG-04): the quotation Currency dropdown with starting rates, and Admin › Company Formats › Currencies.
 app.use('/api/currencies', currencyRouter);
 app.use('/api/admin/currencies', currencyAdminRouter);
+app.use('/api/quotation-settings', quotationSettingsRouter);
 app.use('/api/admin/auto-assignment', autoAssignAdminRouter);
 app.use('/api/auto-assignment', autoAssignRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
