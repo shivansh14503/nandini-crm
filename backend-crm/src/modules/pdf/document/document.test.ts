@@ -292,6 +292,28 @@ describe('renderer', () => {
         assert.match(renderBlock(bank, none, DEFAULT_THEME, editor), /Company Details/);
     });
 
+    it('prints the picked Terms & Conditions / Payment Terms set name under the title, in it, or not at all (CRM-354)', () => {
+        const terms = createBlock('terms', QUOTATION_FACTORY);
+        const sample = { terms: { paymentTerms: '50% Advance', paymentTermsDescription: 'Pay soon.', termsAndCondition: 'Export Terms', termsAndConditionDescription: 'Prices FOB.' } };
+        const under = renderBlock(terms, sample, DEFAULT_THEME, pdf);
+        assert.match(under, /<div style="font-weight:700">Export Terms<\/div><div>Prices FOB\.<\/div>/);
+        assert.match(under, /<div style="font-weight:700">50% Advance<\/div>/);
+
+        const tc = terms.props.sections.find((x) => x.key === 'termsAndConditions')!;
+        tc.nameDisplay = 'inTitle';
+        assert.equal(documentSchema.safeParse(docWith([terms])).success, true);
+        const inTitle = renderBlock(terms, sample, DEFAULT_THEME, pdf);
+        assert.match(inTitle, />Terms &amp; Conditions – Export Terms<\/div>/);
+        assert.doesNotMatch(inTitle, /font-weight:700">Export Terms/);
+
+        terms.props.showTitles = false;
+        assert.match(renderBlock(terms, sample, DEFAULT_THEME, pdf), /font-weight:700">Export Terms/, 'no title to sit in: back under it');
+
+        tc.nameDisplay = 'hidden';
+        terms.props.showTitles = true;
+        assert.doesNotMatch(renderBlock(terms, sample, DEFAULT_THEME, pdf), /Export Terms/);
+    });
+
     it('fills the Company Bank fields from the default account', () => {
         const company = ctx.company as { bank: { accountNo: string; bankName: string } };
         assert.equal(company.bank.accountNo, '50200012345678');
