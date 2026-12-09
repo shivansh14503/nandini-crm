@@ -13,6 +13,7 @@ import {
     fieldSetUpdateSchema,
 } from './exportFieldSets.service.js';
 import { exportHistoryService } from './exportHistory.service.js';
+import { fileExportService } from './fileExport.service.js';
 
 /**
  * /api/admin/exports (Data admin area only) — Admin › Data › Export history (DAT-05 PR A, Jira CRM-262): every list
@@ -25,6 +26,11 @@ import { exportHistoryService } from './exportHistory.service.js';
  *   POST   /field-sets                  { module, name, fieldKeys, isDefault? } → 201
  *   PATCH  /field-sets/:id              { name?, fieldKeys?, isDefault?, updatedAt } (409 STALE_WRITE)
  *   DELETE /field-sets/:id              → 204
+ *
+ * Admin › Data › File Export (CRM-345, fileExport.service.ts): every record file as a password-protected (AES-256) ZIP.
+ *   POST   /files/preview               { modules: (opportunities | development-projects)[], from?, to? } → FileExportPreview
+ *   POST   /files/tickets               { …the same, password (12–128) } → { ticket, expiresInSeconds, …preview } (one use, 2 min)
+ *   GET    /files/download/:ticket      the ZIP, streamed (404 expired / used / someone else's ticket; 409 one already running)
  */
 const router = Router();
 router.use(authenticate);
@@ -61,6 +67,18 @@ router.patch('/field-sets/:id', validateRequest({ params: fieldSetIdParamSchema,
 router.delete('/field-sets/:id', validateRequest({ params: fieldSetIdParamSchema }), async (req: Request, res: Response) => {
     await exportFieldSetsService.remove(String(req.params.id), requireUser(req));
     res.status(StatusCodes.NO_CONTENT).end();
+});
+
+router.post('/files/preview', async (req: Request, res: Response) => {
+    sendSuccess(res, await fileExportService.preview(req.body));
+});
+
+router.post('/files/tickets', async (req: Request, res: Response) => {
+    sendSuccess(res, await fileExportService.createTicket(req.body, requireUser(req)), 'Export ready', StatusCodes.CREATED);
+});
+
+router.get('/files/download/:ticket', async (req: Request, res: Response) => {
+    await fileExportService.download(String(req.params.ticket), requireUser(req), res);
 });
 
 export default router;

@@ -28,6 +28,7 @@ import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
+import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
@@ -424,6 +425,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_EXPORT_FIELDS,
         highlights: ['Field sets per module', 'Column order', 'Default set'],
         keywords: ['export', 'fields', 'columns', 'field set', 'csv', 'excel', 'download', 'export fields'],
+    },
+    {
+        key: 'file-export',
+        area: 'data',
+        title: 'File Export',
+        description: 'Download the files uploaded to opportunities and development projects as one password-protected ZIP, with an index of every file. Each export is recorded in Export History.',
+        icon: <ArchiveOutlinedIcon />,
+        href: ROUTES.ADMIN_FILE_EXPORT,
+        highlights: ['Password-protected ZIP', 'Pick modules and dates', 'Recorded in Export History'],
+        keywords: ['files', 'file export', 'zip', 'download all files', 'attachments', 'documents', 'backup files', 'export files', 'password'],
     },
     {
         key: 'recycle-bin',

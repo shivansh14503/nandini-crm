@@ -4143,6 +4143,12 @@ the sign-in page and isn't encrypted):
   2. `.env`: `CLAMAV_HOST=127.0.0.1` (or the scanner's address), `CLAMAV_PORT=3310`; restart; check System Health.
   3. `npm run db:deploy` (adds `scanStatus`), then `npm run files:scan -- --dry-run` and `npm run files:scan`.
   Test with the harmless EICAR test file (eicar.org): its upload must be refused and raise an alert.
+- **Admin file export** (CRM-345, Admin › Data › File Export `/admin/file-export`, Data area). The browser makes a
+  20-character password and shows it once; `POST /api/admin/exports/files/tickets` holds it in process memory for at
+  most 2 minutes (one use, that admin only), and `GET …/download/:ticket` streams an AES-256 ZIP straight to the
+  browser, decrypting one file at a time (no unencrypted copy on disk, ZIP built by `@zip.js/zip.js`). Several API
+  processes behind a load balancer would need sticky sessions for the ticket. 7-Zip / WinRAR / macOS Archive Utility
+  open it; Windows' built-in "Extract all" can't (AES ZIP).
 - Not yet (future steps): moving file content out of the database into object storage (MinIO's free edition was
   archived in late 2025; Garage / SeaweedFS self-hosted, or S3 / Azure Blob / R2) once files reach several GB.
 

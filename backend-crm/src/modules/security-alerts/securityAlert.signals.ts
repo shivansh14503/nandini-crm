@@ -117,7 +117,7 @@ export interface ListExportSignal {
     /** Which limit cut a truncated export (DAT-05): the role's export limit or the system's. */
     limitedBy?: 'role' | 'system' | null;
     /** The server-built file's format (DAT-05 PR B); absent for the browser-built CSV. */
-    format?: 'csv' | 'xlsx' | 'pdf';
+    format?: 'csv' | 'xlsx' | 'pdf' | 'zip';
     /** The export field set the file used (Admin › Data › Export fields), when one was picked. */
     fieldSet?: string | null;
     /** The saved report the file came from (Reports, RPT-02), when it has a name. */

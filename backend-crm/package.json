@@ -44,6 +44,7 @@
     "@fontsource/noto-sans": "^5.3.0",
     "@prisma/adapter-mssql": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@zip.js/zip.js": "^2.25.1",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.5.1",
     "compression": "^1.8.2",
