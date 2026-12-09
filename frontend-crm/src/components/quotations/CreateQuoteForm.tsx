@@ -1,7 +1,7 @@
 'use client';
 
 import { NO_PAST_DATES } from '@/utils/pastDates';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import { FormProvider, type FieldErrors, type Path } from 'react-hook-form';
@@ -337,18 +337,48 @@ export function CreateQuoteForm({
     // The saved quotation (edit / view), through the query its page and drawer share (CRM-157): from a list, its row
     // draws the form at once and the record refreshes it; a refresh keeps what the user has changed. List rows carry
     // no line items (CRM-159): the Line items tab and Save wait for the record itself (`load.complete`).
+    const queryClient = useQueryClient();
     const editedId = isEdit ? quotationId : undefined;
     const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
     // Prints with its issuing company's template unless the user picks another (SAL-01).
     const companyTemplateId = useQuotationPdfTemplate(quotation?.company);
+    // Revise (CRM-349): the organization's and contact's current values, which replace the copy the revised version
+    // was saved with (that version keeps it). `null` until they have loaded for the quotation's links.
+    const [currentCustomer, setCurrentCustomer] = useState<{ key: string; values: Partial<QuotationFormData> } | null>(null);
+    const currentCustomerRef = useRef<Partial<QuotationFormData>>({});
     const load = useRecordFormSync(editedId, quotationQuery, (found, { keepEdits }) => {
         setQuotation(found);
-        const values = normalizeAddressFields<QuotationFormData>({ ...EMPTY_DEFAULTS, ...found, ...(isRevise ? revisionStart() : {}), ...initialData }, QUOTATION_ADDRESS_PAIRS);
+        const values = normalizeAddressFields<QuotationFormData>(
+            { ...EMPTY_DEFAULTS, ...found, ...(isRevise ? { ...revisionStart(), ...currentCustomerRef.current } : {}), ...initialData },
+            QUOTATION_ADDRESS_PAIRS
+        );
         // A refresh keeps the user's line items whole (with their totals), never mixed line by line with the record's.
         if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
         else reset(values);
     });
-    const loading = isEdit ? load.loading : creatingFromOpportunity;
+    const customerKey = isRevise && quotation ? `${quotation.id}|${quotation.organizationId ?? ''}|${quotation.contactId ?? ''}` : null;
+    useEffect(() => {
+        if (!customerKey || !quotation || currentCustomer?.key === customerKey) return;
+        let active = true;
+        // Fetched afresh (not a cached copy), so a change made a moment ago on the organization or contact shows.
+        const fresh = <T,>(query: { queryKey: readonly unknown[]; queryFn: () => Promise<T | null> }) =>
+            queryClient.fetchQuery({ ...query, staleTime: 0 }).catch(() => null);
+        Promise.all([
+            quotation.organizationId ? fresh(organizationDetailQuery(quotation.organizationId)) : null,
+            quotation.contactId ? fresh(contactDetailQuery(quotation.contactId)) : null,
+        ]).then(([organization, contact]) => {
+            if (!active) return;
+            const values = quotationService.currentCustomerValues(organization, contact);
+            currentCustomerRef.current = values;
+            // The form shows once these are in (the page waits below), so nothing the user typed is replaced.
+            reset(normalizeAddressFields<QuotationFormData>({ ...methods.getValues(), ...values }, QUOTATION_ADDRESS_PAIRS));
+            setCurrentCustomer({ key: customerKey, values });
+        });
+        return () => {
+            active = false;
+        };
+    }, [customerKey, quotation, currentCustomer?.key, queryClient, reset, methods]);
+    const loading = isEdit ? load.loading || (isRevise && currentCustomer?.key !== customerKey) : creatingFromOpportunity;
     // A new quotation starts with its issuing company's terms (Admin › Quotation Settings, SAL-01).
     useIssuingCompanyDefaults(methods, { enabled: mode === 'create', ready: !loading, keep: quoteDefaultsKeep(initialData) });
     const quotationMissing = Boolean(editedId) && quotationQuery.data === null;
@@ -364,7 +394,6 @@ export function CreateQuoteForm({
         }
     }, [quotationMissing, quotationLoadError, router, showToast]);
 
-    const queryClient = useQueryClient();
 
     useEffect(() => {
         if (isEdit) return;

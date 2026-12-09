@@ -149,6 +149,44 @@ export function buildQuotationDefaultsFromOpportunity(
 }
 
 /**
+ * A revision's customer fields as its organization and contact are now (CRM-349): a quotation keeps a copy of them,
+ * so a new version takes the records' current values instead of the copy the version it revises was saved with.
+ * Only what the records hold: no organization (or contact) record leaves its fields as they were, and the address is
+ * taken only when the organization has a complete one (otherwise the form keeps the quotation's, editable).
+ */
+export function currentCustomerValues(organization?: ExtendedOrganization | null, contact?: Contact | null): Partial<QuotationFormData> {
+    const values: Partial<QuotationFormData> = {};
+    if (organization) {
+        values.organizationName = organization.organizationName;
+        values.mailingName = organization.organizationName;
+        values.gstNumber = organization.gstNumber?.trim() ?? '';
+        const addr = resolveQuoteAddress(organization);
+        if (addr.hasCompleteAddress) {
+            Object.assign(values, {
+                billingAddress: addr.billingStreet,
+                billingCity: addr.billingCity,
+                billingState: addr.billingState,
+                billingPostalCode: addr.billingPostalCode,
+                billingCountry: addr.billingCountry || DEFAULT_COUNTRY_CODE,
+                shippingAddress: addr.shippingStreet,
+                shippingCity: addr.shippingCity,
+                shippingState: addr.shippingState,
+                shippingPostalCode: addr.shippingPostalCode,
+                shippingCountry: addr.shippingCountry || DEFAULT_COUNTRY_CODE,
+                copyAddressFromBilling: false,
+            } satisfies Partial<QuotationFormData>);
+        }
+    }
+    if (contact) {
+        values.contact = contact.name;
+        if (contact.mobile) values.contactNumber = contact.mobile;
+        const email = (contact.emailAddress?.find((e) => e.isPrimary) ?? contact.emailAddress?.[0])?.email;
+        if (email) values.contactEmail = email;
+    }
+    return values;
+}
+
+/**
  * Creates a quotation for an opportunity. The API advances the opportunity to "Proposal/Price Quote" in the same
  * transaction (unless it is already closed), so the opportunity's cache is refreshed too.
  */
@@ -183,6 +221,7 @@ export const quotationService = {
     buildQuotationDefaultsFromOpportunity,
     createQuotationFromOpportunity,
     resolveQuoteAddress,
+    currentCustomerValues,
     revise: reviseQuotation,
     versions: getQuotationVersions,
 };
