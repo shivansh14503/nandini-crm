@@ -15,9 +15,12 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string
     if (env.DATABASE_URL) return env.DATABASE_URL;
     if (!env.DB_SERVER) return undefined;
 
-    const encrypt = env.DB_ENCRYPT === 'true';
-    // Matches the previous mssql config: trust the cert by default only for unencrypted (local) servers.
-    const trustServerCertificate = env.DB_TRUST_SERVER_CERT ? env.DB_TRUST_SERVER_CERT === 'true' : !encrypt;
+    // Encrypted by default in production (CRM-340): DB_ENCRYPT=false is the only way to turn it off there.
+    const encrypt = env.DB_ENCRYPT ? env.DB_ENCRYPT === 'true' : env.NODE_ENV === 'production';
+    // DB_TRUST_SERVER_CERT wins. Unset: verify the certificate only when DB_ENCRYPT=true was asked for explicitly (as
+    // before); unencrypted local servers and the production default trust it, because company SQL Servers usually
+    // run on their own self-signed certificate (the traffic is still encrypted, see docs/system-design.md §9).
+    const trustServerCertificate = env.DB_TRUST_SERVER_CERT ? env.DB_TRUST_SERVER_CERT === 'true' : env.DB_ENCRYPT !== 'true';
 
     const params: Record<string, string | undefined> = {
         database: env.DB_DATABASE || 'CRM_DB',

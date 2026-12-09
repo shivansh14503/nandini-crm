@@ -4,6 +4,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { resolveDatabaseUrl } from './databaseUrl.js';
 import { configureSecretBox, parseKeyRing, SecretBoxError } from '../services/secretBox.js';
+import { configureFileCipher } from '../services/fileCipher.js';
 
 /** Used only outside production so local dev starts without a secret; production must set JWT_SECRET. */
 const DEV_JWT_SECRET = 'dev-only-insecure-jwt-secret-do-not-use-in-production';
@@ -166,6 +167,18 @@ const envSchema = z
             }
         }),
         /**
+         * Uploaded files (RecordFile, CRM-340): the key ring that encrypts file contents in the database
+         * (src/services/fileCipher.ts), written like INTEGRATIONS_ENCRYPTION_KEY. Unset → new files are stored
+         * unencrypted (start-up and System Health warn); malformed → start-up fails.
+         */
+        FILES_ENCRYPTION_KEY: z.preprocess(blankToUndefined, z.string().trim().optional()).superRefine((value, ctx) => {
+            try {
+                parseKeyRing(value);
+            } catch (err) {
+                ctx.addIssue({ code: 'custom', message: err instanceof SecretBoxError ? err.message : 'Invalid key ring.' });
+            }
+        }),
+        /**
          * Public base URL of this API as Google / Microsoft reach it (no trailing slash): calendar webhook URLs (P2-7)
          * are built from it. Default http://localhost:<PORT> outside production. Admin-managed calendar sync (P2-2b)
          * doesn't need it. Production: https://crm.nandiniinfosys.com.
@@ -270,6 +283,9 @@ const env = parsed.data;
 /** Parsed again here (the schema only validated it): the ring the secret box seals and opens with. */
 const integrationsKeyRing = parseKeyRing(env.INTEGRATIONS_ENCRYPTION_KEY);
 configureSecretBox(integrationsKeyRing);
+/** The ring uploaded files are encrypted with (null: stored unencrypted). */
+const filesKeyRing = parseKeyRing(env.FILES_ENCRYPTION_KEY);
+configureFileCipher(filesKeyRing);
 const publicApiUrl = (env.PUBLIC_API_URL ?? (env.NODE_ENV === 'production' ? undefined : `http://localhost:${env.PORT}`))?.replace(/\/+$/, '');
 
 /**
@@ -375,6 +391,11 @@ export const ENV = {
         PUBLIC_KEY: env.WEB_PUSH_PUBLIC_KEY ?? null,
         PRIVATE_KEY: env.WEB_PUSH_PRIVATE_KEY ?? null,
         SUBJECT: env.WEB_PUSH_SUBJECT ?? null,
+    },
+    /** Uploaded record files (CRM-340). */
+    FILES: {
+        /** Whether FILES_ENCRYPTION_KEY is set (new files are encrypted). */
+        ENCRYPTION_KEY_CONFIGURED: filesKeyRing !== null,
     },
     /** Booking links (Calendar Phase 4). */
     BOOKING: {

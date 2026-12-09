@@ -1038,7 +1038,8 @@ tab, Monitoring area), `backend-crm/src/modules/system-health/systemHealth.diagn
   side is shown.
 - **Readiness.** One line per thing production needs, ok / warning / info with an Open link: migrations, Redis,
   workers, outgoing email (and the morning summary when it is on but mail isn't), `APP_PUBLIC_URL` and
-  `PUBLIC_API_URL` on https, `INTEGRATIONS_ENCRYPTION_KEY`, `JWT_SECRET` not the development one, `AUDIT_DIGEST_DIR`,
+  `PUBLIC_API_URL` on https, `INTEGRATIONS_ENCRYPTION_KEY`, `FILES_ENCRYPTION_KEY` with no file left unencrypted, an
+  encrypted database connection (`CONNECTIONPROPERTY('encrypt_option')`), `JWT_SECRET` not the development one, `AUDIT_DIGEST_DIR`,
   a recent full backup (§3.6a), the PDF browser.
 - **Clear caches.** Deletes every Redis `cache:*` key (`invalidatePattern`), drops the in-process mail config and
   re-reads the job schedules (§3.6d). Rate limits, sessions, queues and heartbeats are not touched. Audited
@@ -4091,6 +4092,34 @@ flowchart TB
   `npm run phones:normalize` (a dry run: counts, lists the unparseable values), fix or accept what it lists, then
   `npm run phones:normalize -- --apply` (one audit entry per table, also when it stops partway). Safe to run again;
   never runs at start-up.
+
+### 9.0 Protecting stored data: file encryption and the database connection (CRM-340)
+
+Uploaded files (`RecordFile`: an opportunity's Upload Doc, development project files) live in SQL Server. Two layers
+protect them:
+
+- **Files encrypted at rest** (`services/fileCipher.ts`). `POST /api/files` encrypts the content with AES-256-GCM under
+  the active key of `FILES_ENCRYPTION_KEY` (same `k2:<b64>,k1:<b64>` ring format as `INTEGRATIONS_ENCRYPTION_KEY`, but
+  its own key), a random 12-byte IV per file, AAD `RecordFile:<id>`; `GET /api/files/:id` decrypts it. A database
+  copy or backup without the key holds no readable file. Without the key new files are stored unencrypted (start-up
+  warns, System Health shows it); files stored before keep working (`encKeyId` NULL). Neither the key nor file content
+  is ever logged. Set-up, once per environment:
+  1. `node -e "console.log('k1:'+require('crypto').randomBytes(32).toString('base64'))"` → `FILES_ENCRYPTION_KEY`
+     in the API's and the worker's `.env` (a different value from `INTEGRATIONS_ENCRYPTION_KEY`); keep a copy in the
+     company password manager with the backup restore notes: a lost key means the encrypted files are gone, also from
+     backups.
+  2. `npm run db:deploy` (adds `RecordFile.encKeyId`), restart the API and the worker.
+  3. Back up the database, then `npm run files:encrypt -- --dry-run` (counts) and `npm run files:encrypt` (one file
+     at a time, only rows unchanged meanwhile; safe to run again and while the CRM is in use).
+  Rotation: `FILES_ENCRYPTION_KEY=k2:<new>,k1:<old>`, restart, `npm run files:encrypt`, then drop `k1` and restart.
+- **Encrypted connection.** `DB_ENCRYPT` (or `encrypt=` in `DATABASE_URL`) turns on TLS between the API / worker and
+  SQL Server. Unset it is `true` in production and `false` in development; only `DB_ENCRYPT=false` turns it off in
+  production. With the production default the server's certificate is trusted as is (company SQL Servers usually
+  run on a self-signed one: traffic is encrypted, the server's identity is not checked); explicit `DB_ENCRYPT=true`
+  checks the certificate unless `DB_TRUST_SERVER_CERT=true`. Once SQL Server has a certificate the API machine trusts,
+  set `DB_TRUST_SERVER_CERT=false`.
+- **Access.** A file opens only for someone who may see a record it is on (§ API plan `GET /files/:id`).
+- Not yet (future steps): virus scanning of uploads, and moving file content out of the database into object storage.
 
 ### 9.1 Workers: reminders, the morning email and calendar sync need one
 

@@ -33,6 +33,7 @@
     "align:backend-names": "tsx scripts/alignBackendNames.ts",
     "perf:audit": "tsx scripts/auditPerfCheck.ts",
     "integrations:reencrypt": "tsx scripts/reencryptIntegrations.ts",
+    "files:encrypt": "tsx scripts/encryptRecordFiles.ts",
     "calendar:check-emails": "tsx scripts/checkUserEmails.ts",
     "followups:backfill": "tsx scripts/backfillFollowUpActivities.ts",
     "phones:normalize": "tsx scripts/normalizePhones.ts",

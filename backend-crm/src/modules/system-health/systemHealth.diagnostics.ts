@@ -192,7 +192,13 @@ export const diagnosticsService = {
             { label: 'Business time zone', value: ENV.BUSINESS_TIMEZONE },
         ];
 
-        const push = await pushKeys();
+        const [push, unencryptedFiles, dbConnectionEncrypted] = await Promise.all([
+            pushKeys(),
+            prisma.recordFile.count({ where: { encKeyId: null } }).catch(() => null),
+            prisma.$queryRaw<{ encrypted: string | null }[]>`SELECT CAST(CONNECTIONPROPERTY('encrypt_option') AS NVARCHAR(10)) AS [encrypted]`
+                .then((rows) => (rows[0]?.encrypted == null ? null : rows[0].encrypted.toUpperCase() === 'TRUE'))
+                .catch(() => null),
+        ]);
         const readiness = readinessChecks({
             production: process.env.NODE_ENV === 'production',
             mail: mailState,
@@ -200,6 +206,9 @@ export const diagnosticsService = {
             appPublicUrl: ENV.MAIL.APP_PUBLIC_URL,
             publicApiUrl: ENV.INTEGRATIONS.PUBLIC_API_URL,
             integrationsKey: ENV.INTEGRATIONS.KEY_CONFIGURED,
+            filesKey: ENV.FILES.ENCRYPTION_KEY_CONFIGURED,
+            unencryptedFiles,
+            dbConnectionEncrypted,
             auditDigestDirSet: ENV.AUDIT.DIGEST_DIR_CONFIGURED,
             backup: backups,
             workersLive: liveWorkers,
