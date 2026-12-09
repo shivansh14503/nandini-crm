@@ -22,7 +22,7 @@
 > `RecordMergeMove`, §4.39) and `20270123090000_duplicate_finder` (duplicate finder, DAT-02: `DuplicateDismissal`, §4.38),
 > as of 2026-12-04; before them `20270122090000_duplicate_rule_indexes` (duplicate rules, DAT-01 / Jira CRM-258: eight plain indexes on the
 > columns the rules match on, §5; the rules themselves are the company setting `data.duplicateRules`, §4.14
-> `ModuleSetting`; no table, no data change), as of 2026-12-04; before it `20270121090000_system_health` (Admin › Storage & Backups, DAT-07 / DAT-08 / Jira CRM-255 / CRM-256: new
+> `ModuleSetting`; no table, no data change), as of 2026-12-04; before it `20270121090000_system_health` (Admin › System Health, DAT-07 / DAT-08 / Jira CRM-255 / CRM-256: new
 > `DbSizeSnapshot`, `SystemHealthWarning` and `RestoreDrill` tables, §4.37), as of 2026-12-04; before it
 > `20270120090000_security_alerts` (security alerts, SEC-12 / Jira CRM-223: new `SecurityAlert` table, §4.36), as of
 > 2026-12-04; before it `20270119090000_quotation_product_category_required` (Jira CRM-253) and `20270118090000_quotation_revisions` (quotation revisions, Jira CRM-235 / 236 / 237 / 250: `Quotation.revisionOfId`,
@@ -65,7 +65,7 @@
 | Notifications & outgoing mail | `Notification` (navbar bell), `EmailLog` (every email the CRM sends) |
 | Email checks | `EmailValidationRun` |
 | Data tools | `MassAction` (Admin › Data › Mass Update runs, §4.35) |
-| Storage & backups | `DbSizeSnapshot` (daily database size), `SystemHealthWarning` (storage / backup warnings raised), `RestoreDrill` (restore drills logged), Admin › Storage & Backups, §4.37 |
+| Storage & backups | `DbSizeSnapshot` (daily database size), `SystemHealthWarning` (storage / backup warnings raised), `RestoreDrill` (restore drills logged), Admin › System Health, §4.37 |
 | Integrations | `IntegrationProvider` (Admin › Integrations), `CalendarConnection` (an employee's company calendar sync state, P2-2b), `CalendarSyncUser` (admin's per-person calendar choice, P2-2b), `CalendarWatchChannel` (a person's calendar webhook channel, P2-7) |
 | Booking links | `BookingLink` (an employee's public scheduling page), `BookingLinkBooking` (one booking made on it), Calendar Phase 4 |
 
@@ -1454,7 +1454,7 @@ with their audit entry; kept as history (never deleted, no retention job; a hand
 the cooldown). Not a ledger table (its status changes): who raised, acknowledged and resolved each alert is also in
 `AuditLog`. No foreign keys: usernames as in the audit log.
 
-### 4.37 `DbSizeSnapshot`, `SystemHealthWarning`, `RestoreDrill` (Admin › Storage & Backups, DAT-07 / DAT-08)
+### 4.37 `DbSizeSnapshot`, `SystemHealthWarning`, `RestoreDrill` (Admin › System Health, DAT-07 / DAT-08)
 
 Migration `20270121090000_system_health` (as of 2026-12-04; module `backend-crm/src/modules/system-health`;
 system-design §3.6a). The live figures on the page (file sizes, biggest tables, backup history) are read from SQL

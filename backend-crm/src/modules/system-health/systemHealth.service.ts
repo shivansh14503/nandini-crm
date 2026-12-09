@@ -28,7 +28,7 @@ import { loadHealthWarningSettings, type HealthWarningSettings } from './systemH
 import { restoreDrillBodySchema } from './systemHealth.validator.js';
 
 /**
- * Admin › Storage & Backups (admin plan DAT-07 / DAT-08, Jira CRM-255 / CRM-256; docs/system-design.md §3.6a):
+ * Admin › System Health (admin plan DAT-07 / DAT-08, Jira CRM-255 / CRM-256; docs/system-design.md §3.6a):
  *   - `storage()`: how full the database is against its size limit (`effectiveStorageLimit`: an admin's own limit, else
  *     the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, else none), files, biggest tables, the audit
  *     log's size and growth, the daily size history (DbSizeSnapshot) with a projection, recent storage warnings;

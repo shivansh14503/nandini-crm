@@ -4,7 +4,7 @@ import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
 
 /**
- * Storage and backup warnings (admin plan DAT-07 / DAT-08; Admin › Storage & Backups › Warning settings): a company
+ * Storage and backup warnings (admin plan DAT-07 / DAT-08; Admin › System Health › Warning settings): a company
  * setting of the settings registry (Monitoring area; versioned saves, 409 on a stale screen, audited as Configuration).
  * Read by the hourly check (systemHealth.check.ts) and the Backups tab (`maxAgeHours`). Frontend
  * `types/systemHealth.types.ts` mirrors the key and limits (contractSync.test.ts checks).

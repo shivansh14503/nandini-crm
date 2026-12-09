@@ -250,7 +250,7 @@ function DrillsCard({ b, onLog }: { b: BackupStatus; onLog: () => void }) {
     );
 }
 
-/** Admin › Storage & Backups › Backups (DAT-08): the last backups from SQL Server's history, and restore drills. */
+/** Admin › System Health › Backups (DAT-08): the last backups from SQL Server's history, and restore drills. */
 export function BackupsPanel({ notify }: { notify: Notify }) {
     const query = useBackupStatus();
     // Still loading (undefined) counts as on, so the banner doesn't flicker.

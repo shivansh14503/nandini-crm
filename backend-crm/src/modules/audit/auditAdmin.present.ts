@@ -199,7 +199,7 @@ const MODULE_LABELS: Record<string, string> = {
     'admin-settings': 'Admin Settings',
     'security-groups': 'Security Groups',
     'mass-update': 'Mass Update',
-    'system-health': 'Storage & Backups',
+    'system-health': 'System Health',
     'auto-assignment': 'Auto-assignment',
     jobs: 'Jobs Monitor',
 };

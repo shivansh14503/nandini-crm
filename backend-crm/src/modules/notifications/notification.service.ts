@@ -62,7 +62,7 @@ export interface NotificationPage {
  * App route of the record a notification is about: activities open in the calendar's drawer. Page-level targets come
  * first: `admin-integrations` → Admin › Integrations › Calendar & email (calendar_sync_issue, integration_secret_expiring; the People tab filtered to calendar
  * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert);
- * `system-health` → Admin › Storage & Backups on the warning's tab (system_health; entityId `storage` | `backups`);
+ * `system-health` → Admin › System Health on the warning's tab (system_health; entityId `storage` | `backups`);
  * `jobs` → Admin › Jobs Monitor (workers_down).
  */
 export function notificationHref(entityModule: string | null, entityId: string | null): string {

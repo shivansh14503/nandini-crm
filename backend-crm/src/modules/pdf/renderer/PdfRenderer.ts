@@ -19,5 +19,10 @@ export interface PdfRenderInput {
  */
 export interface PdfRenderer {
     renderPdf(input: PdfRenderInput): Promise<Buffer>;
+    /**
+     * Admin › System Health › Diagnostics (SYS-03): starts the browser when it isn't running yet and says which one runs.
+     * Throws like a render when it can't start (the error names the cause).
+     */
+    check(): Promise<{ browser: string }>;
     shutdown(): Promise<void>;
 }

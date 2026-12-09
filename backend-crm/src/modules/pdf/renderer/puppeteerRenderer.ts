@@ -105,6 +105,11 @@ class PuppeteerPdfRenderer implements PdfRenderer {
         return this.browserPromise;
     }
 
+    async check(): Promise<{ browser: string }> {
+        const browser = await this.getBrowser();
+        return { browser: await browser.version() };
+    }
+
     async renderPdf(input: PdfRenderInput): Promise<Buffer> {
         const queuedAt = Date.now();
         return this.semaphore.run(async () => {

@@ -257,7 +257,7 @@ function SizeLimitField({
 }
 
 /**
- * Warning settings of Storage & Backups (DAT-07 / DAT-08): which warnings the hourly check raises and whether they are
+ * Warning settings of System Health (DAT-07 / DAT-08): which warnings the hourly check raises and whether they are
  * emailed. One company setting (`system.healthWarnings`, versioned: a save after another admin's answers 409).
  */
 export function HealthWarningSettingsDialog({ open, onClose, notify }: { open: boolean; onClose: () => void; notify: Notify }) {

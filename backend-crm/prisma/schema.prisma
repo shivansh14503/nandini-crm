@@ -1897,7 +1897,7 @@ model SecurityAlert {
   @@index([rule, subjectKey, createdAt])
 }
 
-/// One reading per day (UTC date) of the database size (Admin › Storage & Backups, DAT-07): the hourly check
+/// One reading per day (UTC date) of the database size (Admin › System Health, DAT-07): the hourly check
 /// (system-health/systemHealth.check.ts) upserts today's row, so the last reading of the day wins. Rows older than
 /// 400 days are deleted by the check. Feeds the 90-day history and the "months until full" projection.
 model DbSizeSnapshot {
@@ -1937,7 +1937,7 @@ model SystemHealthWarning {
   @@index([kind, createdAt])
 }
 
-/// A restore drill an admin logged on Admin › Storage & Backups (DAT-08): a backup restored to a test database to
+/// A restore drill an admin logged on Admin › System Health (DAT-08): a backup restored to a test database to
 /// prove backups work. Overdue when the last one is older than 90 days.
 model RestoreDrill {
   id               Int       @id @default(autoincrement())

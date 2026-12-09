@@ -198,7 +198,7 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
         key: 'system_health',
         name: 'Storage or backup warning',
         description:
-            'Sent to every admin of the Monitoring area when the database is 70% or 85% full against its size limit (the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, or a limit an admin set), or the last full backup is too old, if Email admins is on in the warning settings of Admin › Storage & Backups.',
+            'Sent to every admin of the Monitoring area when the database is 70% or 85% full against its size limit (the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, or a limit an admin set), or the last full backup is too old, if Email admins is on in the warning settings of Admin › System Health.',
         status: 'active',
         // The page link is plain text in the body: it is no credential (only Monitoring admins can open it).
         hasLink: false,
@@ -213,7 +213,7 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             {
                 key: 'action',
                 label: 'What to do',
-                sample: 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no such cap).',
+                sample: 'Open System Health to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no such cap).',
             },
             { key: 'time', label: 'Checked at', sample: 'Fri, 4 Dec 2026, 11:46 am IST' },
             { key: 'pageUrl', label: 'Page link', sample: 'https://crm.nandiniinfosys.com/admin/system-health?tab=storage' },
@@ -221,10 +221,10 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
         defaults: {
             subject: 'CRM warning: {{title}}',
             heading: '{{title}}',
-            body: 'Hi {{firstName}},\n\n{{meaning}}\n\nWhat to do: {{action}}\n\nChecked at {{time}}.\n\nOpen Storage & Backups: {{pageUrl}}',
+            body: 'Hi {{firstName}},\n\n{{meaning}}\n\nWhat to do: {{action}}\n\nChecked at {{time}}.\n\nOpen System Health: {{pageUrl}}',
             buttonLabel: null,
             afterButton: null,
-            footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The warning settings are on Admin › Storage & Backups.',
+            footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The warning settings are on Admin › System Health.',
         },
     },
     web_form_thank_you: {

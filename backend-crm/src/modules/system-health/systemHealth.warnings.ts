@@ -75,7 +75,7 @@ export function warningNotifications(
         username: r.username,
         kind: 'system_health',
         title: warning.title,
-        body: `${meaning} Open Storage & Backups for details.`,
+        body: `${meaning} Open System Health for details.`,
         entityModule: SYSTEM_HEALTH_ENTITY_MODULE,
         entityId: warningTab(kind),
         actor: 'system',

@@ -356,7 +356,7 @@ function AuditMonthsCard({ s }: { s: StorageStatus }) {
 }
 
 /**
- * Admin › Storage & Backups › Storage (DAT-07): database size against the size limit in force (CRM-259: a limit set by
+ * Admin › System Health › Storage (DAT-07): database size against the size limit in force (CRM-259: a limit set by
  * an admin, else the SQL Server Express cap of 10 GB, 50 GB from SQL Server 2025, else none).
  */
 export function StoragePanel() {

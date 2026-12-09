@@ -222,7 +222,7 @@ app.use('/api/auto-assignment', autoAssignRouter);
 app.use('/api/duplicates', duplicateRouter);
 app.use('/api/record-merge', recordMergeRouter);
 app.use('/api/admin/duplicate-rules', duplicateRulesAdminRouter);
-// Admin › Storage & Backups (DAT-07 / DAT-08): database size against the Express cap, backup status, restore drills.
+// Admin › System Health (DAT-07 / DAT-08): database size against the Express cap, backup status, restore drills.
 app.use('/api/admin/system-health', systemHealthRouter);
 app.use('/api/table-filters', tableFilterRouter);
 // Reports (RPT-02): saved table and summary reports on one module, run through its list engine.

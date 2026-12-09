@@ -131,7 +131,7 @@ export const ROUTES = {
     ADMIN_INTEGRATIONS: '/admin/integrations',
     AUDIT_LOG: '/admin/audit-log',
     /**
-     * Admin › Storage & Backups (DAT-07 / DAT-08): database size against the SQL Server Express limit, biggest tables,
+     * Admin › System Health (DAT-07 / DAT-08): database size against the SQL Server Express limit, biggest tables,
      * last backups and restore drills (`?tab=storage|backups`). `system_health` notifications land here.
      */
     ADMIN_SYSTEM_HEALTH: '/admin/system-health',
