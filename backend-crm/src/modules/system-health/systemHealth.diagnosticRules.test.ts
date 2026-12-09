@@ -49,6 +49,7 @@ describe('diagnostics rules (SYS-03)', () => {
         workersLive: 1,
         redisUp: true,
         pdfOk: true,
+        push: 'ok',
         usingDevJwtSecret: false,
         migrationsPending: 0,
         ...over,
@@ -72,6 +73,9 @@ describe('diagnostics rules (SYS-03)', () => {
         assert.equal(by.backups.status, 'warning');
         assert.match(by.migrations.message, /2 migration/);
         assert.equal(readinessChecks(facts({ production: false, appPublicUrl: 'http://localhost:3000' })).find((c) => c.key === 'appUrl')?.status, 'info');
+        const push = readinessChecks(facts({ push: 'no_keys' })).find((c) => c.key === 'push');
+        assert.equal(push?.status, 'info');
+        assert.equal(push?.href, '/admin/notifications');
     });
 
     it('redacts secrets and URL credentials, keeps the rest', () => {

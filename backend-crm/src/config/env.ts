@@ -141,6 +141,15 @@ const envSchema = z
         MAIL_FROM: z.string().trim().min(3).default('Nandini CRM <crm@nandiniinfosys.com>'),
         /** Address of the web app as users open it, for links in emails. Defaults to CLIENT_ORIGIN. */
         APP_PUBLIC_URL: z.preprocess(blankToUndefined, z.url().optional()),
+        /**
+         * Browser push (COM-02): a VAPID key pair (base64url, `npx web-push generate-vapid-keys`). Both unset → the CRM
+         * generates a pair once and keeps it in the database, sealed with INTEGRATIONS_ENCRYPTION_KEY (push is off when
+         * that key isn't set either). Set both or neither.
+         */
+        WEB_PUSH_PUBLIC_KEY: optionalText,
+        WEB_PUSH_PRIVATE_KEY: optionalText,
+        /** Contact the push services may use (`mailto:` or https URL); default mailto: of MAIL_FROM's address. */
+        WEB_PUSH_SUBJECT: optionalText,
         /** EmailLog rows older than this many days are deleted nightly. */
         EMAIL_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(180),
 
@@ -243,6 +252,9 @@ const envSchema = z
                 path: ['JWT_SECRET'],
                 message: 'JWT_SECRET must be set to at least 32 characters in production.',
             });
+        }
+        if (Boolean(env.WEB_PUSH_PUBLIC_KEY) !== Boolean(env.WEB_PUSH_PRIVATE_KEY)) {
+            ctx.addIssue({ code: 'custom', path: ['WEB_PUSH_PRIVATE_KEY'], message: 'Set both WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY, or neither.' });
         }
     });
 
@@ -357,6 +369,12 @@ export const ENV = {
         /** Base of links in emails, without a trailing slash. */
         APP_PUBLIC_URL: (env.APP_PUBLIC_URL ?? env.CLIENT_ORIGIN).replace(/\/+$/, ''),
         LOG_RETENTION_DAYS: env.EMAIL_LOG_RETENTION_DAYS,
+    },
+    /** Browser push (src/modules/push). Keys null = generated once and stored (push.keys.ts). */
+    WEB_PUSH: {
+        PUBLIC_KEY: env.WEB_PUSH_PUBLIC_KEY ?? null,
+        PRIVATE_KEY: env.WEB_PUSH_PRIVATE_KEY ?? null,
+        SUBJECT: env.WEB_PUSH_SUBJECT ?? null,
     },
     /** Booking links (Calendar Phase 4). */
     BOOKING: {

@@ -22,6 +22,7 @@ export const EMAIL_TEMPLATE_KEYS = [
     'web_form_thank_you',
     'dev_project_update',
     'dev_project_reminder',
+    'notification',
 ] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
@@ -282,6 +283,29 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: 'You get this reminder because you created or develop this project in {{appName}}.',
+        },
+    },
+    notification: {
+        key: 'notification',
+        name: 'Notification',
+        description:
+            'The email copy of a bell notification (activity reminders, assignments and invitations, contract renewals, bookings, calendar problems, records transferred…), sent for the types whose Email switch is on in Admin › Notifications, unless the person turned it off on My Profile › Notifications. Types with an email of their own (security alerts, storage warnings, development projects) keep theirs.',
+        status: 'active',
+        hasLink: false,
+        mergeFields: [
+            ...COMMON,
+            { key: 'title', label: 'Notification', sample: 'Reminder: Demo call with SHARMA TRADERS' },
+            { key: 'details', label: 'Details', sample: 'Today, 3:00 pm · Call · SHARMA TRADERS' },
+            { key: 'type', label: 'Notification type', sample: 'Activity reminders' },
+            { key: 'url', label: 'Link', sample: 'https://crm.nandiniinfosys.com/calendar?activity=0b6c…' },
+        ],
+        defaults: {
+            subject: '{{title}}',
+            heading: '{{title}}',
+            body: 'Hi {{firstName}},\n\n{{details}}\n\nOpen it in {{appName}}: {{url}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this email because email is on for {{type}} in {{appName}}. You can turn it off on My Profile › Notifications if your admin allows it.',
         },
     },
 };

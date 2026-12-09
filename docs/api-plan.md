@@ -483,9 +483,14 @@ ISO). `SessionDto`: `{ id (the session's JWT id), current, ip, userAgent, device
 first save that changes something; no row = every default (the behaviour before Phase 3).
 
 ```ts
-type InAppNotificationKind = 'activity_reminder' | 'activity_assigned' | 'activity_invited' | 'contract_renewal';
+type NotificationChannel = 'bell' | 'email' | 'push';
+interface NotificationChoiceDto {                              // COM-02: one per type the admin lets people change
+  kind: NotificationKind; group: string; label: string; description: string;
+  channels: { email: boolean; push: boolean };                 // which extra channels the admin turned on for the type
+  values: Record<NotificationChannel, boolean>;                // the user's own switches (true when never changed)
+}
 interface PreferencesDto {
-  inApp: Record<InAppNotificationKind, boolean>;               // false = no bell row of that kind is created
+  notifications: NotificationChoiceDto[];                      // in catalog order; [] = the admin decides everything
   morningSummaryEmail: boolean;
   defaultReminder: ActivityReminder | 'none' | null;          // null = company default (pre-fills new activities only)
   outOfOffice: { from: string; to: string; message: string | null; active: boolean } | null; // null when none or ended
@@ -495,15 +500,17 @@ interface PreferencesDto {
   updatedAt: string | null;                                    // null = never saved
 }
 interface PreferencesPatch {                                   // every key optional; {} changes nothing
-  inApp?: Partial<Record<InAppNotificationKind, boolean>>;
+  notifications?: Partial<Record<NotificationKind, { bell?: boolean; email?: boolean; push?: boolean }>>;
   morningSummaryEmail?: boolean;
   defaultReminder?: ActivityReminder | 'none' | null;
   outOfOffice?: { from: string; to: string; message?: string | null } | null; // null clears all three columns
 }
 ```
 
-- Unknown keys (top-level or nested) → `400 VALIDATION_ERROR`. Switches: `"<Row label>" must be on or off.` (row
-  labels Activity reminders, Assignments, Invitations, Contract renewals, Morning summary email). `defaultReminder`:
+- Unknown keys (top-level or nested) → `400 VALIDATION_ERROR`. Switches: `"<Label>" must be on or off.` (Bell, Email,
+  Browser push, Morning summary email); an unknown notification type → "Unknown notification type.". A type the admin
+  doesn't let people change (Admin › Notifications, "People may turn it off" off) → `400 VALIDATION_ERROR` "Your admin
+  doesn't let you change "<Type>".". Only switches turned off are stored (`UserPreference.notificationsJson`). `defaultReminder`:
   one of the 8 reminder labels, `'none'` or `null`, else "Pick a reminder from the list.".
 - `outOfOffice`: `from` / `to` are `YYYY-MM-DD` ("Start Date must be a valid date (YYYY-MM-DD).", "End Date is
   required."), inclusive business-timezone days; `message` trimmed, ≤ 200 ("Message cannot exceed 200 characters."),
@@ -512,11 +519,11 @@ interface PreferencesPatch {                                   // every key opti
   days."; and only when the range differs from the stored one: "End Date cannot be in the past." (a start in the past
   is fine while the end is today or later), "Start Date must be within the next 365 days." (`preferences.rules.ts`,
   contract-tested with `frontend-crm/src/utils/notificationPreferences.ts`).
-- Kinds without a switch (`calendar_sync_issue`, `calendar_sync_error`, `calendar_invites_held`,
-  `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`, `system_health`) are not configurable and always deliver. Bell notifications keep
-  arriving while out of office; muting a kind stops new rows only (ones already in the bell stay).
+- Which types a user may change, and which channels each type has, is the admin's `notifications.center` setting
+  (§2.23). The bell off turns the whole type off for the user; email and browser push only follow the bell. Bell
+  notifications keep arriving while out of office; turning a type off stops new rows only (ones already in the bell stay).
 - Saves take the per-user lock `user:id:<id>` and are audited as User `UPDATE` with the changed columns (dates as
-  `YYYY-MM-DD`); no change → nothing written, no audit entry. An out-of-office change drops `cache:lookups:users:*`.
+  `YYYY-MM-DD`, switches as `notification.<kind>.<channel>`); no change → nothing written, no audit entry. An out-of-office change drops `cache:lookups:users:*`.
 
 **Notifications** (`/notifications`, `backend-crm/src/modules/notifications`, route header comment = source of truth;
 Calendar Phase 1 PR3). The navbar bell's rows: personal (every query is limited to the caller's username), not
@@ -1684,6 +1691,34 @@ dropdown customisation: a Sales setup admin may write those two dropdowns).
 
 `GET /api/quotations/:id/pdf` without a `templateId` prints with the quotation's issuing company's
 template (matched by name like the issuer details) while it is active, else the module default.
+
+### 2.23 Notification centre and browser notifications (COM-02, Jira CRM-338)
+
+Settings: the `notifications.center` setting (`GET / PUT /api/admin/settings/notifications.center`, Channels and
+integrations admin area, audited as Configuration): one entry per notification kind, `{ email: boolean, push: boolean,
+userChoice: boolean, alsoManager: boolean, alsoRoleIds: number[] }` (at most 20 roles). Missing kinds read as the
+default (email off, push on, "People may turn it off" on only for activity reminders, assignments, invitations and
+contract renewals, no extra people); unknown kinds are dropped; `email` is forced off for types that send their own
+email or none (Development Projects, Security alert, System health, Background jobs stopped). Errors carry the path
+`[kind, field]`.
+
+- **Email**: a type with `email` on also sends each bell row as an email (template `notification`, Admin › Email ›
+  Templates; merge fields `title`, `details`, `type`, `url`), queued with dedupe key `notify:<bell dedupeKey>`.
+- **Browser push**: a type with `push` on also shows the bell row as a browser notification on every device the
+  recipient turned on (below). Sent in the API / worker process right after the rows are written; never blocks them.
+- **Also notify**: `alsoManager` gives the recipient's manager (`Users.reportsTo`) a copy, `alsoRoleIds` every active
+  user of those roles; the copy's body starts "For <names> ·" and has its own dedupe key `cc:<hash>:<user>`. A person
+  already a recipient gets nothing extra. Copies follow the copy-holder's own switches.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/admin/notifications` | Channels admins. → `{ types: [{ kind, group, label, description, recipients, email: 'switch' \| 'own' \| 'none', emailNote, emailHref, userChoiceDefault }], roles: [{ id, name }], push: { available, reason: 'no_keys' \| 'keys_unreadable' \| null, source: 'env' \| 'generated' \| null }, mail: { ready } }`: the catalog the Admin › Notifications page draws |
+| GET | `/api/me/push` | Any signed-in user. → `{ available, reason, publicKey (VAPID, null while unavailable), devices: [{ id, label, createdAt, lastSentAt }] }`, `Cache-Control: no-store` |
+| POST | `/api/me/push/subscriptions` | `{ endpoint (https, ≤ 2000), keys: { p256dh, auth } }` (the browser's `PushSubscription.toJSON()`) → `201` the device. The same endpoint again updates its row (and moves it to the caller). `400` "Browser notifications are not set up on the server yet." |
+| DELETE | `/api/me/push/subscriptions` | `{ endpoint }`: this browser turned off; no error when it wasn't on |
+| DELETE | `/api/me/push/devices/:id` | Removes one of the caller's devices; `404` "That device is not in your list." |
+| POST | `/api/me/push/test` | A test notification to every device of the caller → `{ sent, failed }`. `400` when push isn't set up or the caller has no device |
+| | | `POST` / `DELETE` routes answer `403 IMPERSONATION_FORBIDDEN` while an admin is signed in as the user |
 
 ## 3. Rate limits
 

@@ -10,7 +10,16 @@ import { businessToday } from '../../validators/notInPast.js';
 import { invalidateUserLookupCaches } from '../lookups/lookup.service.js';
 import { ACCOUNT_NOT_FOUND, lockUser } from '../profile/profile.service.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { IN_APP_NOTIFICATION_KINDS, IN_APP_PREFERENCE_COLUMN, PREFERENCE_DEFAULTS, type PreferenceValues } from './preferences.constants.js';
+import { notificationTypeOf } from '../notifications/notification.catalog.js';
+import type { NotificationKind } from '../notifications/notification.kinds.js';
+import { loadNotificationCenter, type NotificationCenterSettings } from '../notifications/notificationCenter.setting.js';
+import {
+    NOTIFICATION_CHANNELS,
+    parseNotificationChoices,
+    PREFERENCE_DEFAULTS,
+    serializeNotificationChoices,
+    type PreferenceValues,
+} from './preferences.constants.js';
 import { outOfOfficeRangeOf, PREFERENCE_SELECT, preferenceAuditSnapshot, toPreferencesDto, type PreferenceRow, type PreferencesDto } from './preferences.dto.js';
 import { outOfOfficeIssues } from './preferences.rules.js';
 import type { PreferencesPatch } from './preferences.validator.js';
@@ -23,12 +32,26 @@ import type { PreferencesPatch } from './preferences.validator.js';
 
 const OUT_OF_OFFICE_KEYS = ['outOfOfficeFrom', 'outOfOfficeTo', 'outOfOfficeMessage'] as const;
 
-/** The stored values with `patch` applied (keys left out stay as they are). */
+/** Types in the patch that the admin doesn't let users change (refused with a 400). */
+export function lockedNotificationKinds(patch: PreferencesPatch, center: NotificationCenterSettings): NotificationKind[] {
+    return (Object.keys(patch.notifications ?? {}) as NotificationKind[]).filter((kind) => !center[kind].userChoice);
+}
+
+/** The stored values with `patch` applied (keys left out stay as they are). A switch set back to on is dropped. */
 export function applyPreferencesPatch(before: PreferenceValues, patch: PreferencesPatch): PreferenceValues {
     const next: PreferenceValues = { ...before };
-    for (const kind of IN_APP_NOTIFICATION_KINDS) {
-        const value = patch.inApp?.[kind];
-        if (value !== undefined) next[IN_APP_PREFERENCE_COLUMN[kind]] = value;
+    if (patch.notifications) {
+        const choices = parseNotificationChoices(before.notificationsJson);
+        for (const [kind, switches] of Object.entries(patch.notifications) as [NotificationKind, Partial<Record<(typeof NOTIFICATION_CHANNELS)[number], boolean>>][]) {
+            const channels = { ...choices[kind] };
+            for (const channel of NOTIFICATION_CHANNELS) {
+                const value = switches?.[channel];
+                if (value === true) delete channels[channel];
+                else if (value === false) channels[channel] = false;
+            }
+            choices[kind] = channels;
+        }
+        next.notificationsJson = serializeNotificationChoices(choices);
     }
     if (patch.morningSummaryEmail !== undefined) next.emailMorningSummary = patch.morningSummaryEmail;
     if (patch.defaultReminder !== undefined) next.defaultReminder = patch.defaultReminder;
@@ -51,6 +74,9 @@ const valuesOf = (row: PreferenceRow): PreferenceValues => {
 
 const mailSwitches = () => ({ summaryEnabled: jobSchedules().morningSummary.enabled, mailEnabled: isMailConfigured() });
 
+const lockedMessage = (kinds: NotificationKind[]) =>
+    `Your admin doesn't let you change ${kinds.map((kind) => `"${notificationTypeOf(kind).label}"`).join(', ')}.`;
+
 export const preferencesService = {
     async get(user: AuthUser): Promise<PreferencesDto> {
         const row = await prisma.user.findUnique({
@@ -58,7 +84,8 @@ export const preferencesService = {
             select: { onLeave: true, email: true, preference: { select: PREFERENCE_SELECT } },
         });
         if (!row) throw HttpError.unauthorized(ACCOUNT_NOT_FOUND);
-        return toPreferencesDto(row.preference, { today: businessToday(), onLeave: row.onLeave, email: row.email, ...mailSwitches() });
+        const center = await loadNotificationCenter();
+        return toPreferencesDto(row.preference, { center, today: businessToday(), onLeave: row.onLeave, email: row.email, ...mailSwitches() });
     },
 
     /**
@@ -67,6 +94,14 @@ export const preferencesService = {
      */
     async update(user: AuthUser, patch: PreferencesPatch): Promise<PreferencesDto> {
         const today = businessToday();
+        const center = await loadNotificationCenter();
+        const locked = lockedNotificationKinds(patch, center);
+        if (locked.length > 0) {
+            throw new HttpError(lockedMessage(locked), StatusCodes.BAD_REQUEST, {
+                code: 'VALIDATION_ERROR',
+                errors: locked.map((kind) => ({ message: lockedMessage([kind]), path: ['notifications', kind] })) satisfies ApiFieldError[],
+            });
+        }
         const { account, row, outOfOfficeChanged } = await runInTransaction(async (tx) => {
             await lockUser(tx, user.id);
             const account = await tx.user.findUnique({
@@ -100,6 +135,6 @@ export const preferencesService = {
         });
         // User lists carry the out-of-office dates ("Out of office until …" in pickers and Admin › Users).
         if (outOfOfficeChanged) await invalidateUserLookupCaches();
-        return toPreferencesDto(row, { today, onLeave: account.onLeave, email: account.email, ...mailSwitches() });
+        return toPreferencesDto(row, { center, today, onLeave: account.onLeave, email: account.email, ...mailSwitches() });
     },
 };

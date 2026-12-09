@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { ACTIVITY_REMINDERS } from '../activities/activity.schedule.js';
 import { requiredDate } from '../../validators/common.js';
 import { clearable } from '../profile/profile.validator.js';
-import { DEFAULT_REMINDER_NONE, OUT_OF_OFFICE_MESSAGE_MAX, type InAppNotificationKind } from './preferences.constants.js';
+import { NOTIFICATION_KINDS } from '../notifications/notification.kinds.js';
+import { DEFAULT_REMINDER_NONE, OUT_OF_OFFICE_MESSAGE_MAX } from './preferences.constants.js';
 
 /**
  * PATCH /api/me/preferences (My Profile › Notifications). Every key is optional (keys left out stay as they are; an
@@ -12,26 +13,15 @@ import { DEFAULT_REMINDER_NONE, OUT_OF_OFFICE_MESSAGE_MAX, type InAppNotificatio
 
 const onOff = (label: string) => z.boolean({ error: `"${label}" must be on or off.` });
 
-/** Row labels of My Profile › Notifications, used in the messages. */
-const IN_APP_LABELS: Readonly<Record<InAppNotificationKind, string>> = {
-    activity_reminder: 'Activity reminders',
-    activity_assigned: 'Assignments',
-    activity_invited: 'Invitations',
-    contract_renewal: 'Contract renewals',
-};
+/** One type's switches: bell, email, browser push (each optional; left out = unchanged). */
+const channelSwitches = z.strictObject(
+    { bell: onOff('Bell').optional(), email: onOff('Email').optional(), push: onOff('Browser push').optional() },
+    { error: (issue) => (issue.code === 'unrecognized_keys' ? undefined : 'Notification switches must be an object.') },
+);
 
 export const preferencesPatchSchema = z.strictObject({
-    inApp: z
-        .strictObject(
-            {
-                activity_reminder: onOff(IN_APP_LABELS.activity_reminder).optional(),
-                activity_assigned: onOff(IN_APP_LABELS.activity_assigned).optional(),
-                activity_invited: onOff(IN_APP_LABELS.activity_invited).optional(),
-                contract_renewal: onOff(IN_APP_LABELS.contract_renewal).optional(),
-            },
-            { error: (issue) => (issue.code === 'unrecognized_keys' ? undefined : 'In-app notification switches must be an object.') },
-        )
-        .optional(),
+    /** Per notification type (COM-02): only types the admin lets users change (the service refuses the others). */
+    notifications: z.partialRecord(z.enum(NOTIFICATION_KINDS, { error: 'Unknown notification type.' }), channelSwitches, { error: 'Notification switches must be an object.' }).optional(),
     morningSummaryEmail: onOff('Morning summary email').optional(),
     /** A reminder label, 'none' (No reminder) or null (company default). */
     defaultReminder: z

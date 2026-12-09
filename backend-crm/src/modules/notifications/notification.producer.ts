@@ -5,7 +5,10 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { truncate } from './notification.format.js';
-import { withoutMutedRecipients } from './notification.preferences.js';
+import { deliverChannels } from './notification.channels.js';
+import type { NotificationKind } from './notification.kinds.js';
+import { bellRows } from './notification.preferences.js';
+import { loadNotificationCenter } from './notificationCenter.setting.js';
 
 /**
  * Writes Notification rows (the navbar bell). Every row carries a dedupe key, one per event and recipient
@@ -13,75 +16,14 @@ import { withoutMutedRecipients } from './notification.preferences.js';
  * a sweep after the delayed job) never notifies twice. SQL Server has no `skipDuplicates`: the keys already stored are
  * read first and only the missing rows are inserted, in chunks under the 2,100-parameter limit.
  *
- * Every row goes through `withoutMutedRecipients` first: a recipient who turned that kind off in My Profile ›
- * Notifications gets no row (kinds without a switch, such as the calendar kinds below, always deliver).
+ * Every batch goes through `bellRows` first (notification.preferences.ts, COM-02): Admin › Notifications' "Also
+ * notify" adds copies for managers and roles, and a recipient who turned the type off on My Profile › Notifications (for
+ * types the admin lets users change) gets no row. Once rows are written their email and push copies go out
+ * (notification.channels.ts): `notify` sends them itself; after `insertMissingNotifications` the caller calls
+ * `deliverChannels` once its transaction committed.
  */
 
-/**
- * `calendar_sync_issue` (Calendar Phase 2 P2-2b): admins only. A calendar provider can't be used (entityModule
- * `admin-integrations`, entityId the provider), or the nightly digest of people whose calendar isn't syncing (entityId
- * `people:calendar_problem`). It opens Admin › Integrations. P2-2's `calendar_reconnect` is retired (its rows were
- * deleted by migration 20261128090000_calendar_admin_connect).
- *
- * P2-3b (the push engine, calendar-sync/sync.notifications.ts), system kinds that always deliver:
- *   - `calendar_sync_error` → the activity's owner: the calendar refused a change of that activity (entityModule
- *     `activities`; once per activity and business day).
- *   - `calendar_invites_held` → the owner (D41): someone else put guests on the owner's calendar event and nobody was
- *     invited (entityModule `activities`).
- *   - `integration_secret_expiring` → admins: a provider's client secret expires within 30 days (entityModule
- *     `admin-integrations`, entityId the provider; once a week).
- */
-/**
- * `booking_created` (Calendar Phase 4, booking links): a visitor booked a time on the owner's public booking page. Sent to
- * the link's owner (entityModule `activities`, entityId the booked activity, so it opens in the calendar). A system kind:
- * no preference switch, always delivered.
- */
-/**
- * `records_transferred` (SEC-11 leaver record transfer): "<n> records from <leaver> were moved to you", one per new owner
- * when the transfer run ends (mass-actions/massAction.runner.ts; dedupe key per run and owner). No record link
- * (entityModule / entityId null). A system kind: no preference switch, always delivered.
- */
-/**
- * `security_alert` (SEC-12 security alerts, security-alerts/securityAlert.service.ts): a security alert rule fired. Sent to
- * every active, non-group admin of the Monitoring area (entityModule `audit-log`, entityId the alert id: opens Admin ›
- * Audit Log › Alerts with the alert's drawer); dedupe key per alert and admin. A system kind: no preference switch,
- * always delivered, and never muted by quiet mode (a mass update's deletes still alert).
- */
-/**
- * `system_health` (DAT-07 / DAT-08 storage and backup warnings, system-health/systemHealth.warnings.ts): the database is
- * 70% / 85% full against the SQL Server Express cap, or the last full backup is too old. Sent to every active, non-group
- * admin of the Monitoring area (entityModule `system-health`, entityId the tab `storage` | `backups`: opens Admin ›
- * System Health on it); dedupe key per warning and admin. A system kind: no preference switch, always delivered.
- */
-/**
- * `workers_down` (SYS-02 jobs monitor, jobs/jobs.watch.ts): no background worker has beaten for 3 minutes while Redis is
- * up. Sent to every active, non-group admin of the Monitoring area (entityModule `jobs`, no entity id: opens Admin ›
- * Jobs Monitor); dedupe key per outage and admin. A system kind: no preference switch, always delivered.
- */
-/**
- * `dev_project_update` / `dev_project_reminder` (Development Projects, CRM-310, development-projects/devProject.notify.ts):
- * what happened on a project, to the people it concerns (creator, developer), and its reminders (a version waiting 2
- * working days for its test; past the Expected Close Date). entityModule `development-projects`, entityId the project.
- * System kinds: no preference switch (admins switch the reminders off in Admin › Development Projects).
- */
-export const NOTIFICATION_KINDS = [
-    'activity_reminder',
-    'activity_assigned',
-    'activity_invited',
-    'contract_renewal',
-    'calendar_sync_issue',
-    'calendar_sync_error',
-    'calendar_invites_held',
-    'integration_secret_expiring',
-    'booking_created',
-    'records_transferred',
-    'security_alert',
-    'system_health',
-    'workers_down',
-    'dev_project_update',
-    'dev_project_reminder',
-] as const;
-export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export { NOTIFICATION_KINDS, type NotificationKind } from './notification.kinds.js';
 
 export interface NotificationInput {
     /** Recipient (username). */
@@ -147,7 +89,7 @@ export function toNotificationData(row: NotificationInput, now: Date): Prisma.No
 }
 
 /** What the producer needs from Prisma: the root client or an interactive transaction. */
-export type NotificationDb = Pick<TransactionClient, 'notification' | 'userPreference'>;
+export type NotificationDb = Pick<TransactionClient, 'notification' | 'userPreference' | 'user' | 'role'>;
 
 /** The dedupe keys (lowercased) among `keys` that are already stored. */
 export async function storedKeys(db: NotificationDb, keys: readonly string[]): Promise<Set<string>> {
@@ -162,12 +104,13 @@ export async function storedKeys(db: NotificationDb, keys: readonly string[]): P
 /**
  * Inserts the rows whose dedupe key isn't stored yet, in chunks of at most NOTIFICATION_INSERT_CHUNK, and returns
  * them. A unique violation (another process inserted a key between the read and the insert) is thrown: inside a
- * transaction that rolls it back so the caller can retry; `notify` handles it outside one.
+ * transaction that rolls it back so the caller can retry; `notify` handles it outside one. The caller sends the email
+ * and push copies (`deliverChannels`) after its transaction commits.
  */
 export async function insertMissingNotifications(db: NotificationDb, rows: readonly NotificationInput[], now = new Date()): Promise<NotificationInput[]> {
     const unique = uniqueByKey(rows);
     if (unique.length === 0) return [];
-    const allowed = await withoutMutedRecipients(db, unique);
+    const allowed = uniqueByKey(await bellRows(db, unique, await loadNotificationCenter()));
     if (allowed.length === 0) return [];
     const stored = await storedKeys(db, allowed.map((row) => row.dedupeKey));
     const missing = allowed.filter((row) => !stored.has(keyOf(row.dedupeKey)));
@@ -213,7 +156,8 @@ export function dropUnreadCountsOnRedisReady(): void {
 export async function notify(rows: readonly NotificationInput[], db: NotificationDb = prisma, now = new Date()): Promise<{ created: number }> {
     const unique = uniqueByKey(rows);
     if (unique.length === 0) return { created: 0 };
-    const allowed = await withoutMutedRecipients(db, unique);
+    const center = await loadNotificationCenter();
+    const allowed = uniqueByKey(await bellRows(db, unique, center));
     if (allowed.length === 0) return { created: 0 };
     const stored = await storedKeys(db, allowed.map((row) => row.dedupeKey));
     const missing = allowed.filter((row) => !stored.has(keyOf(row.dedupeKey)));
@@ -243,5 +187,6 @@ export async function notify(rows: readonly NotificationInput[], db: Notificatio
     }
 
     await invalidateUnreadCounts(created.map((row) => row.username));
+    await deliverChannels(created, center);
     return { created: created.length };
 }

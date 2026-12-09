@@ -13,6 +13,7 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { DEFAULT_DISPLAY_FORMATS, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { sweepDevProjectReminders } from '../development-projects/devProject.notify.js';
 import { formatDay, formatTime, joinParts, onDay, relatedLabel, relativeDayWord, relativeTime } from './notification.format.js';
+import { deliverChannels } from './notification.channels.js';
 import { insertMissingNotifications, invalidateAllUnreadCounts, invalidateUnreadCounts, notify, type NotificationInput } from './notification.producer.js';
 import { notificationsQuiet } from './notification.quiet.js';
 
@@ -390,6 +391,7 @@ export async function deliverActivityReminder(activityId: string, now = new Date
         );
         if (inserted === null) continue;
         await invalidateUnreadCounts(inserted.map((item) => item.username));
+        await deliverChannels(inserted);
         return { outcome: stale ? 'stale' : 'delivered', notified: inserted.length };
     }
     return { outcome: 'conflict', notified: 0 };

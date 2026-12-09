@@ -73,6 +73,8 @@ import { recalculateLineItemTotalsOnceSafely } from './modules/shared/lineItemTo
 import { pdfAssetRouter, pdfSavedItemRouter, pdfTemplateRouter } from './modules/pdf/pdf.routes.js';
 import recordFileRouter from './modules/files/recordFile.routes.js';
 import profileRouter from './modules/profile/profile.routes.js';
+import pushRouter from './modules/push/push.routes.js';
+import notificationCenterRouter from './modules/notifications/notificationCenter.routes.js';
 import userPhotoRouter from './modules/profile/userPhoto.routes.js';
 import { seedPdfTemplatesSafely } from './modules/pdf/pdfTemplate.seed.js';
 import { shutdownPdfRenderer } from './modules/pdf/renderer/puppeteerRenderer.js';
@@ -234,9 +236,13 @@ app.use('/api/drawer-layouts', drawerLayoutRouter);
 app.use('/api/drawer-pieces', drawerPieceRouter);
 app.use('/api/notifications', notificationRouter);
 // My Profile (a photo upload is ≤ 512 KB, about 700 KB as base64, so it fits the global 1 MB parser).
+// Browser notifications of the signed-in user (COM-02), before the rest of /api/me.
+app.use('/api/me/push', pushRouter);
 app.use('/api/me', profileRouter);
 app.use('/api/user-photos', userPhotoRouter);
 app.use('/api/admin/integrations', integrationRouter);
+// Admin › Notifications (COM-02): the notification types and what the page needs besides the setting.
+app.use('/api/admin/notifications', notificationCenterRouter);
 app.use('/api/admin/web-forms', webFormRouter);
 app.use('/api/admin/jobs', jobsRouter);
 app.use('/api/admin/users', userAdminRouter);

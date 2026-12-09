@@ -19,7 +19,8 @@ import { VIDEO_PROVIDER_LABELS, safeJoinUrl, videoUnavailableMessage, type Calen
 import type { Interval } from '../calendar-sync/busy.intervals.js';
 import { holidayService } from '../holidays/holiday.service.js';
 import { loadCalendarSettings } from '../integrations/integration.settings.js';
-import { insertMissingNotifications, invalidateUnreadCounts } from '../notifications/notification.producer.js';
+import { deliverChannels } from '../notifications/notification.channels.js';
+import { insertMissingNotifications, invalidateUnreadCounts, type NotificationInput } from '../notifications/notification.producer.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import {
     BOOKING_ACTOR,
@@ -143,10 +144,11 @@ export const bookingDeps = {
         }
         return out;
     },
-    async afterCommit(rows: ActivityCommitRow[], owner: string): Promise<void> {
+    async afterCommit(rows: ActivityCommitRow[], owner: string, notifications: NotificationInput[]): Promise<void> {
         await bookingDeps.runActivityPostCommit(rows, BOOKING_ACTOR, { notify: false });
         await cacheService.invalidateEntityCaches('activities');
-        await invalidateUnreadCounts([owner]);
+        await invalidateUnreadCounts([owner, ...notifications.map((n) => n.username)]);
+        await deliverChannels(notifications);
     },
     now: () => new Date(),
 };
@@ -376,7 +378,7 @@ interface Attempt {
 }
 
 type BookingRef = { id: string; startAt: Date; endAt: Date; activityId: string };
-type AttemptResult = { kind: 'created'; booking: BookingRef; rows: ActivityCommitRow[] } | { kind: 'existing'; booking: BookingRef };
+type AttemptResult = { kind: 'created'; booking: BookingRef; rows: ActivityCommitRow[]; notifications: NotificationInput[] } | { kind: 'existing'; booking: BookingRef };
 
 /** One try of the booking transaction (see the module comment). */
 async function bookOnce(a: Attempt): Promise<AttemptResult> {
@@ -480,7 +482,7 @@ async function bookOnce(a: Attempt): Promise<AttemptResult> {
             select: { id: true, startAt: true, endAt: true, activityId: true },
         });
 
-        await insertMissingNotifications(
+        const notifications = await insertMissingNotifications(
             tx,
             [
                 {
@@ -497,7 +499,7 @@ async function bookOnce(a: Attempt): Promise<AttemptResult> {
             ],
             now,
         );
-        return { kind: 'created', booking, rows: [row] };
+        return { kind: 'created', booking, rows: [row], notifications };
     });
 }
 
@@ -629,7 +631,7 @@ export const bookingPublicService = {
             },
         );
         if (result.kind === 'created') {
-            await bookingDeps.afterCommit(result.rows, link.ownerUsername).catch((err: Error) => logger.warn({ err: err.message, linkId: link.id }, 'Booking: post-commit steps failed'));
+            await bookingDeps.afterCommit(result.rows, link.ownerUsername, result.notifications).catch((err: Error) => logger.warn({ err: err.message, linkId: link.id }, 'Booking: post-commit steps failed'));
         }
         // A new booking's link is only requested now (the push makes it after this answer): the page says the
         // organiser sends it. A raced resubmit reads what the first request's activity has.

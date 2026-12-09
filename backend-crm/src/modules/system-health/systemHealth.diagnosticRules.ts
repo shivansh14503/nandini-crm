@@ -80,6 +80,8 @@ export interface ReadinessFacts {
     workersLive: number;
     redisUp: boolean;
     pdfOk: boolean;
+    /** Browser push (COM-02): `ok` with a key pair in force, else why not. */
+    push: 'ok' | 'no_keys' | 'keys_unreadable';
     usingDevJwtSecret: boolean;
     migrationsPending: number;
 }
@@ -144,6 +146,17 @@ export function readinessChecks(f: ReadinessFacts): ReadinessCheckDto[] {
         f.integrationsKey ? 'ok' : 'warning',
         f.integrationsKey ? 'Set: provider keys and passwords are stored sealed.' : 'INTEGRATIONS_ENCRYPTION_KEY is not set: calendar, Gmail and connector keys cannot be saved.',
         '/admin/integrations',
+    );
+    add(
+        'push',
+        'Browser notifications',
+        f.push === 'ok' ? 'ok' : 'info',
+        f.push === 'ok'
+            ? 'Set up: people can turn on browser notifications on My Profile.'
+            : f.push === 'keys_unreadable'
+              ? 'The stored push keys cannot be opened (the encryption key changed). Set WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY.'
+              : 'Off: set INTEGRATIONS_ENCRYPTION_KEY (the CRM then makes its own push keys), or WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY.',
+        '/admin/notifications',
     );
     add(
         'jwtSecret',

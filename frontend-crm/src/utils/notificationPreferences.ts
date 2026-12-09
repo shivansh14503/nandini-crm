@@ -1,5 +1,5 @@
 /**
- * My Profile › Notifications: the configurable bell kinds and the out-of-office rules. Pure and dependency-free.
+ * My Profile › Notifications: the notification channels and the out-of-office rules. Pure and dependency-free.
  *
  * Mirrors backend-crm/src/modules/preferences/preferences.constants.ts and preferences.rules.ts, which the API enforces
  * (PATCH /api/me/preferences answers 400 VALIDATION_ERROR on `outOfOffice.from` / `outOfOffice.to` with the same
@@ -9,14 +9,12 @@
  */
 
 /**
- * Bell kinds a user can turn off. Kinds not listed here (the calendar kinds `calendar_sync_issue`, `calendar_sync_error`,
- * `calendar_invites_held`, `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`,
- * `system_health` (storage and backup warnings), `workers_down` (background jobs not running), `dev_project_update` /
- * `dev_project_reminder` (development project steps and reminders)) are not configurable and
- * always deliver (quiet mode doesn't hold `security_alert` or `system_health` back either).
+ * Where a notification reaches a user (COM-02): the bell, the generic notification email, browser push. Which types a
+ * user may change, and on which channels, comes from the API (PreferencesDto.notifications), set in Admin ›
+ * Notifications.
  */
-export const IN_APP_NOTIFICATION_KINDS = ['activity_reminder', 'activity_assigned', 'activity_invited', 'contract_renewal'] as const;
-export type InAppNotificationKind = (typeof IN_APP_NOTIFICATION_KINDS)[number];
+export const NOTIFICATION_CHANNELS = ['bell', 'email', 'push'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /** `defaultReminder` value for "No reminder" (null means "Company default"). */
 export const DEFAULT_REMINDER_NONE = 'none';

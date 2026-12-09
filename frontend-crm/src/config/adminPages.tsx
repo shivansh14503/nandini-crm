@@ -11,6 +11,7 @@ import DynamicFeedOutlinedIcon from '@mui/icons-material/DynamicFeedOutlined';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
+import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import DynamicFormOutlinedIcon from '@mui/icons-material/DynamicFormOutlined';
 import AlternateEmailOutlinedIcon from '@mui/icons-material/AlternateEmailOutlined';
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
@@ -302,6 +303,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Email templates', href: `${ROUTES.ADMIN_EMAIL}?tab=templates`, keywords: ['invite email', 'password reset email', 'merge fields'] },
             { label: 'Email queue', href: `${ROUTES.ADMIN_EMAIL}?tab=queue`, keywords: ['failed emails', 'retry', 'sent emails'] },
         ],
+    },
+    {
+        key: 'notifications',
+        area: 'channels',
+        title: 'Notifications',
+        description: 'Every notification the CRM sends, who gets it, and per type: an email copy, a browser notification, whether people may turn it off, and who else to notify (their manager, chosen roles).',
+        icon: <NotificationsActiveOutlinedIcon />,
+        href: ROUTES.ADMIN_NOTIFICATIONS,
+        highlights: ['Notification types', 'Email', 'Browser notifications', 'Also notify'],
+        keywords: ['notifications', 'bell', 'alerts', 'push', 'browser notifications', 'web push', 'desktop notifications', 'notification email', 'manager', 'escalation', 'who gets', 'recipients'],
     },
     {
         key: 'integrations',
