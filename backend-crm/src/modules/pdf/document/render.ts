@@ -265,7 +265,7 @@ function totalsHtml(block: BlockOf<'totals'>, ctx: RenderContext, theme: Theme, 
     return { html: `<table style="width:100%;border-collapse:collapse">${rows}</table>`, empty: rows === '' };
 }
 
-/** Title of a titled section (Terms & Conditions, Payment Terms, Bank Details): bold, coloured, with a rule under it. */
+/** Title of a titled section (Terms & Conditions, Payment Terms, Bank Details, Custom Fields): bold, coloured, with a rule under it. */
 function sectionTitle(text: string, color: string): string {
     return `<div style="font-weight:700;color:${color};border-bottom:1px solid ${BORDER};padding-bottom:0.5mm;margin-bottom:1mm;break-after:avoid;page-break-after:avoid">${escapeHtml(text)}</div>`;
 }
@@ -409,7 +409,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
         case 'customFields': {
             const list = Array.isArray(ctx.customList) ? (ctx.customList as { label?: unknown; value?: unknown }[]) : [];
             const rows = list.filter((r) => typeof r.label === 'string' && typeof r.value === 'string' && r.value !== '').map((r) => ({ label: String(r.label), value: multiline(String(r.value)) }));
-            const title = block.props.title ? `<div style="font-weight:700;color:${theme.accentColor};margin-bottom:1mm">${escapeHtml(block.props.title)}</div>` : '';
+            const title = block.props.title ? sectionTitle(block.props.title, theme.accentColor) : '';
             if (!rows.length) return { html: editor ? `${title}${placeholder('Custom fields with values appear here')}` : '', empty: true };
             return { html: `${title}${kvTable(rows, block.props.labelWidthPct, `color:${MUTED};font-weight:600;`, '', false)}`, empty: false };
         }
