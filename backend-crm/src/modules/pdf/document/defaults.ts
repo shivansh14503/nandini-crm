@@ -1,4 +1,4 @@
-import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, Style, Theme } from './schema.js';
+import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, Style, TableCell, TablePart, TableRow, Theme } from './schema.js';
 import { DOCUMENT_VERSION, SUMMARY_TOTAL_ROWS, withDescriptionUnderName } from './upgrades.js';
 
 /** Factories for new blocks / sections / documents and small helpers shared by templates and the builder. */
@@ -95,6 +95,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     bankDetails: 'Bank details',
     pageNumber: 'Page number',
     signature: 'Signature',
+    table: 'Table',
 };
 
 /** Short human name of a block for layer labels, breadcrumbs and version comparisons ("Title: Quotation"). */
@@ -129,6 +130,36 @@ export const DEFAULT_BANK_DETAIL_ROWS: BlockOf<'bankDetails'>['props']['rows'] =
     { key: 'upiId', label: 'UPI ID', visible: false },
     { key: 'swiftCode', label: 'SWIFT Code', visible: false },
 ];
+
+// ─── Table block pieces (CRM-371) ───────────────────────────────────────────────
+
+/** A fixed-text cell part. */
+export const newTableText = (text: string): TablePart => ({ id: newId('p'), kind: 'text', text, placement: 'below', sizePct: 100, bold: false, italic: false });
+
+/** A cell holding `parts` (none = empty). */
+export const newTableCell = (parts: TablePart[] = []): TableCell => ({ id: newId('t'), parts });
+
+/** A row of empty cells, one per column. */
+export const newTableRow = (columnCount: number): TableRow => ({ id: newId('r'), cells: Array.from({ length: columnCount }, () => newTableCell()) });
+
+/** A new Table block's grid: a heading row and two empty rows over three columns, drawn like the Line items table. */
+function newTableProps(): BlockOf<'table'>['props'] {
+    const head: TableRow = { id: newId('r'), cells: ['Heading 1', 'Heading 2', 'Heading 3'].map((text) => newTableCell([newTableText(text)])) };
+    return {
+        columns: Array.from({ length: 3 }, () => ({ id: newId('k') })),
+        head: [head],
+        body: [newTableRow(3), newTableRow(3)],
+        foot: [],
+        borders: 'grid',
+        borderColor: '#cbd5e1',
+        headBackground: 'accent',
+        headColor: '#ffffff',
+        zebra: false,
+        fontSize: 0,
+        cellPadding: 1.5,
+        repeatHead: true,
+    };
+}
 
 /** The Summary Breakdown's rows (Jira CRM-111): see SUMMARY_TOTAL_ROWS in upgrades.ts. */
 export const DEFAULT_TOTAL_ROWS: BlockOf<'totals'>['props']['rows'] = SUMMARY_TOTAL_ROWS.map((row) => ({ ...row }));
@@ -219,6 +250,8 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
             return { id, type, style: style({ textAlign: 'right', color: '#475569', fontSize: 8 }), props: { format: 'Page {page} of {total}' } };
         case 'signature':
             return { id, type, style: style(), props: { heightMm: 18, caption: 'Authorised Signatory', lineAbove: true, align: 'right' } };
+        case 'table':
+            return { id, type, style: style({ margin: { top: 2, right: 0, bottom: 2, left: 0 } }), props: newTableProps() };
     }
 }
 
@@ -266,6 +299,12 @@ export function cloneBlock(block: Block): Block {
     const copy = JSON.parse(JSON.stringify(block)) as Block;
     copy.id = newId('b');
     if (copy.type === 'detailsList') copy.props.rows = copy.props.rows.map((r) => ({ ...r, id: newId('r') }));
+    if (copy.type === 'table') {
+        copy.props.columns = copy.props.columns.map((c) => ({ ...c, id: newId('k') }));
+        for (const zone of ['head', 'body', 'foot'] as const) {
+            copy.props[zone] = copy.props[zone].map((row) => ({ ...row, id: newId('r'), cells: row.cells.map((cell) => ({ ...cell, id: newId('t'), parts: cell.parts.map((part) => ({ ...part, id: newId('p') })) })) }));
+        }
+    }
     return copy;
 }
 

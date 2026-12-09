@@ -75,6 +75,7 @@ export function registryRefs(registry: PdfFieldRegistry) {
     return {
         fieldTypes: new Map(registry.fields.map((f) => [f.path, f.type])),
         lineItemColumnKeys: new Set(registry.lineItemColumns.map((c) => c.key)),
+        lists: new Map(registry.lists.map((list) => [list.key, new Map<string, string>(list.fields.map((f) => [f.key, f.type]))])),
     };
 }
 

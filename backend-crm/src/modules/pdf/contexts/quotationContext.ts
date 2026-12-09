@@ -6,12 +6,12 @@ import { assertRecordAccess } from '../../shared/accessControl.js';
 import { lineItemsInclude } from '../../shared/lineItems.js';
 import { GST_TYPE_LABELS, lineItemSummary, lineItemTaxes, parseTaxRate, roundMoney, summaryTaxLines, sumTax, toDiscountType, toGstType, type GstType, type LineItemTax } from '../../shared/lineItemMath.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
-import type { DisplayFormats } from '../../company-formats/core/displayFormats.js';
+import { groupingLocale, type DisplayFormats } from '../../company-formats/core/displayFormats.js';
 import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, EXCHANGE_RATE_DECIMALS } from '../../currencies/currency.catalog.js';
-import type { PdfAddress, PdfContext, PdfLineItem } from '../pdf.types.js';
+import type { PdfAddress, PdfContext, PdfGstRate, PdfLineItem } from '../pdf.types.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
 
 /**
@@ -205,6 +205,28 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     const summary = lineItemSummary(source.lineItems, { lumpSumDiscount: t.lumpSumDiscount, roundOff: t.roundOff, gstType: t.gstType });
     const taxRows = gst ? summaryTaxLines(summary.taxes, t.gstType).map((line) => ({ ...line, amountFormatted: money(line.amount) })) : [];
     const signed = (value: number) => (value > 0 ? `+ ${money(value)}` : value < 0 ? `- ${money(-value)}` : money(0));
+    // GST by rate, for Table blocks (CRM-371): the same per-rate figures the totals add up, split the same way.
+    const splitTotals = t.gstType === 'CGST_SGST';
+    const gstRates: PdfGstRate[] = gst
+        ? summary.taxes.map((row) => ({
+              taxRate: rateText(row.rate),
+              taxableAmount: row.taxableValue,
+              taxableAmountFormatted: money(row.taxableValue),
+              cgstRate: splitTotals ? rateText(row.rate / 2) : '',
+              cgst: row.cgst,
+              cgstFormatted: splitTotals ? money(row.cgst) : '',
+              sgstRate: splitTotals ? rateText(row.rate / 2) : '',
+              sgst: row.sgst,
+              sgstFormatted: splitTotals ? money(row.sgst) : '',
+              igstRate: splitTotals ? '' : rateText(row.rate),
+              igst: row.igst,
+              igstFormatted: splitTotals ? '' : money(row.igst),
+              gstAmount: row.tax,
+              gstAmountFormatted: money(row.tax),
+              amountWithGst: roundMoney(row.taxableValue + row.tax),
+              amountWithGstFormatted: money(roundMoney(row.taxableValue + row.tax)),
+          }))
+        : [];
     const igst = sumTax(summary.taxes, 'igst');
     const cgst = sumTax(summary.taxes, 'cgst');
     const sgst = sumTax(summary.taxes, 'sgst');
@@ -297,8 +319,9 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         terms: source.terms,
         custom,
         customList,
+        gstRates,
         currency,
-        meta: { generatedAt: formatDateTime(new Date(), input.timeZone, formats), generatedBy: input.generatedBy },
+        meta: { generatedAt: formatDateTime(new Date(), input.timeZone, formats), generatedBy: input.generatedBy, numberLocale: groupingLocale(formats) },
     };
 }
 

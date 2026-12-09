@@ -1,0 +1,1280 @@
+{
+  "name": "synthetic-table",
+  "kind": "template",
+  "document": {
+    "version": 2,
+    "page": {
+      "size": "A4",
+      "orientation": "portrait",
+      "margins": {
+        "top": 12,
+        "right": 10,
+        "bottom": 18,
+        "left": 10,
+        "header": 0,
+        "footer": 6
+      },
+      "headerOn": "everyPage"
+    },
+    "theme": {
+      "accentColor": "#1d4ed8",
+      "textColor": "#1f2937",
+      "fontSize": 9.5,
+      "lineHeight": 1.4,
+      "companyName": "Nandini Infosys Pvt. Ltd.",
+      "companyAddress": "",
+      "companyPhone": "",
+      "companyEmail": "",
+      "companyGstin": "",
+      "companyWebsite": ""
+    },
+    "header": [],
+    "body": [
+      {
+        "id": "s1",
+        "style": {},
+        "columns": [
+          {
+            "id": "c1",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "tGst",
+                "type": "table",
+                "style": {
+                  "margin": {
+                    "top": 2,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "g1",
+                      "widthPct": 12
+                    },
+                    {
+                      "id": "g2"
+                    },
+                    {
+                      "id": "g3",
+                      "style": {
+                        "align": "right"
+                      }
+                    },
+                    {
+                      "id": "g4",
+                      "style": {
+                        "align": "right"
+                      }
+                    },
+                    {
+                      "id": "g5",
+                      "style": {
+                        "align": "right"
+                      }
+                    },
+                    {
+                      "id": "g6",
+                      "style": {
+                        "align": "right"
+                      }
+                    }
+                  ],
+                  "head": [
+                    {
+                      "id": "gh1",
+                      "cells": [
+                        {
+                          "id": "c1",
+                          "parts": [
+                            {
+                              "id": "p1",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "GST"
+                            }
+                          ],
+                          "rowSpan": 2
+                        },
+                        {
+                          "id": "c2",
+                          "parts": [
+                            {
+                              "id": "p2",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Taxable Amount"
+                            }
+                          ],
+                          "rowSpan": 2
+                        },
+                        {
+                          "id": "c3",
+                          "parts": [
+                            {
+                              "id": "p3",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Tax"
+                            }
+                          ],
+                          "colSpan": 4,
+                          "style": {
+                            "align": "center"
+                          }
+                        },
+                        {
+                          "id": "c4",
+                          "parts": []
+                        },
+                        {
+                          "id": "c5",
+                          "parts": []
+                        },
+                        {
+                          "id": "c6",
+                          "parts": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": "gh2",
+                      "cells": [
+                        {
+                          "id": "c7",
+                          "parts": []
+                        },
+                        {
+                          "id": "c8",
+                          "parts": []
+                        },
+                        {
+                          "id": "c9",
+                          "parts": [
+                            {
+                              "id": "p4",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "CGST"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c10",
+                          "parts": [
+                            {
+                              "id": "p5",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "SGST"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c11",
+                          "parts": [
+                            {
+                              "id": "p6",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "IGST"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c12",
+                          "parts": [
+                            {
+                              "id": "p7",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Total"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "body": [
+                    {
+                      "id": "gb",
+                      "cells": [
+                        {
+                          "id": "c13",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p8",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "taxRate"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c14",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p9",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "taxableAmount"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c15",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p10",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "cgst"
+                            },
+                            {
+                              "label": "@ ",
+                              "id": "p11",
+                              "placement": "below",
+                              "sizePct": 80,
+                              "bold": false,
+                              "italic": false,
+                              "color": "#64748b",
+                              "kind": "item",
+                              "key": "cgstRate"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c16",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p12",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "sgst"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c17",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p13",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "fallback": "-",
+                              "kind": "item",
+                              "key": "igst"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c18",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p14",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "gstAmount"
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "gstRates",
+                        "emptyText": "No GST on this quotation"
+                      }
+                    }
+                  ],
+                  "foot": [
+                    {
+                      "id": "gf",
+                      "cells": [
+                        {
+                          "id": "c19",
+                          "parts": [
+                            {
+                              "id": "p15",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Total"
+                            }
+                          ],
+                          "colSpan": 1
+                        },
+                        {
+                          "id": "c20",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p16",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "taxableAmount",
+                              "format": "currency"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c21",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p17",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "cgst",
+                              "format": "currency"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c22",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p18",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "sgst",
+                              "format": "currency"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c23",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p19",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "igst",
+                              "format": "currency"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c24",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p20",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "gstAmount",
+                              "format": "currency"
+                            }
+                          ]
+                        }
+                      ],
+                      "style": {
+                        "bold": true
+                      }
+                    }
+                  ],
+                  "borders": "grid",
+                  "borderColor": "#cbd5e1",
+                  "headBackground": "accent",
+                  "headColor": "#ffffff",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1.5,
+                  "repeatHead": true,
+                  "footBackground": "#eef2f7"
+                }
+              },
+              {
+                "id": "tLines",
+                "type": "table",
+                "style": {
+                  "margin": {
+                    "top": 2,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "l1",
+                      "widthPct": 8,
+                      "style": {
+                        "align": "center"
+                      }
+                    },
+                    {
+                      "id": "l2",
+                      "widthPct": 52
+                    },
+                    {
+                      "id": "l3",
+                      "style": {
+                        "align": "right"
+                      }
+                    },
+                    {
+                      "id": "l4",
+                      "style": {
+                        "align": "right"
+                      }
+                    }
+                  ],
+                  "head": [
+                    {
+                      "id": "lh",
+                      "cells": [
+                        {
+                          "id": "c25",
+                          "parts": [
+                            {
+                              "id": "p21",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "#"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c26",
+                          "parts": [
+                            {
+                              "id": "p22",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Item"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c27",
+                          "parts": [
+                            {
+                              "id": "p23",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Qty"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c28",
+                          "parts": [
+                            {
+                              "id": "p24",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Amount"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "body": [
+                    {
+                      "id": "lb",
+                      "cells": [
+                        {
+                          "id": "c29",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p25",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "rowNo"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c30",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p26",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "productName"
+                            },
+                            {
+                              "label": "",
+                              "id": "p27",
+                              "placement": "below",
+                              "sizePct": 85,
+                              "bold": false,
+                              "italic": true,
+                              "kind": "item",
+                              "key": "description"
+                            },
+                            {
+                              "label": "Warranty: ",
+                              "id": "p28",
+                              "placement": "below",
+                              "sizePct": 85,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "productCustom.warranty"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c31",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p29",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "quantity"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c32",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p30",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "amountWithGst"
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "lineItems",
+                        "sortBy": "amountWithGst",
+                        "sortDir": "desc",
+                        "limit": 3
+                      }
+                    }
+                  ],
+                  "foot": [
+                    {
+                      "id": "lf",
+                      "cells": [
+                        {
+                          "id": "c33",
+                          "parts": [
+                            {
+                              "label": "Items: ",
+                              "id": "p31",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "count",
+                              "format": "number"
+                            }
+                          ],
+                          "colSpan": 2
+                        },
+                        {
+                          "id": "c34",
+                          "parts": []
+                        },
+                        {
+                          "id": "c35",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p32",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "quantity",
+                              "format": "number"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c36",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p33",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "sum",
+                              "key": "amountWithGst",
+                              "format": "currency"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "lf2",
+                      "cells": [
+                        {
+                          "id": "c37",
+                          "parts": [
+                            {
+                              "id": "p34",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Lowest / highest / average line"
+                            }
+                          ],
+                          "colSpan": 2,
+                          "style": {
+                            "italic": true
+                          }
+                        },
+                        {
+                          "id": "c38",
+                          "parts": []
+                        },
+                        {
+                          "id": "c39",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p35",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "min",
+                              "key": "amountWithGst",
+                              "format": "currency"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c40",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p36",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "max",
+                              "key": "amountWithGst",
+                              "format": "currency"
+                            },
+                            {
+                              "label": "avg ",
+                              "id": "p37",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "aggregate",
+                              "fn": "avg",
+                              "key": "amountWithGst",
+                              "format": "currency"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "borders": "rows",
+                  "borderColor": "#cbd5e1",
+                  "headColor": "accent",
+                  "zebra": true,
+                  "fontSize": 8.5,
+                  "cellPadding": 1,
+                  "repeatHead": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "style": {},
+        "columns": [
+          {
+            "id": "c2",
+            "widthPct": 55,
+            "style": {},
+            "blocks": [
+              {
+                "id": "tFixed",
+                "type": "table",
+                "style": {
+                  "margin": {
+                    "top": 2,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "f1",
+                      "widthPct": 30,
+                      "style": {
+                        "bold": true,
+                        "background": "#f8fafc"
+                      }
+                    },
+                    {
+                      "id": "f2"
+                    }
+                  ],
+                  "head": [],
+                  "body": [
+                    {
+                      "id": "fb1",
+                      "cells": [
+                        {
+                          "id": "c47",
+                          "parts": [
+                            {
+                              "id": "p46",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Quotation"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c48",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p47",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "field",
+                              "path": "quotation.code"
+                            },
+                            {
+                              "label": "",
+                              "id": "p48",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "separator": " · ",
+                              "color": "accent",
+                              "kind": "field",
+                              "path": "quotation.date"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "fb2",
+                      "cells": [
+                        {
+                          "id": "c49",
+                          "parts": [
+                            {
+                              "id": "p49",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Customer"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c50",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p50",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "field",
+                              "path": "customer.organizationName"
+                            },
+                            {
+                              "label": "",
+                              "id": "p51",
+                              "placement": "below",
+                              "sizePct": 90,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "field",
+                              "path": "billing.full"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "fb3",
+                      "cells": [
+                        {
+                          "id": "c51",
+                          "parts": [
+                            {
+                              "id": "p52",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "PO Number"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c52",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p53",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "fallback": "Not given",
+                              "kind": "field",
+                              "path": "custom.cf_po_number"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "fb4",
+                      "cells": [
+                        {
+                          "id": "c53",
+                          "parts": [
+                            {
+                              "id": "p54",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Prepared by "
+                            },
+                            {
+                              "label": "",
+                              "id": "p55",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "kind": "field",
+                              "path": "salesPerson.fullName"
+                            }
+                          ],
+                          "colSpan": 2,
+                          "style": {
+                            "align": "right",
+                            "italic": true
+                          }
+                        },
+                        {
+                          "id": "c54",
+                          "parts": []
+                        }
+                      ]
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "grid",
+                  "borderColor": "#94a3b8",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1.5,
+                  "repeatHead": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "c3",
+            "widthPct": 45,
+            "style": {},
+            "blocks": [
+              {
+                "id": "tBank",
+                "type": "table",
+                "style": {
+                  "margin": {
+                    "top": 2,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "k1",
+                      "widthPct": 30
+                    },
+                    {
+                      "id": "k2"
+                    },
+                    {
+                      "id": "k3"
+                    }
+                  ],
+                  "head": [
+                    {
+                      "id": "kh",
+                      "cells": [
+                        {
+                          "id": "c41",
+                          "parts": [
+                            {
+                              "id": "p38",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Bank"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c42",
+                          "parts": [
+                            {
+                              "id": "p39",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "Account"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c43",
+                          "parts": [
+                            {
+                              "id": "p40",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "text",
+                              "text": "UPI"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "body": [
+                    {
+                      "id": "kb",
+                      "cells": [
+                        {
+                          "id": "c44",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p41",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "bankName"
+                            },
+                            {
+                              "label": "",
+                              "id": "p42",
+                              "placement": "below",
+                              "sizePct": 85,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "bankAddress"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c45",
+                          "parts": [
+                            {
+                              "label": "A/c ",
+                              "id": "p43",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "accountNo"
+                            },
+                            {
+                              "label": "IFSC ",
+                              "id": "p44",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "ifscCode"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c46",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p45",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "fallback": "-",
+                              "kind": "item",
+                              "key": "upiId"
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "company.bankAccounts"
+                      }
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "outer",
+                  "borderColor": "#cbd5e1",
+                  "headBackground": "#f1f5f9",
+                  "headColor": "#0f172a",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1.5,
+                  "repeatHead": false
+                },
+                "hideIfEmpty": true
+              },
+              {
+                "id": "tCustom",
+                "type": "table",
+                "style": {
+                  "margin": {
+                    "top": 2,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "u1",
+                      "widthPct": 35
+                    },
+                    {
+                      "id": "u2"
+                    }
+                  ],
+                  "head": [],
+                  "body": [
+                    {
+                      "id": "ub",
+                      "cells": [
+                        {
+                          "id": "c55",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p56",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "label"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "c56",
+                          "parts": [
+                            {
+                              "label": "",
+                              "id": "p57",
+                              "placement": "inline",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false,
+                              "kind": "item",
+                              "key": "value"
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "customList",
+                        "emptyText": "No custom fields"
+                      }
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "none",
+                  "borderColor": "#cbd5e1",
+                  "zebra": true,
+                  "fontSize": 0,
+                  "cellPadding": 1.5,
+                  "repeatHead": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "footer": [
+      {
+        "id": "s-l9meqy8m0d",
+        "style": {},
+        "columns": [
+          {
+            "id": "c-1tj4sp2vqg",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b-fv0yp5qhao",
+                "type": "pageNumber",
+                "style": {
+                  "textAlign": "right",
+                  "color": "#475569",
+                  "fontSize": 8
+                },
+                "props": {
+                  "format": "Page {page} of {total}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
