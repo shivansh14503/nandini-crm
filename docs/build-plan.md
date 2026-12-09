@@ -1123,7 +1123,8 @@ stays. Earlier entries below that mention partner companies are history.
       only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product
       Category editable on the revise form. Older versions stay deletable with Delete permission. Changed 2026-12-07
       (Jira CRM-289): the opportunity drawer no longer offers "Revise Quote" (CRM-250, removed with its
-      `opportunitySyncedAt` column); once a quotation exists its button is "View Quote", opening the latest version.
+      `opportunitySyncedAt` column); once a quotation exists its button is "View Quote", opening the latest version. Changed 2026-12-09 (Jira
+      CRM-349): the revise form takes the organization's and contact's current name, GST, address, number and email.
 - [ ] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9
 - [ ] SAL-04 Targets and forecast — L, Should, P9
 - [x] SAL-05 Web-to-lead forms — L, Should, P3. Jira CRM-287 (2026-12-07): Admin › Web Forms (`/admin/web-forms`)
