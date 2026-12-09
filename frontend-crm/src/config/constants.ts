@@ -119,6 +119,7 @@ export const ROUTES = {
     /** Admin › Quotation Settings (SAL-01): default Round Off and each issuing company's quotation defaults. */
     ADMIN_QUOTATION_SETTINGS: '/admin/quotation-settings',
     ADMIN_AUTO_ASSIGNMENT: '/admin/auto-assignment',
+    ADMIN_WORKFLOWS: '/admin/workflows',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */
     ADMIN_WEB_FORMS: '/admin/web-forms',
     /** Admin › Notifications (COM-02): per notification type its email, browser notification, user choice and extra recipients. */

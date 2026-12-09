@@ -1,0 +1,134 @@
+import type { ConditionField, ConditionGroup, ConditionOperator } from '@/lib/conditions/conditions';
+import type { MassFieldDto, MassFieldValue } from './massActions.types';
+
+/**
+ * Admin › Automation › Workflows (AUT-01, Jira CRM-341). Mirrors backend modules/workflows (workflow.constants.ts,
+ * workflow.core.ts, workflow.service.ts).
+ */
+
+/** The modules a workflow can watch (the Mass Update modules: development projects and documents are not offered). */
+export const WORKFLOW_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products'] as const;
+export type WorkflowModule = (typeof WORKFLOW_MODULES)[number];
+
+export const WORKFLOW_TRIGGERS = ['created', 'updated', 'saved', 'fieldChanged', 'date'] as const;
+export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGERS)[number];
+
+export const WORKFLOW_ACTIONS = ['setField', 'assign', 'createActivity', 'sendEmail', 'notify', 'webhook'] as const;
+export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
+
+export type DateDirection = 'before' | 'after';
+
+export const MAX_ACTIONS = 10;
+export const MAX_WATCHED_FIELDS = 20;
+export const MAX_DATE_OFFSET_DAYS = 365;
+export const MAX_DUE_DAYS = 365;
+export const DEFAULT_DAILY_CAP = 500;
+export const MAX_DAILY_CAP = 10000;
+export const MAX_NOTIFY_USERS = 50;
+export const MAX_NOTIFY_ROLES = 20;
+
+export type WorkflowTrigger =
+    | { type: 'created' }
+    | { type: 'updated' }
+    | { type: 'saved' }
+    | { type: 'fieldChanged'; fields: string[] }
+    | { type: 'date'; field: string; days: number; direction: DateDirection; hour: number };
+
+export interface NotifyAction {
+    type: 'notify';
+    owner: boolean;
+    manager: boolean;
+    users: string[];
+    roleIds: number[];
+    title: string;
+    message: string;
+}
+
+export type WorkflowAction =
+    | { type: 'setField'; fieldKey: string; value: MassFieldValue }
+    | { type: 'assign'; username: string }
+    | { type: 'createActivity'; activityType: string; subject: string; dueInDays: number; assignTo: 'owner' | 'user'; username: string | null; remarks: string | null }
+    | { type: 'sendEmail'; templateId: string }
+    | NotifyAction
+    | { type: 'webhook'; url: string };
+
+/** What the editor sends (create, update and "Test on a record"). */
+export interface WorkflowRuleInput {
+    name: string;
+    description: string | null;
+    isActive: boolean;
+    trigger: WorkflowTrigger;
+    conditions: ConditionGroup;
+    actions: WorkflowAction[];
+    runOnce: boolean;
+    dailyCap: number;
+}
+
+export interface WorkflowRule extends WorkflowRuleInput {
+    id: string;
+    module: WorkflowModule;
+    sortOrder: number;
+    createdBy: string;
+    updatedBy: string | null;
+    updatedAt: string;
+}
+
+export interface WorkflowOptions {
+    fields: ConditionField[];
+    settableFields: MassFieldDto[];
+    ownerLabel: string | null;
+    activityTypes: { value: string; label: string }[];
+    emailTemplates: { id: string; name: string; module: string }[] | null;
+    roles: { id: number; name: string }[];
+}
+
+export type ActionStatus = 'done' | 'skipped' | 'failed';
+
+export interface ActionResult {
+    type: WorkflowActionType;
+    status: ActionStatus;
+    message: string;
+}
+
+export interface ConditionRuleResult {
+    path: number[];
+    field: string;
+    op: ConditionOperator;
+    matched: boolean;
+}
+
+export interface WorkflowTestResult {
+    record: { id: string; label: string };
+    matched: boolean;
+    conditions: ConditionRuleResult[];
+    actions: ActionResult[] | null;
+}
+
+export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
+
+export interface WorkflowRunDetail {
+    trigger: string;
+    record: string;
+    depth: number;
+    conditions: ConditionRuleResult[];
+    actions: ActionResult[];
+    cap?: number;
+}
+
+export interface WorkflowRun {
+    id: string;
+    at: string;
+    module: string;
+    entityId: string;
+    ruleId: string | null;
+    ruleName: string | null;
+    outcome: RunOutcome;
+    result: string | null;
+    detail: WorkflowRunDetail;
+}
+
+export interface WorkflowRunPage {
+    items: WorkflowRun[];
+    nextCursor: string | null;
+}

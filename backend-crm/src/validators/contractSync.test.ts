@@ -103,6 +103,7 @@ import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySetting
 import { QUOTATION_SETTINGS } from '../modules/quotation-settings/quotationSettings.setting.js';
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
+import * as WF from '../modules/workflows/workflow.constants.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, HUB_CONNECTORS } from '../modules/integrations/connector.catalog.js';
@@ -1055,6 +1056,15 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual([...frontend.ASSIGN_METHODS], [...ASSIGN_METHODS]);
         assert.deepEqual(frontend.ASSIGN_METHOD_LABELS, ASSIGN_METHOD_LABELS);
         assert.deepEqual(frontend.defaultAutoAssignment(), defaultAutoAssignment());
+    });
+    it('frontend types/workflow.types.ts matches the workflow modules, triggers, actions and limits (AUT-01)', async () => {
+        const frontend = await loadFrontend<Record<string, unknown>>('types/workflow.types.ts');
+        assert.deepEqual(frontend.WORKFLOW_MODULES, [...WF.WORKFLOW_MODULES]);
+        assert.deepEqual(frontend.WORKFLOW_TRIGGERS, [...WF.WORKFLOW_TRIGGERS]);
+        assert.deepEqual(frontend.WORKFLOW_ACTIONS, [...WF.WORKFLOW_ACTIONS]);
+        assert.deepEqual(frontend.RUN_OUTCOMES, [...WF.RUN_OUTCOMES]);
+        for (const key of ['MAX_ACTIONS', 'MAX_WATCHED_FIELDS', 'MAX_DATE_OFFSET_DAYS', 'MAX_DUE_DAYS', 'DEFAULT_DAILY_CAP', 'MAX_DAILY_CAP', 'MAX_NOTIFY_USERS', 'MAX_NOTIFY_ROLES'] as const)
+            assert.equal(frontend[key], WF[key], key);
     });
     it('frontend types/integration.types.ts matches the connector catalog (INT-07)', async () => {
         const frontend = await loadFrontend<{

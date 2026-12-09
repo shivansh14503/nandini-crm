@@ -34,7 +34,7 @@ import {
     type AssignmentRuleInput,
     type AutoAssignModule,
 } from '@/types/autoAssignment.types';
-import { ConditionBuilder } from './ConditionBuilder';
+import { ConditionBuilder } from '@/components/settings/conditions/ConditionBuilder';
 
 const labelSx = { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.75 } as const;
 

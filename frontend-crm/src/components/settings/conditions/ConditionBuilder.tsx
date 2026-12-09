@@ -16,18 +16,22 @@ import {
     type ConditionRule,
 } from '@/lib/conditions/conditions';
 
-/** Operators an assignment rule offers: none of the "changed" tests (rules run when a record is created). */
+/** The "changed" tests: only rules that run on updates offer them (auto-assignment runs on create, workflows on updates too). */
 const CHANGE_OPS: ReadonlySet<ConditionOperator> = new Set(['changed', 'changed_to', 'changed_from']);
-const NO_VALUE: ReadonlySet<ConditionOperator> = new Set(['today', 'yesterday', 'tomorrow', 'this_week', 'this_month', 'last_7_days', 'last_30_days', 'next_7_days', 'empty', 'not_empty']);
+const NO_VALUE: ReadonlySet<ConditionOperator> = new Set(['today', 'yesterday', 'tomorrow', 'this_week', 'this_month', 'last_7_days', 'last_30_days', 'next_7_days', 'empty', 'not_empty', 'changed']);
 const DAY_COUNT: ReadonlySet<ConditionOperator> = new Set(['within_next_days', 'within_last_days', 'older_than_days']);
 const LIST_OPS: ReadonlySet<ConditionOperator> = new Set(['in', 'not_in']);
 
-export const operatorsFor = (field: ConditionField | undefined): ConditionOperator[] => (field ? OPERATORS_BY_KIND[field.kind].filter((op) => !CHANGE_OPS.has(op)) : []);
+/** Picks values from a list: "is any of" tests, and "changed to / from" on a dropdown. */
+const isListOp = (op: ConditionOperator, field: ConditionField | undefined) => LIST_OPS.has(op) || (field?.kind === 'options' && (op === 'changed_to' || op === 'changed_from'));
+
+export const operatorsFor = (field: ConditionField | undefined, allowChanges = false): ConditionOperator[] =>
+    field ? OPERATORS_BY_KIND[field.kind].filter((op) => allowChanges || !CHANGE_OPS.has(op)) : [];
 
 /** A new condition on `field` with its first operator. */
-export function newCondition(field: ConditionField): ConditionRule {
-    const op = operatorsFor(field)[0];
-    return LIST_OPS.has(op) ? { field: field.key, op, values: [] } : field.kind === 'boolean' ? { field: field.key, op, value: 'yes' } : { field: field.key, op, value: '' };
+export function newCondition(field: ConditionField, allowChanges = false): ConditionRule {
+    const op = operatorsFor(field, allowChanges)[0];
+    return isListOp(op, field) ? { field: field.key, op, values: [] } : field.kind === 'boolean' ? { field: field.key, op, value: 'yes' } : { field: field.key, op, value: '' };
 }
 
 const selectSx = { fontSize: '0.84rem', borderRadius: '8px', backgroundColor: 'var(--mui-palette-background-paper)' } as const;
@@ -39,23 +43,27 @@ interface ConditionBuilderProps {
     /** Messages by condition index (from `validateConditions`). */
     issues?: Record<number, string>;
     disabled?: boolean;
+    /** Offer "changed", "changed to" and "changed from" (rules that run when a record is updated). */
+    allowChanges?: boolean;
+    /** Shown while there are no conditions. */
+    emptyText?: string;
 }
 
 /**
- * The condition list of a rule (F-02 conditions, one level: the rule editor's needs): match all / any, then field,
+ * The condition list of a rule (F-02 conditions, one level: what the rule editors of auto-assignment and workflows need): match all / any, then field,
  * operator and value per condition, the value input following the field's kind. Nested groups made through the API are
  * kept and shown as one line.
  */
-export function ConditionBuilder({ value, onChange, fields, issues = {}, disabled }: ConditionBuilderProps) {
+export function ConditionBuilder({ value, onChange, fields, issues = {}, disabled, allowChanges = false, emptyText = 'No conditions: the rule takes every new record.' }: ConditionBuilderProps) {
     const byKey = new Map(fields.map((f) => [f.key, f]));
     const setAt = (i: number, rule: ConditionRule) => onChange({ ...value, conditions: value.conditions.map((c, j) => (j === i ? rule : c)) });
     const remove = (i: number) => onChange({ ...value, conditions: value.conditions.filter((_, j) => j !== i) });
-    const add = () => fields[0] && onChange({ ...value, conditions: [...value.conditions, newCondition(fields[0])] });
+    const add = () => fields[0] && onChange({ ...value, conditions: [...value.conditions, newCondition(fields[0], allowChanges)] });
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
             {value.conditions.length === 0 ? (
-                <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>No conditions: the rule takes every new record.</Typography>
+                <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>{emptyText}</Typography>
             ) : (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                     <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>Records where</Typography>
@@ -91,6 +99,7 @@ export function ConditionBuilder({ value, onChange, fields, issues = {}, disable
                         fields={fields}
                         issue={issues[i]}
                         disabled={disabled}
+                        allowChanges={allowChanges}
                         onChange={(rule) => setAt(i, rule)}
                         onRemove={() => remove(i)}
                     />
@@ -135,6 +144,7 @@ function ConditionRow({
     fields,
     issue,
     disabled,
+    allowChanges,
     onChange,
     onRemove,
 }: {
@@ -143,12 +153,13 @@ function ConditionRow({
     fields: readonly ConditionField[];
     issue?: string;
     disabled?: boolean;
+    allowChanges: boolean;
     onChange: (rule: ConditionRule) => void;
     onRemove: () => void;
 }) {
-    const ops = operatorsFor(field);
+    const ops = operatorsFor(field, allowChanges);
     const setOp = (op: ConditionOperator) => {
-        if (LIST_OPS.has(op)) onChange({ field: rule.field, op, values: rule.values ?? [] });
+        if (isListOp(op, field)) onChange({ field: rule.field, op, values: rule.values ?? [] });
         else if (NO_VALUE.has(op)) onChange({ field: rule.field, op });
         else onChange({ field: rule.field, op, value: field?.kind === 'boolean' ? (rule.value ?? 'yes') : '', ...(op === 'between' ? { value2: '' } : {}) });
     };
@@ -171,7 +182,7 @@ function ConditionRow({
                     disabled={disabled}
                     getOptionLabel={(f) => f.label}
                     isOptionEqualToValue={(a, b) => a.key === b.key}
-                    onChange={(_, next) => next && onChange(newCondition(next))}
+                    onChange={(_, next) => next && onChange(newCondition(next, allowChanges))}
                     renderInput={(params) => <TextField {...params} placeholder="Field" sx={inputSx} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Field' } }} />}
                     sx={{ minWidth: 0 }}
                 />
@@ -224,7 +235,7 @@ function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; 
         />
     );
 
-    if (field.kind === 'options' && LIST_OPS.has(rule.op)) {
+    if (field.kind === 'options' && isListOp(rule.op, field)) {
         const options = field.options ?? [];
         const picked = (rule.values ?? []).map((v) => options.find((o) => o.value.toLowerCase() === v.toLowerCase()) ?? { value: v, label: v });
         return (

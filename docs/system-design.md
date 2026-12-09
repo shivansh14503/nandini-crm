@@ -4783,3 +4783,11 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
 - **Test on a record.** The rule as being edited, on a saved record by id or number: the conditions and what each
   action would do, nothing written or sent ("changed" tests are false in a test).
 
+- **The page.** A Module picker, then Rules / Run log tabs (`components/settings/workflows`). Rules are cards with
+  When / If / Then in words, an on / off switch, Edit and Delete; drag a card by its grip to change the order. The
+  editor (full screen on phones) has Rule, When, If (the shared `ConditionBuilder`, `components/settings/conditions`,
+  with the "changed" tests only for update triggers), Then (actions added from a menu, dragged into order, each with
+  its own settings: Set a field reuses Mass Update's `MassValueInput`; subject, title and message have the merge field
+  picker of COM-01) and Limits sections, plus "Test on a record". The run log filters by rule and result and opens
+  each run's conditions and action messages. Frontend types `types/workflow.types.ts` are checked against the
+  backend constants by `contractSync.test.ts`.
