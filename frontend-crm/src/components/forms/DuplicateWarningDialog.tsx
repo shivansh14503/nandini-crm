@@ -3,6 +3,7 @@
 import React from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography, useMediaQuery, useTheme } from '@mui/material';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { RecordLink } from '@/components/common/RecordLink';
@@ -34,6 +35,11 @@ export interface DuplicateWarningDialogProps {
     canPick?: (match: DuplicateMatch) => boolean;
     /** Default "Save anyway". */
     confirmLabel?: string;
+    /**
+     * A Block rule refused the save (409 DUPLICATE_RECORD): the same list, in red, with only "Go back" (no "Save
+     * anyway"), so a refused save still shows which record it duplicates and links to it.
+     */
+    blocked?: boolean;
 }
 
 /** Outlined toolbar button (CLAUDE.md §3.1). */
@@ -162,12 +168,13 @@ function MatchItem({ match, showCode, onPick }: { match: DuplicateMatch; showCod
 }
 
 /**
- * "Possible duplicate" (DAT-01): the warn matches of a save's 409 DUPLICATE_WARNING, one row per record (module chip,
- * code and name linking to the record in a new tab, organization and owner, the field that matched). A record the
- * user can't open reads "A contact you can't open", without a link. "Save anyway" resends the save with the
- * acknowledgement; "Go back" keeps the form as it is. Full screen on phones; the list scrolls inside.
+ * "Possible duplicate" (DAT-01): the matches of a save's 409, one row per record (module chip, code and name linking
+ * to the record in a new tab, organization and owner, the field that matched). A record the user can't open reads "A
+ * contact you can't open", without a link. On a DUPLICATE_WARNING "Save anyway" resends the save with the
+ * acknowledgement; on a DUPLICATE_RECORD (`blocked`) the save can't go through and only "Go back" is offered. "Go back"
+ * keeps the form as it is. Full screen on phones; the list scrolls inside.
  */
-export function DuplicateWarningDialog({ open, matches, moreCount = 0, onCancel, onConfirm, onPick, canPick, confirmLabel = 'Save anyway' }: DuplicateWarningDialogProps) {
+export function DuplicateWarningDialog({ open, matches, moreCount = 0, onCancel, onConfirm, onPick, canPick, confirmLabel = 'Save anyway', blocked = false }: DuplicateWarningDialogProps) {
     const theme = useTheme();
     const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
     const showNumber = useShowRecordNumber();
@@ -206,21 +213,22 @@ export function DuplicateWarningDialog({ open, matches, moreCount = 0, onCancel,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            backgroundColor: 'var(--mui-palette-warning-soft)',
-                            border: '1px solid var(--mui-palette-warning-softBorder)',
-                            color: 'var(--crm-amber-700)',
+                            backgroundColor: blocked ? 'var(--mui-palette-error-soft)' : 'var(--mui-palette-warning-soft)',
+                            border: blocked ? '1px solid var(--mui-palette-error-softBorder)' : '1px solid var(--mui-palette-warning-softBorder)',
+                            color: blocked ? 'var(--mui-palette-error-main)' : 'var(--crm-amber-700)',
                             flexShrink: 0,
                         }}
                     >
-                        <WarningAmberRoundedIcon sx={{ fontSize: 20 }} />
+                        {blocked ? <ErrorOutlineRoundedIcon sx={{ fontSize: 20 }} /> : <WarningAmberRoundedIcon sx={{ fontSize: 20 }} />}
                     </Box>
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography component="h2" sx={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
-                            {plural ? 'Possible duplicates' : 'Possible duplicate'}
+                            {blocked ? 'Already in CRM' : plural ? 'Possible duplicates' : 'Possible duplicate'}
                         </Typography>
                         <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
-                            {plural ? 'These records look like the one you are saving.' : 'This record looks like the one you are saving.'} You can still save; the
-                            save is recorded in the audit log.
+                            {blocked
+                                ? `${plural ? 'These records already use' : 'This record already uses'} a value that must be unique, so this can't be saved. Change the value or open the existing record.`
+                                : `${plural ? 'These records look like the one you are saving.' : 'This record looks like the one you are saving.'} You can still save; the save is recorded in the audit log.`}
                         </Typography>
                     </Box>
                 </DialogTitle>
@@ -246,12 +254,14 @@ export function DuplicateWarningDialog({ open, matches, moreCount = 0, onCancel,
                     )}
                 </DialogContent>
                 <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.5, gap: 1, borderTop: '1px solid var(--mui-palette-border-light)', flexWrap: 'wrap' }}>
-                    <Button onClick={onCancel} sx={outlinedButtonSx}>
+                    <Button onClick={onCancel} sx={outlinedButtonSx} autoFocus={blocked}>
                         Go back
                     </Button>
-                    <Button onClick={onConfirm} variant="contained" sx={primaryButtonSx} autoFocus>
-                        {confirmLabel}
-                    </Button>
+                    {!blocked && (
+                        <Button onClick={onConfirm} variant="contained" sx={primaryButtonSx} autoFocus>
+                            {confirmLabel}
+                        </Button>
+                    )}
                 </DialogActions>
             </Dialog>
         </RaisedLayer>

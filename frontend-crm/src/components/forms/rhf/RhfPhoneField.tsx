@@ -4,7 +4,7 @@ import React from 'react';
 import { Autocomplete, Box, InputAdornment, TextField } from '@mui/material';
 import { useController, useFormContext, type FieldValues } from 'react-hook-form';
 import { FormField, fieldSx } from '../FormField';
-import { FieldNotice } from '../FieldNotice';
+import { fieldHelperText } from '../FieldNotice';
 import { resolveFieldSize } from '../fieldSizing';
 import { useFieldsLocked } from '../LockedInputs';
 import { LOCK_ADORNMENT_PX } from '../LockedField';
@@ -207,7 +207,7 @@ export function RhfPhoneField<T extends FieldValues>({
                 fullWidth
                 size="small"
                 error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message ?? (React.isValidElement(notice) ? notice : notice ? <FieldNotice>{notice}</FieldNotice> : undefined)}
+                helperText={fieldHelperText(fieldState.error, notice)}
                 sx={{ ...fieldSx, ...sx }}
                 slotProps={{
                     ...slotProps,

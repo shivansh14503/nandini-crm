@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { ExistingRecordMatches } from '@/components/forms/ExistingRecordMatches';
+import type { DuplicateMatch } from '@/types/duplicates.types';
 import { organizationService, type OrganizationUniqueCheck, type SimilarOrganizationMatch } from '@/services/organization.service';
 import {
     compareOrganizationNames,
@@ -36,6 +38,8 @@ export interface OrganizationNameDuplicate {
     matchedField: OrgNameMatchField;
     record: OrganizationSuggestionRecord;
     message: string;
+    /** The matched records, for `ExistingRecordMatches` (empty from an older server: `message` is shown then). */
+    matches: DuplicateMatch[];
 }
 
 export interface UseOrganizationNameCheckOptions {
@@ -49,6 +53,8 @@ export interface UseOrganizationNameCheckOptions {
 /** A warn match on the name (duplicate rules, DAT-01): shown as a note, never as a form error. */
 export interface OrganizationNameWarning {
     message: string;
+    /** The matched records, for `ExistingRecordMatches` (empty from an older server: `message` is shown then). */
+    matches: DuplicateMatch[];
 }
 
 export interface OrganizationNameCheck {
@@ -154,6 +160,7 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
                 matchKind,
                 matchedField,
                 record,
+                matches: serverResult.matches ?? [],
                 message:
                     serverResult.message ||
                     duplicateOrganizationMessage(matchKind, record.organizationName, { field: matchedField, tradeName: record.tradeName }),
@@ -165,7 +172,7 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
 
     const warning = React.useMemo<OrganizationNameWarning | null>(() => {
         const found = active ? serverResult?.warning : undefined;
-        return found && found.field === 'organizationName' && found.message ? { message: found.message } : null;
+        return found && found.field === 'organizationName' && found.message ? { message: found.message, matches: serverResult?.matches ?? [] } : null;
     }, [active, serverResult]);
 
     const isChecking = active && !settled;
@@ -176,4 +183,17 @@ export function useOrganizationNameCheck({ name, organizationId, enabled = true 
     }, [isChecking]);
 
     return { suggestions, duplicate, warning, checking: isChecking, checked: Boolean(serverResult), checkNow };
+}
+
+/**
+ * The Organization Name note for a check's verdict: the matched records with a link to each (red for a block, amber
+ * for a warning), as every duplicate note shows them; the verdict's sentence when the server sent no records.
+ */
+export function organizationNameNotice(check: Pick<OrganizationNameCheck, 'duplicate' | 'warning'>, { informational = false } = {}): React.ReactNode {
+    const verdict = check.duplicate ?? check.warning;
+    if (!verdict) return undefined;
+    if (verdict.matches.length === 0) return verdict.message;
+    // A lead for a company already in CRM is valid: there an organization's block only informs (amber, never red).
+    const matches = informational ? verdict.matches.map((m) => (m.action === 'block' ? { ...m, action: 'warn' as const } : m)) : verdict.matches;
+    return React.createElement(ExistingRecordMatches, { matches, title: 'Organization Name already in CRM' });
 }

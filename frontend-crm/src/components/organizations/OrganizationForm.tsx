@@ -46,6 +46,7 @@ import { withDefaultAssignee } from '@/components/forms/rhf/useRhfForm';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 
 // ─── Single Source of Truth for Organization Form Tabs ──────────────────────────
 export const ORGANIZATION_FORM_TABS: (FormTabDefinition & { id: TabKey })[] = [
@@ -547,7 +548,7 @@ export default function OrganizationForm({
                 const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
                 // Nested paths (e.g. ['customFields', 'region']) join into the RHF name of that input.
                 fieldErrors.forEach((fieldErr) => {
-                    methods.setError(fieldErr.path.join('.') as Path<OrganizationFormData>, { type: 'server', message: fieldErr.message });
+                    methods.setError(fieldErr.path.join('.') as Path<OrganizationFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
                 });
                 if (fieldErrors.length > 0) {
                     message = fieldErrors[0].message || message;

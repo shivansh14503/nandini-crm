@@ -34,6 +34,7 @@ import { KEEP_USER_EDITS, recordSaveGate, useDuplicateFieldCheck, useRecordFormS
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
+import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 
 // ─── Single Source of Truth for Referral Form Tabs ─────────────────────────────
 export const REFERRAL_FORM_TABS: FormTabDefinition[] = [
@@ -136,7 +137,7 @@ export function applyReferralSaveError(err: unknown, methods: UseFormReturn<Refe
         // 400 / 409 responses name the offending fields (e.g. a mobile already used by another referral).
         const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
         fieldErrors.forEach((fieldErr) => {
-            methods.setError(fieldErr.path.join('.') as Path<ReferralFormData>, { type: 'server', message: fieldErr.message });
+            methods.setError(fieldErr.path.join('.') as Path<ReferralFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
         });
         if (fieldErrors.length > 0) message = fieldErrors[0].message || message;
     }

@@ -18,7 +18,7 @@ import { localNow, localToday } from '@/utils/pastDates';
 import { digitsOnly, emailText, rewriteValueKeepingCaret, setInputValueIfChanged, upperCase, useUndoSafeSanitizer } from '../undoSafeInput';
 import { formatPersonName } from '@/utils/personName';
 import { LongTextInput } from '../LongTextInput';
-import { FieldNotice } from '../FieldNotice';
+import { fieldHelperText } from '../FieldNotice';
 
 /** Native date / time pickers: fixed-length display value plus the picker icon. */
 const PICKER_FIT: Record<string, FieldContentFit> = {
@@ -258,7 +258,7 @@ export function RhfTextField<T extends FieldValues>({
                 size="small"
                 slotProps={mergedSlotProps}
                 error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message ?? (React.isValidElement(notice) ? notice : notice ? <FieldNotice>{notice}</FieldNotice> : undefined)}
+                helperText={fieldHelperText(fieldState.error, notice)}
                 sx={{ ...fieldSx, ...sx }}
             />
         </FormField>

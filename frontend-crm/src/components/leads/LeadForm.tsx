@@ -39,6 +39,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
+import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 
 export type LeadTabKey = 'overview' | 'address';
 
@@ -294,7 +295,7 @@ export default function LeadForm({
                 // 409 / 400 responses name the offending fields (e.g. a GSTIN another lead uses): mark them inline.
                 const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
                 fieldErrors.forEach((fieldErr) => {
-                    methods.setError(fieldErr.path.join('.') as Path<LeadFormData>, { type: 'server', message: fieldErr.message });
+                    methods.setError(fieldErr.path.join('.') as Path<LeadFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
                 });
                 if (fieldErrors.length > 0) {
                     message = fieldErrors[0].message || message;

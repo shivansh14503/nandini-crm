@@ -14,7 +14,7 @@ import {
 // Raw text inputs show the admin-configured placeholder of the FormField they sit in.
 import { ConfiguredTextField as TextField } from '@/components/forms/ConfiguredTextField';
 import { OrganizationNameAutocomplete } from '../OrganizationNameAutocomplete';
-import { useOrganizationNameCheck } from '../useOrganizationNameCheck';
+import { organizationNameNotice, useOrganizationNameCheck } from '../useOrganizationNameCheck';
 import { CommonActionModal } from '@/components/common/CommonActionModal';
 
 // Icons
@@ -38,7 +38,7 @@ import {
     RhfSelect,
     RhfLookup,
     RhfToggleGroupCard,
-    FieldNotice,
+    fieldHelperText,
 } from '@/components/forms';
 import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
@@ -410,7 +410,8 @@ function OverviewTabInner({
                         organizationId={organizationId}
                         error={Boolean(nameError)}
                         // A warn match (duplicate rules, DAT-01) is a note, never an error: the save asks to confirm it.
-                        helperText={nameError?.message ?? (nameCheck.warning ? <FieldNotice>{nameCheck.warning.message}</FieldNotice> : undefined)}
+                        // A block shows the matched organization (with View) in place of its error's sentence.
+                        helperText={fieldHelperText(nameError, organizationNameNotice(nameCheck))}
                         checking={nameCheck.checking}
                         verified={Boolean(trimmedName) && !nameError && !nameCheck.duplicate && !nameCheck.warning}
                         suggestions={nameCheck.suggestions}

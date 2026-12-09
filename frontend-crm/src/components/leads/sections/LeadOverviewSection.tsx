@@ -23,7 +23,7 @@ import {
     RhfEmailList,
     RhfDateTimeField,
     LockedInputs,
-    FieldNotice,
+    fieldHelperText,
     useLeadSourceDetails,
     PartnerCompanyLookup,
     ReferredByLookup,
@@ -45,7 +45,7 @@ import {
 } from '@/types/lead.types';
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { OrganizationNameAutocomplete } from '@/components/organizations/OrganizationNameAutocomplete';
-import { useOrganizationNameCheck } from '@/components/organizations/useOrganizationNameCheck';
+import { organizationNameNotice, useOrganizationNameCheck } from '@/components/organizations/useOrganizationNameCheck';
 import { useFormMode } from '@/context/FormModeContext';
 import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 import { upperCase, useUndoSafeSanitizer } from '@/components/forms/undoSafeInput';
@@ -152,13 +152,8 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
     const organizationName = orgNameField.value ?? '';
     const nameCheck = useOrganizationNameCheck({ name: organizationName, enabled: mode !== 'view' });
     // A warn match (duplicate rules, DAT-01) is a note too, never a form error.
-    const orgNameHelper = orgNameState.error?.message ?? (nameCheck.duplicate ? (
-        <Box component="span" sx={{ color: 'var(--crm-amber-700)', fontWeight: 600 }}>
-            {nameCheck.duplicate.message}
-        </Box>
-    ) : nameCheck.warning ? (
-        <FieldNotice>{nameCheck.warning.message}</FieldNotice>
-    ) : undefined);
+    // Either shows the matched organization with a link to it, like every duplicate note.
+    const orgNameHelper = fieldHelperText(orgNameState.error, organizationNameNotice(nameCheck, { informational: true }));
 
     // Trade name keeps following the organization name until the user gives it a value of its own (as on organizations).
     const tradeName = useWatch({ control, name: 'tradeName' }) ?? '';

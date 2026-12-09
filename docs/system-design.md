@@ -3718,8 +3718,10 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   it shows `DuplicateWarningDialog` (each match with its module chip, a link to the record in a new tab, or "A … you
   can't open" without one; "Go back" / "Save anyway") and on "Save anyway" resends with the token, up to 3 rounds
   (Convert Lead can warn for the organization, then the contact). Going back resolves `undefined` and the form does
-  nothing (no toast, no navigation). Any other error, `DUPLICATE_RECORD` included, goes to the caller's own error
-  handling: the lead, contact, organization, referral and product forms mark `errors[].path` inline;
+  nothing (no toast, no navigation). A `409 DUPLICATE_RECORD` with block matches shows the same dialog in red
+  (`blocked`: "Already in CRM", the records with their links, only "Go back"; "Use this one" still works on Convert
+  Lead), then goes to the caller's own error handling like any other error: the lead, contact, organization, referral
+  and product forms mark `errors[].path` inline (as type `duplicate` for a `DUPLICATE_RECORD`, `serverFieldErrorType`);
   Convert Lead and the audit log's Undo / Restore show the message as a toast. Used by those forms, the referral quick
   create, Convert Lead (with "Use this one" for a contact or organization match) and the audit log's Undo / Restore.
 - **While typing.** `useDuplicateCheck` (350 ms debounce, at most 20 values per list as the endpoint takes, only
@@ -3729,11 +3731,20 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   CRM-357), with every field of the form a rule can be on, so admin-made rules show as they are typed too: leads
   Name, Mobile, Other Phone, Email, GST Number; contacts Name, Mobile, Office Phone, Email; organizations GSTIN, PAN;
   referrals Name, Mobile, Email (full form and quick create, through `ReferralFormFields`); products Product Name.
-  A **block** match on a scalar field sets a `duplicate` field error (the form can't be saved); warn / allow matches
-  are `notices` under the input (`notice` of `RhfTextField` / `RhfPhoneField` / `RhfUppercaseField`); email rows get
+  A **block** match on a scalar field sets a `duplicate` field error (the form can't be saved) and, like warn / allow
+  matches, is a `notice` under the input: `fieldHelperText` (`forms/FieldNotice`) shows the red `ExistingRecordMatches`
+  in place of a `duplicate` error's sentence, so the matched record can be opened (CRM-360); notices (`notice` of `RhfTextField` / `RhfPhoneField` / `RhfUppercaseField`); email rows get
   one note per address (`listNotices`, red for block; the save's 409 refuses it). It replaced `useExistingRecordCheck`
   and `useTaxIdDuplicateCheck`. Organization names (on the organization and lead forms) keep `useOrganizationNameCheck`, and `ExistingRecordMatches` lists the matches (red for block, amber for warn, muted "Similar:" for
-  allow; module colour chips). `useOrganizationNameCheck` reads `check-unique`'s `warning` as a note, never an error.
+  allow; module colour chips). `useOrganizationNameCheck` reads `check-unique`'s `warning` as a note, never an error;
+  `organizationNameNotice` shows its verdict's `matches` through `ExistingRecordMatches` too (on the lead form a block
+  reads amber: a lead for a company already in CRM is valid).
+- **One duplicate message (CRM-360).** Every duplicate error or warning on a CRM record shows what matched and links to
+  the existing record (new tab, so the form isn't lost): `ExistingRecordMatches` under a field or in a list,
+  `DuplicateWarningDialog` for a save's 409. Don't write a duplicate sentence without its record: the server's
+  payloads carry the matches (`duplicates.matches` on a 409, `matches` on `check-unique`, `matches` on an import's
+  failed and skipped rows). Import history keeps matches without the record (`redacted`), so it stays text. Convert
+  Lead's "will be linked" notes link the organization / contact by name. See `.claude/rules/duplicate-messages.md`.
 - **Convert Lead.** `useConversionPreview` (300 ms debounce) asks `POST /api/leads/:id/convert/preview` and shares the
   answer with both sections (`ConversionPreviewContext`): the organization that will be linked (an organization the
   user can't open shows "will be linked", its id isn't sent, its fields turn read-only and their required checks are
@@ -3753,7 +3764,8 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   (default) / "Create it anyway (audited)", sent as `duplicates.onWarn`. It shows only for the entities with duplicate
   rules (`IMPORT_DUPLICATE_MODULE`: leads, contacts, organizations, referrals, products).
   `ImportProgressPanel` shows "N skipped as possible duplicates" (live from the job's `skippedCount`, then
-  `result.skipped`) with a "Download skipped rows" button and each row's matches, and "N created despite possible
+  `result.skipped`) with a "Download skipped rows" button and each row's matches (as `ExistingRecordMatches`, as are a
+  failed row's block matches, CRM-360), and "N created despite possible
   duplicates" from `result.warnedCreated`. `importErrorsFile.ts` adds a "Skipped" sheet (the file's own columns plus
   an amber "Possible duplicates" column) next to "Not imported"; "Download skipped rows" puts it first
   (`…-possible-duplicates.xlsx`), and `parseFile` drops that trailing column on upload, so the rows can be imported

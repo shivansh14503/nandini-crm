@@ -6,10 +6,10 @@ import { FIELD_CATALOG } from '@/lib/duplicates/catalog';
 import type { DupModule } from '@/lib/duplicates/rules';
 import type { DuplicateCheckResult, DuplicateMatch } from '@/types/duplicates.types';
 import { ExistingRecordMatches } from '../ExistingRecordMatches';
+import { DUPLICATE_ERROR } from '../FieldNotice';
 import { duplicateMatchMessage } from '../duplicateMatchDisplay';
 import { useDuplicateCheck } from '../useDuplicateCheck';
 
-const DUPLICATE_ERROR = 'duplicate';
 const CHECK_DEBOUNCE_MS = 300;
 /** The note's header per catalog field label, e.g. "Mobile already in CRM" (GSTIN / PAN keep their own words). */
 const TITLE_OVERRIDES: Record<string, string> = { gstNumber: 'GSTIN already in CRM', panNumber: 'PAN already in CRM' };
@@ -30,7 +30,10 @@ export interface UseDuplicateFieldCheckOptions {
 }
 
 export interface DuplicateFieldCheck {
-    /** Scalar fields: the Warn / Allow matches as an `ExistingRecordMatches` note to show under the input. */
+    /**
+     * Scalar fields: every match as an `ExistingRecordMatches` note to show under the input (red with a Block, which
+     * the field shows in place of its duplicate error, so the matched record can be opened).
+     */
     notices: Partial<Record<string, React.ReactNode>>;
     /** List fields (emails): per lower-cased value, a note of every match (Block in red). */
     listNotices: Partial<Record<string, Record<string, React.ReactNode>>>;
@@ -43,7 +46,8 @@ export interface DuplicateFieldCheck {
  * included, shows on the form the same way:
  *
  * - **Block** on a scalar field sets an error of type `duplicate` on it (the form can't be saved; re-applied if
- *   validation clears it while the value is unchanged). On an email row it is a red note; the save refuses it.
+ *   validation clears it while the value is unchanged); the field shows the red note of the matched records with
+ *   links in place of the error's sentence. On an email row it is a red note; the save refuses it.
  * - **Warn** and **Allow** are notes with links to the matched records; a Warn match makes the save ask "Save anyway?"
  *   (`useDuplicateConfirm`).
  *
@@ -118,8 +122,7 @@ export function useDuplicateFieldCheck<T extends FieldValues>(
                     Object.entries(byValue).map(([value, list]) => [value, React.createElement(ExistingRecordMatches, { key: value, matches: list, title })]),
                 );
             } else {
-                const soft = matches.filter((m) => m.action !== 'block');
-                if (soft.length > 0) scalar[field] = React.createElement(ExistingRecordMatches, { matches: soft, title });
+                scalar[field] = React.createElement(ExistingRecordMatches, { matches, title });
             }
         }
         return { notices: scalar, listNotices: lists };
