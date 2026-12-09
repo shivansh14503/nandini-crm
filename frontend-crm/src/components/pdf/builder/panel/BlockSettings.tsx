@@ -7,8 +7,6 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import FormatBoldRoundedIcon from '@mui/icons-material/FormatBoldRounded';
-import FormatItalicRoundedIcon from '@mui/icons-material/FormatItalicRounded';
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import {
@@ -28,15 +26,16 @@ import {
     type TermsSectionKey,
 } from '@/lib/pdf-document';
 import type { LineItemColumnDefinition, LineItemColumnGroup, PdfFieldDefinition } from '@/types/pdfTemplate.types';
-import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
+import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import type { DragSource } from '../dnd/BuilderDnd';
 import { FieldPickerButton, PickerButton, type PickerOption } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
 import { useLineItemsDrop } from '../state/useLineItemsDrop';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, SwitchRow, TextInput } from './controls';
+import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect } from './partControls';
 import { ImageUploadField } from './ImageUploadField';
+import { TableSettings } from './TableSettings';
 
 /** The "<Block> settings" accordion: what the block shows (its props), per block type. */
 
@@ -48,55 +47,7 @@ type Props<T extends BlockType> = {
     accent: string;
 };
 
-/** Puts `list` in the order of `ids` (in place, as the builder's edit recipes expect). */
-function reorderInPlace<T>(list: T[], idOf: (item: T) => string, ids: string[]): void {
-    const byId = new Map(list.map((item) => [idOf(item), item]));
-    const next = ids.map((id) => byId.get(id)).filter((item): item is T => item !== undefined);
-    if (next.length === list.length) list.splice(0, list.length, ...next);
-}
-
-/**
- * Rows reordered by drag and drop (grip at the start of each row; Alt+↑ / Alt+↓ from a control in the row).
- * `children` renders a row's content, given its index in `items` and the grip to place.
- */
-function DragList<T>({
-    items,
-    idOf,
-    disabled,
-    onReorder,
-    gap,
-    rowSxOf,
-    children,
-}: {
-    items: T[];
-    idOf: (item: T) => string;
-    disabled: boolean;
-    onReorder: (ids: string[]) => void;
-    gap: number;
-    rowSxOf: (item: T) => object;
-    children: (item: T, index: number, handle: React.ReactNode) => React.ReactNode;
-}) {
-    const rows = React.useMemo(() => items.map((item, index) => ({ id: idOf(item), item, index })), [items, idOf]);
-    const canDrag = !disabled && rows.length > 1;
-    const { orderedItems, getRowDragProps } = useDragReorder({ items: rows, canDrag, onReorder });
-    const handle = <DragHandle disabled={!canDrag} title="Drag to reorder" />;
-    return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap }}>
-            {orderedItems.map((row) => (
-                <Box key={row.id} {...getRowDragProps(row)} sx={rowSxOf(row.item)}>
-                    {children(row.item, row.index, handle)}
-                </Box>
-            ))}
-        </Box>
-    );
-}
-
-const rowIdOf = (row: { id: string }) => row.id;
 const keyOf = (item: { key: string }) => item.key;
-
-const removeButtonSx = { width: 24, height: 24, flexShrink: 0, color: 'var(--mui-palette-text-secondary)', '&:hover': { color: 'var(--mui-palette-error-main)' } } as const;
-
-const rowSx = { display: 'flex', alignItems: 'center', gap: 0.75, p: 0.75, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' } as const;
 
 function fieldLabel(fields: PdfFieldDefinition[], path: string): string {
     return fields.find((f) => f.path === path)?.label ?? `Unknown field (${path})`;
@@ -344,24 +295,6 @@ function columnOptions(registry: LineItemColumnDefinition[], present: readonly {
 
 type LineItemColumn = BlockOf<'lineItems'>['props']['columns'][number];
 
-/** What can go between an inline part and what comes before it; a template may hold another text (kept and shown as is). */
-const SEPARATORS: { id: string; value: string | undefined; label: string }[] = [
-    { id: 'space', value: undefined, label: 'A space' },
-    { id: 'comma', value: ', ', label: 'Comma ( , )' },
-    { id: 'dot', value: ' · ', label: 'Dot ( · )' },
-    { id: 'bar', value: ' | ', label: 'Bar ( | )' },
-    { id: 'dash', value: ' – ', label: 'Dash ( – )' },
-    { id: 'slash', value: ' / ', label: 'Slash ( / )' },
-    { id: 'none', value: '', label: 'Nothing' },
-];
-
-function separatorOptions(current: string | undefined): { value: string; label: string }[] {
-    const known = SEPARATORS.some((s) => s.value === current);
-    return [...SEPARATORS.map((s) => ({ value: s.id, label: s.label })), ...(known ? [] : [{ value: 'custom', label: `“${current}”` }])];
-}
-
-const separatorId = (current: string | undefined): string => SEPARATORS.find((s) => s.value === current)?.id ?? 'custom';
-
 /** "Move" menu of a cell part: into another column's cells, or out as a column of its own (the drag's menu twin). */
 function MovePartMenu({ name, otherColumns, onMove, disabled }: { name: string; otherColumns: { key: string; label: string }[]; onMove: (drop: LineItemsDrop | 'ownColumn') => void; disabled: boolean }) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -392,17 +325,6 @@ function MovePartMenu({ name, otherColumns, onMove, disabled }: { name: string; 
         </>
     );
 }
-
-const toggleSx = (on: boolean) => ({
-    width: 30,
-    height: 30,
-    borderRadius: '7px',
-    border: '1px solid',
-    borderColor: on ? 'var(--mui-palette-primary-softBorder)' : 'var(--mui-palette-border-main)',
-    backgroundColor: on ? 'var(--mui-palette-primary-soft)' : 'var(--mui-palette-background-paper)',
-    color: on ? 'var(--crm-text-blue-700)' : 'var(--mui-palette-text-secondary)',
-    '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
-});
 
 /**
  * "Fields in this cell" of a line-item column (CRM-369): more values printed in the column's cells after its own, each
@@ -488,17 +410,14 @@ function CellPartsEditor({
                                         <Box sx={{ display: 'grid', gridTemplateColumns: part.placement === 'inline' ? { xs: '1fr', sm: '1fr 1fr' } : '1fr', gap: 0.75 }}>
                                             {part.placement === 'inline' && (
                                                 <Field label="After">
-                                                    <SelectInput
-                                                        value={separatorId(part.separator)}
-                                                        options={separatorOptions(part.separator)}
-                                                        onChange={(id) => {
-                                                            if (id === 'custom') return;
-                                                            const value = SEPARATORS.find((s) => s.id === id)?.value;
+                                                    <SeparatorSelect
+                                                        value={part.separator}
+                                                        onChange={(value) =>
                                                             update((list) => {
                                                                 if (value === undefined) delete list[i].separator;
                                                                 else list[i].separator = value;
-                                                            });
-                                                        }}
+                                                            })
+                                                        }
                                                         disabled={disabled}
                                                         ariaLabel={`What goes before ${name ?? part.key}`}
                                                     />
@@ -520,20 +439,7 @@ function CellPartsEditor({
                                                 />
                                             </Field>
                                         </Box>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                            <ColorInput value={part.color} onChange={(v) => update((list) => void (list[i].color = v))} accent={accent} disabled={disabled} ariaLabel={`${name ?? part.key} colour`} />
-                                            <NumberInput value={part.sizePct} onChange={(v) => update((list) => void (list[i].sizePct = v ?? 100), `part-size-${part.id}`)} min={50} max={200} step={5} unit="%" disabled={disabled} ariaLabel={`${name ?? part.key} size`} width={96} />
-                                            <Tooltip title="Bold" arrow>
-                                                <IconButton size="small" aria-label={`${name ?? part.key} bold`} aria-pressed={part.bold} disabled={disabled} onClick={() => update((list) => void (list[i].bold = !list[i].bold))} sx={toggleSx(part.bold)}>
-                                                    <FormatBoldRoundedIcon sx={{ fontSize: 17 }} />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <Tooltip title="Italic" arrow>
-                                                <IconButton size="small" aria-label={`${name ?? part.key} italic`} aria-pressed={part.italic} disabled={disabled} onClick={() => update((list) => void (list[i].italic = !list[i].italic))} sx={toggleSx(part.italic)}>
-                                                    <FormatItalicRoundedIcon sx={{ fontSize: 17 }} />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </Box>
+                                        <PartLookRow look={part} onChange={(recipe, key) => update((list) => recipe(list[i]), key)} name={name ?? part.key} accent={accent} disabled={disabled} coalesceKey={`part-size-${part.id}`} />
                                     </>
                                 );
                             }}
@@ -663,12 +569,12 @@ function LineItemFieldPalette({ block, focusKey, disabled }: { block: BlockOf<'l
 
 function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>) {
     const { registry } = useBuilderEnv();
-    const { focusedColumn, focusColumn } = useBuilder();
+    const { focusedItem, focusItem } = useBuilder();
     const dropOnTable = useLineItemsDrop();
     const p = block.props;
     const addable = columnOptions(registry.lineItemColumns, p.columns);
     const known = new Set(registry.lineItemColumns.map((c) => c.key));
-    const focusKey = focusedColumn?.blockId === block.id ? focusedColumn.key : null;
+    const focusKey = focusedItem?.blockId === block.id ? focusedItem.key : null;
     const listRef = useRef<HTMLDivElement>(null);
     // The column selected on the page comes into view here.
     useEffect(() => {
@@ -741,7 +647,7 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                                     disabled={disabled}
                                     accent={accent}
                                     open={col.key === focusKey}
-                                    onToggle={() => focusColumn(block.id, col.key === focusKey ? null : col.key)}
+                                    onToggle={() => focusItem(block.id, col.key === focusKey ? null : col.key)}
                                     otherColumns={p.columns.filter((c) => c.visible && c.key !== col.key).map((c) => ({ key: c.key, label: c.label || c.key }))}
                                     onMovePart={(partId, drop) =>
                                         dropOnTable(block.id, { kind: 'part', columnKey: col.key, partId }, drop === 'ownColumn' ? { zone: 'column', key: col.key, side: 'after' } : drop)
@@ -1139,6 +1045,9 @@ export function BlockSettings({ block }: { block: Block }) {
             break;
         case 'signature':
             content = <SignatureSettings block={block} {...common} />;
+            break;
+        case 'table':
+            content = <TableSettings block={block} disabled={disabled} accent={accent} />;
             break;
     }
 

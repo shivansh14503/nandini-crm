@@ -214,6 +214,7 @@ export const TABLE_AGGREGATES = ['sum', 'count', 'min', 'max', 'avg'] as const;
 export type TableAggregate = (typeof TABLE_AGGREGATES)[number];
 /** How an aggregate prints: an amount in the record's currency, or a plain number (`count` is always a whole number). */
 export const TABLE_NUMBER_FORMATS = ['currency', 'number'] as const;
+export type TableNumberFormat = (typeof TABLE_NUMBER_FORMATS)[number];
 export const TABLE_BORDERS = ['grid', 'rows', 'outer', 'none'] as const;
 /** Most columns, and rows per zone. */
 export const TABLE_LIMITS = { columns: 20, head: 10, body: 50, foot: 10 } as const;
@@ -296,7 +297,8 @@ const tableColumnSchema = z.object({
     style: tableCellStyleSchema.optional(),
 });
 
-type TableProps = {
+/** The grid of a Table block (its columns and rows); the rest of its props are looks. */
+export type TableGridProps = {
     columns: z.infer<typeof tableColumnSchema>[];
     head: TableRow[];
     body: TableRow[];
@@ -338,7 +340,7 @@ export function tableZoneGrid(zone: TableZone, rows: readonly TableRow[], column
 }
 
 /** Structure rules of a table that its schema alone can't say (reported as schema issues). */
-function checkTable(props: TableProps, report: (message: string, path: (string | number)[]) => void): void {
+function checkTable(props: TableGridProps, report: (message: string, path: (string | number)[]) => void): void {
     const columnCount = props.columns.length;
     const repeating = props.body.filter((row) => row.repeat);
     if (repeating.length > 1) report('Only one row of a table can repeat over a list.', ['body']);
@@ -360,6 +362,13 @@ function checkTable(props: TableProps, report: (message: string, path: (string |
         });
         tableZoneGrid(zone, rows, columnCount, (message, at) => report(message, [zone, ...at]));
     }
+}
+
+/** What is wrong with a table's grid (the first issue first); empty when it is sound. */
+export function tableIssues(props: TableGridProps): string[] {
+    const issues: string[] = [];
+    checkTable(props, (message) => issues.push(message));
+    return issues;
 }
 
 const titleBlock = z.object({ ...blockBase, type: z.literal('title'), props: z.object({ content: richTextSchema, level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }) });

@@ -1423,9 +1423,11 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
 - [x] PR 7 — Table block model and renderer: heading / body / footer rows, merged cells, a row repeating over a list
       (line items, GST by rate, bank accounts, custom fields) with sort, limit and row numbers, sums / counts /
       lowest / highest / average, borders and colours; lists in the field registry (CRM-371, 2026-12-09; system
-      design §6). Hidden from the palette until PR 8.
-- [ ] PR 8–10 — Table block: canvas editing, settings (zones, repeat, totals, presets), Turn into table (CRM-372 to
-      CRM-374).
+      design §6).
+- [x] PR 8 — Table editing on the page: select a cell, its toolbar (rows, columns, merge, split, clear, type text),
+      resize columns, drag rows and columns by their grips, arrow keys / Alt + arrows / Enter / Delete; the cell's
+      parts and look in the panel; Table joins the block palette (CRM-372, 2026-12-09; system design §6).
+- [ ] PR 9–10 — Table block: settings (zones, repeat, totals, presets), Turn into table (CRM-373, CRM-374).
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)
 
