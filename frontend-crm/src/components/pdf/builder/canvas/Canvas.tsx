@@ -29,6 +29,7 @@ import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, removeBlock, 
 import { InlineTextEditor } from '../richtext/InlineTextEditor';
 import { cssToStyle, useMergedRef } from './cssToStyle';
 import { ElementTag, ElementToolbar } from './ElementToolbar';
+import { lineItemsMarkSx, useLineItemsCanvas } from './useLineItemsCanvas';
 
 /**
  * The live page: header / body / footer bands of sections → columns → blocks, each block drawn with the same
@@ -53,7 +54,7 @@ const InsertBar = ({ position = 'top' }: { position?: 'top' | 'static' }) => (
 // ─── Block ──────────────────────────────────────────────────────────────────────
 
 const BlockView = memo(function BlockView({ block, column, index, band, theme }: { block: Block; column: Column; index: number; band: Band; theme: Theme }) {
-    const { selection, select, edit, editingBlockId, setEditingBlock } = useBuilder();
+    const { selection, select, edit, editingBlockId, setEditingBlock, focusColumn } = useBuilder();
     const { context, renderOptions, readOnly, saveToLibrary, notify } = useBuilderEnv();
     const target = useDropTarget();
     const selected = selection?.kind === 'block' && selection.id === block.id;
@@ -77,7 +78,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             if (eventTarget.closest('td')) {
                 notify(
                     block.type === 'lineItems'
-                        ? 'Item values come from each quotation, so they are edited on the quotation. Here you can rename, show, hide, resize and align columns (double-click a heading to rename it).'
+                        ? 'Item values come from each quotation, so they are edited on the quotation. Here you can drag a heading to move its column, drag a heading or a field onto another column to print it in that column’s cells, and double-click a heading to rename it.'
                         : 'Amounts come from each quotation. Double-click a label (e.g. “Grand Total”) to rename it.',
                     'info',
                 );
@@ -138,10 +139,12 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
         cell.addEventListener('blur', onBlur);
         return true;
     };
-    const { setNodeRef: setDropRef } = useDroppable({ id: `drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id } satisfies DropZone });
+    const { setNodeRef: setDropRef } = useDroppable({ id: `drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id, blockType: block.type } satisfies DropZone });
     const nodeRef = useMergedRef(setDragRef, setDropRef);
 
     const { html, empty } = renderBlockContent(block, context, theme, renderOptions);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const tableTools = useLineItemsCanvas({ block, selected, disabled: readOnly || editingLabel, contentRef, html });
     const hiddenInPdf = empty && Boolean(block.hideIfEmpty);
     const showBar = target?.kind === 'block' && target.columnId === column.id && target.index === index;
 
@@ -155,9 +158,13 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             aria-label={blockName(block)}
             aria-pressed={selected}
             data-block-id={block.id}
+            onPointerDownCapture={tableTools.onPointerDownCapture}
             onClick={(e) => {
                 e.stopPropagation();
-                select({ kind: 'block', id: block.id });
+                const columnKey = tableTools.clickedColumn(e.target);
+                if (columnKey === false) return;
+                if (columnKey) focusColumn(block.id, columnKey);
+                else select({ kind: 'block', id: block.id });
             }}
             onDoubleClick={(e) => {
                 e.stopPropagation();
@@ -172,9 +179,11 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                 outline: selected ? `2px solid ${ACCENT}` : 'none',
                 outlineOffset: 1,
                 '&:hover': selected ? {} : { outline: '1px dashed #60a5fa', outlineOffset: 1 },
+                ...(block.type === 'lineItems' ? lineItemsMarkSx(selected && !readOnly && !editingLabel) : {}),
             }}
         >
             {showBar && <InsertBar />}
+            {tableTools.ghostView}
             {selected && <ElementTag label={BLOCK_LABELS[block.type]} selected />}
             {selected && !readOnly && !editing && (
                 <ElementToolbar
@@ -204,7 +213,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                 </Box>
             ) : (
                 // The renderer escapes every value and builds styles only from validated numbers / enums / colours.
-                <div style={cssToStyle(blockCss(block, theme))} dangerouslySetInnerHTML={{ __html: html }} />
+                <div ref={contentRef} style={cssToStyle(blockCss(block, theme))} dangerouslySetInnerHTML={{ __html: html }} />
             )}
         </Box>
     );

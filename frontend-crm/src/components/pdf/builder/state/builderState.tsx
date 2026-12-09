@@ -13,11 +13,18 @@ import { selectionExists, type Selection } from './docOps';
 
 export type PanelTab = 'contents' | 'styling';
 
+/** The column of a selected Line items block being worked on: highlighted on the page, open in the panel (CRM-370). */
+export interface FocusedColumn {
+    blockId: string;
+    key: string;
+}
+
 interface State {
     doc: PdfDocument;
     selection: Selection | null;
     /** Block whose text is being edited inline (TipTap). */
     editingBlockId: string | null;
+    focusedColumn: FocusedColumn | null;
     panelTab: PanelTab;
     past: PdfDocument[];
     future: PdfDocument[];
@@ -29,6 +36,7 @@ type Action =
     | { type: 'edit'; recipe: (draft: PdfDocument) => void; coalesceKey?: string; select?: Selection | null }
     | { type: 'select'; selection: Selection | null }
     | { type: 'editText'; blockId: string | null }
+    | { type: 'focusColumn'; blockId: string; key: string | null }
     | { type: 'panelTab'; tab: PanelTab }
     | { type: 'undo' }
     | { type: 'redo' };
@@ -41,20 +49,25 @@ function keepSelection(doc: PdfDocument, selection: Selection | null): Selection
     return selectionExists(doc, selection) ? selection : null;
 }
 
+/** A focused column belongs to the selected block: it goes when another item is selected. */
+const keepFocus = (focus: FocusedColumn | null, selection: Selection | null): FocusedColumn | null =>
+    focus && selection?.kind === 'block' && selection.id === focus.blockId ? focus : null;
+
 function reducer(state: State, action: Action): State {
     switch (action.type) {
         case 'reset':
-            return { ...state, doc: action.doc, selection: null, editingBlockId: null, panelTab: 'contents', past: [], future: [], lastEdit: null };
+            return { ...state, doc: action.doc, selection: null, editingBlockId: null, focusedColumn: null, panelTab: 'contents', past: [], future: [], lastEdit: null };
         case 'edit': {
             const next = produce(state.doc, action.recipe);
             const selection = action.select !== undefined ? action.select : keepSelection(next, state.selection);
-            if (next === state.doc) return action.select !== undefined ? { ...state, selection, panelTab: selection ? 'styling' : state.panelTab } : state;
+            if (next === state.doc) return action.select !== undefined ? { ...state, selection, focusedColumn: keepFocus(state.focusedColumn, selection), panelTab: selection ? 'styling' : state.panelTab } : state;
             const now = Date.now();
             const coalesce = Boolean(action.coalesceKey && state.lastEdit && state.lastEdit.key === action.coalesceKey && now - state.lastEdit.at < COALESCE_MS);
             return {
                 ...state,
                 doc: next,
                 selection,
+                focusedColumn: keepFocus(state.focusedColumn, selection),
                 // Back to Contents only when this edit removed the selected item. A document-level edit (page margins,
                 // theme, company details) has no selection and must leave the Styling tab open (CRM-332).
                 panelTab: action.select ? 'styling' : state.selection && !selection ? 'contents' : state.panelTab,
@@ -68,22 +81,36 @@ function reducer(state: State, action: Action): State {
             return {
                 ...state,
                 selection: action.selection,
+                focusedColumn: keepFocus(state.focusedColumn, action.selection),
                 editingBlockId: action.selection?.kind === 'block' && action.selection.id === state.editingBlockId ? state.editingBlockId : null,
                 panelTab: action.selection ? 'styling' : 'contents',
             };
         case 'editText':
             return { ...state, editingBlockId: action.blockId, ...(action.blockId ? { selection: { kind: 'block', id: action.blockId } as Selection, panelTab: 'styling' as PanelTab } : {}) };
+        case 'focusColumn': {
+            const selection: Selection = { kind: 'block', id: action.blockId };
+            const sameBlock = state.selection?.kind === 'block' && state.selection.id === action.blockId;
+            return {
+                ...state,
+                selection: sameBlock ? state.selection : selection,
+                editingBlockId: sameBlock ? state.editingBlockId : null,
+                focusedColumn: action.key ? { blockId: action.blockId, key: action.key } : null,
+                panelTab: 'styling',
+            };
+        }
         case 'panelTab':
             return { ...state, panelTab: action.tab };
         case 'undo': {
             const previous = state.past[state.past.length - 1];
             if (!previous) return state;
-            return { ...state, doc: previous, past: state.past.slice(0, -1), future: [state.doc, ...state.future], selection: keepSelection(previous, state.selection), editingBlockId: null, lastEdit: null };
+            const selection = keepSelection(previous, state.selection);
+            return { ...state, doc: previous, past: state.past.slice(0, -1), future: [state.doc, ...state.future], selection, focusedColumn: keepFocus(state.focusedColumn, selection), editingBlockId: null, lastEdit: null };
         }
         case 'redo': {
             const next = state.future[0];
             if (!next) return state;
-            return { ...state, doc: next, past: [...state.past, state.doc], future: state.future.slice(1), selection: keepSelection(next, state.selection), editingBlockId: null, lastEdit: null };
+            const selection = keepSelection(next, state.selection);
+            return { ...state, doc: next, past: [...state.past, state.doc], future: state.future.slice(1), selection, focusedColumn: keepFocus(state.focusedColumn, selection), editingBlockId: null, lastEdit: null };
         }
         default:
             return state;
@@ -94,12 +121,15 @@ export interface BuilderApi {
     doc: PdfDocument;
     selection: Selection | null;
     editingBlockId: string | null;
+    focusedColumn: FocusedColumn | null;
     panelTab: PanelTab;
     canUndo: boolean;
     canRedo: boolean;
     edit: (recipe: (draft: PdfDocument) => void, options?: { coalesceKey?: string; select?: Selection | null }) => void;
     select: (selection: Selection | null) => void;
     setEditingBlock: (blockId: string | null) => void;
+    /** Selects the Line items block and works on one of its columns (null: none). */
+    focusColumn: (blockId: string, key: string | null) => void;
     setPanelTab: (tab: PanelTab) => void;
     undo: () => void;
     redo: () => void;
@@ -161,6 +191,7 @@ export function BuilderProvider({
         doc: initialDoc,
         selection: null,
         editingBlockId: null,
+        focusedColumn: null,
         panelTab: 'contents' as PanelTab,
         past: [],
         future: [],
@@ -170,6 +201,7 @@ export function BuilderProvider({
     const edit = useCallback<BuilderApi['edit']>((recipe, options = {}) => dispatch({ type: 'edit', recipe, ...options }), []);
     const select = useCallback((selection: Selection | null) => dispatch({ type: 'select', selection }), []);
     const setEditingBlock = useCallback((blockId: string | null) => dispatch({ type: 'editText', blockId }), []);
+    const focusColumn = useCallback((blockId: string, key: string | null) => dispatch({ type: 'focusColumn', blockId, key }), []);
     const setPanelTab = useCallback((tab: PanelTab) => dispatch({ type: 'panelTab', tab }), []);
     const undo = useCallback(() => dispatch({ type: 'undo' }), []);
     const redo = useCallback(() => dispatch({ type: 'redo' }), []);
@@ -180,18 +212,20 @@ export function BuilderProvider({
             doc: state.doc,
             selection: state.selection,
             editingBlockId: state.editingBlockId,
+            focusedColumn: state.focusedColumn,
             panelTab: state.panelTab,
             canUndo: state.past.length > 0,
             canRedo: state.future.length > 0,
             edit,
             select,
             setEditingBlock,
+            focusColumn,
             setPanelTab,
             undo,
             redo,
             reset,
         }),
-        [state, edit, select, setEditingBlock, setPanelTab, undo, redo, reset],
+        [state, edit, select, setEditingBlock, focusColumn, setPanelTab, undo, redo, reset],
     );
 
     const theme = state.doc.theme;

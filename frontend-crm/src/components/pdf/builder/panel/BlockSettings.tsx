@@ -1,20 +1,40 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Box, Button, Checkbox, IconButton, Tooltip, Typography } from '@mui/material';
+import React, { useEffect, useRef, useState } from 'react';
+import { useDraggable } from '@dnd-kit/core';
+import { Box, Button, Checkbox, Divider, IconButton, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import FormatBoldRoundedIcon from '@mui/icons-material/FormatBoldRounded';
 import FormatItalicRoundedIcon from '@mui/icons-material/FormatItalicRounded';
-import { BLOCK_LABELS, columnHidesWhenEmpty, lineItemColumnFrom, MUTED, newId, type Block, type BlockOf, type BlockType, type CellPart, type CellPartPlacement, type TermsNameDisplay, type TermsSectionKey } from '@/lib/pdf-document';
+import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import {
+    BLOCK_LABELS,
+    columnHidesWhenEmpty,
+    lineItemColumnFrom,
+    MAX_CELL_PARTS,
+    newCellPart,
+    newId,
+    type Block,
+    type BlockOf,
+    type BlockType,
+    type CellPart,
+    type CellPartPlacement,
+    type LineItemsDrop,
+    type TermsNameDisplay,
+    type TermsSectionKey,
+} from '@/lib/pdf-document';
 import type { LineItemColumnDefinition, LineItemColumnGroup, PdfFieldDefinition } from '@/types/pdfTemplate.types';
 import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
+import type { DragSource } from '../dnd/BuilderDnd';
 import { FieldPickerButton, PickerButton, type PickerOption } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
+import { useLineItemsDrop } from '../state/useLineItemsDrop';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, SwitchRow, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
 
@@ -324,8 +344,54 @@ function columnOptions(registry: LineItemColumnDefinition[], present: readonly {
 
 type LineItemColumn = BlockOf<'lineItems'>['props']['columns'][number];
 
-/** A new cell part: secondary information under the column's value, muted and a little smaller. */
-const newCellPart = (key: string): CellPart => ({ id: newId('p'), key, label: '', placement: 'below', color: MUTED, sizePct: 90, bold: false, italic: false });
+/** What can go between an inline part and what comes before it; a template may hold another text (kept and shown as is). */
+const SEPARATORS: { id: string; value: string | undefined; label: string }[] = [
+    { id: 'space', value: undefined, label: 'A space' },
+    { id: 'comma', value: ', ', label: 'Comma ( , )' },
+    { id: 'dot', value: ' · ', label: 'Dot ( · )' },
+    { id: 'bar', value: ' | ', label: 'Bar ( | )' },
+    { id: 'dash', value: ' – ', label: 'Dash ( – )' },
+    { id: 'slash', value: ' / ', label: 'Slash ( / )' },
+    { id: 'none', value: '', label: 'Nothing' },
+];
+
+function separatorOptions(current: string | undefined): { value: string; label: string }[] {
+    const known = SEPARATORS.some((s) => s.value === current);
+    return [...SEPARATORS.map((s) => ({ value: s.id, label: s.label })), ...(known ? [] : [{ value: 'custom', label: `“${current}”` }])];
+}
+
+const separatorId = (current: string | undefined): string => SEPARATORS.find((s) => s.value === current)?.id ?? 'custom';
+
+/** "Move" menu of a cell part: into another column's cells, or out as a column of its own (the drag's menu twin). */
+function MovePartMenu({ name, otherColumns, onMove, disabled }: { name: string; otherColumns: { key: string; label: string }[]; onMove: (drop: LineItemsDrop | 'ownColumn') => void; disabled: boolean }) {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const pick = (drop: LineItemsDrop | 'ownColumn') => {
+        setAnchor(null);
+        onMove(drop);
+    };
+    return (
+        <>
+            <Tooltip title="Move to another column" arrow>
+                <span>
+                    <IconButton size="small" aria-label={`Move ${name} to another column`} aria-haspopup="menu" disabled={disabled} onClick={(e) => setAnchor(e.currentTarget)} sx={{ ...removeButtonSx, '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } }}>
+                        <DriveFileMoveOutlinedIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                </span>
+            </Tooltip>
+            <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { maxHeight: 320, minWidth: 200 } } }}>
+                <MenuItem onClick={() => pick('ownColumn')} sx={{ fontSize: '0.82rem' }}>
+                    Make it a column of its own
+                </MenuItem>
+                {otherColumns.length > 0 && <Divider />}
+                {otherColumns.map((c) => (
+                    <MenuItem key={c.key} onClick={() => pick({ zone: 'cell', key: c.key })} sx={{ fontSize: '0.82rem' }}>
+                        Into {c.label}
+                    </MenuItem>
+                ))}
+            </Menu>
+        </>
+    );
+}
 
 const toggleSx = (on: boolean) => ({
     width: 30,
@@ -348,6 +414,10 @@ function CellPartsEditor({
     update,
     disabled,
     accent,
+    open,
+    onToggle,
+    otherColumns,
+    onMovePart,
 }: {
     column: LineItemColumn;
     registry: LineItemColumnDefinition[];
@@ -355,9 +425,14 @@ function CellPartsEditor({
     update: (recipe: (parts: CellPart[]) => void, coalesceKey?: string) => void;
     disabled: boolean;
     accent: string;
+    /** Open while the column is the one selected (on the page or here). */
+    open: boolean;
+    onToggle: () => void;
+    /** The table's other shown columns, for the Move menu. */
+    otherColumns: { key: string; label: string }[];
+    onMovePart: (partId: string, drop: LineItemsDrop | 'ownColumn') => void;
 }) {
     const parts = column.parts ?? [];
-    const [open, setOpen] = useState(false);
     const labelOf = (key: string) => registry.find((c) => c.key === key)?.label;
     const addable = columnOptions(registry, [{ key: column.key }, ...parts]);
     const summary = parts.map((part) => labelOf(part.key) ?? part.key).join(', ');
@@ -366,7 +441,7 @@ function CellPartsEditor({
             <Button
                 size="small"
                 variant="text"
-                onClick={() => setOpen((v) => !v)}
+                onClick={onToggle}
                 aria-expanded={open}
                 endIcon={<ExpandMoreRoundedIcon sx={{ fontSize: 18, transition: 'transform 0.15s', transform: open ? 'rotate(180deg)' : 'none' }} />}
                 sx={{ alignSelf: 'flex-start', textTransform: 'none', fontSize: '0.72rem', fontWeight: 600, minHeight: 32, px: 0.75, color: 'var(--crm-text-blue-700)', maxWidth: '100%' }}
@@ -384,28 +459,67 @@ function CellPartsEditor({
                                 const name = labelOf(part.key);
                                 return (
                                     <>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                             {handle}
-                                            <Typography sx={{ flex: 1, minWidth: 80, fontSize: '0.78rem', fontWeight: 600, color: name ? 'var(--crm-slate-900)' : 'var(--mui-palette-error-main)' }}>
+                                            <Typography
+                                                title={name ?? part.key}
+                                                sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: name ? 'nowrap' : 'normal', fontSize: '0.78rem', fontWeight: 600, color: name ? 'var(--crm-slate-900)' : 'var(--mui-palette-error-main)' }}
+                                            >
                                                 {name ?? `Unknown field (${part.key}): remove it to save`}
                                             </Typography>
-                                            <Box sx={{ width: 132 }}>
+                                            <Box sx={{ width: 112, flexShrink: 0 }}>
                                                 <Segmented<CellPartPlacement>
                                                     value={part.placement}
                                                     onChange={(v) => update((list) => void (list[i].placement = v))}
                                                     options={[
                                                         { value: 'below', label: 'Below', title: 'On a line of its own' },
-                                                        { value: 'inline', label: 'Inline', title: 'On the same line, after a space' },
+                                                        { value: 'inline', label: 'Inline', title: 'On the same line, after a separator' },
                                                     ]}
                                                     disabled={disabled}
                                                     ariaLabel={`Where ${name ?? part.key} prints`}
                                                 />
                                             </Box>
+                                            <MovePartMenu name={name ?? part.key} otherColumns={otherColumns} onMove={(drop) => onMovePart(part.id, drop)} disabled={disabled} />
                                             <IconButton size="small" aria-label={`Remove ${name ?? part.key} from this cell`} title="Remove from this cell" disabled={disabled} onClick={() => update((list) => void list.splice(i, 1))} sx={removeButtonSx}>
                                                 <CloseRoundedIcon sx={{ fontSize: 15 }} />
                                             </IconButton>
                                         </Box>
                                         <TextInput value={part.label} onChange={(v) => update((list) => void (list[i].label = v), `part-label-${part.id}`)} disabled={disabled} placeholder="Label before the value, e.g. HSN: " ariaLabel={`${name ?? part.key} label`} maxLength={40} />
+                                        <Box sx={{ display: 'grid', gridTemplateColumns: part.placement === 'inline' ? { xs: '1fr', sm: '1fr 1fr' } : '1fr', gap: 0.75 }}>
+                                            {part.placement === 'inline' && (
+                                                <Field label="After">
+                                                    <SelectInput
+                                                        value={separatorId(part.separator)}
+                                                        options={separatorOptions(part.separator)}
+                                                        onChange={(id) => {
+                                                            if (id === 'custom') return;
+                                                            const value = SEPARATORS.find((s) => s.id === id)?.value;
+                                                            update((list) => {
+                                                                if (value === undefined) delete list[i].separator;
+                                                                else list[i].separator = value;
+                                                            });
+                                                        }}
+                                                        disabled={disabled}
+                                                        ariaLabel={`What goes before ${name ?? part.key}`}
+                                                    />
+                                                </Field>
+                                            )}
+                                            <Field label="When empty, print">
+                                                <TextInput
+                                                    value={part.fallback ?? ''}
+                                                    onChange={(v) =>
+                                                        update((list) => {
+                                                            if (v) list[i].fallback = v;
+                                                            else delete list[i].fallback;
+                                                        }, `part-fallback-${part.id}`)
+                                                    }
+                                                    disabled={disabled}
+                                                    placeholder="Nothing"
+                                                    ariaLabel={`What ${name ?? part.key} prints when a line item has no value`}
+                                                    maxLength={40}
+                                                />
+                                            </Field>
+                                        </Box>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                             <ColorInput value={part.color} onChange={(v) => update((list) => void (list[i].color = v))} accent={accent} disabled={disabled} ariaLabel={`${name ?? part.key} colour`} />
                                             <NumberInput value={part.sizePct} onChange={(v) => update((list) => void (list[i].sizePct = v ?? 100), `part-size-${part.id}`)} min={50} max={200} step={5} unit="%" disabled={disabled} ariaLabel={`${name ?? part.key} size`} width={96} />
@@ -425,7 +539,7 @@ function CellPartsEditor({
                             }}
                         </DragList>
                     )}
-                    {addable.length > 0 && parts.length < 8 && (
+                    {addable.length > 0 && parts.length < MAX_CELL_PARTS && (
                         <PickerButton
                             options={addable}
                             label="Add field to this cell"
@@ -443,19 +557,147 @@ function CellPartsEditor({
     );
 }
 
+const chipSx = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    minHeight: 32,
+    px: 1.25,
+    borderRadius: '16px',
+    border: '1px solid var(--mui-palette-border-main)',
+    backgroundColor: 'var(--mui-palette-background-paper)',
+    color: 'var(--crm-slate-700)',
+    fontSize: '0.74rem',
+    fontWeight: 600,
+    cursor: 'grab',
+    userSelect: 'none',
+    touchAction: 'none',
+    transition: 'border-color 120ms, background-color 120ms, color 120ms',
+    '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
+    '&:focus-visible': { outline: '2px solid var(--mui-palette-primary-main)', outlineOffset: 2 },
+} as const;
+
+/** A line-item field to drag onto the table; a tap or Enter adds it without dragging. */
+function FieldChip({ column, used, disabled, onActivate }: { column: LineItemColumnDefinition; used: boolean; disabled: boolean; onActivate: () => void }) {
+    const { setNodeRef, attributes, listeners, isDragging } = useDraggable({
+        id: `line-item-field:${column.key}`,
+        data: { source: 'line-item-field', key: column.key, label: column.label } satisfies DragSource,
+        disabled,
+    });
+    return (
+        <Box
+            ref={setNodeRef}
+            {...attributes}
+            {...listeners}
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            aria-disabled={disabled}
+            aria-label={`${column.label}${used ? ' (in the table)' : ''}`}
+            onClick={() => !disabled && onActivate()}
+            onKeyDown={(e) => {
+                if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onActivate();
+                }
+            }}
+            sx={{
+                ...chipSx,
+                ...(used ? { borderColor: 'var(--mui-palette-primary-softBorder)', color: 'var(--crm-text-blue-700)' } : {}),
+                opacity: disabled ? 0.5 : isDragging ? 0.4 : 1,
+                cursor: disabled ? 'default' : 'grab',
+            }}
+        >
+            {column.label}
+        </Box>
+    );
+}
+
+/**
+ * Every line-item field as a chip (CRM-370): drag one onto the table, next to a heading to make it a column there or
+ * onto a column to print it in that column's cells. A tap adds it to the selected column's cells, or as a last column.
+ */
+function LineItemFieldPalette({ block, focusKey, disabled }: { block: BlockOf<'lineItems'>; focusKey: string | null; disabled: boolean }) {
+    const { registry } = useBuilderEnv();
+    const dropOnTable = useLineItemsDrop();
+    const [query, setQuery] = useState('');
+    const columns = block.props.columns;
+    const used = new Set(columns.flatMap((c) => (c.visible ? [c.key, ...(c.parts ?? []).map((part) => part.key)] : (c.parts ?? []).map((part) => part.key))));
+    const lastShown = [...columns].reverse().find((c) => c.visible) ?? columns[columns.length - 1];
+    const q = query.trim().toLowerCase();
+    const groups = COLUMN_GROUP_ORDER.map((group) => ({ group, items: registry.lineItemColumns.filter((c) => c.group === group && (!q || c.label.toLowerCase().includes(q))) })).filter((g) => g.items.length);
+    const add = (key: string) => {
+        if (focusKey) dropOnTable(block.id, { kind: 'field', key }, { zone: 'cell', key: focusKey });
+        else if (lastShown) dropOnTable(block.id, { kind: 'field', key }, { zone: 'column', key: lastShown.key, side: 'after' });
+    };
+    const focusedLabel = columns.find((c) => c.key === focusKey)?.label;
+    return (
+        <Field
+            label="Fields"
+            hint={
+                focusedLabel
+                    ? `Drag a field onto the table: next to a heading for a new column, onto a column to print it in its cells. Tap to add it to the ${focusedLabel} cells.`
+                    : 'Drag a field onto the table: next to a heading for a new column, onto a column to print it in its cells. Tap to add it as the last column.'
+            }
+        >
+            <Box sx={{ position: 'relative' }}>
+                <SearchRoundedIcon sx={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', fontSize: 16, color: 'var(--mui-palette-text-muted)', pointerEvents: 'none', zIndex: 1 }} />
+                <Box sx={{ '& input': { pl: '28px !important' } }}>
+                    <TextInput value={query} onChange={setQuery} placeholder="Search line item, product and GST fields…" ariaLabel="Search line-item fields" />
+                </Box>
+            </Box>
+            <Box sx={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1, pr: 0.5 }}>
+                {groups.map(({ group, items }) => (
+                    <Box key={group} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                        <Typography sx={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--mui-palette-text-secondary)' }}>{group}</Typography>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                            {items.map((c) => (
+                                <FieldChip key={c.key} column={c} used={used.has(c.key)} disabled={disabled} onActivate={() => add(c.key)} />
+                            ))}
+                        </Box>
+                    </Box>
+                ))}
+                {groups.length === 0 && <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>No field matches “{query}”.</Typography>}
+            </Box>
+        </Field>
+    );
+}
+
 function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>) {
     const { registry } = useBuilderEnv();
+    const { focusedColumn, focusColumn } = useBuilder();
+    const dropOnTable = useLineItemsDrop();
     const p = block.props;
     const addable = columnOptions(registry.lineItemColumns, p.columns);
     const known = new Set(registry.lineItemColumns.map((c) => c.key));
+    const focusKey = focusedColumn?.blockId === block.id ? focusedColumn.key : null;
+    const listRef = useRef<HTMLDivElement>(null);
+    // The column selected on the page comes into view here.
+    useEffect(() => {
+        if (!focusKey) return;
+        listRef.current?.querySelector(`[data-column-row="${CSS.escape(focusKey)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, [focusKey]);
     return (
         <>
-            <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Hide when empty drops a column no line item has a value in. Tip: double-click a heading on the page to rename it.">
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    <DragList items={p.columns} idOf={keyOf} disabled={disabled} gap={0.75} onReorder={(ids) => set((pp) => reorderInPlace(pp.columns, keyOf, ids))} rowSxOf={(col) => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.5, opacity: col.visible ? 1 : 0.7 })}>
+            <LineItemFieldPalette block={block} focusKey={focusKey} disabled={disabled} />
+            <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Hide when empty drops a column no line item has a value in. On the page: click a column to select it, drag a heading to move it, double-click a heading to rename it.">
+                <Box ref={listRef} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                    <DragList
+                        items={p.columns}
+                        idOf={keyOf}
+                        disabled={disabled}
+                        gap={0.75}
+                        onReorder={(ids) => set((pp) => reorderInPlace(pp.columns, keyOf, ids))}
+                        rowSxOf={(col) => ({
+                            ...rowSx,
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            gap: 0.5,
+                            opacity: col.visible ? 1 : 0.7,
+                            ...(col.key === focusKey ? { borderColor: 'var(--crm-blue-300)', boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.18)' } : {}),
+                        })}
+                    >
                         {(col, i, handle) => (
                             <>
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <Box data-column-row={col.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     {handle}
                                     <Checkbox size="small" checked={col.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.columns[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${col.label}` } }} />
                                     <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -498,6 +740,12 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                                     registry={registry.lineItemColumns}
                                     disabled={disabled}
                                     accent={accent}
+                                    open={col.key === focusKey}
+                                    onToggle={() => focusColumn(block.id, col.key === focusKey ? null : col.key)}
+                                    otherColumns={p.columns.filter((c) => c.visible && c.key !== col.key).map((c) => ({ key: c.key, label: c.label || c.key }))}
+                                    onMovePart={(partId, drop) =>
+                                        dropOnTable(block.id, { kind: 'part', columnKey: col.key, partId }, drop === 'ownColumn' ? { zone: 'column', key: col.key, side: 'after' } : drop)
+                                    }
                                     update={(recipe, coalesceKey) =>
                                         set((pp) => {
                                             const target = pp.columns[i];

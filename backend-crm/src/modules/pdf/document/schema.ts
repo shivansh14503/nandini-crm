@@ -125,6 +125,10 @@ const cellPartSchema = z.object({
     /** Printed before the value ("HSN: "); '' = none. */
     label: shortText(40),
     placement: z.enum(CELL_PART_PLACEMENTS),
+    /** What goes between an `inline` part and what comes before it (CRM-370); omitted = a space. */
+    separator: shortText(10).optional(),
+    /** Printed (after the label) when the line item has no value for it (CRM-370); omitted = the part is left out. */
+    fallback: shortText(40).optional(),
     /** Omitted = the table's text colour. */
     color: colorSchema.optional(),
     /** Percent of the table's font size. */

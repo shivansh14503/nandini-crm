@@ -2810,6 +2810,26 @@ flowchart LR
   grouped picker, drag to reorder, remove). The old "Description under item name" switch is gone: new tables, and
   older ones that had it on with both columns shown, carry the Description as a part of Item Name (muted `#64748b`,
   90%), with the Description column kept in the table, hidden, so they print exactly as before.
+  Since CRM-370 an `inline` part has a `separator` (≤ 10 characters, omitted = a space; the panel offers space, comma,
+  dot, bar, dash, slash or nothing) and any part a `fallback` (≤ 40 characters) printed after its label when the line
+  item has no value (omitted = the part is left out; a fallback doesn't stop the column hiding when empty).
+- **Line items on the builder's page (CRM-370):** a click on a heading or cell of a Line items table selects that
+  column (`builderState.focusedColumn`, kept only while its block stays selected): it is tinted on the page, and its
+  row in the panel comes into view with its "Also in this cell" editor open (one column open at a time). On the
+  selected table, a heading drags its column and a field printed in a cell drags that field; the panel's **Fields**
+  chips (every registry column, grouped, searchable) drag onto any table through `BuilderDnd` (`line-item-field`
+  source). Where it lands comes from the pointer (`canvas/lineItemsDom.ts`): in the heading row, the nearer side of
+  the heading under it (a blue line); below it, that column's cells (tinted). `document/lineItemEdits.ts`
+  `dropOnLineItems` applies the drop, tried first on a copy for its message: next to a heading a field becomes a
+  column there (an existing hidden column of that field moves there and shows), a column moves, a cell's field
+  becomes its own column; on a column's cells a field is added, a cell's field moves (keeping its look), and a
+  column is folded in (its heading becomes the field's label, its own fields come along, duplicates dropped, at most
+  8 per cell). The canvas finds columns by `th[data-col]` and position and a printed part as the cell's n-th
+  `div` / `span` child among the parts that print for that line item (`cellPartPrints`), so the renderer's HTML (and
+  the golden corpus) is unchanged. Touch drags start only on the selected table's headings and fields
+  (`touch-action: none` there), 6 px of travel starts a drag, Esc cancels. Without dragging: the Columns list
+  (drag or Alt + arrows), a chip's tap or Enter (into the selected column's cells, else a last column), and each
+  part's Move menu (into another column, or a column of its own).
 - **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 2. `document/upgrades.ts` holds every upgrade:
   block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part),
   run by `blockSchema` on every block of a document or saved library item, each recognising the old shape so it is
