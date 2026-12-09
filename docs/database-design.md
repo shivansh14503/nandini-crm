@@ -560,7 +560,7 @@ Company option (the default option, else the first, becomes the principal and ta
 | `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
 | `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
 | `city` / `state` / `postalCode` | NVARCHAR(80) / (80) / (6) NULL | India only: state from the address master, 6-digit PIN. The principal's state mirrors `CompanySettings.companyState` (the GST source of truth, read from there) |
-| `quotationPdfTemplateId` | NVARCHAR(50) NULL | `PdfTemplate.id` (QUOTATION) its quotations print with unless the user picks another (CRM-355, migration `20270219090000_company_quotation_pdf_template`, which carried over the removed Quotation Settings' choices). No FK: NULL or an inactive / deleted template = the module default |
+| `quotationPdfTemplateId` | NVARCHAR(50) NULL | `PdfTemplate.id` (QUOTATION) its quotations print with unless the user picks another, picked in Admin › PDF Templates › Companies column (CRM-358; CRM-355, migration `20270219090000_company_quotation_pdf_template`, which carried over the removed Quotation Settings' choices). No FK: NULL or an inactive / deleted template = the module default |
 | `isActive` | BIT, default 1 | Inactive branches leave the dropdown; the principal is always active |
 | `sortOrder` | INT | Principal first, then branches in the order added |
 | `createdBy` / `updatedBy` / `createdAt` / `updatedAt` | | |

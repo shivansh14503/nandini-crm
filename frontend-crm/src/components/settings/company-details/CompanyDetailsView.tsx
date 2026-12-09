@@ -9,7 +9,6 @@ import { AppToast } from '@/components/common/AppToast';
 import { Badge, EmptyState, errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useCompanies, useMakePrincipalCompany, useSetCompanyActive } from '@/hooks/queries/useCompanySettings';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import { findCrmUser } from '@/services/masterData.store';
 import type { Company, CompanyKind } from '@/types/companySettings.types';
 import { fmtInstant } from '@/utils/formats';
@@ -69,9 +68,6 @@ function CompanyCard({
     const changedAt = fmtInstant(company.updatedAt);
     const cityLine = [company.city, company.postalCode].filter(Boolean).join(' - ');
     const address = [company.address, cityLine, company.state].filter(Boolean).join('\n');
-    // An unset or no longer active template prints with the default one.
-    const templates = usePdfTemplates({ module: 'QUOTATION' });
-    const pdfTemplate = templates.data?.find((t) => t.id === company.quotationPdfTemplateId)?.name ?? 'Default template';
     return (
         <Box
             sx={{
@@ -102,9 +98,6 @@ function CompanyCard({
                 </Box>
                 <Box sx={{ gridColumn: '1 / -1' }}>
                     <Detail label="Bank Accounts" value={bankSummary(company)} />
-                </Box>
-                <Box sx={{ gridColumn: '1 / -1' }}>
-                    <Detail label="Quotation PDF Template" value={pdfTemplate} />
                 </Box>
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1.5 }}>

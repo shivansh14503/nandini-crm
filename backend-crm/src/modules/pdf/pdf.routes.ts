@@ -33,6 +33,7 @@ const jsonBody = express.json({ limit: '2mb' });
  *   POST   /:id/duplicate { name? }
  *   POST   /:id/set-default
  *   PATCH  /:id/active { isActive }               the default can't be deactivated
+ *   PUT    /:id/companies { companyIds }          Quotation template: the issuing companies that print with it (CRM-358)
  *   DELETE /:id                                   soft delete (not system / default)
  */
 export const pdfTemplateRouter = Router();
@@ -57,6 +58,7 @@ pdfTemplateRouter.post('/', admin, pdfTemplateController.create);
 pdfTemplateRouter.put('/:id', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.update);
 pdfTemplateRouter.post('/:id/duplicate', admin, validateRequest({ params: idParamSchema, body: duplicateBodySchema }), pdfTemplateController.duplicate);
 pdfTemplateRouter.post('/:id/set-default', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setDefault);
+pdfTemplateRouter.put('/:id/companies', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setCompanies);
 pdfTemplateRouter.patch('/:id/active', admin, validateRequest({ params: idParamSchema, body: activeBodySchema }), pdfTemplateController.setActive);
 pdfTemplateRouter.delete('/:id', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.remove);
 

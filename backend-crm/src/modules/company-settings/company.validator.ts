@@ -83,8 +83,6 @@ export const saveCompanySchema = z.object({
     city: optionalText('City', L.shortText),
     state: optionalText('State', L.shortText),
     postalCode: optionalPinCode,
-    /** PdfTemplate.id of the Quotation PDF template its quotations print with (an active QUOTATION template); blank = the default. */
-    quotationPdfTemplateId: z.preprocess(blankToUndefined, z.string().trim().max(50).optional()),
     /**
      * Every bank account, in order (it replaces the stored list); omitted = the accounts stay as they are. The server
      * keeps one active account the default: the one marked, else the first active one.
@@ -101,6 +99,11 @@ export const saveCompanySchema = z.object({
             });
         })
         .optional(),
+});
+
+/** PUT /api/pdf-templates/:id/companies (Jira CRM-358): the companies whose quotations print with the template. */
+export const templateCompaniesSchema = z.object({
+    companyIds: z.array(z.string().trim().min(1).max(50)).max(200, { message: 'At most 200 companies.' }),
 });
 
 /** PATCH …/companies/:id/status. */

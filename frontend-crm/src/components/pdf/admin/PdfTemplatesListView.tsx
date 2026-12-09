@@ -29,6 +29,7 @@ import { NewTemplateDialog } from './NewTemplateDialog';
 import { PdfTemplateHistoryDrawer } from './PdfTemplateHistoryDrawer';
 import { PdfTemplatePreviewDrawer } from './PdfTemplatePreviewDrawer';
 import { StatusChip } from './PdfTemplateChips';
+import { TemplateCompaniesPicker } from './TemplateCompaniesPicker';
 
 const actionIconSx = {
     width: 28,
@@ -135,6 +136,17 @@ export function PdfTemplatesListView() {
                         </span>
                     </Tooltip>
                 ),
+        },
+        {
+            id: 'companies',
+            label: 'Companies',
+            minWidth: 240,
+            // Quotations issued from these companies print with this template unless the user picks another (CRM-358).
+            interactive: true,
+            render: (t) =>
+                t.module === 'QUOTATION' ? (
+                    <TemplateCompaniesPicker template={t} templates={query.data ?? []} onSaved={(message) => notify(message)} onError={(err) => notify(errorMessage(err), 'error')} />
+                ) : null,
         },
         { id: 'status', label: 'Status', align: 'center', render: (t) => <StatusChip tone={t.isActive ? 'active' : 'inactive'}>{t.isActive ? 'Active' : 'Inactive'}</StatusChip> },
         { id: 'type', label: 'Type', align: 'center', render: (t) => <StatusChip tone={t.isSystem ? 'system' : 'custom'}>{t.isSystem ? 'System' : 'Custom'}</StatusChip> },

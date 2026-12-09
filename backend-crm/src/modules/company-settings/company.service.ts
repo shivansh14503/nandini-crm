@@ -9,7 +9,7 @@ import { resolveSubdivision } from '../cities/addressPlaces.js';
 import { changeOptionValue, invalidateFormConfigCaches } from '../form-configs/formConfig.service.js';
 import { ISSUING_COMPANY_CATEGORY_KEY, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { companyStatusSchema, saveCompanySchema, type BankAccountInput, type SaveCompanyInput } from './company.validator.js';
+import { companyStatusSchema, saveCompanySchema, templateCompaniesSchema, type BankAccountInput, type SaveCompanyInput } from './company.validator.js';
 import { companySettingsService } from './companySettings.service.js';
 
 /**
@@ -240,17 +240,7 @@ const columns = (input: SaveCompanyInput, state: string) => ({
     city: input.city ?? null,
     state: state || null,
     postalCode: input.postalCode ?? null,
-    quotationPdfTemplateId: input.quotationPdfTemplateId ?? null,
 });
-
-/** A Quotation PDF template must be an active QUOTATION template when it is picked (it may go inactive later). */
-async function assertQuotationTemplate(tx: TransactionClient, templateId: string | undefined, keep: string | null = null): Promise<void> {
-    if (!templateId || templateId === keep) return;
-    const found = await tx.pdfTemplate.findFirst({ where: { id: templateId, module: 'QUOTATION', isDeleted: false, isActive: true }, select: { id: true } });
-    if (found) return;
-    const message = 'Pick an active Quotation PDF template.';
-    throw HttpError.badRequest(message, [{ path: ['quotationPdfTemplateId'], message }]);
-}
 
 /** The principal company's State is the Company State (GST), so it can't be blank. */
 function assertPrincipalState(kind: string, state: string): void {
@@ -352,8 +342,8 @@ export const companyService = {
     },
 
     /**
-     * The PDF template a quotation issued from `issuingCompany` prints with when none is picked (Company Details, Jira
-     * CRM-355), or null for the module default. Never throws: a read failure falls back to the default template.
+     * The PDF template a quotation issued from `issuingCompany` prints with when none is picked (picked per template in
+     * Admin › PDF Templates, Jira CRM-358), or null for the module default. Never throws: a read failure falls back to the default template.
      */
     async quotationPdfTemplateFor(issuingCompany: string | null | undefined): Promise<string | null> {
         try {
@@ -364,6 +354,41 @@ export const companyService = {
         }
     },
 
+    /**
+     * PUT /api/pdf-templates/:id/companies (Customization admin, Jira CRM-358): exactly `companyIds` print their
+     * quotations with this active Quotation template. A listed company moves off its previous template; a company no
+     * longer listed goes back to the default template. Each changed company is audited as `Company UPDATE`.
+     */
+    async setQuotationPdfTemplateCompanies(templateId: string, body: unknown, user: AuthUser): Promise<CompanyDto[]> {
+        const ids = [...new Set(templateCompaniesSchema.parse(body).companyIds)];
+        await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [LOCK_KEY]);
+            const template = await tx.pdfTemplate.findFirst({ where: { id: templateId, isDeleted: false }, select: { module: true, isActive: true } });
+            if (!template) throw HttpError.notFound('PDF template not found');
+            if (template.module !== 'QUOTATION') throw HttpError.badRequest('Only Quotation templates can be picked for an issuing company.');
+            if (!template.isActive && ids.length > 0) throw HttpError.badRequest('Activate the template before picking companies for it.');
+            const companies = await tx.company.findMany({ select: { id: true, quotationPdfTemplateId: true } });
+            const known = new Set(companies.map((c) => c.id));
+            const unknown = ids.find((id) => !known.has(id));
+            if (unknown) throw HttpError.badRequest('A picked company no longer exists. Reload the page and try again.', [{ path: ['companyIds'], message: 'Unknown company.' }]);
+            const wanted = new Set(ids);
+            for (const company of companies) {
+                const next = wanted.has(company.id) ? templateId : company.quotationPdfTemplateId === templateId ? null : company.quotationPdfTemplateId;
+                if (next === company.quotationPdfTemplateId) continue;
+                await tx.company.update({ where: { id: company.id }, data: { quotationPdfTemplateId: next, updatedBy: user.username } });
+                await auditService.record(tx, {
+                    entityType: 'Company',
+                    entityId: company.id,
+                    action: 'UPDATE',
+                    changedBy: user.username,
+                    changes: { quotationPdfTemplateId: { from: company.quotationPdfTemplateId, to: next } },
+                });
+            }
+        });
+        await cacheService.invalidate(COMPANIES_CACHE_KEY);
+        return this.list();
+    },
+
     /** POST (admin): a branch company, or the principal company while there is none. */
     async create(body: unknown, user: AuthUser): Promise<CompanyDto> {
         const input = saveCompanySchema.parse(body);
@@ -371,7 +396,6 @@ export const companyService = {
         const { saved, modules } = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [LOCK_KEY]);
             await assertNameFree(tx, input.companyName);
-            await assertQuotationTemplate(tx, input.quotationPdfTemplateId);
             const hasPrincipal = (await tx.company.count({ where: { kind: 'principal' } })) > 0;
             assertPrincipalState(hasPrincipal ? 'branch' : 'principal', state);
             const last = await tx.company.aggregate({ _max: { sortOrder: true } });
@@ -410,7 +434,6 @@ export const companyService = {
             const before = await findCompany(tx, id);
             if (before.companyName !== input.companyName) await assertNameFree(tx, input.companyName, id);
             assertPrincipalState(before.kind, state);
-            await assertQuotationTemplate(tx, input.quotationPdfTemplateId, before.quotationPdfTemplateId);
             await tx.company.update({ where: { id }, data: { ...columns(input, state), updatedBy: user.username } });
             const accounts = input.bankAccounts ? await saveBankAccounts(tx, id, before.bankAccounts, input.bankAccounts) : null;
             const row = await loadCompany(tx, id);
@@ -510,7 +533,6 @@ function toInput(row: CompanyRecord): SaveCompanyInput {
         city: row.city ?? undefined,
         state: row.state ?? undefined,
         postalCode: row.postalCode ?? undefined,
-        quotationPdfTemplateId: row.quotationPdfTemplateId ?? undefined,
     };
 }
 
