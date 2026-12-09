@@ -63,6 +63,7 @@ import { LeftPanel } from './panel/LeftPanel';
 import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
 import { duplicateBlock, duplicateSection, removeSelected } from './state/docOps';
+import { isTyping } from './state/keyboard';
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 
@@ -103,11 +104,6 @@ const statusOf = (template: PdfTemplate | undefined): SavedStatus => ({
 
 /** What a save attempt was, so "Overwrite with mine" after a version conflict repeats it. */
 type SaveAction = { kind: 'save' } | { kind: 'publish'; note: string } | { kind: 'discard' };
-
-const isTyping = (target: EventTarget | null) => {
-    const el = target as HTMLElement | null;
-    return Boolean(el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)));
-};
 
 // ─── Loader ─────────────────────────────────────────────────────────────────────
 

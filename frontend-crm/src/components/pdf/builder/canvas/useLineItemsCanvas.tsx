@@ -34,10 +34,10 @@ export function lineItemsMarkSx(handles: boolean): Record<string, object> {
 }
 
 export function useLineItemsCanvas({ block, selected, disabled, contentRef, html }: { block: Block; selected: boolean; disabled: boolean; contentRef: React.RefObject<HTMLDivElement | null>; html: string }) {
-    const { focusedColumn } = useBuilder();
+    const { focusedItem } = useBuilder();
     const { context } = useBuilderEnv();
     const isTable = block.type === 'lineItems';
-    const focusKey = isTable && selected && focusedColumn?.blockId === block.id ? focusedColumn.key : null;
+    const focusKey = isTable && selected && focusedItem?.blockId === block.id ? focusedItem.key : null;
     const target = useDropTarget();
     const panelDrop = isTable && target?.kind === 'lineItems' && target.blockId === block.id ? target.drop : null;
     const panelDropKey = panelDrop ? JSON.stringify(panelDrop) : '';

@@ -341,5 +341,7 @@ describe('Table block renderer (CRM-371)', () => {
         block.props.body[0].cells = [newTableCell([item('note'), item('productName', { placement: 'below' } as Partial<TablePart>), newTableText('!')]), newTableCell(), newTableCell()];
         const html = renderBlock(block, { lineItems: [{ note: '', productName: 'Switch' }] }, DEFAULT_THEME, pdf);
         assert.match(html, /<td [^>]*>Switch<div style="margin-top:0\.5mm">!<\/div><\/td>/);
+        // Cells with nothing to print (two empty body cells, two sums of a field the items lack) keep a line's height (CRM-372).
+        assert.equal((html.match(/<td [^>]*>&nbsp;<\/td>/g) ?? []).length, 4);
     });
 });

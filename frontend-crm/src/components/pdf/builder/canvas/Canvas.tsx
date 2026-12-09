@@ -30,6 +30,7 @@ import { InlineTextEditor } from '../richtext/InlineTextEditor';
 import { cssToStyle, useMergedRef } from './cssToStyle';
 import { ElementTag, ElementToolbar } from './ElementToolbar';
 import { lineItemsMarkSx, useLineItemsCanvas } from './useLineItemsCanvas';
+import { tableMarkSx, useTableCanvas } from './useTableCanvas';
 
 /**
  * The live page: header / body / footer bands of sections → columns → blocks, each block drawn with the same
@@ -54,17 +55,22 @@ const InsertBar = ({ position = 'top' }: { position?: 'top' | 'static' }) => (
 // ─── Block ──────────────────────────────────────────────────────────────────────
 
 const BlockView = memo(function BlockView({ block, column, index, band, theme }: { block: Block; column: Column; index: number; band: Band; theme: Theme }) {
-    const { selection, select, edit, editingBlockId, setEditingBlock, focusColumn } = useBuilder();
+    const { selection, select, edit, editingBlockId, setEditingBlock, focusItem } = useBuilder();
     const { context, renderOptions, readOnly, saveToLibrary, notify } = useBuilderEnv();
     const target = useDropTarget();
     const selected = selection?.kind === 'block' && selection.id === block.id;
     const editing = editingBlockId === block.id && (block.type === 'title' || block.type === 'text') && !readOnly;
     const [editingLabel, setEditingLabel] = useState(false);
 
+    const contentRef = useRef<HTMLDivElement>(null);
+    const { html, empty } = renderBlockContent(block, context, theme, renderOptions);
+    const gridTools = useTableCanvas({ block, selected, disabled: readOnly || editing, contentRef, html });
+    const typing = editing || editingLabel || gridTools.editing;
+
     const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
         id: `block:${block.id}`,
         data: { source: 'canvas-block', blockId: block.id, blockType: block.type } satisfies DragSource,
-        disabled: readOnly || editing || editingLabel,
+        disabled: readOnly || typing,
     });
 
     /**
@@ -142,8 +148,6 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     const { setNodeRef: setDropRef } = useDroppable({ id: `drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id, blockType: block.type } satisfies DropZone });
     const nodeRef = useMergedRef(setDragRef, setDropRef);
 
-    const { html, empty } = renderBlockContent(block, context, theme, renderOptions);
-    const contentRef = useRef<HTMLDivElement>(null);
     const tableTools = useLineItemsCanvas({ block, selected, disabled: readOnly || editingLabel, contentRef, html });
     const hiddenInPdf = empty && Boolean(block.hideIfEmpty);
     const showBar = target?.kind === 'block' && target.columnId === column.id && target.index === index;
@@ -151,8 +155,8 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     return (
         <Box
             ref={nodeRef}
-            {...(editing || editingLabel ? {} : attributes)}
-            {...(editing || editingLabel ? {} : listeners)}
+            {...(typing ? {} : attributes)}
+            {...(typing ? {} : listeners)}
             role="button"
             tabIndex={-1}
             aria-label={blockName(block)}
@@ -161,29 +165,39 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             onPointerDownCapture={tableTools.onPointerDownCapture}
             onClick={(e) => {
                 e.stopPropagation();
+                const cellId = gridTools.clickedCell(e.target);
+                if (cellId === false) return;
+                if (cellId) {
+                    focusItem(block.id, cellId);
+                    return;
+                }
                 const columnKey = tableTools.clickedColumn(e.target);
                 if (columnKey === false) return;
-                if (columnKey) focusColumn(block.id, columnKey);
+                if (columnKey) focusItem(block.id, columnKey);
                 else select({ kind: 'block', id: block.id });
             }}
             onDoubleClick={(e) => {
                 e.stopPropagation();
                 if (readOnly) return;
                 if (block.type === 'title' || block.type === 'text') setEditingBlock(block.id);
+                else if (block.type === 'table') gridTools.typeAt(e.target);
                 else editTableLabel(e.target as HTMLElement);
             }}
             sx={{
                 position: 'relative',
-                cursor: readOnly ? 'pointer' : editing ? 'text' : 'grab',
+                cursor: readOnly ? 'pointer' : typing ? 'text' : 'grab',
                 opacity: isDragging ? 0.35 : hiddenInPdf ? 0.55 : 1,
                 outline: selected ? `2px solid ${ACCENT}` : 'none',
                 outlineOffset: 1,
                 '&:hover': selected ? {} : { outline: '1px dashed #60a5fa', outlineOffset: 1 },
                 ...(block.type === 'lineItems' ? lineItemsMarkSx(selected && !readOnly && !editingLabel) : {}),
+                ...(block.type === 'table' ? tableMarkSx : {}),
             }}
         >
             {showBar && <InsertBar />}
             {tableTools.ghostView}
+            {gridTools.overlay}
+            {gridTools.toolbar}
             {selected && <ElementTag label={BLOCK_LABELS[block.type]} selected />}
             {selected && !readOnly && !editing && (
                 <ElementToolbar

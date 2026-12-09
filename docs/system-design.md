@@ -2850,7 +2850,24 @@ flowchart LR
   `data-cell` and rows `data-row` (editor mode only). Structure rules are schema refinements (`checkTable`);
   `validateBlockRefs` checks lists, item fields, sort fields and record paths against the registry. Copies get new
   column, row, cell and part ids. Key renames (`custom.<key>`, `productCustom.<key>`) follow into table parts and
-  sort fields. Not in the block palette yet: it joins once it can be edited on the page (CRM-372).
+  sort fields. In the block palette's Basic group since CRM-372. A cell with nothing to print holds `&nbsp;`, so a
+  blank row keeps a line's height.
+- **Table editing on the page (CRM-372):** a click on a cell of a Table selects it (`builderState.focusedItem`, the
+  cell id; every printed copy of it outlined). Under it a toolbar (a Popper following the cell) has Type text (cells of
+  fixed text only), Row, Column and Merge menus and Clear; the panel's Table settings show the same actions as
+  buttons, the cell's parts (text, record field, field of the repeating row's item, sum / count / lowest / highest /
+  average outside it), reordered by drag and drop, each with label, "when empty" text, placement, separator and look,
+  and the cell's own look (align, vertical align, background, text colour, weight, italic, size). On the selected
+  table, the lines between columns drag to resize the two columns beside them (every column then gets a width), and
+  grips on the selected cell's column and row drag to move them (rows also into the heading or footer). Keys while a
+  cell is selected: arrows move between printed cells, Alt + arrows move its column / row, Enter or F2 (or a double
+  click) types its text (Shift + Enter for a new line, Esc cancels), Delete clears it, Esc leaves it. Every change goes
+  through `document/tableEdits.ts` `editTable` (insert / delete / move rows and columns, merge right / down, split,
+  column widths, text, clear), run on a copy by `useTableEdit`: an edit that would leave the grid unsound
+  (`tableIssues`) only explains why, e.g. "Split the merged cells in this column before moving it." Inserting a column
+  makes room in set widths; merges that reach across an inserted / deleted row or column grow / shrink, and one
+  starting on a deleted row or column carries on from the next. The canvas measures columns and rows from the cells'
+  `data-cell` / rows' `data-row` as fractions of the table (`canvas/tableDom.ts`), so its overlays hold at any zoom.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

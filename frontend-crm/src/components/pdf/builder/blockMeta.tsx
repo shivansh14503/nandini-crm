@@ -63,9 +63,8 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
     table: 'Your own table: fixed cells or a row per item',
 };
 
-/** The palette. The Table block (CRM-371) joins it once it can be edited on the page (CRM-372). */
 export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
-    { label: 'Basic', types: ['title', 'text', 'image', 'divider', 'spacer', 'pageBreak'] },
+    { label: 'Basic', types: ['title', 'text', 'table', 'image', 'divider', 'spacer', 'pageBreak'] },
     { label: 'Record data', types: ['field', 'detailsList', 'address', 'customFields'] },
     { label: 'Quotation', types: ['lineItems', 'totals', 'amountInWords', 'terms', 'bankDetails'] },
     { label: 'Page', types: ['pageNumber', 'signature'] },

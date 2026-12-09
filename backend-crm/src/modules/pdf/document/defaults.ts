@@ -1,4 +1,4 @@
-import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, Style, TableCell, TablePart, TableRow, Theme } from './schema.js';
+import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, Style, TableAggregate, TableCell, TableNumberFormat, TablePart, TableRow, Theme } from './schema.js';
 import { DOCUMENT_VERSION, SUMMARY_TOTAL_ROWS, withDescriptionUnderName } from './upgrades.js';
 
 /** Factories for new blocks / sections / documents and small helpers shared by templates and the builder. */
@@ -135,6 +135,26 @@ export const DEFAULT_BANK_DETAIL_ROWS: BlockOf<'bankDetails'>['props']['rows'] =
 
 /** A fixed-text cell part. */
 export const newTableText = (text: string): TablePart => ({ id: newId('p'), kind: 'text', text, placement: 'below', sizePct: 100, bold: false, italic: false });
+
+/** A record field in a table cell (`quotation.code`). */
+export const newTableField = (path: string): TablePart => ({ id: newId('p'), kind: 'field', path, label: '', placement: 'below', sizePct: 100, bold: false, italic: false });
+
+/** A field of the repeating row's item (`taxableAmount`). */
+export const newTableItem = (key: string): TablePart => ({ id: newId('p'), kind: 'item', key, label: '', placement: 'below', sizePct: 100, bold: false, italic: false });
+
+/** A sum (or count…) of an item field over the repeating row's items. */
+export const newTableAggregate = (fn: TableAggregate, key: string | undefined, format: TableNumberFormat): TablePart => ({
+    id: newId('p'),
+    kind: 'aggregate',
+    fn,
+    ...(key ? { key } : {}),
+    format,
+    label: '',
+    placement: 'below',
+    sizePct: 100,
+    bold: false,
+    italic: false,
+});
 
 /** A cell holding `parts` (none = empty). */
 export const newTableCell = (parts: TablePart[] = []): TableCell => ({ id: newId('t'), parts });

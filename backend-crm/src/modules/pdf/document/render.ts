@@ -543,7 +543,8 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
                 const style = { ...p.columns[ci]?.style, ...row.style, ...cell.style };
                 const span = `${(cell.colSpan ?? 1) > 1 ? ` colspan="${Math.min(cell.colSpan ?? 1, columnCount - ci)}"` : ''}${zone !== 'body' && (cell.rowSpan ?? 1) > 1 ? ` rowspan="${cell.rowSpan}"` : ''}`;
                 const id = editor ? ` data-cell="${escapeHtml(cell.id)}"` : '';
-                return `<${tag}${id}${span} style="${cellCss(zone, style, zebra, lastHeadRow)}">${tableCellContent(cell, ctx, item, items, theme, opts)}</${tag}>`;
+                // An empty cell keeps a line's height, so a blank row prints (and can be clicked in the builder) like the others.
+                return `<${tag}${id}${span} style="${cellCss(zone, style, zebra, lastHeadRow)}">${tableCellContent(cell, ctx, item, items, theme, opts) || '&nbsp;'}</${tag}>`;
             })
             .join('');
         return `<tr${editor ? ` data-row="${escapeHtml(row.id)}"` : ''} style="break-inside:avoid;page-break-inside:avoid">${cells}</tr>`;

@@ -11,7 +11,7 @@ import { findBlock } from './docOps';
  * nothing only shows why.
  */
 export function useLineItemsDrop(): (blockId: string, item: LineItemsDragItem, drop: LineItemsDrop) => void {
-    const { doc, edit, focusColumn } = useBuilder();
+    const { doc, edit, focusItem } = useBuilder();
     const { registry, notify } = useBuilderEnv();
     return useCallback(
         (blockId, item, drop) => {
@@ -26,8 +26,8 @@ export function useLineItemsDrop(): (blockId: string, item: LineItemsDragItem, d
                 const target = findBlock(d, blockId);
                 if (target?.block.type === 'lineItems') dropOnLineItems(target.block.props.columns, item, drop, registry.lineItemColumns);
             });
-            focusColumn(blockId, result.focusKey ?? null);
+            focusItem(blockId, result.focusKey ?? null);
         },
-        [doc, edit, focusColumn, registry, notify],
+        [doc, edit, focusItem, registry, notify],
     );
 }
