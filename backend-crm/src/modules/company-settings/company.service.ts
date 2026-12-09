@@ -1,6 +1,6 @@
 import { logger } from '../../config/logger.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
-import type { Company } from '../../generated/prisma/client.js';
+import type { Company as CompanyRecord, Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -9,7 +9,7 @@ import { resolveSubdivision } from '../cities/addressPlaces.js';
 import { changeOptionValue, invalidateFormConfigCaches } from '../form-configs/formConfig.service.js';
 import { ISSUING_COMPANY_CATEGORY_KEY, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { companyStatusSchema, saveCompanySchema, type SaveCompanyInput } from './company.validator.js';
+import { companyStatusSchema, saveCompanySchema, type BankAccountInput, type SaveCompanyInput } from './company.validator.js';
 import { companySettingsService } from './companySettings.service.js';
 
 /**
@@ -30,6 +30,27 @@ const CACHE_TTL_SECONDS = 3600;
 
 type Db = TransactionClient | typeof prisma;
 
+/** A company row with its bank accounts in order. */
+const WITH_ACCOUNTS = { bankAccounts: { orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }] } } satisfies Prisma.CompanyInclude;
+type Company = Prisma.CompanyGetPayload<{ include: typeof WITH_ACCOUNTS }>;
+type BankAccountRow = Company['bankAccounts'][number];
+
+/** One of a company's bank accounts (Jira CRM-350; `CompanyBankAccount` in frontend-crm companySettings.types.ts). Blank fields are ''. */
+export interface BankAccountDto {
+    id: string;
+    accountName: string;
+    bankName: string;
+    accountNo: string;
+    ifscCode: string;
+    typeOfAccount: string;
+    bankAddress: string;
+    upiId: string;
+    swiftCode: string;
+    /** Exactly one active account is the default while the company has any active account. */
+    isDefault: boolean;
+    isActive: boolean;
+}
+
 /** GET /api/company-settings/companies (`Company` in frontend-crm/src/types/companySettings.types.ts). */
 export interface CompanyDto {
     id: string;
@@ -47,6 +68,8 @@ export interface CompanyDto {
     postalCode: string;
     isActive: boolean;
     sortOrder: number;
+    /** In the admin's order, inactive ones included. */
+    bankAccounts: BankAccountDto[];
     updatedBy: string | null;
     updatedAt: string;
 }
@@ -62,7 +85,23 @@ export interface IssuerDetails {
     /** Street, then "City - PIN", then State, one per line (blank parts dropped). */
     address: string;
     state: string;
+    /** The active bank accounts in order, the default one flagged (the PDF's Bank Details block and Company Bank fields). */
+    bankAccounts: BankAccountDto[];
 }
+
+const toBankAccountDto = (row: BankAccountRow): BankAccountDto => ({
+    id: row.id,
+    accountName: row.accountName,
+    bankName: row.bankName,
+    accountNo: row.accountNo,
+    ifscCode: row.ifscCode ?? '',
+    typeOfAccount: row.typeOfAccount ?? '',
+    bankAddress: row.bankAddress ?? '',
+    upiId: row.upiId ?? '',
+    swiftCode: row.swiftCode ?? '',
+    isDefault: row.isDefault,
+    isActive: row.isActive,
+});
 
 const toDto = (row: Company): CompanyDto => ({
     id: row.id,
@@ -79,6 +118,7 @@ const toDto = (row: Company): CompanyDto => ({
     postalCode: row.postalCode ?? '',
     isActive: row.isActive,
     sortOrder: row.sortOrder,
+    bankAccounts: row.bankAccounts.map(toBankAccountDto),
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt.toISOString(),
 });
@@ -87,7 +127,7 @@ const toDto = (row: Company): CompanyDto => ({
 const ORDER = [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }];
 
 async function readAll(db: Db): Promise<CompanyDto[]> {
-    const rows = await db.company.findMany({ orderBy: ORDER });
+    const rows = await db.company.findMany({ orderBy: ORDER, include: WITH_ACCOUNTS });
     return rows.map(toDto).sort((a, b) => Number(b.kind === 'principal') - Number(a.kind === 'principal'));
 }
 
@@ -115,7 +155,65 @@ export const toIssuerDetails = (company: CompanyDto): IssuerDetails => ({
     website: company.website,
     address: formatCompanyAddress(company),
     state: company.state,
+    bankAccounts: company.bankAccounts.filter((account) => account.isActive),
 });
+
+/**
+ * The accounts as saved: one active account is the default (the first one marked, else the first active one) and an
+ * inactive account never is. Pure (unit-tested).
+ */
+export function withOneDefault<T extends Pick<BankAccountInput, 'isDefault' | 'isActive'>>(accounts: readonly T[]): T[] {
+    const marked = accounts.findIndex((a) => a.isActive && a.isDefault);
+    const chosen = marked >= 0 ? marked : accounts.findIndex((a) => a.isActive);
+    return accounts.map((a, index) => ({ ...a, isDefault: index === chosen }));
+}
+
+/** How an account reads in the audit log: "HDFC Bank ••••5678 (default)". */
+const accountSummary = (a: Pick<BankAccountDto, 'bankName' | 'accountNo' | 'isDefault' | 'isActive'>): string =>
+    `${a.bankName} ••••${a.accountNo.slice(-4)}${a.isDefault ? ' (default)' : ''}${a.isActive ? '' : ' (inactive)'}`;
+
+const accountColumns = (a: BankAccountInput, sortOrder: number) => ({
+    accountName: a.accountName,
+    bankName: a.bankName,
+    accountNo: a.accountNo,
+    ifscCode: a.ifscCode ?? null,
+    typeOfAccount: a.typeOfAccount ?? null,
+    bankAddress: a.bankAddress ?? null,
+    upiId: a.upiId ?? null,
+    swiftCode: a.swiftCode ?? null,
+    isDefault: a.isDefault,
+    isActive: a.isActive,
+    sortOrder,
+});
+
+/**
+ * Replaces the company's accounts with `accounts`, in that order: kept ids are updated, the rest added, missing ones
+ * deleted. An id that isn't one of this company's accounts adds a new account. Returns the audit change, if any.
+ */
+async function saveBankAccounts(tx: TransactionClient, companyId: string, before: readonly BankAccountRow[], input: readonly BankAccountInput[]) {
+    const accounts = withOneDefault(input);
+    const known = new Set(before.map((a) => a.id));
+    const kept = new Set(accounts.map((a) => a.id).filter((id): id is string => Boolean(id && known.has(id))));
+    const removed = before.filter((a) => !kept.has(a.id)).map((a) => a.id);
+    if (removed.length > 0) await tx.companyBankAccount.deleteMany({ where: { companyId, id: { in: removed } } });
+    for (const [index, account] of accounts.entries()) {
+        const data = accountColumns(account, (index + 1) * 10);
+        if (account.id && kept.has(account.id)) await tx.companyBankAccount.update({ where: { id: account.id }, data });
+        else await tx.companyBankAccount.create({ data: { ...data, companyId } });
+    }
+    const from = before.map((a) => accountSummary(toBankAccountDto(a)));
+    const to = accounts.map(accountSummary);
+    const detailsChanged = accounts.some((a) => {
+        const old = a.id ? before.find((b) => b.id === a.id) : undefined;
+        if (!old) return false;
+        const next = accountColumns(a, 0);
+        return (['accountName', 'bankName', 'accountNo', 'ifscCode', 'typeOfAccount', 'bankAddress', 'upiId', 'swiftCode'] as const).some((k) => (old[k] ?? null) !== next[k]);
+    });
+    if (!detailsChanged && from.join('\n') === to.join('\n')) return null;
+    return { bankAccounts: { from: from.join('; '), to: to.join('; ') } };
+}
+
+const loadCompany = (tx: TransactionClient, id: string): Promise<Company> => tx.company.findUniqueOrThrow({ where: { id }, include: WITH_ACCOUNTS });
 
 /** The State as stored: an Indian state or union territory's name ('haryana' → 'Haryana'); '' when blank. */
 async function resolveState(state: string | undefined): Promise<string> {
@@ -149,7 +247,7 @@ function assertPrincipalState(kind: string, state: string): void {
 }
 
 async function findCompany(tx: TransactionClient, id: string): Promise<Company> {
-    const row = await tx.company.findUnique({ where: { id } });
+    const row = await tx.company.findUnique({ where: { id }, include: WITH_ACCOUNTS });
     if (!row) throw HttpError.notFound('Company not found');
     return row;
 }
@@ -173,7 +271,7 @@ async function issuingCompanyCategory(tx: TransactionClient) {
  * active while the company is, a system option, and the default only for the principal company. Returns the modules
  * whose records were rewritten by a rename. No dropdown (an admin deleted it) = nothing to keep in step.
  */
-async function syncOption(tx: TransactionClient, company: Company, previousName?: string): Promise<CrmModuleKey[]> {
+async function syncOption(tx: TransactionClient, company: CompanyRecord, previousName?: string): Promise<CrmModuleKey[]> {
     const category = await issuingCompanyCategory(tx);
     if (!category) return [];
     let modules: CrmModuleKey[] = [];
@@ -258,16 +356,18 @@ export const companyService = {
                     createdBy: user.username,
                     updatedBy: user.username,
                 },
+                include: WITH_ACCOUNTS,
             });
+            const accounts = input.bankAccounts?.length ? await saveBankAccounts(tx, row.id, [], input.bankAccounts) : null;
             const moved = await syncOption(tx, row);
             await auditService.record(tx, {
                 entityType: 'Company',
                 entityId: row.id,
                 action: 'CREATE',
                 changedBy: user.username,
-                changes: { ...columns(input, state), kind: row.kind },
+                changes: { ...columns(input, state), kind: row.kind, ...(accounts ? { bankAccounts: accounts.bankAccounts.to } : {}) },
             });
-            return { saved: toDto(row), modules: moved };
+            return { saved: toDto(accounts ? await loadCompany(tx, row.id) : row), modules: moved };
         });
         await afterWrite(modules);
         await syncCompanyState(saved, user);
@@ -283,9 +383,11 @@ export const companyService = {
             const before = await findCompany(tx, id);
             if (before.companyName !== input.companyName) await assertNameFree(tx, input.companyName, id);
             assertPrincipalState(before.kind, state);
-            const row = await tx.company.update({ where: { id }, data: { ...columns(input, state), updatedBy: user.username } });
+            await tx.company.update({ where: { id }, data: { ...columns(input, state), updatedBy: user.username } });
+            const accounts = input.bankAccounts ? await saveBankAccounts(tx, id, before.bankAccounts, input.bankAccounts) : null;
+            const row = await loadCompany(tx, id);
             const moved = await syncOption(tx, row, before.companyName);
-            const changes = diffRecords(columns(toInput(before), before.state ?? ''), columns(input, state));
+            const changes = { ...diffRecords(columns(toInput(before), before.state ?? ''), columns(input, state)), ...(accounts ?? {}) };
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Company', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
@@ -306,7 +408,7 @@ export const companyService = {
                 throw HttpError.badRequest('The principal company is always active. Make another company the principal company first.');
             }
             if (before.isActive === isActive) return toDto(before);
-            const row = await tx.company.update({ where: { id }, data: { isActive, updatedBy: user.username } });
+            const row = await tx.company.update({ where: { id }, data: { isActive, updatedBy: user.username }, include: WITH_ACCOUNTS });
             await syncOption(tx, row);
             await auditService.record(tx, {
                 entityType: 'Company',
@@ -349,6 +451,7 @@ export const companyService = {
             const row = await tx.company.update({
                 where: { id },
                 data: { kind: 'principal', isActive: true, sortOrder: previous?.sortOrder ?? 0, updatedBy: user.username },
+                include: WITH_ACCOUNTS,
             });
             await syncOption(tx, row);
             await auditService.record(tx, {
@@ -367,7 +470,7 @@ export const companyService = {
 };
 
 /** A stored row as save input (for the audit diff). */
-function toInput(row: Company): SaveCompanyInput {
+function toInput(row: CompanyRecord): SaveCompanyInput {
     return {
         companyName: row.companyName,
         gstin: row.gstin ?? undefined,

@@ -265,6 +265,39 @@ describe('renderer', () => {
         const out = renderDocument(docWith([createBlock('pageNumber', QUOTATION_FACTORY)], 'footer'), ctx, pdf);
         assert.match(out.footer, /Page <span class="pageNumber"><\/span> of <span class="totalPages"><\/span>/);
     });
+
+    it("prints the issuing company's default bank account, or every active one (CRM-350)", () => {
+        const bank = createBlock('bankDetails', QUOTATION_FACTORY);
+        assert.deepEqual(documentSchema.safeParse(docWith([bank])).success, true);
+        const one = renderBlock(bank, ctx, DEFAULT_THEME, pdf);
+        assert.match(one, /Bank Details/);
+        assert.match(one, /50200012345678/);
+        assert.match(one, /HDFC0001234/);
+        assert.doesNotMatch(one, /39876543210/, 'only the default account');
+        assert.doesNotMatch(one, /nandiniinfosys@hdfcbank/, 'UPI ID is off by default');
+
+        bank.props.accounts = 'all';
+        bank.props.rows.find((r) => r.key === 'upiId')!.visible = true;
+        const all = renderBlock(bank, ctx, DEFAULT_THEME, pdf);
+        assert.match(all, /50200012345678/);
+        assert.match(all, /39876543210/);
+        assert.match(all, /nandiniinfosys@hdfcbank/);
+        assert.equal(all.match(/>UPI ID</g)?.length, 1, 'a row with no value for an account is left out');
+    });
+
+    it('drops the Bank Details block when the company has no account, with a placeholder in the editor', () => {
+        const bank = createBlock('bankDetails', QUOTATION_FACTORY);
+        const none = { company: { bankAccounts: [] } };
+        assert.equal(renderBlock(bank, none, DEFAULT_THEME, pdf), '');
+        assert.match(renderBlock(bank, none, DEFAULT_THEME, editor), /Company Details/);
+    });
+
+    it('fills the Company Bank fields from the default account', () => {
+        const company = ctx.company as { bank: { accountNo: string; bankName: string } };
+        assert.equal(company.bank.accountNo, '50200012345678');
+        assert.equal(company.bank.bankName, 'HDFC Bank');
+        assert.ok(registry.fields.some((f) => f.path === 'company.bank.ifscCode' && f.group === 'Company Bank'));
+    });
 });
 
 describe('helpers', () => {

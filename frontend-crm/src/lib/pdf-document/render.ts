@@ -302,6 +302,37 @@ function kvTable(rows: { label: string; value: string }[], labelWidthPct: number
         .join('')}</table>`;
 }
 
+/** The issuing company's accounts the block prints: the default one, or all active ones (`company.bankAccounts`). */
+function bankAccountsOf(ctx: RenderContext, which: 'default' | 'all'): Record<string, unknown>[] {
+    const company = isRecord(ctx.company) ? ctx.company : {};
+    const list = Array.isArray(company.bankAccounts) ? company.bankAccounts.filter(isRecord) : [];
+    if (which === 'all') return list;
+    const chosen = list.find((a) => a.isDefault === true) ?? list[0];
+    return chosen ? [chosen] : [];
+}
+
+function bankDetailsHtml(block: BlockOf<'bankDetails'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
+    const p = block.props;
+    const title = p.title ? `<div style="font-weight:700;color:${theme.accentColor};margin-bottom:1mm">${escapeHtml(p.title)}</div>` : '';
+    const shown = p.rows.filter((r) => r.visible);
+    const tables = bankAccountsOf(ctx, p.accounts)
+        .map((account) =>
+            shown
+                .map((r) => ({ label: r.label, raw: typeof account[r.key] === 'string' ? (account[r.key] as string).trim() : '' }))
+                .filter((r) => r.raw !== '')
+                .map((r) => ({ label: r.label, value: multiline(r.raw) })),
+        )
+        .filter((rows) => rows.length > 0)
+        .map((rows, i) => {
+            const gap = i > 0 ? `margin-top:2mm;padding-top:2mm;border-top:1px dashed ${BORDER};` : '';
+            return `<div style="${gap}break-inside:avoid;page-break-inside:avoid">${kvTable(rows, p.labelWidthPct, labelCss(p.labelColor, false, theme), p.valueBold ? 'font-weight:700;' : '', p.bordered)}</div>`;
+        });
+    if (tables.length === 0) {
+        return { html: opts.mode === 'editor' ? `${title}${placeholder("The issuing company's bank account (Admin › Company Details)")}` : '', empty: true };
+    }
+    return { html: `${title}${tables.join('')}`, empty: false };
+}
+
 /** The block's content (without its own wrapper / style). */
 export function renderBlockContent(block: Block, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
     const editor = opts.mode === 'editor';
@@ -379,6 +410,8 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             if (!rows.length) return { html: editor ? `${title}${placeholder('Custom fields with values appear here')}` : '', empty: true };
             return { html: `${title}${kvTable(rows, block.props.labelWidthPct, `color:${MUTED};font-weight:600;`, '', false)}`, empty: false };
         }
+        case 'bankDetails':
+            return bankDetailsHtml(block, ctx, theme, opts);
         case 'pageNumber': {
             const parts = block.props.format.split(/(\{page\}|\{total\})/);
             const html = parts

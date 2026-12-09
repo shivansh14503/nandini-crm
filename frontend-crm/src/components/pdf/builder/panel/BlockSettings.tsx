@@ -490,6 +490,56 @@ function TermsSettings({ block, set, disabled, accent }: Props<'terms'>) {
     );
 }
 
+function BankDetailsSettings({ block, set, disabled, accent }: Props<'bankDetails'>) {
+    const { context } = useBuilderEnv();
+    const p = block.props;
+    const company = context.company && typeof context.company === 'object' ? (context.company as Record<string, unknown>) : {};
+    const count = Array.isArray(company.bankAccounts) ? company.bankAccounts.length : 0;
+    return (
+        <>
+            <Field label="Heading" hint="Leave empty for none">
+                <TextInput value={p.title} onChange={(v) => set((pp) => void (pp.title = v), 'bank-title')} disabled={disabled} ariaLabel="Heading" maxLength={80} />
+            </Field>
+            <Field label="Accounts">
+                <Segmented
+                    value={p.accounts}
+                    onChange={(v) => set((pp) => void (pp.accounts = v))}
+                    options={[
+                        { value: 'default', label: 'Default account' },
+                        { value: 'all', label: 'All active accounts' },
+                    ]}
+                    disabled={disabled}
+                    ariaLabel="Accounts to print"
+                />
+            </Field>
+            <Field label="Rows" hint="Drag to reorder; a row with no value is left out">
+                <DragList items={p.rows} idOf={keyOf} disabled={disabled} gap={0.5} onReorder={(ids) => set((pp) => reorderInPlace(pp.rows, keyOf, ids))} rowSxOf={() => rowSx}>
+                    {(r, i, handle) => (
+                        <>
+                            {handle}
+                            <Checkbox size="small" checked={r.visible} disabled={disabled} onChange={(e) => set((pp) => void (pp.rows[i].visible = e.target.checked))} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `Show ${r.label || r.key}` } }} />
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <TextInput value={r.label} onChange={(v) => set((pp) => void (pp.rows[i].label = v), `bank-${r.key}`)} disabled={disabled} ariaLabel={`${r.key} label`} maxLength={80} />
+                            </Box>
+                        </>
+                    )}
+                </DragList>
+            </Field>
+            <Field label="Label column width">
+                <NumberInput value={p.labelWidthPct} onChange={(v) => set((pp) => void (pp.labelWidthPct = v ?? 35), 'bank-w')} min={10} max={80} unit="%" disabled={disabled} ariaLabel="Label column width" />
+            </Field>
+            <SwitchRow label="Bold values" checked={p.valueBold} onChange={(v) => set((pp) => void (pp.valueBold = v))} disabled={disabled} />
+            <SwitchRow label="Borders" checked={p.bordered} onChange={(v) => set((pp) => void (pp.bordered = v))} disabled={disabled} />
+            <Field label="Label colour">
+                <ColorInput value={p.labelColor} onChange={(v) => set((pp) => void (pp.labelColor = v))} accent={accent} disabled={disabled} ariaLabel="Label colour" />
+            </Field>
+            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>
+                Prints the bank accounts of the quotation&apos;s Issuing Company, kept in Admin › Company Details › Edit company ({count} active in this preview).
+            </Typography>
+        </>
+    );
+}
+
 function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
     const { notify } = useBuilderEnv();
     const p = block.props;
@@ -523,7 +573,7 @@ function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
 }
 
 /** Blocks whose content can be empty for a record (offer "hide when empty"). */
-const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsList', 'address', 'amountInWords', 'terms', 'customFields', 'lineItems', 'totals'];
+const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsList', 'address', 'amountInWords', 'terms', 'customFields', 'bankDetails', 'lineItems', 'totals'];
 
 export function BlockSettings({ block }: { block: Block }) {
     const { edit } = useBuilder();
@@ -624,6 +674,9 @@ export function BlockSettings({ block }: { block: Block }) {
                     <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>Lists every custom quotation field that has a value ({Array.isArray(context.customList) ? context.customList.length : 0} in this preview).</Typography>
                 </>
             );
+            break;
+        case 'bankDetails':
+            content = <BankDetailsSettings block={block} {...common} />;
             break;
         case 'pageNumber':
             content = (

@@ -7,7 +7,7 @@ import { lineItemsInclude } from '../../shared/lineItems.js';
 import { GST_TYPE_LABELS, lineItemSummary, summaryTaxLines, sumTax, toDiscountType, toGstType, type GstType } from '../../shared/lineItemMath.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import type { DisplayFormats } from '../../company-formats/core/displayFormats.js';
-import { companyService, type IssuerDetails } from '../../company-settings/company.service.js';
+import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, EXCHANGE_RATE_DECIMALS } from '../../currencies/currency.catalog.js';
@@ -52,6 +52,8 @@ export interface QuotationSource {
      * when its Issuing Company is none of our companies. Filled fields print instead of the template's company details.
      */
     issuer?: IssuerDetails | null;
+    /** Bank accounts printed when there is no issuer (the template preview's sample accounts). */
+    bankAccounts?: BankAccountDto[];
     /** ISO code (`INR`, `USD`; CRM-291). */
     currency: string;
     /** Rupees for one unit of the currency (1 for INR); null when not recorded (older quotations). */
@@ -102,6 +104,23 @@ function formatCustomValue(value: unknown, fieldType: string, currency: string, 
     if (fieldType === 'percentage') return `${formatNumber(value, 2, formats)}%`;
     if (fieldType === 'checkbox') return value === 'true' || value === 1 ? 'Yes' : 'No';
     return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+
+/** One printable bank account (`company.bankAccounts[]`, `company.bank.*`): blank fields are ''. */
+export type PdfBankAccount = Omit<BankAccountDto, 'id' | 'isActive'>;
+
+const BLANK_BANK: PdfBankAccount = { accountName: '', bankName: '', accountNo: '', ifscCode: '', typeOfAccount: '', bankAddress: '', upiId: '', swiftCode: '', isDefault: false };
+
+/**
+ * The issuing company's active bank accounts (Jira CRM-350): `bankAccounts` in order for the Bank Details block, and
+ * `bank` = the default account for the Company Bank fields (blank when there is none).
+ */
+export function bankContext(accounts: readonly BankAccountDto[]): { bankAccounts: PdfBankAccount[]; bank: PdfBankAccount } {
+    const list = accounts
+        .filter((a) => a.isActive)
+        .map(({ id: _id, isActive: _active, ...rest }) => rest);
+    return { bankAccounts: list, bank: list.find((a) => a.isDefault) ?? list[0] ?? BLANK_BANK };
 }
 
 export function assembleQuotationContext(source: QuotationSource, input: ContextBuildInput): PdfContext {
@@ -206,6 +225,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
             companyWebsite: issuer?.website || theme.companyWebsite,
             companyPan: issuer?.pan ?? '',
             companyState: issuer?.state ?? '',
+            ...bankContext(issuer ? issuer.bankAccounts : (source.bankAccounts ?? [])),
             // The builder canvas lays the template's company details under these only when true (contextWithTheme).
             fromCompanyDetails: Boolean(issuer),
             ...(theme.logoAssetKey ? { logoAssetKey: theme.logoAssetKey } : {}),

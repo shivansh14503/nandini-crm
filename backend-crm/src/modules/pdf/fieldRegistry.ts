@@ -32,6 +32,18 @@ const COMPANY_FIELDS: PdfFieldDefinition[] = [
     f('companyState', 'company.companyState', 'Company State', 'Company', 'text', false),
 ];
 
+/** The issuing company's default bank account (Jira CRM-350); the Bank Details block prints one or all accounts. */
+const COMPANY_BANK_FIELDS: PdfFieldDefinition[] = [
+    f('bankAccountName', 'company.bank.accountName', 'Account Name', 'Company Bank'),
+    f('bankName', 'company.bank.bankName', 'Bank Name', 'Company Bank'),
+    f('bankAccountNo', 'company.bank.accountNo', 'Account No', 'Company Bank'),
+    f('bankIfscCode', 'company.bank.ifscCode', 'IFSC Code', 'Company Bank'),
+    f('bankTypeOfAccount', 'company.bank.typeOfAccount', 'Type Of Account', 'Company Bank', 'text', false),
+    f('bankAddress', 'company.bank.bankAddress', 'Bank Address', 'Company Bank', 'multiline', false),
+    f('bankUpiId', 'company.bank.upiId', 'UPI ID', 'Company Bank', 'text', false),
+    f('bankSwiftCode', 'company.bank.swiftCode', 'SWIFT Code', 'Company Bank', 'text', false),
+];
+
 const address = (prefix: 'billing' | 'shipping', group: PdfFieldGroup, defaultVisible: boolean): PdfFieldDefinition[] => {
     const label = prefix === 'billing' ? 'Billing' : 'Shipping';
     return [
@@ -46,6 +58,7 @@ const address = (prefix: 'billing' | 'shipping', group: PdfFieldGroup, defaultVi
 
 const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
     f('quotationCode', 'quotation.code', 'Quotation No.', 'Quotation'),
     f('quotationSubject', 'quotation.subject', 'Subject', 'Quotation'),
     f('quotationDate', 'quotation.date', 'Quotation Date', 'Quotation', 'date'),

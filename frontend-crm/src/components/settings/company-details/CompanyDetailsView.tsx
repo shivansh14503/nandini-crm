@@ -41,7 +41,16 @@ function Detail({ label, value }: { label: string; value: string }) {
     );
 }
 
-/** One company's details: name, tax ids, contact and address. */
+/** "HDFC Bank ••••5678 (default)" per active account, one per line; inactive ones counted. */
+function bankSummary(company: Company): string {
+    const active = company.bankAccounts.filter((a) => a.isActive);
+    const inactive = company.bankAccounts.length - active.length;
+    const lines = active.map((a) => `${a.bankName} ••••${a.accountNo.slice(-4)}${a.isDefault ? ' (default)' : ''}`);
+    if (inactive > 0) lines.push(`${inactive} inactive`);
+    return lines.join('\n');
+}
+
+/** One company's details: name, tax ids, contact, address and bank accounts. */
 function CompanyCard({
     company,
     busy,
@@ -86,6 +95,9 @@ function CompanyCard({
                 <Detail label="Website" value={company.website} />
                 <Box sx={{ gridColumn: '1 / -1' }}>
                     <Detail label="Address" value={address} />
+                </Box>
+                <Box sx={{ gridColumn: '1 / -1' }}>
+                    <Detail label="Bank Accounts" value={bankSummary(company)} />
                 </Box>
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1.5 }}>

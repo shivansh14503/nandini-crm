@@ -566,6 +566,31 @@ Company option (the default option, else the first, becomes the principal and ta
 
 Writes are audited as `Company CREATE / UPDATE` (entity id = the company id, audit module `company-settings`, CONFIG).
 
+### 4.6c `CompanyBankAccount` (a company's bank accounts, Jira CRM-350)
+
+Migration `20270218090000_company_bank_accounts`. Any number per company (at most 20), edited in Admin › Company
+Details › Edit company and saved with the company (the list replaces the stored one; `ON DELETE CASCADE` from
+`Company`). A quotation PDF's Bank Details block prints the issuing company's default account or all its active ones;
+the Company Bank fields (`company.bank.*`) print the default. Column names and widths match the Organization's bank
+fields.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `companyId` | NVARCHAR(50) FK → `Company` | Cascade delete |
+| `accountName` / `bankName` / `accountNo` | NVARCHAR(200) / (100) / (18) | Required. Account No: 6-18 letters or digits, uppercased |
+| `ifscCode` / `swiftCode` | NVARCHAR(11) NULL | Uppercased, format-checked (IFSC 11 characters, SWIFT 8 or 11) |
+| `typeOfAccount` | NVARCHAR(30) NULL | The Organization form's Type Of Account options |
+| `bankAddress` | NVARCHAR(250) NULL | Branch and its address |
+| `upiId` | NVARCHAR(100) NULL | `handle@provider`, lowercased |
+| `isDefault` | BIT, default 0 | Exactly one active account is the default while the company has any (`withOneDefault`: the first marked, else the first active one) |
+| `isActive` | BIT, default 1 | Inactive accounts never print |
+| `sortOrder` | INT | The admin's drag-and-drop order (10, 20, …) |
+| `createdAt` / `updatedAt` | | |
+
+Index `(companyId, sortOrder)`. Changes are audited on the company's `Company UPDATE` as one `bankAccounts` change
+("HDFC Bank ••••5678 (default); …", account numbers masked).
+
 Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assignedTo`, city ids, scoped-list composites
 (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 

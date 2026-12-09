@@ -350,6 +350,38 @@ model Company {
   updatedBy   String?  @db.NVarChar(50)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
+
+  bankAccounts CompanyBankAccount[]
+}
+
+/// One of a company's bank accounts (Admin › Company Details › Edit company, Jira CRM-350), in the admin's order. A
+/// quotation PDF's Bank Details block prints the issuing company's default account or all its active ones, and the
+/// Company Bank fields print the default. Field names and widths match the Organization's bank fields.
+model CompanyBankAccount {
+  id            String   @id @default(uuid()) @db.NVarChar(50)
+  companyId     String   @db.NVarChar(50)
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// Account holder name, as on the cheque book.
+  accountName   String   @db.NVarChar(200)
+  bankName      String   @db.NVarChar(100)
+  accountNo     String   @db.NVarChar(18)
+  ifscCode      String?  @db.NVarChar(11)
+  /// Current | Savings | … (the Organization form's Type Of Account options).
+  typeOfAccount String?  @db.NVarChar(30)
+  /// The branch and its address.
+  bankAddress   String?  @db.NVarChar(250)
+  /// e.g. nandini@hdfcbank.
+  upiId         String?  @db.NVarChar(100)
+  /// For payments from abroad.
+  swiftCode     String?  @db.NVarChar(11)
+  /// Exactly one active account per company is the default (the server keeps it so).
+  isDefault     Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  @@index([companyId, sortOrder])
 }
 
 /// A series an admin added for a module, e.g. NIPL/L/26-27/1004. Series always include the financial year and

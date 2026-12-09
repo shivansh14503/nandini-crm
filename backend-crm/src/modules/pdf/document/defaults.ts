@@ -90,6 +90,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     amountInWords: 'Amount in words',
     terms: 'Terms',
     customFields: 'Custom fields',
+    bankDetails: 'Bank details',
     pageNumber: 'Page number',
     signature: 'Signature',
 };
@@ -99,6 +100,18 @@ const style = (s: Style = {}): Style => s;
 export function lineItemColumnsFrom(columns: LineItemColumnInfo[]): BlockOf<'lineItems'>['props']['columns'] {
     return columns.map((c) => ({ key: c.key, label: c.label, visible: c.defaultVisible, align: c.align, ...(c.widthPct !== undefined ? { widthPct: c.widthPct } : {}) }));
 }
+
+/** A new Bank Details block's rows: the usual ones shown, the rest ready to switch on. */
+export const DEFAULT_BANK_DETAIL_ROWS: BlockOf<'bankDetails'>['props']['rows'] = [
+    { key: 'accountName', label: 'Account Name', visible: true },
+    { key: 'bankName', label: 'Bank Name', visible: true },
+    { key: 'accountNo', label: 'Account No', visible: true },
+    { key: 'ifscCode', label: 'IFSC Code', visible: true },
+    { key: 'bankAddress', label: 'Bank Address', visible: true },
+    { key: 'typeOfAccount', label: 'Type Of Account', visible: false },
+    { key: 'upiId', label: 'UPI ID', visible: false },
+    { key: 'swiftCode', label: 'SWIFT Code', visible: false },
+];
 
 /** The Summary Breakdown's rows (Jira CRM-111): see SUMMARY_TOTAL_ROWS in schema.ts. */
 export const DEFAULT_TOTAL_ROWS: BlockOf<'totals'>['props']['rows'] = SUMMARY_TOTAL_ROWS.map((row) => ({ ...row }));
@@ -177,6 +190,14 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
             };
         case 'customFields':
             return { id, type, style: style({ margin: { top: 3, right: 0, bottom: 0, left: 0 } }), hideIfEmpty: true, props: { title: '', labelWidthPct: 35 } };
+        case 'bankDetails':
+            return {
+                id,
+                type,
+                style: style({ avoidPageBreak: true }),
+                hideIfEmpty: true,
+                props: { title: 'Bank Details', accounts: 'default', rows: DEFAULT_BANK_DETAIL_ROWS.map((r) => ({ ...r })), labelWidthPct: 35, valueBold: false, bordered: false },
+            };
         case 'pageNumber':
             return { id, type, style: style({ textAlign: 'right', color: '#475569', fontSize: 8 }), props: { format: 'Page {page} of {total}' } };
         case 'signature':
