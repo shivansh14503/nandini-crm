@@ -4594,6 +4594,12 @@ and the role's export limit apply exactly as on the list screen.
   text (columns are aliased by position).
 - With two groups a summary also returns `subtotals`: the first group's own totals from a second `aggregate` (averages,
   lowest and highest don't add up from the rows); the page and the export put each one after its value's rows.
+- **PDF export** (CRM-336, `reports/report.pdf.ts`): the same rows as a PDF through the PDF renderer (§ PDF, Puppeteer):
+  the company logo, the report's name, module and kind, who made it and when ("only records <name> can see"), a
+  summary's chart as horizontal bars (the first grouping by the first total, at most 25 bars; none when the chart is
+  None), then the table with subtotal and Total lines in bold. Numbers and amounts in the company formats (summary
+  money totals in rupees). A4, landscape past six columns, "Page x of y" footer. A table report's PDF holds its first
+  2,000 records (`MAX_PDF_ROWS`, within the role's export limit); the HTML is built from escaped text only.
 
 **The page** (`/reports`, `/reports/new`, `/reports/<id>`; `components/reports`): saved reports as cards (All / Mine /
 Shared with me, search), and the builder: module (fixed once saved), Table / Summary, the module's own Filter dialog

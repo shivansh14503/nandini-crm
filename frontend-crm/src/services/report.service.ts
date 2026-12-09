@@ -4,6 +4,9 @@ import { apiClient } from './apiClient';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import type { ExportFileFormat, ExportFileResult } from './listQuery.service';
 
+/** A report also exports as a PDF (CRM-336). */
+export type ReportExportFormat = ExportFileFormat | 'pdf';
+
 /** The Reports page (RPT-02, Jira CRM-314): backend /api/reports (modules/reports/report.routes.ts). */
 
 const BASE = '/api/reports';
@@ -13,11 +16,11 @@ export const reportService = {
     catalog: async (module: ReportModule): Promise<ReportCatalog> => (await apiClient.get<ApiResponse<ReportCatalog>>(`${BASE}/catalog/${encodeURIComponent(module)}`)).data,
     run: async (body: { module: ReportModule; definition: ReportDefinition; page?: number; limit?: number }, signal?: AbortSignal): Promise<ReportResult> =>
         (await apiClient.post<ApiResponse<ReportResult>>(`${BASE}/run`, body, { signal })).data,
-    /** The report as a CSV / Excel file (needs Export on the module; capped like a list export). */
-    export: async (body: { module: ReportModule; definition: ReportDefinition; format: ExportFileFormat; name?: string }): Promise<ExportFileResult> => {
+    /** The report as a CSV / Excel / PDF file (needs Export on the module; capped like a list export, a PDF at 2,000 records). */
+    export: async (body: { module: ReportModule; definition: ReportDefinition; format: ReportExportFormat; name?: string }): Promise<ExportFileResult> => {
         const res = await fetchBinary(
             `${BASE}/export`,
-            { method: 'POST', accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: JSON.stringify(body) },
+            { method: 'POST', accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/pdf', body: JSON.stringify(body) },
             { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Narrow the filter and try again.' }
         );
         const limitedBy = res.headers.get('X-Export-Limited-By');

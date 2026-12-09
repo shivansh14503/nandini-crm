@@ -63,7 +63,7 @@ const rowsText = (item: ExportHistoryItem) => (item.truncated ? `${fmtCount(item
 const selectionText = (item: ExportHistoryItem) =>
     [
         item.selection === 'ids' ? 'Selected records' : item.selection === 'view' ? 'Filtered list' : '',
-        item.format === 'xlsx' ? 'Excel' : item.format === 'csv' ? 'CSV' : '',
+        item.format === 'xlsx' ? 'Excel' : item.format === 'csv' ? 'CSV' : item.format === 'pdf' ? 'PDF' : '',
         item.fieldSet ?? '',
     ]
         .filter(Boolean)

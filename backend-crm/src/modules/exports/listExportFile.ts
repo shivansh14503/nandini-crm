@@ -103,8 +103,8 @@ export async function exportColumnsFor(
     return { columns: resolveExportColumns(catalog, keys), fieldSet: set.name };
 }
 
-/** Batches of cells for `ids`, read `BATCH_SIZE` records at a time. */
-async function* cellBatches(prepared: PreparedListExport, columns: ExportColumn[], ctx: ExportCellContext): AsyncGenerator<string[][]> {
+/** Batches of cells for `ids`, read `BATCH_SIZE` records at a time (also a report's PDF, CRM-336). */
+export async function* cellBatches(prepared: PreparedListExport, columns: ExportColumn[], ctx: ExportCellContext): AsyncGenerator<string[][]> {
     for (let i = 0; i < prepared.ids.length; i += BATCH_SIZE) {
         const rows = await prepared.rowsFor(prepared.ids.slice(i, i + BATCH_SIZE));
         yield rows.map((row) => columns.map((column) => formatExportCell(column, readColumnValue((row ?? {}) as Record<string, unknown>, column, prepared.formModule), ctx)));
@@ -131,7 +131,7 @@ async function writeCsvFile(file: string, headers: readonly string[], batches: A
 }
 
 /** `leads-2026-12-05.xlsx` (the business day). A stem other than a module key loses the characters a file name can't hold. */
-export const exportFileName = (stem: string, format: ExportFileFormat, now = new Date()) =>
+export const exportFileName = (stem: string, format: ExportFileFormat | 'pdf', now = new Date()) =>
     `${stem.replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'export'}-${zonedDayOf(now, ENV.BUSINESS_TIMEZONE)}.${format}`;
 
 /** Sheet name: at most 31 characters, without `[]:*?/\`. */

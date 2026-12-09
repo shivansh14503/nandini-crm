@@ -20,8 +20,8 @@ import { useFormConfigsQuery } from '@/hooks/queries/useFormConfigs';
 import { useReportCatalog, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePermissions } from '@/hooks/usePermissions';
-import { exportCutNote, type ExportFileFormat } from '@/services/listQuery.service';
-import { reportService } from '@/services/report.service';
+import { exportCutNote } from '@/services/listQuery.service';
+import { reportService, type ReportExportFormat } from '@/services/report.service';
 import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import type { ReportDefinition, ReportDto, ReportKind, ReportModule, SummaryDefinition, SummaryReportResult, TableDefinition } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
@@ -155,7 +155,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
             setToast({ message: errorMessage(err, 'Could not delete the report. Try again.'), severity: 'error' });
         }
     };
-    const exportAs = async (format: ExportFileFormat) => {
+    const exportAs = async (format: ReportExportFormat) => {
         setExportAnchor(null);
         if (!definition) return;
         setExporting(true);
@@ -166,7 +166,13 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                 return;
             }
             saveBlob(file.blob, file.fileName);
-            const note = definition.kind === 'table' ? exportCutNote({ truncated: file.total > file.rows, total: file.total, limitedBy: file.limitedBy, data: { length: file.rows } as unknown[] }, 'records') : null;
+            const cut = file.total > file.rows;
+            const note =
+                definition.kind !== 'table' || !cut
+                    ? null
+                    : format === 'pdf' && file.limitedBy === 'system'
+                      ? `Only the first ${fmtCount(file.rows)} of ${fmtCount(file.total)} matching records fit in a PDF. Export to Excel for all of them.`
+                      : exportCutNote({ truncated: cut, total: file.total, limitedBy: file.limitedBy, data: { length: file.rows } as unknown[] }, 'records');
             const done = definition.kind === 'table' ? `Exported ${fmtCount(file.rows)} ${file.rows === 1 ? 'record' : 'records'}.` : 'Exported the summary.';
             setToast({ message: note ? `${done} ${note}` : done, severity: note ? 'warning' : 'success' });
         } catch (err) {
@@ -220,6 +226,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                             <Menu anchorEl={exportAnchor} open={Boolean(exportAnchor)} onClose={() => setExportAnchor(null)}>
                                 <MenuItem onClick={() => void exportAs('xlsx')}>Excel (.xlsx)</MenuItem>
                                 <MenuItem onClick={() => void exportAs('csv')}>CSV (.csv)</MenuItem>
+                                <MenuItem onClick={() => void exportAs('pdf')}>PDF (.pdf)</MenuItem>
                             </Menu>
                         </>
                     )}

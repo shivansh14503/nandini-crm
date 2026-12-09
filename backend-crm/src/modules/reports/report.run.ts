@@ -138,15 +138,15 @@ export function orderSummaryRows(
  * A summary's rows as the file lists them: with two groups, each first-level value's rows followed by its subtotal
  * line (`<value> total`, second group blank).
  */
-export function summaryFileRows(summary: { rows: SummaryRow[]; subtotals: SummaryRow[] }): { labels: string[]; count: number; values: (number | null)[] }[] {
+export function summaryFileRows(summary: { rows: SummaryRow[]; subtotals: SummaryRow[] }): { labels: string[]; count: number; values: (number | null)[]; subtotal?: true }[] {
     const subtotals = new Map(summary.subtotals.map((s) => [s.keys[0].value, s]));
-    const out: { labels: string[]; count: number; values: (number | null)[] }[] = [];
+    const out: { labels: string[]; count: number; values: (number | null)[]; subtotal?: true }[] = [];
     summary.rows.forEach((row, i) => {
         out.push({ labels: row.keys.map((k) => k.label), count: row.count, values: row.values });
         const next = summary.rows[i + 1];
         const subtotal = subtotals.get(row.keys[0].value);
         if (subtotal && (!next || next.keys[0].value !== row.keys[0].value)) {
-            out.push({ labels: [`${subtotal.keys[0].label} total`, ...row.keys.slice(1).map(() => '')], count: subtotal.count, values: subtotal.values });
+            out.push({ labels: [`${subtotal.keys[0].label} total`, ...row.keys.slice(1).map(() => '')], count: subtotal.count, values: subtotal.values, subtotal: true });
         }
     });
     return out;
