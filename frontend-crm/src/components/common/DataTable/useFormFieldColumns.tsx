@@ -18,6 +18,8 @@ import { primaryFirst } from '@/utils/primaryFirst';
 import { getCountryNameByCode } from '@/data/addressMaster';
 import type { DataTableColumn } from './types';
 import { ClampedText } from '../ClampedText';
+import { linkedRecordHref } from '../LinkedRecordField';
+import { RecordLink } from '../RecordLink';
 
 export const isCrmModuleKey = (value: string | undefined): value is CrmModuleKey =>
     Boolean(value && (CRM_MODULE_KEYS as readonly string[]).includes(value));
@@ -116,6 +118,15 @@ export function useFormFieldColumns<T>(
                     width: isLong ? 280 : undefined,
                     render: (row: T) => {
                         const text = formatFieldCell(field, readFieldValue(row, field), configs);
+                        // A linked-record field with "Open linked record in new tab" on opens it on click (CRM-380).
+                        const href = text && field.opensRecordInNewTab ? linkedRecordHref(field, row as object) : undefined;
+                        if (href) {
+                            return (
+                                <RecordLink href={href} newTab sx={{ fontSize: '0.78rem', fontWeight: 600 }}>
+                                    {text}
+                                </RecordLink>
+                            );
+                        }
                         return (
                             // Wraps within the column width (the table caps cell width). Long text shows 3 lines with
                             // "Show more"; other values show in full.

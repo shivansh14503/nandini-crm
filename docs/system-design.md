@@ -5026,3 +5026,24 @@ meaning. The PDF template canvas keeps dnd-kit's `KeyboardSensor` on its drag ha
 actions and `nudge` were removed); the Drawer Layout builder moves the selected block or section with Alt + ↑ / ↓
 and a header badge with Alt + ← / → (its Settings panel no longer has Move buttons).
 
+### 8.40 Linked-record fields open in a new tab (Form Builder switch, CRM-380)
+
+A field whose value is another record with a page of its own (an opportunity's Organization name, a ticket's Contact, a
+contract's Opportunity, an activity's Related To…) has a **New tab** switch in Form Builder (the field row and the field
+editor, "Open linked record in new tab"). With it on, a click on the value opens the linked record's page in a new tab
+wherever the value shows: list cells (hand-built columns and the generated form-field columns), drawer field blocks and
+the record page. With it off nothing changes: list cells keep opening the row's drawer on a plain click (Ctrl / middle
+click open the linked record), drawers and record pages show plain text. A value typed without picking a record (no
+linked id) stays plain text. Off by default; on for the Opportunities Organization name (the ticket's ask).
+
+- The list of linking fields is the server's `RECORD_LINK_FIELDS` (`form-configs/recordLinkFields.ts`): per module and
+  field key, the record's key holding the linked id (`idKey`) and the linked module, fixed (`module`) or read from the
+  record (`moduleKey`, Related To). Field DTOs carry it as `recordLink`; the Form Builder shows the switch only for
+  fields that have one, and `PATCH /fields/:id` refuses it on others. A new field that links to a record is added to
+  that list and gets the switch everywhere without more UI work. Fields that store only a name (Member of, Partner
+  Company, Prepared For) or a user (Assigned to) link to no page and aren't listed.
+- Frontend: `components/common/LinkedRecordField.tsx` (`linkedRecordHref`, `useRecordLinkField`, `useNewTabLinkFields`)
+  and `RecordLink newTab` (target `_blank`, a small new-tab icon, the click never reaches the row). Used by the list
+  column hooks, `useFormFieldColumns`, `DrawerLayoutRenderer` (field blocks), `FormField` (record page values) and
+  `RhfRelatedRecordField`.
+- The Development Projects list's Organization column stays the link to the project itself (it is the record's title).

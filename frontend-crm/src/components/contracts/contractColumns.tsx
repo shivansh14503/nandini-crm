@@ -17,6 +17,7 @@ import { isWallClock } from '@/utils/zonedTime';
 import { DEFAULT_DISPLAY_FORMATS, formatWallClock } from '@/lib/display-formats/displayFormats';
 import { ContractStatusPill } from './ContractBadges';
 import { formatContractDate } from './contractDates';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 const userName = (username: string | undefined) => (username ? findCrmUser(username)?.name || username : '');
 
@@ -37,6 +38,8 @@ const textCellSx = { fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slat
  * `openRecord` runs on a plain click of the record link.
  */
 export function useContractColumns(openRecord: (record: Contract) => void): DataTableColumn<Contract>[] {
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('contracts');
     const showNumber = useShowRecordNumber();
 
     return useMemo(
@@ -92,7 +95,7 @@ export function useContractColumns(openRecord: (record: Contract) => void): Data
                 minWidth: 200,
                 render: (c) =>
                     c.organizationId && c.organizationName ? (
-                        <RecordLink href={ROUTES.ORGANIZATION_DETAIL(c.organizationId)} sx={linkCellSx}>
+                        <RecordLink href={ROUTES.ORGANIZATION_DETAIL(c.organizationId)} newTab={newTab.has('organizationName')} sx={linkCellSx}>
                             {c.organizationName}
                         </RecordLink>
                     ) : (
@@ -107,9 +110,10 @@ export function useContractColumns(openRecord: (record: Contract) => void): Data
                 sortable: true,
                 minWidth: 180,
                 render: (c) =>
-                    // A plain click keeps opening this contract's drawer; Ctrl / middle / right click open the opportunity.
+                    // A plain click keeps opening this contract's drawer (Ctrl / middle / right click open the opportunity), unless
+                    // the field's Form Builder switch opens it in a new tab on any click (CRM-380).
                     c.opportunityId && c.opportunity ? (
-                        <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(c.opportunityId)} sx={linkCellSx}>
+                        <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(c.opportunityId)} newTab={newTab.has('opportunity')} sx={linkCellSx}>
                             {c.opportunity}
                         </RecordLink>
                     ) : (
@@ -171,7 +175,7 @@ export function useContractColumns(openRecord: (record: Contract) => void): Data
                 render: (c) => <Typography sx={plainCellSx}>{userName(c.createdBy) || '-'}</Typography>,
             },
         ],
-        [showNumber, openRecord]
+        [showNumber, openRecord, newTab]
     );
 }
 

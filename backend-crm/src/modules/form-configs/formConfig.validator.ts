@@ -274,6 +274,8 @@ export const updateFieldSchema = z
         /** Blocked (false) for core-locked fields. */
         isVisibleInForm: z.boolean().optional(),
         isVisibleInDrawer: z.boolean().optional(),
+        /** Fields that link to a record (RECORD_LINK_FIELDS) only: a click opens that record in a new tab (CRM-380). */
+        opensRecordInNewTab: z.boolean().optional(),
         /** Contacts / organizations / opportunities: shown on Convert Lead. Core Convert Lead fields can't be hidden. */
         isVisibleInConvert: z.boolean().optional(),
         /** Convert Lead's own "required"; null → the record's form setting. Blocked (false) for core-locked fields. */

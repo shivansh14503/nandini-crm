@@ -2102,6 +2102,9 @@ model FormFieldDefinition {
   isActive            Boolean  @default(true)
   isVisibleInForm     Boolean  @default(true)
   isVisibleInDrawer   Boolean  @default(true)
+  /// Fields that link to another record (RECORD_LINK_FIELDS, Jira CRM-380): a click on the value opens that record's
+  /// page in a new tab (lists, drawers, record pages). Always false on fields that link to nothing.
+  opensRecordInNewTab Boolean  @default(false)
   /// Contacts / organizations / opportunities: shown on the Convert Lead form (independent of isVisibleInForm).
   isVisibleInConvert  Boolean  @default(false)
   /// Convert Lead's own settings for the field (contacts / organizations / opportunities). null → the record's form

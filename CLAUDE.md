@@ -35,6 +35,10 @@ Every duplicate error or warning (any field, any module) shows the matched recor
 through the shared `ExistingRecordMatches` / `DuplicateWarningDialog`, never a bare sentence: see
 [.claude/rules/duplicate-messages.md](.claude/rules/duplicate-messages.md).
 
+A field that links to another record with a page (organization, contact, opportunity…) is registered in
+`RECORD_LINK_FIELDS` so the Form Builder offers its **New tab** switch (click opens the linked record in a new tab in
+lists, drawers and record pages): see [.claude/rules/record-link-fields.md](.claude/rules/record-link-fields.md).
+
 Filter pills, scorecard cards and Filter dialog options must follow the admin's dropdown options: when dropdown
 options change, the pills change with them from the same source (`useDropdownPillOptions`), never from a hand-written
 list of values: see [.claude/rules/dropdown-filter-pills.md](.claude/rules/dropdown-filter-pills.md).

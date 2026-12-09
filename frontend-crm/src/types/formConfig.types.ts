@@ -164,6 +164,16 @@ export interface DropdownCategoryDto {
     usedBy: { module: string; fieldKey: string; label: string }[];
 }
 
+/**
+ * Where a field's value links to (Jira CRM-380): the record's key holding the linked record's id, and that record's
+ * module, fixed (`module`) or read from the record (`moduleKey`, an activity's Related To).
+ */
+export interface RecordLinkSpec {
+    idKey: string;
+    module?: CrmModuleKey;
+    moduleKey?: string;
+}
+
 export interface FormFieldDefinitionDto {
     id: string;
     module: CrmModuleKey;
@@ -199,6 +209,13 @@ export interface FormFieldDefinitionDto {
     isActive: boolean;
     isVisibleInForm: boolean;
     isVisibleInDrawer: boolean;
+    /**
+     * A click on the value opens the linked record's page in a new tab, in lists, drawers and record pages (Jira
+     * CRM-380). Only fields with a `recordLink` offer it; missing = off.
+     */
+    opensRecordInNewTab?: boolean;
+    /** The record the field links to (backend RECORD_LINK_FIELDS), or null / missing when it links to none. */
+    recordLink?: RecordLinkSpec | null;
     /** Contacts / organizations / opportunities: shown on the Convert Lead form (independent of isVisibleInForm). */
     isVisibleInConvert: boolean;
     /**
@@ -312,6 +329,8 @@ export interface UpdateFieldPayload {
     isRequired?: boolean;
     isVisibleInForm?: boolean;
     isVisibleInDrawer?: boolean;
+    /** Fields with a `recordLink` only: a click opens the linked record in a new tab (CRM-380). */
+    opensRecordInNewTab?: boolean;
     /** Shown on Convert Lead (contacts / organizations / opportunities). */
     isVisibleInConvert?: boolean;
     /** Convert Lead's own "required" / width; null → back to the record's form setting. */

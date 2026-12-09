@@ -19,6 +19,7 @@ import {
 } from '@/types/activity.types';
 import type { ActivityFormValues } from '@/validations/activity.schema';
 import { relatedModuleLabel, relatedRecordHref } from './activityLinks';
+import { useRecordLinkField } from '@/components/common/LinkedRecordField';
 
 const NONE = '';
 const SEARCH_DELAY_MS = 250;
@@ -62,6 +63,7 @@ export function RhfRelatedRecordField({
     onOpenRecord,
 }: RhfRelatedRecordFieldProps) {
     const { mode } = useFormMode();
+    const relatedToLink = useRecordLinkField('activities', 'relatedTo');
     const { setValue } = useFormContext<ActivityFormValues>();
     const labelField = useController<ActivityFormValues, 'relatedTo'>({ name });
     const moduleField = useController<ActivityFormValues, 'relatedModule'>({ name: moduleName });
@@ -92,10 +94,17 @@ export function RhfRelatedRecordField({
 
     if (mode === 'view') {
         const href = relatedRecordHref(pickedModule, recordId);
+        // With the Form Builder's "Open linked record in new tab" on (CRM-380), any click opens it in a new tab.
+        const newTab = relatedToLink.opensInNewTab;
         const text = recordLabel ? `${relatedModuleLabel(pickedModule)}${pickedModule ? ': ' : ''}${recordLabel}` : undefined;
         const viewValue =
             text && href ? (
-                <RecordLink href={href} onOpen={pickedModule && onOpenRecord ? () => onOpenRecord(pickedModule, recordId) : undefined} sx={{ fontSize: '0.88rem', fontWeight: 600 }}>
+                <RecordLink
+                    href={href}
+                    newTab={newTab}
+                    onOpen={!newTab && pickedModule && onOpenRecord ? () => onOpenRecord(pickedModule, recordId) : undefined}
+                    sx={{ fontSize: '0.88rem', fontWeight: 600 }}
+                >
                     {text}
                 </RecordLink>
             ) : (

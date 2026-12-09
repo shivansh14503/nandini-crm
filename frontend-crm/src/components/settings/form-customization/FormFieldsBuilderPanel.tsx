@@ -143,7 +143,8 @@ export interface FormFieldsBuilderPanelProps {
 }
 
 const SIZES: (ConfigFieldSize | '')[] = ['', 'xs', 'sm', 'md', 'lg', 'full'];
-export const GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 92px 70px 70px 70px 104px';
+/** Field, type, width, then the Required / Form / Drawer / New tab switches and the row's actions. */
+export const GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 92px 70px 70px 70px 70px 104px';
 /** Convert Lead's rows: no Drawer column (it has no drawer of its own) and no edit / delete actions. */
 export const CONVERT_GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 92px 70px 70px';
 
@@ -300,7 +301,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
             </Box>
 
             <Box sx={{ overflowX: 'auto' }}>
-                <Box sx={{ minWidth: 820 }}>
+                <Box sx={{ minWidth: 900 }}>
                     {/* Column headings */}
                     <Box
                         sx={{
@@ -321,6 +322,9 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                         <span>Required</span>
                         <span>Form</span>
                         <span>Drawer</span>
+                        <Tooltip title="Fields that link to another record: a click on the value opens that record in a new tab" arrow>
+                            <span>New tab</span>
+                        </Tooltip>
                         <span />
                     </Box>
 
@@ -962,6 +966,22 @@ export function FieldRow({
                     onChange={(isVisibleInDrawer) => void onPatch({ isVisibleInDrawer })}
                 />
             )}
+            {/* Only a field whose value is another record with a page can open it (CRM-380). */}
+            {!convert &&
+                (field.recordLink ? (
+                    <LabeledSwitch
+                        label={`${field.label} opens the linked record in a new tab`}
+                        checked={Boolean(field.opensRecordInNewTab)}
+                        disabled={disabled}
+                        onChange={(opensRecordInNewTab) => void onPatch({ opensRecordInNewTab })}
+                    />
+                ) : (
+                    <Tooltip title="Doesn't link to a record" arrow>
+                        <Typography component="span" sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-muted)', pl: 1.5 }}>
+                            –
+                        </Typography>
+                    </Tooltip>
+                ))}
 
             {!convert && (
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.25 }}>

@@ -14,6 +14,7 @@ import { wasModified } from '../../common/Drawer/RecordAuditFooter';
 import { formatDateTime } from '@/utils/date';
 import { formatPhoneDisplay } from '@/utils/phone';
 import type { Contact } from '@/types/contact.types';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as const;
 /**
@@ -42,6 +43,8 @@ export function contactPrimaryEmail(c: Contact): string {
  * `openRecord` runs on a plain click of the record link.
  */
 export function useContactColumns(openRecord: (record: Contact) => void): DataTableColumn<Contact>[] {
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('contacts');
     const showNumber = useShowRecordNumber();
 
     return useMemo(
@@ -116,7 +119,7 @@ export function useContactColumns(openRecord: (record: Contact) => void): DataTa
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                         <ApartmentIcon sx={{ fontSize: 14, color: 'var(--mui-palette-text-secondary)' }} />
                         {c.organizationId && c.organizationName ? (
-                            <RecordLink href={ROUTES.ORGANIZATION_DETAIL(c.organizationId)} sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
+                            <RecordLink href={ROUTES.ORGANIZATION_DETAIL(c.organizationId)} newTab={newTab.has('organizationName')} sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
                                 {c.organizationName}
                             </RecordLink>
                         ) : (
@@ -194,6 +197,6 @@ export function useContactColumns(openRecord: (record: Contact) => void): DataTa
                 render: (c) => <Typography sx={plainCellSx}>{formatDateTime(c.createdAt) || '-'}</Typography>,
             },
         ],
-        [showNumber, openRecord]
+        [showNumber, openRecord, newTab]
     );
 }

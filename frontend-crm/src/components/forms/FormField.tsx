@@ -7,6 +7,9 @@ import { useScorecardValueColor } from '../common/scorecard/useScorecardValueCol
 import { scorecardTextColor } from '../common/scorecard/scorecardUtils';
 import type { CrmModuleKey } from '@/types/formConfig.types';
 import { ReadOnlyField } from './ReadOnlyField';
+import { useFormContext } from 'react-hook-form';
+import { useRecordLinkField } from '../common/LinkedRecordField';
+import { RecordLink } from '../common/RecordLink';
 import { EmailActions, PhoneActions } from '../common/ContactActions';
 import { getCountryNameByCode } from '@/data/addressMaster';
 import { fmtDay, useDisplayFormats } from '@/utils/formats';
@@ -251,6 +254,10 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
     const statusValue = mode === 'view' && name === 'status' ? extractViewValue(children).value : undefined;
     const formModule = useFormConfigModule();
     const statusColor = useStatusPillColor(formModule, name, statusValue);
+    // A linked-record field with "Open linked record in new tab" on (CRM-380): the record page's value opens it.
+    const recordLink = useRecordLinkField(formModule, mode === 'view' ? name : undefined);
+    // Null outside a React Hook Form (the type doesn't say so).
+    const form = useFormContext() as ReturnType<typeof useFormContext> | null;
     if (override?.hidden) return null;
     const label = override?.label ?? baseLabel;
     const required = override?.required ?? baseRequired;
@@ -258,8 +265,18 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
     const size = override?.fieldSize ?? baseSize;
 
     if (mode === 'view') {
+        const newTabHref = recordLink.opensInNewTab ? recordLink.hrefFor(form?.getValues()) : undefined;
+        const linked = (value: React.ReactNode) =>
+            // Text only: a value that is already an element (a link of its own) is left as it is.
+            newTabHref && typeof value === 'string' && value.trim() ? (
+                <RecordLink href={newTabHref} newTab sx={{ fontWeight: 'inherit', fontSize: 'inherit' }}>
+                    {value}
+                </RecordLink>
+            ) : (
+                value
+            );
         if (viewValue !== undefined) {
-            return <ReadOnlyField label={label} value={viewValue} actions={viewActions} hideWhenEmpty sx={{ mb: 2, ...sx }} />;
+            return <ReadOnlyField label={label} value={linked(viewValue)} actions={viewActions} hideWhenEmpty sx={{ mb: 2, ...sx }} />;
         }
         const extracted = extractViewValue(children);
         const found = extracted.found;
@@ -277,7 +294,7 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
             }
             // Status always reads as a colored pill (scorecard color when set, else by meaning).
             const presentation = name === 'status' && value ? { badge: true, badgeColor: statusColor } : viewPresentation(name, value);
-            return <ReadOnlyField label={label} value={value} hideWhenEmpty {...presentation} actions={actions} sx={{ mb: 2, ...sx }} />;
+            return <ReadOnlyField label={label} value={linked(value)} hideWhenEmpty {...presentation} actions={actions} sx={{ mb: 2, ...sx }} />;
         }
     }
     const resolvedSize = resolveFieldSize(name, undefined, size);

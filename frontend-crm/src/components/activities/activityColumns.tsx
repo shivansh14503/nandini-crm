@@ -19,6 +19,7 @@ import { attendeeLabel } from './RhfAttendeesField';
 import { formatActivityWhen, formatBusinessInstant, formatDayLabel, isActivityOverdue, useBusinessClock } from './activityTime';
 import { relatedModuleLabel, relatedRecordHref } from './activityLinks';
 import { JoinMeetingActions } from './VideoMeeting';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 /**
  * The Calendar column's cell (P2-3c): the activity's copy in its owner's calendar, as one icon and a word. Null
@@ -81,6 +82,8 @@ export function useActivityColumns(
     const clock = useBusinessClock();
     const responseLabel = useActivityResponseLabel();
     const { timeZone } = clock;
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('activities');
 
     return useMemo(() => {
         const now = clock.now();
@@ -162,9 +165,10 @@ export function useActivityColumns(
                     const href = relatedRecordHref(a.relatedModule, a.relatedId);
                     if (!a.relatedTo) return <Typography sx={plainCellSx}>-</Typography>;
                     const label = `${relatedModuleLabel(a.relatedModule)}${a.relatedModule ? ': ' : ''}${a.relatedTo}`;
-                    // A plain click keeps opening this activity's drawer; Ctrl / middle / right click open the record.
+                    // A plain click keeps opening this activity's drawer (Ctrl / middle / right click open the record), unless the
+                    // field's Form Builder switch opens the record in a new tab on any click (CRM-380).
                     return href ? (
-                        <RecordLink href={href} sx={linkCellSx}>
+                        <RecordLink href={href} newTab={newTab.has('relatedTo')} sx={linkCellSx}>
                             {label}
                         </RecordLink>
                     ) : (
@@ -182,7 +186,7 @@ export function useActivityColumns(
                 minWidth: 180,
                 render: (a) =>
                     a.organizationId && a.organizationName ? (
-                        <RecordLink href={ROUTES.ORGANIZATION_DETAIL(a.organizationId)} sx={linkCellSx}>
+                        <RecordLink href={ROUTES.ORGANIZATION_DETAIL(a.organizationId)} newTab={newTab.has('organizationName')} sx={linkCellSx}>
                             {a.organizationName}
                         </RecordLink>
                     ) : (
@@ -200,7 +204,7 @@ export function useActivityColumns(
                 defaultHidden: true,
                 render: (a) =>
                     a.contactId && a.contact ? (
-                        <RecordLink href={ROUTES.CONTACT_DETAIL(a.contactId)} sx={linkCellSx}>
+                        <RecordLink href={ROUTES.CONTACT_DETAIL(a.contactId)} newTab={newTab.has('contact')} sx={linkCellSx}>
                             {a.contact}
                         </RecordLink>
                     ) : (
@@ -343,5 +347,5 @@ export function useActivityColumns(
                 render: (a) => <Typography sx={plainCellSx}>{userName(a.createdBy) || '-'}</Typography>,
             },
         ] satisfies DataTableColumn<Activity>[];
-    }, [clock, timeZone, openRecord, responseLabel, serverFiltered]);
+    }, [clock, timeZone, openRecord, responseLabel, serverFiltered, newTab]);
 }

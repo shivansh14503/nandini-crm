@@ -10,6 +10,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import { isTicketOverdue, type Ticket } from '@/types/ticket.types';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { TicketPriorityPill, TicketStatusPill, formatTicketDue } from '../TicketBadges';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 const assigneeName = (username: string) => findCrmUser(username)?.name || username;
 
@@ -19,6 +20,8 @@ const assigneeName = (username: string) => findCrmUser(username)?.name || userna
  * `openRecord` runs on a plain click of the record link.
  */
 export function useTicketColumns(openRecord: (record: Ticket) => void, now: number): DataTableColumn<Ticket>[] {
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('tickets');
     const showNumber = useShowRecordNumber();
 
     return useMemo(
@@ -62,7 +65,7 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 render: (t) =>
                     t.organizationId && t.organizationName ? (
                         <RecordLink
-                            href={ROUTES.ORGANIZATION_DETAIL(t.organizationId)}
+                            href={ROUTES.ORGANIZATION_DETAIL(t.organizationId)} newTab={newTab.has('organizationName')}
                             sx={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                         >
                             {t.organizationName}
@@ -81,7 +84,7 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 render: (t) => (
                     <Box>
                         {t.contactId && t.contact ? (
-                            <RecordLink href={ROUTES.CONTACT_DETAIL(t.contactId)} sx={{ display: 'block', fontSize: '0.8rem', lineHeight: 1.3 }}>
+                            <RecordLink href={ROUTES.CONTACT_DETAIL(t.contactId)} newTab={newTab.has('contact')} sx={{ display: 'block', fontSize: '0.8rem', lineHeight: 1.3 }}>
                                 {t.contact}
                             </RecordLink>
                         ) : (
@@ -137,6 +140,6 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 render: (t) => <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>{assigneeName(t.assignedTo) || '-'}</Typography>,
             },
         ],
-        [now, showNumber, openRecord]
+        [now, showNumber, openRecord, newTab]
     );
 }
