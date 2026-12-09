@@ -84,6 +84,8 @@ export interface Company {
     /** An Indian state or union territory; the principal company's is the Company State. */
     state: string;
     postalCode: string;
+    /** The Quotation PDF template its quotations print with unless the user picks another (CRM-355); null = the default. */
+    quotationPdfTemplateId: string | null;
     isActive: boolean;
     sortOrder: number;
     /** In the admin's order, inactive ones included. */
@@ -94,5 +96,14 @@ export interface Company {
 
 /** POST / PUT body: '' clears an optional field; `bankAccounts` replaces the whole list in that order. */
 export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode'> & {
+    /** '' = the default template. */
+    quotationPdfTemplateId: string;
     bankAccounts: SaveBankAccountPayload[];
 };
+
+/** The PDF template a quotation issued from `company` prints with unless the user picks another (matched by name like the server's findIssuer); null = the default. */
+export function companyQuotationPdfTemplate(companies: readonly Company[] | null | undefined, company: string | null | undefined): string | null {
+    const name = (company ?? '').trim().toLowerCase();
+    if (!name) return null;
+    return companies?.find((c) => c.companyName.trim().toLowerCase() === name)?.quotationPdfTemplateId ?? null;
+}

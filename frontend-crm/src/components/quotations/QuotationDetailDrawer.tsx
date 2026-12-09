@@ -17,7 +17,7 @@ import { QUOTATION_FORM_TABS } from './CreateQuoteForm';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { QuotationVersionsLine, useQuotationRevisionRules } from './quotationRevisions';
-import { useQuotationPdfTemplate } from '@/hooks/queries/useQuotationSettings';
+import { useQuotationPdfTemplate } from '@/hooks/queries/useCompanySettings';
 
 export interface QuotationDetailDrawerProps {
     quotation: Quotation | null;
@@ -37,7 +37,7 @@ export function QuotationDetailDrawer({ quotation: initialQuotation, open, onClo
     // Header, badges and tabs come from the Quotations drawer layout (Admin › Form Customization › Drawer Layout).
     // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.
     const view = useLayoutDrawerProps('quotations', quotation, QUOTATION_FORM_TABS, { failed: freshQuotation === null || (isError && !freshQuotation), retry: () => void refetch() });
-    // Prints with its issuing company's template unless the user picks another (SAL-01).
+    // Prints with its issuing company's template unless the user picks another (Company Details, CRM-355).
     const companyTemplateId = useQuotationPdfTemplate(quotation?.company);
 
     if (!quotation) return null;

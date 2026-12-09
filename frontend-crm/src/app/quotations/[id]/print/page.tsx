@@ -13,8 +13,8 @@ import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import { useQuotation } from '@/hooks/queries/useQuotations';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { useQuotationSettings } from '@/hooks/queries/useQuotationSettings';
-import { companyQuotationDefaults } from '@/types/quotationSettings.types';
+import { useCompanies } from '@/hooks/queries/useCompanySettings';
+import { companyQuotationPdfTemplate } from '@/types/companySettings.types';
 
 const MODULE = 'QUOTATION' as const;
 
@@ -28,11 +28,11 @@ function QuotationPrintContent() {
 
     const templatesQuery = usePdfTemplates({ module: MODULE }, { enabled: isAuthenticated });
     const quotationQuery = useQuotation(id);
-    // No template in the link: the issuing company's (SAL-01), once the quotation and the settings are known.
+    // No template in the link: the issuing company's (Company Details, CRM-355), once the quotation and the companies are known.
     const linkTemplateId = searchParams.get('templateId');
-    const quotationSettings = useQuotationSettings({ enabled: isAuthenticated && !linkTemplateId });
-    const companyTemplateId = companyQuotationDefaults(quotationSettings.data, quotationQuery.data?.company)?.pdfTemplateId ?? null;
-    const preferredKnown = Boolean(linkTemplateId) || (quotationQuery.isFetched && !quotationSettings.isPending);
+    const companies = useCompanies({ enabled: isAuthenticated && !linkTemplateId });
+    const companyTemplateId = companyQuotationPdfTemplate(companies.data, quotationQuery.data?.company);
+    const preferredKnown = Boolean(linkTemplateId) || (quotationQuery.isFetched && !companies.isPending);
     const { selected, select } = useSelectedPdfTemplate(MODULE, templatesQuery.data, linkTemplateId ?? companyTemplateId);
     const templateId = preferredKnown ? selected?.id : undefined;
 

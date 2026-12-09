@@ -49,34 +49,12 @@ export function changesOnlyRuleMeta(
 ): boolean {
     if (input.label !== undefined && input.label !== before.label) return false;
     if (input.isDefault !== undefined && input.isDefault !== before.isDefault) return false;
-    return metaChangesOnly(input.meta, before.metaJson, RULE_KEYS);
-}
-
-/** Whether `meta` (as sent; undefined = not sent) changes only the `allowed` keys of the stored meta. */
-function metaChangesOnly(meta: Record<string, unknown> | null | undefined, storedJson: string | null, allowed: ReadonlySet<string>): boolean {
-    if (meta === undefined) return true;
-    const stored = parseMeta(storedJson);
-    const next = meta ?? {};
+    if (input.meta === undefined) return true;
+    const stored = parseMeta(before.metaJson);
+    const next = input.meta ?? {};
     for (const key of new Set([...Object.keys(stored), ...Object.keys(next)])) {
-        if (allowed.has(key)) continue;
+        if (RULE_KEYS.has(key)) continue;
         if (canonical(stored[key]) !== canonical(next[key])) return false;
     }
     return true;
-}
-
-/**
- * The quotation's Terms & Condition and Payment Terms dropdowns: the Terms library of Admin › Quotation Settings
- * (SAL-01) edits them, so a Sales setup admin may add, rename, reorder, delete and make default their options and
- * change their text (meta `description`), and nothing else of them.
- */
-export const TERMS_LIBRARY_CATEGORY_KEYS: ReadonlySet<string> = new Set(['quote_terms_template', 'quote_payment_terms']);
-
-const TERMS_TEXT_KEYS: ReadonlySet<string> = new Set(['description']);
-
-/** Whether an option update changes only what the Terms library edits: name, default flag and the text. */
-export function changesOnlyTermsLibrary(
-    input: { meta?: Record<string, unknown> | null },
-    before: { metaJson: string | null },
-): boolean {
-    return metaChangesOnly(input.meta, before.metaJson, TERMS_TEXT_KEYS);
 }

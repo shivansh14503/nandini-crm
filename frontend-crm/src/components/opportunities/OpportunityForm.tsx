@@ -19,8 +19,7 @@ import { setSaveFlash, useSaveFlash } from '@/utils/saveFlash';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
-import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, setStartingValues, useRecordFormSync, useRhfForm } from '../forms/rhf';
-import { useQuotationSettings } from '@/hooks/queries/useQuotationSettings';
+import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
 import { LineItemsPending } from '../forms/LineItemsPending';
 import { removedCategoriesMessage } from '../forms/rhf/lineItemCategories';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
@@ -209,16 +208,6 @@ export default function OpportunityForm({
 
     const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
-
-    // A new opportunity starts with the admin's Round Off (Admin › Quotation Settings, SAL-01), unless the user or the
-    // caller already set it.
-    const startingRoundOff = useQuotationSettings({ enabled: mode === 'create' }).data?.roundOff;
-    useEffect(() => {
-        if (mode !== 'create' || startingRoundOff === undefined || initialData?.roundOff !== undefined) return;
-        const defaultRoundOff = (methods.control._defaultValues as Partial<OpportunityFormData>).roundOff;
-        if (defaultRoundOff === startingRoundOff || methods.getValues('roundOff') !== defaultRoundOff) return;
-        setStartingValues(methods, { roundOff: startingRoundOff });
-    }, [mode, startingRoundOff, initialData?.roundOff, methods]);
     const orgName = useWatch({ control, name: 'organizationName' });
 
     const defaultBreadcrumbs: BreadcrumbItem[] = [

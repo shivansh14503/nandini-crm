@@ -560,6 +560,7 @@ Company option (the default option, else the first, becomes the principal and ta
 | `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
 | `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
 | `city` / `state` / `postalCode` | NVARCHAR(80) / (80) / (6) NULL | India only: state from the address master, 6-digit PIN. The principal's state mirrors `CompanySettings.companyState` (the GST source of truth, read from there) |
+| `quotationPdfTemplateId` | NVARCHAR(50) NULL | `PdfTemplate.id` (QUOTATION) its quotations print with unless the user picks another (CRM-355, migration `20270219090000_company_quotation_pdf_template`, which carried over the removed Quotation Settings' choices). No FK: NULL or an inactive / deleted template = the module default |
 | `isActive` | BIT, default 1 | Inactive branches leave the dropdown; the principal is always active |
 | `sortOrder` | INT | Principal first, then branches in the order added |
 | `createdBy` / `updatedBy` / `createdAt` / `updatedAt` | | |
@@ -715,10 +716,7 @@ shows a section only while one of its fields is on it.
 Each form with a detail page (`organizations`, `contacts`, `leads`, `opportunities`, `quotations`, `tickets`,
 `contracts`, `products`) › `submodules` = `[{ id, shown }]`: its detail view sidebar's submodules (any of the CRM's) in the admin's order
 (Form Builder › Submodules, CRM-280). No row, or a submodule not listed, = the form's built-in ones shown in order, the
-others off. `(company, sales.quotationSettings)` = Quotation Settings (SAL-01, CRM-297): `{ roundOff: boolean,
-companies: { [companyId]: { pdfTemplateId, validationPeriodId, termsTemplateId, paymentTermsId } } }` (ids of a QUOTATION
-`PdfTemplate` and of the quotation's Validation Period / Terms & Condition / Payment Terms dropdown options, each nullable;
-kept by id so renames keep them; an id no longer active reads as none). No row = Round Off on, no company defaults. `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
+others off. `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
 
 Record side drawer layouts (Form Customization › Drawer Layout, migration `20261123140000_drawer_layouts`):
 

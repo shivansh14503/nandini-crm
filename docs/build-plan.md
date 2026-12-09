@@ -964,7 +964,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P1 Security and users (M1) | SEC-01, SEC-02, SEC-07, SEC-10, SEC-11, SEC-12, DAT-03 | Admin sets password, lockout and session rules; a leaver's records move in one step; an HR role manages users only | 17 PRs |
 | P2 Data quality and data tools (M1) | DAT-01, DAT-02, DAT-04 to DAT-08, F-05 | Duplicates caught the same way in forms, import and API; two organizations merged with all their records; database size and backup age on screen | 21 PRs |
 | P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
-| P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was removed, then brought back on 2026-12-09 (CRM-335); COM-01 moved to P8 | 20 PRs |
+| P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was removed, brought back on 2026-12-09 (CRM-335), then cut down the same day to each company's quotation PDF template (CRM-355); COM-01 moved to P8 | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
 | P8 Automation (M2) | SYS-01, SYS-03, COM-02, COM-01, AUT-01, RPT-04 | **Done** 2026-12-09 (also report PDF export, CRM-336). An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
 | P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
@@ -1117,7 +1117,9 @@ stays. Earlier entries below that mention partner companies are history.
       starting Validation Period, Terms & Condition and Payment Terms), applied on the new quotation form and when
       printing (system-design §8.34, api-plan §2.22). **PR B** (2026-12-08): Terms library tab (Terms & Condition and
       Payment Terms with their text, editable by Sales setup admins). Removed on 2026-12-08 (CRM-305) and brought back
-      unchanged at the owner's request on 2026-12-09 (CRM-335). Tax rates were never built.
+      unchanged at the owner's request on 2026-12-09 (CRM-335). Cut down on 2026-12-09 (CRM-355): the page is gone (the
+      Terms library duplicated Form Builder › Dropdowns; Round Off and per-company terms defaults dropped); only each
+      company's Quotation PDF Template stays, in Admin › Company Details. Tax rates were never built.
 - [x] SAL-02 Quotation revisions — L, Must, P4. Done 2026-12-03 (Jira CRM-235 / 236 / 237 / 206 / 250): "Revise
       Quotation" beside Edit (drawer and page, for anyone with Create on Quotations) makes `<original>-R1`, `-R2`…;
       only the latest version can be revised (not Confirmed / Closed Lost), older versions stay read-only; Product
