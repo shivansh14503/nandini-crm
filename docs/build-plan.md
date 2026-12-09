@@ -1353,7 +1353,8 @@ stays. Earlier entries below that mention partner companies are history.
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page
       (`/reports`, Home menu): saved reports list, builder (module, table columns and sort, summary groups / totals /
       chart, the module's Filter dialog), live results with record links, subtotals for two groups, bar / column / line
-      / pie charts, CSV / Excel export, save, save a copy, share, delete. Not built: related-module columns, PDF export.
+      / pie charts, CSV / Excel export, save, save a copy, share, delete. Not built: related-module columns.
+      **PDF export** (Jira CRM-336, 2026-12-09, owner's request ahead of RPT-04): Export › PDF (system-design §8.32).
 - [x] RPT-03 Standard reports — M, Must, P5. Jira CRM-321, done 2026-12-08: eight ready-made reports on the Reports
       page (read only, Save a copy; system-design §8.32), a `due` date grouping, and Sign-ins by user for Monitoring
       admins.
