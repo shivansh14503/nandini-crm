@@ -104,6 +104,8 @@ export async function ensureFormConfigsSeeded(): Promise<void> {
                 isSystem: true,
                 isActive: true,
                 isVisibleInDrawer: true,
+                // The Opportunities Organization name opens its organization in a new tab (CRM-380); others start off.
+                opensRecordInNewTab: f.module === 'opportunities' && f.fieldKey === 'organizationName',
                 // The fields Convert Lead has its own inputs for start on it.
                 isVisibleInConvert: isConvertModule(f.module) && f.fieldKey in CONVERT_FIELD_NAMES[f.module],
                 dropdownCategoryId: liveCategoryId(f.dropdownCategoryKey),

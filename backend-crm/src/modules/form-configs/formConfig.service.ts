@@ -46,6 +46,7 @@ import {
 import { changesOnlyRuleMeta } from './formConfig.access.js';
 import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
 import { hasAdminArea } from '../shared/accessControl.js';
+import { recordLinkFor, type RecordLinkSpec } from './recordLinkFields.js';
 
 export { isFieldTombstoned };
 
@@ -116,6 +117,10 @@ export interface FormFieldDefinitionDto {
     isActive: boolean;
     isVisibleInForm: boolean;
     isVisibleInDrawer: boolean;
+    /** A click on the value opens the linked record's page in a new tab (Jira CRM-380; only with `recordLink`). */
+    opensRecordInNewTab: boolean;
+    /** The record the field links to (RECORD_LINK_FIELDS), or null: only these fields offer `opensRecordInNewTab`. */
+    recordLink: RecordLinkSpec | null;
     /** Shown on the Convert Lead form (contacts / organizations / opportunities only). */
     isVisibleInConvert: boolean;
     /** Convert Lead's own "required" (null → isRequired, the record's form setting). */
@@ -295,6 +300,8 @@ const toFieldDto = (f: FormFieldDefinition, categoryKeys: Map<string, string>): 
     isActive: f.isActive,
     isVisibleInForm: f.isVisibleInForm,
     isVisibleInDrawer: f.isVisibleInDrawer,
+    opensRecordInNewTab: f.opensRecordInNewTab && recordLinkFor(f.module, f.fieldKey) !== null,
+    recordLink: recordLinkFor(f.module, f.fieldKey),
     isVisibleInConvert: f.isVisibleInConvert,
     convertIsRequired: f.convertIsRequired,
     convertFieldSize: f.convertFieldSize,
@@ -1092,6 +1099,11 @@ export const formConfigService = {
                 reject('dropdownCategoryKey', `${before.label} uses the fixed country list; it can't be given a dropdown.`);
             }
 
+            // Only a field that links to a record with a page can open it (CRM-380); switching it off is always fine.
+            if (input.opensRecordInNewTab && !recordLinkFor(before.module, before.fieldKey)) {
+                reject('opensRecordInNewTab', `${before.label} doesn't link to a record, so there is nothing to open in a new tab.`);
+            }
+
             if (input.fieldType !== undefined && input.fieldType !== before.fieldType) {
                 // A built-in field maps to a fixed column shape (e.g. lead Status holds one value), so its type is fixed.
                 if (before.isSystem) reject('fieldType', `${before.label} is a built-in field; its type can't be changed.`);
@@ -1140,6 +1152,7 @@ export const formConfigService = {
                     ...(input.isRequired !== undefined ? { isRequired: input.isRequired } : {}),
                     ...(input.isVisibleInForm !== undefined ? { isVisibleInForm: input.isVisibleInForm } : {}),
                     ...(input.isVisibleInDrawer !== undefined ? { isVisibleInDrawer: input.isVisibleInDrawer } : {}),
+                    ...(input.opensRecordInNewTab !== undefined ? { opensRecordInNewTab: input.opensRecordInNewTab } : {}),
                     ...(input.isVisibleInConvert !== undefined ? { isVisibleInConvert: input.isVisibleInConvert } : {}),
                     ...(input.convertIsRequired !== undefined ? { convertIsRequired: input.convertIsRequired } : {}),
                     ...(input.convertFieldSize !== undefined ? { convertFieldSize: input.convertFieldSize } : {}),

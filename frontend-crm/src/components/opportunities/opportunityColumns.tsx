@@ -17,6 +17,7 @@ import { OPPORTUNITY_PRODUCTS_FILTER_KEY } from '@/utils/productUsage';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { formatDateTime } from '@/utils/date';
 import { fmtDayOrRaw, fmtMoney, fmtTimeOrRaw } from '@/utils/formats';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 /** ₹ without decimals, in the company number grouping. */
 const formatCurrency = (val: number) => fmtMoney(val, { maxDecimals: 0 });
@@ -73,6 +74,8 @@ export function opportunityProductNames(o: Opportunity): string[] {
  * `openRecord` runs on a plain click of the record link.
  */
 export function useOpportunityColumns(openRecord: (record: Opportunity) => void): DataTableColumn<Opportunity>[] {
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('opportunities');
     const showNumber = useShowRecordNumber();
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
     return useMemo(
@@ -116,7 +119,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                         <ApartmentIcon sx={{ fontSize: 15, color: 'var(--mui-palette-text-secondary)', flexShrink: 0 }} />
                         {o.organizationId && o.organizationName ? (
-                            <RecordLink href={ROUTES.ORGANIZATION_DETAIL(o.organizationId)} sx={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                            <RecordLink href={ROUTES.ORGANIZATION_DETAIL(o.organizationId)} newTab={newTab.has('organizationName')} sx={{ fontSize: '0.8rem', fontWeight: 600 }}>
                                 {o.organizationName}
                             </RecordLink>
                         ) : (
@@ -247,6 +250,6 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                 render: (o) => <Typography sx={plainCellSx}>{formatDateTime(o.createdAt) || '-'}</Typography>,
             },
         ],
-        [todayStr, showNumber, openRecord]
+        [todayStr, showNumber, openRecord, newTab]
     );
 }

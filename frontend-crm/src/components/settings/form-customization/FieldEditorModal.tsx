@@ -89,6 +89,7 @@ interface Draft {
     isRequired: boolean;
     isVisibleInForm: boolean;
     isVisibleInDrawer: boolean;
+    opensRecordInNewTab: boolean;
     optionsMode: 'existing' | 'new';
     dropdownCategoryKey: string;
     newOptions: string;
@@ -123,6 +124,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         isRequired: field?.isRequired ?? false,
         isVisibleInForm: field?.isVisibleInForm ?? true,
         isVisibleInDrawer: field?.isVisibleInDrawer ?? true,
+        opensRecordInNewTab: field?.opensRecordInNewTab ?? false,
         optionsMode: field?.dropdownCategoryKey || !isCreate ? 'existing' : 'new',
         dropdownCategoryKey: field?.dropdownCategoryKey ?? '',
         newOptions: '',
@@ -174,6 +176,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     const countryField = Boolean(field && isBuiltInCountryField(field));
     /** An existing custom dropdown field can switch between single select and multi-select chips. */
     const canSwitchChoice = !isCreate && !locked && !builtIn && isChoice(field!.fieldType);
+    /** The field's value is another record with a page of its own (CRM-380): it may open that page in a new tab. */
+    const linksRecord = Boolean(field?.recordLink);
     const typeOptions: readonly CustomFieldType[] = isCreate ? CUSTOM_FIELD_TYPES : canSwitchChoice ? ['select', 'multiselect'] : [fieldType as CustomFieldType];
 
     const validate = (): string | null => {
@@ -243,6 +247,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     defaultValue: draft.defaultValue.trim() || null,
                     ...(locked ? {} : { isRequired: draft.isRequired, isVisibleInForm: draft.isVisibleInForm }),
                     isVisibleInDrawer: draft.isVisibleInDrawer,
+                    ...(linksRecord ? { opensRecordInNewTab: draft.opensRecordInNewTab } : {}),
                     ...(choice && !builtIn && draft.dropdownCategoryKey && draft.dropdownCategoryKey !== field!.dropdownCategoryKey
                         ? { dropdownCategoryKey: draft.dropdownCategoryKey }
                         : {}),
@@ -527,6 +532,13 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         control={<Switch size="small" checked={draft.isVisibleInDrawer} onChange={(e) => set('isVisibleInDrawer', e.target.checked)} />}
                         label={<Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-gray-700)' }}>Visible in Drawer</Typography>}
                     />
+                    {linksRecord && (
+                        <FormControlLabel
+                            control={<Switch size="small" checked={draft.opensRecordInNewTab} onChange={(e) => set('opensRecordInNewTab', e.target.checked)} />}
+                            label={<Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-gray-700)' }}>Open linked record in new tab</Typography>}
+                            title="A click on this field's value, in the list, the drawer or the record page, opens the record it links to in a new tab."
+                        />
+                    )}
                 </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)' }}>

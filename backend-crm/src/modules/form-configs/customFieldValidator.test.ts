@@ -29,6 +29,8 @@ function field(overrides: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefini
         isActive: true,
         isVisibleInForm: true,
         isVisibleInDrawer: true,
+        opensRecordInNewTab: false,
+        recordLink: null,
         isVisibleInConvert: false,
         convertIsRequired: null,
         convertFieldSize: null,

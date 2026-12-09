@@ -33,6 +33,8 @@ import type { TicketPriority, TicketStatus } from '@/types/ticket.types';
 import { DrawerChannelRow, DrawerCopyButton, DrawerSectionCard } from '../DrawerPrimitives';
 import { PrimaryTag } from '@/components/common/PrimaryTag';
 import { ClampedText } from '@/components/common/ClampedText';
+import { linkedRecordHref } from '@/components/common/LinkedRecordField';
+import { RecordLink } from '@/components/common/RecordLink';
 import { formatAddressLine } from '@/utils/address';
 import { fmtMoney, fmtNumber, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
 import type { DrawerBadgeItem } from '../types';
@@ -243,7 +245,18 @@ function FieldBlockBody({ block, ctx, sectionStyle }: { block: Extract<DrawerBlo
     const isPrimaryAt = (index: number) => entries[index]?.primary === true;
     const label = block.label.trim() || def?.label || block.field;
     const attention = sectionStyle === 'attention';
-    const copyable = (text: string) => (block.copy ? <DoubleClickCopyText>{text}</DoubleClickCopyText> : text);
+    // A linked-record field whose Form Builder switch is on opens the record it links to in a new tab (CRM-380).
+    const newTabHref = def?.form?.opensRecordInNewTab ? linkedRecordHref(def.form, ctx.record) : undefined;
+    const copyable = (text: string) =>
+        newTabHref ? (
+            <RecordLink href={newTabHref} newTab sx={{ fontWeight: 'inherit', fontSize: 'inherit' }}>
+                {text}
+            </RecordLink>
+        ) : block.copy ? (
+            <DoubleClickCopyText>{text}</DoubleClickCopyText>
+        ) : (
+            text
+        );
     const heading = block.showLabel ? <Typography sx={labelSx}>{label}</Typography> : null;
 
     if (values.length === 0) {

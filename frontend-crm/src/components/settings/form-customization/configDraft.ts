@@ -350,6 +350,7 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
             if (p.isRequired !== undefined) field.isRequired = p.isRequired;
             if (p.isVisibleInForm !== undefined) field.isVisibleInForm = p.isVisibleInForm;
             if (p.isVisibleInDrawer !== undefined) field.isVisibleInDrawer = p.isVisibleInDrawer;
+            if (p.opensRecordInNewTab !== undefined) field.opensRecordInNewTab = p.opensRecordInNewTab;
             if (p.isVisibleInConvert !== undefined) field.isVisibleInConvert = p.isVisibleInConvert;
             if (p.convertIsRequired !== undefined) field.convertIsRequired = p.convertIsRequired;
             if (p.convertFieldSize !== undefined) field.convertFieldSize = p.convertFieldSize;

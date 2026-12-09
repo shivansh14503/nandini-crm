@@ -1435,7 +1435,8 @@ Tickets under the Opportunities epic (CRM-25), raised by the sales team.
 - [x] Latest Remarks column removed from the Leads and Opportunities lists; the CSV export keeps it (CRM-377, 2026-12-09).
 - [x] Create Quote / View Quote on the opportunity record page, shared with the drawer (CRM-378, 2026-12-09).
 - [x] An opportunity's quotations follow its new owner (CRM-379, 2026-12-09; API plan `/opportunities`).
-- [ ] Form Builder switch: linked-record fields open the record in a new tab, in lists, drawers and record pages (CRM-380).
+- [x] Form Builder switch: linked-record fields open the record in a new tab, in lists, drawers and record pages
+      (CRM-380, 2026-12-09; system design §8.40, database design `FormFieldDefinition`, API plan `PATCH /fields/:fieldId`).
 
 ## Part 3 — Keeping these documents current
 

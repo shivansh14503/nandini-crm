@@ -12,6 +12,7 @@ import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportMoney, exportUser } from '@/utils/exportCells';
 import { DevProjectStatusPill } from './devProjectBadges';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 const userName = (username: string | undefined) => (username ? findCrmUser(username)?.name || username : '');
 
@@ -31,6 +32,8 @@ const textCellSx = { fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slat
  * number is always shown. `openRecord` runs on a plain click of the record link.
  */
 export function useDevelopmentProjectColumns(openRecord: (record: DevelopmentProject) => void): DataTableColumn<DevelopmentProject>[] {
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('development-projects');
     return useMemo(
         () => [
             documentNumberColumn<DevelopmentProject>({
@@ -73,7 +76,7 @@ export function useDevelopmentProjectColumns(openRecord: (record: DevelopmentPro
                 minWidth: 160,
                 render: (p) =>
                     p.contactId && p.contact ? (
-                        <RecordLink href={ROUTES.CONTACT_DETAIL(p.contactId)} sx={linkCellSx}>
+                        <RecordLink href={ROUTES.CONTACT_DETAIL(p.contactId)} newTab={newTab.has('contact')} sx={linkCellSx}>
                             {p.contact}
                         </RecordLink>
                     ) : (
@@ -119,7 +122,7 @@ export function useDevelopmentProjectColumns(openRecord: (record: DevelopmentPro
                 render: (p) => <Typography sx={plainCellSx}>{userName(p.createdBy) || '-'}</Typography>,
             },
         ],
-        [openRecord]
+        [openRecord, newTab]
     );
 }
 

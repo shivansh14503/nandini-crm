@@ -72,6 +72,7 @@ const PROP_LABELS: Record<string, string> = {
     isRequired: 'Required',
     isVisibleInForm: 'Visible on Form',
     isVisibleInDrawer: 'Visible in Drawer',
+    opensRecordInNewTab: 'Open Linked Record in New Tab',
     isActive: 'Status',
     isCoreLocked: 'Core Lock',
     validationRulesJson: 'Validation Rules',

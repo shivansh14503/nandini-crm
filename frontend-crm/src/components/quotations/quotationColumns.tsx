@@ -14,6 +14,7 @@ import { formatDateTime } from '@/utils/date';
 import { fmtMoney } from '@/utils/formats';
 import { RecordLink } from '../common/RecordLink';
 import { ProductCategoryChips } from '../common/ProductCategoryChips';
+import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
 export type QuotationFilterTab = 'all' | 'high_value' | 'my_quotes';
 /** Any column's field key: the table sorts on `row[sortField]`, including columns added from the form. */
@@ -43,6 +44,8 @@ const STAGE_COLORS: Record<string, { bg: string; color: string; border: string }
  * `openRecord` runs on a plain click of the record link.
  */
 export function useQuotationColumns(openRecord: (record: Quotation) => void): DataTableColumn<Quotation>[] {
+    // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
+    const newTab = useNewTabLinkFields('quotations');
     const showNumber = useShowRecordNumber();
 
     return useMemo(
@@ -116,7 +119,7 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                         <PersonOutlinedIcon sx={{ fontSize: 15, color: 'var(--mui-palette-text-muted)' }} />
                         {row.contactId && row.contact ? (
-                            <RecordLink href={ROUTES.CONTACT_DETAIL(row.contactId)} sx={{ fontSize: '0.8rem' }}>
+                            <RecordLink href={ROUTES.CONTACT_DETAIL(row.contactId)} newTab={newTab.has('contact')} sx={{ fontSize: '0.8rem' }}>
                                 {row.contact}
                             </RecordLink>
                         ) : (
@@ -136,7 +139,7 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                         <ApartmentIcon sx={{ fontSize: 15, color: 'var(--mui-palette-text-secondary)' }} />
                         {row.organizationId && row.organizationName ? (
-                            <RecordLink href={ROUTES.ORGANIZATION_DETAIL(row.organizationId)} sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
+                            <RecordLink href={ROUTES.ORGANIZATION_DETAIL(row.organizationId)} newTab={newTab.has('organizationName')} sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
                                 {row.organizationName}
                             </RecordLink>
                         ) : (
@@ -182,6 +185,6 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                 render: (row) => <Typography sx={plainCellSx}>{formatDateTime(row.createdAt) || '-'}</Typography>,
             },
         ],
-        [showNumber, openRecord]
+        [showNumber, openRecord, newTab]
     );
 }
