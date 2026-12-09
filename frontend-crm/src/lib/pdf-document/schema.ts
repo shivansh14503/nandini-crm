@@ -197,6 +197,172 @@ export const BANK_DETAIL_KEYS = ['accountName', 'bankName', 'accountNo', 'ifscCo
 export type BankDetailKey = (typeof BANK_DETAIL_KEYS)[number];
 const bankDetailRowSchema = z.object({ key: z.enum(BANK_DETAIL_KEYS), label: shortText(80), visible: z.boolean() });
 
+// ─── Table block (Jira CRM-371) ─────────────────────────────────────────────────
+
+/**
+ * A Table block is a grid the admin draws: columns, and rows in three zones. Heading rows repeat at the top of every
+ * page the table runs onto, body rows print in order, footer rows print once at the end. One body row may repeat for
+ * every item of a list (line items, bank accounts, GST by rate, custom fields: the registry's `lists`), its cells then
+ * printing that item's fields. Every row has one cell per column; a cell can span the cells to its right and (in heading
+ * and footer rows) below it, and the cells it covers don't print. A cell prints its parts in order, as a line-item cell
+ * does (CRM-369): fixed text, a field of the record, a field of the current list item, or a sum / count / lowest /
+ * highest / average of an item field over the repeated rows.
+ */
+
+export const TABLE_ZONES = ['head', 'body', 'foot'] as const;
+export type TableZone = (typeof TABLE_ZONES)[number];
+export const TABLE_AGGREGATES = ['sum', 'count', 'min', 'max', 'avg'] as const;
+export type TableAggregate = (typeof TABLE_AGGREGATES)[number];
+/** How an aggregate prints: an amount in the record's currency, or a plain number (`count` is always a whole number). */
+export const TABLE_NUMBER_FORMATS = ['currency', 'number'] as const;
+export const TABLE_BORDERS = ['grid', 'rows', 'outer', 'none'] as const;
+/** Most columns, and rows per zone. */
+export const TABLE_LIMITS = { columns: 20, head: 10, body: 50, foot: 10 } as const;
+
+/** A list's context path (`lineItems`, `company.bankAccounts`). */
+const listKey = z.string().regex(/^[A-Za-z]\w{0,39}(\.\w{1,40})?$/, { message: 'Invalid list.' });
+
+/** Colour, size, weight and placement of a cell part, as for line-item cells. */
+const tablePartLook = {
+    id,
+    /** The first part starts the cell; the next ones go on a line of their own (`below`) or after a separator (`inline`). */
+    placement: z.enum(CELL_PART_PLACEMENTS),
+    separator: shortText(10).optional(),
+    color: colorSchema.optional(),
+    sizePct: z.number().min(50).max(200),
+    bold: z.boolean(),
+    italic: z.boolean(),
+};
+const tableValueLook = { ...tablePartLook, label: shortText(40), fallback: shortText(40).optional() };
+const tablePartSchema = z.discriminatedUnion('kind', [
+    /** Fixed text; its line breaks print. */
+    z.object({ ...tablePartLook, kind: z.literal('text'), text: shortText(1000) }),
+    /** A field of the record (a registry path such as `quotation.code`). */
+    z.object({ ...tableValueLook, kind: z.literal('field'), path: fieldPath }),
+    /** A field of the current item of the repeating row (`taxableAmount`, `productCustom.warranty`). */
+    z.object({ ...tableValueLook, kind: z.literal('item'), key: lineItemKey }),
+    /** An item field summed (etc.) over the repeating row's items; `count` needs no field. */
+    z.object({ ...tableValueLook, kind: z.literal('aggregate'), fn: z.enum(TABLE_AGGREGATES), key: lineItemKey.optional(), format: z.enum(TABLE_NUMBER_FORMATS) }),
+]);
+export type TablePart = z.infer<typeof tablePartSchema>;
+
+/** Look of a cell, a row or a column (all optional: a cell's own wins over its row's, which wins over its column's). */
+const tableCellStyleSchema = z.object({
+    align: z.enum(['left', 'center', 'right']).optional(),
+    valign: z.enum(['top', 'middle', 'bottom']).optional(),
+    background: colorSchema.optional(),
+    color: colorSchema.optional(),
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    /** Percent of the table's font size. */
+    sizePct: z.number().min(50).max(200).optional(),
+});
+export type TableCellStyle = z.infer<typeof tableCellStyleSchema>;
+
+const tableCellSchema = z.object({
+    id,
+    parts: z.array(tablePartSchema).max(8),
+    /** Cells it takes to the right (itself included); omitted = 1. */
+    colSpan: z.number().int().min(1).max(TABLE_LIMITS.columns).optional(),
+    /** Rows it takes downwards (itself included), in heading and footer rows only; omitted = 1. */
+    rowSpan: z.number().int().min(1).max(TABLE_LIMITS.head).optional(),
+    style: tableCellStyleSchema.optional(),
+});
+export type TableCell = z.infer<typeof tableCellSchema>;
+
+const tableRepeatSchema = z.object({
+    list: listKey,
+    /** Item field to sort by; omitted = the list's own order. */
+    sortBy: lineItemKey.optional(),
+    sortDir: z.enum(['asc', 'desc']).optional(),
+    /** Most items printed; omitted = all. */
+    limit: z.number().int().min(1).max(500).optional(),
+    /** Printed across the table when the list is empty; omitted = no row. */
+    emptyText: shortText(120).optional(),
+});
+
+const tableRowSchema = z.object({
+    id,
+    cells: z.array(tableCellSchema).max(TABLE_LIMITS.columns),
+    style: tableCellStyleSchema.optional(),
+    /** Body rows only: print this row once per item of a list. */
+    repeat: tableRepeatSchema.optional(),
+});
+export type TableRow = z.infer<typeof tableRowSchema>;
+
+const tableColumnSchema = z.object({
+    id,
+    /** Percent of the table width; omitted = share the remaining width. */
+    widthPct: z.number().min(2).max(95).optional(),
+    style: tableCellStyleSchema.optional(),
+});
+
+type TableProps = {
+    columns: z.infer<typeof tableColumnSchema>[];
+    head: TableRow[];
+    body: TableRow[];
+    foot: TableRow[];
+};
+
+/**
+ * The cells of a zone that print, by row: `null` where a cell is covered by a span from above or the left. A span that
+ * would run past the table's edge, the zone's end or into another span is reported through `issue`.
+ */
+function tableCellGrid(rows: readonly TableRow[], columnCount: number, issue?: (message: string, at: (string | number)[]) => void): (TableCell | null)[][] {
+    const covered = rows.map(() => new Array<boolean>(columnCount).fill(false));
+    return rows.map((row, ri) =>
+        row.cells.slice(0, columnCount).map((cell, ci) => {
+            if (covered[ri][ci]) {
+                if ((cell.colSpan ?? 1) > 1 || (cell.rowSpan ?? 1) > 1) issue?.('Merged cells overlap.', [ri, 'cells', ci]);
+                return null;
+            }
+            const colSpan = Math.min(cell.colSpan ?? 1, columnCount - ci);
+            const rowSpan = Math.min(cell.rowSpan ?? 1, rows.length - ri);
+            if ((cell.colSpan ?? 1) > columnCount - ci) issue?.('A cell is merged past the last column.', [ri, 'cells', ci, 'colSpan']);
+            if ((cell.rowSpan ?? 1) > rows.length - ri) issue?.('A cell is merged past the last row of its part of the table.', [ri, 'cells', ci, 'rowSpan']);
+            for (let r = ri; r < ri + rowSpan; r++) {
+                for (let c = ci; c < ci + colSpan; c++) {
+                    if (r === ri && c === ci) continue;
+                    if (covered[r][c]) issue?.('Merged cells overlap.', [ri, 'cells', ci]);
+                    covered[r][c] = true;
+                }
+            }
+            return cell;
+        }),
+    );
+}
+
+/** The cell grid of a part of a table: body rows can't merge down (a repeating row would break), so their rowSpan is left out. */
+export function tableZoneGrid(zone: TableZone, rows: readonly TableRow[], columnCount: number, issue?: (message: string, at: (string | number)[]) => void): (TableCell | null)[][] {
+    const spanned = zone === 'body' ? rows.map((row) => ({ ...row, cells: row.cells.map((cell) => ({ ...cell, rowSpan: undefined })) })) : rows;
+    return tableCellGrid(spanned, columnCount, issue);
+}
+
+/** Structure rules of a table that its schema alone can't say (reported as schema issues). */
+function checkTable(props: TableProps, report: (message: string, path: (string | number)[]) => void): void {
+    const columnCount = props.columns.length;
+    const repeating = props.body.filter((row) => row.repeat);
+    if (repeating.length > 1) report('Only one row of a table can repeat over a list.', ['body']);
+    for (const zone of TABLE_ZONES) {
+        const rows = props[zone];
+        rows.forEach((row, ri) => {
+            if (row.cells.length !== columnCount) report(`Every row needs one cell per column (${columnCount}).`, [zone, ri, 'cells']);
+            if (row.repeat && zone !== 'body') report('Only a body row can repeat over a list.', [zone, ri, 'repeat']);
+            row.cells.forEach((cell, ci) => {
+                if ((cell.rowSpan ?? 1) > 1 && zone === 'body') report('Cells can be merged down in heading and footer rows only.', [zone, ri, 'cells', ci, 'rowSpan']);
+                cell.parts.forEach((part, pi) => {
+                    const at = [zone, ri, 'cells', ci, 'parts', pi];
+                    if (part.kind === 'item' && !row.repeat) report('An item field can only be in the row that repeats over a list.', at);
+                    if (part.kind === 'aggregate' && row.repeat) report('A sum (or count, lowest, highest, average) goes outside the repeating row.', at);
+                    if (part.kind === 'aggregate' && repeating.length === 0) report('A sum needs a row that repeats over a list.', at);
+                    if (part.kind === 'aggregate' && part.fn !== 'count' && !part.key) report('Choose the field to add up.', at);
+                });
+            });
+        });
+        tableZoneGrid(zone, rows, columnCount, (message, at) => report(message, [zone, ...at]));
+    }
+}
+
 const titleBlock = z.object({ ...blockBase, type: z.literal('title'), props: z.object({ content: richTextSchema, level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }) });
 const textBlock = z.object({ ...blockBase, type: z.literal('text'), props: z.object({ content: richTextSchema }) });
 const imageBlock = z.object({
@@ -317,6 +483,33 @@ const signatureBlock = z.object({
     props: z.object({ assetKey: assetKey.optional(), heightMm: z.number().min(5).max(80), caption: shortText(120), lineAbove: z.boolean(), align: z.enum(['left', 'center', 'right']) }),
 });
 
+const tableBlock = z.object({
+    ...blockBase,
+    type: z.literal('table'),
+    props: z
+        .object({
+            columns: z.array(tableColumnSchema).min(1).max(TABLE_LIMITS.columns),
+            head: z.array(tableRowSchema).max(TABLE_LIMITS.head),
+            body: z.array(tableRowSchema).max(TABLE_LIMITS.body),
+            foot: z.array(tableRowSchema).max(TABLE_LIMITS.foot),
+            borders: z.enum(TABLE_BORDERS),
+            borderColor: colorSchema,
+            /** Heading rows' background and text; omitted = none / the table's text colour. Heading rows print bold. */
+            headBackground: colorSchema.optional(),
+            headColor: colorSchema.optional(),
+            footBackground: colorSchema.optional(),
+            /** Tint every other repeated row. */
+            zebra: z.boolean(),
+            /** Points; 0 = inherit. */
+            fontSize: z.number().min(0).max(20),
+            /** Millimetres around each cell's content. */
+            cellPadding: z.number().min(0).max(5),
+            /** Print the heading rows again at the top of every page the table runs onto. */
+            repeatHead: z.boolean(),
+        })
+        .superRefine((props, ctx) => checkTable(props, (message, path) => ctx.addIssue({ code: 'custom', message, path }))),
+});
+
 /** A block, brought up to date first by the block steps of upgrades.ts. */
 export const blockSchema = z.preprocess(upgradeBlock, z.discriminatedUnion('type', [
     titleBlock,
@@ -336,6 +529,7 @@ export const blockSchema = z.preprocess(upgradeBlock, z.discriminatedUnion('type
     bankDetailsBlock,
     pageNumberBlock,
     signatureBlock,
+    tableBlock,
 ]));
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block['type'];
@@ -359,6 +553,7 @@ export const BLOCK_TYPES = [
     'bankDetails',
     'pageNumber',
     'signature',
+    'table',
 ] as const satisfies readonly BlockType[];
 
 /** Blocks that only make sense in one band (`pageNumber` needs Chromium's header / footer; page breaks need the body). */
@@ -433,7 +628,13 @@ export interface RegistryRefs {
     /** Field path → field type. */
     fieldTypes: Map<string, string>;
     lineItemColumnKeys: Set<string>;
+    /** List key (context path) → its item fields' types, for Table blocks (CRM-371). */
+    lists: Map<string, Map<string, string>>;
 }
+
+/** Every list has this field: the repeated row's number (1, 2, 3…) after sorting and the limit. */
+export const TABLE_ROW_NO_KEY = 'rowNo';
+const SUMMABLE_TYPES: ReadonlySet<string> = new Set(['number', 'currency']);
 
 const walkInline = (content: RichText, visit: (path: string, at: (string | number)[]) => void, at: (string | number)[]) => {
     content.content.forEach((p, pi) => p.content?.forEach((n, ni) => n.type === 'field' && visit(n.attrs.path, [...at, 'content', pi, 'content', ni])));
@@ -502,6 +703,31 @@ export function validateBlockRefs(block: Block, band: Band | null, refs: Registr
         case 'image':
             if (block.props.source === 'asset' && !block.props.assetKey) issues.push({ path: [...at, 'props', 'assetKey'], message: 'Choose an image.' });
             break;
+        case 'table': {
+            const repeat = block.props.body.find((row) => row.repeat)?.repeat;
+            const fields = repeat ? refs.lists.get(repeat.list) : undefined;
+            const repeatAt = [...at, 'props', 'body', block.props.body.findIndex((row) => row.repeat), 'repeat'];
+            if (repeat && !fields) issues.push({ path: repeatAt, message: `Unknown list "${repeat.list}".` });
+            const itemType = (key: string) => (key === TABLE_ROW_NO_KEY ? 'number' : fields?.get(key));
+            if (repeat?.sortBy && fields && !itemType(repeat.sortBy)) issues.push({ path: [...repeatAt, 'sortBy'], message: `Unknown field "${repeat.sortBy}" to sort by.` });
+            for (const zone of TABLE_ZONES) {
+                block.props[zone].forEach((row, ri) =>
+                    row.cells.forEach((cell, ci) =>
+                        cell.parts.forEach((part, pi) => {
+                            const where = [...at, 'props', zone, ri, 'cells', ci, 'parts', pi];
+                            if (part.kind === 'field') checkPath(part.path, [...where, 'path']);
+                            else if (part.kind === 'item' && fields && !itemType(part.key)) issues.push({ path: where, message: `Unknown field "${part.key}" of the list.` });
+                            else if (part.kind === 'aggregate' && part.key && fields) {
+                                const type = itemType(part.key);
+                                if (!type) issues.push({ path: where, message: `Unknown field "${part.key}" of the list.` });
+                                else if (part.fn !== 'count' && !SUMMABLE_TYPES.has(type)) issues.push({ path: where, message: `"${part.key}" isn't a number, so it can't be added up.` });
+                            }
+                        }),
+                    ),
+                );
+            }
+            break;
+        }
         default:
             break;
     }

@@ -1,6 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { isFieldTombstoned } from '../form-configs/formConfig.defaults.js';
-import type { LineItemColumnDefinition, PdfFieldDefinition, PdfFieldGroup, PdfFieldRegistry, PdfFieldType, PdfModule } from './pdf.types.js';
+import { TABLE_ROW_NO_KEY } from './document/index.js';
+import type { LineItemColumnDefinition, PdfFieldDefinition, PdfFieldGroup, PdfFieldRegistry, PdfFieldType, PdfListDefinition, PdfListFieldDefinition, PdfModule } from './pdf.types.js';
 
 /**
  * Printable fields per PDF module. `key` drives visibility (`show.<key>` / `{{#ifShow "key"}}`), `path` is
@@ -138,6 +139,71 @@ export const QUOTATION_LINE_ITEM_COLUMNS: LineItemColumnDefinition[] = [
 /** Column key of a custom field of the line's product (Product Catalog's own custom fields). */
 export const PRODUCT_CUSTOM_COLUMN_PREFIX = 'productCustom.';
 
+// ─── Lists (Table block rows that repeat, Jira CRM-371) ─────────────────────────
+
+/** Every list's first field: the repeated row's number after sorting and the limit. */
+const ROW_NO_FIELD: PdfListFieldDefinition = { key: TABLE_ROW_NO_KEY, label: 'Row No.', type: 'number' };
+
+/** Line-item values that are numbers (amounts are in the quotation's currency); the rest print as text. */
+const LINE_ITEM_FIELD_TYPES: Readonly<Record<string, PdfListFieldDefinition['type']>> = {
+    srNo: 'number',
+    description: 'multiline',
+    note: 'multiline',
+    quantity: 'number',
+    rate: 'currency',
+    grossAmount: 'currency',
+    discountAmount: 'currency',
+    taxableAmount: 'currency',
+    gstAmount: 'currency',
+    cgst: 'currency',
+    sgst: 'currency',
+    igst: 'currency',
+    amountWithGst: 'currency',
+};
+
+/** The issuing company's active bank accounts: the Company Bank fields, per account. */
+const BANK_ACCOUNT_LIST: PdfListDefinition = {
+    key: 'company.bankAccounts',
+    label: 'Bank accounts',
+    fields: [ROW_NO_FIELD, ...COMPANY_BANK_FIELDS.map((field): PdfListFieldDefinition => ({ key: field.path.slice('company.bank.'.length), label: field.label, type: field.type === 'multiline' ? 'multiline' : 'text' }))],
+};
+
+/** One entry per GST rate charged, split as the totals are (same keys and labels as the line items' GST columns). */
+const GST_RATE_LIST: PdfListDefinition = {
+    key: 'gstRates',
+    label: 'GST by rate',
+    fields: [
+        ROW_NO_FIELD,
+        { key: 'taxRate', label: 'GST', type: 'text' },
+        { key: 'taxableAmount', label: 'Taxable Amount', type: 'currency' },
+        { key: 'cgstRate', label: 'CGST Rate', type: 'text' },
+        { key: 'cgst', label: 'CGST', type: 'currency' },
+        { key: 'sgstRate', label: 'SGST Rate', type: 'text' },
+        { key: 'sgst', label: 'SGST', type: 'currency' },
+        { key: 'igstRate', label: 'IGST Rate', type: 'text' },
+        { key: 'igst', label: 'IGST', type: 'currency' },
+        { key: 'gstAmount', label: 'GST Amount', type: 'currency' },
+        { key: 'amountWithGst', label: 'Amount with GST', type: 'currency' },
+    ],
+};
+
+/** The record's custom fields that have a value, in form order. */
+const CUSTOM_FIELD_LIST: PdfListDefinition = {
+    key: 'customList',
+    label: 'Custom fields',
+    fields: [ROW_NO_FIELD, { key: 'label', label: 'Field Name', type: 'text' }, { key: 'value', label: 'Value', type: 'multiline' }],
+};
+
+/** A quotation's lists; its line items carry every line-item column (product custom fields included). */
+function quotationLists(lineItemColumns: readonly LineItemColumnDefinition[]): PdfListDefinition[] {
+    const lineItems: PdfListDefinition = {
+        key: 'lineItems',
+        label: 'Line items',
+        fields: [ROW_NO_FIELD, ...lineItemColumns.map((c): PdfListFieldDefinition => ({ key: c.key, label: c.label, type: LINE_ITEM_FIELD_TYPES[c.key] ?? 'text' }))],
+    };
+    return [lineItems, GST_RATE_LIST, BANK_ACCOUNT_LIST, CUSTOM_FIELD_LIST];
+}
+
 interface ModuleFieldConfig {
     /** FormFieldDefinition.module whose active custom fields are appended. */
     formModule: string;
@@ -145,10 +211,12 @@ interface ModuleFieldConfig {
     lineItemColumns: LineItemColumnDefinition[];
     /** FormFieldDefinition.module of the line items' products, whose custom fields become `productCustom.<key>` columns. */
     productModule?: string;
+    /** The lists a Table block can repeat over, given the module's line-item columns. */
+    lists: (lineItemColumns: readonly LineItemColumnDefinition[]) => PdfListDefinition[];
 }
 
 const MODULE_FIELDS: Record<PdfModule, ModuleFieldConfig> = {
-    QUOTATION: { formModule: 'quotations', fields: QUOTATION_FIELDS, lineItemColumns: QUOTATION_LINE_ITEM_COLUMNS, productModule: 'products' },
+    QUOTATION: { formModule: 'quotations', fields: QUOTATION_FIELDS, lineItemColumns: QUOTATION_LINE_ITEM_COLUMNS, productModule: 'products', lists: quotationLists },
 };
 
 const CUSTOM_TYPE_MAP: Record<string, PdfFieldType> = {
@@ -163,7 +231,7 @@ const CUSTOM_TYPE_MAP: Record<string, PdfFieldType> = {
 /** The static part of a module's registry (no database). */
 export function getStaticFieldRegistry(module: PdfModule): PdfFieldRegistry {
     const config = MODULE_FIELDS[module];
-    return { module, fields: [...config.fields], lineItemColumns: [...config.lineItemColumns] };
+    return { module, fields: [...config.fields], lineItemColumns: [...config.lineItemColumns], lists: config.lists(config.lineItemColumns) };
 }
 
 export interface CustomFieldMeta {
@@ -212,7 +280,8 @@ export function buildFieldRegistry(module: PdfModule, customFields: PdfCustomFie
             inNewTables: false,
         }),
     );
-    return { ...base, fields: [...base.fields, ...custom], lineItemColumns: [...base.lineItemColumns, ...productColumns] };
+    const lineItemColumns = [...base.lineItemColumns, ...productColumns];
+    return { ...base, fields: [...base.fields, ...custom], lineItemColumns, lists: MODULE_FIELDS[module].lists(lineItemColumns) };
 }
 
 export async function getFieldRegistry(module: PdfModule): Promise<PdfFieldRegistry> {

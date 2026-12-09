@@ -53,10 +53,27 @@ export interface LineItemColumnDefinition {
     inNewTables?: boolean;
 }
 
+/** A field of a list's items: what a Table block's repeating row prints (`key` as the table stores it). */
+export interface PdfListFieldDefinition {
+    key: string;
+    label: string;
+    /** `number` and `currency` fields can be added up in a table's footer. */
+    type: Extract<PdfFieldType, 'text' | 'multiline' | 'number' | 'currency'>;
+}
+
+/** A list of the record a Table block's row can repeat over (Jira CRM-371). */
+export interface PdfListDefinition {
+    /** Context path of the list (`lineItems`, `company.bankAccounts`); a table's repeating row stores it. */
+    key: string;
+    label: string;
+    fields: PdfListFieldDefinition[];
+}
+
 export interface PdfFieldRegistry {
     module: PdfModule;
     fields: PdfFieldDefinition[];
     lineItemColumns: LineItemColumnDefinition[];
+    lists: PdfListDefinition[];
 }
 
 export interface PdfTemplateListItem {

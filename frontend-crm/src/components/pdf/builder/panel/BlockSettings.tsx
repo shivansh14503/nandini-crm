@@ -1022,7 +1022,7 @@ function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
 }
 
 /** Blocks whose content can be empty for a record (offer "hide when empty"). */
-const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsList', 'address', 'amountInWords', 'terms', 'customFields', 'bankDetails', 'lineItems', 'totals'];
+const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsList', 'address', 'amountInWords', 'terms', 'customFields', 'bankDetails', 'lineItems', 'totals', 'table'];
 
 export function BlockSettings({ block }: { block: Block }) {
     const { edit } = useBuilder();

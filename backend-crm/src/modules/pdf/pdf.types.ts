@@ -64,11 +64,28 @@ export interface LineItemColumnDefinition {
     inNewTables?: boolean;
 }
 
+/** A field of a list's items: what a Table block's repeating row prints (`key` as the table stores it). */
+export interface PdfListFieldDefinition {
+    key: string;
+    label: string;
+    /** `number` and `currency` fields can be added up in a table's footer. */
+    type: Extract<PdfFieldType, 'text' | 'multiline' | 'number' | 'currency'>;
+}
+
+/** A list of the record a Table block's row can repeat over (Jira CRM-371). */
+export interface PdfListDefinition {
+    /** Context path of the list (`lineItems`, `company.bankAccounts`); a table's repeating row stores it. */
+    key: string;
+    label: string;
+    fields: PdfListFieldDefinition[];
+}
+
 /** Everything a template (or the Fields panel) needs to know about a module. */
 export interface PdfFieldRegistry {
     module: PdfModule;
     fields: PdfFieldDefinition[];
     lineItemColumns: LineItemColumnDefinition[];
+    lists: PdfListDefinition[];
 }
 
 // ─── Render context (plain DTO handed to the document renderer; never Prisma objects) ─────
@@ -134,6 +151,26 @@ export interface PdfLineItem {
     amountWithGstFormatted: string;
 }
 
+/** One GST rate of a record: its taxable amount (after the lump-sum discount's share) and tax, split as the totals are. */
+export interface PdfGstRate {
+    taxRate: string;
+    taxableAmount: number;
+    taxableAmountFormatted: string;
+    cgstRate: string;
+    cgst: number;
+    cgstFormatted: string;
+    sgstRate: string;
+    sgst: number;
+    sgstFormatted: string;
+    igstRate: string;
+    igst: number;
+    igstFormatted: string;
+    gstAmount: number;
+    gstAmountFormatted: string;
+    amountWithGst: number;
+    amountWithGstFormatted: string;
+}
+
 /** One printable bank account of the issuing company. */
 export interface PdfBankAccountContext {
     accountName: string;
@@ -171,8 +208,11 @@ export interface PdfContext {
     custom: Record<string, string>;
     /** Non-empty custom fields in form order. */
     customList: { key: string; label: string; value: string }[];
-        currency: string;
-    meta: { generatedAt: string; generatedBy: string };
+    /** GST by rate, as the totals work it out (a Table block list, Jira CRM-371); empty when no GST is charged. */
+    gstRates?: PdfGstRate[];
+    currency: string;
+    /** `numberLocale`: how the company groups digits, for sums a Table block works out (CRM-371). */
+    meta: { generatedAt: string; generatedBy: string; numberLocale?: 'en-IN' | 'en-US' };
     /** Module-specific alias of `record` (e.g. `quotation`). */
     [moduleAlias: string]: unknown;
 }

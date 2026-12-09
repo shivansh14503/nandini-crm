@@ -16,6 +16,7 @@ import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import NumbersRoundedIcon from '@mui/icons-material/NumbersRounded';
 import DrawOutlinedIcon from '@mui/icons-material/DrawOutlined';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
+import GridOnOutlinedIcon from '@mui/icons-material/GridOnOutlined';
 import { type BlockType } from '@/lib/pdf-document';
 
 /** Icons, descriptions and palette groups of the builder's blocks. */
@@ -38,6 +39,7 @@ export const BLOCK_ICONS: Record<BlockType, React.ComponentType<{ sx?: object; f
     bankDetails: AccountBalanceOutlinedIcon,
     pageNumber: NumbersRoundedIcon,
     signature: DrawOutlinedIcon,
+    table: GridOnOutlinedIcon,
 };
 
 export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
@@ -58,8 +60,10 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
     bankDetails: "Issuing company's bank account(s)",
     pageNumber: '"Page 1 of 3" (header / footer)',
     signature: 'Signature image and caption',
+    table: 'Your own table: fixed cells or a row per item',
 };
 
+/** The palette. The Table block (CRM-371) joins it once it can be edited on the page (CRM-372). */
 export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
     { label: 'Basic', types: ['title', 'text', 'image', 'divider', 'spacer', 'pageBreak'] },
     { label: 'Record data', types: ['field', 'detailsList', 'address', 'customFields'] },

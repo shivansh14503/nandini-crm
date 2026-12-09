@@ -1420,8 +1420,12 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
 - [x] PR 6 — on the page: click a column to select it, drag headings to move columns, drag fields (from the panel's
       Fields chips or out of a cell) next to a heading or onto a column's cells, fold a column into another's cells;
       part separators and "when empty" text; Move menu as the non-drag way (CRM-370, 2026-12-09; system design §6).
-- [ ] PR 7–10 — Table block: model and renderer, canvas editing, settings (zones, repeat, totals, presets), Turn into
-      table (CRM-371 to CRM-374).
+- [x] PR 7 — Table block model and renderer: heading / body / footer rows, merged cells, a row repeating over a list
+      (line items, GST by rate, bank accounts, custom fields) with sort, limit and row numbers, sums / counts /
+      lowest / highest / average, borders and colours; lists in the field registry (CRM-371, 2026-12-09; system
+      design §6). Hidden from the palette until PR 8.
+- [ ] PR 8–10 — Table block: canvas editing, settings (zones, repeat, totals, presets), Turn into table (CRM-372 to
+      CRM-374).
 
 ## Part 3 — Keeping these documents current
 

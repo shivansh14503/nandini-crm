@@ -2830,6 +2830,33 @@ flowchart LR
   (`touch-action: none` there), 6 px of travel starts a drag, Esc cancels. Without dragging: the Columns list
   (drag or Alt + arrows), a chip's tap or Enter (into the selected column's cells, else a last column), and each
   part's Move menu (into another column, or a column of its own).
+- **Table block (CRM-371):** a block (`type: 'table'`, any band) the admin builds cell by cell. `props.columns`
+  (1–20, each an optional `widthPct` and look), rows in three parts, `head` (≤ 10, printed in `<thead>` so they
+  repeat on every page when `repeatHead`), `body` (≤ 50) and `foot` (≤ 10, printed once after the body), every row
+  one cell per column (`colSpan` covers cells to the right; `rowSpan` only in heading and footer rows; covered cells
+  stay in the row, empty, and are left out when printed). A cell holds up to 8 parts, stacked like line-item cell
+  parts (first printed part starts the cell, then `below` / `inline` with a separator, label, fallback, colour, size,
+  bold / italic): fixed `text`; a record `field` (registry path); an `item` field of the repeating row (list field
+  key); an `aggregate` (`sum` / `count` / `min` / `max` / `avg` of an item field, `currency` or `number`; items that
+  print no value, such as GST columns of a line without GST, are left out, so an all-blank column sums to nothing).
+  One body row may `repeat` over a list (`list`, optional `sortBy` / `sortDir`, `limit` ≤ 500, `emptyText` printed
+  across the table when the list is empty; the builder keeps showing the row). Item fields only go in that row and
+  aggregates only outside it. Looks merge column < row < cell (`align`, `valign`, `background`, `color`, bold,
+  italic, size); table options: `borders` (grid / rows / outer / none) and `borderColor`, heading background and text
+  colour (default the accent band), footer background, `zebra`, `fontSize` (0 = the template's), `cellPadding` (mm).
+  Fixed table layout: columns keep their widths and long words wrap. Sums are added in whole paisa and printed in
+  the record's currency with the company's digit grouping (`meta.numberLocale`: en-IN lakh / crore or en-US). The
+  block counts as empty (Hide when empty) when its repeating row has no items. In the builder, cells carry
+  `data-cell` and rows `data-row` (editor mode only). Structure rules are schema refinements (`checkTable`);
+  `validateBlockRefs` checks lists, item fields, sort fields and record paths against the registry. Copies get new
+  column, row, cell and part ids. Key renames (`custom.<key>`, `productCustom.<key>`) follow into table parts and
+  sort fields. Not in the block palette yet: it joins once it can be edited on the page (CRM-372).
+- **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
+  every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
+  lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
+  SGST Rate, SGST, IGST Rate, IGST, GST Amount, Amount with GST; empty in another currency), `company.bankAccounts`
+  (the issuing company's active accounts) and `customList` (Field Name / Value of filled-in custom fields). Every
+  list has the virtual `rowNo` (1, 2, 3… after sorting and the limit). Number / currency fields can be summed.
 - **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 2. `document/upgrades.ts` holds every upgrade:
   block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part),
   run by `blockSchema` on every block of a document or saved library item, each recognising the old shape so it is
