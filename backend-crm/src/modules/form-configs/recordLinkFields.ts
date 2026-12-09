@@ -12,8 +12,13 @@ import type { CrmModuleKey } from './formConfig.defaults.js';
  * appears for it in the Form Builder on its own. The frontend reads this through each field's `recordLink`.
  */
 export interface RecordLinkSpec {
-    /** The record's key holding the linked record's id. */
+    /** The record's key holding the linked record's id; with `inValue`, the key of the field's own value object. */
     idKey: string;
+    /**
+     * The id is inside the field's own value (`{ id, label }`): a custom "Record link" field (Jira CRM-395), whose
+     * value is `customFields[fieldKey]`.
+     */
+    inValue?: boolean;
     /** The linked record's module, when fixed. */
     module?: CrmModuleKey;
     /** The record's key holding the linked record's module (polymorphic links). */
@@ -35,7 +40,37 @@ export const RECORD_LINK_FIELDS: Readonly<Partial<Record<CrmModuleKey, Readonly<
     activities: { organizationName: ORGANIZATION, contact: CONTACT, relatedTo: { idKey: 'relatedId', moduleKey: 'relatedModule' } },
 };
 
-/** The record a field links to, or null when its value is not a record with a page. */
-export function recordLinkFor(module: string, fieldKey: string): RecordLinkSpec | null {
-    return RECORD_LINK_FIELDS[module as CrmModuleKey]?.[fieldKey] ?? null;
+/**
+ * Modules a custom "Record link" field (Jira CRM-395) may point to: the ones with a record picker and a page of their
+ * own. Chosen when the field is created (`validationRules.linkModule`) and fixed after that.
+ */
+export const RECORD_LINK_TARGET_MODULES = ['organizations', 'contacts', 'opportunities', 'referrals'] as const satisfies readonly CrmModuleKey[];
+export type RecordLinkTargetModule = (typeof RECORD_LINK_TARGET_MODULES)[number];
+
+export const isRecordLinkTarget = (value: unknown): value is RecordLinkTargetModule =>
+    typeof value === 'string' && (RECORD_LINK_TARGET_MODULES as readonly string[]).includes(value);
+
+/** The module a custom "Record link" field points to, from its validation rules; null for any other field. */
+export function recordLinkTargetOf(field: { isSystem: boolean; fieldType: string; validationRules: Record<string, unknown> | null }): RecordLinkTargetModule | null {
+    if (field.isSystem || field.fieldType !== 'recordlink') return null;
+    const target = field.validationRules?.linkModule;
+    return isRecordLinkTarget(target) ? target : null;
+}
+
+/**
+ * The record a field links to, or null when its value is not a record with a page: a built-in field listed above, or
+ * a custom "Record link" field (its value `{ id, label }` holds the id).
+ */
+export function recordLinkFor(field: {
+    module: string;
+    fieldKey: string;
+    isSystem: boolean;
+    fieldType: string;
+    validationRules: Record<string, unknown> | null;
+}): RecordLinkSpec | null {
+    if (!field.isSystem) {
+        const target = recordLinkTargetOf(field);
+        return target ? { idKey: 'id', module: target, inValue: true } : null;
+    }
+    return RECORD_LINK_FIELDS[field.module as CrmModuleKey]?.[field.fieldKey] ?? null;
 }

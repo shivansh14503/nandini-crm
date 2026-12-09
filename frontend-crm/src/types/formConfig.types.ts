@@ -97,9 +97,29 @@ export const CUSTOM_FIELD_TYPES = [
     'checkbox',
     'uppercase',
     'pincode',
+    /** A record of another module (`validationRules.linkModule`), stored as `{ id, label }` (Jira CRM-395). */
+    'recordlink',
 ] as const;
 
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+
+/**
+ * Modules a custom "Record link" field may point to (CRM-395): those with a record picker and a page of their own.
+ * Chosen when the field is created (`validationRules.linkModule`) and fixed after that. Mirrors the backend's
+ * `RECORD_LINK_TARGET_MODULES` (recordLinkFields.ts).
+ */
+export const RECORD_LINK_TARGETS = [
+    { module: 'organizations', label: 'Organization', lookup: 'organization' },
+    { module: 'contacts', label: 'Contact', lookup: 'contact' },
+    { module: 'opportunities', label: 'Opportunity', lookup: 'opportunity' },
+    { module: 'referrals', label: 'Referral', lookup: 'referral' },
+] as const;
+
+export type RecordLinkTarget = (typeof RECORD_LINK_TARGETS)[number];
+
+/** The module a "Record link" field points to, from its validation rules. */
+export const recordLinkTargetOf = (field: { fieldType: string; validationRules?: Record<string, unknown> | null }): RecordLinkTarget | undefined =>
+    field.fieldType === 'recordlink' ? RECORD_LINK_TARGETS.find((t) => t.module === field.validationRules?.linkModule) : undefined;
 
 /** Built-in fields can also be lookups, date + time pickers or file uploads. */
 export type FieldType = CustomFieldType | 'lookup' | 'datetime' | 'file';
@@ -118,6 +138,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
     checkbox: 'Checkbox',
     uppercase: 'Uppercase Code',
     pincode: 'PIN Code',
+    recordlink: 'Record Link',
     lookup: 'Lookup',
     datetime: 'Date & Time',
     file: 'File Upload',
@@ -169,7 +190,10 @@ export interface DropdownCategoryDto {
  * module, fixed (`module`) or read from the record (`moduleKey`, an activity's Related To).
  */
 export interface RecordLinkSpec {
+    /** The record's key holding the linked id; with `inValue`, the key inside the field's own `{ id, label }` value. */
     idKey: string;
+    /** A custom "Record link" field (CRM-395): the id is in the field's value, not a key of the record. */
+    inValue?: boolean;
     module?: CrmModuleKey;
     moduleKey?: string;
 }
@@ -310,6 +334,8 @@ export interface CreateFieldPayload {
     isVisibleInDrawer?: boolean;
     dropdownCategoryKey?: string;
     newOptions?: string[];
+    /** "Record link" fields: `{ linkModule }`, the module whose records the field holds (CRM-395). */
+    validationRules?: Record<string, unknown>;
 }
 
 export interface UpdateFieldPayload {

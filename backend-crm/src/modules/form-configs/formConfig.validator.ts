@@ -10,6 +10,7 @@ import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
 import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchema } from './submodules.setting.js';
+import { isRecordLinkTarget } from './recordLinkFields.js';
 
 /**
  * Request schemas for /api/form-configs. Rules that depend on the stored row (system options can't be renamed or
@@ -250,6 +251,10 @@ export const createFieldSchema = z
         }
         if (!isChoice && (field.dropdownCategoryKey || field.newOptions?.length)) {
             ctx.addIssue({ code: 'custom', path: ['fieldType'], message: 'Only select / multi-select fields have dropdown options.' });
+        }
+        // A "Record link" field says which module's records it holds (CRM-395).
+        if (field.fieldType === 'recordlink' && !isRecordLinkTarget(field.validationRules?.linkModule)) {
+            ctx.addIssue({ code: 'custom', path: ['validationRules', 'linkModule'], message: 'Choose which module this field links to.' });
         }
     });
 

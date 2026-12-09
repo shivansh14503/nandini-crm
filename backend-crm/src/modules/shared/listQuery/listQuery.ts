@@ -152,6 +152,11 @@ export function fieldSource(shape: ModuleTableShape, field: Pick<FormFieldDefini
     }
     const json = col(shape.alias, shape.customDataColumn);
     if (field.fieldType === 'multiselect') return { jsonObjectArray: json, key: field.fieldKey };
+    // A "Record link" value is `{ id, label }` (CRM-395): it filters and sorts by the linked record's name.
+    if (field.fieldType === 'recordlink') {
+        const value = jsonValue(json, field.fieldKey);
+        return { scalar: Prisma.sql`JSON_VALUE(CASE WHEN ISJSON(${value}) = 1 THEN ${value} END, '$.label')` };
+    }
     return { scalar: jsonValue(json, field.fieldKey) };
 }
 
@@ -198,6 +203,7 @@ function formFilterField(shape: ModuleTableShape, field: FormFieldDefinitionDto,
             return booleanField(key, field.isSystem && shape.bitColumns.has(key) ? Prisma.sql`ISNULL(${scalar}, 0) = 1` : jsonTruthy(scalar));
         }
         case 'lookup':
+        case 'recordlink':
             return textField(key, source);
         default:
             if (TEXT_TYPES.has(field.fieldType)) return textField(key, source, { digitsOnly: field.fieldType === 'phone' });

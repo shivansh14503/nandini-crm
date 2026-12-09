@@ -46,7 +46,7 @@ import {
 import { changesOnlyRuleMeta } from './formConfig.access.js';
 import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
 import { hasAdminArea } from '../shared/accessControl.js';
-import { recordLinkFor, type RecordLinkSpec } from './recordLinkFields.js';
+import { recordLinkFor, recordLinkTargetOf, type RecordLinkSpec } from './recordLinkFields.js';
 
 export { isFieldTombstoned };
 
@@ -277,6 +277,20 @@ const toOptionDto = (o: DropdownOption): DropdownOptionDto => ({
     isDefault: o.isDefault,
 });
 
+/** The record a stored field links to (built-in list, or a custom "Record link" field's chosen module). */
+const fieldRecordLink = (f: Pick<FormFieldDefinition, 'module' | 'fieldKey' | 'isSystem' | 'fieldType' | 'validationRulesJson'>): RecordLinkSpec | null =>
+    recordLinkFor({ ...f, validationRules: parseJsonObject(f.validationRulesJson) });
+
+/**
+ * The rules JSON to store on an update. A "Record link" field keeps the module it was created with: its stored values
+ * are records of that module, so the link can't be re-pointed (CRM-395).
+ */
+function validationRulesJsonFor(before: Pick<FormFieldDefinition, 'isSystem' | 'fieldType' | 'validationRulesJson'>, rules: Record<string, unknown> | null): string | null {
+    const linkModule = recordLinkTargetOf({ ...before, validationRules: parseJsonObject(before.validationRulesJson) });
+    if (linkModule) return JSON.stringify({ ...(rules ?? {}), linkModule });
+    return rules ? JSON.stringify(rules) : null;
+}
+
 const toFieldDto = (f: FormFieldDefinition, categoryKeys: Map<string, string>): FormFieldDefinitionDto => ({
     id: f.id,
     module: f.module,
@@ -300,8 +314,8 @@ const toFieldDto = (f: FormFieldDefinition, categoryKeys: Map<string, string>): 
     isActive: f.isActive,
     isVisibleInForm: f.isVisibleInForm,
     isVisibleInDrawer: f.isVisibleInDrawer,
-    opensRecordInNewTab: f.opensRecordInNewTab && recordLinkFor(f.module, f.fieldKey) !== null,
-    recordLink: recordLinkFor(f.module, f.fieldKey),
+    opensRecordInNewTab: f.opensRecordInNewTab && fieldRecordLink(f) !== null,
+    recordLink: fieldRecordLink(f),
     isVisibleInConvert: f.isVisibleInConvert,
     convertIsRequired: f.convertIsRequired,
     convertFieldSize: f.convertFieldSize,
@@ -1022,6 +1036,8 @@ export const formConfigService = {
                     isActive: true,
                     isVisibleInForm: input.isVisibleInForm,
                     isVisibleInDrawer: input.isVisibleInDrawer,
+                    // A "Record link" field opens its record in a new tab from the start; the admin can turn it off (CRM-395).
+                    opensRecordInNewTab: input.fieldType === 'recordlink',
                     // A field added to the contact / organization / opportunity form shows on Convert Lead too.
                     isVisibleInConvert: isConvertModule(input.module),
                     dropdownCategoryId: categoryId,
@@ -1100,7 +1116,7 @@ export const formConfigService = {
             }
 
             // Only a field that links to a record with a page can open it (CRM-380); switching it off is always fine.
-            if (input.opensRecordInNewTab && !recordLinkFor(before.module, before.fieldKey)) {
+            if (input.opensRecordInNewTab && !fieldRecordLink(before)) {
                 reject('opensRecordInNewTab', `${before.label} doesn't link to a record, so there is nothing to open in a new tab.`);
             }
 
@@ -1159,7 +1175,7 @@ export const formConfigService = {
                     ...(input.convertSectionKey !== undefined ? { convertSectionKey: input.convertSectionKey } : {}),
                     ...(dropdownCategoryId !== undefined ? { dropdownCategoryId } : {}),
                     ...(input.validationRules !== undefined
-                        ? { validationRulesJson: input.validationRules ? JSON.stringify(input.validationRules) : null }
+                        ? { validationRulesJson: validationRulesJsonFor(before, input.validationRules) }
                         : {}),
                 },
             });

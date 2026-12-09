@@ -156,6 +156,8 @@ function formField(
         case 'checkbox':
             return { ...base, kind: 'boolean' };
         case 'lookup':
+        // A "Record link" filters by the linked record's name (CRM-395).
+        case 'recordlink':
             return { ...base, kind: 'text' };
         default:
             if (TEXT_TYPES.has(field.fieldType)) return { ...base, kind: 'text', digitsOnly: field.fieldType === 'phone' };

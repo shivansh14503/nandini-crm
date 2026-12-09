@@ -23,6 +23,8 @@ import {
     CRM_MODULE_LABELS,
     CUSTOM_FIELD_TYPES,
     FIELD_TYPE_LABELS,
+    RECORD_LINK_TARGETS,
+    recordLinkTargetOf,
     sectionKeyFromLabel,
     tabKeyFromLabel,
     type ConfigFieldSize,
@@ -90,6 +92,8 @@ interface Draft {
     isVisibleInForm: boolean;
     isVisibleInDrawer: boolean;
     opensRecordInNewTab: boolean;
+    /** "Record link" fields: the module whose records the field holds (CRM-395); fixed once the field exists. */
+    linkModule: string;
     optionsMode: 'existing' | 'new';
     dropdownCategoryKey: string;
     newOptions: string;
@@ -125,6 +129,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         isVisibleInForm: field?.isVisibleInForm ?? true,
         isVisibleInDrawer: field?.isVisibleInDrawer ?? true,
         opensRecordInNewTab: field?.opensRecordInNewTab ?? false,
+        linkModule: (field && recordLinkTargetOf(field)?.module) ?? '',
         optionsMode: field?.dropdownCategoryKey || !isCreate ? 'existing' : 'new',
         dropdownCategoryKey: field?.dropdownCategoryKey ?? '',
         newOptions: '',
@@ -170,6 +175,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
 
     const fieldType = draft.fieldType;
     const choice = isChoice(fieldType);
+    /** A "Record link" field (CRM-395): picks a record of the module chosen below, so it has no default value. */
+    const recordLink = fieldType === 'recordlink';
     /** Built-in fields keep their type and dropdown list (they map to fixed columns and system options). */
     const builtIn = Boolean(field?.isSystem);
     /** Address Country: the fixed ISO list; only its default country is configurable. */
@@ -184,6 +191,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         if (!draft.label.trim()) return 'Label is required.';
         if (draft.tabKey === NEW_TAB && !draft.newTabLabel.trim()) return 'Enter a name for the new tab.';
         if (sectionChoice === NEW_SECTION && !draft.newSectionLabel.trim()) return 'Enter a name for the new section.';
+        if (isCreate && fieldType === 'recordlink' && !draft.linkModule) return 'Choose which module this field links to.';
         if (isCreate && choice) {
             if (draft.optionsMode === 'existing' && !draft.dropdownCategoryKey) return 'Choose a dropdown for the options.';
             if (draft.optionsMode === 'new' && !draft.newOptions.split('\n').some((o) => o.trim())) return 'Add at least one option.';
@@ -223,7 +231,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     fieldSize: draft.fieldSize || null,
                     placeholder: draft.placeholder.trim() || undefined,
                     hint: draft.hint.trim() || undefined,
-                    defaultValue: draft.defaultValue.trim() || undefined,
+                    defaultValue: recordLink ? undefined : draft.defaultValue.trim() || undefined,
                     isRequired: draft.isRequired,
                     isVisibleInForm: draft.isVisibleInForm,
                     isVisibleInDrawer: draft.isVisibleInDrawer,
@@ -232,6 +240,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             ? { dropdownCategoryKey: draft.dropdownCategoryKey }
                             : { newOptions: draft.newOptions.split('\n').map((o) => o.trim()).filter(Boolean) }
                         : {}),
+                    ...(recordLink ? { validationRules: { linkModule: draft.linkModule } } : {}),
                 });
                 notify(`Field '${created.label}' added — click Save Changes to apply it`, 'info');
             } else {
@@ -338,6 +347,36 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             ))}
                         </TextField>
                     </Box>
+
+                    {recordLink && (
+                        <Box>
+                            {label(isCreate ? 'Links To *' : 'Links To')}
+                            <TextField
+                                select
+                                size="small"
+                                fullWidth
+                                value={draft.linkModule}
+                                disabled={!isCreate}
+                                onChange={(e) => set('linkModule', e.target.value)}
+                                sx={inputSx}
+                                helperText={
+                                    isCreate
+                                        ? "Users pick one of this module's records; a click on it opens the record. Can't be changed later."
+                                        : 'Fixed: the values stored are records of this module.'
+                                }
+                                slotProps={{ select: { displayEmpty: true } }}
+                            >
+                                <MenuItem value="" disabled sx={{ fontSize: '0.85rem' }}>
+                                    Choose a module
+                                </MenuItem>
+                                {RECORD_LINK_TARGETS.map((t) => (
+                                    <MenuItem key={t.module} value={t.module} sx={{ fontSize: '0.85rem' }}>
+                                        {CRM_MODULE_LABELS[t.module]}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+                        </Box>
+                    )}
 
                     <Box>
                         {label('Form Tab')}
@@ -449,7 +488,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                 )}
                             />
                         </Box>
-                    ) : (
+                    ) : recordLink ? null : (
                         <Box>
                             {label('Default Value')}
                             <TextField
