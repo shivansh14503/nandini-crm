@@ -123,6 +123,12 @@ export type AuditEntityType =
      */
     | 'SecurityAlert'
     /**
+     * The virus scanner found a virus (CRM-344), id = the upload kind (`opportunities`, `profile-photo`…) for a refused
+     * upload, else `<Table>:<id>` of a stored file the rescan caught: VIRUS_FOUND `{ kind, fileName, signature,
+     * sizeBytes, stored }`. Never the file itself.
+     */
+    | 'VirusScan'
+    /**
      * A storage or backup warning the hourly check raised (Admin › System Health, DAT-07 / DAT-08), id = the
      * warning id: one CREATE by `system`, `{ kind, level, title, recipients, …the reading }`, WARNING (CRITICAL at 85%).
      */
@@ -249,6 +255,8 @@ export type AuditAction =
      * WARNING (CRITICAL for admin access granted); `changedBy` is the person whose action raised it, else `system`.
      */
     | 'SECURITY_ALERT'
+    /** The virus scanner found a virus in an upload (refused) or a stored file (blocked), entity `VirusScan`. SECURITY, CRITICAL. */
+    | 'VIRUS_FOUND'
     /** An admin acknowledged a security alert (`{ rule, title, status: { from, to } }`). SECURITY, NOTICE. */
     | 'SECURITY_ALERT_ACK'
     /** An admin resolved a security alert (`{ rule, title, status: { from, to }, note }`). SECURITY, NOTICE. */
@@ -330,6 +338,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     // A list export is filed under the module it exported (`changes.module`, moduleFor); this is the fallback.
     ListExport: 'exports',
     SecurityAlert: 'audit-log',
+    VirusScan: 'audit-log',
     SystemHealthWarning: 'system-health',
     RestoreDrill: 'system-health',
     SystemMaintenance: 'system-health',
@@ -402,6 +411,7 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
     'SECURITY_ALERT',
     'SECURITY_ALERT_ACK',
     'SECURITY_ALERT_RESOLVE',
+    'VIRUS_FOUND',
 ]);
 
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
@@ -447,6 +457,7 @@ export function categoryFor(entityType: AuditEntityType, action: AuditAction): A
  * and admin access granted.
  */
 export function severityFor(action: AuditAction, category: AuditCategory): AuditSeverity {
+    if (action === 'VIRUS_FOUND') return 'CRITICAL';
     if (action === 'LOGIN_FAILED' || action === 'ACCESS_DENIED' || action === 'ACCOUNT_LOCKED' || action === 'IMPERSONATE_START' || action === 'SECURITY_ALERT') return 'WARNING';
     if (['DELETE', 'RESTORE', 'REVERT', 'CONVERT', 'IMPORT', 'IMPORT_UNDO', 'EXPORT', 'PASSWORD_CHANGE', 'PASSWORD_RESET', 'INVITE_SENT', 'PASSWORD_SET', 'ACCOUNT_UNLOCKED', 'SESSION_REVOKE', 'ENROL', 'STOP', 'CONNECT', 'DISCONNECT', 'TEST_AS_USER', 'IMPERSONATE_END', 'PURGE', 'MASS_ACTION', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE', 'DUPLICATE_DISMISS', 'DUPLICATE_UNDISMISS', 'MERGE', 'MERGED_INTO'].includes(action) || category === 'CONFIG') {
         return 'NOTICE';
@@ -629,6 +640,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'SecurityAlert':
         case 'SystemHealthWarning':
             return pick('title');
+        case 'VirusScan':
+            return pick('fileName') ?? entityId;
         case 'RestoreDrill': {
             const day = text(c.performedOn);
             const result = text(c.result);

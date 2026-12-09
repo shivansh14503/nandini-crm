@@ -5,7 +5,7 @@
  */
 
 export type ServiceStatus = 'ok' | 'warning' | 'error';
-export type ServiceKey = 'api' | 'database' | 'redis' | 'pdf' | 'mail' | 'workers';
+export type ServiceKey = 'api' | 'database' | 'redis' | 'pdf' | 'mail' | 'workers' | 'virusScanner';
 
 export interface ServiceCheckDto {
     key: ServiceKey;
@@ -78,6 +78,8 @@ export interface ReadinessFacts {
     filesKey: boolean;
     /** Uploaded files, profile photos and PDF images still stored unencrypted (null when they couldn't be counted). */
     unencryptedFiles: number | null;
+    /** Virus scanning (CRM-344): off (no CLAMAV_HOST), the scanner's status, and files not yet scanned / found infected. */
+    virusScan: { configured: boolean; scannerOk: boolean; whenDown: 'block' | 'allow'; unscannedFiles: number | null; infectedFiles: number | null };
     /** This API's own SQL Server connection is encrypted (null when it couldn't be read). */
     dbConnectionEncrypted: boolean | null;
     auditDigestDirSet: boolean;
@@ -163,6 +165,33 @@ export function readinessChecks(f: ReadinessFacts): ReadinessCheckDto[] {
               ? `Set, but ${f.unencryptedFiles} file(s) uploaded before it are still unencrypted: run \`npm run files:encrypt\` on the server.`
               : 'Set: uploaded files, profile photos and PDF images are stored encrypted.',
     );
+    {
+        const v = f.virusScan;
+        const status: ReadinessStatus = !v.configured
+            ? f.production
+                ? 'warning'
+                : 'info'
+            : !v.scannerOk || (v.infectedFiles ?? 0) > 0 || (v.unscannedFiles ?? 0) > 0
+              ? 'warning'
+              : 'ok';
+        add(
+            'virusScan',
+            'Virus scanning',
+            status,
+            !v.configured
+                ? 'CLAMAV_HOST is not set: uploads are not scanned for viruses.'
+                : !v.scannerOk
+                  ? v.whenDown === 'block'
+                      ? "The virus scanner can't be reached: uploads are refused until it is back."
+                      : "The virus scanner can't be reached: uploads are stored unscanned (VIRUS_SCAN_WHEN_DOWN=allow)."
+                  : v.infectedFiles
+                    ? `${v.infectedFiles} stored file(s) were found infected and are blocked: see Admin › Audit Log › Alerts.`
+                    : v.unscannedFiles
+                      ? `Uploads are scanned, but ${v.unscannedFiles} older file(s) aren't yet: run \`npm run files:scan\` on the server.`
+                      : 'Every upload is scanned for viruses.',
+            v.infectedFiles ? '/admin/audit-log?tab=alerts' : null,
+        );
+    }
     add(
         'dbConnection',
         'Encrypted database connection',

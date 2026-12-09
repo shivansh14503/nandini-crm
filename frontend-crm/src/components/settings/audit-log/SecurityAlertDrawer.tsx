@@ -47,6 +47,8 @@ export function matchingConditions(alert: SecurityAlertDetail): Record<string, F
             return { action: { op: 'in', values: ['EXPORT'] }, ...byUser, time };
         case 'admin_granted':
             return Object.keys(byUser).length ? { ...byUser, time } : null;
+        case 'virus_found':
+            return { action: { op: 'in', values: ['VIRUS_FOUND'] }, time };
         default:
             return null;
     }
@@ -141,6 +143,15 @@ function AlertFacts({ alert, userNames }: { alert: SecurityAlertDetail; userName
                     {d.via && <InfoRow label="Through" value={ADMIN_GRANT_VIA_LABELS[d.via as AdminGrantVia] ?? d.via} />}
                     {d.role && <InfoRow label="Role" value={d.role} />}
                     <InfoRow label="People" value={fmtCount(d.userCount ?? d.users?.length ?? alert.eventCount)} />
+                </>
+            )}
+            {alert.rule === 'virus_found' && (
+                <>
+                    <InfoRow label="Virus" value={d.signature ?? null} />
+                    <InfoRow label="File" value={d.fileName ?? null} />
+                    <InfoRow label="Where" value={d.whereLabel ?? null} />
+                    <InfoRow label="Uploaded by" value={user && user !== 'system' ? displayUser(user, userNames) : null} />
+                    <InfoRow label="What happened" value={d.stored ? 'Found in a stored file: its downloads are blocked' : 'The upload was refused: the file was not saved'} />
                 </>
             )}
             {d.threshold !== undefined && (

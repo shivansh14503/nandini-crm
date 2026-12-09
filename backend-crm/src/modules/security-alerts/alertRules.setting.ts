@@ -20,6 +20,8 @@ export interface AlertRules {
     largeExport: { enabled: boolean; rows: number };
     /** Someone gained admin areas (or full admin) they didn't hold. */
     adminGranted: { enabled: boolean };
+    /** The virus scanner found a virus in an upload or a stored file (CRM-344). */
+    virusFound: { enabled: boolean };
     /**
      * One alert per rule and subject (IP, user…) in this many minutes, or in the rule's window when that is longer (the
      * same events never alert twice).
@@ -69,6 +71,8 @@ const rulesSchema = (signInThreshold: z.ZodType<number>) =>
         }),
         largeExport: z.object({ enabled: z.boolean(), rows: int('Export rows', L.exportRows) }),
         adminGranted: z.object({ enabled: z.boolean() }),
+        // Rules saved before CRM-344 have no virusFound: on.
+        virusFound: z.object({ enabled: z.boolean() }).default({ enabled: true }),
         cooldownMinutes: int('Cooldown', L.cooldownMinutes),
         emailAdmins: z.boolean(),
     });
@@ -91,6 +95,7 @@ export function defaultAlertRules(): AlertRules {
         deletes: { enabled: true, threshold: 50, windowMinutes: 10 },
         largeExport: { enabled: true, rows: 1000 },
         adminGranted: { enabled: true },
+        virusFound: { enabled: true },
         cooldownMinutes: 60,
         emailAdmins: true,
     };

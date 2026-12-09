@@ -16,6 +16,7 @@ import {
     gainedAreaLabels,
     gainsAny,
     largeExportTitle,
+    virusFoundTitle,
     type GrantedUser,
 } from './rules.js';
 import { securityAlertService, type RaiseAlertInput } from './securityAlert.service.js';
@@ -227,6 +228,46 @@ export async function noteAdminGrants(
             windowStart: now,
             windowEnd: now,
             actor,
+        });
+    });
+}
+
+// ── Virus found (CRM-344) ────────────────────────────────────────────────────
+
+export interface VirusFoundSignal {
+    /** Where: an upload kind (`opportunities`, `profile-photo`…) or a stored table (`RecordFile`…). */
+    kind: string;
+    /** "Opportunity document", "Profile photo"… */
+    whereLabel: string;
+    fileName: string;
+    signature: string;
+    sizeBytes: number;
+    /** Who uploaded it (null: a stored file whose uploader isn't known). */
+    username: string | null;
+    /** True when the rescan found it in a stored file (downloads now blocked); false for a refused upload. */
+    stored: boolean;
+    /** `<Table>:<id>` of a stored file. */
+    fileRef?: string;
+}
+
+/** A virus was found: audited (VIRUS_FOUND on `VirusScan`, CRITICAL) and one virus_found alert per detection. */
+export async function noteVirusFound(signal: VirusFoundSignal, deps: SignalDeps = liveDeps): Promise<void> {
+    const changes = { kind: signal.kind, fileName: signal.fileName, signature: signal.signature, sizeBytes: signal.sizeBytes, stored: signal.stored };
+    await quietly('auditing a virus found', () =>
+        deps.audit({ entityType: 'VirusScan', entityId: signal.fileRef ?? signal.kind, action: 'VIRUS_FOUND', changedBy: signal.username ?? 'system', changes, severity: 'CRITICAL' }),
+    );
+    await quietly('raising a virus found alert', async () => {
+        const now = deps.now();
+        await deps.raise({
+            rule: 'virus_found',
+            subjectKey: signal.username ?? signal.fileRef ?? signal.kind,
+            eventId: deps.eventId(),
+            title: virusFoundTitle(signal.signature, signal.username),
+            details: { ...changes, whereLabel: signal.whereLabel, username: signal.username, ...(signal.fileRef ? { fileRef: signal.fileRef } : {}) },
+            eventCount: 1,
+            windowStart: now,
+            windowEnd: now,
+            actor: signal.username ?? 'system',
         });
     });
 }

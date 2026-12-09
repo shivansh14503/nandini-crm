@@ -12,6 +12,7 @@ import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { ENV } from '../../config/env.js';
 import { ASSET_MAX_BYTES } from '../pdf/pdfTemplate.validator.js';
 import { decodeBase64, detectImageMime } from '../pdf/pdfAsset.service.js';
+import { scanUpload } from '../files/uploadScan.js';
 import { companyLogoUploadSchema, saveCompanySettingsSchema } from './companySettings.validator.js';
 
 /**
@@ -213,6 +214,7 @@ export const companySettingsService = {
         const detected = detectImageMime(data);
         if (!detected) throw fail('Only PNG, JPEG or WebP images are allowed.');
         if (detected !== input.mimeType) throw fail(`The file content is ${detected}, not ${input.mimeType}.`, 'mimeType');
+        await scanUpload(data, { kind: 'company-logo', fileName: input.fileName, username: user.username });
         const values = { logoData: new Uint8Array(data), logoMimeType: detected, logoFileName: input.fileName, logoUpdatedAt: new Date(), updatedBy: user.username };
         const row = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [LOCK_KEY]);

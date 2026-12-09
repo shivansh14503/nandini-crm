@@ -1932,6 +1932,9 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 503 | `JOBS_UNAVAILABLE` | Jobs monitor job lists and changes while Redis is down |
 | 503 | `SERVICE_UNAVAILABLE` | Admin › Users › Sign in as (SEC-11c) while Redis is down, or from a session opened while it was (the admin's own session can't be checked) |
 | 503 | `PDF_RENDERER_UNAVAILABLE`, `SHUTTING_DOWN` | Chromium can't start (the message names the likely cause: not installed, `PUPPETEER_EXECUTABLE_PATH` wrong, a missing system library, the sandbox, permissions, a timeout; the server log has the error, the path and the fix, CRM-329); server stopping |
+| 422 | `VIRUS_FOUND` | Any upload (`POST /files`, `/pdf-assets`, profile photo, company logo): the virus scanner found a virus; nothing saved, audited, `virus_found` alert (CRM-344) |
+| 503 | `VIRUS_SCANNER_UNAVAILABLE` | Any upload while ClamAV can't be reached or errors and `VIRUS_SCAN_WHEN_DOWN=block` |
+| 403 | `FILE_INFECTED` | `GET /files/:id`, `/user-photos/:id`, `/pdf-assets/:key`: `npm run files:scan` found a virus in this stored file |
 | 500 | `FILE_KEY_UNAVAILABLE` | `GET /files/:id`, `GET /user-photos/:id`, `GET /pdf-assets/:key` and PDF rendering with a template image (CRM-342): the file is encrypted with a key that `FILES_ENCRYPTION_KEY` doesn't hold (or holds wrongly); logged with the file id and key id only |
 | 500 | – | Unhandled; message hidden in production |
 

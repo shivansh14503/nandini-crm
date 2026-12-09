@@ -6,7 +6,7 @@ import { ADMIN_AREA_LABELS, areasNotHeld, type AdminAreaGrant, type AdminAreaKey
  * frontend `types/securityAlert.types.ts` has the same rule keys, statuses and labels.
  */
 
-export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'admin_granted'] as const;
+export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'admin_granted', 'virus_found'] as const;
 export type SecurityAlertRule = (typeof SECURITY_ALERT_RULES)[number];
 
 export const SECURITY_ALERT_RULE_LABELS: Record<SecurityAlertRule, string> = {
@@ -14,6 +14,7 @@ export const SECURITY_ALERT_RULE_LABELS: Record<SecurityAlertRule, string> = {
     mass_deletes: 'Many deletes',
     large_export: 'Large export',
     admin_granted: 'Admin access granted',
+    virus_found: 'Virus found',
 };
 
 /** open → acknowledged (someone is looking at it) → resolved (closed, with an optional note). open → resolved too. */
@@ -22,8 +23,11 @@ export type SecurityAlertStatus = (typeof SECURITY_ALERT_STATUSES)[number];
 
 export type SecurityAlertSeverity = 'WARNING' | 'CRITICAL';
 
-/** Admin access granted is CRITICAL (it can't be undone by waiting); the counted rules are WARNING. */
-export const alertSeverity = (rule: SecurityAlertRule): SecurityAlertSeverity => (rule === 'admin_granted' ? 'CRITICAL' : 'WARNING');
+/** Admin access granted and a virus found are CRITICAL (they can't be undone by waiting); the counted rules are WARNING. */
+export const alertSeverity = (rule: SecurityAlertRule): SecurityAlertSeverity => (rule === 'admin_granted' || rule === 'virus_found' ? 'CRITICAL' : 'WARNING');
+
+/** Rules that alert once per event (its own id), with no cooldown: every grant, every virus found. */
+export const isPerEventRule = (rule: SecurityAlertRule): boolean => rule === 'admin_granted' || rule === 'virus_found';
 
 /** Most sample audit entry ids (and granted users) an alert keeps in its details. */
 export const ALERT_SAMPLE_MAX = 20;
@@ -53,8 +57,8 @@ export function alertDedupeKey(rule: SecurityAlertRule, subjectKey: string, now:
  */
 export const alertQuietMinutes = (cooldownMinutes: number, windowMinutes: number): number => Math.max(cooldownMinutes, windowMinutes, 1);
 
-/** Admin access granted alerts once per grant: its own event id instead of a bucket. */
-export const adminGrantDedupeKey = (eventId: string): string => `admin_granted:${eventId}`.slice(0, DEDUPE_KEY_MAX);
+/** A per-event rule (admin access granted, virus found) alerts once per event: its own event id instead of a bucket. */
+export const eventDedupeKey = (rule: SecurityAlertRule, eventId: string): string => `${rule}:${eventId}`.slice(0, DEDUPE_KEY_MAX);
 
 /** Subject of a large export: who exported which module (`ravi:leads`, `ravi:audit-log`). */
 export const exportSubjectKey = (username: string, module: string): string => `${username.trim().toLowerCase()}:${module}`.slice(0, SUBJECT_KEY_MAX);
@@ -84,6 +88,10 @@ export const massDeletesTitle = (count: number, username: string, windowMinutes:
 /** "Leads export of 4,812 rows by ravi" / "Audit Log export of 1,20,000 rows by ravi". */
 export const largeExportTitle = (moduleLabel: string, rows: number, username: string): string =>
     clipTitle(`${moduleLabel} export of ${countText(rows)} row${rows === 1 ? '' : 's'} by ${username}`);
+
+/** "Virus found in an upload by ravi: Win.Test.EICAR_HDB-1" / "Virus found in a stored file: …" (the rescan). */
+export const virusFoundTitle = (signature: string, username: string | null): string =>
+    clipTitle(username ? `Virus found in an upload by ${username}: ${signature}` : `Virus found in a stored file: ${signature}`);
 
 /**
  * What `after` holds that `before` didn't: `'full'` when it became a full admin, else the areas gained (empty = nothing
@@ -163,6 +171,14 @@ export function alertDetailLines(rule: string, details: Record<string, unknown>,
             }
             const total = num(details.userCount);
             if (total !== undefined && total > users.length) lines.push(`and ${countText(total - users.length)} more`);
+            break;
+        }
+        case 'virus_found': {
+            if (str(details.signature)) lines.push(`Virus: ${str(details.signature)}`);
+            if (str(details.fileName)) lines.push(`File: ${str(details.fileName)}`);
+            if (str(details.whereLabel)) lines.push(`Uploaded to: ${str(details.whereLabel)}`);
+            if (str(details.username)) lines.push(`Uploaded by: ${str(details.username)}`);
+            lines.push(details.stored ? 'Found by the stored-file scan: downloads of this file are blocked.' : 'The upload was refused: the file was not saved.');
             break;
         }
         default:

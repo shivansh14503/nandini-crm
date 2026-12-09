@@ -241,6 +241,8 @@ model UserPhoto {
   data      Bytes    @db.VarBinary(Max)
   /// FILES_ENCRYPTION_KEY key id the content is encrypted with; NULL = stored unencrypted (CRM-342).
   encKeyId  String?  @db.NVarChar(8)
+  /// Virus scan (CRM-344): clean | unscanned | infected (blocked); NULL = stored before scanning existed.
+  scanStatus String? @db.NVarChar(10)
   createdAt DateTime @default(now())
 }
 
@@ -2118,6 +2120,8 @@ model PdfAsset {
   data      Bytes    @db.VarBinary(Max)
   /// FILES_ENCRYPTION_KEY key id the content is encrypted with; NULL = stored unencrypted (CRM-342).
   encKeyId  String?  @db.NVarChar(8)
+  /// Virus scan (CRM-344): clean | unscanned | infected (blocked); NULL = stored before scanning existed.
+  scanStatus String? @db.NVarChar(10)
   createdBy String   @db.NVarChar(50)
   createdAt DateTime @default(now())
 }
@@ -2134,6 +2138,8 @@ model RecordFile {
   data      Bytes    @db.VarBinary(Max)
   /// FILES_ENCRYPTION_KEY key id the content is encrypted with; NULL = stored unencrypted (before CRM-340 or no key).
   encKeyId  String?  @db.NVarChar(8)
+  /// Virus scan (CRM-344): clean | unscanned | infected (blocked); NULL = stored before scanning existed.
+  scanStatus String? @db.NVarChar(10)
   createdBy String   @db.NVarChar(50)
   createdAt DateTime @default(now())
 

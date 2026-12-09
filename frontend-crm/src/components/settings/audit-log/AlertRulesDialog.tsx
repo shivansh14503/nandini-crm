@@ -19,6 +19,7 @@ interface Draft {
     deletes: { enabled: boolean; threshold: string; windowMinutes: string };
     largeExport: { enabled: boolean; rows: string };
     adminGranted: { enabled: boolean };
+    virusFound: { enabled: boolean };
     cooldownMinutes: string;
     emailAdmins: boolean;
 }
@@ -30,6 +31,7 @@ const draftFrom = (r: AlertRules): Draft => ({
     deletes: { enabled: r.deletes.enabled, threshold: String(r.deletes.threshold), windowMinutes: String(r.deletes.windowMinutes) },
     largeExport: { enabled: r.largeExport.enabled, rows: String(r.largeExport.rows) },
     adminGranted: { enabled: r.adminGranted.enabled },
+    virusFound: { enabled: r.virusFound?.enabled ?? true },
     cooldownMinutes: String(r.cooldownMinutes),
     emailAdmins: r.emailAdmins,
 });
@@ -38,6 +40,7 @@ const rulesFrom = (d: Draft): AlertRules => ({
     deletes: { enabled: d.deletes.enabled, threshold: Number(d.deletes.threshold), windowMinutes: Number(d.deletes.windowMinutes) },
     largeExport: { enabled: d.largeExport.enabled, rows: Number(d.largeExport.rows) },
     adminGranted: { enabled: d.adminGranted.enabled },
+    virusFound: { enabled: d.virusFound.enabled },
     cooldownMinutes: Number(d.cooldownMinutes),
     emailAdmins: d.emailAdmins,
 });
@@ -357,6 +360,13 @@ export function AlertRulesDialog({ open, onClose, notify }: { open: boolean; onC
                             enabled={draft.adminGranted.enabled}
                             disabled={pending}
                             onToggle={(enabled) => edit({ ...draft, adminGranted: { enabled } })}
+                        />
+                        <RuleSection
+                            title="Virus found"
+                            description="The virus scanner finds a virus in an upload (the upload is refused) or in a stored file (its downloads are blocked). Critical."
+                            enabled={draft.virusFound.enabled}
+                            disabled={pending}
+                            onToggle={(enabled) => edit({ ...draft, virusFound: { enabled } })}
                         />
 
                         <Box
