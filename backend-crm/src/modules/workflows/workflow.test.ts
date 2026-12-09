@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+    chainGuard,
+    chainRequestId,
+    changedKeysOf,
+    dateRuleDay,
+    dateRuleDue,
+    parseChain,
+    previousRecord,
+    runOutcome,
+    runSummary,
+    triggerMatches,
+    triggerTypesFor,
+    type ActionResult,
+    type WorkflowTrigger,
+} from './workflow.core.js';
+import { MAX_CHAIN_DEPTH } from './workflow.constants.js';
+import { activityTypesOf, triggerColumns, triggerOf } from './workflow.rules.js';
+import { actionSchema, ruleCreateSchema, triggerSchema } from './workflow.validator.js';
+import { isPublicAddress, postWebhook, webhookUrlProblem } from './workflow.webhook.js';
+import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
+
+const created = { type: 'created', changedFields: [], changes: null };
+const updated = (fields: string[], changes: Record<string, { from: unknown; to: unknown }> | null = null) => ({ type: 'updated', changedFields: fields, changes });
+
+describe('triggerMatches', () => {
+    it('runs created rules and created-or-updated rules on a create', () => {
+        assert.equal(triggerMatches({ type: 'created' }, created), true);
+        assert.equal(triggerMatches({ type: 'saved' }, created), true);
+        assert.equal(triggerMatches({ type: 'updated' }, created), false);
+        assert.equal(triggerMatches({ type: 'fieldChanged', fields: ['status'] }, created), false);
+    });
+
+    it('runs updated, saved and the watching field-changed rules on an update', () => {
+        const event = updated(['status', 'remarks']);
+        assert.equal(triggerMatches({ type: 'updated' }, event), true);
+        assert.equal(triggerMatches({ type: 'saved' }, event), true);
+        assert.equal(triggerMatches({ type: 'created' }, event), false);
+        assert.equal(triggerMatches({ type: 'fieldChanged', fields: ['rating', 'status'] }, event), true);
+        assert.equal(triggerMatches({ type: 'fieldChanged', fields: ['rating'] }, event), false);
+    });
+
+    it('watches a custom field inside the custom fields bag', () => {
+        const event = updated(['customFields'], { customFields: { from: { po_number: 'A1', region: 'North' }, to: { po_number: 'A2', region: 'North' } } });
+        assert.deepEqual(changedKeysOf(event), ['po_number']);
+        assert.equal(triggerMatches({ type: 'fieldChanged', fields: ['po_number'] }, event), true);
+        assert.equal(triggerMatches({ type: 'fieldChanged', fields: ['region'] }, event), false);
+    });
+
+    it('never runs a date rule from an event, nor on deletes', () => {
+        const date: WorkflowTrigger = { type: 'date', field: 'closeDate', days: 3, direction: 'before', hour: 9 };
+        assert.equal(triggerMatches(date, created), false);
+        assert.equal(triggerMatches(date, updated(['closeDate'])), false);
+        assert.equal(triggerMatches({ type: 'saved' }, { type: 'deleted', changedFields: [], changes: null }), false);
+        assert.deepEqual(triggerTypesFor('deleted'), []);
+        assert.deepEqual(triggerTypesFor('updated'), ['updated', 'saved', 'fieldChanged']);
+    });
+});
+
+describe('previousRecord', () => {
+    it('puts back the old value of each changed field', () => {
+        const before = previousRecord({ id: '1', status: 'Qualified', name: 'Asha' }, { status: { from: 'New', to: 'Qualified' } });
+        assert.deepEqual(before, { id: '1', status: 'New', name: 'Asha' });
+    });
+
+    it('keeps the record as it is without changes', () => {
+        assert.deepEqual(previousRecord({ a: 1 }, null), { a: 1 });
+    });
+});
+
+describe('chains', () => {
+    const rules = [{ id: 'r1' }, { id: 'r2' }];
+
+    it('reads back the request id a run writes', () => {
+        assert.deepEqual(parseChain(chainRequestId(2, 'r1')), { depth: 2, ruleId: 'r1' });
+        assert.equal(parseChain('7f3c-request'), null);
+        assert.equal(parseChain(null), null);
+    });
+
+    it('starts a chain at step 1 for a person’s change', () => {
+        assert.deepEqual(chainGuard(rules, 'some-request'), { rules, depth: 1 });
+    });
+
+    it('never lets a rule set itself off', () => {
+        assert.deepEqual(chainGuard(rules, chainRequestId(1, 'r1')), { rules: [{ id: 'r2' }], depth: 2 });
+    });
+
+    it('stops at the depth limit', () => {
+        assert.deepEqual(chainGuard(rules, chainRequestId(MAX_CHAIN_DEPTH, 'r9')).rules, []);
+        assert.equal(chainGuard(rules, chainRequestId(MAX_CHAIN_DEPTH - 1, 'r9')).rules.length, 2);
+    });
+
+    it('fits the 50-character request id column with a uuid rule id', () => {
+        assert.ok(chainRequestId(3, '0f8fad5b-d9cb-469f-a165-70867728950e').length <= 50);
+    });
+});
+
+describe('date rules', () => {
+    const before: WorkflowTrigger & { type: 'date' } = { type: 'date', field: 'closeDate', days: 3, direction: 'before', hour: 9 };
+
+    it('handles the records whose date is N days ahead (before) or N days ago (after)', () => {
+        assert.equal(dateRuleDay(before, '2026-12-30'), '2027-01-02');
+        assert.equal(dateRuleDay({ ...before, direction: 'after' }, '2026-03-01'), '2026-02-26');
+        assert.equal(dateRuleDay({ ...before, days: 0 }, '2026-12-09'), '2026-12-09');
+    });
+
+    it('waits for its hour', () => {
+        assert.equal(dateRuleDue(before, 8), false);
+        assert.equal(dateRuleDue(before, 9), true);
+        assert.equal(dateRuleDue(before, 17), true);
+    });
+});
+
+describe('run outcome', () => {
+    const r = (status: ActionResult['status']): ActionResult => ({ type: 'notify', status, message: '' });
+
+    it('is done when nothing failed, failed when nothing was done, partial otherwise', () => {
+        assert.equal(runOutcome([r('done'), r('skipped')]), 'done');
+        assert.equal(runOutcome([r('failed'), r('skipped')]), 'failed');
+        assert.equal(runOutcome([r('done'), r('failed')]), 'partial');
+    });
+
+    it('sums the actions up', () => {
+        assert.equal(runSummary([r('done'), r('skipped'), r('failed')]), '1 of 3 actions done, 1 failed');
+        assert.equal(runSummary([r('done')]), '1 of 1 action done');
+    });
+});
+
+describe('stored triggers', () => {
+    it('round-trips every trigger through its columns', () => {
+        const triggers: WorkflowTrigger[] = [
+            { type: 'created' },
+            { type: 'updated' },
+            { type: 'saved' },
+            { type: 'fieldChanged', fields: ['status', 'po_number'] },
+            { type: 'date', field: 'renewalDate', days: 30, direction: 'before', hour: 10 },
+        ];
+        for (const trigger of triggers) assert.deepEqual(triggerOf(triggerColumns(trigger)), trigger);
+        assert.deepEqual(triggerColumns({ type: 'created' }), { trigger: 'created', triggerJson: null });
+    });
+
+    it('falls back safely on a damaged row', () => {
+        assert.deepEqual(triggerOf({ trigger: 'nonsense', triggerJson: '{' }), { type: 'created' });
+    });
+});
+
+describe('request shapes', () => {
+    const base = { module: 'leads', name: 'Welcome', trigger: { type: 'created' }, actions: [{ type: 'notify', owner: true, title: 'New lead {{lead.name}}' }] };
+
+    it('fills the defaults of a rule', () => {
+        const rule = ruleCreateSchema.parse(base);
+        assert.equal(rule.isActive, true);
+        assert.equal(rule.runOnce, false);
+        assert.equal(rule.dailyCap, 500);
+        assert.deepEqual(rule.conditions, { match: 'all', conditions: [] });
+        assert.equal(rule.description, null);
+        assert.deepEqual(rule.actions[0], { type: 'notify', owner: true, manager: false, users: [], roleIds: [], title: 'New lead {{lead.name}}', message: '' });
+    });
+
+    it('needs at least one action and at most ten', () => {
+        assert.equal(ruleCreateSchema.safeParse({ ...base, actions: [] }).success, false);
+        assert.equal(ruleCreateSchema.safeParse({ ...base, actions: Array.from({ length: 11 }, () => base.actions[0]) }).success, false);
+    });
+
+    it('checks date and field-changed triggers', () => {
+        assert.equal(triggerSchema.safeParse({ type: 'date', field: 'closeDate', days: 3, direction: 'before', hour: 24 }).success, false);
+        assert.equal(triggerSchema.safeParse({ type: 'date', field: 'closeDate', days: 366, direction: 'after', hour: 9 }).success, false);
+        assert.equal(triggerSchema.safeParse({ type: 'fieldChanged', fields: [] }).success, false);
+        assert.deepEqual(triggerSchema.parse({ type: 'fieldChanged', fields: ['status', 'status'] }), { type: 'fieldChanged', fields: ['status'] });
+    });
+
+    it('has no limit on long texts', () => {
+        const message = 'x'.repeat(20_000);
+        const parsed = actionSchema.parse({ type: 'notify', owner: true, title: 'Hi', message });
+        assert.equal(parsed.type === 'notify' && parsed.message.length, 20_000);
+    });
+});
+
+describe('activity types', () => {
+    it('offers the active Followup Type options except Note', () => {
+        const configs = {
+            fieldsByModule: { activities: [{ fieldKey: 'followupType', isDeleted: false, dropdownCategoryId: 'c1', dropdownCategoryKey: 'shared_followup_type' }] },
+            categories: [
+                {
+                    id: 'c1',
+                    key: 'shared_followup_type',
+                    options: [
+                        { value: 'Call', label: 'Call', isActive: true },
+                        { value: 'Note', label: 'Note', isActive: true },
+                        { value: 'Task', label: 'Task', isActive: true },
+                        { value: 'Fax', label: 'Fax', isActive: false },
+                    ],
+                },
+            ],
+        } as unknown as FormConfigsPayload;
+        assert.deepEqual(activityTypesOf(configs).map((t) => t.value), ['Call', 'Task']);
+    });
+});
+
+describe('webhook addresses', () => {
+    it('takes public https addresses only', () => {
+        assert.equal(webhookUrlProblem('https://hooks.example.com/crm?token=abc'), null);
+        assert.match(webhookUrlProblem('http://hooks.example.com') ?? '', /https/);
+        assert.match(webhookUrlProblem('ftp://example.com') ?? '', /https/);
+        assert.match(webhookUrlProblem('not a url') ?? '', /full address/);
+        assert.match(webhookUrlProblem('https://user:pw@example.com') ?? '', /password/);
+        assert.match(webhookUrlProblem('https://example.com:8443/x') ?? '', /port/);
+    });
+
+    it('refuses the CRM’s own network', () => {
+        for (const url of ['https://localhost/x', 'https://127.0.0.1/x', 'https://10.1.2.3/x', 'https://192.168.1.5/', 'https://169.254.169.254/latest', 'https://[::1]/', 'https://intranet/', 'https://crm.local/']) {
+            assert.match(webhookUrlProblem(url) ?? '', /public/, url);
+        }
+    });
+
+    it('tells public addresses from private ones', () => {
+        assert.equal(isPublicAddress('8.8.8.8'), true);
+        assert.equal(isPublicAddress('2606:4700:4700::1111'), true);
+        for (const ip of ['10.0.0.1', '172.20.1.1', '192.168.0.1', '127.0.0.1', '100.64.0.1', '0.0.0.0', 'fd00::1', 'fe80::1', '::1', '::ffff:10.0.0.1', 'not-an-ip']) {
+            assert.equal(isPublicAddress(ip), false, ip);
+        }
+    });
+
+    it('never connects to an address it refuses', async () => {
+        const result = await postWebhook('https://10.0.0.1/hook', {}, {});
+        assert.deepEqual(result, { ok: false, status: 0, message: 'The address must be a public one.' });
+    });
+});

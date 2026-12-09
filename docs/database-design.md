@@ -1701,8 +1701,9 @@ Indexes: `(module, sortOrder)`. At most 100 rules per module (service).
 
 ### 4.44 `RuleRun` (rule run log, F-05)
 
-One row per engine run on a record (`engine = 'assignment'` for now), written in the record's transaction
-(`auto-assignment/autoAssign.engine.ts` `writeAssignmentRun`). Never edited; rows older than 180 days are deleted by
+One row per engine run on a record: `engine = 'assignment'` (AUT-02), written in the record's transaction
+(`auto-assignment/autoAssign.engine.ts` `writeAssignmentRun`), and `engine = 'workflow'` (AUT-01, §4.53), written after
+the rule's actions ran (`workflows/workflow.engine.ts`; only for rules whose conditions held). Never edited; rows older than 180 days are deleted by
 the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule or record.
 
 | Column | Type | Notes |
@@ -1711,11 +1712,11 @@ the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule
 | `engine`, `module` | NVARCHAR(30) | `assignment`, `leads` |
 | `entityType`, `entityId` | NVARCHAR(50) | `Lead` and the lead's id |
 | `ruleId`, `ruleName` | NVARCHAR(50) / (120) NULL | The rule that decided (null: none did) |
-| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator` |
-| `result` | NVARCHAR(200) NULL | The username picked |
-| `detailJson` | NVARCHAR(MAX) | `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }` |
-| `trigger` | NVARCHAR(10) NULL | Audit source of the write: `UI` \| `API` \| `IMPORT` \| `JOB` |
-| `actor` | NVARCHAR(50) | Who created the record |
+| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator`. Workflow: `done` \| `partial` \| `failed` \| `capped` (over the rule's daily cap; one row a day) |
+| `result` | NVARCHAR(200) NULL | Assignment: the username picked. Workflow: `2 of 3 actions done, 1 failed` |
+| `detailJson` | NVARCHAR(MAX) | Assignment: `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }`. Workflow: `{ trigger, record (number · name), depth, conditions: [{ path, field, op, matched }], actions: [{ type, status: done \| skipped \| failed, message }], cap? }` |
+| `trigger` | NVARCHAR(10) NULL | Audit source of the write: `UI` \| `API` \| `IMPORT` \| `JOB` (workflows: `JOB`) |
+| `actor` | NVARCHAR(50) | Who created the record (workflows: `workflow`) |
 | `createdAt` | DATETIME2 | |
 
 Indexes: `(entityType, entityId, id)` ("Why was this assigned?"), `(ruleId, id)` (a rule's runs), `(engine, module, id)`
@@ -1939,6 +1940,43 @@ Indexes: `(owner)`, `(shared)`. An unknown merge field is refused on save.
 | `createdAt` | DATETIME2 | |
 
 Index: `(module, recordId, createdAt)`. A record's merge or delete leaves its rows (they stay with the old id).
+Emails a workflow sends (AUT-01) have `sentBy = 'workflow'`.
+
+### 4.53 `WorkflowRule`, `WorkflowFire` (Admin › Automation › Workflows, AUT-01)
+
+Migration `20270215090000_workflow_rules` (Jira CRM-341; `modules/workflows`; api-plan §2.25, system-design §8.37).
+
+`WorkflowRule`: "when X happens to a record of `module` and the conditions hold, do these actions". Audited as
+CONFIG on `WorkflowRule` (module `workflows`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `module` | NVARCHAR(30) | A Mass Update module: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, products |
+| `name` | NVARCHAR(120) | |
+| `description` | NVARCHAR(MAX) NULL | Long text, no limit |
+| `isActive` | BIT, default 1 | |
+| `sortOrder` | INT | Order the module's rules run in (drag to reorder) |
+| `trigger` | NVARCHAR(20) | `created` \| `updated` \| `saved` (created or updated) \| `fieldChanged` \| `date` |
+| `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }` |
+| `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record the trigger hands over |
+| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order: `setField { fieldKey, value }`, `assign { username }`, `createActivity { activityType, subject, dueInDays, assignTo: owner \| user, username, remarks }`, `sendEmail { templateId }`, `notify { owner, manager, users, roleIds, title, message }`, `webhook { url }` |
+| `runOnce` | BIT, default 0 | 1: at most once per record |
+| `dailyCap` | INT, default 500 | Most runs a business day (1–10,000) |
+| `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |
+
+Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive)` (the date sweep).
+
+`WorkflowFire`: what a rule already ran on, written before its actions run (so two workers never both run it).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `ruleId` | NVARCHAR(50) | FK → `WorkflowRule`, ON DELETE CASCADE |
+| `entityId` | NVARCHAR(50) | The record |
+| `key` | NVARCHAR(20) | `once` (a "once per record" rule), or the record date a date rule handled (`YYYY-MM-DD`) |
+| `firedAt` | DATETIME2 | |
+
+PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "once per record" changes.
 
 ## 5. Index strategy
 

@@ -1090,7 +1090,13 @@ setting saved for it. The Lead / Opportunity Partner Company field (an organizat
 stays. Earlier entries below that mention partner companies are history.
 
 **Automation and process (AUT)**
-- [ ] AUT-01 Workflow rules — XL, Should, P8
+- [ ] AUT-01 Workflow rules — XL, Should, P8. Jira CRM-341. **PR A** (2026-12-09) the engine and API: `WorkflowRule`,
+      `WorkflowFire` (migration `20270215090000_workflow_rules`), `modules/workflows` (triggers created / updated /
+      created or updated / field changed / N days before or after a date; actions set a field, assign, create an
+      activity, send a shared email template, notify people (`workflow_alert`), call a webhook), the record events
+      handler and the 15-minute date sweep on `crm-events`, chain guard (a rule never sets itself off, depth 3), daily
+      cap, run once per record, run log (`RuleRun` engine `workflow`) and "Test on a record" (api-plan §2.25,
+      system-design §8.37). **PR B** the Admin › Automation › Workflows page. WhatsApp waits for P12.
 - [ ] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done** (tickets
       follow in P10), with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead

@@ -1,0 +1,80 @@
+import { Router, type Request, type Response } from 'express';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
+import { sendSuccess } from '../../utils/apiResponse.js';
+import { requireUser } from '../../utils/requestContext.js';
+import { workflowRulesService } from './workflow.rules.js';
+import { workflowService } from './workflow.service.js';
+import {
+    ruleActiveSchema,
+    ruleCreateSchema,
+    ruleIdParamSchema,
+    ruleModuleQuerySchema,
+    ruleOrderSchema,
+    ruleUpdateSchema,
+    runListQuerySchema,
+    testBodySchema,
+} from './workflow.validator.js';
+
+/**
+ * /api/admin/workflows (Automation admin area) — Admin › Automation › Workflows (AUT-01, Jira CRM-341). Nothing cached.
+ *   GET    /rules?module=          → the module's rules, in order
+ *   POST   /rules                  { module, name, description?, isActive?, trigger, conditions, actions, runOnce?, dailyCap? }
+ *   PUT    /rules/order            { module, ids }
+ *   PUT    /rules/:id              { …the rule, updatedAt } (409 STALE_WRITE)
+ *   PATCH  /rules/:id/active       { isActive, updatedAt }
+ *   DELETE /rules/:id
+ *   GET    /options?module=        → fields, settable fields, owner label, activity types, email templates, roles
+ *   POST   /test                   { module, record (id or number), rule } → what the rule would do (nothing is written)
+ *   GET    /runs?module=&ruleId=&outcome=&cursor=&limit= → the run log, newest first
+ */
+export const workflowAdminRouter = Router();
+workflowAdminRouter.use(authenticate);
+workflowAdminRouter.use(requireAdminArea('automation'));
+workflowAdminRouter.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+});
+
+workflowAdminRouter.get('/rules', async (req: Request, res: Response) => {
+    const { module } = ruleModuleQuerySchema.parse(req.query);
+    sendSuccess(res, await workflowRulesService.list(module));
+});
+
+workflowAdminRouter.post('/rules', async (req: Request, res: Response) => {
+    sendSuccess(res, await workflowRulesService.create(ruleCreateSchema.parse(req.body), requireUser(req)), 'Rule added', 201);
+});
+
+workflowAdminRouter.put('/rules/order', async (req: Request, res: Response) => {
+    const { module, ids } = ruleOrderSchema.parse(req.body);
+    sendSuccess(res, await workflowRulesService.reorder(module, ids, requireUser(req)), 'Order saved');
+});
+
+workflowAdminRouter.put('/rules/:id', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    sendSuccess(res, await workflowRulesService.update(id, ruleUpdateSchema.parse(req.body), requireUser(req)), 'Rule saved');
+});
+
+workflowAdminRouter.patch('/rules/:id/active', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    const { isActive, updatedAt } = ruleActiveSchema.parse(req.body);
+    sendSuccess(res, await workflowRulesService.setActive(id, isActive, updatedAt, requireUser(req)), isActive ? 'Rule turned on' : 'Rule turned off');
+});
+
+workflowAdminRouter.delete('/rules/:id', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    await workflowRulesService.remove(id, requireUser(req));
+    res.status(204).end();
+});
+
+workflowAdminRouter.get('/options', async (req: Request, res: Response) => {
+    const { module } = ruleModuleQuerySchema.parse(req.query);
+    sendSuccess(res, await workflowService.options(module));
+});
+
+workflowAdminRouter.post('/test', async (req: Request, res: Response) => {
+    sendSuccess(res, await workflowService.test(testBodySchema.parse(req.body), requireUser(req)));
+});
+
+workflowAdminRouter.get('/runs', async (req: Request, res: Response) => {
+    sendSuccess(res, await workflowService.runs(runListQuerySchema.parse(req.query)));
+});

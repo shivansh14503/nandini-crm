@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
-import { conditionFieldsFor } from './autoAssign.engine.js';
+import { conditionFieldsFor } from '../conditions/conditionFields.js';
 import { autoAssignModuleSchema, ruleCreateSchema, ruleIdParamSchema, ruleModuleQuerySchema, ruleOrderSchema, ruleUpdateSchema } from './autoAssign.rules.js';
 import { assignmentRulesService, autoAssignService, testBodySchema } from './autoAssign.service.js';
 import { ruleRunsService, runListQuerySchema } from './ruleRuns.service.js';

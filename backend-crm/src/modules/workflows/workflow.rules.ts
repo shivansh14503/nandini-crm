@@ -1,0 +1,444 @@
+import { StatusCodes } from 'http-status-codes';
+import { prisma, type TransactionClient } from '../../config/prisma.js';
+import { auditService, diffRecords } from '../../services/audit.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
+import { businessToday } from '../../validators/notInPast.js';
+import { ACTIVITY_RELATED_MODULES } from '../activities/activity.schedule.js';
+import { NOTE_TYPE } from '../activities/activity.schedule.js';
+import { conditionFieldsFor } from '../conditions/conditionFields.js';
+import { assertValidConditions } from '../conditions/conditions.validator.js';
+import type { ConditionField, ConditionGroup } from '../conditions/core/conditions.js';
+import { CUSTOMER_EMAIL_MODULES } from '../customer-emails/customerEmail.constants.js';
+import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { formConfigService } from '../form-configs/formConfig.service.js';
+import { massSettableFieldDefs, normalizeMassValue } from '../mass-actions/massAction.fields.js';
+import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
+import { mergeFieldIndex, unknownMergePaths } from '../merge-fields/core/mergeFields.js';
+import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
+import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { DEFAULT_DAILY_CAP, MAX_RULES_PER_MODULE, type WorkflowModule, type WorkflowTriggerType, WORKFLOW_TRIGGERS } from './workflow.constants.js';
+import type { WorkflowAction, WorkflowRuleDef, WorkflowTrigger } from './workflow.core.js';
+import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
+import { webhookUrlProblem } from './workflow.webhook.js';
+
+/**
+ * Workflow rules (AUT-01): the ordered rules of a module, kept by Automation admins. A save checks the trigger's
+ * fields, the conditions, and each action against the module's fields, people, roles and templates; values a "Set a
+ * field" action writes are checked like a Mass Update's. Changes are audited as CONFIG on `WorkflowRule`.
+ */
+
+type Db = TransactionClient | typeof prisma;
+
+export interface WorkflowRuleRow {
+    id: string;
+    module: string;
+    name: string;
+    description: string | null;
+    isActive: boolean;
+    sortOrder: number;
+    trigger: string;
+    triggerJson: string | null;
+    conditionsJson: string;
+    actionsJson: string;
+    runOnce: boolean;
+    dailyCap: number;
+    createdBy: string;
+    updatedBy: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export interface WorkflowRuleDto extends WorkflowRuleDef {
+    sortOrder: number;
+    createdBy: string;
+    updatedBy: string | null;
+    updatedAt: string;
+}
+
+const EMPTY: ConditionGroup = { match: 'all', conditions: [] };
+
+function parseJson<T>(json: string | null, fallback: T): T {
+    if (!json) return fallback;
+    try {
+        return JSON.parse(json) as T;
+    } catch {
+        return fallback;
+    }
+}
+
+/** The trigger as stored: its type column with the extras of `triggerJson`. Pure. */
+export function triggerOf(row: Pick<WorkflowRuleRow, 'trigger' | 'triggerJson'>): WorkflowTrigger {
+    const type = ((WORKFLOW_TRIGGERS as readonly string[]).includes(row.trigger) ? row.trigger : 'created') as WorkflowTriggerType;
+    const extra = parseJson<Record<string, unknown>>(row.triggerJson, {});
+    if (type === 'fieldChanged') return { type, fields: Array.isArray(extra.fields) ? extra.fields.map(String) : [] };
+    if (type === 'date') {
+        return {
+            type,
+            field: String(extra.field ?? ''),
+            days: Number(extra.days) || 0,
+            direction: extra.direction === 'after' ? 'after' : 'before',
+            hour: Number.isInteger(extra.hour) ? Number(extra.hour) : 9,
+        };
+    }
+    return { type };
+}
+
+/** The `trigger` / `triggerJson` columns of a trigger. Pure. */
+export function triggerColumns(trigger: WorkflowTrigger): { trigger: string; triggerJson: string | null } {
+    const { type, ...extra } = trigger;
+    return { trigger: type, triggerJson: Object.keys(extra).length ? JSON.stringify(extra) : null };
+}
+
+export function toRuleDef(row: WorkflowRuleRow): WorkflowRuleDef {
+    const conditions = parseJson<ConditionGroup>(row.conditionsJson, EMPTY);
+    const actions = parseJson<WorkflowAction[]>(row.actionsJson, []);
+    return {
+        id: row.id,
+        module: row.module as WorkflowModule,
+        name: row.name,
+        description: row.description,
+        isActive: row.isActive,
+        trigger: triggerOf(row),
+        conditions: conditions && Array.isArray(conditions.conditions) ? conditions : EMPTY,
+        actions: Array.isArray(actions) ? actions : [],
+        runOnce: row.runOnce,
+        dailyCap: row.dailyCap > 0 ? row.dailyCap : DEFAULT_DAILY_CAP,
+    };
+}
+
+export const toRuleDto = (row: WorkflowRuleRow): WorkflowRuleDto => ({
+    ...toRuleDef(row),
+    sortOrder: row.sortOrder,
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    updatedAt: row.updatedAt.toISOString(),
+});
+
+const ORDER = [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }];
+
+/** The module's active rules with one of these trigger types, in order. */
+export async function activeRules(db: Db, module: string, triggers: readonly WorkflowTriggerType[]): Promise<WorkflowRuleDef[]> {
+    if (triggers.length === 0) return [];
+    const rows = (await db.workflowRule.findMany({ where: { module, isActive: true, trigger: { in: [...triggers] } }, orderBy: ORDER })) as WorkflowRuleRow[];
+    return rows.map(toRuleDef);
+}
+
+/** Every active date rule (any module), in order. */
+export async function activeDateRules(db: Db): Promise<WorkflowRuleDef[]> {
+    const rows = (await db.workflowRule.findMany({ where: { isActive: true, trigger: 'date' }, orderBy: [{ module: 'asc' }, ...ORDER] })) as WorkflowRuleRow[];
+    return rows.map(toRuleDef);
+}
+
+const auditSnapshot = (def: WorkflowRuleDef) => ({
+    name: def.name,
+    description: def.description,
+    isActive: def.isActive,
+    trigger: def.trigger,
+    conditions: def.conditions,
+    actions: def.actions,
+    runOnce: def.runOnce,
+    dailyCap: def.dailyCap,
+});
+
+const stale = () => new HttpError('This rule was changed by someone else. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
+
+const invalid = (errors: ApiFieldError[]) => new HttpError(errors[0].message, StatusCodes.BAD_REQUEST, { code: 'VALIDATION_ERROR', errors });
+
+/** Record fields every module has, which a "field changed" trigger can't watch (nobody edits them). */
+const RECORD_FIELDS: ReadonlySet<string> = new Set(['createdAt', 'updatedAt', 'createdBy', 'ageDays', 'unmodifiedDays']);
+
+/** What a rule's checks need about its module (loaded once per save or test). */
+export interface RuleContext {
+    module: WorkflowModule;
+    fields: ConditionField[];
+    configs: FormConfigsPayload;
+    /** Merge field paths of the module (F-04 catalog). */
+    mergePaths: ReadonlySet<string>;
+}
+
+export async function ruleContext(module: WorkflowModule): Promise<RuleContext> {
+    const [fields, configs, catalog] = await Promise.all([conditionFieldsFor(module), formConfigService.getAllConfigs(true), mergeFieldsService.catalog(module)]);
+    return { module, fields, configs, mergePaths: new Set(mergeFieldIndex(catalog).keys()) };
+}
+
+/** Activity types a workflow may create (the Followup Type options, without Note). */
+export function activityTypesOf(configs: FormConfigsPayload): { value: string; label: string }[] {
+    const field = (configs.fieldsByModule.activities ?? []).find((f) => f.fieldKey === 'followupType' && !f.isDeleted);
+    const category = configs.categories.find((c) => (field?.dropdownCategoryId ? c.id === field.dropdownCategoryId : c.key === field?.dropdownCategoryKey));
+    return (category?.options ?? [])
+        .filter((o) => o.isActive && o.value.toLowerCase() !== NOTE_TYPE.toLowerCase())
+        .map((o) => ({ value: o.value, label: o.label || o.value }));
+}
+
+function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldError[] {
+    const byKey = new Map(ctx.fields.map((f) => [f.key, f]));
+    if (trigger.type === 'fieldChanged') {
+        const unknown = trigger.fields.filter((f) => !byKey.has(f) || RECORD_FIELDS.has(f));
+        return unknown.length ? [{ path: ['trigger', 'fields'], message: `These fields can't be watched: ${unknown.join(', ')}.` }] : [];
+    }
+    if (trigger.type === 'date' && byKey.get(trigger.field)?.kind !== 'date') {
+        return [{ path: ['trigger', 'field'], message: 'Pick a date field of this module.' }];
+    }
+    return [];
+}
+
+function mergeErrors(path: string[], text: string | null, ctx: RuleContext): ApiFieldError[] {
+    const unknown = unknownMergePaths(text, ctx.mergePaths);
+    return unknown.length ? [{ path, message: `Unknown merge field${unknown.length > 1 ? 's' : ''}: ${unknown.map((p) => `{{${p}}}`).join(', ')}. Pick fields from the list.` }] : [];
+}
+
+/**
+ * Checks each action against the module and returns the actions as stored (a "Set a field" value normalized like a
+ * Mass Update's). Throws 400 VALIDATION_ERROR with a path per problem.
+ */
+async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContext): Promise<WorkflowAction[]> {
+    const errors: ApiFieldError[] = [];
+    const out: WorkflowAction[] = [];
+    const info = MASS_MODULES[ctx.module];
+    const usernames = new Set<string>();
+    const roleIds = new Set<number>();
+    const templateIds = new Set<string>();
+    for (const a of actions) {
+        if (a.type === 'assign') usernames.add(a.username);
+        if (a.type === 'createActivity' && a.assignTo === 'user' && a.username) usernames.add(a.username);
+        if (a.type === 'notify') {
+            a.users.forEach((u) => usernames.add(u));
+            a.roleIds.forEach((r) => roleIds.add(r));
+        }
+        if (a.type === 'sendEmail') templateIds.add(a.templateId);
+    }
+    const [users, roles, templates] = await Promise.all([
+        usernames.size ? db.user.findMany({ where: { username: { in: [...usernames] } }, select: { username: true, isActive: true } }) : Promise.resolve([]),
+        roleIds.size ? db.role.findMany({ where: { id: { in: [...roleIds] } }, select: { id: true } }) : Promise.resolve([]),
+        templateIds.size ? db.customerEmailTemplate.findMany({ where: { id: { in: [...templateIds] } }, select: { id: true, module: true, shared: true } }) : Promise.resolve([]),
+    ]);
+    const userByKey = new Map(users.map((u) => [u.username.toLowerCase(), u]));
+    const activeUser = (name: string) => {
+        const user = userByKey.get(name.toLowerCase());
+        return user?.isActive ? user.username : null;
+    };
+    const roleSet = new Set(roles.map((r) => r.id));
+    const templateById = new Map(templates.map((t) => [t.id, t]));
+    const activityTypes = activityTypesOf(ctx.configs);
+    const today = businessToday();
+
+    actions.forEach((action, i) => {
+        const at = (...rest: string[]) => ['actions', String(i), ...rest];
+        switch (action.type) {
+            case 'setField': {
+                const field = massSettableFieldDefs(ctx.module, ctx.configs).find((f) => f.fieldKey === action.fieldKey);
+                if (!field) {
+                    errors.push({ path: at('fieldKey'), message: `"${action.fieldKey}" can't be set by a workflow.` });
+                    return;
+                }
+                try {
+                    out.push({ type: 'setField', fieldKey: field.fieldKey, value: normalizeMassValue(field, action.value ?? null, ctx.configs, today) });
+                } catch (err) {
+                    errors.push({ path: at('value'), message: err instanceof HttpError ? err.message : 'This value is not valid for the field.' });
+                }
+                return;
+            }
+            case 'assign': {
+                if (!info.hasOwner) {
+                    errors.push({ path: at('type'), message: `${info.plural[0].toUpperCase()}${info.plural.slice(1)} have no owner to assign.` });
+                    return;
+                }
+                const username = activeUser(action.username);
+                if (!username) errors.push({ path: at('username'), message: `"${action.username}" is not an active user.` });
+                else out.push({ type: 'assign', username });
+                return;
+            }
+            case 'createActivity': {
+                if (!(ACTIVITY_RELATED_MODULES as readonly string[]).includes(ctx.module)) {
+                    errors.push({ path: at('type'), message: `Activities can't be linked to ${info.plural}.` });
+                    return;
+                }
+                const type = activityTypes.find((t) => t.value.toLowerCase() === action.activityType.toLowerCase());
+                if (!type) errors.push({ path: at('activityType'), message: `"${action.activityType}" is not an activity type.` });
+                if (action.assignTo === 'owner' && !info.hasOwner) errors.push({ path: at('assignTo'), message: 'Pick the person the activity is for.' });
+                let username: string | null = null;
+                if (action.assignTo === 'user') {
+                    username = action.username ? activeUser(action.username) : null;
+                    if (!username) errors.push({ path: at('username'), message: action.username ? `"${action.username}" is not an active user.` : 'Pick the person the activity is for.' });
+                }
+                errors.push(...mergeErrors(at('subject'), action.subject, ctx), ...mergeErrors(at('remarks'), action.remarks, ctx));
+                if (type) out.push({ ...action, activityType: type.value, username });
+                return;
+            }
+            case 'sendEmail': {
+                if (!(CUSTOMER_EMAIL_MODULES as readonly string[]).includes(ctx.module)) {
+                    errors.push({ path: at('type'), message: `${info.plural[0].toUpperCase()}${info.plural.slice(1)} have no customer email to send to.` });
+                    return;
+                }
+                const template = templateById.get(action.templateId);
+                if (!template || !template.shared) errors.push({ path: at('templateId'), message: 'Pick a shared email template (a workflow can’t use someone’s personal template).' });
+                else if (template.module !== 'general' && template.module !== ctx.module) errors.push({ path: at('templateId'), message: 'This template is for another module.' });
+                else out.push(action);
+                return;
+            }
+            case 'notify': {
+                const owner = action.owner && info.hasOwner;
+                const manager = action.manager && info.hasOwner;
+                const missingUsers = action.users.filter((u) => !activeUser(u));
+                if (missingUsers.length) errors.push({ path: at('users'), message: `Not active users: ${missingUsers.slice(0, 5).join(', ')}.` });
+                if (action.roleIds.some((id) => !roleSet.has(id))) errors.push({ path: at('roleIds'), message: 'A role no longer exists. Reload and pick again.' });
+                if (!owner && !manager && action.users.length === 0 && action.roleIds.length === 0) errors.push({ path: at('owner'), message: 'Pick who gets the notification.' });
+                errors.push(...mergeErrors(at('title'), action.title, ctx), ...mergeErrors(at('message'), action.message, ctx));
+                out.push({ ...action, owner, manager, users: action.users.map((u) => activeUser(u) ?? u) });
+                return;
+            }
+            case 'webhook': {
+                const problem = webhookUrlProblem(action.url);
+                if (problem) errors.push({ path: at('url'), message: problem });
+                else out.push({ type: 'webhook', url: new URL(action.url).toString() });
+                return;
+            }
+        }
+    });
+    if (errors.length) throw invalid(errors);
+    return out;
+}
+
+/** A rule's body checked against its module. Returns the definition as it will be stored. */
+export async function checkedRule(db: Db, module: WorkflowModule, body: RuleDraftInput, ctx?: RuleContext): Promise<Omit<WorkflowRuleDef, 'id'>> {
+    const context = ctx ?? (await ruleContext(module));
+    const triggerProblems = triggerErrors(body.trigger, context);
+    if (triggerProblems.length) throw invalid(triggerProblems);
+    assertValidConditions(body.conditions, context.fields);
+    const actions = await checkedActions(db, body.actions as WorkflowAction[], context);
+    return {
+        module,
+        name: body.name,
+        description: body.description,
+        isActive: body.isActive,
+        trigger: body.trigger,
+        conditions: body.conditions,
+        actions,
+        // A date rule runs once per record and date anyway; "once" then means once per record ever.
+        runOnce: body.runOnce,
+        dailyCap: body.dailyCap,
+    };
+}
+
+const ruleData = (def: Omit<WorkflowRuleDef, 'id'>) => ({
+    name: def.name,
+    description: def.description,
+    isActive: def.isActive,
+    ...triggerColumns(def.trigger),
+    conditionsJson: JSON.stringify(def.conditions),
+    actionsJson: JSON.stringify(def.actions),
+    runOnce: def.runOnce,
+    dailyCap: def.dailyCap,
+});
+
+export const workflowRulesService = {
+    async list(module: WorkflowModule): Promise<WorkflowRuleDto[]> {
+        const rows = (await prisma.workflowRule.findMany({ where: { module }, orderBy: ORDER })) as WorkflowRuleRow[];
+        return rows.map(toRuleDto);
+    },
+
+    async create(body: RuleCreateInput, user: AuthUser): Promise<WorkflowRuleDto> {
+        const def = await checkedRule(prisma, body.module, body);
+        const row = await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [`workflow-rules:${body.module}`]);
+            const count = await tx.workflowRule.count({ where: { module: body.module } });
+            if (count >= MAX_RULES_PER_MODULE) {
+                throw new HttpError(`A module can have at most ${MAX_RULES_PER_MODULE} workflow rules. Delete one first.`, StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_LIMIT' });
+            }
+            const last = await tx.workflowRule.aggregate({ where: { module: body.module }, _max: { sortOrder: true } });
+            const created = (await tx.workflowRule.create({
+                data: { module: body.module, sortOrder: (last._max.sortOrder ?? 0) + 1, ...ruleData(def), createdBy: user.username },
+            })) as WorkflowRuleRow;
+            await auditService.record(tx, {
+                entityType: 'WorkflowRule',
+                entityId: created.id,
+                action: 'CREATE',
+                changedBy: user.username,
+                changes: { module: created.module, ...auditSnapshot(toRuleDef(created)) },
+            });
+            return created;
+        });
+        return toRuleDto(row);
+    },
+
+    async update(id: string, body: RuleUpdateInput, user: AuthUser): Promise<WorkflowRuleDto> {
+        const before = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
+        if (!before) throw HttpError.notFound('Rule not found');
+        if (before.updatedAt.getTime() !== new Date(body.updatedAt).getTime()) throw stale();
+        const def = await checkedRule(prisma, before.module as WorkflowModule, body);
+        return this.write(before, ruleData(def), user);
+    },
+
+    /** The list's on / off switch: no other check (a rule that was valid when saved stays so). */
+    async setActive(id: string, isActive: boolean, updatedAt: string, user: AuthUser): Promise<WorkflowRuleDto> {
+        const before = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
+        if (!before) throw HttpError.notFound('Rule not found');
+        if (before.updatedAt.getTime() !== new Date(updatedAt).getTime()) throw stale();
+        return this.write(before, { isActive }, user);
+    },
+
+    async write(before: WorkflowRuleRow, data: Partial<ReturnType<typeof ruleData>>, user: AuthUser): Promise<WorkflowRuleDto> {
+        const row = await runInTransaction(async (tx) => {
+            const done = await tx.workflowRule.updateMany({ where: { id: before.id, updatedAt: before.updatedAt }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
+            if (done.count === 0) throw stale();
+            const after = (await tx.workflowRule.findUnique({ where: { id: before.id } })) as WorkflowRuleRow;
+            const prev = toRuleDef(before);
+            const next = toRuleDef(after);
+            // A rule now running once per record starts counting afresh only when it was every-time before.
+            if (prev.runOnce !== next.runOnce || JSON.stringify(prev.trigger) !== JSON.stringify(next.trigger)) {
+                await tx.workflowFire.deleteMany({ where: { ruleId: before.id } });
+            }
+            const changes = diffRecords(auditSnapshot(prev), auditSnapshot(next));
+            if (Object.keys(changes).length > 0) {
+                const action = Object.keys(changes).length === 1 && changes.isActive ? 'STATUS_CHANGE' : 'UPDATE';
+                await auditService.record(tx, { entityType: 'WorkflowRule', entityId: before.id, action, changedBy: user.username, changes });
+            }
+            return after;
+        });
+        return toRuleDto(row);
+    },
+
+    async remove(id: string, user: AuthUser): Promise<void> {
+        await runInTransaction(async (tx) => {
+            const row = (await tx.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
+            if (!row) throw HttpError.notFound('Rule not found');
+            await tx.workflowRule.delete({ where: { id } });
+            await auditService.record(tx, {
+                entityType: 'WorkflowRule',
+                entityId: id,
+                action: 'DELETE',
+                changedBy: user.username,
+                changes: { module: row.module, ...auditSnapshot(toRuleDef(row)) },
+            });
+        });
+    },
+
+    /** New order of the module's rules: `ids` must be exactly its rules. */
+    async reorder(module: WorkflowModule, ids: string[], user: AuthUser): Promise<WorkflowRuleDto[]> {
+        await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [`workflow-rules:${module}`]);
+            const rows = (await tx.workflowRule.findMany({ where: { module }, orderBy: ORDER })) as WorkflowRuleRow[];
+            const known = new Set(rows.map((r) => r.id));
+            if (ids.length !== rows.length || new Set(ids).size !== rows.length || ids.some((id) => !known.has(id))) {
+                throw new HttpError('The rules changed while you were ordering them. Reload and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
+            }
+            const before = rows.map((r) => r.name);
+            for (const [i, id] of ids.entries()) {
+                const row = rows.find((r) => r.id === id) as WorkflowRuleRow;
+                if (row.sortOrder !== i + 1) await tx.workflowRule.updateMany({ where: { id }, data: { sortOrder: i + 1 } });
+            }
+            const after = ids.map((id) => (rows.find((r) => r.id === id) as WorkflowRuleRow).name);
+            if (before.join('\u0000') !== after.join('\u0000')) {
+                await auditService.record(tx, {
+                    entityType: 'WorkflowRule',
+                    entityId: module,
+                    action: 'UPDATE',
+                    changedBy: user.username,
+                    changes: { name: `Rule order (${module})`, order: { from: before, to: after } },
+                });
+            }
+        });
+        return this.list(module);
+    },
+};

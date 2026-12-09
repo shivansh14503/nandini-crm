@@ -51,6 +51,11 @@
  * working days for its test; past the Expected Close Date). entityModule `development-projects`, entityId the project.
  * System kinds: no preference switch (admins switch the reminders off in Admin › Development Projects).
  */
+/**
+ * `workflow_alert` (AUT-01 workflow rules, workflows/workflow.actions.ts): a workflow rule's "Notify people" action, to
+ * the people the rule names (the record's owner, their manager, users, roles). entityModule the record's module (leads,
+ * opportunities…), entityId the record; dedupe key per run, action and person. Users may turn it off when the admin lets them.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -67,5 +72,6 @@ export const NOTIFICATION_KINDS = [
     'workers_down',
     'dev_project_update',
     'dev_project_reminder',
+    'workflow_alert',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

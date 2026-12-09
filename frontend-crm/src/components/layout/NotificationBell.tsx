@@ -19,6 +19,7 @@ import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlin
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
+import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
 import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
@@ -84,13 +85,26 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     workers_down: EngineeringOutlinedIcon,
     dev_project_update: IntegrationInstructionsOutlinedIcon,
     dev_project_reminder: PendingActionsOutlinedIcon,
+    workflow_alert: BoltOutlinedIcon,
 };
 
 /** Modules whose notifications' icon tile takes the module's tint; others stay neutral. */
-const TINTED_MODULES: readonly ModuleKey[] = ['activities', 'contracts', 'development-projects'];
+const TINTED_MODULES: readonly ModuleKey[] = [
+    'activities',
+    'contracts',
+    'development-projects',
+    'leads',
+    'opportunities',
+    'quotations',
+    'organizations',
+    'contacts',
+    'products',
+    'tickets',
+    'referrals',
+];
 const isTinted = (entityModule: string): entityModule is ModuleKey => (TINTED_MODULES as readonly string[]).includes(entityModule);
 
-/** The icon tile takes the tint of the record's module (activities olive, contracts rose, development projects fuchsia). */
+/** The icon tile takes the tint of the record's module (activities olive, contracts rose, leads orange…). */
 function tileColors(entityModule: string) {
     if (isTinted(entityModule)) {
         const color = getModuleColor(entityModule);

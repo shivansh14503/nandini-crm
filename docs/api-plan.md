@@ -1753,6 +1753,36 @@ Configuration): `{ sendAsUser: boolean }`, default `false`. On with Gmail: an em
 mailbox when their address is on the sender's domain; otherwise from the company sender with the sender's name and
 Reply-To their address.
 
+### 2.25 Workflow rules (AUT-01, Jira CRM-341)
+
+`/api/admin/workflows`, Automation admin area (`modules/workflows/workflow.routes.ts` is the source of truth). Nothing
+cached. Rule changes are audited as Configuration (`WorkflowRule`). Modules (`module`): leads, contacts, organizations,
+opportunities, quotations, contracts, tickets, referrals, activities, products.
+
+`WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, runOnce,
+dailyCap, createdBy, updatedBy, updatedAt }`.
+- `trigger`: `{ type: 'created' | 'updated' | 'saved' }`, `{ type: 'fieldChanged', fields: string[] (1–20) }` or
+  `{ type: 'date', field, days (0–365), direction: 'before' | 'after', hour (0–23) }`.
+- `conditions`: an F-02 condition tree (`{ match: 'all' | 'any', conditions }`).
+- `actions` (1–10): `{ type: 'setField', fieldKey, value }`, `{ type: 'assign', username }`,
+  `{ type: 'createActivity', activityType, subject (≤ 300, merge fields), dueInDays (0–365), assignTo: 'owner' | 'user',
+  username, remarks (long text) }`, `{ type: 'sendEmail', templateId }` (a shared customer email template of the module
+  or `general`), `{ type: 'notify', owner, manager, users[] (≤ 50), roleIds[] (≤ 20), title (≤ 200), message (long
+  text) }`, `{ type: 'webhook', url }` (https, port 443, a public host).
+- `runOnce` default `false`; `dailyCap` 1–10,000, default 500.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/rules?module=` | The module's rules, in order |
+| POST | `/rules` | `{ module, name (≤ 120), description?, isActive?, trigger, conditions?, actions, runOnce?, dailyCap? }` → `201`. Checked against the module: trigger fields, conditions (`errors[].path` under `conditions`), each action (`errors[].path` `['actions', i, …]`: a field Mass Update can't set, a value the field refuses, an inactive user, a missing role, a personal or other-module template, an unknown merge field, a private webhook address). 100 rules per module (`409 WORKFLOW_RULE_LIMIT`) |
+| PUT | `/rules/order` | `{ module, ids }`: exactly the module's rules (`409 STALE_WRITE` otherwise) |
+| PUT | `/rules/:id` | The whole rule plus `updatedAt` (`409 STALE_WRITE` when it changed since). A new trigger or "once per record" forgets what the rule already ran on |
+| PATCH | `/rules/:id/active` | `{ isActive, updatedAt }` |
+| DELETE | `/rules/:id` | `204` |
+| GET | `/options?module=` | `{ fields: ConditionField[], settableFields: MassFieldDto[], ownerLabel, activityTypes: [{ value, label }] (empty: the module's records can't have activities), emailTemplates: [{ id, name, module }] \| null (null: the module can't send customer email), roles: [{ id, name }] }` |
+| POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], actions: [{ type, status, message }] \| null }`. Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
+| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped', result, detail: { trigger, record, depth, conditions, actions, cap? } }], nextCursor }` |
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

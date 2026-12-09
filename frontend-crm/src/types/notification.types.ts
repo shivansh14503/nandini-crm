@@ -19,6 +19,7 @@ export const NOTIFICATION_KINDS = [
     'workers_down',
     'dev_project_update',
     'dev_project_reminder',
+    'workflow_alert',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -31,9 +32,26 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * `backups`); opens Admin › System Health on that tab. `jobs`: workers_down (Monitoring admins only, SYS-02), no
  * entity id; opens Admin › Jobs Monitor. `development-projects`: dev_project_update (a step of a development project:
  * created, question, version sent, test result…) and dev_project_reminder (a version waiting for its test, a project past
- * its Expected Close Date); opens the project.
+ * its Expected Close Date); opens the project. workflow_alert (AUT-01, a workflow rule's "Notify people") is about a
+ * record of any CRM module (`leads`, `opportunities`…) and opens it.
  */
-export type NotificationEntityModule = 'activities' | 'contracts' | 'development-projects' | 'admin-integrations' | 'audit-log' | 'system-health' | 'jobs' | '';
+export type NotificationEntityModule =
+    | 'activities'
+    | 'contracts'
+    | 'development-projects'
+    | 'leads'
+    | 'opportunities'
+    | 'quotations'
+    | 'organizations'
+    | 'contacts'
+    | 'products'
+    | 'tickets'
+    | 'referrals'
+    | 'admin-integrations'
+    | 'audit-log'
+    | 'system-health'
+    | 'jobs'
+    | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */
 export interface CrmNotification {

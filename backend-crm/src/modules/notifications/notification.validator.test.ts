@@ -46,10 +46,12 @@ describe('cursor round trip', () => {
 });
 
 describe('notificationHref', () => {
-    it('opens activities in the calendar drawer and contracts on their page', () => {
+    it('opens activities in the calendar drawer and other records on their page', () => {
         assert.equal(notificationHref('activities', 'a1'), '/calendar?activity=a1');
         assert.equal(notificationHref('contracts', 'c1'), '/contracts/c1');
-        assert.equal(notificationHref('leads', 'l1'), '');
+        assert.equal(notificationHref('leads', 'l1'), '/leads/l1');
+        assert.equal(notificationHref('development-projects', 'p 1'), '/development-projects/p%201');
+        assert.equal(notificationHref('documents', 'd1'), '');
         assert.equal(notificationHref('activities', null), '');
     });
 

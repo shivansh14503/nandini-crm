@@ -1768,6 +1768,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `records_transferred` (SEC-11) | a leaver record transfer run ends (or an interrupted one is cancelled; §5.7) | each new owner who received at least one record | `records_transferred:<runId>:<username lower-cased>` |
 | `security_alert` (SEC-12) | a security alert rule fires (§3.6); entityModule `audit-log`, entityId the alert id: opens `/admin/audit-log?tab=alerts&alert=<id>` | every active, non-group user whose role holds the Monitoring admin area | `security_alert:<alertId>:<username lower-cased>` |
 | `system_health` (DAT-07 / DAT-08) | the hourly check raises a storage (70% / 85% of the Express cap) or backup (last full backup too old) warning (§3.6a); entityModule `system-health`, entityId `storage` \| `backups`: opens `/admin/system-health?tab=<tab>` | every active, non-group user whose role holds the Monitoring admin area | `system_health:<warningId>:<username lower-cased>` |
+| `workflow_alert` (AUT-01) | a workflow rule's "Notify people" action ran on a record (§8.37); entityModule the record's module, entityId the record: opens `/<module>/<id>` | the people the rule names: the record's owner, the owner's manager, picked users, members of picked roles (active, non-group) | `workflow:<ruleId>:<recordId>:<run>:<action>:<username lower-cased>` |
 | `workers_down` (SYS-02) | no background worker has beaten for 3 minutes while Redis is up (§3.6c), once per outage; entityModule `jobs`, no entityId: opens `/admin/jobs` | every active, non-group user whose role holds the Monitoring admin area | `workers_down:<outage start ISO>:<username lower-cased>` |
 | `dev_project_update` (CRM-310) | a committed development project step (`announceDevProject`, devProject.notify.ts): created; question / answer in the Discussion; Customization Requirement Checklist changed; developer changed; version sent; test result; On Hold / Resume / Cancel; Close / Reopen (CRM-311). entityModule `development-projects`: opens `/development-projects/<id>` | created → creator and developer; question → creator; answer → who asked; requirements → developer; developer changed → new and old developer; version sent → creator; test result, hold / resume / cancel / close / reopen → developer; never the person who did it (except on create) | `dev_project:<projectId>:<event>:<comment / version id or time>:<username lower-cased>` |
 | `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, setting `developmentProjects.reminders`): a version Waiting for its test ≥ 2 working days, or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
@@ -2467,7 +2468,9 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
   after a workflow is fixed.
 - **Without Redis.** Nothing schedules a drain, so events wait in the outbox until Redis is back. The saves
   themselves are never affected.
-- **Not yet.** No handler is registered yet. The first ones are workflows (AUT-01) and SLA timers (AUT-04).
+- **Handlers.** Workflow rules (AUT-01, §8.37) are registered by `startRecordEventsWorker` (name `workflows`: created
+  and updated events of the Mass Update modules). SLA timers (AUT-04) follow. The same queue runs the workflow date
+  rules every 15 minutes (job `dates`, scheduler `workflow-dates`).
 
 ### 5.7 Mass update (`crm-mass-action`, DAT-03, CRM-221)
 
@@ -4728,3 +4731,55 @@ open to every user). Shared ones are made and changed by Channels admins. **Emai
 
 Not built (not asked): rich text (bold, images), scheduling a send, tracking opens, and sending from records of other
 modules.
+
+### 8.37 Workflow rules (AUT-01, CRM-341)
+
+Admin › Automation › Workflows (`/admin/workflows`, admin area `automation`) lets an admin build "when X happens to a
+record, and these conditions hold, do these actions". Code: `backend-crm/src/modules/workflows/` (core, rules, engine,
+actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.53. API: api-plan §2.25.
+
+- **Modules.** The Mass Update modules (leads, contacts, organizations, opportunities, quotations, contracts, tickets,
+  referrals, activities, products): their services make every write, with the record's own rules.
+- **Triggers.** Created; updated; created or updated (`saved`); a field changed (any of the picked Form Builder fields,
+  custom fields included: the custom field bag's diff is opened up); N days before / after a date field (Form Builder
+  date fields, Date Created, Date Modified), from an hour of the business day. Event triggers come from the record
+  events outbox (F-03), so a rule never slows a save; date rules from the 15-minute `dates` sweep, which asks the list
+  engine for the records whose date is that day (`massSelection`, the Filter dialog's `between`), at most 500 per rule
+  and sweep. A date rule runs once per record and date (`WorkflowFire` key = the day); a day the workers were down all
+  day is not caught up.
+- **Conditions.** The F-02 condition engine on the record as its drawer shows it (read as the user `workflow`, full
+  access). On updates the record before the change (the current record with the diff's old values) feeds the
+  "changed", "changed to" and "changed from" tests; a create or a date run has no previous record, so those tests are
+  false there.
+- **Actions,** in order, each through the module's service as the user `workflow` (audit `changedBy = workflow`;
+  `workflow` is a reserved username):
+  - *Set a field*: the fields and value checks of Mass Update (`massSettableFieldDefs`, `normalizeMassValue`); an
+    unchanged value is skipped. Duplicate rules run for the changed fields only; a warn rule fails the action.
+  - *Assign*: a picked active user (modules with an owner).
+  - *Create an activity*: a type of the Followup Type dropdown (not Note), all-day, due N days after the run, for the
+    record's owner or a picked user, linked to the record (modules activities can be linked to). Subject and remarks
+    take merge fields.
+  - *Send an email*: a **shared** customer email template (COM-01, §8.36) to the record's (or its contact's) first
+    address that may be emailed, from the company sender with Reply-To the owner; quotations attach their PDF. Queued
+    (`queueMail`, dedupe key per rule, record and run), kept as a `RecordEmail` row (`sentBy = workflow`). No address:
+    skipped.
+  - *Notify people*: bell row `workflow_alert` (and its email / push per Admin › Notifications) to the owner, the
+    owner's manager, picked users and members of picked roles; title and message take merge fields.
+  - *Call a webhook*: POST JSON `{ rule, module, entityType, trigger, recordId, record, sentAt }` to an https address
+    on port 443, headers `X-CRM-Workflow-Rule`, `X-CRM-Delivery`. SSRF guard: no localhost / private / link-local /
+    reserved address, checked on the connection's own DNS lookup; no redirects; 10 s timeout; one retry after 2 s on
+    no answer or a 5xx.
+  - WhatsApp waits for P12. A generic "create a related record" is not built.
+  An action never throws: its error is a failed result and the next action runs. After a Set a field / Assign the
+  record is read again, so later actions see the change.
+- **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
+  it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
+  day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`
+  marker before the actions (two workers never both run it). An infrastructure error (database down) fails the
+  event, which the outbox retries; email and bell rows are deduplicated per run, so a retry doesn't send twice.
+- **Run log (F-05).** A `RuleRun` row (`engine = workflow`) per run whose conditions held: outcome done / partial /
+  failed / capped, a summary, and the conditions and actions with their messages. Rules whose conditions don't hold
+  leave no row. Kept 180 days.
+- **Test on a record.** The rule as being edited, on a saved record by id or number: the conditions and what each
+  action would do, nothing written or sent ("changed" tests are false in a test).
+

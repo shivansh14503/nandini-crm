@@ -14,7 +14,7 @@ export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
  * Names the CRM itself writes as the actor of background jobs, seeds and system changes (audit `changedBy`, record
  * owners). A user with one of them would pass as the system in the audit log, so they can't be taken.
  */
-export const RESERVED_USERNAMES: readonly string[] = ['system'];
+export const RESERVED_USERNAMES: readonly string[] = ['system', 'workflow'];
 
 /** The stored form: trimmed and lower-cased. */
 export function normalizeUsername(value: string): string {

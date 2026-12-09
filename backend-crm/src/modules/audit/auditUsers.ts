@@ -78,6 +78,15 @@ export interface AuditUserActivity {
 }
 
 export const SYSTEM_USER = 'system';
+/** The actor of every change a workflow rule makes (AUT-01, modules/workflows). */
+export const WORKFLOW_USER = 'workflow';
+
+/** The CRM's own actors, listed once they have entries. */
+const BACKGROUND_ACTORS = [
+    { username: SYSTEM_USER, name: 'System', role: 'Background jobs' },
+    { username: WORKFLOW_USER, name: 'Workflows', role: 'Workflow rules' },
+] as const;
+const BACKGROUND_KEYS: ReadonlySet<string> = new Set(BACKGROUND_ACTORS.map((a) => a.username));
 
 const key = (username: string) => username.toLowerCase();
 
@@ -85,7 +94,7 @@ const key = (username: string) => username.toLowerCase();
 export function activityUsernames(directory: DirectoryUser[], rangeRows: UserRangeRow[]): string[] {
     const names = new Map<string, string>();
     for (const user of directory) names.set(key(user.username), user.username);
-    names.set(SYSTEM_USER, SYSTEM_USER);
+    for (const actor of BACKGROUND_ACTORS) names.set(actor.username, actor.username);
     for (const row of rangeRows) if (!names.has(key(row.changedBy))) names.set(key(row.changedBy), row.changedBy);
     return [...names.values()];
 }
@@ -138,7 +147,7 @@ export function buildUserActivity(
 
     for (const user of directory) {
         const k = key(user.username);
-        if (k === SYSTEM_USER || seen.has(k)) continue;
+        if (BACKGROUND_KEYS.has(k) || seen.has(k)) continue;
         if (user.isGroupUser && !counts.has(k) && !last.get(k)?.lastAt) continue;
         add({
             username: user.username,
@@ -155,8 +164,9 @@ export function buildUserActivity(
             lastLogin: user.lastLoginAt ? format(user.lastLoginAt) : null,
         });
     }
-    if (counts.has(SYSTEM_USER) || last.get(SYSTEM_USER)?.lastAt) {
-        add({ username: SYSTEM_USER, name: 'System', role: 'Background jobs', department: null, email: null, status: 'system', onLeave: false, outOfOffice: null, isGroupUser: false, photoUrl: null, lastLoginAt: null, lastLogin: null });
+    for (const actor of BACKGROUND_ACTORS) {
+        if (!counts.has(actor.username) && !last.get(actor.username)?.lastAt) continue;
+        add({ ...actor, department: null, email: null, status: 'system', onLeave: false, outOfOffice: null, isGroupUser: false, photoUrl: null, lastLoginAt: null, lastLogin: null });
     }
     for (const [k, username] of rangeNames) {
         if (seen.has(k)) continue;
