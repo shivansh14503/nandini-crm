@@ -8,7 +8,7 @@ import { lineItemTotals } from '../shared/lineItemMath.js';
  * real records, so formatting, visibility and columns behave identically.
  */
 
-const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
+export const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
     id: 'sample',
     code: 'QT-00042',
     subject: 'Supply and installation of managed switches and Wi-Fi access points',
@@ -110,7 +110,7 @@ const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
 };
 
 /** The Summary Breakdown of the sample lines: a same-state (CGST + SGST) customer with a lump sum, rounded off. */
-const SAMPLE_TOTAL_OPTIONS = { lumpSumDiscount: 1200, roundOff: true, gstType: 'CGST_SGST' } as const;
+export const SAMPLE_TOTAL_OPTIONS = { lumpSumDiscount: 1200, roundOff: true, gstType: 'CGST_SGST' } as const;
 const SAMPLE_TOTALS: QuotationSource['totals'] = { ...lineItemTotals(SAMPLE_QUOTATION.lineItems, SAMPLE_TOTAL_OPTIONS), ...SAMPLE_TOTAL_OPTIONS };
 
 export function buildSampleQuotationContext(input: ContextBuildInput): PdfContext {

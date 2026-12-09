@@ -8,8 +8,8 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { collectDocumentAssetKeys, renderDocument, type PdfDocument } from './document/index.js';
-import { buildHtmlDocument, wrapHeaderFooter } from './document.js';
+import { collectDocumentAssetKeys, type PdfDocument } from './document/index.js';
+import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type CustomFieldMeta } from './fieldRegistry.js';
 import { PDF_MODULE_ADAPTERS } from './moduleAdapters.js';
 import type { PdfContext, PdfModule } from './pdf.types.js';
@@ -77,18 +77,7 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
 }
 
 async function renderToPdf(document: PdfDocument, context: PdfContext, assets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
-    const rendered = renderDocument(document, context, { mode: 'pdf', assetSrc: (key) => assets[key] ?? null });
-    const { margins } = document.page;
-    const layout = (offsetMm: number) => ({ offsetMm, leftMm: margins.left, rightMm: margins.right });
-    return getPdfRenderer().renderPdf({
-        html: buildHtmlDocument({ bodyHtml: rendered.body, theme: document.theme, pageSize: document.page.size, orientation: document.page.orientation, title, firstPageTopMm: rendered.firstPageTopMm }),
-        headerHtml: rendered.header ? wrapHeaderFooter(rendered.header, 'header', layout(margins.header)) : undefined,
-        footerHtml: rendered.footer ? wrapHeaderFooter(rendered.footer, 'footer', layout(margins.footer)) : undefined,
-        pageSize: document.page.size,
-        orientation: document.page.orientation,
-        margins,
-        meta,
-    });
+    return getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, (key) => assets[key] ?? null, title), meta });
 }
 
 // ─── Redis cache (optional, fail-open) ──────────────────────────────────────────

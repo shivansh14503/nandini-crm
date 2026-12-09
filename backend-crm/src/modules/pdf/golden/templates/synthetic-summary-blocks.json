@@ -1,0 +1,592 @@
+{
+  "name": "synthetic-summary-blocks",
+  "kind": "template",
+  "document": {
+    "version": 1,
+    "page": {
+      "size": "Legal",
+      "orientation": "portrait",
+      "margins": {
+        "top": 12,
+        "right": 10,
+        "bottom": 18,
+        "left": 10,
+        "header": 0,
+        "footer": 6
+      },
+      "headerOn": "everyPage"
+    },
+    "theme": {
+      "accentColor": "#0f766e",
+      "textColor": "#1f2937",
+      "fontSize": 9.5,
+      "lineHeight": 1.4,
+      "companyName": "Nandini Infosys Pvt. Ltd.",
+      "companyAddress": "",
+      "companyPhone": "",
+      "companyEmail": "",
+      "companyGstin": "",
+      "companyWebsite": ""
+    },
+    "header": [],
+    "footer": [],
+    "body": [
+      {
+        "id": "s1",
+        "style": {},
+        "columns": [
+          {
+            "id": "c1",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b1",
+                "type": "totals",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "props": {
+                  "rows": [
+                    {
+                      "key": "totalAmount",
+                      "label": "Total",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "totalDiscount",
+                      "label": "Discount",
+                      "visible": true,
+                      "hideIfZero": true
+                    },
+                    {
+                      "key": "subtotal",
+                      "label": "Subtotal",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "lumpSumDiscount",
+                      "label": "Lump-sum Discount",
+                      "visible": true,
+                      "hideIfZero": true
+                    },
+                    {
+                      "key": "totalTax",
+                      "label": "Tax",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "grandTotal",
+                      "label": "Grand Total",
+                      "visible": true,
+                      "hideIfZero": false
+                    }
+                  ],
+                  "highlightGrandTotal": false,
+                  "bordered": false,
+                  "labelWidthPct": 40
+                }
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b2",
+                "type": "totals",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "props": {
+                  "rows": [
+                    {
+                      "key": "totalAmount",
+                      "label": "Gross Amount",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "totalDiscount",
+                      "label": "Discount",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "subtotal",
+                      "label": "Total Taxable Amount",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "lumpSumDiscount",
+                      "label": "Lump Sum Discount",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "actualBeforeTax",
+                      "label": "Actual (Before Tax)",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "taxes",
+                      "label": "GST (a row per rate)",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "totalTax",
+                      "label": "GST",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "roundOffAmount",
+                      "label": "Round Off",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "grandTotal",
+                      "label": "Grand Total",
+                      "visible": true,
+                      "hideIfZero": false
+                    }
+                  ],
+                  "highlightGrandTotal": true,
+                  "bordered": true,
+                  "labelWidthPct": 55,
+                  "grandTotalBackground": "#111827",
+                  "grandTotalColor": "#fde68a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "style": {},
+        "columns": [
+          {
+            "id": "c3",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b3",
+                "type": "terms",
+                "style": {
+                  "margin": {
+                    "top": 4,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "sections": [
+                    {
+                      "key": "paymentTerms",
+                      "title": "Payment Terms",
+                      "visible": true,
+                      "nameDisplay": "inTitle"
+                    },
+                    {
+                      "key": "termsAndConditions",
+                      "title": "Terms & Conditions",
+                      "visible": true,
+                      "nameDisplay": "hidden"
+                    },
+                    {
+                      "key": "remarks",
+                      "title": "Remarks",
+                      "visible": true
+                    }
+                  ],
+                  "titleColor": "#0c4a6e",
+                  "showTitles": true,
+                  "titleBackground": "#e0f2fe"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "style": {},
+        "columns": [
+          {
+            "id": "c4",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b4",
+                "type": "terms",
+                "style": {
+                  "margin": {
+                    "top": 4,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "sections": [
+                    {
+                      "key": "paymentTerms",
+                      "title": "Payment Terms",
+                      "visible": true,
+                      "nameDisplay": "inTitle"
+                    },
+                    {
+                      "key": "termsAndConditions",
+                      "title": "",
+                      "visible": true,
+                      "nameDisplay": "subheading"
+                    },
+                    {
+                      "key": "remarks",
+                      "title": "Remarks",
+                      "visible": false
+                    }
+                  ],
+                  "titleColor": "accent",
+                  "showTitles": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s4",
+        "style": {},
+        "columns": [
+          {
+            "id": "c5",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b5",
+                "type": "bankDetails",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "hideIfEmpty": true,
+                "props": {
+                  "title": "Bank Details",
+                  "accounts": "all",
+                  "rows": [
+                    {
+                      "key": "accountName",
+                      "label": "Account Name",
+                      "visible": true
+                    },
+                    {
+                      "key": "bankName",
+                      "label": "Bank Name",
+                      "visible": true
+                    },
+                    {
+                      "key": "accountNo",
+                      "label": "Account No",
+                      "visible": true
+                    },
+                    {
+                      "key": "ifscCode",
+                      "label": "IFSC Code",
+                      "visible": true
+                    },
+                    {
+                      "key": "bankAddress",
+                      "label": "Bank Address",
+                      "visible": true
+                    },
+                    {
+                      "key": "typeOfAccount",
+                      "label": "Type Of Account",
+                      "visible": true
+                    },
+                    {
+                      "key": "upiId",
+                      "label": "UPI ID",
+                      "visible": true
+                    },
+                    {
+                      "key": "swiftCode",
+                      "label": "SWIFT Code",
+                      "visible": true
+                    }
+                  ],
+                  "labelWidthPct": 35,
+                  "valueBold": true,
+                  "bordered": true,
+                  "labelColor": "#7c2d12",
+                  "titleColor": "#7c2d12",
+                  "titleBackground": "#ffedd5"
+                }
+              }
+            ]
+          },
+          {
+            "id": "c6",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b6",
+                "type": "bankDetails",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "hideIfEmpty": false,
+                "props": {
+                  "title": "",
+                  "accounts": "default",
+                  "rows": [
+                    {
+                      "key": "accountName",
+                      "label": "Account Name",
+                      "visible": true
+                    },
+                    {
+                      "key": "bankName",
+                      "label": "Bank Name",
+                      "visible": true
+                    },
+                    {
+                      "key": "accountNo",
+                      "label": "Account No",
+                      "visible": true
+                    },
+                    {
+                      "key": "ifscCode",
+                      "label": "IFSC Code",
+                      "visible": true
+                    },
+                    {
+                      "key": "bankAddress",
+                      "label": "Bank Address",
+                      "visible": true
+                    },
+                    {
+                      "key": "typeOfAccount",
+                      "label": "Type Of Account",
+                      "visible": false
+                    },
+                    {
+                      "key": "upiId",
+                      "label": "UPI ID",
+                      "visible": false
+                    },
+                    {
+                      "key": "swiftCode",
+                      "label": "SWIFT Code",
+                      "visible": false
+                    }
+                  ],
+                  "labelWidthPct": 50,
+                  "valueBold": false,
+                  "bordered": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s5",
+        "style": {},
+        "columns": [
+          {
+            "id": "c7",
+            "widthPct": 60,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b7",
+                "type": "customFields",
+                "style": {
+                  "margin": {
+                    "top": 3,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "hideIfEmpty": false,
+                "props": {
+                  "title": "Other Details",
+                  "labelWidthPct": 35,
+                  "titleBackground": "accent",
+                  "titleColor": "#ffffff"
+                }
+              }
+            ]
+          },
+          {
+            "id": "c8",
+            "widthPct": 40,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b8",
+                "type": "detailsList",
+                "style": {},
+                "props": {
+                  "rows": [
+                    {
+                      "id": "r1",
+                      "path": "quotation.code",
+                      "label": "Quote No.",
+                      "hideIfEmpty": true
+                    },
+                    {
+                      "id": "r2",
+                      "path": "quotation.date",
+                      "label": "Date",
+                      "hideIfEmpty": true
+                    },
+                    {
+                      "id": "r3",
+                      "path": "quotation.validUntil",
+                      "label": "Valid Till",
+                      "hideIfEmpty": true
+                    },
+                    {
+                      "id": "r4",
+                      "path": "quotation.otherRef",
+                      "label": "Reference",
+                      "hideIfEmpty": false
+                    },
+                    {
+                      "id": "r5",
+                      "path": "quotation.exchangeRate",
+                      "label": "Exchange Rate",
+                      "hideIfEmpty": true
+                    }
+                  ],
+                  "labelWidthPct": 40,
+                  "valueBold": false,
+                  "bordered": true,
+                  "labelColor": "accent"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s6",
+        "style": {},
+        "columns": [
+          {
+            "id": "c9",
+            "widthPct": 34,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b9",
+                "type": "field",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "path": "customer.organizationName",
+                  "label": "Customer",
+                  "showLabel": true,
+                  "layout": "stacked",
+                  "labelBold": true,
+                  "labelColor": "accent"
+                }
+              }
+            ]
+          },
+          {
+            "id": "c10",
+            "widthPct": 33,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b10",
+                "type": "field",
+                "style": {},
+                "hideIfEmpty": false,
+                "props": {
+                  "path": "quotation.remarks",
+                  "label": "Quotation No.",
+                  "showLabel": false,
+                  "layout": "inline",
+                  "labelBold": false
+                }
+              }
+            ]
+          },
+          {
+            "id": "c11",
+            "widthPct": 33,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b11",
+                "type": "amountInWords",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "label": "Amount in words",
+                  "showLabel": false
+                }
+              },
+              {
+                "id": "b12",
+                "type": "amountInWords",
+                "style": {},
+                "hideIfEmpty": false,
+                "props": {
+                  "label": "Rupees",
+                  "showLabel": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s7",
+        "style": {},
+        "columns": [
+          {
+            "id": "c12",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b13",
+                "type": "field",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "path": "custom.cf_po_number",
+                  "label": "PO Number",
+                  "showLabel": true,
+                  "layout": "inline",
+                  "labelBold": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

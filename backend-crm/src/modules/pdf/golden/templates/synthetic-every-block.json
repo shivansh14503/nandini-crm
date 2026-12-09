@@ -1,0 +1,837 @@
+{
+  "name": "synthetic-every-block",
+  "kind": "template",
+  "document": {
+    "version": 1,
+    "page": {
+      "size": "A4",
+      "orientation": "portrait",
+      "margins": {
+        "top": 12,
+        "right": 10,
+        "bottom": 18,
+        "left": 10,
+        "header": 0,
+        "footer": 6
+      },
+      "headerOn": "everyPage"
+    },
+    "theme": {
+      "accentColor": "#1d4ed8",
+      "textColor": "#1f2937",
+      "fontSize": 9.5,
+      "lineHeight": 1.4,
+      "companyName": "Nandini Infosys Pvt. Ltd.",
+      "companyAddress": "Line 1\nCity - 395002",
+      "companyPhone": "+91 261 000 0000",
+      "companyEmail": "",
+      "companyGstin": "",
+      "companyWebsite": "",
+      "logoAssetKey": "logo-1"
+    },
+    "header": [
+      {
+        "id": "s1",
+        "style": {},
+        "columns": [
+          {
+            "id": "c1",
+            "widthPct": 30,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b1",
+                "type": "image",
+                "style": {},
+                "props": {
+                  "source": "logo",
+                  "widthMm": 0,
+                  "heightMm": 18,
+                  "align": "left",
+                  "alt": "Logo"
+                }
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "widthPct": 70,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b2",
+                "type": "title",
+                "style": {
+                  "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "level": 1,
+                  "content": {
+                    "type": "doc",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Quotation "
+                          },
+                          {
+                            "type": "field",
+                            "attrs": {
+                              "path": "quotation.code"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "body": [
+      {
+        "id": "s2",
+        "style": {},
+        "columns": [
+          {
+            "id": "c3",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b3",
+                "type": "title",
+                "style": {
+                  "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "level": 1,
+                  "content": {
+                    "type": "doc",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Title"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "style": {},
+        "columns": [
+          {
+            "id": "c4",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b4",
+                "type": "text",
+                "style": {
+                  "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "content": {
+                    "type": "doc",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Write something here."
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s4",
+        "style": {},
+        "columns": [
+          {
+            "id": "c5",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b5",
+                "type": "divider",
+                "style": {
+                  "margin": {
+                    "top": 2,
+                    "right": 0,
+                    "bottom": 2,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "thickness": 1,
+                  "lineStyle": "solid",
+                  "color": "#cbd5e1",
+                  "widthPct": 100
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s5",
+        "style": {},
+        "columns": [
+          {
+            "id": "c6",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b6",
+                "type": "spacer",
+                "style": {},
+                "props": {
+                  "heightMm": 6
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s6",
+        "style": {},
+        "columns": [
+          {
+            "id": "c7",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b7",
+                "type": "field",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "path": "quotation.code",
+                  "label": "Quotation No.",
+                  "showLabel": true,
+                  "layout": "inline",
+                  "labelBold": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s7",
+        "style": {},
+        "columns": [
+          {
+            "id": "c8",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b8",
+                "type": "detailsList",
+                "style": {},
+                "props": {
+                  "rows": [
+                    {
+                      "id": "r1",
+                      "path": "quotation.code",
+                      "label": "Quote No.",
+                      "hideIfEmpty": true
+                    },
+                    {
+                      "id": "r2",
+                      "path": "quotation.date",
+                      "label": "Date",
+                      "hideIfEmpty": true
+                    },
+                    {
+                      "id": "r3",
+                      "path": "quotation.validUntil",
+                      "label": "Valid Till",
+                      "hideIfEmpty": true
+                    }
+                  ],
+                  "labelWidthPct": 40,
+                  "valueBold": true,
+                  "bordered": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s8",
+        "style": {},
+        "columns": [
+          {
+            "id": "c9",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b9",
+                "type": "address",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "which": "billing",
+                  "title": "Bill To",
+                  "parts": {
+                    "street": true,
+                    "city": true,
+                    "state": true,
+                    "postalCode": true,
+                    "country": false
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s9",
+        "style": {},
+        "columns": [
+          {
+            "id": "c10",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b10",
+                "type": "lineItems",
+                "style": {
+                  "margin": {
+                    "top": 3,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "key": "srNo",
+                      "label": "Sr. No.",
+                      "visible": true,
+                      "align": "center",
+                      "widthPct": 6
+                    },
+                    {
+                      "key": "productName",
+                      "label": "Item Name",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "description",
+                      "label": "Description",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "note",
+                      "label": "Note",
+                      "visible": false,
+                      "align": "left"
+                    },
+                    {
+                      "key": "quantity",
+                      "label": "Qty",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 7
+                    },
+                    {
+                      "key": "rate",
+                      "label": "Rate",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 12
+                    },
+                    {
+                      "key": "grossAmount",
+                      "label": "Gross Amount",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 12
+                    },
+                    {
+                      "key": "discount",
+                      "label": "Discount",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 8
+                    },
+                    {
+                      "key": "taxRate",
+                      "label": "GST",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 7
+                    },
+                    {
+                      "key": "taxableAmount",
+                      "label": "Taxable Amount",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 13
+                    }
+                  ],
+                  "descriptionUnderName": true,
+                  "headerBackground": "accent",
+                  "headerColor": "#ffffff",
+                  "borderColor": "#cbd5e1",
+                  "borders": "grid",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "emptyText": "No line items"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s10",
+        "style": {},
+        "columns": [
+          {
+            "id": "c11",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b11",
+                "type": "totals",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "props": {
+                  "rows": [
+                    {
+                      "key": "totalAmount",
+                      "label": "Gross Amount",
+                      "visible": false,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "totalDiscount",
+                      "label": "Discount",
+                      "visible": false,
+                      "hideIfZero": true
+                    },
+                    {
+                      "key": "subtotal",
+                      "label": "Total Taxable Amount",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "lumpSumDiscount",
+                      "label": "Lump Sum Discount",
+                      "visible": true,
+                      "hideIfZero": true
+                    },
+                    {
+                      "key": "actualBeforeTax",
+                      "label": "Actual (Before Tax)",
+                      "visible": true,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "taxes",
+                      "label": "GST (a row per rate)",
+                      "visible": true,
+                      "hideIfZero": true
+                    },
+                    {
+                      "key": "totalTax",
+                      "label": "GST",
+                      "visible": false,
+                      "hideIfZero": false
+                    },
+                    {
+                      "key": "roundOffAmount",
+                      "label": "Round Off",
+                      "visible": true,
+                      "hideIfZero": true
+                    },
+                    {
+                      "key": "grandTotal",
+                      "label": "Grand Total",
+                      "visible": true,
+                      "hideIfZero": false
+                    }
+                  ],
+                  "highlightGrandTotal": true,
+                  "bordered": true,
+                  "labelWidthPct": 55
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s11",
+        "style": {},
+        "columns": [
+          {
+            "id": "c12",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b12",
+                "type": "amountInWords",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "label": "Amount in words",
+                  "showLabel": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s12",
+        "style": {},
+        "columns": [
+          {
+            "id": "c13",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b13",
+                "type": "terms",
+                "style": {
+                  "margin": {
+                    "top": 4,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "sections": [
+                    {
+                      "key": "remarks",
+                      "title": "Remarks",
+                      "visible": true
+                    },
+                    {
+                      "key": "paymentTerms",
+                      "title": "Payment Terms",
+                      "visible": true
+                    },
+                    {
+                      "key": "termsAndConditions",
+                      "title": "Terms & Conditions",
+                      "visible": true
+                    }
+                  ],
+                  "titleColor": "accent",
+                  "showTitles": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s13",
+        "style": {},
+        "columns": [
+          {
+            "id": "c14",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b14",
+                "type": "customFields",
+                "style": {
+                  "margin": {
+                    "top": 3,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "hideIfEmpty": true,
+                "props": {
+                  "title": "",
+                  "labelWidthPct": 35
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s14",
+        "style": {},
+        "columns": [
+          {
+            "id": "c15",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b15",
+                "type": "bankDetails",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "hideIfEmpty": true,
+                "props": {
+                  "title": "Bank Details",
+                  "accounts": "default",
+                  "rows": [
+                    {
+                      "key": "accountName",
+                      "label": "Account Name",
+                      "visible": true
+                    },
+                    {
+                      "key": "bankName",
+                      "label": "Bank Name",
+                      "visible": true
+                    },
+                    {
+                      "key": "accountNo",
+                      "label": "Account No",
+                      "visible": true
+                    },
+                    {
+                      "key": "ifscCode",
+                      "label": "IFSC Code",
+                      "visible": true
+                    },
+                    {
+                      "key": "bankAddress",
+                      "label": "Bank Address",
+                      "visible": true
+                    },
+                    {
+                      "key": "typeOfAccount",
+                      "label": "Type Of Account",
+                      "visible": false
+                    },
+                    {
+                      "key": "upiId",
+                      "label": "UPI ID",
+                      "visible": false
+                    },
+                    {
+                      "key": "swiftCode",
+                      "label": "SWIFT Code",
+                      "visible": false
+                    }
+                  ],
+                  "labelWidthPct": 35,
+                  "valueBold": false,
+                  "bordered": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s15",
+        "style": {},
+        "columns": [
+          {
+            "id": "c16",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b16",
+                "type": "pageBreak",
+                "style": {},
+                "props": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s16",
+        "style": {},
+        "columns": [
+          {
+            "id": "c17",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b17",
+                "type": "signature",
+                "style": {},
+                "props": {
+                  "heightMm": 18,
+                  "caption": "Authorised Signatory",
+                  "lineAbove": true,
+                  "align": "right"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s17",
+        "style": {},
+        "columns": [
+          {
+            "id": "c18",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b18",
+                "type": "image",
+                "style": {},
+                "props": {
+                  "source": "asset",
+                  "widthMm": 30,
+                  "heightMm": 0,
+                  "align": "right",
+                  "alt": "Logo",
+                  "assetKey": "asset-1"
+                }
+              }
+            ]
+          },
+          {
+            "id": "c19",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b19",
+                "type": "signature",
+                "style": {},
+                "props": {
+                  "heightMm": 18,
+                  "caption": "Authorised Signatory",
+                  "lineAbove": false,
+                  "align": "center",
+                  "assetKey": "sig-1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s18",
+        "style": {},
+        "columns": [
+          {
+            "id": "c20",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b20",
+                "type": "address",
+                "style": {},
+                "hideIfEmpty": true,
+                "props": {
+                  "which": "shipping",
+                  "title": "Ship To",
+                  "parts": {
+                    "street": true,
+                    "city": false,
+                    "state": true,
+                    "postalCode": false,
+                    "country": true
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "footer": [
+      {
+        "id": "s19",
+        "style": {},
+        "columns": [
+          {
+            "id": "c21",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b21",
+                "type": "pageNumber",
+                "style": {
+                  "textAlign": "right",
+                  "color": "#475569",
+                  "fontSize": 8
+                },
+                "props": {
+                  "format": "Page {page} of {total}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1404,6 +1404,22 @@ versions, Support tests them until it passes, and the creator closes it with the
 - [x] Step 6 — "Create Development Project" on an opportunity at Sales Stage PO, Advance Received or Closed Won (Q2;
       CRM-315, 2026-12-08): opens the New form filled in from the opportunity (system design §8.31).
 
+### Phase 21 — PDF template builder, industrial grade (P2, started 2026-12-09)
+
+Epic CRM-364. Plan: Claude Doc "PDF template builder: industrial-grade plan" (audit, phases 0–7, risks, open
+questions). The owner chose Phase 0, then 1 and 2, on the plan's default answers (Publish step; every product field
+plus per-line GST that adds up to the totals; old blocks kept with "Turn into table"; English, fixed fonts).
+
+- [x] PR 1 — golden render tests and the template export script (CRM-365, 2026-12-09; system design §6).
+- [ ] PR 2 — Draft and Publish (CRM-366).
+- [ ] PR 3 — version history: restore and side-by-side compare (CRM-367).
+- [ ] PR 4 — line-item data: product code, HSN/SAC, category, manufacturer, product custom fields, discount and GST
+      amounts per line (CRM-368).
+- [ ] PR 5 — cell parts in line-item columns and document v2 with its upgrade chain (CRM-369).
+- [ ] PR 6 — parts editor: drag fields onto columns, drag column headings (CRM-370).
+- [ ] PR 7–10 — Table block: model and renderer, canvas editing, settings (zones, repeat, totals, presets), Turn into
+      table (CRM-371 to CRM-374).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):
