@@ -43,7 +43,7 @@ export interface ExportHistoryItem {
     /** `ids`: selected records; `view`: everything the list's filters kept. */
     selection: 'ids' | 'view' | null;
     /** The file: `csv` / `xlsx` when the server built it (DAT-05 PR B), `pdf` for a report's PDF (CRM-336); null for the browser-built CSV of older entries. */
-    format: 'csv' | 'xlsx' | 'pdf' | null;
+    format: 'csv' | 'xlsx' | 'pdf' | 'zip' | null;
     /** The admin's export field set it used (null: every field, or older entries). */
     fieldSet: string | null;
     ipAddress: string | null;
@@ -86,7 +86,7 @@ export function toExportHistoryItem(row: AuditRow): ExportHistoryItem {
         truncated: c.truncated === true,
         limitedBy,
         selection: c.selection === 'ids' || c.selection === 'view' ? c.selection : null,
-        format: c.format === 'csv' || c.format === 'xlsx' || c.format === 'pdf' ? c.format : null,
+        format: c.format === 'csv' || c.format === 'xlsx' || c.format === 'pdf' || c.format === 'zip' ? c.format : null,
         fieldSet: typeof c.fieldSet === 'string' && c.fieldSet ? c.fieldSet : null,
         ipAddress: row.ipAddress,
     };
