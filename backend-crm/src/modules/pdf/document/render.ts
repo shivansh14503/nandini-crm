@@ -216,15 +216,26 @@ function lineItemText(item: Record<string, unknown>, key: string): string {
 }
 
 /**
+ * Whether a cell part prints anything for a line item: a value, or its fallback text. Printed parts are the cell's
+ * element children in order, which is how the builder finds the part under the pointer.
+ */
+export function cellPartPrints(item: Record<string, unknown>, part: Pick<CellPart, 'key' | 'fallback'>): boolean {
+    return !isEmptyCell(item, part.key) || Boolean(part.fallback);
+}
+
+/**
  * A cell part (CRM-369): its label and value in its own colour, size and weight, `below` on a line just under what
- * comes before it, `inline` after it on the same line. Nothing when the line item has no value for it.
+ * comes before it, `inline` after it on the same line (after its separator, a space by default). When the line item
+ * has no value for it, its fallback text, or nothing.
  */
 function cellPartHtml(item: Record<string, unknown>, part: CellPart, theme: Theme): string {
-    if (isEmptyCell(item, part.key)) return '';
+    if (!cellPartPrints(item, part)) return '';
+    const empty = isEmptyCell(item, part.key);
     const color = resolveColor(part.color, theme);
     const css = `${color ? `color:${color};` : ''}${part.sizePct !== 100 ? `font-size:${num(part.sizePct / 100)}em;` : ''}${part.bold ? 'font-weight:700;' : ''}${part.italic ? 'font-style:italic;' : ''}`;
-    const inner = `${escapeHtml(part.label)}${lineItemText(item, part.key)}`;
-    return part.placement === 'below' ? `<div style="${css}margin-top:0.5mm">${inner}</div>` : ` <span${css ? ` style="${css}"` : ''}>${inner}</span>`;
+    const inner = `${escapeHtml(part.label)}${empty ? escapeHtml(part.fallback ?? '') : lineItemText(item, part.key)}`;
+    if (part.placement === 'below') return `<div style="${css}margin-top:0.5mm">${inner}</div>`;
+    return `${escapeHtml(part.separator ?? ' ')}<span${css ? ` style="${css}"` : ''}>${inner}</span>`;
 }
 
 function lineItemsHtml(block: BlockOf<'lineItems'>, ctx: RenderContext, theme: Theme): BlockRender {

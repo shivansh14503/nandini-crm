@@ -11,6 +11,7 @@ import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 import { QUOTATION_FACTORY } from '../systemTemplates/types.js';
 import {
     blankDocument,
+    cellPartPrints,
     cloneSection,
     collectDocumentAssetKeys,
     createBlock,
@@ -512,6 +513,45 @@ describe('document upgrades and cell parts (CRM-369)', () => {
             validateDocumentRefs(documentSchema.parse(docWith([items])), refs).map((i) => i.message),
             ['Unknown line-item field "productCustom.gone" in the Remark column.'],
         );
+    });
+});
+
+describe('cell part separators and fallback text (CRM-370)', () => {
+    const part = (key: string, extra: Partial<CellPart> = {}): CellPart => ({ id: `p-${key}`, key, label: '', placement: 'inline', sizePct: 100, bold: false, italic: false, ...extra });
+    const tableWith = (parts: CellPart[]) => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        items.props.columns = [{ key: 'productName', label: 'Item', visible: true, align: 'left', parts }];
+        return renderBlock(items, ctx, DEFAULT_THEME, pdf);
+    };
+
+    it('puts an inline part after its separator (a space when none is set)', () => {
+        assert.match(tableWith([part('manufacturer', { separator: ' | ' })]), /Switch \| <span>Cisco<\/span><\/td>/);
+        assert.match(tableWith([part('manufacturer', { separator: '' })]), /Switch<span>Cisco<\/span><\/td>/);
+        assert.match(tableWith([part('manufacturer')]), /Switch <span>Cisco<\/span><\/td>/);
+        assert.match(tableWith([part('manufacturer', { separator: '<b>' })]), /Switch&lt;b&gt;<span>/, 'escaped');
+    });
+
+    it('prints the fallback text (after the label) when the line item has no value, and nothing without one', () => {
+        const withFallback = tableWith([part('note', { placement: 'below', label: 'Note: ', fallback: '-' })]);
+        assert.match(withFallback, /Configuration<div style="margin-top:0\.5mm">Note: -<\/div><\/td>/);
+        assert.match(withFallback, /Includes mounting kit<\/div>/, 'a filled value still prints itself');
+        assert.match(tableWith([part('note', { placement: 'below' })]), /Configuration<\/td>/);
+    });
+
+    it('tells the builder which parts print for a line item', () => {
+        assert.equal(cellPartPrints({ note: '' }, { key: 'note' }), false);
+        assert.equal(cellPartPrints({ note: '' }, { key: 'note', fallback: 'None' }), true);
+        assert.equal(cellPartPrints({ productCustom: { warranty: '1 year' } }, { key: 'productCustom.warranty' }), true);
+    });
+
+    it('keeps separator and fallback within their limits', () => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        items.props.columns[0].parts = [part('hsnCode', { separator: 'x'.repeat(11) })];
+        assert.equal(documentSchema.safeParse(docWith([items])).success, false);
+        items.props.columns[0].parts = [part('hsnCode', { fallback: 'x'.repeat(41) })];
+        assert.equal(documentSchema.safeParse(docWith([items])).success, false);
+        items.props.columns[0].parts = [part('hsnCode', { separator: ' / ', fallback: 'n/a' })];
+        assert.equal(documentSchema.safeParse(docWith([items])).success, true);
     });
 });
 

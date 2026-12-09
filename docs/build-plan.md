@@ -1417,7 +1417,9 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
       amounts per line, and the Add column picker (CRM-368, 2026-12-09; system design §6).
 - [x] PR 5 — cell parts in line-item columns and document v2 with its upgrade chain, with the "Fields in this cell"
       editor in the column settings (CRM-369, 2026-12-09; system design §6).
-- [ ] PR 6 — on the page: drag fields onto columns, drag column headings, select a cell part to style it (CRM-370).
+- [x] PR 6 — on the page: click a column to select it, drag headings to move columns, drag fields (from the panel's
+      Fields chips or out of a cell) next to a heading or onto a column's cells, fold a column into another's cells;
+      part separators and "when empty" text; Move menu as the non-drag way (CRM-370, 2026-12-09; system design §6).
 - [ ] PR 7–10 — Table block: model and renderer, canvas editing, settings (zones, repeat, totals, presets), Turn into
       table (CRM-371 to CRM-374).
 

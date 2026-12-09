@@ -17,17 +17,20 @@ import {
     type Over,
 } from '@dnd-kit/core';
 import { Box, Typography } from '@mui/material';
-import { BLOCK_LABELS, cloneBlock, cloneSection, createBlock, createSection, type Band, type Block, type BlockFactoryInput, type BlockType, type Section } from '@/lib/pdf-document';
+import { BLOCK_LABELS, cloneBlock, cloneSection, createBlock, createSection, type Band, type Block, type BlockFactoryInput, type BlockType, type LineItemsDrop, type Section } from '@/lib/pdf-document';
 import type { PdfSavedItem } from '@/types/pdfTemplate.types';
 import { BLOCK_ICONS } from '../blockMeta';
+import { dropAt, lineItemsTable } from '../canvas/lineItemsDom';
 import { PREBUILT_LAYOUTS } from '../layouts';
 import { BAND_LABELS, blockAllowedIn, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlock, moveSection } from '../state/docOps';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
+import { useLineItemsDrop } from '../state/useLineItemsDrop';
 
 /**
  * Drag and drop for the builder. Draggables carry a `DragSource`; droppables a `DropZone`. Block-like drags
  * (palette blocks, saved blocks, canvas blocks) target blocks / columns / bands; section-like drags target
  * sections / bands. The insertion point comes from the pointer: above or below the middle of the hovered item.
+ * A line-item field from the panel targets a Line items table: next to a heading or on a column's cells (CRM-370).
  */
 
 export type DragSource =
@@ -36,12 +39,17 @@ export type DragSource =
     | { source: 'layout'; layoutKey: string; label: string }
     | { source: 'saved'; item: PdfSavedItem }
     | { source: 'canvas-section'; sectionId: string; label: string }
-    | { source: 'canvas-block'; blockId: string; blockType: BlockType };
+    | { source: 'canvas-block'; blockId: string; blockType: BlockType }
+    | { source: 'line-item-field'; key: string; label: string };
 
-export type DropZone = { target: 'block'; blockId: string; columnId: string } | { target: 'column'; columnId: string } | { target: 'section'; sectionId: string; band: Band } | { target: 'band'; band: Band };
+export type DropZone = { target: 'block'; blockId: string; columnId: string; blockType: BlockType } | { target: 'column'; columnId: string } | { target: 'section'; sectionId: string; band: Band } | { target: 'band'; band: Band };
 
 /** Where the current drag would land (drawn as an insertion line). */
-export type DropTarget = { kind: 'block'; columnId: string; index: number } | { kind: 'section'; band: Band; index: number } | { kind: 'newSection'; band: Band; index: number };
+export type DropTarget =
+    | { kind: 'block'; columnId: string; index: number }
+    | { kind: 'section'; band: Band; index: number }
+    | { kind: 'newSection'; band: Band; index: number }
+    | { kind: 'lineItems'; blockId: string; drop: LineItemsDrop };
 
 const isBlockDrag = (s: DragSource): boolean =>
     s.source === 'palette-block' || s.source === 'canvas-block' || (s.source === 'saved' && s.item.content.kind === 'block');
@@ -55,6 +63,8 @@ function dragLabel(s: DragSource): { label: string; icon: React.ReactNode } {
         }
         case 'saved':
             return { label: s.item.name, icon: null };
+        case 'line-item-field':
+            return { label: s.label, icon: null };
         default:
             return { label: s.label, icon: null };
     }
@@ -71,12 +81,13 @@ const collision: CollisionDetection = ({ active, droppableContainers, droppableR
     const source = active.data.current as DragSource | undefined;
     if (!source || !pointerCoordinates) return [];
     const blockDrag = isBlockDrag(source);
+    const fieldDrag = source.source === 'line-item-field';
     let best: { id: string | number; area: number } | null = null;
     for (const container of droppableContainers) {
         const zone = container.data.current as DropZone | undefined;
         const rect = droppableRects.get(container.id);
         if (!zone || !rect) continue;
-        const accepts = blockDrag ? zone.target !== 'section' : zone.target === 'section' || zone.target === 'band';
+        const accepts = fieldDrag ? zone.target === 'block' && zone.blockType === 'lineItems' : blockDrag ? zone.target !== 'section' : zone.target === 'section' || zone.target === 'band';
         if (!accepts) continue;
         if (source.source === 'canvas-section' && zone.target === 'section' && zone.sectionId === source.sectionId) continue;
         const { x, y } = pointerCoordinates;
@@ -87,15 +98,20 @@ const collision: CollisionDetection = ({ active, droppableContainers, droppableR
     return best ? [{ id: best.id, data: { droppableContainer: droppableContainers.find((c) => c.id === best.id), value: best.area } }] : [];
 };
 
-function pointerY(active: Active, delta: { y: number }, activatorEvent: Event | null): number | null {
-    const start = activatorEvent && 'clientY' in activatorEvent ? (activatorEvent as PointerEvent).clientY : active.rect.current.initial ? active.rect.current.initial.top : null;
-    return start === null ? null : start + delta.y;
+function pointerAt(active: Active, delta: { x: number; y: number }, activatorEvent: Event | null): { x: number; y: number } | null {
+    if (activatorEvent && 'clientY' in activatorEvent) {
+        const e = activatorEvent as PointerEvent;
+        return { x: e.clientX + delta.x, y: e.clientY + delta.y };
+    }
+    const initial = active.rect.current.initial;
+    return initial ? { x: initial.left + delta.x, y: initial.top + delta.y } : null;
 }
 
 const below = (rect: ClientRect, y: number) => y > rect.top + rect.height / 2;
 
 export function BuilderDnd({ children }: { children: React.ReactNode }) {
     const { doc, edit } = useBuilder();
+    const dropOnTable = useLineItemsDrop();
     const { registry, notify, readOnly } = useBuilderEnv();
     const factory: BlockFactoryInput = useMemo(() => ({ lineItemColumns: registry.lineItemColumns }), [registry]);
     const [active, setActive] = useState<DragSource | null>(null);
@@ -104,10 +120,17 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
 
     const computeTarget = useCallback(
-        (over: Over | null, y: number | null, source: DragSource): DropTarget | null => {
-            if (!over || y === null) return null;
+        (over: Over | null, at: { x: number; y: number } | null, source: DragSource): DropTarget | null => {
+            if (!over || at === null) return null;
             const zone = over.data.current as DropZone | undefined;
             if (!zone) return null;
+            const { y } = at;
+            if (source.source === 'line-item-field') {
+                if (zone.target !== 'block') return null;
+                const table = lineItemsTable(document.querySelector(`[data-block-id="${CSS.escape(zone.blockId)}"]`));
+                const drop = table ? dropAt(table, at.x, at.y) : null;
+                return drop ? { kind: 'lineItems', blockId: zone.blockId, drop } : null;
+            }
             const blockDrag = isBlockDrag(source);
             if (zone.target === 'block') {
                 const at = findBlock(doc, zone.blockId);
@@ -134,7 +157,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
     const onDragMove = (e: DragMoveEvent) => {
         const source = e.active.data.current as DragSource | undefined;
         if (!source) return;
-        const next = computeTarget(e.over, pointerY(e.active, e.delta, e.activatorEvent), source);
+        const next = computeTarget(e.over, pointerAt(e.active, e.delta, e.activatorEvent), source);
         setTarget((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
 
@@ -145,9 +168,16 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
 
     const onDragEnd = (e: DragEndEvent) => {
         const source = e.active.data.current as DragSource | undefined;
-        const drop = source ? computeTarget(e.over, pointerY(e.active, e.delta, e.activatorEvent), source) : null;
+        const drop = source ? computeTarget(e.over, pointerAt(e.active, e.delta, e.activatorEvent), source) : null;
         finish();
         if (!source || !drop || readOnly) return;
+
+        // A line-item field onto a Line items table
+        if (source.source === 'line-item-field') {
+            if (drop.kind === 'lineItems') dropOnTable(drop.blockId, { kind: 'field', key: source.key }, drop.drop);
+            return;
+        }
+        if (drop.kind === 'lineItems') return;
 
         // Block-like drags
         if (isBlockDrag(source)) {
