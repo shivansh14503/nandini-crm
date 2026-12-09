@@ -965,7 +965,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P3 Lead intake (M1) | ORG-02, AUT-02 (leads), INT-07, INT-01, SAL-05, SYS-02 | An IndiaMART enquiry becomes a de-duplicated lead within minutes, assigned round robin to someone at work, and the job shows in the jobs monitor | 21 PRs |
 | P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was removed, then brought back on 2026-12-09 (CRM-335); COM-01 moved to P8 | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
-| P8 Automation (M2) | SYS-01, SYS-03, COM-02, COM-01, AUT-01, RPT-04 | An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
+| P8 Automation (M2) | SYS-01, SYS-03, COM-02, COM-01, AUT-01, RPT-04 | **Done** 2026-12-09 (also report PDF export, CRM-336). An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
 | P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
 | P10 Service desk (M2) | SVC-01, AUT-02 (tickets), AUT-04, SVC-02 | An email to support opens a ticket, assigned to a team, with an SLA timer that escalates on breach | 18 PRs |
 | P11 Security depth (M2) | SEC-06, SEC-09, SEC-08 | A role can't see commission anywhere: screens, exports, search, PDFs or reports | 16 PRs |
@@ -1359,9 +1359,11 @@ stays. Earlier entries below that mention partner companies are history.
 - [x] RPT-03 Standard reports — M, Must, P5. Jira CRM-321, done 2026-12-08: eight ready-made reports on the Reports
       page (read only, Save a copy; system-design §8.32), a `due` date grouping, and Sign-ins by user for Monitoring
       admins.
-- [ ] RPT-04 Scheduled reports — M, Should, P8. Jira CRM-343: backend done 2026-12-09 (`ReportSchedule`, the
-      `crm-scheduled-reports` sweep, `/api/report-schedules`, email template `scheduled_report`; system-design §8.38);
-      the Reports › Scheduled page follows.
+- [x] RPT-04 Scheduled reports — M, Should, P8. Jira CRM-343, done 2026-12-09: reports (PDF, Excel, CSV) and
+      dashboards (PDF) emailed daily, on working days, weekly or monthly to people and roles, each person's file run
+      with their own access (`ReportSchedule`, the `crm-scheduled-reports` sweep, `/api/report-schedules`, email
+      template `scheduled_report`); Reports › Scheduled with a run log, and Schedule on reports and dashboards
+      (system-design §8.38).
 
 **Mobile and field work (MOB)**
 - [ ] MOB-01 Installable app and push — M, Later, P13

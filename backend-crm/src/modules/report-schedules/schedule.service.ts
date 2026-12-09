@@ -5,6 +5,7 @@ import { auditService, diffRecords } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
+import { STARTER_DASHBOARD_ID, STARTER_DASHBOARD_NAME } from '../dashboards/dashboard.definition.js';
 import type { ReportModule } from '../reports/report.definition.js';
 import { standardReports } from '../reports/report.standard.js';
 import { hasAdminArea } from '../shared/accessControl.js';
@@ -159,7 +160,7 @@ async function toDtos(rows: ReportSchedule[]): Promise<ReportScheduleDto[]> {
     return rows.map((row) => {
         const target =
             row.targetKind === 'dashboard'
-                ? { name: dashboardById.get(row.targetId)?.name ?? null, module: null }
+                ? { name: row.targetId === STARTER_DASHBOARD_ID ? STARTER_DASHBOARD_NAME : (dashboardById.get(row.targetId)?.name ?? null), module: null }
                 : row.reportSource === 'standard'
                   ? { name: standard.get(row.targetId)?.name ?? null, module: standard.get(row.targetId)?.module ?? null }
                   : { name: savedById.get(row.targetId)?.name ?? null, module: (savedById.get(row.targetId)?.module as ReportModule | undefined) ?? null };

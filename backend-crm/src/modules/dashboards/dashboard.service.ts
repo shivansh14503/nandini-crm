@@ -13,6 +13,7 @@ import {
     LIST_WIDGET_ROWS,
     parseWidgets,
     STARTER_DASHBOARD_ID,
+    STARTER_DASHBOARD_NAME,
     STARTER_WIDGETS,
     WIDGET_VIEWS,
     widgetsSchema,
@@ -229,10 +230,8 @@ function summaryOf(row: DashboardRow, user: AuthUser, homeId: string): Dashboard
     return { id: row.id, name: row.name, scope: row.scope as DashboardScope, canEdit: mayEditDashboard(row, user, managesRoleDashboards(user)), isHome: row.id === homeId };
 }
 
-const STARTER_NAME = 'Starter dashboard';
-
 function starterSummary(homeId: string): DashboardSummaryDto {
-    return { id: STARTER_DASHBOARD_ID, name: STARTER_NAME, scope: 'starter', canEdit: false, isHome: homeId === STARTER_DASHBOARD_ID };
+    return { id: STARTER_DASHBOARD_ID, name: STARTER_DASHBOARD_NAME, scope: 'starter', canEdit: false, isHome: homeId === STARTER_DASHBOARD_ID };
 }
 
 async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto, keyof DashboardSummaryDto | 'widgets'>, widgets: Widget[], user: AuthUser): Promise<DashboardDto> {

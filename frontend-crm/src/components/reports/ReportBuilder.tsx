@@ -29,6 +29,7 @@ import { fmtCount } from '@/utils/formats';
 import { SummaryChart, SummaryTableView, TableResultView } from './ReportResults';
 import { SummarySetup, TableSetup } from './ReportSetupPanel';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
+import { ScheduleButton } from './schedules/ScheduleButton';
 import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withCriteria } from './reportUi';
 
 /**
@@ -230,6 +231,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                             </Menu>
                         </>
                     )}
+                    {report && <ScheduleButton preset={{ targetKind: 'report', reportSource: report.standard ? 'standard' : 'saved', targetId: report.id, name: report.name }} />}
                     {report?.isOwner && (
                         <>
                             <Button variant="outlined" onClick={() => setDialog({ kind: 'delete' })} sx={{ ...secondaryButtonSx, minHeight: 36, '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' } }}>

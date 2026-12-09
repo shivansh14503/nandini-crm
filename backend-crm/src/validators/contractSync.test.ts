@@ -104,6 +104,7 @@ import { QUOTATION_SETTINGS } from '../modules/quotation-settings/quotationSetti
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
 import * as WF from '../modules/workflows/workflow.constants.js';
+import * as RS from '../modules/report-schedules/schedule.core.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, HUB_CONNECTORS } from '../modules/integrations/connector.catalog.js';
@@ -1065,6 +1066,11 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(frontend.RUN_OUTCOMES, [...WF.RUN_OUTCOMES]);
         for (const key of ['MAX_ACTIONS', 'MAX_WATCHED_FIELDS', 'MAX_DATE_OFFSET_DAYS', 'MAX_DUE_DAYS', 'DEFAULT_DAILY_CAP', 'MAX_DAILY_CAP', 'MAX_NOTIFY_USERS', 'MAX_NOTIFY_ROLES'] as const)
             assert.equal(frontend[key], WF[key], key);
+    });
+    it('frontend types/reportSchedule.types.ts matches the scheduled report targets, formats, frequencies and limits (RPT-04)', async () => {
+        const frontend = await loadFrontend<Record<string, unknown>>('types/reportSchedule.types.ts');
+        for (const key of ['SCHEDULE_TARGETS', 'REPORT_SOURCES', 'SCHEDULE_FORMATS', 'SCHEDULE_FREQUENCIES', 'RUN_OUTCOMES'] as const) assert.deepEqual(frontend[key], [...RS[key]], key);
+        for (const key of ['LAST_DAY_OF_MONTH', 'MAX_MONTH_DAY', 'MAX_SCHEDULES_PER_USER', 'MAX_RECIPIENT_USERS', 'MAX_RECIPIENT_ROLES'] as const) assert.equal(frontend[key], RS[key], key);
     });
     it('frontend types/integration.types.ts matches the connector catalog (INT-07)', async () => {
         const frontend = await loadFrontend<{
