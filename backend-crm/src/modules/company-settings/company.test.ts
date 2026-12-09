@@ -31,6 +31,7 @@ const company = (overrides: Partial<CompanyDto> = {}): CompanyDto => ({
     city: '',
     state: '',
     postalCode: '',
+    quotationPdfTemplateId: null,
     isActive: true,
     sortOrder: 10,
     bankAccounts: [],
@@ -107,6 +108,12 @@ describe('saveCompanySchema', () => {
         assert.equal(parsed.pan, undefined);
         assert.equal(parsed.website, undefined);
         assert.equal(saveCompanySchema.safeParse({ companyName: '' }).success, false);
+    });
+
+    it('keeps the Quotation PDF template id; blank means the default template (CRM-355)', () => {
+        assert.equal(saveCompanySchema.parse({ companyName: 'A', quotationPdfTemplateId: ' t1 ' }).quotationPdfTemplateId, 't1');
+        assert.equal(saveCompanySchema.parse({ companyName: 'A', quotationPdfTemplateId: '' }).quotationPdfTemplateId, undefined);
+        assert.equal(saveCompanySchema.parse({ companyName: 'A', quotationPdfTemplateId: null }).quotationPdfTemplateId, undefined);
     });
 
     it('checks GSTIN, PAN, PIN code and website and uppercases the tax ids', () => {

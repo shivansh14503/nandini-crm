@@ -11,7 +11,6 @@ import { companyService, type BankAccountDto, type IssuerDetails } from '../../c
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, EXCHANGE_RATE_DECIMALS } from '../../currencies/currency.catalog.js';
-import { quotationSettingsService } from '../../quotation-settings/quotationSettings.service.js';
 import type { PdfAddress, PdfContext, PdfLineItem } from '../pdf.types.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
 
@@ -288,7 +287,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         updatedAt: row.updatedAt,
         fileBaseName: fileBaseName(code, row.organizationName, row.contact),
         title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
-        preferredTemplateId: await quotationSettingsService.pdfTemplateFor(row.company),
+        preferredTemplateId: await companyService.quotationPdfTemplateFor(row.company),
     };
 }
 

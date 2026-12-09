@@ -33,7 +33,6 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
-import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -157,11 +156,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'company-details',
         area: 'company',
         title: 'Company Details',
-        description: 'Manage your principal company and branch companies: GSTIN, PAN, address and contact details. Quotations are issued from one of them and print its details; the principal company’s state decides IGST or CGST + SGST.',
+        description: 'Manage your principal company and branch companies: GSTIN, PAN, address and contact details. Quotations are issued from one of them and print its details with its own PDF template; the principal company’s state decides IGST or CGST + SGST.',
         icon: <ApartmentOutlinedIcon />,
         href: ROUTES.COMPANY_DETAILS,
         highlights: ['Principal company', 'Branches', 'Company State', 'GST'],
-        keywords: ['system settings', 'gstin', 'pan', 'address', 'logo', 'branch', 'igst', 'cgst', 'sgst'],
+        keywords: ['system settings', 'gstin', 'pan', 'address', 'logo', 'branch', 'igst', 'cgst', 'sgst', 'quotation pdf template', 'issuing company'],
     },
     {
         key: 'company-formats',
@@ -272,21 +271,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         settings: [
             { label: 'Lead rating rules', href: ROUTES.RATING_RULES_FOR('leads'), keywords: ['hot', 'warm', 'cold'] },
             { label: 'Opportunity response rules', href: ROUTES.RATING_RULES_FOR('opportunities'), keywords: ['customer response', 'sales stage'] },
-        ],
-    },
-    // Sales setup
-    {
-        key: 'quotation-settings',
-        area: 'sales',
-        title: 'Quotation Settings',
-        description: 'Whether new opportunities start with Round Off on; for each issuing company the PDF template its quotations print with and the validation period, terms and payment terms a new quotation starts with; and the library of Terms & Condition and Payment Terms texts.',
-        icon: <RequestQuoteOutlinedIcon />,
-        href: ROUTES.ADMIN_QUOTATION_SETTINGS,
-        highlights: ['Round Off', 'Per-company defaults', 'PDF template', 'Terms library'],
-        keywords: ['quotation defaults', 'quote settings', 'round off', 'terms and conditions', 'payment terms', 'validity', 'validation period', 'issuing company', 'pdf template'],
-        settings: [
-            { label: 'Quotation defaults', href: ROUTES.ADMIN_QUOTATION_SETTINGS, keywords: ['round off', 'issuing company', 'pdf template', 'validity'] },
-            { label: 'Terms library', href: `${ROUTES.ADMIN_QUOTATION_SETTINGS}?tab=terms`, keywords: ['terms and conditions', 'payment terms', 'terms template'] },
         ],
     },
     // Service setup

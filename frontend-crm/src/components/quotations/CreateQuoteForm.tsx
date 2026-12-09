@@ -53,8 +53,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { DEFAULT_CURRENCY } from '@/lib/line-items';
 import { useQuotationRevisionRules } from './quotationRevisions';
-import { useIssuingCompanyDefaults } from './useIssuingCompanyDefaults';
-import { useQuotationPdfTemplate } from '@/hooks/queries/useQuotationSettings';
+import { useQuotationPdfTemplate } from '@/hooks/queries/useCompanySettings';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
 export interface CreateQuoteFormProps {
@@ -340,7 +339,7 @@ export function CreateQuoteForm({
     const queryClient = useQueryClient();
     const editedId = isEdit ? quotationId : undefined;
     const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
-    // Prints with its issuing company's template unless the user picks another (SAL-01).
+    // Prints with its issuing company's template unless the user picks another (Company Details, CRM-355).
     const companyTemplateId = useQuotationPdfTemplate(quotation?.company);
     // Revise (CRM-349): the organization's and contact's current values, which replace the copy the revised version
     // was saved with (that version keeps it). `null` until they have loaded for the quotation's links.
@@ -379,8 +378,6 @@ export function CreateQuoteForm({
         };
     }, [customerKey, quotation, currentCustomer?.key, queryClient, reset, methods]);
     const loading = isEdit ? load.loading || (isRevise && currentCustomer?.key !== customerKey) : creatingFromOpportunity;
-    // A new quotation starts with its issuing company's terms (Admin › Quotation Settings, SAL-01).
-    useIssuingCompanyDefaults(methods, { enabled: mode === 'create', ready: !loading, keep: quoteDefaultsKeep(initialData) });
     const quotationMissing = Boolean(editedId) && quotationQuery.data === null;
     const quotationLoadError = Boolean(editedId) && quotationQuery.isError && quotationQuery.data === undefined ? quotationQuery.error : null;
     useEffect(() => {

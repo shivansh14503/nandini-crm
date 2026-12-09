@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMPANY_SETTINGS_SYNC_ENTITY, companySettingsService } from '@/services/companySettings.service';
 import { notifyCrmUpdate } from '@/services/crmSync';
 import { ENV } from '@/config/env';
-import type { CompanySettingsDto, SaveCompanyPayload, SaveCompanySettingsPayload } from '@/types/companySettings.types';
+import { companyQuotationPdfTemplate, type CompanySettingsDto, type SaveCompanyPayload, type SaveCompanySettingsPayload } from '@/types/companySettings.types';
 import { DOCUMENT_SERIES_QUERY_KEY } from './useDocumentSeries';
 import { FORM_CONFIGS_QUERY_KEY } from './useFormConfigs';
 
@@ -84,6 +84,12 @@ export function useCompanies({ enabled = true }: { enabled?: boolean } = {}) {
         staleTime: COMPANY_SETTINGS_STALE_MS,
         enabled,
     });
+}
+
+/** The PDF template a quotation issued from `company` prints with unless the user picks another (Company Details, CRM-355); null = the default. */
+export function useQuotationPdfTemplate(company: string | null | undefined): string | null {
+    const { data } = useCompanies();
+    return companyQuotationPdfTemplate(data, company);
 }
 
 /**

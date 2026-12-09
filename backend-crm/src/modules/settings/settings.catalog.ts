@@ -14,6 +14,5 @@ import '../business-hours/businessHours.setting.js';
 import '../auto-assignment/autoAssign.setting.js';
 import '../currencies/currencies.setting.js';
 import '../development-projects/devProject.reminders.setting.js';
-import '../quotation-settings/quotationSettings.setting.js';
 import '../notifications/notificationCenter.setting.js';
 import '../customer-emails/customerEmail.setting.js';

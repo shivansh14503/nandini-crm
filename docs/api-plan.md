@@ -698,11 +698,10 @@ password only as `passwordSaved` (CRM-149).
 
 **Form & dropdown customisation** — `/form-configs` (`GET /` is open to every signed-in user)
 
-Writes need the Customization admin area, with two exceptions checked by the service (`formConfig.access.ts`): an
-Automation admin may `PATCH` an option's rule meta keys only (Rating & Response Rules pages), and a Sales setup admin
-may add, `PATCH` (name, `isDefault`, `meta.description` only), reorder and delete the options of
-`quote_terms_template` and `quote_payment_terms` (Admin › Quotation Settings › Terms library, SAL-01, CRM-297).
-Anything else is `403`.
+Writes need the Customization admin area, with one exception checked by the service (`formConfig.access.ts`): an
+Automation admin may `PATCH` an option's rule meta keys only (Rating & Response Rules pages). Anything else is `403`.
+The Terms & Condition and Payment Terms texts are the options of `quote_terms_template` / `quote_payment_terms`
+(`meta.description`), edited in the Form Builder's Dropdown Manager.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -813,8 +812,8 @@ formatters are `backend-crm/src/modules/company-formats/core/displayFormats.ts`,
 | PUT | `/` 🔐 | `{ fyStartMonth }` (1-12, ORG-01) → `{ success, data, message: 'Company details saved' }`. `400` on `fyStartMonth` "Pick the month the financial year starts." Audited `CompanySettings UPDATE` when it changed. Document Series numbering follows it at once; numbers already issued never change |
 | PUT | `/logo` 🔐 | `{ fileName, mimeType: 'image/png' \| 'image/jpeg' \| 'image/webp', data }` (base64 or a data URI, at most 1 MB; its own 2 MB JSON limit) → `'Logo saved'`. The type is checked against the bytes (`400` "Only PNG, JPEG or WebP images are allowed.", "The logo can be at most 1 MB.", or on `mimeType` when the bytes are another type). Audited (`logo` from / to the file name) |
 | DELETE | `/logo` 🔐 | Back to the built-in logo → `'Logo removed'`. Audited; no logo → no write |
-| GET | `/companies` | Any signed-in user (Jira CRM-195): `Company[]`, principal first, then branches in the order added, inactive included. Each: `{ id, kind: 'principal' \| 'branch', companyName, gstin, pan, phone, email, website, address, city, state, postalCode, isActive, sortOrder, bankAccounts, updatedBy, updatedAt }`, blanks as `''`; the principal's `state` is the Company State. `bankAccounts` (CRM-350): `{ id, accountName, bankName, accountNo, ifscCode, typeOfAccount, bankAddress, upiId, swiftCode, isDefault, isActive }[]` in the admin's order, inactive included |
-| POST | `/companies` 🔐 | `{ companyName, gstin?, pan?, phone?, email?, website?, address?, city?, state?, postalCode?, bankAccounts? }` → `201 'Company added'`. `bankAccounts` (CRM-350, at most 20) is the whole list in order and replaces the stored one (an `id` keeps a stored account, none adds one; omitted = unchanged): each `{ id?, accountName, bankName, accountNo, ifscCode, typeOfAccount?, bankAddress, upiId?, swiftCode?, isDefault?, isActive? }`; the server keeps one active account the default. `400` on `bankAccounts.<i>.<field>` (required name / bank / account no / IFSC Code / Bank Address (CRM-351), account no 6-18 letters or digits, IFSC format, UPI ID, SWIFT, the same account twice). A branch, or the principal while there is none. Adds the company as an Issuing Company option (`quote_company`, system option; the principal's is the default). `400` field errors (GSTIN / PAN / phone / email / website / 6-digit PIN; `state` "Pick an Indian state or union territory."; the principal's `state` is required); `409` on `companyName` when taken. Audited `Company CREATE` |
+| GET | `/companies` | Any signed-in user (Jira CRM-195): `Company[]`, principal first, then branches in the order added, inactive included. Each: `{ id, kind: 'principal' \| 'branch', companyName, gstin, pan, phone, email, website, address, city, state, postalCode, quotationPdfTemplateId, isActive, sortOrder, bankAccounts, updatedBy, updatedAt }`, blanks as `''`; the principal's `state` is the Company State. `bankAccounts` (CRM-350): `{ id, accountName, bankName, accountNo, ifscCode, typeOfAccount, bankAddress, upiId, swiftCode, isDefault, isActive }[]` in the admin's order, inactive included |
+| POST | `/companies` 🔐 | `{ companyName, gstin?, pan?, phone?, email?, website?, address?, city?, state?, postalCode?, quotationPdfTemplateId?, bankAccounts? }` → `201 'Company added'`. `quotationPdfTemplateId` (CRM-355): the Quotation PDF template its quotations print with (blank = the default); `400` on it unless an active QUOTATION template (a saved one that went inactive may be sent back unchanged). `bankAccounts` (CRM-350, at most 20) is the whole list in order and replaces the stored one (an `id` keeps a stored account, none adds one; omitted = unchanged): each `{ id?, accountName, bankName, accountNo, ifscCode, typeOfAccount?, bankAddress, upiId?, swiftCode?, isDefault?, isActive? }`; the server keeps one active account the default. `400` on `bankAccounts.<i>.<field>` (required name / bank / account no / IFSC Code / Bank Address (CRM-351), account no 6-18 letters or digits, IFSC format, UPI ID, SWIFT, the same account twice). A branch, or the principal while there is none. Adds the company as an Issuing Company option (`quote_company`, system option; the principal's is the default). `400` field errors (GSTIN / PAN / phone / email / website / 6-digit PIN; `state` "Pick an Indian state or union territory."; the principal's `state` is required); `409` on `companyName` when taken. Audited `Company CREATE` |
 | PUT | `/companies/:id` 🔐 | Same body → `'Company saved'`. A rename renames the Issuing Company option and every quotation / filter storing the old name (as a Dropdown Manager rename). The principal's `state` is saved as the Company State (above). `404`, `400`, `409` as above. Audited `Company UPDATE` |
 | PATCH | `/companies/:id/status` 🔐 | `{ isActive }`: a branch leaves / rejoins the Issuing Company options (quotations keep the name). `400` for the principal. Audited |
 | POST | `/companies/:id/make-principal` 🔐 | The company becomes the principal (and the option default); the old principal becomes a branch; its State becomes the Company State. `400` when it has no State. Audited on both companies |
@@ -1680,22 +1679,15 @@ viewer)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
 | PUT | `/api/dashboards/:id` | `{ name?, description? ('' / null clears), roleIds? (role dashboards), widgets?, updatedAt }` → `DashboardDto`. Scope can't change. 404 (can't open) · 403 (can open, can't change) · 400 (an added widget's report isn't open to the saver) · 409 `STALE_WRITE` |
 | DELETE | `/api/dashboards/:id` | → `{ id }`; homes pointing at it go back to the default. 404 · 403 |
 
-### 2.22 Quotation settings (SAL-01, Jira CRM-297)
+### 2.22 Issuing company's quotation PDF template (Jira CRM-355)
 
-Settings: the `sales.quotationSettings` setting (`GET / PUT /api/admin/settings/sales.quotationSettings`, Sales setup
-admin area, audited as Configuration): `{ roundOff: boolean, companies: { [companyId]: { pdfTemplateId,
-validationPeriodId, termsTemplateId, paymentTermsId } } }` (each id nullable, at most 200 companies). Default: Round Off
-on, no company defaults.
+Admin › Quotation Settings (SAL-01, CRM-297 / CRM-335) is gone: its Terms library duplicated the Form Builder's
+dropdowns, and its Round Off and per-company Validation Period / Terms / Payment Terms defaults were dropped
+(`GET /api/quotation-settings` and the `sales.quotationSettings` setting are removed). What stays is each company's
+`quotationPdfTemplateId` (Admin › Company Details, `/api/company-settings/companies`).
 
-| Method | Path | Notes |
-| --- | --- | --- |
-| GET | `/api/quotation-settings` | Any signed-in user. → `{ roundOff, companies: [{ companyId, companyName, pdfTemplateId, validationPeriod, termsTemplate, paymentTerms }] }`: active companies with at least one default, the option ids read as the options' current values (an option or template no longer active reads as `null`) |
-
-The Terms library tab edits the Terms & Condition and Payment Terms options through `/form-configs` (see Form &
-dropdown customisation: a Sales setup admin may write those two dropdowns).
-
-`GET /api/quotations/:id/pdf` without a `templateId` prints with the quotation's issuing company's
-template (matched by name like the issuer details) while it is active, else the module default.
+`GET /api/quotations/:id/pdf` without a `templateId` prints with the quotation's issuing company's template (matched
+by name like the issuer details) while it is active, else the module default.
 
 ### 2.23 Notification centre and browser notifications (COM-02, Jira CRM-338)
 

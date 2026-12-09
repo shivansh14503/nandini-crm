@@ -46,26 +46,21 @@ router.get('/', formConfigController.getAll);
 
 /** Dropdowns, fields and sections: the Customization admin area (SEC-10). */
 const admin = requireAdminArea('customization');
-/**
- * Option edits: Customization, Automation for the rule keys of an option's meta only, and Sales setup for the Terms
- * library's options (checked by the service).
- */
-const optionEditors = requireAdminArea('customization', 'automation', 'sales');
-/** Adding, deleting and reordering options: Customization, and Sales setup for the Terms library (checked by the service). */
-const optionWriters = requireAdminArea('customization', 'sales');
+/** Option edits: Customization, or Automation for the rule keys of an option's meta only (checked by the service). */
+const optionEditors = requireAdminArea('customization', 'automation');
 
 router.post('/categories', admin, formConfigController.createCategory);
 router.patch('/categories/:categoryKey', admin, validateRequest({ params: categoryKeyParamSchema }), formConfigController.updateCategory);
 router.delete('/categories/:categoryKey', admin, validateRequest({ params: categoryKeyParamSchema }), formConfigController.deleteCategory);
-router.post('/categories/:categoryKey/options', optionWriters, validateRequest({ params: categoryKeyParamSchema }), formConfigController.addOption);
+router.post('/categories/:categoryKey/options', admin, validateRequest({ params: categoryKeyParamSchema }), formConfigController.addOption);
 router.put(
     '/categories/:categoryKey/options/reorder',
-    optionWriters,
+    admin,
     validateRequest({ params: categoryKeyParamSchema }),
     formConfigController.reorderOptions,
 );
 router.patch('/options/:optionId', optionEditors, validateRequest({ params: optionIdParamSchema }), formConfigController.updateOption);
-router.delete('/options/:optionId', optionWriters, validateRequest({ params: optionIdParamSchema }), formConfigController.deleteOption);
+router.delete('/options/:optionId', admin, validateRequest({ params: optionIdParamSchema }), formConfigController.deleteOption);
 
 router.post('/fields', admin, formConfigController.createField);
 router.patch('/fields/:fieldId', admin, validateRequest({ params: fieldIdParamSchema }), formConfigController.updateField);
