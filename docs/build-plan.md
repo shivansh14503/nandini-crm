@@ -52,7 +52,8 @@ Each phase lists exit criteria so "done" is unambiguous.
 
 - [x] **Uploaded files protected** (CRM-340, 2026-12-09). File contents encrypted at rest (AES-256-GCM,
       `FILES_ENCRYPTION_KEY`, `npm run files:encrypt` for older files), opportunity files open only for who may see the
-      opportunity, the database connection encrypted by default in production (system-design §9.0). Next: virus
+      opportunity, the database connection encrypted by default in production (system-design §9.0); profile photos and PDF
+      template images encrypted the same way (CRM-342). Next: virus
       scanning of uploads, then moving file content out of SQL Server into object storage.
 - [x] **Server-side list paging** (performance point 1, CRM-152). Every `useList` loads pages in parallel and
       streams the first page (#141); Leads (#142), then Opportunities, Quotations, Contacts, Organizations, Products,

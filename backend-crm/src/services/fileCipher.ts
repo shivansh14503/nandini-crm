@@ -2,20 +2,26 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { SecretBoxError, type KeyRing } from './secretBox.js';
 
 /**
- * Encryption of uploaded file contents at rest (RecordFile.data, CRM-340). AES-256-GCM with its own key ring,
+ * Encryption of stored file contents at rest: uploaded record files (RecordFile, CRM-340), profile photos (UserPhoto)
+ * and PDF template images (PdfAsset, CRM-342). AES-256-GCM with its own key ring,
  * FILES_ENCRYPTION_KEY, written like INTEGRATIONS_ENCRYPTION_KEY (one base64 32-byte key, or `k2:<b64>,k1:<b64>` with
  * the first one active), so the key can be rotated without losing older files.
  *
- * Stored bytes: `iv (12 B) | auth tag (16 B) | ciphertext`. The key id goes in RecordFile.encKeyId (NULL = the file was
- * stored before encryption was switched on, and is served as it is). Every file is bound to its row through the AAD
- * `RecordFile:<id>`, so bytes copied into another row no longer open. Errors never carry the key or the content.
+ * Stored bytes: `iv (12 B) | auth tag (16 B) | ciphertext`. The key id goes in the row's `encKeyId` (NULL = stored before
+ * encryption was switched on, and served as it is). Every file is bound to its table and row through the AAD
+ * `<Table>:<id>` (`fileAad`), so bytes copied into another row no longer open. Errors never carry the key or the content.
  * `npm run files:encrypt` encrypts files stored before, and moves files to the active key after a rotation.
  */
 
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-export const recordFileAad = (id: string): string => `RecordFile:${id}`;
+/** The tables whose `data` column is encrypted, each with an `encKeyId` column. */
+export const ENCRYPTED_FILE_TABLES = ['RecordFile', 'UserPhoto', 'PdfAsset'] as const;
+export type EncryptedFileTable = (typeof ENCRYPTED_FILE_TABLES)[number];
+
+/** AAD binding a file's bytes to its table and row id. */
+export const fileAad = (table: EncryptedFileTable, id: string): string => `${table}:${id}`;
 
 /** Encrypts `plain` with the ring's active key; a fresh random IV for every file. */
 export function encryptBytes(ring: KeyRing, plain: Buffer, aad: string): { data: Buffer; keyId: string } {
@@ -56,13 +62,13 @@ export function configureFileCipher(ring: KeyRing | null): void {
 export const fileCipher = {
     ready: (): boolean => activeRing !== null,
     /** Encrypts with the active key, or returns the bytes as they are (keyId null) when no key is configured. */
-    seal(plain: Buffer, id: string): { data: Buffer; keyId: string | null } {
-        return activeRing ? encryptBytes(activeRing, plain, recordFileAad(id)) : { data: plain, keyId: null };
+    seal(plain: Buffer, aad: string): { data: Buffer; keyId: string | null } {
+        return activeRing ? encryptBytes(activeRing, plain, aad) : { data: plain, keyId: null };
     },
     /** The file's content: decrypted when it was stored encrypted (`keyId` set), else as stored. */
-    open(stored: Buffer, keyId: string | null, id: string): Buffer {
+    open(stored: Buffer, keyId: string | null, aad: string): Buffer {
         if (!keyId) return stored;
         if (!activeRing) throw new SecretBoxError('NOT_CONFIGURED', 'FILES_ENCRYPTION_KEY is not set.');
-        return decryptBytes(activeRing, keyId, stored, recordFileAad(id));
+        return decryptBytes(activeRing, keyId, stored, aad);
     },
 };

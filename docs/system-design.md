@@ -4098,12 +4098,14 @@ flowchart TB
 
 ### 9.0 Protecting stored data: file encryption and the database connection (CRM-340)
 
-Uploaded files (`RecordFile`: an opportunity's Upload Doc, development project files) live in SQL Server. Two layers
-protect them:
+Uploaded files (`RecordFile`: an opportunity's Upload Doc, development project files), profile photos (`UserPhoto`)
+and PDF template images (`PdfAsset`, CRM-342) live in SQL Server. Two layers protect them (the company logo is public on
+the sign-in page and isn't encrypted):
 
 - **Files encrypted at rest** (`services/fileCipher.ts`). `POST /api/files` encrypts the content with AES-256-GCM under
   the active key of `FILES_ENCRYPTION_KEY` (same `k2:<b64>,k1:<b64>` ring format as `INTEGRATIONS_ENCRYPTION_KEY`, but
-  its own key), a random 12-byte IV per file, AAD `RecordFile:<id>`; `GET /api/files/:id` decrypts it. A database
+  its own key), a random 12-byte IV per file, AAD `<Table>:<id>`; `GET /api/files/:id` decrypts it, as do
+  `/api/user-photos/:id`, `/api/pdf-assets/:key` and PDF rendering (`services/storedFile.ts` `openStoredFile`). A database
   copy or backup without the key holds no readable file. Without the key new files are stored unencrypted (start-up
   warns, System Health shows it); files stored before keep working (`encKeyId` NULL). Neither the key nor file content
   is ever logged. Set-up, once per environment:
@@ -4111,7 +4113,7 @@ protect them:
      in the API's and the worker's `.env` (a different value from `INTEGRATIONS_ENCRYPTION_KEY`); keep a copy in the
      company password manager with the backup restore notes: a lost key means the encrypted files are gone, also from
      backups.
-  2. `npm run db:deploy` (adds `RecordFile.encKeyId`), restart the API and the worker.
+  2. `npm run db:deploy` (adds `encKeyId` to `RecordFile`, `UserPhoto` and `PdfAsset`), restart the API and the worker.
   3. Back up the database, then `npm run files:encrypt -- --dry-run` (counts) and `npm run files:encrypt` (one file
      at a time, only rows unchanged meanwhile; safe to run again and while the CRM is in use).
   Rotation: `FILES_ENCRYPTION_KEY=k2:<new>,k1:<old>`, restart, `npm run files:encrypt`, then drop `k1` and restart.

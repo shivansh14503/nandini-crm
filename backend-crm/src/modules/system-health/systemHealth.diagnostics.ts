@@ -194,7 +194,14 @@ export const diagnosticsService = {
 
         const [push, unencryptedFiles, dbConnectionEncrypted] = await Promise.all([
             pushKeys(),
-            prisma.recordFile.count({ where: { encKeyId: null } }).catch(() => null),
+            // Uploaded files, profile photos and PDF images still stored unencrypted (CRM-340 / CRM-342).
+            Promise.all([
+                prisma.recordFile.count({ where: { encKeyId: null } }),
+                prisma.userPhoto.count({ where: { encKeyId: null } }),
+                prisma.pdfAsset.count({ where: { encKeyId: null } }),
+            ])
+                .then((counts) => counts.reduce((a, b) => a + b, 0))
+                .catch(() => null),
             prisma.$queryRaw<{ encrypted: string | null }[]>`SELECT CAST(CONNECTIONPROPERTY('encrypt_option') AS NVARCHAR(10)) AS [encrypted]`
                 .then((rows) => (rows[0]?.encrypted == null ? null : rows[0].encrypted.toUpperCase() === 'TRUE'))
                 .catch(() => null),

@@ -357,7 +357,7 @@ bulk-added user).
 Migration `20261126230000_user_profile` (new table). Module `backend-crm/src/modules/profile`. A user's profile photo,
 bytes in the database like `RecordFile` / `PdfAsset`: `id` (uuid), `userId` (INT, **UNIQUE**, FK → `Users.Id`
 **ON DELETE CASCADE**), `mimeType` (≤ 50, detected from the bytes: PNG, JPEG or WebP), `sizeBytes`, `data`
-(VARBINARY(MAX), ≤ 512 KB; the crop dialog sends 256 × 256), `createdAt`. One row per user; a new upload deletes the
+(VARBINARY(MAX), ≤ 512 KB; the crop dialog sends 256 × 256), `encKeyId` (NVARCHAR(8) NULL), `createdAt`. `data` is encrypted at rest like `RecordFile` (CRM-342: AES-256-GCM with the `FILES_ENCRYPTION_KEY` key `encKeyId`, AAD `UserPhoto:<id>`; `encKeyId` NULL = stored unencrypted, served as is until `npm run files:encrypt`) (migration `20270216090000_photo_asset_encryption`). One row per user; a new upload deletes the
 old row and inserts a new one with a **new id** (one transaction, serialized per user with an app lock), so
 `/api/user-photos/:id` never changes content and is cached forever. Photo changes are audited on the user
 (`UPDATE`, `changes.photo: { from: oldId, to: newId }`). User queries never load the bytes (the profile selects only
@@ -711,7 +711,7 @@ out when the layout is read (the builder says so and the next save drops it).
 | Table | Purpose |
 | --- | --- |
 | `PdfTemplate` | `name`, `module` (`QUOTATION`), `description` (NVARCHAR(MAX), no limit), `isSystem` (seeded, read-only except active/default), `isDefault`, `isActive`, `pageSize`, `orientation`, `documentJson` (block document), `version` (optimistic concurrency), audit/soft-delete. Index `(module, isActive, isDeleted)` |
-| `PdfAsset` | Logos: `key` UNIQUE, `fileName`, `mimeType` (PNG/JPEG/WebP), `sizeBytes` (≤ 1 MB), `data` VARBINARY(MAX) |
+| `PdfAsset` | Logos: `key` UNIQUE, `fileName`, `mimeType` (PNG/JPEG/WebP), `sizeBytes` (≤ 1 MB), `data` VARBINARY(MAX), `encKeyId` NVARCHAR(8) NULL. `data` is encrypted at rest like `RecordFile` (CRM-342: AES-256-GCM with the `FILES_ENCRYPTION_KEY` key `encKeyId`, AAD `PdfAsset:<id>`; `encKeyId` NULL = stored unencrypted, served as is until `npm run files:encrypt`) |
 | `RecordFile` | Files uploaded to a record field (an opportunity's Upload Doc, `Document.documentFileId`, a development project's files via `DevelopmentProjectFile`): `module` (`opportunities`: PDF, PNG/JPEG/WebP, Word, Excel ≤ 10 MB; `development-projects`: those plus TCP, TDL, TXT, CSV, XML, JSON, ZIP, RAR, 7Z ≤ 25 MB), `fileName`, `mimeType` (from the extension; checked against the content where the type has a signature, text types must hold no NUL byte), `sizeBytes` (of the original file), `data` VARBINARY(MAX), `encKeyId` NVARCHAR(8) NULL, `createdBy`. Uploaded before the record saves, then linked by id. `data` is encrypted at rest (CRM-340, `services/fileCipher.ts`): AES-256-GCM with the `FILES_ENCRYPTION_KEY` key `encKeyId`, stored as IV (12 B) + tag (16 B) + ciphertext, bound to the row by AAD `RecordFile:<id>`; `encKeyId` NULL = stored unencrypted (before `20270214090000_record_file_encryption`, or no key set), served as is until `npm run files:encrypt` encrypts it |
 | `PdfSavedItem` | Builder library: a saved `section` or `block` (`contentJson`) shared by a module's templates; soft delete |
 

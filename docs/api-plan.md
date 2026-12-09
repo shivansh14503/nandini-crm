@@ -999,7 +999,7 @@ activity series: `activities`, `id` = the series id). They can be cancelled here
 | POST | `/files` | ✔ | `{ module, fileName, mimeType?, data (base64) }`. `opportunities`: PDF, PNG/JPEG/WebP, Word or Excel ≤ 10 MB; `development-projects`: those plus TCP, TDL, TXT, CSV, XML, JSON, ZIP, RAR, 7Z ≤ 25 MB. The type comes from the extension; content checked against it (text types: no NUL byte) → `{ id, fileName, mimeType, sizeBytes, url }` (link it from the record, e.g. `documentFile`, `sampleDataFiles`) |
 | GET | `/files/:id` | ✔ | The file, decrypted (stored encrypted with `FILES_ENCRYPTION_KEY`, CRM-340): PDF and images inline, others as a download (long private cache). Opens only for someone who may see a record it is on: a development project's file for who may view the project; an opportunity's file for who may view the opportunity (Opportunities or Documents View, as for `/documents`); a file on no saved record yet for its uploader. Anyone else: `404` (ids can't be probed). `500 FILE_KEY_UNAVAILABLE` when the file's key is missing or wrong on the server |
 | POST | `/pdf-assets` | 🔐 | `{ fileName, mimeType, data (base64), key? }`, PNG/JPEG/WebP ≤ 1 MB |
-| GET | `/pdf-assets/:key` | ✔ | The image (long private cache) |
+| GET | `/pdf-assets/:key` | ✔ | The image, decrypted (stored encrypted, CRM-342; long private cache) |
 | DELETE | `/pdf-assets/:key` | 🔐 | Blocked while a template uses it |
 | GET | `/pdf-saved-items?module=QUOTATION` | 🔐 | Builder library, newest first |
 | POST | `/pdf-saved-items` | 🔐 | `{ module, name, content: { kind: 'section'\|'block', … } }` |
@@ -1906,7 +1906,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 503 | `JOBS_UNAVAILABLE` | Jobs monitor job lists and changes while Redis is down |
 | 503 | `SERVICE_UNAVAILABLE` | Admin › Users › Sign in as (SEC-11c) while Redis is down, or from a session opened while it was (the admin's own session can't be checked) |
 | 503 | `PDF_RENDERER_UNAVAILABLE`, `SHUTTING_DOWN` | Chromium can't start (the message names the likely cause: not installed, `PUPPETEER_EXECUTABLE_PATH` wrong, a missing system library, the sandbox, permissions, a timeout; the server log has the error, the path and the fix, CRM-329); server stopping |
-| 500 | `FILE_KEY_UNAVAILABLE` | `GET /files/:id`: the file is encrypted with a key that `FILES_ENCRYPTION_KEY` doesn't hold (or holds wrongly); logged with the file id and key id only |
+| 500 | `FILE_KEY_UNAVAILABLE` | `GET /files/:id`, `GET /user-photos/:id`, `GET /pdf-assets/:key` and PDF rendering with a template image (CRM-342): the file is encrypted with a key that `FILES_ENCRYPTION_KEY` doesn't hold (or holds wrongly); logged with the file id and key id only |
 | 500 | – | Unhandled; message hidden in production |
 
 ## 5. Frontend integration
