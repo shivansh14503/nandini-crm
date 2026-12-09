@@ -1,5 +1,5 @@
 import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, Style, Theme } from './schema.js';
-import { DOCUMENT_VERSION, SUMMARY_TOTAL_ROWS } from './schema.js';
+import { DOCUMENT_VERSION, SUMMARY_TOTAL_ROWS, withDescriptionUnderName } from './upgrades.js';
 
 /** Factories for new blocks / sections / documents and small helpers shared by templates and the builder. */
 
@@ -130,7 +130,7 @@ export const DEFAULT_BANK_DETAIL_ROWS: BlockOf<'bankDetails'>['props']['rows'] =
     { key: 'swiftCode', label: 'SWIFT Code', visible: false },
 ];
 
-/** The Summary Breakdown's rows (Jira CRM-111): see SUMMARY_TOTAL_ROWS in schema.ts. */
+/** The Summary Breakdown's rows (Jira CRM-111): see SUMMARY_TOTAL_ROWS in upgrades.ts. */
 export const DEFAULT_TOTAL_ROWS: BlockOf<'totals'>['props']['rows'] = SUMMARY_TOTAL_ROWS.map((row) => ({ ...row }));
 
 export function createBlock<T extends BlockType>(type: T, input: BlockFactoryInput): BlockOf<T>;
@@ -175,8 +175,8 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
                 type,
                 style: style({ margin: { top: 3, right: 0, bottom: 0, left: 0 } }),
                 props: {
-                    columns: lineItemColumnsFrom(input.lineItemColumns),
-                    descriptionUnderName: true,
+                    // The Description prints under the item name, not in a column of its own.
+                    columns: withDescriptionUnderName(lineItemColumnsFrom(input.lineItemColumns)),
                     headerBackground: 'accent',
                     headerColor: '#ffffff',
                     borderColor: '#cbd5e1',

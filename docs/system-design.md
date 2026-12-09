@@ -2802,6 +2802,22 @@ flowchart LR
   Renaming a product custom field's key renames its columns in templates (published, draft and saved versions) and
   saved blocks (`fieldKeyRename.ts` `PDF_REFERENCES`); a quotation field's `custom.<key>` paths now follow into drafts
   and versions too.
+- **Cell parts (CRM-369):** a line-item column prints its own value (`key`) and then its `parts`: more line-item
+  values (any registry column key, product custom fields included), each `below` (a line of its own, 0.5 mm under)
+  or `inline` (same line, after a space), with an optional label ("HSN: "), colour (omitted = the table's), size (% of
+  the table's) and bold / italic. Empty parts print nothing; a column hides when empty only when its value and every
+  part are empty. Edited in the Line items settings under each column ("Add more fields to this cell": add from the
+  grouped picker, drag to reorder, remove). The old "Description under item name" switch is gone: new tables, and
+  older ones that had it on with both columns shown, carry the Description as a part of Item Name (muted `#64748b`,
+  90%), with the Description column kept in the table, hidden, so they print exactly as before.
+- **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 2. `document/upgrades.ts` holds every upgrade:
+  block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part),
+  run by `blockSchema` on every block of a document or saved library item, each recognising the old shape so it is
+  safe to run twice; and document steps (`DOCUMENT_UPGRADES`, run once each from the stored `version`, 1 when
+  missing; 1 → 2 also fills `page.headerOn` for headers saved before CRM-348), run by `documentSchema`. Stored JSON is
+  upgraded when read and saved in the new shape on the next save; published versions keep their original JSON
+  (`schemaVersion`). A document newer than the code is refused. Built-in templates upgrade to exactly their current
+  layout, so the seed writes no new version, and all golden renders stayed byte-identical.
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link

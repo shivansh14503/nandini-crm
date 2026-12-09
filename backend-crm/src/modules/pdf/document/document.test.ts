@@ -20,12 +20,18 @@ import {
     normalizeWidths,
     renderBlock,
     renderDocument,
+    DOCUMENT_VERSION,
+    savedItemContentSchema,
+    upgradeBlock,
+    upgradeDocument,
     upgradeLineItemColumns,
     upgradeTotalRows,
     rich,
     styleToCss,
     validateDocumentRefs,
     type Block,
+    type BlockOf,
+    type CellPart,
     type PdfDocument,
     type RenderOptions,
 } from './index.js';
@@ -253,7 +259,8 @@ describe('renderer', () => {
     });
 
     it('templates saved before the header option keep the header on every page', () => {
-        const stored = JSON.parse(JSON.stringify(blankDocument(QUOTATION_FACTORY))) as Record<string, Record<string, unknown>>;
+        const stored = JSON.parse(JSON.stringify(blankDocument(QUOTATION_FACTORY))) as Record<string, Record<string, unknown>> & { version: number };
+        stored.version = 1;
         delete stored.page.headerOn;
         assert.equal(documentSchema.parse(stored).page.headerOn, 'everyPage');
     });
@@ -421,6 +428,90 @@ describe('line-item product and GST columns (CRM-368)', () => {
             ['Unknown line-item column "productCustom.gone".'],
         );
         assert.equal(documentSchema.safeParse(docWith([{ ...items, props: { ...items.props, columns: [{ key: 'a.b.c', label: 'X', visible: true, align: 'left' }] } }])).success, false);
+    });
+});
+
+describe('document upgrades and cell parts (CRM-369)', () => {
+    /** A Line items block as saved before cell parts (document version 1). */
+    const v1LineItems = (descriptionUnderName: boolean, nameVisible = true) => {
+        const block = JSON.parse(JSON.stringify(createBlock('lineItems', QUOTATION_FACTORY))) as { props: Record<string, unknown> & { columns: Record<string, unknown>[] } };
+        block.props.columns = block.props.columns.map(({ parts: _parts, ...col }) => ({ ...col, visible: col.key === 'productName' ? nameVisible : col.key === 'note' ? false : true }));
+        block.props.descriptionUnderName = descriptionUnderName;
+        return block;
+    };
+    const columnsOf = (block: unknown) => (block as BlockOf<'lineItems'>).props.columns;
+
+    it('is at version 2, and new tables print the Description under the item name', () => {
+        assert.equal(DOCUMENT_VERSION, 2);
+        const columns = createBlock('lineItems', QUOTATION_FACTORY).props.columns;
+        assert.deepEqual(columns.find((c) => c.key === 'productName')?.parts?.map((p) => [p.key, p.placement, p.color, p.sizePct]), [['description', 'below', '#64748b', 90]]);
+        assert.equal(columns.find((c) => c.key === 'description')?.visible, false);
+    });
+
+    it('turns "Description under item name" into a part of the Item Name column, keeping the Description column hidden', () => {
+        const upgraded = upgradeBlock(v1LineItems(true)) as { props: Record<string, unknown> };
+        assert.equal('descriptionUnderName' in upgraded.props, false);
+        const columns = columnsOf(upgraded);
+        assert.deepEqual(columns.find((c) => c.key === 'productName')?.parts, [
+            { id: 'productName-description', key: 'description', label: '', placement: 'below', color: '#64748b', sizePct: 90, bold: false, italic: false },
+        ]);
+        assert.equal(columns.find((c) => c.key === 'description')?.visible, false);
+        assert.deepEqual(upgradeBlock(upgraded), upgraded, 'running it again changes nothing');
+    });
+
+    it('leaves the columns alone when the switch was off or the Item Name column hidden (it printed no Description under it)', () => {
+        for (const block of [v1LineItems(false), v1LineItems(true, false)]) {
+            const upgraded = upgradeBlock(block) as { props: Record<string, unknown> };
+            assert.equal('descriptionUnderName' in upgraded.props, false);
+            assert.deepEqual(columnsOf(upgraded), block.props.columns);
+        }
+    });
+
+    it('prints an upgraded table exactly as before: the Description muted under the name, no Description column', () => {
+        const block = documentSchema.parse({ ...docWith([]), version: 1, body: [{ id: 's', style: {}, columns: [{ id: 'c', widthPct: 100, style: {}, blocks: [v1LineItems(true)] }] }] }).body[0].columns[0].blocks[0];
+        const html = renderBlock(block, ctx, DEFAULT_THEME, pdf);
+        assert.match(html, /24-Port Managed Gigabit Switch<div style="color:#64748b;font-size:0\.9em;margin-top:0\.5mm">Layer 2\+ managed switch/);
+        assert.doesNotMatch(html, /<th[^>]*>Description<\/th>/);
+    });
+
+    it('brings documents and saved blocks up to date; a newer document is refused', () => {
+        const v1 = { ...docWith([]), version: 1 } as Record<string, unknown>;
+        delete v1.version;
+        assert.equal((upgradeDocument(v1) as { version: number }).version, 2, 'no version = version 1');
+        assert.equal(documentSchema.parse({ ...docWith([]), version: 1 }).version, 2);
+        assert.equal(documentSchema.safeParse({ ...docWith([]), version: 3 }).success, false);
+        const saved = savedItemContentSchema.parse({ kind: 'block', block: { ...v1LineItems(true), id: 'b1', style: {} } });
+        assert.ok(saved.kind === 'block' && saved.block.type === 'lineItems' && saved.block.props.columns.some((c) => c.parts?.length));
+    });
+
+    it('prints parts below or after the value, with label, colour, size and weight; empty parts print nothing', () => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        const part = (key: string, extra: Partial<CellPart> = {}): CellPart => ({ id: `p-${key}`, key, label: '', placement: 'below', sizePct: 100, bold: false, italic: false, ...extra });
+        items.props.columns = [
+            {
+                key: 'productName',
+                label: 'Item',
+                visible: true,
+                align: 'left',
+                parts: [part('hsnCode', { label: 'HSN: ', color: 'accent', bold: true }), part('manufacturer', { placement: 'inline', label: 'by ', italic: true, sizePct: 80 }), part('note')],
+            },
+        ];
+        const html = renderBlock(items, ctx, DEFAULT_THEME, pdf);
+        assert.match(html, new RegExp(`Switch<div style="color:${DEFAULT_THEME.accentColor};font-weight:700;margin-top:0\\.5mm">HSN: 85176290</div> <span style="font-size:0\\.8em;font-style:italic;">by Cisco</span></td>`));
+        assert.match(html, /Configuration<div [^>]*>HSN: 998732<\/div><\/td>/, 'no manufacturer, no note: nothing printed for them');
+        assert.match(html, /by Ubiquiti<\/span><div style="margin-top:0\.5mm">Includes mounting kit<\/div>/, 'a part at 100% in the table colour has no style of its own');
+    });
+
+    it('counts a column with a filled part as not empty, and checks part fields against the registry', () => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        const part: CellPart = { id: 'p1', key: 'hsnCode', label: '', placement: 'below', sizePct: 100, bold: false, italic: false };
+        items.props.columns = [{ key: 'note', label: 'Remark', visible: true, align: 'left', parts: [part] }];
+        assert.match(renderBlock(items, ctx, DEFAULT_THEME, pdf), />Remark</, 'Note is empty but its HSN part is not');
+        items.props.columns[0].parts = [{ ...part, key: 'productCustom.gone' }];
+        assert.deepEqual(
+            validateDocumentRefs(documentSchema.parse(docWith([items])), refs).map((i) => i.message),
+            ['Unknown line-item field "productCustom.gone" in the Remark column.'],
+        );
     });
 });
 

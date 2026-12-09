@@ -1,11 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Box, Button, Checkbox, IconButton, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { BLOCK_LABELS, columnHidesWhenEmpty, lineItemColumnFrom, newId, type Block, type BlockOf, type BlockType, type TermsNameDisplay, type TermsSectionKey } from '@/lib/pdf-document';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import FormatBoldRoundedIcon from '@mui/icons-material/FormatBoldRounded';
+import FormatItalicRoundedIcon from '@mui/icons-material/FormatItalicRounded';
+import { BLOCK_LABELS, columnHidesWhenEmpty, lineItemColumnFrom, MUTED, newId, type Block, type BlockOf, type BlockType, type CellPart, type CellPartPlacement, type TermsNameDisplay, type TermsSectionKey } from '@/lib/pdf-document';
 import type { LineItemColumnDefinition, LineItemColumnGroup, PdfFieldDefinition } from '@/types/pdfTemplate.types';
 import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
@@ -312,10 +315,131 @@ const COLUMN_GROUP_ORDER: readonly LineItemColumnGroup[] = ['Line item', 'Produc
 
 type ColumnOption = PickerOption & { column: LineItemColumnDefinition };
 
-/** The registry's columns the block doesn't have yet, grouped for the Add column picker (catalog order within a group). */
+/** The registry's columns not in `present` yet, grouped for the Add column / Add field pickers (catalog order within a group). */
 function columnOptions(registry: LineItemColumnDefinition[], present: readonly { key: string }[]): ColumnOption[] {
     return COLUMN_GROUP_ORDER.flatMap((group) =>
         registry.filter((c) => c.group === group && !present.some((col) => col.key === c.key)).map((c) => ({ key: c.key, label: c.label, group: c.group, column: c })),
+    );
+}
+
+type LineItemColumn = BlockOf<'lineItems'>['props']['columns'][number];
+
+/** A new cell part: secondary information under the column's value, muted and a little smaller. */
+const newCellPart = (key: string): CellPart => ({ id: newId('p'), key, label: '', placement: 'below', color: MUTED, sizePct: 90, bold: false, italic: false });
+
+const toggleSx = (on: boolean) => ({
+    width: 30,
+    height: 30,
+    borderRadius: '7px',
+    border: '1px solid',
+    borderColor: on ? 'var(--mui-palette-primary-softBorder)' : 'var(--mui-palette-border-main)',
+    backgroundColor: on ? 'var(--mui-palette-primary-soft)' : 'var(--mui-palette-background-paper)',
+    color: on ? 'var(--crm-text-blue-700)' : 'var(--mui-palette-text-secondary)',
+    '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
+});
+
+/**
+ * "Fields in this cell" of a line-item column (CRM-369): more values printed in the column's cells after its own, each
+ * under it or on the same line, with an optional label and its own colour, size and weight. Reordered by drag and drop.
+ */
+function CellPartsEditor({
+    column,
+    registry,
+    update,
+    disabled,
+    accent,
+}: {
+    column: LineItemColumn;
+    registry: LineItemColumnDefinition[];
+    /** Edits the column's parts in place (an empty list removes them). */
+    update: (recipe: (parts: CellPart[]) => void, coalesceKey?: string) => void;
+    disabled: boolean;
+    accent: string;
+}) {
+    const parts = column.parts ?? [];
+    const [open, setOpen] = useState(false);
+    const labelOf = (key: string) => registry.find((c) => c.key === key)?.label;
+    const addable = columnOptions(registry, [{ key: column.key }, ...parts]);
+    const summary = parts.map((part) => labelOf(part.key) ?? part.key).join(', ');
+    return (
+        <Box sx={{ pl: 3.25, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            <Button
+                size="small"
+                variant="text"
+                onClick={() => setOpen((v) => !v)}
+                aria-expanded={open}
+                endIcon={<ExpandMoreRoundedIcon sx={{ fontSize: 18, transition: 'transform 0.15s', transform: open ? 'rotate(180deg)' : 'none' }} />}
+                sx={{ alignSelf: 'flex-start', textTransform: 'none', fontSize: '0.72rem', fontWeight: 600, minHeight: 32, px: 0.75, color: 'var(--crm-text-blue-700)', maxWidth: '100%' }}
+            >
+                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {parts.length ? `Also in this cell: ${summary}` : 'Add more fields to this cell'}
+                </Box>
+            </Button>
+            {open && (
+                // Presses inside stay here: they must not start dragging the column itself.
+                <Box onPointerDown={(e) => e.stopPropagation()} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                    {parts.length > 0 && (
+                        <DragList items={parts} idOf={rowIdOf} disabled={disabled} gap={0.75} onReorder={(ids) => update((list) => reorderInPlace(list, rowIdOf, ids))} rowSxOf={() => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.75, backgroundColor: 'var(--mui-palette-background-paper)' })}>
+                            {(part, i, handle) => {
+                                const name = labelOf(part.key);
+                                return (
+                                    <>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                                            {handle}
+                                            <Typography sx={{ flex: 1, minWidth: 80, fontSize: '0.78rem', fontWeight: 600, color: name ? 'var(--crm-slate-900)' : 'var(--mui-palette-error-main)' }}>
+                                                {name ?? `Unknown field (${part.key}): remove it to save`}
+                                            </Typography>
+                                            <Box sx={{ width: 132 }}>
+                                                <Segmented<CellPartPlacement>
+                                                    value={part.placement}
+                                                    onChange={(v) => update((list) => void (list[i].placement = v))}
+                                                    options={[
+                                                        { value: 'below', label: 'Below', title: 'On a line of its own' },
+                                                        { value: 'inline', label: 'Inline', title: 'On the same line, after a space' },
+                                                    ]}
+                                                    disabled={disabled}
+                                                    ariaLabel={`Where ${name ?? part.key} prints`}
+                                                />
+                                            </Box>
+                                            <IconButton size="small" aria-label={`Remove ${name ?? part.key} from this cell`} title="Remove from this cell" disabled={disabled} onClick={() => update((list) => void list.splice(i, 1))} sx={removeButtonSx}>
+                                                <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                                            </IconButton>
+                                        </Box>
+                                        <TextInput value={part.label} onChange={(v) => update((list) => void (list[i].label = v), `part-label-${part.id}`)} disabled={disabled} placeholder="Label before the value, e.g. HSN: " ariaLabel={`${name ?? part.key} label`} maxLength={40} />
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                            <ColorInput value={part.color} onChange={(v) => update((list) => void (list[i].color = v))} accent={accent} disabled={disabled} ariaLabel={`${name ?? part.key} colour`} />
+                                            <NumberInput value={part.sizePct} onChange={(v) => update((list) => void (list[i].sizePct = v ?? 100), `part-size-${part.id}`)} min={50} max={200} step={5} unit="%" disabled={disabled} ariaLabel={`${name ?? part.key} size`} width={96} />
+                                            <Tooltip title="Bold" arrow>
+                                                <IconButton size="small" aria-label={`${name ?? part.key} bold`} aria-pressed={part.bold} disabled={disabled} onClick={() => update((list) => void (list[i].bold = !list[i].bold))} sx={toggleSx(part.bold)}>
+                                                    <FormatBoldRoundedIcon sx={{ fontSize: 17 }} />
+                                                </IconButton>
+                                            </Tooltip>
+                                            <Tooltip title="Italic" arrow>
+                                                <IconButton size="small" aria-label={`${name ?? part.key} italic`} aria-pressed={part.italic} disabled={disabled} onClick={() => update((list) => void (list[i].italic = !list[i].italic))} sx={toggleSx(part.italic)}>
+                                                    <FormatItalicRoundedIcon sx={{ fontSize: 17 }} />
+                                                </IconButton>
+                                            </Tooltip>
+                                        </Box>
+                                    </>
+                                );
+                            }}
+                        </DragList>
+                    )}
+                    {addable.length > 0 && parts.length < 8 && (
+                        <PickerButton
+                            options={addable}
+                            label="Add field to this cell"
+                            icon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
+                            placeholder="Search line item, product and GST fields…"
+                            variant="compact"
+                            disabled={disabled}
+                            onPick={(o) => update((list) => void list.push(newCellPart(o.key)))}
+                            sx={{ alignSelf: 'flex-start' }}
+                        />
+                    )}
+                </Box>
+            )}
+        </Box>
     );
 }
 
@@ -363,12 +487,27 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                                         />
                                     </Box>
                                 </Box>
-                                <Tooltip title="Leave this column out when no line item has a value in it (blank, - or 0)" arrow>
+                                <Tooltip title="Leave this column out when no line item has a value in it or in its other fields (blank, - or 0)" arrow>
                                     <Box component="label" sx={{ display: 'flex', alignItems: 'center', alignSelf: 'flex-start', gap: 0.5, pl: 3.25, minHeight: 32, fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', cursor: disabled ? 'default' : 'pointer' }}>
                                         <Checkbox size="small" checked={columnHidesWhenEmpty(col)} disabled={disabled} onChange={(e) => set((pp) => void (pp.columns[i].hideIfEmpty = e.target.checked))} sx={{ p: 0.25 }} />
                                         Hide when empty
                                     </Box>
                                 </Tooltip>
+                                <CellPartsEditor
+                                    column={col}
+                                    registry={registry.lineItemColumns}
+                                    disabled={disabled}
+                                    accent={accent}
+                                    update={(recipe, coalesceKey) =>
+                                        set((pp) => {
+                                            const target = pp.columns[i];
+                                            const list = target.parts ?? [];
+                                            recipe(list);
+                                            if (list.length) target.parts = list;
+                                            else delete target.parts;
+                                        }, coalesceKey)
+                                    }
+                                />
                             </>
                         )}
                     </DragList>
@@ -385,7 +524,6 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                     )}
                 </Box>
             </Field>
-            <SwitchRow label="Description under item name" hint="Instead of its own column" checked={p.descriptionUnderName} onChange={(v) => set((pp) => void (pp.descriptionUnderName = v))} disabled={disabled} />
             <Field label="Borders">
                 <Segmented
                     value={p.borders}
