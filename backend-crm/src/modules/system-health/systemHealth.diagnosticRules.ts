@@ -76,7 +76,7 @@ export interface ReadinessFacts {
     integrationsKey: boolean;
     /** FILES_ENCRYPTION_KEY is set (CRM-340). */
     filesKey: boolean;
-    /** Uploaded files still stored unencrypted (null when they couldn't be counted). */
+    /** Uploaded files, profile photos and PDF images still stored unencrypted (null when they couldn't be counted). */
     unencryptedFiles: number | null;
     /** This API's own SQL Server connection is encrypted (null when it couldn't be read). */
     dbConnectionEncrypted: boolean | null;
@@ -158,10 +158,10 @@ export function readinessChecks(f: ReadinessFacts): ReadinessCheckDto[] {
         'File encryption',
         f.filesKey && f.unencryptedFiles === 0 ? 'ok' : f.production || f.filesKey ? 'warning' : 'info',
         !f.filesKey
-            ? 'FILES_ENCRYPTION_KEY is not set: uploaded files are stored in the database unencrypted.'
+            ? 'FILES_ENCRYPTION_KEY is not set: uploaded files, profile photos and PDF images are stored in the database unencrypted.'
             : f.unencryptedFiles
               ? `Set, but ${f.unencryptedFiles} file(s) uploaded before it are still unencrypted: run \`npm run files:encrypt\` on the server.`
-              : 'Set: uploaded files are stored encrypted.',
+              : 'Set: uploaded files, profile photos and PDF images are stored encrypted.',
     );
     add(
         'dbConnection',

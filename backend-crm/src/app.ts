@@ -336,7 +336,7 @@ function logIntegrationsReadiness(): void {
         logger.info('INTEGRATIONS_ENCRYPTION_KEY is not set: Admin › Integrations can\'t store secrets yet');
     }
     if (!ENV.FILES.ENCRYPTION_KEY_CONFIGURED) {
-        (ENV.IS_PRODUCTION ? logger.warn : logger.info).call(logger, 'FILES_ENCRYPTION_KEY is not set: uploaded files are stored unencrypted');
+        (ENV.IS_PRODUCTION ? logger.warn : logger.info).call(logger, 'FILES_ENCRYPTION_KEY is not set: uploaded files, profile photos and PDF images are stored unencrypted');
     }
     if (ENV.INTEGRATIONS.FAKE_PROVIDER_IGNORED) {
         logger.warn('CALENDAR_FAKE_PROVIDER is ignored in production: the test calendar provider is off');

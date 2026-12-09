@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decryptBytes, encryptBytes, recordFileAad } from '../src/services/fileCipher.js';
+import { decryptBytes, encryptBytes, ENCRYPTED_FILE_TABLES, fileAad, type EncryptedFileTable } from '../src/services/fileCipher.js';
 import type { KeyRing } from '../src/services/secretBox.js';
 
 /**
- * Encrypts uploaded files (RecordFile) with the active key of FILES_ENCRYPTION_KEY (CRM-340):
+ * Encrypts stored files with the active key of FILES_ENCRYPTION_KEY: uploaded record files (RecordFile, CRM-340),
+ * profile photos (UserPhoto) and PDF template images (PdfAsset, CRM-342).
  *   • files stored before encryption was switched on (encKeyId NULL) are encrypted;
  *   • after a key rotation, files on an older key are moved to the active one.
  *
@@ -15,11 +16,12 @@ import type { KeyRing } from '../src/services/secretBox.js';
  *
  * Safe to run again at any time (files already on the active key are skipped) and while the CRM is in use: one file
  * is read and written at a time, and only if it hasn't changed meanwhile. Exit code 1 when a file can't be opened with
- * any key in the ring (it is left as it is and named by id only).
+ * any key in the ring (it is left as it is and named by table and id only).
  */
 
 export interface StoredFile {
-    id: string;
+    /** AAD of the row (`fileAad(table, id)`). */
+    aad: string;
     encKeyId: string | null;
     data: Buffer;
 }
@@ -27,9 +29,59 @@ export interface StoredFile {
 /** Pure: the file's content encrypted with the active key, or null when it already is. Throws SecretBoxError when it can't be opened. */
 export function reencryptFile(ring: KeyRing, file: StoredFile): { data: Buffer; keyId: string } | null {
     if (file.encKeyId === ring.activeKid) return null;
-    const aad = recordFileAad(file.id);
-    const plain = file.encKeyId ? decryptBytes(ring, file.encKeyId, file.data, aad) : file.data;
-    return encryptBytes(ring, plain, aad);
+    const plain = file.encKeyId ? decryptBytes(ring, file.encKeyId, file.data, file.aad) : file.data;
+    return encryptBytes(ring, plain, file.aad);
+}
+
+/** Per table: count by key, ids still to do, read one row, write it back only if its key is unchanged. */
+interface TableAccess {
+    countByKey(): Promise<{ encKeyId: string | null; count: number }[]>;
+    pendingIds(activeKid: string): Promise<string[]>;
+    read(id: string): Promise<{ encKeyId: string | null; data: Uint8Array } | null>;
+    write(id: string, expectedKid: string | null, data: Buffer, keyId: string): Promise<boolean>;
+}
+
+type Prisma = (typeof import('../src/config/prisma.js'))['prisma'];
+
+function tableAccess(prisma: Prisma, table: EncryptedFileTable): TableAccess {
+    const pending = (activeKid: string) => ({ OR: [{ encKeyId: null }, { encKeyId: { not: activeKid } }] });
+    const counts = (rows: { encKeyId: string | null; _count: { _all: number } }[]) => rows.map((r) => ({ encKeyId: r.encKeyId, count: r._count._all }));
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+    switch (table) {
+        case 'RecordFile':
+            return {
+                countByKey: async () => {
+                    const rows = await prisma.recordFile.groupBy({ by: ['encKeyId'], _count: { _all: true } });
+                    return counts(rows);
+                },
+                pendingIds: async (kid) => ids(await prisma.recordFile.findMany({ where: pending(kid), select: { id: true }, orderBy: { id: 'asc' } })),
+                read: (id) => prisma.recordFile.findUnique({ where: { id }, select: { encKeyId: true, data: true } }),
+                write: async (id, expectedKid, data, keyId) =>
+                    (await prisma.recordFile.updateMany({ where: { id, encKeyId: expectedKid }, data: { data: new Uint8Array(data), encKeyId: keyId } })).count === 1,
+            };
+        case 'UserPhoto':
+            return {
+                countByKey: async () => {
+                    const rows = await prisma.userPhoto.groupBy({ by: ['encKeyId'], _count: { _all: true } });
+                    return counts(rows);
+                },
+                pendingIds: async (kid) => ids(await prisma.userPhoto.findMany({ where: pending(kid), select: { id: true }, orderBy: { id: 'asc' } })),
+                read: (id) => prisma.userPhoto.findUnique({ where: { id }, select: { encKeyId: true, data: true } }),
+                write: async (id, expectedKid, data, keyId) =>
+                    (await prisma.userPhoto.updateMany({ where: { id, encKeyId: expectedKid }, data: { data: new Uint8Array(data), encKeyId: keyId } })).count === 1,
+            };
+        case 'PdfAsset':
+            return {
+                countByKey: async () => {
+                    const rows = await prisma.pdfAsset.groupBy({ by: ['encKeyId'], _count: { _all: true } });
+                    return counts(rows);
+                },
+                pendingIds: async (kid) => ids(await prisma.pdfAsset.findMany({ where: pending(kid), select: { id: true }, orderBy: { id: 'asc' } })),
+                read: (id) => prisma.pdfAsset.findUnique({ where: { id }, select: { encKeyId: true, data: true } }),
+                write: async (id, expectedKid, data, keyId) =>
+                    (await prisma.pdfAsset.updateMany({ where: { id, encKeyId: expectedKid }, data: { data: new Uint8Array(data), encKeyId: keyId } })).count === 1,
+            };
+    }
 }
 
 async function main(): Promise<void> {
@@ -41,49 +93,38 @@ async function main(): Promise<void> {
     ]);
     const ring = parseKeyRing(process.env.FILES_ENCRYPTION_KEY);
     if (!ring || !ENV.FILES.ENCRYPTION_KEY_CONFIGURED) {
-        console.error('FILES_ENCRYPTION_KEY is not set: nothing can be encrypted. See docs/system-design.md §9 (file encryption).');
+        console.error('FILES_ENCRYPTION_KEY is not set: nothing can be encrypted. See docs/system-design.md §9.0.');
         process.exit(1);
     }
+    let unreadable = 0;
     try {
-        const groups = await prisma.recordFile.groupBy({ by: ['encKeyId'], _count: { _all: true } });
-        const byKey = Object.fromEntries(groups.map((g) => [g.encKeyId ?? 'unencrypted', g._count._all]));
-        console.log(`RecordFile: ${JSON.stringify(byKey)}; active key ${ring.activeKid}.`);
+        for (const table of ENCRYPTED_FILE_TABLES) {
+            const access = tableAccess(prisma, table);
+            const byKey = Object.fromEntries((await access.countByKey()).map((g) => [g.encKeyId ?? 'unencrypted', g.count]));
+            // Ids first (small), then one file at a time so a large table never sits in memory.
+            const pendingIds = await access.pendingIds(ring.activeKid);
+            console.log(`${table}: ${JSON.stringify(byKey)}; ${pendingIds.length} to encrypt with ${ring.activeKid}.`);
+            if (dryRun) continue;
 
-        // Ids first (small), then one file at a time so a large table never sits in memory.
-        const pending = await prisma.recordFile.findMany({
-            where: { OR: [{ encKeyId: null }, { encKeyId: { not: ring.activeKid } }] },
-            select: { id: true },
-            orderBy: { id: 'asc' },
-        });
-        console.log(`  ${pending.length} file(s) to encrypt with ${ring.activeKid}.`);
-        if (dryRun) {
-            console.log('Dry run: nothing written.');
-            return;
-        }
-
-        let done = 0;
-        let unreadable = 0;
-        for (const { id } of pending) {
-            const row = await prisma.recordFile.findUnique({ where: { id }, select: { id: true, encKeyId: true, data: true } });
-            if (!row) continue;
-            let next: { data: Buffer; keyId: string } | null;
-            try {
-                next = reencryptFile(ring, { id: row.id, encKeyId: row.encKeyId, data: Buffer.from(row.data) });
-            } catch (err) {
-                unreadable += 1;
-                console.log(`  unreadable: ${id} (${(err as { code?: string }).code ?? 'error'})`);
-                continue;
+            let done = 0;
+            for (const id of pendingIds) {
+                const row = await access.read(id);
+                if (!row) continue;
+                let next: { data: Buffer; keyId: string } | null;
+                try {
+                    next = reencryptFile(ring, { aad: fileAad(table, id), encKeyId: row.encKeyId, data: Buffer.from(row.data) });
+                } catch (err) {
+                    unreadable += 1;
+                    console.log(`  unreadable: ${table} ${id} (${(err as { code?: string }).code ?? 'error'})`);
+                    continue;
+                }
+                // Written only while the row still holds what was read.
+                if (next && (await access.write(id, row.encKeyId, next.data, next.keyId))) done += 1;
+                if (done > 0 && done % 100 === 0) console.log(`  … ${done} encrypted`);
             }
-            if (!next) continue;
-            // Written only while the row still holds what was read.
-            const result = await prisma.recordFile.updateMany({
-                where: { id, encKeyId: row.encKeyId },
-                data: { data: new Uint8Array(next.data), encKeyId: next.keyId },
-            });
-            if (result.count === 1) done += 1;
-            if (done > 0 && done % 100 === 0) console.log(`  … ${done} encrypted`);
+            console.log(`  ${done} encrypted.`);
         }
-        console.log(`Done: ${done} file(s) encrypted with ${ring.activeKid}, ${unreadable} unreadable.`);
+        console.log(dryRun ? 'Dry run: nothing written.' : `Done, ${unreadable} unreadable.`);
         process.exitCode = unreadable > 0 ? 1 : 0;
     } finally {
         await prisma.$disconnect();

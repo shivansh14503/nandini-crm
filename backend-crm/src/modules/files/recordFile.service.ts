@@ -3,9 +3,8 @@ import { z } from 'zod';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { logger } from '../../config/logger.js';
-import { fileCipher } from '../../services/fileCipher.js';
-import { SecretBoxError } from '../../services/secretBox.js';
+import { fileAad, fileCipher } from '../../services/fileCipher.js';
+import { openStoredFile } from '../../services/storedFile.js';
 import { HttpError } from '../../utils/httpError.js';
 import { canAccessRecord, ownsRecord } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
@@ -186,7 +185,7 @@ export const recordFileService = {
 
         // The id is made here because the encryption binds the content to its row.
         const id = randomUUID();
-        const sealed = fileCipher.seal(data, id);
+        const sealed = fileCipher.seal(data, fileAad('RecordFile', id));
         const row = await runInTransaction(async (tx) => {
             const created = await tx.recordFile.create({
                 data: {
@@ -223,20 +222,9 @@ export const recordFileService = {
         if (!row) throw HttpError.notFound('File not found');
         const allowed = row.module === 'development-projects' ? await canOpenDevProjectFile(id, row.createdBy, user) : await canOpenOpportunityFile(id, row.createdBy, user);
         if (!allowed) throw HttpError.notFound('File not found');
-        return { data: openContent(id, Buffer.from(row.data), row.encKeyId), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
+        return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('RecordFile', id)), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
     },
 };
-
-/** Decrypts a stored file; a key problem is logged by file id and key id only (never the key or the content). */
-function openContent(id: string, stored: Buffer, keyId: string | null): Buffer {
-    try {
-        return fileCipher.open(stored, keyId, id);
-    } catch (err) {
-        if (!(err instanceof SecretBoxError)) throw err;
-        logger.error({ fileId: id, keyId, code: err.code }, `Stored file can't be decrypted: ${err.message}`);
-        throw new HttpError("This file can't be opened right now: its encryption key is missing or wrong on the server. Ask your administrator.", 500, { code: 'FILE_KEY_UNAVAILABLE' });
-    }
-}
 
 async function canOpenOpportunityFile(fileId: string, uploadedBy: string, user: AuthUser): Promise<boolean> {
     const documents = await recordFileStore.opportunitiesOf(fileId);

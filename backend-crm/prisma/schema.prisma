@@ -237,7 +237,10 @@ model UserPhoto {
   /// Detected from the bytes (PNG, JPEG or WebP), not taken from the upload's declared type.
   mimeType  String   @db.NVarChar(50)
   sizeBytes Int
+  /// Encrypted (iv | tag | ciphertext, src/services/fileCipher.ts) when encKeyId is set.
   data      Bytes    @db.VarBinary(Max)
+  /// FILES_ENCRYPTION_KEY key id the content is encrypted with; NULL = stored unencrypted (CRM-342).
+  encKeyId  String?  @db.NVarChar(8)
   createdAt DateTime @default(now())
 }
 
@@ -2111,7 +2114,10 @@ model PdfAsset {
   fileName  String   @db.NVarChar(200)
   mimeType  String   @db.NVarChar(50)
   sizeBytes Int
+  /// Encrypted (iv | tag | ciphertext, src/services/fileCipher.ts) when encKeyId is set.
   data      Bytes    @db.VarBinary(Max)
+  /// FILES_ENCRYPTION_KEY key id the content is encrypted with; NULL = stored unencrypted (CRM-342).
+  encKeyId  String?  @db.NVarChar(8)
   createdBy String   @db.NVarChar(50)
   createdAt DateTime @default(now())
 }
