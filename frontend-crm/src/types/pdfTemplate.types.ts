@@ -17,6 +17,7 @@ export type Orientation = (typeof ORIENTATIONS)[number];
 
 export type PdfFieldGroup =
     | 'Company'
+    | 'Company Bank'
     | 'Customer'
     | 'Billing Address'
     | 'Shipping Address'

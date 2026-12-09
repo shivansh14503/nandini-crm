@@ -2752,6 +2752,13 @@ flowchart LR
   name, address (street, "City - PIN", State), phone, email, GSTIN, website, plus `companyPan` / `companyState`. A
   blank detail, or a quotation whose Issuing Company is none of our companies, falls back to the template theme's
   company details. The builder canvas does the same (`contextWithTheme`, keyed on `company.fromCompanyDetails`).
+- **Company bank accounts (CRM-350):** each company keeps any number of bank accounts (`CompanyBankAccount`), one the
+  default. The context carries the issuing company's active accounts as `company.bankAccounts[]` and the default as
+  `company.bank.*` (the Company Bank group of Insert field: Account Name, Bank Name, Account No, IFSC Code, Type Of
+  Account, Bank Address, UPI ID, SWIFT Code). The **Bank details** block (Quotation group of the block palette) prints
+  the default account or all active accounts one under another, with its own row list (show / rename / drag to
+  reorder; rows with no value are left out) and drops out of the PDF when the company has no account. The template
+  preview's sample data has two accounts.
 - **Empty line-item columns (CRM-347):** each Line items column has a "Hide when empty" option (`hideIfEmpty`;
   omitted = on for Description, Note and Discount, off for the rest, so older templates hide them too). A column
   that is blank, `-` or zero on every line item is left out of the table in the PDF and the builder canvas alike

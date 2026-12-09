@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { optionalEmail, optionalGst, optionalPan, optionalPhone, optionalText, PIN_CODE_REGEX, requiredText } from '../../validators/common.js';
+import { optionalEmail, optionalGst, optionalIfsc, optionalPan, optionalPhone, optionalText, PIN_CODE_REGEX, requiredText } from '../../validators/common.js';
 
 /** A blank optional value: '' / null / whitespace → undefined (stored as NULL). */
 const blankToUndefined = (value: unknown) => (value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value);
@@ -20,6 +20,49 @@ const optionalWebsite = z.preprocess(
         .optional(),
 );
 
+/** An optional code checked against a pattern, uppercased ('' / null → undefined). */
+const optionalCode = (pattern: RegExp, message: string, transform: (value: string) => string = (value) => value) =>
+    z.preprocess(
+        blankToUndefined,
+        z
+            .string()
+            .trim()
+            .transform(transform)
+            .refine((value) => pattern.test(value), { message })
+            .optional(),
+    );
+
+/** A UPI ID (VPA): handle@provider, e.g. nandini@hdfcbank. */
+export const UPI_ID_REGEX = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/;
+/** A SWIFT / BIC code: 8 or 11 characters (bank, country, location, optional branch). */
+export const SWIFT_CODE_REGEX = /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
+/** Most bank accounts a company keeps. */
+export const MAX_BANK_ACCOUNTS = 20;
+
+/**
+ * One of a company's bank accounts (Jira CRM-350). Account Name, Bank Name and Account No are required; the rest are
+ * optional. `id` names an account being kept (omitted = a new one). Same labels and limits as the Organization's
+ * bank fields.
+ */
+export const bankAccountSchema = z.object({
+    id: z.string().trim().max(50).optional(),
+    accountName: requiredText('Account Name', L.organizationName),
+    bankName: requiredText('Bank Name', L.personName),
+    accountNo: z
+        .string({ error: 'Account No is required.' })
+        .trim()
+        .min(1, { message: 'Account No is required.' })
+        .regex(/^[A-Za-z0-9]{6,18}$/, { message: `Account No must be 6 to ${L.bankAccount} letters or digits, without spaces.` })
+        .transform((value) => value.toUpperCase()),
+    ifscCode: optionalIfsc,
+    typeOfAccount: optionalText('Type Of Account', 30),
+    bankAddress: optionalText('Bank Address', L.address),
+    upiId: optionalCode(UPI_ID_REGEX, 'Enter a UPI ID such as nandini@hdfcbank.', (value) => value.toLowerCase()),
+    swiftCode: optionalCode(SWIFT_CODE_REGEX, 'Must be an 8 or 11-character SWIFT code (e.g. HDFCINBBXXX).', (value) => value.toUpperCase()),
+    isDefault: z.boolean().default(false),
+    isActive: z.boolean().default(true),
+});
+
 /**
  * POST /api/company-settings/companies and PUT …/companies/:id (Admin › Company Details, Jira CRM-195). Every field
  * but the name is optional; State is an Indian state or union territory (resolved against the address master).
@@ -35,9 +78,26 @@ export const saveCompanySchema = z.object({
     city: optionalText('City', L.shortText),
     state: optionalText('State', L.shortText),
     postalCode: optionalPinCode,
+    /**
+     * Every bank account, in order (it replaces the stored list); omitted = the accounts stay as they are. The server
+     * keeps one active account the default: the one marked, else the first active one.
+     */
+    bankAccounts: z
+        .array(bankAccountSchema)
+        .max(MAX_BANK_ACCOUNTS, { message: `A company can keep at most ${MAX_BANK_ACCOUNTS} bank accounts.` })
+        .superRefine((accounts, ctx) => {
+            const seen = new Map<string, number>();
+            accounts.forEach((account, index) => {
+                const key = `${account.ifscCode ?? account.bankName.toLowerCase()}|${account.accountNo}`;
+                if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [index, 'accountNo'], message: 'This account is already in the list.' });
+                else seen.set(key, index);
+            });
+        })
+        .optional(),
 });
 
 /** PATCH …/companies/:id/status. */
 export const companyStatusSchema = z.object({ isActive: z.boolean({ error: 'isActive must be true or false.' }) });
 
 export type SaveCompanyInput = z.infer<typeof saveCompanySchema>;
+export type BankAccountInput = z.infer<typeof bankAccountSchema>;

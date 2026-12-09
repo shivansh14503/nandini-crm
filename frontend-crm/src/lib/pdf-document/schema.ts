@@ -225,6 +225,11 @@ const totalRowSchema = z.object({ key: z.enum(TOTAL_ROW_KEYS), label: shortText(
 export const TERMS_SECTION_KEYS = ['paymentTerms', 'termsAndConditions', 'remarks'] as const;
 const termsSectionSchema = z.object({ key: z.enum(TERMS_SECTION_KEYS), title: shortText(80), visible: z.boolean() });
 
+/** The rows a Bank Details block can print, keys of `company.bankAccounts[]` (Jira CRM-350). */
+export const BANK_DETAIL_KEYS = ['accountName', 'bankName', 'accountNo', 'ifscCode', 'typeOfAccount', 'bankAddress', 'upiId', 'swiftCode'] as const;
+export type BankDetailKey = (typeof BANK_DETAIL_KEYS)[number];
+const bankDetailRowSchema = z.object({ key: z.enum(BANK_DETAIL_KEYS), label: shortText(80), visible: z.boolean() });
+
 const titleBlock = z.object({ ...blockBase, type: z.literal('title'), props: z.object({ content: richTextSchema, level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }) });
 const textBlock = z.object({ ...blockBase, type: z.literal('text'), props: z.object({ content: richTextSchema }) });
 const imageBlock = z.object({
@@ -313,6 +318,24 @@ const customFieldsBlock = z.object({
     type: z.literal('customFields'),
     props: z.object({ title: shortText(80), labelWidthPct: z.number().min(10).max(80) }),
 });
+/**
+ * The issuing company's bank details (Admin › Company Details): its default account, or every active account one
+ * under another. Rows with no value for an account are left out.
+ */
+const bankDetailsBlock = z.object({
+    ...blockBase,
+    type: z.literal('bankDetails'),
+    props: z.object({
+        /** '' = no heading. */
+        title: shortText(80),
+        accounts: z.enum(['default', 'all']),
+        rows: z.array(bankDetailRowSchema).max(BANK_DETAIL_KEYS.length),
+        labelWidthPct: z.number().min(10).max(80),
+        labelColor: colorSchema.optional(),
+        valueBold: z.boolean(),
+        bordered: z.boolean(),
+    }),
+});
 const pageNumberBlock = z.object({
     ...blockBase,
     type: z.literal('pageNumber'),
@@ -340,6 +363,7 @@ export const blockSchema = z.discriminatedUnion('type', [
     amountInWordsBlock,
     termsBlock,
     customFieldsBlock,
+    bankDetailsBlock,
     pageNumberBlock,
     signatureBlock,
 ]);
@@ -362,6 +386,7 @@ export const BLOCK_TYPES = [
     'amountInWords',
     'terms',
     'customFields',
+    'bankDetails',
     'pageNumber',
     'signature',
 ] as const satisfies readonly BlockType[];

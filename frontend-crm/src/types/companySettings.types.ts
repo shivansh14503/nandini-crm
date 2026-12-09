@@ -45,6 +45,28 @@ export interface CompanyBranding {
 export type CompanyKind = 'principal' | 'branch';
 
 /**
+ * One of a company's bank accounts (Jira CRM-350). A quotation PDF's Bank Details block prints the issuing company's
+ * default account or all its active ones. Same field names and labels as the Organization's bank fields. Blank = ''.
+ */
+export interface CompanyBankAccount {
+    id: string;
+    accountName: string;
+    bankName: string;
+    accountNo: string;
+    ifscCode: string;
+    typeOfAccount: string;
+    bankAddress: string;
+    upiId: string;
+    swiftCode: string;
+    /** Exactly one active account is the default while the company has an active account (the server keeps it so). */
+    isDefault: boolean;
+    isActive: boolean;
+}
+
+/** An account in a save: `id` keeps a stored account; omitted adds one. */
+export type SaveBankAccountPayload = Omit<CompanyBankAccount, 'id'> & { id?: string };
+
+/**
  * One of our companies (GET /api/company-settings/companies, Jira CRM-195). Each is an option of the quotation's
  * Issuing Company field; a quotation PDF prints the details of the company it is issued from. Blank fields are ''.
  */
@@ -64,9 +86,13 @@ export interface Company {
     postalCode: string;
     isActive: boolean;
     sortOrder: number;
+    /** In the admin's order, inactive ones included. */
+    bankAccounts: CompanyBankAccount[];
     updatedBy: string | null;
     updatedAt: string;
 }
 
-/** POST / PUT body: '' clears an optional field. */
-export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode'>;
+/** POST / PUT body: '' clears an optional field; `bankAccounts` replaces the whole list in that order. */
+export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode'> & {
+    bankAccounts: SaveBankAccountPayload[];
+};

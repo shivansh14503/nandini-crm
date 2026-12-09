@@ -26,6 +26,7 @@ export interface PdfMargins {
 
 export type PdfFieldGroup =
     | 'Company'
+    | 'Company Bank'
     | 'Customer'
     | 'Billing Address'
     | 'Shipping Address'
@@ -99,6 +100,19 @@ export interface PdfLineItem {
     taxableAmountFormatted: string;
 }
 
+/** One printable bank account of the issuing company. */
+export interface PdfBankAccountContext {
+    accountName: string;
+    bankName: string;
+    accountNo: string;
+    ifscCode: string;
+    typeOfAccount: string;
+    bankAddress: string;
+    upiId: string;
+    swiftCode: string;
+    isDefault: boolean;
+}
+
 export interface PdfContext {
     /** The template's company details, overridden by the issuing company's (Admin › Company Details) where filled. */
     company: Omit<Theme, 'accentColor' | 'textColor' | 'fontSize' | 'lineHeight'> & {
@@ -107,6 +121,10 @@ export interface PdfContext {
         companyState?: string;
         /** True when the details come from the issuing company of Admin › Company Details. */
         fromCompanyDetails?: boolean;
+        /** The issuing company's active bank accounts in order (Bank Details block, Jira CRM-350). */
+        bankAccounts?: PdfBankAccountContext[];
+        /** Its default account (Company Bank fields); blank strings when there is none. */
+        bank?: PdfBankAccountContext;
     };
     record: Record<string, unknown>;
     customer: Record<string, unknown>;

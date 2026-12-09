@@ -9,18 +9,20 @@ import { ApiClientError } from '@/services/apiClient';
 import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
 import { phoneIssue } from '@/utils/phone';
 import type { Company, CompanyKind, SaveCompanyPayload } from '@/types/companySettings.types';
+import { CompanyBankAccounts, draftToPayload, type BankAccountDraft } from './CompanyBankAccounts';
 
 /** Column widths of the Company table (backend-crm/prisma/schema.prisma; FIELD_MAX_LENGTH). */
 const MAX = { companyName: 200, gstin: 15, pan: 10, phone: 16, email: 120, website: 255, address: 250, city: 80, postalCode: 6 } as const;
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-const EMPTY: SaveCompanyPayload = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '' };
+type Details = Omit<SaveCompanyPayload, 'bankAccounts'>;
+const EMPTY: Details = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '' };
 
-type Field = keyof SaveCompanyPayload;
+type Field = keyof Details;
 type Errors = Partial<Record<Field, string>>;
 
 /** The form's own checks (the server checks the same and more: email, State). */
-function validate(values: SaveCompanyPayload, kind: CompanyKind): Errors {
+function validate(values: Details, kind: CompanyKind): Errors {
     const errors: Errors = {};
     if (!values.companyName.trim()) errors.companyName = 'Company Name is required.';
     if (values.gstin.trim() && !GSTIN_REGEX.test(values.gstin.trim().toUpperCase())) errors.gstin = 'Must be a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).';
@@ -60,7 +62,7 @@ export function CompanyFormDialog(props: CompanyFormDialogProps) {
 
 function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDialogProps) {
     const kind = company?.kind ?? newKind;
-    const [values, setValues] = useState<SaveCompanyPayload>(() =>
+    const [values, setValues] = useState<Details>(() =>
         company
             ? {
                   companyName: company.companyName,
@@ -76,6 +78,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
               }
             : EMPTY
     );
+    const [accounts, setAccounts] = useState<BankAccountDraft[]>(() => (company?.bankAccounts ?? []).map(({ id, ...rest }) => ({ ...rest, id, key: id })));
     const [errors, setErrors] = useState<Errors>({});
     const [error, setError] = useState<string | null>(null);
     const create = useCreateCompany();
@@ -94,7 +97,10 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
         setErrors(found);
         if (Object.values(found).some(Boolean)) return;
         setError(null);
-        const payload = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])) as SaveCompanyPayload;
+        const payload: SaveCompanyPayload = {
+            ...(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])) as Details),
+            bankAccounts: accounts.map(draftToPayload),
+        };
         try {
             const saved = company ? await update.mutateAsync({ id: company.id, payload }) : await create.mutateAsync(payload);
             onSaved(saved, !company);
@@ -172,6 +178,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                         )}
                     />
                     {text('postalCode', 'PIN Code', { slotProps: { htmlInput: { maxLength: MAX.postalCode, inputMode: 'numeric' } } })}
+                    <CompanyBankAccounts accounts={accounts} onChange={setAccounts} disabled={saving} />
                     {error && (
                         <Alert severity="error" sx={{ gridColumn: '1 / -1', fontSize: '0.8rem' }}>
                             {error}

@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findIssuer, formatCompanyAddress, toIssuerDetails, type CompanyDto } from './company.service.js';
+import { findIssuer, formatCompanyAddress, toIssuerDetails, withOneDefault, type BankAccountDto, type CompanyDto } from './company.service.js';
 import { saveCompanySchema } from './company.validator.js';
+
+const account = (overrides: Partial<BankAccountDto> = {}): BankAccountDto => ({
+    id: 'a1',
+    accountName: 'Nandini Infosystems',
+    bankName: 'HDFC Bank',
+    accountNo: '50200012345678',
+    ifscCode: 'HDFC0001234',
+    typeOfAccount: 'Current Account',
+    bankAddress: '',
+    upiId: '',
+    swiftCode: '',
+    isDefault: false,
+    isActive: true,
+    ...overrides,
+});
 
 const company = (overrides: Partial<CompanyDto> = {}): CompanyDto => ({
     id: 'c1',
@@ -18,6 +33,7 @@ const company = (overrides: Partial<CompanyDto> = {}): CompanyDto => ({
     postalCode: '',
     isActive: true,
     sortOrder: 10,
+    bankAccounts: [],
     updatedBy: null,
     updatedAt: '2026-12-01T00:00:00.000Z',
     ...overrides,
@@ -55,6 +71,32 @@ describe('findIssuer', () => {
         assert.equal(details.gstin, '06AAACN1234A1Z5');
         assert.equal(details.address, 'Gurugram\nHaryana');
     });
+
+    it('prints only the active bank accounts, in order', () => {
+        const details = toIssuerDetails(company({ bankAccounts: [account({ id: 'a1' }), account({ id: 'a2', isActive: false }), account({ id: 'a3', isDefault: true })] }));
+        assert.deepEqual(
+            details.bankAccounts.map((a) => a.id),
+            ['a1', 'a3'],
+        );
+    });
+});
+
+describe('withOneDefault', () => {
+    const flags = (list: { isDefault: boolean }[]) => list.map((a) => a.isDefault);
+
+    it('keeps the first active account marked default and clears the rest', () => {
+        assert.deepEqual(flags(withOneDefault([{ isDefault: false, isActive: true }, { isDefault: true, isActive: true }, { isDefault: true, isActive: true }])), [false, true, false]);
+    });
+
+    it('makes the first active account the default when none is marked, or the marked one is inactive', () => {
+        assert.deepEqual(flags(withOneDefault([{ isDefault: true, isActive: false }, { isDefault: false, isActive: true }])), [false, true]);
+        assert.deepEqual(flags(withOneDefault([{ isDefault: false, isActive: true }, { isDefault: false, isActive: true }])), [true, false]);
+    });
+
+    it('has no default when no account is active', () => {
+        assert.deepEqual(flags(withOneDefault([{ isDefault: true, isActive: false }])), [false]);
+        assert.deepEqual(withOneDefault([]), []);
+    });
 });
 
 describe('saveCompanySchema', () => {
@@ -74,5 +116,37 @@ describe('saveCompanySchema', () => {
         for (const bad of [{ gstin: '123' }, { pan: 'ABC' }, { postalCode: '12345' }, { website: 'not a site' }]) {
             assert.equal(saveCompanySchema.safeParse({ companyName: 'A', ...bad }).success, false, JSON.stringify(bad));
         }
+    });
+});
+
+describe('bank accounts in saveCompanySchema', () => {
+    const base = { accountName: 'Nandini Infosystems', bankName: 'HDFC Bank', accountNo: '50200012345678' };
+
+    it('needs Account Name, Bank Name and Account No; the rest are optional', () => {
+        const parsed = saveCompanySchema.parse({ companyName: 'A', bankAccounts: [{ ...base, ifscCode: 'hdfc0001234', upiId: 'Nandini@HDFCBank', swiftCode: 'hdfcinbbxxx', bankAddress: ' ' }] });
+        const [first] = parsed.bankAccounts ?? [];
+        assert.equal(first.ifscCode, 'HDFC0001234');
+        assert.equal(first.upiId, 'nandini@hdfcbank');
+        assert.equal(first.swiftCode, 'HDFCINBBXXX');
+        assert.equal(first.bankAddress, undefined);
+        assert.equal(first.isActive, true);
+        assert.equal(first.isDefault, false);
+        for (const key of ['accountName', 'bankName', 'accountNo'] as const) {
+            assert.equal(saveCompanySchema.safeParse({ companyName: 'A', bankAccounts: [{ ...base, [key]: '' }] }).success, false, key);
+        }
+    });
+
+    it('checks the account number, IFSC, UPI ID and SWIFT code', () => {
+        for (const bad of [{ accountNo: '12 34 56' }, { accountNo: '123' }, { ifscCode: 'HDFC123' }, { upiId: 'nandini' }, { swiftCode: 'HDFC' }]) {
+            assert.equal(saveCompanySchema.safeParse({ companyName: 'A', bankAccounts: [{ ...base, ...bad }] }).success, false, JSON.stringify(bad));
+        }
+    });
+
+    it('rejects the same account twice', () => {
+        assert.equal(saveCompanySchema.safeParse({ companyName: 'A', bankAccounts: [base, { ...base }] }).success, false);
+    });
+
+    it('leaves the accounts alone when the list is omitted', () => {
+        assert.equal(saveCompanySchema.parse({ companyName: 'A' }).bankAccounts, undefined);
     });
 });
