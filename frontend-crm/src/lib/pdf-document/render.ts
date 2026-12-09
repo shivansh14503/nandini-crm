@@ -266,9 +266,13 @@ function totalsHtml(block: BlockOf<'totals'>, ctx: RenderContext, theme: Theme, 
     return { html: `<table style="width:100%;border-collapse:collapse">${rows}</table>`, empty: rows === '' };
 }
 
+/** Title of a titled section (Terms & Conditions, Payment Terms, Bank Details): bold, coloured, with a rule under it. */
+function sectionTitle(text: string, color: string): string {
+    return `<div style="font-weight:700;color:${color};border-bottom:1px solid ${BORDER};padding-bottom:0.5mm;margin-bottom:1mm;break-after:avoid;page-break-after:avoid">${escapeHtml(text)}</div>`;
+}
+
 function termsHtml(block: BlockOf<'terms'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
     const p = block.props;
-    const titleCss = `font-weight:700;color:${resolveColor(p.titleColor, theme) ?? theme.accentColor};border-bottom:1px solid ${BORDER};padding-bottom:0.5mm;margin-bottom:1mm;break-after:avoid;page-break-after:avoid;`;
     const parts = p.sections
         .filter((s) => s.visible)
         .map((s) => {
@@ -286,7 +290,7 @@ function termsHtml(block: BlockOf<'terms'>, ctx: RenderContext, theme: Theme, op
             }
             if (!body && opts.mode === 'pdf') return '';
             const content = body || placeholder(`${s.title} (empty for this record)`);
-            return `<div style="margin-bottom:3mm;break-inside:avoid;page-break-inside:avoid">${p.showTitles && s.title ? `<div style="${titleCss}">${escapeHtml(s.title)}</div>` : ''}${content}</div>`;
+            return `<div style="margin-bottom:3mm;break-inside:avoid;page-break-inside:avoid">${p.showTitles && s.title ? sectionTitle(s.title, resolveColor(p.titleColor, theme) ?? theme.accentColor) : ''}${content}</div>`;
         })
         .join('');
     return { html: parts, empty: parts === '' };
@@ -313,7 +317,7 @@ function bankAccountsOf(ctx: RenderContext, which: 'default' | 'all'): Record<st
 
 function bankDetailsHtml(block: BlockOf<'bankDetails'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
     const p = block.props;
-    const title = p.title ? `<div style="font-weight:700;color:${theme.accentColor};margin-bottom:1mm">${escapeHtml(p.title)}</div>` : '';
+    const title = p.title ? sectionTitle(p.title, theme.accentColor) : '';
     const shown = p.rows.filter((r) => r.visible);
     const tables = bankAccountsOf(ctx, p.accounts)
         .map((account) =>
