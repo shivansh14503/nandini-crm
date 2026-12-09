@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     Box,
     Button,
@@ -25,7 +25,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import type { PdfModule } from '@/types/pdfTemplate.types';
 import { usePdfActions } from './usePdfActions';
-import { useSelectedPdfTemplate } from './useSelectedPdfTemplate';
+import { linkedTemplateChoices, useSelectedPdfTemplate } from './useSelectedPdfTemplate';
 
 export interface PdfActionsButtonProps {
     module: PdfModule;
@@ -33,8 +33,8 @@ export interface PdfActionsButtonProps {
     /** `split` (page headers) or a compact `icon` button (drawer headers). */
     variant?: 'split' | 'icon';
     disabled?: boolean;
-    /** The template this record prints with unless the user picks another (a quotation's issuing company's, SAL-01). */
-    preferredTemplateId?: string | null;
+    /** The templates this record may print with (a quotation's issuing company's, CRM-359); empty = every active one. */
+    linkedTemplateIds?: readonly string[];
 }
 
 const gradient = 'linear-gradient(135deg, var(--crm-fill-blue-700) 0%, var(--crm-fill-blue-600) 100%)';
@@ -66,12 +66,12 @@ const iconButtonSx = {
 } as const;
 
 /** "Print / PDF" split button: preview (main action), download, print and the template to use. */
-export function PdfActionsButton({ module, recordId, variant = 'split', disabled, preferredTemplateId }: PdfActionsButtonProps) {
+export function PdfActionsButton({ module, recordId, variant = 'split', disabled, linkedTemplateIds }: PdfActionsButtonProps) {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const [open, setOpen] = useState(false);
     const templatesQuery = usePdfTemplates({ module });
-    const templates = templatesQuery.data;
-    const { selected, select } = useSelectedPdfTemplate(module, templates, preferredTemplateId);
+    const { templates, preferredId } = useMemo(() => linkedTemplateChoices(templatesQuery.data, linkedTemplateIds), [templatesQuery.data, linkedTemplateIds]);
+    const { selected, select } = useSelectedPdfTemplate(module, templates, preferredId);
     const { preview, download, print, busy, toast, closeToast } = usePdfActions({ module, recordId });
 
     const noTemplates = templatesQuery.isSuccess && (templates?.length ?? 0) === 0;

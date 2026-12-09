@@ -31,7 +31,7 @@ const company = (overrides: Partial<CompanyDto> = {}): CompanyDto => ({
     city: '',
     state: '',
     postalCode: '',
-    quotationPdfTemplateId: null,
+    quotationPdfTemplateIds: [],
     isActive: true,
     sortOrder: 10,
     bankAccounts: [],

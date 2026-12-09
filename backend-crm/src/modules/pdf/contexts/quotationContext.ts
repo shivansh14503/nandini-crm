@@ -287,7 +287,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         updatedAt: row.updatedAt,
         fileBaseName: fileBaseName(code, row.organizationName, row.contact),
         title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
-        preferredTemplateId: await companyService.quotationPdfTemplateFor(row.company),
+        preferredTemplateIds: await companyService.quotationPdfTemplatesFor(row.company),
     };
 }
 

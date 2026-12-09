@@ -53,7 +53,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { DEFAULT_CURRENCY } from '@/lib/line-items';
 import { useQuotationRevisionRules } from './quotationRevisions';
-import { useQuotationPdfTemplate } from '@/hooks/queries/useCompanySettings';
+import { useQuotationPdfTemplates } from '@/hooks/queries/useCompanySettings';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
 export interface CreateQuoteFormProps {
@@ -339,8 +339,8 @@ export function CreateQuoteForm({
     const queryClient = useQueryClient();
     const editedId = isEdit ? quotationId : undefined;
     const quotationQuery = useQuotation(editedId, { placeholderFromList: true });
-    // Prints with its issuing company's template unless the user picks another (Company Details, CRM-355).
-    const companyTemplateId = useQuotationPdfTemplate(quotation?.company);
+    // Prints with one of its issuing company's templates (Admin › PDF Templates, CRM-359).
+    const companyTemplateIds = useQuotationPdfTemplates(quotation?.company);
     // Revise (CRM-349): the organization's and contact's current values, which replace the copy the revised version
     // was saved with (that version keeps it). `null` until they have loaded for the quotation's links.
     const [currentCustomer, setCurrentCustomer] = useState<{ key: string; values: Partial<QuotationFormData> } | null>(null);
@@ -599,7 +599,7 @@ export function CreateQuoteForm({
                                 {revisions.canRevise(quotation) && (
                                     <ReviseQuotationButton onClick={() => router.push(ROUTES.QUOTATION_REVISE(quotationId))} />
                                 )}
-                                <PdfActionsButton module="QUOTATION" recordId={quotationId} preferredTemplateId={companyTemplateId} />
+                                <PdfActionsButton module="QUOTATION" recordId={quotationId} linkedTemplateIds={companyTemplateIds} />
                             </>
                         ) : undefined
                     }

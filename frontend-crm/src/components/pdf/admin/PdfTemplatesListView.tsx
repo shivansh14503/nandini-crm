@@ -141,11 +141,11 @@ export function PdfTemplatesListView() {
             id: 'companies',
             label: 'Companies',
             minWidth: 240,
-            // Quotations issued from these companies print with this template unless the user picks another (CRM-358).
+            // The issuing companies whose quotations print with this template (many to many, CRM-359).
             interactive: true,
             render: (t) =>
                 t.module === 'QUOTATION' ? (
-                    <TemplateCompaniesPicker template={t} templates={query.data ?? []} onSaved={(message) => notify(message)} onError={(err) => notify(errorMessage(err), 'error')} />
+                    <TemplateCompaniesPicker template={t} onSaved={(message) => notify(message)} onError={(err) => notify(errorMessage(err), 'error')} />
                 ) : null,
         },
         { id: 'status', label: 'Status', align: 'center', render: (t) => <StatusChip tone={t.isActive ? 'active' : 'inactive'}>{t.isActive ? 'Active' : 'Inactive'}</StatusChip> },

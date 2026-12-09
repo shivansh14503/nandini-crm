@@ -343,9 +343,6 @@ model Company {
   /// An Indian state or union territory by name (address master).
   state       String?  @db.NVarChar(80)
   postalCode  String?  @db.NVarChar(6)
-  /// PdfTemplate.id (module QUOTATION) a quotation issued from this company prints with unless the user picks another
-  /// (Jira CRM-355). Null, or a template no longer active, = the module default.
-  quotationPdfTemplateId String? @db.NVarChar(50)
   /// Inactive branches leave the Issuing Company dropdown; quotations already issued from them keep the name.
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)
@@ -355,6 +352,21 @@ model Company {
   updatedAt   DateTime @default(now()) @updatedAt
 
   bankAccounts CompanyBankAccount[]
+  pdfTemplates CompanyPdfTemplate[]
+}
+
+/// The Quotation PDF templates a company's quotations print with (Admin › PDF Templates › Companies column, Jira
+/// CRM-359): many to many. A quotation's Print / PDF menu lists its issuing company's active ones (all active templates
+/// when it has none) and starts on the module default when it is one of them, else the first by name.
+model CompanyPdfTemplate {
+  companyId  String      @db.NVarChar(50)
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  templateId String      @db.NVarChar(50)
+  template   PdfTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now())
+
+  @@id([companyId, templateId])
+  @@index([templateId])
 }
 
 /// One of a company's bank accounts (Admin › Company Details › Edit company, Jira CRM-350), in the admin's order. A
@@ -2140,6 +2152,8 @@ model PdfTemplate {
   updatedAt    DateTime  @updatedAt
   isDeleted    Boolean   @default(false)
   deletedAt    DateTime?
+
+  companies CompanyPdfTemplate[]
 
   @@index([module, isActive, isDeleted])
 }
