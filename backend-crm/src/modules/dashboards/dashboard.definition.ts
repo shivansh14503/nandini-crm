@@ -67,3 +67,4 @@ export const STARTER_WIDGETS: readonly Widget[] = [
     { id: 'starter-renewals', source: { kind: 'standard', reportId: 'contract-renewals' }, view: 'list', title: null, size: 'medium' },
 ];
 export const STARTER_DASHBOARD_ID = 'starter';
+export const STARTER_DASHBOARD_NAME = 'Starter dashboard';

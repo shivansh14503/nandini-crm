@@ -4835,3 +4835,9 @@ database-design §4.54. API: api-plan §2.26.
 - **Access.** Anyone signed in manages their own schedules (at most 50); admins of the Automation area see and change
   everyone's (the owner stays the creator; the report must still be open to the owner). Changes are audited as CONFIG
   on `ReportSchedule`. "Send a test to me" builds the file as the caller and emails it at once (10 per 10 minutes).
+- **The page.** Reports › Scheduled (`/reports?tab=scheduled`, `components/reports/schedules`): schedule cards (what,
+  when, to whom, next send, the last result, on / off, Edit, Delete) and a Run log tab with each person's result. A
+  **Schedule** button on a saved or standard report and on a dashboard opens the same dialog with it picked: what to
+  send and the file, How often / On / At, People and Roles, "Don't send when there are no records", On, and "Send a
+  test to me". Frontend types `types/reportSchedule.types.ts` are checked against `schedule.core.ts` by
+  `contractSync.test.ts`.

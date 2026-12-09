@@ -17,6 +17,7 @@ import { useDashboard, useDashboardMutations, useDashboards } from '@/hooks/quer
 import { toWidget, type DashboardDto, type DashboardSummaryDto, type WidgetDto } from '@/types/dashboard.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { DashboardDetailsDialog, type DashboardDetailsValues } from './DashboardDetailsDialog';
+import { ScheduleButton } from '@/components/reports/schedules/ScheduleButton';
 import { DashboardEditor } from './DashboardEditor';
 import { DashboardWidget } from './DashboardWidget';
 
@@ -213,6 +214,7 @@ export function DashboardView({ id }: { id: string | null }) {
                 {!draft && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         {list.data && current && <DashboardPicker value={current.id} dashboards={list.data.dashboards} onPick={(next) => router.push(hrefOf(next))} />}
+                        {current && <ScheduleButton preset={{ targetKind: 'dashboard', reportSource: null, targetId: current.id, name: current.name }} />}
                         {current?.canEdit && (
                             <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={startEdit} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
                                 Edit

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Box, Button, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -20,10 +21,15 @@ import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { useReportModules } from './ReportBuilder';
 import { hintSx } from './reportUi';
+import { ScheduledReportsView } from './schedules/ScheduledReportsView';
 
-/** /reports (RPT-02): the user's own reports and those shared with their role, with search and a New report button. */
+/**
+ * /reports (RPT-02): the user's own reports and those shared with their role, with search and a New report button;
+ * `?tab=scheduled` shows the scheduled reports (RPT-04).
+ */
 
 type Scope = 'all' | 'mine' | 'shared';
+type PageTab = 'reports' | 'scheduled';
 
 function ReportCard({ report }: { report: ReportDto }) {
     const color = getModuleColor(report.module);
@@ -177,6 +183,12 @@ function StandardReports() {
 
 export function ReportsListView() {
     useDisplayFormats();
+    const router = useRouter();
+    const params = useSearchParams();
+    const tab: PageTab = params.get('tab') === 'scheduled' ? 'scheduled' : 'reports';
+    const changeTab = (next: PageTab) => {
+        if (next !== tab) router.replace(next === 'scheduled' ? `${ROUTES.REPORTS}?tab=scheduled` : ROUTES.REPORTS, { scroll: false });
+    };
     const reports = useReports();
     const modules = useReportModules();
     const [search, setSearch] = useState('');
@@ -207,68 +219,83 @@ export function ReportsListView() {
                     </Typography>
                     <Typography sx={hintSx}>Tables and summaries of your CRM records. Each report shows only the records your role can view.</Typography>
                 </Box>
-                {newButton}
+                {tab === 'reports' && newButton}
             </Box>
 
-            <StandardReports />
+            <PillTabs<PageTab>
+                items={[
+                    { key: 'reports', label: 'Reports' },
+                    { key: 'scheduled', label: 'Scheduled' },
+                ]}
+                value={tab}
+                onChange={changeTab}
+            />
 
-            <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)', mt: 1 }}>
-                Saved reports
-            </Typography>
-            {all.length > 0 && (
-                <Box sx={{ display: 'flex', gap: 1.5, alignItems: { xs: 'stretch', sm: 'center' }, flexDirection: { xs: 'column', sm: 'row' } }}>
-                    <PillTabs<Scope>
-                        items={[
-                            { key: 'all', label: 'All', count: all.length },
-                            { key: 'mine', label: 'Mine', count: mine },
-                            { key: 'shared', label: 'Shared with me', count: all.length - mine },
-                        ]}
-                        value={scope}
-                        onChange={setScope}
-                    />
-                    <TextField
-                        size="small"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search reports"
-                        sx={{ ...inputSx, flex: { sm: '0 1 320px' }, ml: { sm: 'auto' } }}
-                        slotProps={{
-                            htmlInput: { 'aria-label': 'Search reports' },
-                            input: {
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
-                                    </InputAdornment>
-                                ),
-                            },
-                        }}
-                    />
-                </Box>
-            )}
+            {tab === 'scheduled' ? (
+                <ScheduledReportsView />
+            ) : (
+                <>
+                    <StandardReports />
 
-            {reports.isLoading && (
-                <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
-                    <CircularProgress size={26} />
-                </Box>
-            )}
-            {reports.isError && <Alert severity="error">{errorMessage(reports.error, 'Could not load the reports. Try again.')}</Alert>}
-            {reports.data && all.length === 0 && (
-                <Box sx={surfaceSx}>
-                    <EmptyState
-                        icon={<AssessmentOutlinedIcon sx={{ fontSize: 36 }} />}
-                        title="No saved reports yet"
-                        description="Build a table of records or a summary with totals and a chart, from any module you can view, or save a copy of a standard report. Save it to come back to it, or share it with roles."
-                        action={newButton || undefined}
-                    />
-                </Box>
-            )}
-            {all.length > 0 && visible.length === 0 && <Typography sx={{ ...hintSx, py: 3, textAlign: 'center' }}>No reports match.</Typography>}
-            {visible.length > 0 && (
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
-                    {visible.map((r) => (
-                        <ReportCard key={r.id} report={r} />
-                    ))}
-                </Box>
+                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)', mt: 1 }}>
+                        Saved reports
+                    </Typography>
+                    {all.length > 0 && (
+                        <Box sx={{ display: 'flex', gap: 1.5, alignItems: { xs: 'stretch', sm: 'center' }, flexDirection: { xs: 'column', sm: 'row' } }}>
+                            <PillTabs<Scope>
+                                items={[
+                                    { key: 'all', label: 'All', count: all.length },
+                                    { key: 'mine', label: 'Mine', count: mine },
+                                    { key: 'shared', label: 'Shared with me', count: all.length - mine },
+                                ]}
+                                value={scope}
+                                onChange={setScope}
+                            />
+                            <TextField
+                                size="small"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Search reports"
+                                sx={{ ...inputSx, flex: { sm: '0 1 320px' }, ml: { sm: 'auto' } }}
+                                slotProps={{
+                                    htmlInput: { 'aria-label': 'Search reports' },
+                                    input: {
+                                        startAdornment: (
+                                            <InputAdornment position="start">
+                                                <SearchRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
+                                            </InputAdornment>
+                                        ),
+                                    },
+                                }}
+                            />
+                        </Box>
+                    )}
+
+                    {reports.isLoading && (
+                        <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
+                            <CircularProgress size={26} />
+                        </Box>
+                    )}
+                    {reports.isError && <Alert severity="error">{errorMessage(reports.error, 'Could not load the reports. Try again.')}</Alert>}
+                    {reports.data && all.length === 0 && (
+                        <Box sx={surfaceSx}>
+                            <EmptyState
+                                icon={<AssessmentOutlinedIcon sx={{ fontSize: 36 }} />}
+                                title="No saved reports yet"
+                                description="Build a table of records or a summary with totals and a chart, from any module you can view, or save a copy of a standard report. Save it to come back to it, or share it with roles."
+                                action={newButton || undefined}
+                            />
+                        </Box>
+                    )}
+                    {all.length > 0 && visible.length === 0 && <Typography sx={{ ...hintSx, py: 3, textAlign: 'center' }}>No reports match.</Typography>}
+                    {visible.length > 0 && (
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
+                            {visible.map((r) => (
+                                <ReportCard key={r.id} report={r} />
+                            ))}
+                        </Box>
+                    )}
+                </>
             )}
         </Box>
     );
