@@ -120,18 +120,19 @@ describe('saveCompanySchema', () => {
 });
 
 describe('bank accounts in saveCompanySchema', () => {
-    const base = { accountName: 'Nandini Infosystems', bankName: 'HDFC Bank', accountNo: '50200012345678' };
+    const base = { accountName: 'Nandini Infosystems', bankName: 'HDFC Bank', accountNo: '50200012345678', ifscCode: 'HDFC0001234', bankAddress: 'Sector 14 Branch, Gurugram' };
 
-    it('needs Account Name, Bank Name and Account No; the rest are optional', () => {
-        const parsed = saveCompanySchema.parse({ companyName: 'A', bankAccounts: [{ ...base, ifscCode: 'hdfc0001234', upiId: 'Nandini@HDFCBank', swiftCode: 'hdfcinbbxxx', bankAddress: ' ' }] });
+    it('needs Account Name, Bank Name, Account No, IFSC Code and Bank Address; the rest are optional', () => {
+        const parsed = saveCompanySchema.parse({ companyName: 'A', bankAccounts: [{ ...base, ifscCode: 'hdfc0001234', upiId: 'Nandini@HDFCBank', swiftCode: 'hdfcinbbxxx', typeOfAccount: ' ' }] });
         const [first] = parsed.bankAccounts ?? [];
         assert.equal(first.ifscCode, 'HDFC0001234');
         assert.equal(first.upiId, 'nandini@hdfcbank');
         assert.equal(first.swiftCode, 'HDFCINBBXXX');
-        assert.equal(first.bankAddress, undefined);
+        assert.equal(first.bankAddress, 'Sector 14 Branch, Gurugram');
+        assert.equal(first.typeOfAccount, undefined);
         assert.equal(first.isActive, true);
         assert.equal(first.isDefault, false);
-        for (const key of ['accountName', 'bankName', 'accountNo'] as const) {
+        for (const key of ['accountName', 'bankName', 'accountNo', 'ifscCode', 'bankAddress'] as const) {
             assert.equal(saveCompanySchema.safeParse({ companyName: 'A', bankAccounts: [{ ...base, [key]: '' }] }).success, false, key);
         }
     });

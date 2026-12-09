@@ -65,9 +65,11 @@ function validateAccount(values: SaveBankAccountPayload, others: readonly SaveBa
     const accountNo = values.accountNo.trim();
     if (!accountNo) errors.accountNo = 'Account No is required.';
     else if (!ACCOUNT_NO_REGEX.test(accountNo)) errors.accountNo = `Account No must be 6 to ${FIELD_MAX_LENGTH.bankAccount} letters or digits, without spaces.`;
-    else if (others.some((o) => o.accountNo.trim().toUpperCase() === accountNo.toUpperCase() && (o.ifscCode.trim().toUpperCase() || o.bankName.trim().toLowerCase()) === (values.ifscCode.trim().toUpperCase() || values.bankName.trim().toLowerCase())))
+    else if (others.some((o) => o.accountNo.trim().toUpperCase() === accountNo.toUpperCase() && o.ifscCode.trim().toUpperCase() === values.ifscCode.trim().toUpperCase()))
         errors.accountNo = 'This account is already in the list.';
-    if (values.ifscCode.trim() && !IFSC_REGEX.test(values.ifscCode.trim().toUpperCase())) errors.ifscCode = 'Must be a valid 11-character IFSC code (e.g. SBIN0001234).';
+    if (!values.ifscCode.trim()) errors.ifscCode = 'IFSC Code is required.';
+    else if (!IFSC_REGEX.test(values.ifscCode.trim().toUpperCase())) errors.ifscCode = 'Must be a valid 11-character IFSC code (e.g. SBIN0001234).';
+    if (!values.bankAddress.trim()) errors.bankAddress = 'Bank Address is required.';
     if (values.upiId.trim() && !UPI_ID_REGEX.test(values.upiId.trim())) errors.upiId = 'Enter a UPI ID such as nandini@hdfcbank.';
     if (values.swiftCode.trim() && !SWIFT_CODE_REGEX.test(values.swiftCode.trim().toUpperCase())) errors.swiftCode = 'Must be an 8 or 11-character SWIFT code (e.g. HDFCINBBXXX).';
     return errors;
@@ -329,8 +331,8 @@ function BankAccountDialog({
                         ))}
                     </TextField>
                     {text('accountNo', 'Account No', { required: true, placeholder: 'e.g. 50200012345678', maxLength: FIELD_MAX_LENGTH.bankAccount, inputMode: 'numeric' })}
-                    {text('ifscCode', 'IFSC Code', { placeholder: 'e.g. HDFC0001234', maxLength: FIELD_MAX_LENGTH.ifsc, upper: true })}
-                    <Box sx={{ gridColumn: '1 / -1' }}>{text('bankAddress', 'Bank Address', { placeholder: 'e.g. Sector 14 Branch, Gurugram, Haryana - 122001', maxLength: FIELD_MAX_LENGTH.address })}</Box>
+                    {text('ifscCode', 'IFSC Code', { required: true, placeholder: 'e.g. HDFC0001234', maxLength: FIELD_MAX_LENGTH.ifsc, upper: true })}
+                    <Box sx={{ gridColumn: '1 / -1' }}>{text('bankAddress', 'Bank Address', { required: true, placeholder: 'e.g. Sector 14 Branch, Gurugram, Haryana - 122001', maxLength: FIELD_MAX_LENGTH.address })}</Box>
                     {text('upiId', 'UPI ID', { placeholder: 'e.g. nandini@hdfcbank', maxLength: 100 })}
                     {text('swiftCode', 'SWIFT Code', { placeholder: 'e.g. HDFCINBBXXX', maxLength: 11, upper: true, helperText: 'For payments from abroad' })}
                     <Box sx={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: { xs: 0.5, sm: 3 } }}>

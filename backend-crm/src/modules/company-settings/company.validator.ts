@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { optionalEmail, optionalGst, optionalIfsc, optionalPan, optionalPhone, optionalText, PIN_CODE_REGEX, requiredText } from '../../validators/common.js';
+import { IFSC_REGEX, optionalEmail, optionalGst, optionalPan, optionalPhone, optionalText, PIN_CODE_REGEX, requiredText } from '../../validators/common.js';
 
 /** A blank optional value: '' / null / whitespace → undefined (stored as NULL). */
 const blankToUndefined = (value: unknown) => (value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value);
@@ -40,8 +40,8 @@ export const SWIFT_CODE_REGEX = /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
 export const MAX_BANK_ACCOUNTS = 20;
 
 /**
- * One of a company's bank accounts (Jira CRM-350). Account Name, Bank Name and Account No are required; the rest are
- * optional. `id` names an account being kept (omitted = a new one). Same labels and limits as the Organization's
+ * One of a company's bank accounts (Jira CRM-350). Account Name, Bank Name, Account No, IFSC Code and Bank Address are
+ * required (CRM-351); the rest are optional. `id` names an account being kept (omitted = a new one). Same labels and limits as the Organization's
  * bank fields.
  */
 export const bankAccountSchema = z.object({
@@ -54,9 +54,14 @@ export const bankAccountSchema = z.object({
         .min(1, { message: 'Account No is required.' })
         .regex(/^[A-Za-z0-9]{6,18}$/, { message: `Account No must be 6 to ${L.bankAccount} letters or digits, without spaces.` })
         .transform((value) => value.toUpperCase()),
-    ifscCode: optionalIfsc,
+    ifscCode: z
+        .string({ error: 'IFSC Code is required.' })
+        .trim()
+        .min(1, { message: 'IFSC Code is required.' })
+        .transform((value) => value.toUpperCase())
+        .refine((value) => IFSC_REGEX.test(value), { message: 'Must be a valid 11-character IFSC code (e.g. SBIN0001234).' }),
     typeOfAccount: optionalText('Type Of Account', 30),
-    bankAddress: optionalText('Bank Address', L.address),
+    bankAddress: requiredText('Bank Address', L.address),
     upiId: optionalCode(UPI_ID_REGEX, 'Enter a UPI ID such as nandini@hdfcbank.', (value) => value.toLowerCase()),
     swiftCode: optionalCode(SWIFT_CODE_REGEX, 'Must be an 8 or 11-character SWIFT code (e.g. HDFCINBBXXX).', (value) => value.toUpperCase()),
     isDefault: z.boolean().default(false),
@@ -88,7 +93,7 @@ export const saveCompanySchema = z.object({
         .superRefine((accounts, ctx) => {
             const seen = new Map<string, number>();
             accounts.forEach((account, index) => {
-                const key = `${account.ifscCode ?? account.bankName.toLowerCase()}|${account.accountNo}`;
+                const key = `${account.ifscCode}|${account.accountNo}`;
                 if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [index, 'accountNo'], message: 'This account is already in the list.' });
                 else seen.set(key, index);
             });
