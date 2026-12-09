@@ -24,6 +24,7 @@ import {
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import PublishRoundedIcon from '@mui/icons-material/PublishRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import RedoRoundedIcon from '@mui/icons-material/RedoRounded';
@@ -54,6 +55,7 @@ import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import type { PdfFieldRegistry, PdfModule, PdfRenderContext, PdfTemplate } from '@/types/pdfTemplate.types';
 import { errorMessage, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { StatusChip } from '../admin/PdfTemplateChips';
+import { PdfTemplateHistoryDrawer } from '../admin/PdfTemplateHistoryDrawer';
 import { Canvas } from './canvas/Canvas';
 import { QuotationPicker, type PickedRecord } from './common/QuotationPicker';
 import { BuilderDnd } from './dnd/BuilderDnd';
@@ -297,6 +299,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
     const [publishOpen, setPublishOpen] = useState(false);
     const [publishNote, setPublishNote] = useState('');
     const [discardOpen, setDiscardOpen] = useState(false);
+    const [historyOpen, setHistoryOpen] = useState(false);
     const lastAction = useRef<SaveAction>({ kind: 'save' });
     const [preview, setPreview] = useState<{ open: boolean; url?: string; loading: boolean; error?: string }>({ open: false, loading: false });
     const [baseline, setBaseline] = useState(() => JSON.stringify({ doc, meta: initialMeta }));
@@ -549,6 +552,13 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                 </Box>
                 {contextLoading && <CircularProgress size={16} aria-label="Loading record" />}
                 <Box sx={{ flex: '1 1 0', display: { xs: 'none', lg: 'block' } }} />
+                {!isNew && (
+                    <Tooltip title="Versions: compare and restore, and the change log" arrow>
+                        <Button variant="outlined" size="small" startIcon={<HistoryRoundedIcon sx={{ fontSize: 18 }} />} onClick={() => setHistoryOpen(true)} sx={{ ...secondaryButtonSx, height: 34 }}>
+                            History
+                        </Button>
+                    </Tooltip>
+                )}
                 <Button variant="outlined" size="small" startIcon={<PictureAsPdfOutlinedIcon sx={{ fontSize: 18 }} />} onClick={() => void openPreview()} sx={{ ...secondaryButtonSx, height: 34 }}>
                     Preview PDF
                 </Button>
@@ -731,6 +741,23 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     </Button>
                 </DialogActions>
             </Dialog>
+
+            <PdfTemplateHistoryDrawer
+                template={historyOpen && template ? template : null}
+                onClose={() => setHistoryOpen(false)}
+                builder={
+                    readOnly
+                        ? undefined
+                        : {
+                              version: status.version,
+                              hasUnsavedChanges: isDirty,
+                              onRestored: (restored) => {
+                                  applySaved(restored);
+                                  notify(restored.hasDraft ? 'Version restored as a draft. Publish it to print it.' : `Version ${restored.publishedVersionNo} published. PDFs print it from now on.`);
+                              },
+                          }
+                }
+            />
 
             <UnsavedChangesModal open={discardModalOpen} onKeepEditing={handleKeepEditing} onDiscardAndLeave={handleDiscardAndLeave} />
         </Box>

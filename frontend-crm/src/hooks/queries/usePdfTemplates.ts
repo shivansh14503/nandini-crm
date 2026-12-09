@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import type { SavedItemContent } from '@/lib/pdf-document';
+import type { PdfDocument } from '@/lib/pdf-document';
 import type { PdfModule, PdfTemplate, PdfTemplateCreateInput, PdfTemplatePublishInput, PdfTemplateUpdateInput } from '@/types/pdfTemplate.types';
 import { queryKeys } from './queryKeys';
 
@@ -38,6 +39,40 @@ export function usePdfTemplatePreview(template: PdfTemplate | undefined, draft =
         queryFn: ({ signal }) => pdfTemplateService.previewPdf((template as PdfTemplate).module, document as NonNullable<typeof document>, undefined, signal),
         enabled: Boolean(template),
         staleTime: TEMPLATE_STALE_MS,
+    });
+}
+
+/** Published versions of a template, newest first (CRM-367). */
+export function usePdfTemplateVersions(id: string | undefined) {
+    return useQuery({ queryKey: keys.versions(id ?? ''), queryFn: () => pdfTemplateService.versions(id as string), enabled: Boolean(id), staleTime: TEMPLATE_STALE_MS });
+}
+
+/** One version with its document; a published version never changes, so it is kept as long as it is in use. */
+export function usePdfTemplateVersion(id: string | undefined, versionNo: number | undefined) {
+    return useQuery({
+        queryKey: keys.version(id ?? '', versionNo ?? 0),
+        queryFn: () => pdfTemplateService.version(id as string, versionNo as number),
+        enabled: Boolean(id && versionNo),
+        staleTime: Infinity,
+    });
+}
+
+/** Sample-data PDF of a document under a stable key (a version number, or the draft with its save time). */
+export function usePdfDocumentPreview(module: PdfModule, id: string, which: string, document: PdfDocument | undefined) {
+    return useQuery({
+        queryKey: keys.versionPreview(id, which),
+        queryFn: ({ signal }) => pdfTemplateService.previewPdf(module, document as PdfDocument, undefined, signal),
+        enabled: Boolean(document),
+        staleTime: Infinity,
+        gcTime: 5 * 60 * 1000,
+    });
+}
+
+export function useRestorePdfTemplateVersion() {
+    const invalidate = useInvalidatePdfTemplates();
+    return useMutation({
+        mutationFn: ({ id, versionNo, version, publish }: { id: string; versionNo: number; version: number; publish: boolean }) => pdfTemplateService.restoreVersion(id, versionNo, { version, publish }),
+        onSuccess: (template) => invalidate(template),
     });
 }
 

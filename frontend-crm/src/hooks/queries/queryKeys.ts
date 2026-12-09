@@ -61,6 +61,12 @@ export const queryKeys = {
         saved: (module: string) => ['pdf-templates', 'saved', module] as const,
         /** Sample-data PDF of a saved template, per version (`updatedAt`) so an edit renders afresh. */
         preview: (id: string, updatedAt: string) => ['pdf-templates', 'preview', id, updatedAt] as const,
+        /** Published versions of a template, newest first (CRM-367). */
+        versions: (id: string) => ['pdf-templates', 'versions', id] as const,
+        /** One version with its document (never changes once published). */
+        version: (id: string, versionNo: number) => ['pdf-templates', 'version', id, versionNo] as const,
+        /** Sample-data PDF of one version, or of the draft (`draft:<updatedAt>`), for Compare. */
+        versionPreview: (id: string, which: string) => ['pdf-templates', 'version-preview', id, which] as const,
     },
     /** Admin › Users (`/api/admin/users`); `notifyCrmUpdate('/api/admin/users')` refreshes it. */
     users: {

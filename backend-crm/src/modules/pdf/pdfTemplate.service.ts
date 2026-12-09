@@ -16,8 +16,11 @@ import {
     toModule,
     toPdfTemplateDto,
     toPdfTemplateListItem,
+    toPdfTemplateVersionItem,
     type PdfTemplateDto,
     type PdfTemplateListItemDto,
+    type PdfTemplateVersionDto,
+    type PdfTemplateVersionItemDto,
 } from './pdfTemplate.mapper.js';
 import {
     activeBodySchema,
@@ -25,6 +28,8 @@ import {
     duplicateBodySchema,
     listQuerySchema,
     publishBodySchema,
+    restoreBodySchema,
+    versionParamsSchema,
     templateCreateSchema,
     templateUpdateSchema,
     type TemplateCreateInput,
@@ -134,6 +139,52 @@ const publishedJson = (row: PdfTemplate): string => {
     return doc ? JSON.stringify(doc) : '';
 };
 
+const readOnlySystem = () => HttpError.forbidden('System templates are read-only. Duplicate the template to customize it.');
+
+/** Publishes `document` as the template's next version (validated; the draft is cleared). Shared by Publish and Restore. */
+async function publishDocument(current: PdfTemplate, version: number, document: PdfDocument, note: string | null, user: AuthUser): Promise<PdfTemplateDto> {
+    const documentJson = assertDocumentValid(document, await getFieldRegistry(toModule(current.module)));
+    if (documentJson === publishedJson(current)) throw nothingToPublish(current);
+    const id = current.id;
+    const row = await runInTransaction(async (tx) => {
+        // The guarded update comes first: a second publish of the same version waits on the row, then finds it changed.
+        const versionNo = await nextVersionNo(tx, id);
+        const { count } = await tx.pdfTemplate.updateMany({
+            where: { id, version, isDeleted: false },
+            data: {
+                documentJson,
+                pageSize: document.page.size,
+                orientation: document.page.orientation,
+                draftJson: null,
+                draftSavedBy: null,
+                draftSavedAt: null,
+                publishedVersionNo: versionNo,
+                version: { increment: 1 },
+                updatedBy: user.username,
+            },
+        });
+        if (count === 0) throw versionConflict();
+        await addVersion(tx, id, versionNo, documentJson, user.username, note);
+        const updated = await tx.pdfTemplate.findUniqueOrThrow({ where: { id } });
+        await audit(tx, updated, 'PUBLISH', user, {
+            publishedVersionNo: { from: current.publishedVersionNo, to: versionNo },
+            document: { from: documentSummary(current.documentJson), to: documentSummary(documentJson) },
+            ...(note ? { note } : {}),
+        });
+        return updated;
+    });
+    return toPdfTemplateDto(row, documentOf(row));
+}
+
+/** A version's document as the current model reads it (older shapes upgraded); 422 when it no longer reads. */
+function versionDocument(row: { versionNo: number; documentJson: string }, templateName: string): PdfDocument {
+    const doc = parseStoredDocument(row.documentJson);
+    if (!doc) {
+        throw new HttpError(`Version ${row.versionNo} of "${templateName}" can't be read.`, StatusCodes.UNPROCESSABLE_ENTITY, { code: 'PDF_TEMPLATE_INVALID' });
+    }
+    return doc;
+}
+
 const nothingToPublish = (row: PdfTemplate) =>
     new HttpError(`There are no changes to publish: the template is the same as version ${row.publishedVersionNo}.`, StatusCodes.BAD_REQUEST, { code: 'NOTHING_TO_PUBLISH' });
 
@@ -190,9 +241,7 @@ export const pdfTemplateService = {
         const current = await findTemplate(prisma, id);
         if (input.version !== current.version) throw versionConflict();
 
-        if (current.isSystem && CONTENT_KEYS.some((key) => input[key] !== undefined)) {
-            throw HttpError.forbidden('System templates are read-only. Duplicate the template to customize it.');
-        }
+        if (current.isSystem && CONTENT_KEYS.some((key) => input[key] !== undefined)) throw readOnlySystem();
         const isActive = input.isActive ?? current.isActive;
         const isDefault = input.isDefault ?? current.isDefault;
         if (current.isDefault && input.isDefault === false) {
@@ -271,42 +320,10 @@ export const pdfTemplateService = {
         const input = publishBodySchema.parse(body);
         const current = await findTemplate(prisma, id);
         if (input.version !== current.version) throw versionConflict();
-        if (current.isSystem) throw HttpError.forbidden('System templates are read-only. Duplicate the template to customize it.');
-
-        const registry = await getFieldRegistry(toModule(current.module));
+        if (current.isSystem) throw readOnlySystem();
         const draft = input.document ?? parseStoredDocument(current.draftJson);
         if (!draft) throw nothingToPublish(current);
-        const documentJson = assertDocumentValid(draft, registry);
-        if (documentJson === publishedJson(current)) throw nothingToPublish(current);
-
-        const row = await runInTransaction(async (tx) => {
-            // The guarded update comes first: a second publish of the same version waits on the row, then finds it changed.
-            const versionNo = await nextVersionNo(tx, id);
-            const { count } = await tx.pdfTemplate.updateMany({
-                where: { id, version: input.version, isDeleted: false },
-                data: {
-                    documentJson,
-                    pageSize: draft.page.size,
-                    orientation: draft.page.orientation,
-                    draftJson: null,
-                    draftSavedBy: null,
-                    draftSavedAt: null,
-                    publishedVersionNo: versionNo,
-                    version: { increment: 1 },
-                    updatedBy: user.username,
-                },
-            });
-            if (count === 0) throw versionConflict();
-            await addVersion(tx, id, versionNo, documentJson, user.username, input.note ?? null);
-            const updated = await tx.pdfTemplate.findUniqueOrThrow({ where: { id } });
-            await audit(tx, updated, 'PUBLISH', user, {
-                publishedVersionNo: { from: current.publishedVersionNo, to: versionNo },
-                document: { from: documentSummary(current.documentJson), to: documentSummary(documentJson) },
-                ...(input.note ? { note: input.note } : {}),
-            });
-            return updated;
-        });
-        return toPdfTemplateDto(row, documentOf(row));
+        return publishDocument(current, input.version, draft, input.note || null, user);
     },
 
     /** Drops the unpublished changes: the builder opens the published version again. No-op without a draft. */
@@ -326,6 +343,58 @@ export const pdfTemplateService = {
             return updated;
         });
         return toPdfTemplateDto(row, documentOf(row));
+    },
+
+    /** Every published version, newest first, without documents (CRM-367). */
+    async listVersions(id: string): Promise<PdfTemplateVersionItemDto[]> {
+        const template = await findTemplate(prisma, id);
+        const rows = await prisma.pdfTemplateVersion.findMany({
+            where: { templateId: id },
+            orderBy: { versionNo: 'desc' },
+            select: { id: true, templateId: true, versionNo: true, schemaVersion: true, note: true, createdBy: true, createdAt: true },
+        });
+        return rows.map((row) => toPdfTemplateVersionItem(row, template.publishedVersionNo));
+    },
+
+    async getVersion(params: unknown): Promise<PdfTemplateVersionDto> {
+        const { id, versionNo } = versionParamsSchema.parse(params);
+        const template = await findTemplate(prisma, id);
+        const row = await prisma.pdfTemplateVersion.findUnique({ where: { templateId_versionNo: { templateId: id, versionNo } } });
+        if (!row) throw HttpError.notFound(`Version ${versionNo} of this template doesn't exist.`);
+        return { ...toPdfTemplateVersionItem(row, template.publishedVersionNo), document: versionDocument(row, template.name) };
+    },
+
+    /**
+     * Restores an older version: into the draft (the builder opens it; Publish prints it), or with `publish` straight
+     * away as the next version ("Restored version N"), e.g. to take back a change that printed wrong.
+     */
+    async restoreVersion(params: unknown, body: unknown, user: AuthUser): Promise<PdfTemplateDto> {
+        const { id, versionNo } = versionParamsSchema.parse(params);
+        const { version, publish } = restoreBodySchema.parse(body);
+        const current = await findTemplate(prisma, id);
+        if (version !== current.version) throw versionConflict();
+        if (current.isSystem) throw readOnlySystem();
+        const row = await prisma.pdfTemplateVersion.findUnique({ where: { templateId_versionNo: { templateId: id, versionNo } } });
+        if (!row) throw HttpError.notFound(`Version ${versionNo} of this template doesn't exist.`);
+        const document = versionDocument(row, current.name);
+        if (publish) return publishDocument(current, version, document, `Restored version ${versionNo}`, user);
+
+        const documentJson = assertDocumentValid(document, await getFieldRegistry(toModule(current.module)));
+        // Restoring the version that prints simply drops the draft.
+        const draftJson = documentJson === publishedJson(current) ? null : documentJson;
+        const updated = await runInTransaction(async (tx) => {
+            const { count } = await tx.pdfTemplate.updateMany({
+                where: { id, version, isDeleted: false },
+                data: { draftJson, draftSavedBy: draftJson ? user.username : null, draftSavedAt: draftJson ? new Date() : null, version: { increment: 1 }, updatedBy: user.username },
+            });
+            if (count === 0) throw versionConflict();
+            const saved = await tx.pdfTemplate.findUniqueOrThrow({ where: { id } });
+            const changes = diffRecords(toAuditSnapshot(current), toAuditSnapshot(saved));
+            delete changes.version;
+            await audit(tx, saved, 'UPDATE', user, { ...changes, reason: `Restored version ${versionNo} as the draft` });
+            return saved;
+        });
+        return toPdfTemplateDto(updated, documentOf(updated));
     },
 
     async setDefault(id: string, user: AuthUser): Promise<PdfTemplateListItemDto> {
