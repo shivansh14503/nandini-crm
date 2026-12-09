@@ -104,18 +104,27 @@ export const CUSTOM_FIELD_TYPES = [
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 
 /**
- * Modules a custom "Record link" field may point to (CRM-395): those with a record picker and a page of their own.
- * Chosen when the field is created (`validationRules.linkModule`) and fixed after that. Mirrors the backend's
- * `RECORD_LINK_TARGET_MODULES` (recordLinkFields.ts).
+ * Modules a custom "Record link" field may point to (CRM-395; every module with a record page since CRM-397, Documents
+ * included). Chosen when the field is created (`validationRules.linkModule`) and fixed after that; records are picked
+ * through `GET /api/lookups/record-targets`. Mirrors the backend's `RECORD_LINK_TARGET_MODULES` (recordLinkFields.ts).
  */
 export const RECORD_LINK_TARGETS = [
-    { module: 'organizations', label: 'Organization', lookup: 'organization' },
-    { module: 'contacts', label: 'Contact', lookup: 'contact' },
-    { module: 'opportunities', label: 'Opportunity', lookup: 'opportunity' },
-    { module: 'referrals', label: 'Referral', lookup: 'referral' },
+    { module: 'leads', label: 'Lead', moduleLabel: 'Leads' },
+    { module: 'opportunities', label: 'Opportunity', moduleLabel: 'Opportunities' },
+    { module: 'quotations', label: 'Quotation', moduleLabel: 'Quotations' },
+    { module: 'organizations', label: 'Organization', moduleLabel: 'Organizations' },
+    { module: 'contacts', label: 'Contact', moduleLabel: 'Contacts' },
+    { module: 'products', label: 'Product', moduleLabel: 'Products' },
+    { module: 'tickets', label: 'Ticket', moduleLabel: 'Tickets' },
+    { module: 'contracts', label: 'Contract', moduleLabel: 'Contracts' },
+    { module: 'development-projects', label: 'Development Project', moduleLabel: 'Development Projects' },
+    { module: 'activities', label: 'Activity', moduleLabel: 'Activities' },
+    { module: 'referrals', label: 'Referral', moduleLabel: 'Referrals' },
+    { module: 'documents', label: 'Document', moduleLabel: 'Documents' },
 ] as const;
 
 export type RecordLinkTarget = (typeof RECORD_LINK_TARGETS)[number];
+export type RecordLinkTargetModule = RecordLinkTarget['module'];
 
 /** The module a "Record link" field points to, from its validation rules. */
 export const recordLinkTargetOf = (field: { fieldType: string; validationRules?: Record<string, unknown> | null }): RecordLinkTarget | undefined =>
@@ -194,7 +203,7 @@ export interface RecordLinkSpec {
     idKey: string;
     /** A custom "Record link" field (CRM-395): the id is in the field's value, not a key of the record. */
     inValue?: boolean;
-    module?: CrmModuleKey;
+    module?: RecordLinkTargetModule;
     moduleKey?: string;
 }
 

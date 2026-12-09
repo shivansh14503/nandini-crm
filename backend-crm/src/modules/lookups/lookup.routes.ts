@@ -7,6 +7,7 @@ import { prisma } from '../../config/prisma.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
 import { findTaxIdHolders } from '../shared/taxIdentifiers.js';
 import { lookupService, taxIdHoldersQuerySchema } from './lookup.service.js';
+import { recordTargets } from './recordTargets.js';
 import { z } from 'zod';
 import { checkEmailForForm } from '../email-verification/emailVerification.service.js';
 import { createRateLimiter } from '../../middlewares/rateLimiter.js';
@@ -24,6 +25,8 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *                             may view (Opportunities › View scope), with their picker label (CRM-153)
  *   GET /products            ?search&limit&productCategory&productCategories (csv)&match (active products) | &ids (csv ≤ 100) | &name (exact)
  *                             | &anyStatus=true: any status → compact products with description and status (catalogue: any signed-in user)
+ *   GET /record-targets      ?module&search&limit → { id, code, label, detail }[]: live records of any module with a
+ *                             record page the caller may view, by number prefix or name (Record link fields, CRM-397)
  *   GET /nature-of-calls                              → NatureOfCallItem[]
  *   GET /address-master      ?country=IN              → { countries, subdivisions }
  *   GET /cities              ?country=IN&state=IN-DL&search&limit → CityLookupDto[] (searches not cached)
@@ -46,6 +49,7 @@ router.get('/organizations', handler((q, user) => lookupService.organizations(q,
 router.get('/contacts', handler((q, user) => lookupService.contacts(q, user)));
 router.get('/opportunities', handler((q, user) => lookupService.opportunities(q, user)));
 router.get('/products', handler((q) => lookupService.products(q)));
+router.get('/record-targets', handler((q, user) => recordTargets(q, user)));
 router.get('/nature-of-calls', handler(() => lookupService.natureOfCalls()));
 router.get('/address-master', handler((q) => lookupService.addressMaster(q)));
 router.get('/cities', handler((q) => lookupService.cities(q)));

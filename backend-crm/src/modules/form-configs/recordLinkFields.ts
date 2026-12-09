@@ -19,8 +19,8 @@ export interface RecordLinkSpec {
      * value is `customFields[fieldKey]`.
      */
     inValue?: boolean;
-    /** The linked record's module, when fixed. */
-    module?: CrmModuleKey;
+    /** The linked record's module, when fixed (Documents too: a module with pages but no form of its own). */
+    module?: RecordLinkTargetModule;
     /** The record's key holding the linked record's module (polymorphic links). */
     moduleKey?: string;
 }
@@ -41,10 +41,24 @@ export const RECORD_LINK_FIELDS: Readonly<Partial<Record<CrmModuleKey, Readonly<
 };
 
 /**
- * Modules a custom "Record link" field (Jira CRM-395) may point to: the ones with a record picker and a page of their
- * own. Chosen when the field is created (`validationRules.linkModule`) and fixed after that.
+ * Modules a custom "Record link" field may point to (CRM-395, all of them since CRM-397): every module with a record
+ * page, Documents included. Chosen when the field is created (`validationRules.linkModule`) and fixed after that. Their
+ * records are picked through `GET /api/lookups/record-targets` (lookups/recordTargets.ts).
  */
-export const RECORD_LINK_TARGET_MODULES = ['organizations', 'contacts', 'opportunities', 'referrals'] as const satisfies readonly CrmModuleKey[];
+export const RECORD_LINK_TARGET_MODULES = [
+    'leads',
+    'opportunities',
+    'quotations',
+    'organizations',
+    'contacts',
+    'products',
+    'tickets',
+    'contracts',
+    'development-projects',
+    'activities',
+    'referrals',
+    'documents',
+] as const satisfies readonly (CrmModuleKey | 'documents')[];
 export type RecordLinkTargetModule = (typeof RECORD_LINK_TARGET_MODULES)[number];
 
 export const isRecordLinkTarget = (value: unknown): value is RecordLinkTargetModule =>

@@ -371,7 +371,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                 </MenuItem>
                                 {RECORD_LINK_TARGETS.map((t) => (
                                     <MenuItem key={t.module} value={t.module} sx={{ fontSize: '0.85rem' }}>
-                                        {CRM_MODULE_LABELS[t.module]}
+                                        {t.moduleLabel}
                                     </MenuItem>
                                 ))}
                             </TextField>
