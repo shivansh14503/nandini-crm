@@ -1,5 +1,5 @@
 /**
- * Storage & Backups (DAT-07 storage watch, DAT-08 backup status): the contract of `/api/admin/system-health`
+ * System Health (DAT-07 storage watch, DAT-08 backup status): the contract of `/api/admin/system-health`
  * (backend-crm/src/modules/system-health, docs/api-plan.md) and of the `system.healthWarnings` company setting.
  * Admins of the Monitoring area only. Byte counts are plain numbers; instants are ISO UTC.
  */
@@ -200,5 +200,43 @@ export interface HealthWarnings {
 /** Allowed ranges of `backups.maxAgeHours` and `storage.limitGb` (the API checks the same). */
 export const HEALTH_WARNING_LIMITS = { maxAgeHours: { min: 6, max: 168 }, limitGb: { min: 1, max: 100_000 } } as const;
 
-export type SystemHealthTab = 'storage' | 'backups';
-export const SYSTEM_HEALTH_TABS: readonly SystemHealthTab[] = ['storage', 'backups'];
+export type SystemHealthTab = 'diagnostics' | 'storage' | 'backups';
+export const SYSTEM_HEALTH_TABS: readonly SystemHealthTab[] = ['diagnostics', 'storage', 'backups'];
+
+// ── Diagnostics (SYS-03, CRM-337; backend systemHealth.diagnosticRules.ts) ──
+
+export type ServiceStatus = 'ok' | 'warning' | 'error';
+export type ReadinessStatus = 'ok' | 'warning' | 'info';
+
+export interface ServiceCheck {
+    key: 'api' | 'database' | 'redis' | 'pdf' | 'mail' | 'workers';
+    label: string;
+    status: ServiceStatus;
+    summary: string;
+    detail: string | null;
+    ms: number | null;
+}
+
+export interface ReadinessCheck {
+    key: string;
+    label: string;
+    status: ReadinessStatus;
+    message: string;
+    href: string | null;
+}
+
+export interface MigrationsStatus {
+    applied: number;
+    latest: { name: string; appliedAt: string } | null;
+    pending: string[];
+    failed: string[];
+    folderRead: boolean;
+}
+
+export interface Diagnostics {
+    checkedAt: string;
+    services: ServiceCheck[];
+    versions: { label: string; value: string }[];
+    migrations: MigrationsStatus;
+    readiness: ReadinessCheck[];
+}

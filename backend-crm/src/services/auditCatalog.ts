@@ -119,15 +119,21 @@ export type AuditEntityType =
      */
     | 'SecurityAlert'
     /**
-     * A storage or backup warning the hourly check raised (Admin › Storage & Backups, DAT-07 / DAT-08), id = the
+     * A storage or backup warning the hourly check raised (Admin › System Health, DAT-07 / DAT-08), id = the
      * warning id: one CREATE by `system`, `{ kind, level, title, recipients, …the reading }`, WARNING (CRITICAL at 85%).
      */
     | 'SystemHealthWarning'
     /**
-     * A restore drill an admin logged (Admin › Storage & Backups, DAT-08), id = the drill id: CREATE `{ performedOn,
+     * A restore drill an admin logged (Admin › System Health, DAT-08), id = the drill id: CREATE `{ performedOn,
      * result, backupFinishedAt, restoreMinutes, stepsDone, note }`.
      */
     | 'RestoreDrill'
+    /**
+     * A maintenance action on Admin › System Health › Diagnostics (SYS-03), id = the action: `clear-caches` (UPDATE
+     * `{ clearCaches: { keys } }`, the Redis cache keys dropped) or `diagnostic-bundle` (EXPORT `{ fileName }`).
+     * `changes._meta.label` names it.
+     */
+    | 'SystemMaintenance'
     /**
      * A "Not duplicates" mark of the duplicate finder (DAT-02), id = the DuplicateDismissal row (the first one written
      * for a pair dismissal of several records): DUPLICATE_DISMISS `{ module, kind: 'pair', ids, ruleId?, pairs }` or
@@ -320,6 +326,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     SecurityAlert: 'audit-log',
     SystemHealthWarning: 'system-health',
     RestoreDrill: 'system-health',
+    SystemMaintenance: 'system-health',
     // Filed under the module its records belong to (`changes.module`, moduleFor); this is the fallback.
     DuplicateDismissal: 'duplicates',
 };
@@ -354,9 +361,11 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'CalendarSyncUser',
     'LoggedEmailMailbox',
     'Setting',
-    // Admin › Storage & Backups (DAT-07 / DAT-08): operations work, not CRM data.
+    // Admin › System Health (DAT-07 / DAT-08): operations work, not CRM data.
     'SystemHealthWarning',
     'RestoreDrill',
+    // Admin › System Health › Diagnostics (SYS-03): Clear caches, the diagnostic bundle.
+    'SystemMaintenance',
     // Admin › Jobs Monitor (SYS-02): pausing a queue, retrying or removing a job.
     'JobQueue',
 ]);
@@ -596,6 +605,7 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'WebForm':
             return pick('name');
         case 'JobQueue':
+        case 'SystemMaintenance':
             return text(meta.label) ?? entityId;
         case 'Import':
         case 'RecordFile':

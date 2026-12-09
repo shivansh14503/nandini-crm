@@ -3,24 +3,39 @@ import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { systemHealthService } from '@/services/systemHealth.service';
 import { HEALTH_WARNINGS_SETTING_KEY, type HealthWarnings, type RestoreDrillInput } from '@/types/systemHealth.types';
 
-/** Root of the Storage & Backups queries: invalidating it is the page's Refresh. */
+/** Root of the System Health queries: invalidating it is the page's Refresh. */
 export const systemHealthKeys = {
     all: ['admin-system-health'] as const,
     storage: () => ['admin-system-health', 'storage'] as const,
     backups: () => ['admin-system-health', 'backups'] as const,
+    diagnostics: () => ['admin-system-health', 'diagnostics'] as const,
 };
 
 /** The server caches its live read for 60 s, so asking more often only returns the same answer. */
 const STALE_MS = 60_000;
 
-/** Admin › Storage & Backups › Storage (DAT-07). Read again when the window regains focus. */
+/** Admin › System Health › Storage (DAT-07). Read again when the window regains focus. */
 export function useStorageStatus(enabled = true) {
     return useQuery({ queryKey: systemHealthKeys.storage(), queryFn: () => systemHealthService.storage(), staleTime: STALE_MS, refetchOnWindowFocus: true, enabled });
 }
 
-/** Admin › Storage & Backups › Backups (DAT-08). Read again when the window regains focus. */
+/** Admin › System Health › Backups (DAT-08). Read again when the window regains focus. */
 export function useBackupStatus(enabled = true) {
     return useQuery({ queryKey: systemHealthKeys.backups(), queryFn: () => systemHealthService.backups(), staleTime: STALE_MS, refetchOnWindowFocus: true, enabled });
+}
+
+/** Admin › System Health › Diagnostics (SYS-03): read on open and on Refresh only (it checks every service). */
+export function useDiagnostics(enabled = true) {
+    return useQuery({ queryKey: systemHealthKeys.diagnostics(), queryFn: () => systemHealthService.diagnostics(), staleTime: STALE_MS, refetchOnWindowFocus: false, enabled });
+}
+
+/** Clear caches; the diagnostics are read again afterwards. */
+export function useClearCaches() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: () => systemHealthService.clearCaches(),
+        onSuccess: () => void queryClient.invalidateQueries({ queryKey: systemHealthKeys.diagnostics() }),
+    });
 }
 
 /** Logs a restore drill; the Backups tab reloads so the drill shows in its list and summary. */

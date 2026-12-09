@@ -28,7 +28,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Integrations. calendar_sync_error / calendar_invites_held are about an activity (`activities`). `audit-log`:
  * security_alert (Monitoring admins only), the entity id is the alert's id; opens Admin › Audit Log on the alert.
  * `system-health`: system_health (Monitoring admins only, DAT-07 / DAT-08), the entity id is the tab (`storage` or
- * `backups`); opens Admin › Storage & Backups on that tab. `jobs`: workers_down (Monitoring admins only, SYS-02), no
+ * `backups`); opens Admin › System Health on that tab. `jobs`: workers_down (Monitoring admins only, SYS-02), no
  * entity id; opens Admin › Jobs Monitor. `development-projects`: dev_project_update (a step of a development project:
  * created, question, version sent, test result…) and dev_project_reminder (a version waiting for its test, a project past
  * its Expected Close Date); opens the project.

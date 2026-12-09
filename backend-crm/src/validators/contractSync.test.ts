@@ -958,7 +958,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(frontend.HEALTH_WARNING_LIMITS, HEALTH_WARNING_LIMITS);
         assert.deepEqual([...frontend.SYSTEM_HEALTH_TABS], [...SYSTEM_HEALTH_TABS]);
         // The bell opens the page (notificationHref), and the email template key is in the frontend union.
-        assert.ok(existsSync(path.join(FRONTEND_SRC, `app${SYSTEM_HEALTH_PAGE}/page.tsx`)), 'the Storage & Backups page exists');
+        assert.ok(existsSync(path.join(FRONTEND_SRC, `app${SYSTEM_HEALTH_PAGE}/page.tsx`)), 'the System Health page exists');
         const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');
         assert.ok(constants.includes(`ADMIN_SYSTEM_HEALTH: '${SYSTEM_HEALTH_PAGE}'`), 'ROUTES.ADMIN_SYSTEM_HEALTH');
         const emailTypes = readFileSync(path.join(FRONTEND_SRC, 'types/emailAdmin.types.ts'), 'utf8');

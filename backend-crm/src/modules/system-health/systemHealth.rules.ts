@@ -1,5 +1,5 @@
 /**
- * Storage watch and backup status (admin plan DAT-07 / DAT-08, Jira CRM-255 / CRM-256; Admin › Storage & Backups):
+ * Storage watch and backup status (admin plan DAT-07 / DAT-08, Jira CRM-255 / CRM-256; Admin › System Health):
  * the pure rules. Levels, the growth projection, warning dedupe keys and quiet periods, titles, the restore drill
  * checklist and the GRANT hints shown when SQL Server refuses a read. No I/O, unit tested (systemHealth.rules.test.ts).
  * Frontend `types/systemHealth.types.ts` mirrors the constants (contractSync.test.ts checks).
@@ -256,8 +256,8 @@ export function warningAdvice(
             meaning: level === 'critical' ? `The database is close to ${phrase}. ${consequence}` : `The database is filling up towards ${phrase}. ${consequence}`,
             action:
                 limit?.source === 'override'
-                    ? 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or add disk space and raise the limit in the warning settings.'
-                    : 'Open Storage & Backups to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no such cap).',
+                    ? 'Open System Health to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or add disk space and raise the limit in the warning settings.'
+                    : 'Open System Health to see the biggest tables. Remove attachments and files that are no longer needed, plan an archive of old audit log entries, or move the database to a paid SQL Server edition (Standard has no such cap).',
         };
     }
     return {

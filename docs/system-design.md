@@ -875,7 +875,7 @@ are the company setting `security.alertRules` (§3.8, area Monitoring; `alertRul
 
 As of 2026-12-04; `backend-crm/src/modules/system-health`, tables `DbSizeSnapshot`, `SystemHealthWarning`,
 `RestoreDrill` ([database design §4.37](database-design.md)), API `/api/admin/system-health`
-([API plan](api-plan.md)), Admin › Storage & Backups (`/admin/system-health`, Monitoring area). Backups themselves stay at
+([API plan](api-plan.md)), Admin › System Health (`/admin/system-health`, Monitoring area). Backups themselves stay at
 SQL Server / server level (the backup and restore runbook is roadmap Phase 6, not written yet): the CRM only reads what
 SQL Server records and warns.
 
@@ -959,8 +959,8 @@ SQL Server records and warns.
   logs one (date, passed / failed, which backup, minutes, steps done, note: long text) with its audit entry
   (`RestoreDrill` CREATE) in one transaction. A drill is overdue when there is none or the last is more than 90 days
   old.
-- **Screen** (`frontend-crm/src/components/settings/system-health/`): `SystemHealthView.tsx` with Storage / Backups tabs
-  synced to `?tab=`, Refresh and Warning settings (`HealthWarningSettingsDialog.tsx`); `StoragePanel.tsx` (level
+- **Screen** (`frontend-crm/src/components/settings/system-health/`): `SystemHealthView.tsx` with Diagnostics (§3.6e) / Storage / Backups tabs
+  synced to `?tab=` (Diagnostics when none is named), Refresh and Warning settings (`HealthWarningSettingsDialog.tsx`); `StoragePanel.tsx` (level
   banner, usage bar, tiles, 90-day history line, biggest tables, files, audit log by month, recent warnings; an
   unavailable section shows its reason and the GRANT to copy); `BackupsPanel.tsx` (status, last full / differential /
   log, recent backups, restore drill checklist, past drills, "Log a restore drill" → `RestoreDrillDialog.tsx`).
@@ -1020,6 +1020,38 @@ timezone:
 - The env vars above are only the defaults until an admin saves. Other timers (mail queue every minute, record events
   purge 03:30, recycle bin purge, hourly storage check, IndiaMART pulls) are not on the page.
 
+### 3.6e Health and diagnostics (admin plan SYS-03, Jira CRM-337)
+
+As of 2026-12-09; Admin › System Health › **Diagnostics** (`/admin/system-health?tab=diagnostics`, the page's first
+tab, Monitoring area), `backend-crm/src/modules/system-health/systemHealth.diagnostics.ts` (I/O) and
+`systemHealth.diagnosticRules.ts` (pure, tested), API `GET /diagnostics`, `POST /clear-caches`,
+`GET /diagnostics/bundle` under `/api/admin/system-health` ([API plan](api-plan.md)). No tables, no setting.
+
+- **Services.** Checked in parallel, each with a timeout (8 s; the PDF browser 20 s), and never a 5xx: a dead service
+  is a red line. API (uptime, memory), database (`SELECT` round trip, edition and version from the storage readers),
+  Redis (`PING` and `INFO`: version, memory), PDF browser (`PdfRenderer.check()` starts Chrome / Chromium and reads its
+  version, so the first check after a restart can take a few seconds), mail (`readinessOf(getMailConfig())` plus emails
+  that failed in the last 24 h) and workers (the heartbeat of §3.6c).
+- **Versions.** App (`package.json`), Node.js, Prisma client, SQL Server, Redis, PDF browser, `NODE_ENV`, time zone.
+- **Migrations.** `_prisma_migrations` against the `prisma/migrations` folder shipped with the API: applied, latest,
+  pending (folders with no finished row) and failed (started and never finished, or rolled back). Without the folder only the applied
+  side is shown.
+- **Readiness.** One line per thing production needs, ok / warning / info with an Open link: migrations, Redis,
+  workers, outgoing email (and the morning summary when it is on but mail isn't), `APP_PUBLIC_URL` and
+  `PUBLIC_API_URL` on https, `INTEGRATIONS_ENCRYPTION_KEY`, `JWT_SECRET` not the development one, `AUDIT_DIGEST_DIR`,
+  a recent full backup (§3.6a), the PDF browser.
+- **Clear caches.** Deletes every Redis `cache:*` key (`invalidatePattern`), drops the in-process mail config and
+  re-reads the job schedules (§3.6d). Rate limits, sessions, queues and heartbeats are not touched. Audited
+  `SystemMaintenance` UPDATE (Configuration) with the number of keys; without Redis it clears nothing and says so.
+- **Diagnostic bundle.** A JSON download (`nandini-crm-diagnostics-<YYYYMMDDHHMMSS>.json`) to send to support:
+  the diagnostics above, the Jobs Monitor overview (queues, workers; never job data), the job schedules and the server
+  configuration through `redactConfig`: values under secret-looking keys (secret, password, key, token, the database and
+  Redis URLs…) are only "set (hidden)" / "not set", and user names and passwords inside any other URL become `***`.
+  Audited `SystemMaintenance` EXPORT.
+- **Screen** (`components/settings/system-health/DiagnosticsPanel.tsx`): a banner naming what is wrong, then Services,
+  Readiness, Versions, Database migrations and Maintenance (Clear caches behind a confirm, Download diagnostic bundle)
+  section cards. The page's Refresh re-runs the checks.
+
 ### 3.7 Error contract
 
 All errors use one envelope, produced by `middlewares/errorHandler.ts`:
@@ -1065,7 +1097,7 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
   Email). Form Builder module settings keep `formConfigService.updateModuleSetting`, which now also bumps `version`.
 - **Storage and backup warnings** (`system.healthWarnings`, area Monitoring, DAT-07 / DAT-08, §3.6a): `{ storage: {
   enabled, limitGb (1–100000 or null = automatic, CRM-259) }, backups: { enabled, maxAgeHours (6–168) }, emailAdmins }`;
-  edited from Admin › Storage & Backups › Warning settings; read by the hourly check and the Storage tab (falls back to
+  edited from Admin › System Health › Warning settings; read by the hourly check and the Storage tab (falls back to
   the built-in values when it can't be read).
 - **Security alert rules** (`security.alertRules`, area Monitoring, SEC-12, §3.6): `{ failedSignIns: { enabled,
   threshold, windowMinutes }, deletes: { enabled, threshold, windowMinutes }, largeExport: { enabled, rows },
@@ -3169,7 +3201,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   open Admin › Audit Log on the Alerts tab with that alert's drawer (`/admin/audit-log?tab=alerts&alert=<id>`,
   `notificationHref('audit-log', id)`; entity module `audit-log`).
 - **Storage and backup warnings** (DAT-07 / DAT-08): `system_health` rows (Monitoring admins only, a system kind that
-  can't be turned off) open Admin › Storage & Backups on the warning's tab (`/admin/system-health?tab=storage|backups`,
+  can't be turned off) open Admin › System Health on the warning's tab (`/admin/system-health?tab=storage|backups`,
   `notificationHref('system-health', tab)`; entity module `system-health`).
 
 ### 8.5 Admin › Integrations (P2-1)
@@ -4052,7 +4084,7 @@ flowchart TB
   share or blob container), or the digests prove little; `AUDIT_EXPORT_DIR` (default the OS temp folder) needs room
   for a day of exports (a CSV of a million entries is ~0.5 GB, an Excel file of 500 k entries ~45 MB). A database login that isn't db_owner needs
   `GRANT VIEW LEDGER CONTENT TO <user>` for "Verify integrity".
-- Admin › Storage & Backups (DAT-07 / DAT-08, §3.6a): a login that isn't db_owner / sysadmin needs `GRANT VIEW
+- Admin › System Health (DAT-07 / DAT-08, §3.6a): a login that isn't db_owner / sysadmin needs `GRANT VIEW
   DATABASE STATE TO [<CRM database user>];` for the biggest tables and the audit log's size, and a user in msdb with
   `SELECT` on `dbo.backupset`, `dbo.backupmediafamily` and `dbo.restorehistory` for the backup status (the page shows the exact statements
   with the login filled in). Without them those sections say why; nothing else breaks.

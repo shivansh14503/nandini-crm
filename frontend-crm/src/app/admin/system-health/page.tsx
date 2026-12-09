@@ -10,7 +10,7 @@ export default function SystemHealthPage() {
         <AdminPageShell
             area="monitoring"
             loadingMessage="Loading storage and backups..."
-            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Storage & Backups' }]}
+            breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'System Health' }]}
             deniedMessage="Only administrators can see storage and backups. Ask an Admin or Super Admin for access."
         >
             {/* The view reads `?tab=storage|backups` (useSearchParams). */}

@@ -3,7 +3,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { backupsPermissionHint, tablesPermissionHint } from './systemHealth.rules.js';
 
 /**
- * SQL readers of Admin › Storage & Backups (DAT-07 / DAT-08): SQL Server's own views, always about the current
+ * SQL readers of Admin › System Health (DAT-07 / DAT-08): SQL Server's own views, always about the current
  * database. All parameterised `Prisma.sql`; injectable (`createSystemHealthReaders(queryRaw)`), so the service and the
  * check are tested without SQL Server.
  *

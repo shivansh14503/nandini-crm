@@ -21,7 +21,7 @@ import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import AltRouteOutlinedIcon from '@mui/icons-material/AltRouteOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
-import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
+import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
@@ -430,13 +430,14 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     {
         key: 'system-health',
         area: 'monitoring',
-        title: 'Storage & Backups',
-        description: 'How full the database is against its size limit (the SQL Server Express cap, or one you set), the biggest tables, and when the last backups ran, with a restore drill checklist.',
-        icon: <StorageOutlinedIcon />,
+        title: 'System Health',
+        description: 'Whether the API, database, Redis, PDF browser, mail and workers are working, versions and database migrations, what is set up wrong, Clear caches and a diagnostic bundle; how full the database is against its size limit, and when the last backups ran.',
+        icon: <MonitorHeartOutlinedIcon />,
         href: ROUTES.ADMIN_SYSTEM_HEALTH,
-        highlights: ['Database size', 'Biggest tables', 'Last backup', 'Restore drills'],
-        keywords: ['storage', 'disk', 'database size', 'size limit', 'express', 'backup', 'restore', 'msdb', 'audit log size'],
+        highlights: ['Diagnostics', 'Clear caches', 'Database size', 'Last backup'],
+        keywords: ['health', 'status', 'diagnostics', 'version', 'migrations', 'cache', 'storage', 'disk', 'database size', 'size limit', 'express', 'backup', 'restore', 'msdb', 'audit log size'],
         settings: [
+            { label: 'Diagnostics', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=diagnostics`, keywords: ['diagnostics', 'status', 'redis', 'database', 'chromium', 'pdf', 'mail', 'workers', 'version', 'migrations', 'readiness', 'clear caches', 'diagnostic bundle', 'support'] },
             { label: 'Backup status', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=backups`, keywords: ['backup', 'restore drill', 'last backup', 'msdb'] },
             { label: 'Database size', href: `${ROUTES.ADMIN_SYSTEM_HEALTH}?tab=storage`, keywords: ['storage', 'disk', 'database size', 'biggest tables', 'audit log size'] },
         ],

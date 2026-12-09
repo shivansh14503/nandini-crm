@@ -35,7 +35,7 @@
 | Responsive layout | ✅ phones (from 320 px), tablets and desktops: menu drawer below 1200 px, icon-only navbar controls up to 1420 px, related records as a button on phones, no sideways page scroll |
 | Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; security alerts (failed sign-ins, many deletes, large exports, admin access granted) to the bell and email of Monitoring admins, on an Alerts tab (2026-12-04, SEC-12); list exports audited |
 | Duplicate rules | ✅ Admin › Data › Duplicate Rules (2026-12-04, DAT-01): per-module block / warn / allow rules enforced by one server engine in every create, update, restore, conversion, undo, mass update and import (skip or create anyway, audited); `409 DUPLICATE_RECORD` / `DUPLICATE_WARNING` with "Save anyway"; operator phone backfill `npm run phones:normalize` |
-| Storage & backups | ✅ Admin › Storage & Backups (2026-12-04, DAT-07 / DAT-08): database size against its size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025; or an admin's own, CRM-259), biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
+| Storage & backups | ✅ Admin › System Health (2026-12-04, DAT-07 / DAT-08): database size against its size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025; or an admin's own, CRM-259), biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
 | Roles & permissions | ✅ Admin › Roles (`/admin/roles`, 2026-11-27): roles with View / Create / Edit / Delete / Export / Import per module at All, Group, Own or None and an admin panel switch, enforced on every module route, list and record; the app hides what a role can't do. ✅ Admin › Security Groups (2026-11-28): teams / branches with sub-groups and a Group level (records of anyone in the user's groups). Password policy settings and security settings are next (Phase 18) |
@@ -125,7 +125,7 @@ Each phase lists exit criteria so "done" is unambiguous.
 - [ ] **CI pipeline** — on every PR: `npm ci`, `prisma validate`, backend `typecheck` + `test`, frontend `lint` + `build`.
 - [ ] **Deployment artefacts** — Dockerfile for API (with Chromium, see README) and frontend; env checklist.
 - [ ] **Backups & migration runbook** — how `db:deploy` runs, rollback approach, SQL Server backup schedule and retention.
-      Since 2026-12-04 (DAT-08) Admin › Storage & Backups shows the last backups from msdb, warns when the full backup is
+      Since 2026-12-04 (DAT-08) Admin › System Health shows the last backups from msdb, warns when the full backup is
       older than 26 hours and keeps a restore drill log; the runbook itself is still to write.
 - [ ] **Fix stale docs** — README PDF section (Handlebars → block documents); `SequenceCounter` comment path; (the import route comment now lists all 11 import entities, 2026-11-28).
 
@@ -1316,7 +1316,10 @@ stays. Earlier entries below that mention partner companies are history.
   alert to Monitoring admins after 3 minutes without a beat (once per outage). Backend `modules/jobs`, API §2.18,
   system design §3.6c. In-process timers (security alert sweep, storage check, IndiaMART pulls) are not queues and
   aren't listed.
-- [ ] SYS-03 Health and diagnostics — M, Should, P8
+- [x] SYS-03 Health and diagnostics — M, Should, P8. Jira CRM-337 (2026-12-09): a Diagnostics tab, now the first, on
+  Admin › System Health (renamed from Storage & Backups): status of the API, database, Redis, PDF browser, mail and
+  workers; versions; applied / pending / failed migrations; a readiness check per production setting with links;
+  Clear caches; a JSON diagnostic bundle with secrets shown only as set / not set. System design §3.6e.
 
 **Reports and dashboards (RPT)**
 - [x] RPT-01 Dashboards — L, Must, P5. Jira CRM-322. **Part 1** (2026-12-08): `Dashboard` table, `/api/dashboards`
