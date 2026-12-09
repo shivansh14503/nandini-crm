@@ -23,8 +23,6 @@ import {
     useTheme,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
@@ -33,6 +31,7 @@ import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import {
     Badge,
     ConfirmDeleteDialog,
+    DragHandle,
     EmptyState,
     PillTabs,
     errorMessage,
@@ -42,6 +41,7 @@ import {
     secondaryButtonSx,
     surfaceSx,
 } from '@/components/settings/form-customization/builderUi';
+import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useExportColumns, useExportFieldSetMutations, useExportFieldSets } from '@/hooks/queries/useExportFieldSets';
 import type { ExportColumnOption, ExportFieldSet } from '@/services/exportFieldSets.service';
 import { CRM_MODULE_KEYS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
@@ -215,7 +215,7 @@ interface FieldSetEditorProps {
     onSave: (input: { name: string; fieldKeys: string[]; isDefault: boolean }) => Promise<void>;
 }
 
-/** Name, default, and the picked fields in order: tick fields on the left, order them on the right (buttons, no drag). */
+/** Name, default, and the picked fields in order: tick fields on the left, order them on the right (drag to reorder). */
 function FieldSetEditor({ moduleLabel, set, columns, busy, onClose, onSave }: FieldSetEditorProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
@@ -240,14 +240,8 @@ function FieldSetEditor({ moduleLabel, set, columns, busy, onClose, onSave }: Fi
     }, [columns, query]);
 
     const toggle = (key: string) => setPicked((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
-    const move = (index: number, by: number) =>
-        setPicked((prev) => {
-            const next = [...prev];
-            const target = index + by;
-            if (target < 0 || target >= next.length) return prev;
-            [next[index], next[target]] = [next[target], next[index]];
-            return next;
-        });
+    const pickedItems = useMemo(() => picked.map((key) => ({ id: key })), [picked]);
+    const { orderedItems: orderedPicked, getRowDragProps } = useDragReorder({ items: pickedItems, canDrag: true, onReorder: (ids) => setPicked(ids) });
 
     const trimmed = name.trim();
     const canSave = Boolean(trimmed) && picked.length > 0 && !busy;
@@ -350,13 +344,14 @@ function FieldSetEditor({ moduleLabel, set, columns, busy, onClose, onSave }: Fi
                         <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0.5, overflowY: 'auto' }}>
                             {picked.length === 0 && (
                                 <Typography component="li" sx={{ p: 1.5, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                    Tick the fields to export. They are written in this order.
+                                    Tick the fields to export. They are written in this order; drag to reorder.
                                 </Typography>
                             )}
-                            {picked.map((key, i) => {
+                            {orderedPicked.map(({ id: key }, i) => {
                                 const column = byKey.get(key);
                                 return (
-                                    <Box component="li" key={key} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1, py: 0.5, borderRadius: '8px', '&:hover': { backgroundColor: 'var(--mui-palette-background-hover)' } }}>
+                                    <Box component="li" key={key} {...getRowDragProps({ id: key })} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1, py: 0.5, borderRadius: '8px', '&:hover': { backgroundColor: 'var(--mui-palette-background-hover)' } }}>
+                                        <DragHandle title="Drag to reorder" />
                                         <Typography sx={{ width: 22, flexShrink: 0, fontSize: '0.74rem', color: 'var(--mui-palette-text-muted)', textAlign: 'right' }}>{i + 1}</Typography>
                                         <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
                                             <Typography sx={{ fontSize: '0.82rem', color: column ? 'var(--crm-slate-900)' : 'var(--mui-palette-text-muted)', overflowWrap: 'anywhere' }}>
@@ -364,12 +359,6 @@ function FieldSetEditor({ moduleLabel, set, columns, busy, onClose, onSave }: Fi
                                             </Typography>
                                             {!column && <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-muted)' }}>No longer on the form: skipped when exporting.</Typography>}
                                         </Box>
-                                        <IconButton size="small" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} sx={iconBtnSx}>
-                                            <ArrowUpwardRoundedIcon sx={{ fontSize: 16 }} />
-                                        </IconButton>
-                                        <IconButton size="small" aria-label="Move down" disabled={i === picked.length - 1} onClick={() => move(i, 1)} sx={iconBtnSx}>
-                                            <ArrowDownwardRoundedIcon sx={{ fontSize: 16 }} />
-                                        </IconButton>
                                         <IconButton size="small" aria-label="Remove" onClick={() => toggle(key)} sx={deleteBtnSx}>
                                             <CloseRoundedIcon sx={{ fontSize: 16 }} />
                                         </IconButton>

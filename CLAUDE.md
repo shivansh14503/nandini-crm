@@ -28,6 +28,9 @@ Titled sections of a form or record view tab are **section cards**: wrap each se
 `SectionCard` outside record forms) from `@/components/forms`, never a heading plus `<Divider>`: see
 `docs/system-design.md` §8.23.
 
+Reordering is always **drag and drop** (shared `useDragReorder` + `DragHandle` grip; Alt + ↑ / ↓ from the keyboard),
+never up / down arrow buttons: see [.claude/rules/drag-reorder.md](.claude/rules/drag-reorder.md).
+
 Filter pills, scorecard cards and Filter dialog options must follow the admin's dropdown options: when dropdown
 options change, the pills change with them from the same source (`useDropdownPillOptions`), never from a hand-written
 list of values: see [.claude/rules/dropdown-filter-pills.md](.claude/rules/dropdown-filter-pills.md).

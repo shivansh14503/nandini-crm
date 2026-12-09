@@ -57,7 +57,7 @@ const slotSx = (look: Exclude<SlotLook, null>) => ({
     '& > *': look === 'gap' ? { visibility: 'hidden' } : { opacity: 0.55 },
 });
 
-/** Enter / Space selects (the Settings panel then has buttons to move it without dragging). */
+/** Enter / Space selects (Alt + arrow keys then move it without dragging). */
 const selectOnKey = (onSelect: () => void) => (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
@@ -112,7 +112,7 @@ function CanvasBlockView({ block, section, ctx, selected, onSelect: onSelectItem
             {...(readOnly ? {} : dndItem('block', block.id, { source: 'canvas-block', blockId: block.id, label }, half))}
             role="button"
             tabIndex={0}
-            aria-label={`${label}. ${readOnly ? 'Press Enter to view.' : 'Drag to move, or press Enter to edit.'}`}
+            aria-label={`${label}. ${readOnly ? 'Press Enter to view.' : 'Drag to move, or press Enter to edit and Alt + arrow keys to move.'}`}
             aria-pressed={selected}
             data-layout-selected={selected ? 'true' : undefined}
             onClick={(e) => {
@@ -273,7 +273,7 @@ const CanvasSection = React.memo(function CanvasSection({
                                         {...DND_HANDLE}
                                         role="button"
                                         tabIndex={0}
-                                        aria-label={`Section ${title}. Drag to move, or press Enter to select it.`}
+                                        aria-label={`Section ${title}. Drag to move, or press Enter to select it and Alt + arrow keys to move.`}
                                         onKeyDown={selectOnKey(select)}
                                         sx={{
                                             display: 'grid',
@@ -341,7 +341,7 @@ function CanvasBadge({ id, label, item, selected, onSelect, readOnly, slot }: { 
             {...(readOnly ? {} : { ...dndItem('badge', id, { source: 'canvas-badge', badgeId: id, label }, true), ...DND_HANDLE })}
             role="button"
             tabIndex={0}
-            aria-label={`Badge ${label}. ${readOnly ? 'Press Enter to view.' : 'Drag to reorder, or press Enter to edit.'}`}
+            aria-label={`Badge ${label}. ${readOnly ? 'Press Enter to view.' : 'Drag to reorder, or press Enter to edit and Alt + arrow keys to move.'}`}
             onClick={(e) => {
                 e.stopPropagation();
                 onSelect();

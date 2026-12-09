@@ -3,8 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Autocomplete, Box, Button, IconButton, Skeleton, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import AltRouteRoundedIcon from '@mui/icons-material/AltRouteRounded';
@@ -13,7 +11,8 @@ import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { personName } from '@/components/common/AssignmentExplanation';
 import { deleteIconButtonSx, iconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
-import { Badge, ConfirmDeleteDialog, EmptyState, PillTabs, errorMessage, inputSx, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, ConfirmDeleteDialog, DragHandle, EmptyState, PillTabs, errorMessage, inputSx, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useAssignmentFields, useAssignmentGroups, useAssignmentRuleMutations, useAssignmentRules, useAutoAssignmentSetting } from '@/hooks/queries/useAutoAssignment';
 import { describeRule, isConditionGroup, type ConditionField } from '@/lib/conditions/conditions';
 import { getCrmUsers } from '@/services/masterData.store';
@@ -81,14 +80,6 @@ export function AutoAssignmentView() {
             },
         );
 
-    const move = (index: number, by: -1 | 1) => {
-        const ids = list.map((r) => r.id);
-        const target = index + by;
-        if (target < 0 || target >= ids.length) return;
-        [ids[index], ids[target]] = [ids[target], ids[index]];
-        mutations.reorder.mutate(ids, { onError: (err) => notify(errorMessage(err, 'Could not change the order.'), 'error') });
-    };
-
     const toggle = (rule: AssignmentRule, isActive: boolean) =>
         mutations.update.mutate(
             { rule, input: { isActive } },
@@ -113,6 +104,11 @@ export function AutoAssignmentView() {
     };
 
     const busy = mutations.reorder.isPending || mutations.update.isPending || mutations.remove.isPending;
+    const { orderedItems, getRowDragProps } = useDragReorder({
+        items: list,
+        canDrag: !busy,
+        onReorder: (ids) => mutations.reorder.mutate(ids, { onError: (err) => notify(errorMessage(err, 'Could not change the order.'), 'error') }),
+    });
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -207,10 +203,11 @@ export function AutoAssignmentView() {
                         />
                     ) : (
                         <Box component="ol" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                            {list.map((rule, i) => (
+                            {orderedItems.map((rule, i) => (
                                 <Box
                                     component="li"
                                     key={rule.id}
+                                    {...getRowDragProps(rule)}
                                     sx={{
                                         listStyle: 'none',
                                         p: 1.5,
@@ -218,12 +215,15 @@ export function AutoAssignmentView() {
                                         border: '1px solid var(--mui-palette-border-main)',
                                         backgroundColor: rule.isActive ? 'var(--mui-palette-background-paper)' : 'var(--mui-palette-background-subtle)',
                                         display: 'flex',
-                                        gap: 1.5,
+                                        gap: 1.25,
                                         flexWrap: 'wrap',
                                         alignItems: 'flex-start',
                                         minWidth: 0,
                                     }}
                                 >
+                                    <Box sx={{ pt: 0.25 }}>
+                                        <DragHandle title="Drag to reorder" disabled={busy} />
+                                    </Box>
                                     <Box sx={{ flex: '1 1 280px', minWidth: 0 }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                             <Typography sx={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
@@ -242,20 +242,6 @@ export function AutoAssignmentView() {
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                                         <Tooltip title={rule.isActive ? 'Turn off' : 'Turn on'}>
                                             <Switch size="small" checked={rule.isActive} disabled={busy} onChange={(e) => toggle(rule, e.target.checked)} slotProps={{ input: { 'aria-label': `${rule.name} on` } }} />
-                                        </Tooltip>
-                                        <Tooltip title="Move up">
-                                            <span>
-                                                <IconButton aria-label={`Move ${rule.name} up`} sx={iconButtonSx} disabled={busy || i === 0} onClick={() => move(i, -1)}>
-                                                    <ArrowUpwardRoundedIcon fontSize="small" />
-                                                </IconButton>
-                                            </span>
-                                        </Tooltip>
-                                        <Tooltip title="Move down">
-                                            <span>
-                                                <IconButton aria-label={`Move ${rule.name} down`} sx={iconButtonSx} disabled={busy || i === list.length - 1} onClick={() => move(i, 1)}>
-                                                    <ArrowDownwardRoundedIcon fontSize="small" />
-                                                </IconButton>
-                                            </span>
                                         </Tooltip>
                                         <Tooltip title="Edit">
                                             <span>

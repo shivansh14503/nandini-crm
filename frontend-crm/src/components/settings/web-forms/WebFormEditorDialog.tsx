@@ -20,14 +20,13 @@ import {
     useMediaQuery,
     useTheme,
 } from '@mui/material';
-import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { phoneDialogPaperSx } from '@/components/profile/profileUi';
-import { deleteIconButtonSx, iconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
+import { deleteIconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
 import { SwitchRow } from '@/components/common/SwitchRow';
-import { Badge, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, DragHandle, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { getCrmUsers } from '@/services/masterData.store';
 import { WEB_FORM_MAX_FIELDS, WEB_FORM_NAME_KEY, type WebForm, type WebFormEditorMeta, type WebFormFieldOption, type WebFormInput } from '@/types/webForm.types';
@@ -118,14 +117,19 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
     const set = (patch: Partial<WebFormInput>) => setDraft((d) => ({ ...d, ...patch }));
     const setField = (index: number, required: boolean) => set({ fields: draft.fields.map((f, i) => (i === index ? { ...f, required } : f)) });
     const removeField = (index: number) => set({ fields: draft.fields.filter((_, i) => i !== index) });
-    const moveField = (index: number, by: -1 | 1) => {
-        const target = index + by;
-        // Name stays first.
-        if (target < 1 || target >= draft.fields.length) return;
-        const next = [...draft.fields];
-        [next[index], next[target]] = [next[target], next[index]];
-        set({ fields: next });
-    };
+    const fieldRows = useMemo(() => draft.fields.map((f) => ({ id: f.key })), [draft.fields]);
+    // Renders `draft.fields`, not `orderedItems`: a drop updates the draft in the same render.
+    const { getRowDragProps } = useDragReorder({
+        items: fieldRows,
+        canDrag: true,
+        onReorder: (ids) =>
+            setDraft((d) => {
+                const byField = new Map(d.fields.map((f) => [f.key, f]));
+                // Name stays first.
+                const order = [WEB_FORM_NAME_KEY, ...ids.filter((id) => id !== WEB_FORM_NAME_KEY)];
+                return { ...d, fields: order.map((id) => byField.get(id)).filter((f): f is WebFormInput['fields'][number] => Boolean(f)) };
+            }),
+    });
     const addField = (option: WebFormFieldOption | null) => {
         if (option && draft.fields.length < WEB_FORM_MAX_FIELDS) set({ fields: [...draft.fields, { key: option.key, required: false }] });
     };
@@ -208,6 +212,7 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
                                 <Box
                                     component="li"
                                     key={spec.key}
+                                    {...getRowDragProps({ id: spec.key }, !isName)}
                                     sx={{
                                         listStyle: 'none',
                                         display: 'flex',
@@ -223,6 +228,7 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
                                         minWidth: 0,
                                     }}
                                 >
+                                    <DragHandle title={isName ? 'Name is always first' : 'Drag to reorder'} disabled={isName} />
                                     <Box sx={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                                         <Typography sx={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{def?.label ?? spec.key}</Typography>
                                         {def ? <Typography sx={smallText}>{TYPE_LABELS[def.type] ?? def.type}</Typography> : <Badge tone="neutral">No longer available: remove it</Badge>}
@@ -235,20 +241,6 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
                                     />
                                     {!isName && (
                                         <Box sx={{ display: 'flex', gap: 0.5 }}>
-                                            <Tooltip title="Move up">
-                                                <span>
-                                                    <IconButton aria-label={`Move ${def?.label ?? spec.key} up`} sx={iconButtonSx} disabled={i <= 1} onClick={() => moveField(i, -1)}>
-                                                        <ArrowUpwardRoundedIcon fontSize="small" />
-                                                    </IconButton>
-                                                </span>
-                                            </Tooltip>
-                                            <Tooltip title="Move down">
-                                                <span>
-                                                    <IconButton aria-label={`Move ${def?.label ?? spec.key} down`} sx={iconButtonSx} disabled={i === draft.fields.length - 1} onClick={() => moveField(i, 1)}>
-                                                        <ArrowDownwardRoundedIcon fontSize="small" />
-                                                    </IconButton>
-                                                </span>
-                                            </Tooltip>
                                             <Tooltip title="Remove">
                                                 <IconButton aria-label={`Remove ${def?.label ?? spec.key}`} sx={deleteIconButtonSx} onClick={() => removeField(i)}>
                                                     <CloseRoundedIcon fontSize="small" />
