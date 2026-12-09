@@ -23,6 +23,7 @@ export const EMAIL_TEMPLATE_KEYS = [
     'dev_project_update',
     'dev_project_reminder',
     'notification',
+    'scheduled_report',
 ] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
@@ -306,6 +307,30 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: 'You get this email because email is on for {{type}} in {{appName}}. You can turn it off on My Profile › Notifications if your admin allows it.',
+        },
+    },
+    scheduled_report: {
+        key: 'scheduled_report',
+        name: 'Scheduled report',
+        description:
+            'A report or dashboard sent on a schedule (Reports › Scheduled, RPT-04), with the file attached. Each person gets it as they would see it in the CRM: only the records they can open.',
+        status: 'active',
+        hasLink: false,
+        mergeFields: [
+            ...COMMON,
+            { key: 'reportName', label: 'Report or dashboard name', sample: 'Open leads by source' },
+            { key: 'schedule', label: 'Schedule', sample: 'Every Monday at 09:00' },
+            { key: 'details', label: 'What is attached', sample: 'Open leads by source (PDF, 128 records).' },
+            { key: 'ownerName', label: 'Scheduled by', sample: 'Rahul Mehta' },
+            { key: 'url', label: 'Link', sample: 'https://crm.nandiniinfosys.com/reports/0b6c…' },
+        ],
+        defaults: {
+            subject: '{{reportName}}',
+            heading: '{{reportName}}',
+            body: 'Hi {{firstName}},\n\n{{details}}\n\nOpen it in {{appName}}: {{url}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: '{{ownerName}} scheduled this email ({{schedule}}). Ask them, or an admin, to change who gets it.',
         },
     },
 };

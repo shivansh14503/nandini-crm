@@ -13,12 +13,13 @@ import { startMassActionWorker } from './massAction.worker.js';
 import { startRecordEventsWorker } from './recordEvents.worker.js';
 import { startRecordMergeWorker } from './recordMerge.worker.js';
 import { startRemindersWorker } from './reminders.worker.js';
+import { startScheduledReportsWorker } from './scheduledReports.worker.js';
 
 let running: Worker[] = [];
 
 /**
  * Starts the import, audit, audit export / ledger, Lead Rating, reminders (notifications), mail (morning summary
- * email), calendar sync, record events, mass update, record merge and import undo workers, in the API process (RUN_WORKERS=true) or standalone via src/jobs/worker.ts,
+ * email), calendar sync, record events, mass update, record merge, import undo and scheduled reports workers, in the API process (RUN_WORKERS=true) or standalone via src/jobs/worker.ts,
  * and the heartbeat that tells Admin › Jobs Monitor this process works them (modules/jobs/jobs.heartbeat.ts).
  */
 export function startWorkers(): void {
@@ -36,9 +37,10 @@ export function startWorkers(): void {
         startMassActionWorker(),
         startRecordMergeWorker(),
         startImportUndoWorker(),
+        startScheduledReportsWorker(),
     ];
     startWorkerHeartbeat(running.map((worker) => worker.name));
-    logger.info('Background workers started (import, audit, audit export, audit ledger, lead rating, reminders, mail, calendar sync, record events, mass update, record merge, import undo)');
+    logger.info('Background workers started (import, audit, audit export, audit ledger, lead rating, reminders, mail, calendar sync, record events, mass update, record merge, import undo, scheduled reports)');
 }
 
 /** Lets in-flight jobs finish, then disconnects. */

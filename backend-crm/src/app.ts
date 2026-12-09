@@ -61,6 +61,7 @@ import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import reportRouter from './modules/reports/report.routes.js';
 import dashboardRouter from './modules/dashboards/dashboard.routes.js';
+import reportScheduleRouter from './modules/report-schedules/schedule.routes.js';
 import scorecardRouter from './modules/scorecards/scorecard.routes.js';
 import settingsRouter from './modules/settings/settings.routes.js';
 import mergeFieldsRouter from './modules/merge-fields/mergeFields.routes.js';
@@ -237,6 +238,8 @@ app.use('/api/table-filters', tableFilterRouter);
 app.use('/api/reports', reportRouter);
 // Dashboards (RPT-01): personal and role dashboards of report widgets.
 app.use('/api/dashboards', dashboardRouter);
+// Scheduled reports (RPT-04): reports and dashboards emailed daily, on working days, weekly or monthly.
+app.use('/api/report-schedules', reportScheduleRouter);
 app.use('/api/scorecards', scorecardRouter);
 app.use('/api/drawer-layouts', drawerLayoutRouter);
 app.use('/api/drawer-pieces', drawerPieceRouter);

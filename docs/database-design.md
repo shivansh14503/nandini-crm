@@ -1703,7 +1703,8 @@ Indexes: `(module, sortOrder)`. At most 100 rules per module (service).
 
 One row per engine run on a record: `engine = 'assignment'` (AUT-02), written in the record's transaction
 (`auto-assignment/autoAssign.engine.ts` `writeAssignmentRun`), and `engine = 'workflow'` (AUT-01, §4.53), written after
-the rule's actions ran (`workflows/workflow.engine.ts`; only for rules whose conditions held). Never edited; rows older than 180 days are deleted by
+the rule's actions ran (`workflows/workflow.engine.ts`; only for rules whose conditions held), and `engine = 'schedule'`
+(RPT-04, §4.54), one row per scheduled report run (`report-schedules/schedule.runner.ts`). Never edited; rows older than 180 days are deleted by
 the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule or record.
 
 | Column | Type | Notes |
@@ -1712,9 +1713,9 @@ the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule
 | `engine`, `module` | NVARCHAR(30) | `assignment`, `leads` |
 | `entityType`, `entityId` | NVARCHAR(50) | `Lead` and the lead's id |
 | `ruleId`, `ruleName` | NVARCHAR(50) / (120) NULL | The rule that decided (null: none did) |
-| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator`. Workflow: `done` \| `partial` \| `failed` \| `capped` (over the rule's daily cap; one row a day) |
-| `result` | NVARCHAR(200) NULL | Assignment: the username picked. Workflow: `2 of 3 actions done, 1 failed` |
-| `detailJson` | NVARCHAR(MAX) | Assignment: `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }`. Workflow: `{ trigger, record (number · name), depth, conditions: [{ path, field, op, matched }], actions: [{ type, status: done \| skipped \| failed, message }], cap? }` |
+| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator`. Workflow: `done` \| `partial` \| `failed` \| `capped` (over the rule's daily cap; one row a day). Schedule: `done` \| `partial` \| `failed` \| `skipped` |
+| `result` | NVARCHAR(200) NULL | Assignment: the username picked. Workflow: `2 of 3 actions done, 1 failed`. Schedule: `3 of 4 people emailed, 1 failed` |
+| `detailJson` | NVARCHAR(MAX) | Assignment: `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }`. Workflow: `{ trigger, record (number · name), depth, conditions: [{ path, field, op, matched }], actions: [{ type, status: done \| skipped \| failed, message }], cap? }`. Schedule (entity and rule = the `ReportSchedule`, module = the report's or `dashboards`): `{ trigger: JOB, dueAt, target, results: [{ username, status: sent \| skipped \| failed, message }], left, problem }` |
 | `trigger` | NVARCHAR(10) NULL | Audit source of the write: `UI` \| `API` \| `IMPORT` \| `JOB` (workflows: `JOB`) |
 | `actor` | NVARCHAR(50) | Who created the record (workflows: `workflow`) |
 | `createdAt` | DATETIME2 | |
@@ -1977,6 +1978,38 @@ Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive
 | `firedAt` | DATETIME2 | |
 
 PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "once per record" changes.
+
+### 4.54 `ReportSchedule` (scheduled reports, RPT-04)
+
+A saved or standard report (PDF, Excel or CSV) or a dashboard (PDF) emailed every day, every working day, on a weekday
+or on a day of the month, at an hour of the business time zone, to people and the members of roles (Jira CRM-343,
+migration `20270217090000_report_schedules`). The report or dashboard is the owner's (`createdBy`); each recipient's file
+is run as that recipient. Written by `report-schedules/schedule.service.ts`, audited as CONFIG on `ReportSchedule`;
+the `crm-scheduled-reports` sweep claims a due row by a conditional update of `nextRunAt` and logs each run in
+`RuleRun` (`engine = 'schedule'`, §4.44). No foreign keys: a deleted report or dashboard turns the schedule off at its
+next run.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `name` | NVARCHAR(120) | |
+| `targetKind` | NVARCHAR(20) | `report` \| `dashboard` |
+| `reportSource` | NVARCHAR(20) NULL | `saved` \| `standard` (null for a dashboard) |
+| `targetId` | NVARCHAR(50) | `Report.id`, a standard report's id, or `Dashboard.id` |
+| `format` | NVARCHAR(10) | `pdf` \| `xlsx` \| `csv` (a dashboard: `pdf`) |
+| `frequency` | NVARCHAR(20) | `daily` \| `workdays` (Admin › Business Hours and holidays) \| `weekly` \| `monthly` |
+| `dayOfPeriod` | INT NULL | weekly: 1 (Monday) … 7; monthly: 1–28, or 31 for the last day |
+| `hour` | INT | 0–23, business time zone |
+| `recipientsJson` | NVARCHAR(MAX) | `{ users: string[] (≤ 50), roleIds: number[] (≤ 20) }` |
+| `skipEmpty` | BIT | No email to a person whose file has no records |
+| `isActive` | BIT | |
+| `nextRunAt` | DATETIME2 NULL | Next send time (UTC); null while off |
+| `lastRunAt`, `lastOutcome`, `lastResult` | DATETIME2 / NVARCHAR(20) / NVARCHAR(500) NULL | The last run: `done` \| `partial` \| `failed` \| `skipped` and its summary |
+| `createdBy`, `updatedBy` | NVARCHAR(50) | Owner / last editor |
+| `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` set by edits only (runs don't move it), the 409 STALE_WRITE check |
+
+Indexes: `(isActive, nextRunAt)` (the sweep), `(createdBy)` (a person's schedules and the 50 limit),
+`(targetKind, targetId)`.
 
 ## 5. Index strategy
 

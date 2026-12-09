@@ -8,7 +8,19 @@ import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { optionalLongText } from '../../validators/common.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { exportColumnCatalog, formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
-import { cellBatches, EXPORT_FILE_FORMATS, EXPORT_HEADERS, exportFileName, loadCellContext, sendListExportFile, sendTabularFile } from '../exports/listExportFile.js';
+import {
+    cellBatches,
+    EXPORT_FILE_FORMATS,
+    EXPORT_HEADERS,
+    exportFileName,
+    listExportTabular,
+    loadCellContext,
+    sendTabularFile,
+    tabularFileBuffer,
+    type ExportFileFormat,
+    type TabularFile,
+} from '../exports/listExportFile.js';
+import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import { formatCurrency, formatDateTime, formatNumber } from '../pdf/format.js';
@@ -28,7 +40,7 @@ import {
     type TableDefinition,
 } from './report.definition.js';
 import { REPORT_QUERIES } from './report.queries.js';
-import { MAX_PDF_ROWS, renderReportPdf, type ReportPdfChart, type ReportPdfInput, type ReportPdfRow } from './report.pdf.js';
+import { MAX_PDF_ROWS, renderReportPdf, type ReportPdfChart, type ReportPdfRow, type ReportPdfSection } from './report.pdf.js';
 import { standardReports, type StandardReport } from './report.standard.js';
 import {
     fieldOf,
@@ -63,10 +75,13 @@ export const reportRunSchema = z.object({
     limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(25).default(25),
 });
 
+/** CSV / Excel like a list export, or a PDF (CRM-336). */
+export const REPORT_FILE_FORMATS = [...EXPORT_FILE_FORMATS, 'pdf'] as const;
+
 export const reportExportSchema = z.object({
     module: reportModuleSchema,
     definition: reportDefinitionSchema,
-    format: z.enum([...EXPORT_FILE_FORMATS, 'pdf']).default('xlsx'),
+    format: z.enum(REPORT_FILE_FORMATS).default('xlsx'),
     /** The file's name (the report's name); default the module. */
     name: z.string().trim().max(120).optional(),
 });
@@ -224,29 +239,44 @@ async function runSummary(module: ReportModule, definition: SummaryDefinition, c
 const NUMERIC_TYPES = new Set(['number', 'amount', 'percentage']);
 
 /** "Development Projects" from `development-projects`. */
-const moduleTitle = (module: ReportModule) => module.replace(/(^|-)(\w)/g, (_m, dash: string, c: string) => `${dash ? ' ' : ''}${c.toUpperCase()}`);
+export const moduleTitle = (module: ReportModule) => module.replace(/(^|-)(\w)/g, (_m, dash: string, c: string) => `${dash ? ' ' : ''}${c.toUpperCase()}`);
+
+/** What a PDF section needs besides the report: the field setup, labels, company formats, who reads it. */
+export interface ReportPdfKit {
+    configs: FormConfigsPayload;
+    ctx: Awaited<ReturnType<typeof loadCellContext>>;
+    formats: DisplayFormats;
+    user: AuthUser;
+}
+
+export async function reportPdfKit(user: AuthUser, configs?: FormConfigsPayload): Promise<ReportPdfKit> {
+    const cfg = configs ?? (await formConfigService.getAllConfigs(true));
+    const [ctx, formats] = await Promise.all([loadCellContext(cfg), companyFormatsService.load()]);
+    return { configs: cfg, ctx, formats, user };
+}
+
+/** The title block of a report PDF: the module and kind, who it was made for and when. */
+export function reportPdfSubtitle(kit: ReportPdfKit, what: string): string[] {
+    const name = kit.ctx.userNames.get(kit.user.username.toLowerCase()) ?? kit.user.username;
+    return [what, `Made for ${name} on ${formatDateTime(new Date(), ENV.BUSINESS_TIMEZONE, kit.formats)}. Only records ${name} can see are included.`];
+}
 
 /**
- * A report as a PDF (CRM-336): a table report's first MAX_PDF_ROWS records (within the role's export limit) with
- * numbers in the company formats, or a summary's rows, subtotals and Total with its chart as bars. `rows` / `total`
- * count records for a table report and lines for a summary, as the CSV / Excel export does.
+ * One report as a PDF section (CRM-336): a table report's first `maxRows` records (within the role's export limit)
+ * with numbers in the company formats, or a summary's rows, subtotals and Total with its chart as bars (`chart: false`
+ * leaves it out). `rows` / `total` count records for a table report and lines for a summary, as the CSV / Excel export
+ * does.
  */
-export async function reportPdf(
+export async function reportPdfSection(
     module: ReportModule,
     definition: ReportDefinition,
-    name: string | null,
-    configs: FormConfigsPayload,
-    user: AuthUser,
-): Promise<{ file: Buffer; rows: number; total: number; limitedBy: 'role' | 'system' | null }> {
-    const [formats, logo, ctx] = await Promise.all([companyFormatsService.load(), companySettingsService.logoDataUri(), loadCellContext(configs)]);
-    const by = ctx.userNames.get(user.username.toLowerCase()) ?? user.username;
-    const subtitle = [
-        `${moduleTitle(module)} · ${definition.kind === 'table' ? 'table' : 'summary'} report`,
-        `Made by ${by} on ${formatDateTime(new Date(), ENV.BUSINESS_TIMEZONE, formats)}. Only records ${by} can see are included.`,
-    ];
+    kit: ReportPdfKit,
+    opts: { maxRows?: number; chart?: boolean; table?: boolean } = {},
+): Promise<{ section: ReportPdfSection; rows: number; total: number; limitedBy: 'role' | 'system' | null; summary: SummaryReportResult | null }> {
+    const { configs, ctx, formats, user } = kit;
+    const maxRows = opts.maxRows ?? MAX_PDF_ROWS;
     const number = (value: number | null, money: boolean) =>
         value === null || !Number.isFinite(value) ? '' : money ? formatCurrency(value, 'INR', formats) : formatNumber(value, 2, formats);
-    const base: Pick<ReportPdfInput, 'title' | 'subtitle' | 'logoDataUri'> = { title: name || `${moduleTitle(module)} report`, subtitle, logoDataUri: logo.dataUri };
 
     if (definition.kind === 'table') {
         const catalog = exportColumnCatalog(configs, module);
@@ -254,29 +284,36 @@ export async function reportPdf(
         if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
         const prepared = await REPORT_QUERIES[module].prepareExportFile({ criteria: definition.criteria, ...sortOf(definition, catalog, module), format: 'xlsx', allFields: true }, user);
         if (!prepared) throw HttpError.badRequest('This module has no form to export.');
-        const cut = prepared.ids.length > MAX_PDF_ROWS;
+        const cut = prepared.ids.length > maxRows;
         const numeric = columns.map((c) => NUMERIC_TYPES.has(typeOf(c)));
         const rows: ReportPdfRow[] = [];
-        for await (const batch of cellBatches({ ...prepared, ids: prepared.ids.slice(0, MAX_PDF_ROWS) }, columns, ctx)) {
-            for (const cells of batch) {
-                rows.push({
-                    cells: cells.map((cell, i) => {
-                        if (!numeric[i] || cell === '') return cell;
-                        const n = Number(cell);
-                        return Number.isFinite(n) ? formatNumber(n, typeOf(columns[i]) === 'amount' ? 2 : 4, formats) : cell;
-                    }),
-                });
+        if (opts.table !== false) {
+            for await (const batch of cellBatches({ ...prepared, ids: prepared.ids.slice(0, maxRows) }, columns, ctx)) {
+                for (const cells of batch) {
+                    rows.push({
+                        cells: cells.map((cell, i) => {
+                            if (!numeric[i] || cell === '') return cell;
+                            const n = Number(cell);
+                            return Number.isFinite(n) ? formatNumber(n, typeOf(columns[i]) === 'amount' ? 2 : 4, formats) : cell;
+                        }),
+                    });
+                }
             }
         }
         const limitedBy = cut ? 'system' : prepared.limitedBy;
         const note =
-            rows.length < prepared.total
-                ? `Only the first ${formatNumber(rows.length, 0, formats)} of ${formatNumber(prepared.total, 0, formats)} matching records are in this PDF${
-                      limitedBy === 'role' && !cut ? ': your role can export at most that many at a time.' : '. Export to Excel for all of them, or narrow the filter.'
+            opts.table !== false && rows.length < prepared.total
+                ? `Only the first ${formatNumber(rows.length, 0, formats)} of ${formatNumber(prepared.total, 0, formats)} matching records are here${
+                      limitedBy === 'role' && !cut ? ': the role can export at most that many at a time.' : '. Open the report in the CRM for all of them.'
                   }`
                 : null;
-        const file = await renderReportPdf({ ...base, note, columns: columns.map((c, i) => ({ header: c.label, numeric: numeric[i] })), rows });
-        return { file, rows: rows.length, total: prepared.total, limitedBy };
+        return {
+            section: { note, columns: opts.table === false ? [] : columns.map((c, i) => ({ header: c.label, numeric: numeric[i] })), rows },
+            rows: rows.length,
+            total: prepared.total,
+            limitedBy,
+            summary: null,
+        };
     }
 
     const summary = await runSummary(module, definition, configs, user);
@@ -291,7 +328,7 @@ export async function reportPdf(
     ];
     const measure = measures[0];
     const chart: ReportPdfChart | null =
-        definition.chart !== 'none' && groups.length > 0
+        opts.chart !== false && definition.chart !== 'none' && groups.length > 0
             ? {
                   title: `${measure ? measure.label : 'Records'} by ${groups[0].label}`,
                   bars: (groups.length > 1 ? summary.subtotals : summary.rows).map((row) => {
@@ -300,14 +337,111 @@ export async function reportPdf(
                   }),
               }
             : null;
-    const file = await renderReportPdf({
-        ...base,
-        note: summary.truncated ? `The report has more groups than fit; only the first ${formatNumber(MAX_SUMMARY_ROWS, 0, formats)} are shown. Narrow the filter.` : null,
-        chart,
-        columns: [...groups.map((g) => ({ header: g.label, numeric: false })), { header: 'Records', numeric: true }, ...measures.map((m) => ({ header: m.label, numeric: true }))],
-        rows,
-    });
-    return { file, rows: rows.length, total: rows.length, limitedBy: null };
+    const table = opts.table !== false;
+    return {
+        section: {
+            note: summary.truncated ? `The report has more groups than fit; only the first ${formatNumber(MAX_SUMMARY_ROWS, 0, formats)} are shown. Narrow the filter.` : null,
+            chart,
+            columns: table ? [...groups.map((g) => ({ header: g.label, numeric: false })), { header: 'Records', numeric: true }, ...measures.map((m) => ({ header: m.label, numeric: true }))] : [],
+            rows: table ? rows : [],
+        },
+        rows: rows.length,
+        total: rows.length,
+        limitedBy: null,
+        summary,
+    };
+}
+
+/** A report as a file in memory: what an export download or a scheduled email (RPT-04) carries. */
+export interface ReportFile {
+    data: Buffer;
+    fileName: string;
+    mimeType: string;
+    /** Records (table) or lines (summary) written. */
+    rows: number;
+    total: number;
+    limitedBy: 'role' | 'system' | null;
+    /** No record matched (a scheduled email can skip it). */
+    empty: boolean;
+}
+
+export type ReportFileFormat = (typeof REPORT_FILE_FORMATS)[number];
+
+/** Builds a report's CSV, Excel or PDF file as `user` sees it (their records only, their export limit). */
+export async function buildReportFile(module: ReportModule, definition: ReportDefinition, name: string | null, format: ReportFileFormat, user: AuthUser): Promise<ReportFile> {
+    const configs = await formConfigService.getAllConfigs(true);
+    const stem = name || module;
+    if (format === 'pdf') {
+        const [kit, logo] = await Promise.all([reportPdfKit(user, configs), companySettingsService.logoDataUri()]);
+        const part = await reportPdfSection(module, definition, kit);
+        const data = await renderReportPdf({
+            title: name || `${moduleTitle(module)} report`,
+            subtitle: reportPdfSubtitle(kit, `${moduleTitle(module)} · ${definition.kind === 'table' ? 'table' : 'summary'} report`),
+            sections: [part.section],
+            logoDataUri: logo.dataUri,
+        });
+        return {
+            data,
+            fileName: exportFileName(stem, 'pdf'),
+            mimeType: 'application/pdf',
+            rows: part.rows,
+            total: part.total,
+            limitedBy: part.limitedBy,
+            empty: part.summary ? part.summary.total.count === 0 : part.total === 0,
+        };
+    }
+    const tabular = await reportTabular(module, definition, configs, user, format, stem);
+    const file = await tabularFileBuffer(tabular.file);
+    return {
+        data: file.data,
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        rows: file.rows,
+        total: tabular.total ?? file.rows,
+        limitedBy: tabular.limitedBy,
+        empty: tabular.empty,
+    };
+}
+
+/** A report's CSV / Excel columns and rows: a table report through the list export, a summary's lines and Total. */
+async function reportTabular(
+    module: ReportModule,
+    definition: ReportDefinition,
+    configs: FormConfigsPayload,
+    user: AuthUser,
+    format: ExportFileFormat,
+    stem: string,
+): Promise<{ file: Omit<TabularFile, 'headers'>; total: number | null; limitedBy: 'role' | 'system' | null; truncated: boolean; empty: boolean }> {
+    if (definition.kind === 'table') {
+        const catalog = exportColumnCatalog(configs, module);
+        const columns = tableColumns(definition, catalog);
+        if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
+        const prepared = await REPORT_QUERIES[module].prepareExportFile({ criteria: definition.criteria, ...sortOf(definition, catalog, module), format, allFields: true }, user);
+        if (!prepared) throw HttpError.badRequest('This module has no form to export.');
+        const { file } = await listExportTabular({ ...prepared, columnKeys: columns.map((c) => c.key), fileStem: stem });
+        return { file, total: prepared.total, limitedBy: prepared.limitedBy, truncated: prepared.total > prepared.ids.length, empty: prepared.total === 0 };
+    }
+    const summary = await runSummary(module, definition, configs, user);
+    const headers = [...summary.groups.map((g) => g.label), 'Records', ...summary.measures.map((m) => m.label)];
+    const line = (labels: string[], count: number, values: (number | null)[]) => [...labels, String(count), ...values.map((v, i) => measureCell(v, summary.measures[i].money))];
+    const cells = [
+        ...summaryFileRows(summary).map((row) => line(row.labels, row.count, row.values)),
+        line(summary.groups.length ? ['Total', ...summary.groups.slice(1).map(() => '')] : [], summary.total.count, summary.total.values),
+    ];
+    return {
+        file: {
+            format,
+            stem,
+            columns: headers.map((header) => ({ header, width: Math.min(40, Math.max(12, header.length + 4)) })),
+            batches: (async function* () {
+                yield cells;
+            })(),
+        },
+        total: null,
+        limitedBy: null,
+        truncated: summary.truncated,
+        empty: summary.total.count === 0,
+    };
 }
 
 export const reportService = {
@@ -355,83 +489,41 @@ export const reportService = {
         assertCan(user, module, 'export');
         const queries = REPORT_QUERIES[module];
         const stem = input.name || module;
-        const configs = await formConfigService.getAllConfigs(true);
+        const note = (rows: number, total: number, limitedBy: 'role' | 'system' | null, truncated: boolean) =>
+            void noteListExport({
+                username: user.username,
+                module: queries.permissionModule,
+                rows,
+                total,
+                truncated,
+                selection: 'view',
+                ...(limitedBy ? { limitedBy } : {}),
+                format,
+                report: input.name ?? null,
+            });
 
         if (format === 'pdf') {
-            const pdf = await reportPdf(module, definition, input.name ?? null, configs, user);
+            const pdf = await buildReportFile(module, definition, input.name ?? null, 'pdf', user);
             res.setHeader(EXPORT_HEADERS.rows, String(pdf.rows));
             res.setHeader(EXPORT_HEADERS.total, String(pdf.total));
             if (pdf.limitedBy) res.setHeader(EXPORT_HEADERS.limitedBy, pdf.limitedBy);
             res.setHeader('Cache-Control', 'no-store');
-            res.attachment(exportFileName(stem, 'pdf'));
-            res.type('application/pdf').send(pdf.file);
-            void noteListExport({
-                username: user.username,
-                module: queries.permissionModule,
-                rows: pdf.rows,
-                total: pdf.total,
-                truncated: pdf.total > pdf.rows,
-                selection: 'view',
-                ...(pdf.limitedBy ? { limitedBy: pdf.limitedBy } : {}),
-                format,
-                report: input.name ?? null,
-            });
+            res.attachment(pdf.fileName);
+            res.type(pdf.mimeType).send(pdf.data);
+            note(pdf.rows, pdf.total, pdf.limitedBy, pdf.total > pdf.rows);
             return;
         }
 
-        if (definition.kind === 'table') {
-            const columns = tableColumns(definition, exportColumnCatalog(configs, module));
-            if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
-            const prepared = await queries.prepareExportFile(
-                { criteria: definition.criteria, ...sortOf(definition, exportColumnCatalog(configs, module), module), format, allFields: true },
-                user,
-            );
-            if (!prepared) throw HttpError.badRequest('This module has no form to export.');
-            const sent = await sendListExportFile(res, { ...prepared, columnKeys: columns.map((c) => c.key), fileStem: stem });
-            void noteListExport({
-                username: user.username,
-                module: queries.permissionModule,
-                rows: sent.rows,
-                total: prepared.total,
-                truncated: prepared.total > sent.rows,
-                selection: 'view',
-                limitedBy: prepared.limitedBy,
-                format,
-                report: input.name ?? null,
-            });
-            return;
-        }
-
-        const summary = await runSummary(module, definition, configs, user);
-        const headers = [...summary.groups.map((g) => g.label), 'Records', ...summary.measures.map((m) => m.label)];
-        const line = (labels: string[], count: number, values: (number | null)[]) => [
-            ...labels,
-            String(count),
-            ...values.map((v, i) => measureCell(v, summary.measures[i].money)),
-        ];
-        const cells = [
-            ...summaryFileRows(summary).map((row) => line(row.labels, row.count, row.values)),
-            line(summary.groups.length ? ['Total', ...summary.groups.slice(1).map(() => '')] : [], summary.total.count, summary.total.values),
-        ];
+        const tabular = await reportTabular(module, definition, await formConfigService.getAllConfigs(true), user, format, stem);
         const rows = await sendTabularFile(res, {
-            format,
-            stem,
-            columns: headers.map((header) => ({ header, width: Math.min(40, Math.max(12, header.length + 4)) })),
-            batches: (async function* () {
-                yield cells;
-            })(),
-            headers: (written) => ({ [EXPORT_HEADERS.rows]: String(written), [EXPORT_HEADERS.total]: String(written) }),
+            ...tabular.file,
+            headers: (written) => ({
+                [EXPORT_HEADERS.rows]: String(written),
+                [EXPORT_HEADERS.total]: String(tabular.total ?? written),
+                ...(tabular.limitedBy ? { [EXPORT_HEADERS.limitedBy]: tabular.limitedBy } : {}),
+            }),
         });
-        void noteListExport({
-            username: user.username,
-            module: queries.permissionModule,
-            rows,
-            total: rows,
-            truncated: summary.truncated,
-            selection: 'view',
-            format,
-            report: input.name ?? null,
-        });
+        note(rows, tabular.total ?? rows, tabular.limitedBy, tabular.truncated);
     },
 
     /** The saved reports the user may open: their own and those shared with their role, on modules they can view. */

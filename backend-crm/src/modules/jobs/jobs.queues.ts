@@ -13,6 +13,7 @@ import {
     recordEventsQueue,
     recordMergeQueue,
     remindersQueue,
+    scheduledReportsQueue,
 } from '../../jobs/queues.js';
 
 /** A queue key of src/jobs/queues.ts (`import`, `mail`, …): the id Admin › Jobs Monitor uses in its URLs. */
@@ -43,6 +44,11 @@ export const JOB_QUEUES: Readonly<Record<JobQueueKey, JobQueueEntry>> = {
         label: 'Email',
         description: 'Queued emails (sent every minute) and the morning summary.',
         queue: mailQueue,
+    },
+    scheduledReports: {
+        label: 'Scheduled reports',
+        description: 'Every 15 minutes, emails the reports and dashboards whose send time has come.',
+        queue: scheduledReportsQueue,
     },
     calendarSync: {
         label: 'Calendar sync',

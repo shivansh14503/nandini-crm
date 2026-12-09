@@ -65,6 +65,8 @@ export type AuditEntityType =
     | 'AssignmentRule'
     /** A workflow rule (Admin › Automation › Workflows, AUT-01). */
     | 'WorkflowRule'
+    /** A scheduled report or dashboard email (Reports › Scheduled, RPT-04). */
+    | 'ReportSchedule'
     | 'City'
     /** A provider's company set-up on Admin › Integrations (Google, Microsoft 365, Zoom); id = provider key. */
     | 'IntegrationProvider'
@@ -309,6 +311,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     ExportFieldSet: 'exports',
     AssignmentRule: 'auto-assignment',
     WorkflowRule: 'workflows',
+    ReportSchedule: 'report-schedules',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
     Connector: 'admin-integrations',
@@ -356,6 +359,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'ExportFieldSet',
     'AssignmentRule',
     'WorkflowRule',
+    'ReportSchedule',
     'City',
     'IntegrationProvider',
     'Connector',
@@ -591,6 +595,7 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'ExportFieldSet':
         case 'AssignmentRule':
         case 'WorkflowRule':
+        case 'ReportSchedule':
             return pick('name');
         case 'IntegrationProvider':
             return INTEGRATION_PROVIDER_LABELS[entityId] ?? entityId;

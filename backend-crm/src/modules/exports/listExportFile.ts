@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdtemp, open, rm } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -148,63 +148,87 @@ export interface TabularFile {
     headers?: (rows: number) => Record<string, string>;
 }
 
+/** Writes `file.batches` to `target` as CSV or Excel. Returns the rows written. */
+async function writeTabular(target: string, file: Pick<TabularFile, 'format' | 'stem' | 'columns' | 'batches'>): Promise<number> {
+    if (file.format === 'csv') return writeCsvFile(target, file.columns.map((c) => c.header), file.batches);
+    const handle = await open(target, 'w');
+    try {
+        return await writeXlsx(handle, sheetNameOf(file.stem), file.columns, file.batches);
+    } finally {
+        await handle.close();
+    }
+}
+
+/** Runs `use` with a fresh temporary folder, removed afterwards. */
+async function inTempDir<T>(use: (dir: string) => Promise<T>): Promise<T> {
+    const dir = await mkdtemp(path.join(tmpdir(), 'crm-export-'));
+    try {
+        return await use(dir);
+    } finally {
+        await rm(dir, { recursive: true, force: true }).catch((err: Error) => logger.warn({ err: err.message }, 'Export: temporary file not removed'));
+    }
+}
+
 /**
  * Writes `file.batches` to a temporary CSV or Excel file and sends it as a download. Returns the rows written, or throws
  * before anything was sent.
  */
 export async function sendTabularFile(res: Response, file: TabularFile): Promise<number> {
-    const dir = await mkdtemp(path.join(tmpdir(), 'crm-export-'));
-    const target = path.join(dir, `export.${file.format}`);
-    const cleanup = () => rm(dir, { recursive: true, force: true }).catch((err: Error) => logger.warn({ err: err.message }, 'Export: temporary file not removed'));
-    let rows: number;
-    try {
-        if (file.format === 'csv') {
-            rows = await writeCsvFile(target, file.columns.map((c) => c.header), file.batches);
-        } else {
-            const handle = await open(target, 'w');
-            try {
-                rows = await writeXlsx(handle, sheetNameOf(file.stem), file.columns, file.batches);
-            } finally {
-                await handle.close();
-            }
-        }
-    } catch (err) {
-        await cleanup();
-        throw err;
-    }
-    for (const [name, value] of Object.entries(file.headers?.(rows) ?? {})) res.setHeader(name, value);
-    res.setHeader('Cache-Control', 'no-store');
-    res.type(MIME[file.format]);
-    await new Promise<void>((resolve) => {
-        res.download(target, exportFileName(file.stem, file.format), { headers: { 'Content-Type': MIME[file.format] } }, (err) => {
-            if (err) logger.warn({ err: err.message }, 'Export: sending the file failed');
-            resolve();
+    return inTempDir(async (dir) => {
+        const target = path.join(dir, `export.${file.format}`);
+        const rows = await writeTabular(target, file);
+        for (const [name, value] of Object.entries(file.headers?.(rows) ?? {})) res.setHeader(name, value);
+        res.setHeader('Cache-Control', 'no-store');
+        res.type(MIME[file.format]);
+        await new Promise<void>((resolve) => {
+            res.download(target, exportFileName(file.stem, file.format), { headers: { 'Content-Type': MIME[file.format] } }, (err) => {
+                if (err) logger.warn({ err: err.message }, 'Export: sending the file failed');
+                resolve();
+            });
         });
+        return rows;
     });
-    await cleanup();
-    return rows;
+}
+
+/** The CSV or Excel file in memory (an emailed report, RPT-04): its bytes, name, type and the rows written. */
+export async function tabularFileBuffer(file: Omit<TabularFile, 'headers'>): Promise<{ data: Buffer; fileName: string; mimeType: string; rows: number }> {
+    return inTempDir(async (dir) => {
+        const target = path.join(dir, `export.${file.format}`);
+        const rows = await writeTabular(target, file);
+        return { data: await readFile(target), fileName: exportFileName(file.stem, file.format), mimeType: MIME[file.format], rows };
+    });
+}
+
+/** A list export's columns and cell batches (the report's `columnKeys`, else the field set). */
+export async function listExportTabular(prepared: PreparedListExport): Promise<{ file: Omit<TabularFile, 'headers'>; fieldSet: string | null }> {
+    const configs = await formConfigService.getAllConfigs(true);
+    const pickColumns = prepared.columnKeys
+        ? Promise.resolve({ columns: resolveExportColumns(exportColumnCatalog(configs, prepared.formModule), prepared.columnKeys), fieldSet: null })
+        : exportColumnsFor(prepared.formModule, prepared.options, configs);
+    const [{ columns, fieldSet }, ctx] = await Promise.all([pickColumns, loadCellContext(configs)]);
+    return {
+        file: {
+            format: prepared.options.format,
+            stem: prepared.fileStem ?? prepared.formModule,
+            columns: columns.map((c) => ({ header: c.label, width: columnWidth(c) })),
+            batches: cellBatches(prepared, columns, ctx),
+        },
+        fieldSet,
+    };
 }
 
 /**
  * Writes the file and sends it. Returns what was written (for the audit entry), or throws before anything was sent.
  */
 export async function sendListExportFile(res: Response, prepared: PreparedListExport): Promise<{ rows: number; fieldSet: string | null; format: ExportFileFormat }> {
-    const { format } = prepared.options;
-    const configs = await formConfigService.getAllConfigs(true);
-    const pickColumns = prepared.columnKeys
-        ? Promise.resolve({ columns: resolveExportColumns(exportColumnCatalog(configs, prepared.formModule), prepared.columnKeys), fieldSet: null })
-        : exportColumnsFor(prepared.formModule, prepared.options, configs);
-    const [{ columns, fieldSet }, ctx] = await Promise.all([pickColumns, loadCellContext(configs)]);
+    const { file, fieldSet } = await listExportTabular(prepared);
     const rows = await sendTabularFile(res, {
-        format,
-        stem: prepared.fileStem ?? prepared.formModule,
-        columns: columns.map((c) => ({ header: c.label, width: columnWidth(c) })),
-        batches: cellBatches(prepared, columns, ctx),
+        ...file,
         headers: (written) => ({
             [EXPORT_HEADERS.rows]: String(written),
             [EXPORT_HEADERS.total]: String(prepared.total),
             ...(prepared.limitedBy ? { [EXPORT_HEADERS.limitedBy]: prepared.limitedBy } : {}),
         }),
     });
-    return { rows, fieldSet, format };
+    return { rows, fieldSet, format: file.format };
 }

@@ -173,7 +173,7 @@ const notFound = () => HttpError.notFound('Dashboard not found');
 const stale = () =>
     new HttpError('This dashboard was changed since you opened it. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
 
-interface ResolvedSource {
+export interface ResolvedSource {
     name: string;
     module: ReportModule;
     definition: ReportDefinition;
@@ -380,6 +380,26 @@ export const dashboardService = {
             update: { homeDashboardId: dashboardId },
         });
         return { homeId: (await visibleRows(user)).homeId };
+    },
+
+    /**
+     * A dashboard's widgets with the reports they show as `owner` opens them (scheduled reports, RPT-04: the dashboard
+     * and its reports are the schedule owner's; each recipient's data is their own). `report` is null for a widget whose
+     * report was deleted or isn't open to the owner. 404 when the dashboard isn't open to the owner.
+     */
+    async scheduleWidgets(id: string, owner: AuthUser): Promise<{ name: string; widgets: { title: string; view: Widget['view']; report: ResolvedSource | null }[] }> {
+        const dto = await this.get(id, owner);
+        const resolved = await resolveSources(
+            dto.widgets.map((w) => w.source),
+            owner,
+        );
+        return {
+            name: dto.name,
+            widgets: dto.widgets.map((w) => {
+                const report = resolved.get(sourceKey(w.source)) ?? null;
+                return { title: w.title || report?.name || 'Report', view: w.view, report };
+            }),
+        };
     },
 
     /**
