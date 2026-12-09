@@ -2174,6 +2174,12 @@ Indexes: `(isActive, nextRunAt)` (the sweep), `(createdBy)` (a person's schedule
   `IF NOT EXISTS` so it can run again.
 - `20270104090000_lead_status_in_process` adds the `In Process` system option to `lead_status`, right after `New`
   (an existing "In Process" option of any case is made the system one instead).
+- `20270219090000_company_quotation_pdf_template` (CRM-355, fixed in CRM-356) moves each company's quotation PDF
+  template from the `sales.quotationSettings` setting onto `Company.quotationPdfTemplateId`; its `ADD` is guarded so
+  it can run again. **Rule for data migrations:** `OPENJSON` returns `[key]` / `[value]` (and `JSON_VALUE` of them)
+  in `Latin1_General_BIN2`, so comparing them with a table column needs `COLLATE DATABASE_DEFAULT` on both sides or
+  SQL Server stops with error 468 (comparisons with string literals are fine). A database where it had failed runs
+  `npx prisma migrate resolve --rolled-back 20270219090000_company_quotation_pdf_template`, then deploys again.
 - `npm run seed` is idempotent: admin user, Nature of Call master, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
   `SEED_DEMO_DATA=true`.
