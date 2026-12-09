@@ -2740,7 +2740,7 @@ lead / opportunity, and they stay with a record that is kept.
 flowchart LR
     REQ["GET /api/quotations/:id/pdf"] --> RL["rate limit 30/min"]
     RL --> RES["resolve template<br/>(explicit or module default)"]
-    RES --> KEY["cache key = sha256(template id+version,<br/>record id+updatedAt, custom fields,<br/>company formats)"]
+    RES --> KEY["cache key = sha256(template id+published version+schema,<br/>record id+updatedAt, custom fields,<br/>company formats)"]
     KEY -->|hit| OUT["PDF bytes"]
     KEY -->|miss| CTX["module adapter builds plain context<br/>(quotationContext.ts)"]
     CTX --> REN["renderDocument → header/body/footer HTML"]
@@ -2809,6 +2809,18 @@ flowchart LR
   nothing, and the margin is never grown for it (no amber warning). The canvas draws it inside the body's page-break
   guides from that same top. A page number block can't sit in such a header (validation issue): Chromium only fills
   page numbers in its own header / footer.
+- **Draft and Publish (CRM-366):** printing reads only `PdfTemplate.documentJson`, the published document. The builder's
+  **Save draft** (Ctrl+S, `PUT /:id` with `document`) writes `draftJson` instead (a document equal to the published one
+  clears it), so a half-finished edit never reaches a customer's PDF; name, description, active and default still apply
+  at once. **Publish** (`POST /:id/publish`, with the builder's document so unsaved edits go too, and an optional "What
+  changed" note) copies it to `documentJson` as the next `PdfTemplateVersion` row and clears the draft; **Discard draft**
+  drops it. Creating or duplicating a template publishes its version 1 (a duplicate copies the published document);
+  the seed writes a changed built-in layout as a new version. The builder opens the draft when there is one and shows
+  "Published vN", a Draft chip and a banner (who saved it, when, "PDFs print version N until you publish"); the list
+  has a Version column (vN + Draft) and its preview drawer switches between the published version and the draft. The
+  PDF cache key holds `publishedVersionNo` and the document schema version instead of the row's `version`, so saving a
+  draft or renaming doesn't throw cached PDFs away. Version history, restore and compare build on the version rows
+  (CRM-367).
 - **Golden render tests (CRM-365):** `src/modules/pdf/golden/` holds a corpus of stored templates (`templates/*.json`,
   raw v1 JSON that is never upgraded on disk, so every run walks the same upgrade path a stored template does) next to
   the live system templates. `golden.ts` renders each one against five fixed quotations (sample, 40 lines over several

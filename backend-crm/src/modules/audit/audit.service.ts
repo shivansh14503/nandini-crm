@@ -170,6 +170,8 @@ const ACTION_TITLES: Record<string, { title: string; tag: string }> = {
     RESTORE: { title: 'Record restored', tag: 'Restored' },
     SET_DEFAULT: { title: 'Set as default template', tag: 'Default' },
     DUPLICATE: { title: 'Duplicated', tag: 'Created' },
+    PUBLISH: { title: 'Published', tag: 'Published' },
+    DISCARD_DRAFT: { title: 'Unpublished changes discarded', tag: 'Draft' },
     PDF_GENERATED: { title: 'PDF generated', tag: 'PDF' },
     PASSWORD_CHANGE: { title: 'Password changed', tag: 'Security' },
     PASSWORD_RESET: { title: 'Password reset by an admin', tag: 'Security' },
@@ -268,6 +270,10 @@ function toRevisions(entry: AuditEntryDto, time: string): AuditRevisionItem[] {
         const total = typeof changes.total === 'number' ? `${changes.total} records` : '';
         const note = [typeof changes.summary === 'string' ? changes.summary : '', changes.outcome === 'queued' ? total : counts.join(', ')].filter(Boolean).join(' · ');
         return [{ ...base, title, tag: 'Record transfer', note: note || undefined }];
+    }
+    if (entry.action === 'PUBLISH' && isDiff(changes.publishedVersionNo) && typeof changes.publishedVersionNo.to === 'number') {
+        // A PDF template published (CRM-366): its new version number and the note typed at Publish.
+        return [{ ...base, ...known, title: `Published version ${changes.publishedVersionNo.to}`, note: typeof changes.note === 'string' ? changes.note : undefined }];
     }
     if (entry.action === 'PDF_GENERATED' && typeof changes.templateName === 'string') {
         return [{ ...base, ...known, note: `Template: ${changes.templateName}` }];

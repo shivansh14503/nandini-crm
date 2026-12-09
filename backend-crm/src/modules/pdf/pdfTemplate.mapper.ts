@@ -17,6 +17,13 @@ export interface PdfTemplateListItemDto {
     pageSize: PageSize;
     orientation: Orientation;
     version: number;
+    /** The version that prints (PdfTemplateVersion.versionNo, CRM-366). */
+    publishedVersionNo: number;
+    /** Unpublished changes are saved (the builder opens them; PDFs still print the published version). */
+    hasDraft: boolean;
+    draftSavedBy: string;
+    /** ISO time of the last draft save; null without a draft. */
+    draftSavedAt: string | null;
     createdBy: string;
     updatedBy: string;
     createdAt: string;
@@ -25,7 +32,10 @@ export interface PdfTemplateListItemDto {
 
 /** `PdfTemplate` in frontend-crm/src/types/pdfTemplate.types.ts. */
 export interface PdfTemplateDto extends PdfTemplateListItemDto {
+    /** The published document: what prints. */
     document: PdfDocument;
+    /** Unpublished changes (what the builder edits), or null. */
+    draft: PdfDocument | null;
 }
 
 const oneOf = <T extends string>(values: readonly T[], value: string, fallback: T): T => ((values as readonly string[]).includes(value) ? (value as T) : fallback);
@@ -55,6 +65,10 @@ export function toPdfTemplateListItem(row: PdfTemplate): PdfTemplateListItemDto 
         pageSize: oneOf(PAGE_SIZES, row.pageSize, 'A4'),
         orientation: oneOf(ORIENTATIONS, row.orientation, 'portrait'),
         version: row.version,
+        publishedVersionNo: row.publishedVersionNo,
+        hasDraft: row.draftJson !== null,
+        draftSavedBy: text(row.draftSavedBy),
+        draftSavedAt: row.draftJson !== null && row.draftSavedAt ? toIso(row.draftSavedAt) : null,
         createdBy: row.createdBy,
         updatedBy: text(row.updatedBy),
         createdAt: toIso(row.createdAt),
@@ -62,12 +76,13 @@ export function toPdfTemplateListItem(row: PdfTemplate): PdfTemplateListItemDto 
     };
 }
 
+/** A draft that no longer reads as a document (should never happen) is dropped: the builder opens the published one. */
 export function toPdfTemplateDto(row: PdfTemplate, document: PdfDocument): PdfTemplateDto {
-    return { ...toPdfTemplateListItem(row), document };
+    return { ...toPdfTemplateListItem(row), document, draft: parseStoredDocument(row.draftJson) };
 }
 
 /** The document is audited as a short digest plus its shape, so audit rows stay small but changes stay visible. */
-function documentSummary(json: string): string {
+export function documentSummary(json: string): string {
     const doc = parseStoredDocument(json);
     const digest = `sha256:${createHash('sha256').update(json).digest('hex').slice(0, 12)}`;
     if (!doc) return digest;
@@ -87,6 +102,8 @@ export function toAuditSnapshot(row: PdfTemplate): Record<string, unknown> {
         pageSize: row.pageSize,
         orientation: row.orientation,
         document: documentSummary(row.documentJson),
+        draft: row.draftJson === null ? null : documentSummary(row.draftJson),
+        publishedVersionNo: row.publishedVersionNo,
         version: row.version,
         isDeleted: row.isDeleted,
     };

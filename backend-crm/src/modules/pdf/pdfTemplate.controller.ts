@@ -36,6 +36,13 @@ export const pdfTemplateController = {
     async update(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await pdfTemplateService.update(param(req, 'id'), req.body, requireUser(req)), 'PDF template saved');
     },
+    async publish(req: Request, res: Response): Promise<void> {
+        const row = await pdfTemplateService.publish(param(req, 'id'), req.body, requireUser(req));
+        sendSuccess(res, row, `Version ${row.publishedVersionNo} published`);
+    },
+    async discardDraft(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await pdfTemplateService.discardDraft(param(req, 'id'), req.body, requireUser(req)), 'Unpublished changes discarded');
+    },
     async duplicate(req: Request, res: Response): Promise<void> {
         sendCreated(res, await pdfTemplateService.duplicate(param(req, 'id'), req.body, requireUser(req)), 'PDF template duplicated');
     },

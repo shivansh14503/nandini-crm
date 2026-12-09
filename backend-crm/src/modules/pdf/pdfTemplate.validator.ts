@@ -28,15 +28,31 @@ export const templateCreateSchema = z.object({
 });
 export type TemplateCreateInput = z.infer<typeof templateCreateSchema>;
 
+const versionToken = z.number({ error: 'version is required (reload the template and try again).' }).int().min(1);
+
 export const templateUpdateSchema = z.object({
-    version: z.number({ error: 'version is required (reload the template and try again).' }).int().min(1),
+    version: versionToken,
     name: name.optional(),
     description,
     isActive: z.boolean().optional(),
     isDefault: z.boolean().optional(),
+    /** Saved as the draft (CRM-366; printed only after POST /:id/publish). The other fields apply at once. */
     document: documentSchema.optional(),
 });
 export type TemplateUpdateInput = z.infer<typeof templateUpdateSchema>;
+
+/**
+ * Publish (CRM-366): the builder's current document when sent (unsaved changes included), else the saved draft.
+ * `note` says what changed (long text, no limit).
+ */
+export const publishBodySchema = z.object({
+    version: versionToken,
+    document: documentSchema.optional(),
+    note: z.preprocess((value) => (value === null ? '' : value), z.string().trim().optional()),
+});
+export type PublishBody = z.infer<typeof publishBodySchema>;
+
+export const discardDraftBodySchema = z.object({ version: versionToken });
 
 export const previewBodySchema = z.object({
     module: pdfModuleSchema,

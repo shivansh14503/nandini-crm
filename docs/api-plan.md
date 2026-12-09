@@ -988,10 +988,12 @@ activity series: `activities`, `id` = the series id). They can be cancelled here
 | GET | `/pdf-templates/fields?module=QUOTATION` | ✔ | Printable field registry + line-item columns |
 | GET | `/pdf-templates/context?module&recordId?` | 🔐 | Record (or sample) context for the builder canvas |
 | POST | `/pdf-templates/preview` | 🔐 | `{ module, document, recordId? }` → PDF of an unsaved document (20/min/user) |
-| GET | `/pdf-templates/:id` | 🔐 | Full template |
-| POST | `/pdf-templates` | 🔐 | Create |
-| PUT | `/pdf-templates/:id` | 🔐 | `{ version, … }`; `409 VERSION_CONFLICT` when stale; system templates: `isActive`/`isDefault` only |
-| POST | `/pdf-templates/:id/duplicate` | 🔐 | `{ name? }` |
+| GET | `/pdf-templates/:id` | 🔐 | Full template: `document` (published, what prints), `draft` (unpublished changes or null), `publishedVersionNo`, `hasDraft`, `draftSavedBy`, `draftSavedAt` (the last four on list items too) |
+| POST | `/pdf-templates` | 🔐 | Create; publishes version 1 |
+| PUT | `/pdf-templates/:id` | 🔐 | `{ version, … }`; `409 VERSION_CONFLICT` when stale; system templates: `isActive`/`isDefault` only. `document` is saved as the **draft** (CRM-366; a document equal to the published one clears the draft); `name`, `description`, `isActive`, `isDefault` apply at once |
+| POST | `/pdf-templates/:id/publish` | 🔐 | `{ version, document?, note? }` (CRM-366): `document` (the builder's, unsaved changes included) or else the saved draft becomes the published document as the next `PdfTemplateVersion`, the draft is cleared → template. `400 NOTHING_TO_PUBLISH` when there is no draft or it matches the published version; `403` system; `409 VERSION_CONFLICT`. Audited `PUBLISH` (`publishedVersionNo` from → to, document digests, note) |
+| POST | `/pdf-templates/:id/discard-draft` | 🔐 | `{ version }` (CRM-366): drops the draft → template (no-op without one). Audited `DISCARD_DRAFT` |
+| POST | `/pdf-templates/:id/duplicate` | 🔐 | `{ name? }`; copies the **published** document (not a draft) as the copy's version 1 |
 | POST | `/pdf-templates/:id/set-default` | 🔐 | |
 | PATCH | `/pdf-templates/:id/active` | 🔐 | `{ isActive }`; the default can't be deactivated |
 | PUT | `/pdf-templates/:id/companies` | 🔐 | `{ companyIds }` (CRM-358, many to many since CRM-359): exactly these companies are linked to this QUOTATION template; their links to other templates stay → `Company[]`. `400` for a non-QUOTATION template, an inactive one with companies, or an unknown company; `404` deleted. Each company whose links change is audited `Company UPDATE` |

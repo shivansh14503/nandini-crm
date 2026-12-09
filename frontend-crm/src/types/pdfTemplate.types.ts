@@ -63,6 +63,12 @@ export interface PdfTemplateListItem {
     pageSize: PageSize;
     orientation: Orientation;
     version: number;
+    /** The version that prints (Draft and Publish, CRM-366). */
+    publishedVersionNo: number;
+    /** Unpublished changes are saved: the builder opens them, PDFs still print the published version. */
+    hasDraft: boolean;
+    draftSavedBy: string;
+    draftSavedAt: string | null;
     createdBy: string;
     updatedBy: string;
     createdAt: string;
@@ -70,7 +76,10 @@ export interface PdfTemplateListItem {
 }
 
 export interface PdfTemplate extends PdfTemplateListItem {
+    /** The published document: what prints. */
     document: PdfDocument;
+    /** Unpublished changes (what the builder edits), or null. */
+    draft: PdfDocument | null;
 }
 
 export interface PdfTemplateCreateInput {
@@ -82,7 +91,15 @@ export interface PdfTemplateCreateInput {
     document: PdfDocument;
 }
 
+/** `document` is saved as the draft; the other fields apply at once. */
 export type PdfTemplateUpdateInput = Partial<Omit<PdfTemplateCreateInput, 'module'>> & { version: number };
+
+/** Publishes `document` (the builder's, unsaved changes included) or else the saved draft as the next version. */
+export interface PdfTemplatePublishInput {
+    version: number;
+    document?: PdfDocument;
+    note?: string;
+}
 
 export type PdfDisposition = 'inline' | 'attachment';
 

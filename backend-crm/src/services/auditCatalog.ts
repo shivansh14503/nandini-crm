@@ -191,6 +191,13 @@ export type AuditAction =
     | 'ACCESS_DENIED'
     | 'SET_DEFAULT'
     | 'DUPLICATE'
+    /**
+     * A PDF template's draft was published as its next version (CRM-366): `{ publishedVersionNo: { from, to },
+     * document: { from, to } (digests), note? }`.
+     */
+    | 'PUBLISH'
+    /** A PDF template's unpublished changes were thrown away (CRM-366): `{ draft: { from: digest, to: null } }`. */
+    | 'DISCARD_DRAFT'
     | 'PDF_GENERATED'
     /** Entries of the audit log exported to a file. */
     | 'EXPORT'

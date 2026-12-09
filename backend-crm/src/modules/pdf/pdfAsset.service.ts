@@ -106,13 +106,18 @@ export const pdfAssetService = {
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('PdfAsset', row.id)), mimeType: row.mimeType, fileName: row.fileName };
     },
 
-    /** Blocked while any non-deleted template or saved item references the key. */
+    /** Blocked while any non-deleted template (published or draft) or saved item references the key. */
     async remove(key: string, user: AuthUser): Promise<{ key: string }> {
         await runInTransaction(async (tx) => {
             const row = await tx.pdfAsset.findUnique({ where: { key }, select: { id: true, fileName: true } });
             if (!row) throw HttpError.notFound('Asset not found');
             const quoted = `"${key}"`;
-            const users = await tx.pdfTemplate.findMany({ where: { isDeleted: false, documentJson: { contains: quoted } }, select: { name: true }, take: 5 });
+            // The published document or the unpublished draft (CRM-366); older versions may lose the image.
+            const users = await tx.pdfTemplate.findMany({
+                where: { isDeleted: false, OR: [{ documentJson: { contains: quoted } }, { draftJson: { contains: quoted } }] },
+                select: { name: true },
+                take: 5,
+            });
             const saved = await tx.pdfSavedItem.findMany({ where: { isDeleted: false, contentJson: { contains: quoted } }, select: { name: true }, take: 5 });
             const names = [...users.map((u) => u.name), ...saved.map((s) => `${s.name} (saved item)`)];
             if (names.length) {

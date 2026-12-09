@@ -60,7 +60,7 @@
 | Automation | `RecordEvents` (record events outbox, §4.34) |
 | Admin lists | `Holiday` (Admin › Holidays, shown on the Calendar) |
 | Company settings | `CompanyFormatSettings` (Admin › Company formats: date, time and number display) |
-| PDF & files | `PdfTemplate`, `PdfAsset`, `PdfSavedItem`, `RecordFile` |
+| PDF & files | `PdfTemplate`, `PdfTemplateVersion`, `PdfAsset`, `PdfSavedItem`, `RecordFile` |
 | Audit & UI state | `AuditLog`, `AuditExport`, `AuditDigest`, `SecurityAlert` (Admin › Audit Log › Alerts, §4.36), `TableFilter`, `ModuleScorecard` |
 | Notifications & outgoing mail | `Notification` (navbar bell), `EmailLog` (every email the CRM sends), `PushSubscription` (browser notifications), `CustomerEmailTemplate` / `RecordEmail` (customer emails, COM-01) |
 | Email checks | `EmailValidationRun` |
@@ -170,7 +170,7 @@ Not drawn (no foreign keys, linked by convention):
 - `AuditLog.entityType + entityId` → any audited row (polymorphic).
 - `DocumentSeries.module` → module name; `SequenceCounter.prefix` → series key.
 - `CompanyFormatSettings` (one row, `id = 1`) stands alone: it relates to no table.
-- `PdfTemplate.documentJson` may reference `PdfAsset.key` (logo) — deletion of a referenced asset is blocked in code.
+- `PdfTemplate.documentJson` / `draftJson` may reference `PdfAsset.key` (logo) — deletion of an asset the published document or a draft uses is blocked in code (older `PdfTemplateVersion` rows may lose it).
 - `Ticket.natureOfCall` → `NatureOfCall.name` (a name, not an id).
 - `Activity.relatedModule + relatedId` → the linked record (a lead, opportunity, contact, organization, quotation,
   ticket or contract; polymorphic, checked by the API). `ActivityAttendee.username` → `Users.Username`.
@@ -748,7 +748,8 @@ out when the layout is read (the builder says so and the next save drops it).
 
 | Table | Purpose |
 | --- | --- |
-| `PdfTemplate` | `name`, `module` (`QUOTATION`), `description` (NVARCHAR(MAX), no limit), `isSystem` (seeded, read-only except active/default), `isDefault`, `isActive`, `pageSize`, `orientation`, `documentJson` (block document), `version` (optimistic concurrency), audit/soft-delete. Index `(module, isActive, isDeleted)` |
+| `PdfTemplate` | `name`, `module` (`QUOTATION`), `description` (NVARCHAR(MAX), no limit), `isSystem` (seeded, read-only except active/default), `isDefault`, `isActive`, `pageSize`, `orientation` (of the published document), `documentJson` (block document: the **published** one, what prints), `draftJson` NVARCHAR(MAX) NULL (unpublished builder changes, CRM-366; NULL = none; printing never reads it), `draftSavedBy` / `draftSavedAt` (last draft save), `publishedVersionNo` INT default 1 (the `PdfTemplateVersion` that `documentJson` is), `version` (optimistic concurrency), audit/soft-delete. Index `(module, isActive, isDeleted)` |
+| `PdfTemplateVersion` | One row per publish (CRM-366): `templateId` FK → `PdfTemplate` (cascade), `versionNo` (UNIQUE with `templateId`), `documentJson` (as published, never upgraded in place), `schemaVersion` (the document's `version`), `note` NVARCHAR(MAX) NULL (typed at Publish; a duplicate's version 1 says what it was copied from), `createdBy`, `createdAt`. Create and duplicate write version 1; a changed built-in layout is written by the seed as the next version (`system`, "Built-in layout updated") |
 | `PdfAsset` | Logos: `key` UNIQUE, `fileName`, `mimeType` (PNG/JPEG/WebP), `sizeBytes` (≤ 1 MB), `data` VARBINARY(MAX), `encKeyId` NVARCHAR(8) NULL. `data` is encrypted at rest like `RecordFile` (CRM-342: AES-256-GCM with the `FILES_ENCRYPTION_KEY` key `encKeyId`, AAD `PdfAsset:<id>`; `encKeyId` NULL = stored unencrypted, served as is until `npm run files:encrypt`) |
 | `RecordFile` | Files uploaded to a record field (an opportunity's Upload Doc, `Document.documentFileId`, a development project's files via `DevelopmentProjectFile`): `module` (`opportunities`: PDF, PNG/JPEG/WebP, Word, Excel ≤ 10 MB; `development-projects`: those plus TCP, TDL, TXT, CSV, XML, JSON, ZIP, RAR, 7Z ≤ 25 MB), `fileName`, `mimeType` (from the extension; checked against the content where the type has a signature, text types must hold no NUL byte), `sizeBytes` (of the original file), `data` VARBINARY(MAX), `encKeyId` NVARCHAR(8) NULL, `scanStatus` NVARCHAR(10) NULL (CRM-344: `clean` \| `unscanned` \| `infected`, downloads blocked; NULL = stored before scanning; migration `20270217090000_upload_virus_scan`, also on `UserPhoto` and `PdfAsset`), `createdBy`. Uploaded before the record saves, then linked by id. `data` is encrypted at rest (CRM-340, `services/fileCipher.ts`): AES-256-GCM with the `FILES_ENCRYPTION_KEY` key `encKeyId`, stored as IV (12 B) + tag (16 B) + ciphertext, bound to the row by AAD `RecordFile:<id>`; `encKeyId` NULL = stored unencrypted (before `20270214090000_record_file_encryption`, or no key set), served as is until `npm run files:encrypt` encrypts it |
 | `PdfSavedItem` | Builder library: a saved `section` or `block` (`contentJson`) shared by a module's templates; soft delete |
@@ -2197,6 +2198,9 @@ Indexes: `(isActive, nextRunAt)` (the sweep), `(createdBy)` (a person's schedule
   `npx prisma migrate resolve --rolled-back 20270219090000_company_quotation_pdf_template`, then deploys again.
 - `20270220090000_company_pdf_templates` (CRM-359) moves `Company.quotationPdfTemplateId` into `CompanyPdfTemplate`
   rows (templates that still exist) and drops the column.
+- `20270221090000_pdf_template_drafts` (CRM-366) adds `PdfTemplate.draftJson`, `draftSavedBy`, `draftSavedAt`,
+  `publishedVersionNo` (1) and the `PdfTemplateVersion` table, and writes every template's current document (deleted
+  ones too) as its version 1, by its last editor at its last change. No JSON is parsed.
 - `npm run seed` is idempotent: admin user, Nature of Call master, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
   `SEED_DEMO_DATA=true`.

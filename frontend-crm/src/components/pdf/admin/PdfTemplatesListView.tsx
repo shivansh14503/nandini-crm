@@ -149,6 +149,24 @@ export function PdfTemplatesListView() {
                 ) : null,
         },
         { id: 'status', label: 'Status', align: 'center', render: (t) => <StatusChip tone={t.isActive ? 'active' : 'inactive'}>{t.isActive ? 'Active' : 'Inactive'}</StatusChip> },
+        {
+            id: 'version',
+            label: 'Version',
+            align: 'center',
+            // The version that prints, and whether unpublished changes are waiting (Draft and Publish, CRM-366).
+            render: (t) => (
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                    <StatusChip tone="neutral">v{t.publishedVersionNo}</StatusChip>
+                    {t.hasDraft && (
+                        <Tooltip title={`Unpublished changes${t.draftSavedBy ? ` saved by ${t.draftSavedBy}` : ''}. PDFs print v${t.publishedVersionNo} until they are published.`}>
+                            <span>
+                                <StatusChip tone="custom">Draft</StatusChip>
+                            </span>
+                        </Tooltip>
+                    )}
+                </Box>
+            ),
+        },
         { id: 'type', label: 'Type', align: 'center', render: (t) => <StatusChip tone={t.isSystem ? 'system' : 'custom'}>{t.isSystem ? 'System' : 'Custom'}</StatusChip> },
         { id: 'page', label: 'Page', render: (t) => `${t.pageSize} · ${t.orientation === 'portrait' ? 'Portrait' : 'Landscape'}` },
     ];

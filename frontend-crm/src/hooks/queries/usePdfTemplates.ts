@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import type { SavedItemContent } from '@/lib/pdf-document';
-import type { PdfModule, PdfTemplate, PdfTemplateCreateInput, PdfTemplateUpdateInput } from '@/types/pdfTemplate.types';
+import type { PdfModule, PdfTemplate, PdfTemplateCreateInput, PdfTemplatePublishInput, PdfTemplateUpdateInput } from '@/types/pdfTemplate.types';
 import { queryKeys } from './queryKeys';
 
 const keys = queryKeys.pdfTemplates;
@@ -27,11 +27,15 @@ export function usePdfTemplate(id: string | undefined) {
     });
 }
 
-/** The saved template as a PDF filled with sample data (the list's preview drawer). */
-export function usePdfTemplatePreview(template: PdfTemplate | undefined) {
+/**
+ * The saved template as a PDF filled with sample data (the list's preview drawer): the published version, or its
+ * unpublished draft when `draft` is set and there is one.
+ */
+export function usePdfTemplatePreview(template: PdfTemplate | undefined, draft = false) {
+    const document = template ? ((draft ? template.draft : null) ?? template.document) : undefined;
     return useQuery({
-        queryKey: keys.preview(template?.id ?? '', template?.updatedAt ?? ''),
-        queryFn: ({ signal }) => pdfTemplateService.previewPdf((template as PdfTemplate).module, (template as PdfTemplate).document, undefined, signal),
+        queryKey: keys.preview(template?.id ?? '', `${template?.updatedAt ?? ''}:${draft && template?.draft ? 'draft' : 'published'}`),
+        queryFn: ({ signal }) => pdfTemplateService.previewPdf((template as PdfTemplate).module, document as NonNullable<typeof document>, undefined, signal),
         enabled: Boolean(template),
         staleTime: TEMPLATE_STALE_MS,
     });
@@ -95,6 +99,22 @@ export function useUpdatePdfTemplate() {
     const invalidate = useInvalidatePdfTemplates();
     return useMutation({
         mutationFn: ({ id, input }: { id: string; input: PdfTemplateUpdateInput }) => pdfTemplateService.update(id, input),
+        onSuccess: (template) => invalidate(template),
+    });
+}
+
+export function usePublishPdfTemplate() {
+    const invalidate = useInvalidatePdfTemplates();
+    return useMutation({
+        mutationFn: ({ id, input }: { id: string; input: PdfTemplatePublishInput }) => pdfTemplateService.publish(id, input),
+        onSuccess: (template) => invalidate(template),
+    });
+}
+
+export function useDiscardPdfTemplateDraft() {
+    const invalidate = useInvalidatePdfTemplates();
+    return useMutation({
+        mutationFn: ({ id, version }: { id: string; version: number }) => pdfTemplateService.discardDraft(id, version),
         onSuccess: (template) => invalidate(template),
     });
 }
