@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { findIssuer, formatCompanyAddress, toIssuerDetails, withOneDefault, type BankAccountDto, type CompanyDto } from './company.service.js';
-import { saveCompanySchema } from './company.validator.js';
+import { saveCompanySchema, templateCompaniesSchema } from './company.validator.js';
 
 const account = (overrides: Partial<BankAccountDto> = {}): BankAccountDto => ({
     id: 'a1',
@@ -110,11 +110,6 @@ describe('saveCompanySchema', () => {
         assert.equal(saveCompanySchema.safeParse({ companyName: '' }).success, false);
     });
 
-    it('keeps the Quotation PDF template id; blank means the default template (CRM-355)', () => {
-        assert.equal(saveCompanySchema.parse({ companyName: 'A', quotationPdfTemplateId: ' t1 ' }).quotationPdfTemplateId, 't1');
-        assert.equal(saveCompanySchema.parse({ companyName: 'A', quotationPdfTemplateId: '' }).quotationPdfTemplateId, undefined);
-        assert.equal(saveCompanySchema.parse({ companyName: 'A', quotationPdfTemplateId: null }).quotationPdfTemplateId, undefined);
-    });
 
     it('checks GSTIN, PAN, PIN code and website and uppercases the tax ids', () => {
         const parsed = saveCompanySchema.parse({ companyName: 'A', gstin: '06aaacn1234a1z5', pan: 'aaacn1234a', postalCode: '122001', website: 'www.nandini.in' });
@@ -123,6 +118,15 @@ describe('saveCompanySchema', () => {
         for (const bad of [{ gstin: '123' }, { pan: 'ABC' }, { postalCode: '12345' }, { website: 'not a site' }]) {
             assert.equal(saveCompanySchema.safeParse({ companyName: 'A', ...bad }).success, false, JSON.stringify(bad));
         }
+    });
+});
+
+describe('templateCompaniesSchema (CRM-358)', () => {
+    it('takes a list of company ids, empty included', () => {
+        assert.deepEqual(templateCompaniesSchema.parse({ companyIds: [' c1 ', 'c2'] }).companyIds, ['c1', 'c2']);
+        assert.deepEqual(templateCompaniesSchema.parse({ companyIds: [] }).companyIds, []);
+        assert.equal(templateCompaniesSchema.safeParse({ companyIds: [''] }).success, false);
+        assert.equal(templateCompaniesSchema.safeParse({}).success, false);
     });
 });
 

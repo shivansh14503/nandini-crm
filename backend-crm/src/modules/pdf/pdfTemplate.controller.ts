@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
+import { companyService } from '../company-settings/company.service.js';
 import { getFieldRegistry } from './fieldRegistry.js';
 import type { PdfModule } from './pdf.types.js';
 import { pdfAssetService } from './pdfAsset.service.js';
@@ -40,6 +41,9 @@ export const pdfTemplateController = {
     },
     async setDefault(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await pdfTemplateService.setDefault(param(req, 'id'), requireUser(req)), 'Default template updated');
+    },
+    async setCompanies(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await companyService.setQuotationPdfTemplateCompanies(param(req, 'id'), req.body, requireUser(req)), 'Companies updated');
     },
     async setActive(req: Request, res: Response): Promise<void> {
         const row = await pdfTemplateService.setActive(param(req, 'id'), req.body, requireUser(req));

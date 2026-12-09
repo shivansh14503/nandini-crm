@@ -4714,9 +4714,12 @@ Validation Period / Terms / Payment Terms defaults were dropped (new opportuniti
 quotations start with the Form Builder defaults). Migration `20270219090000_company_quotation_pdf_template` carried
 saved template choices over and deleted the setting.
 
-What stays: each company (Admin › Company Details › Edit company) has a **Quotation PDF Template**
-(`Company.quotationPdfTemplateId`; blank = the default template). A quotation prints with its issuing company's
-template unless the user picks another:
+What stays: which template each issuing company's quotations print with (`Company.quotationPdfTemplateId`; null =
+the default template). Since CRM-358 it is picked in Admin › PDF Templates, in the **Companies** column of each
+Quotation template (`TemplateCompaniesPicker`, saved on each change through `PUT /api/pdf-templates/:id/companies`). A
+company uses one template: picking it on one row moves it off another (the option says "Uses X now"); inactive
+templates take no companies; inactive branches are offered only while already picked. A quotation prints with its
+issuing company's template unless the user picks another:
 
 - `PdfActionsButton` takes `preferredTemplateId` (drawer and view page, `useQuotationPdfTemplate` from the companies
   list) and the print page uses it when the link names no template; the user's own pick in the menu still wins.

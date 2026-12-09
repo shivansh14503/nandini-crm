@@ -52,6 +52,11 @@ export const companySettingsService = {
         const res = await apiClient.put<ApiResponse<Company>>(`${BASE}/companies/${encodeURIComponent(id)}`, payload);
         return res.data;
     },
+    /** PUT /api/pdf-templates/:id/companies (CRM-358): exactly these companies print their quotations with the template. */
+    async setQuotationTemplateCompanies(templateId: string, companyIds: string[]): Promise<Company[]> {
+        const res = await apiClient.put<ApiResponse<Company[]>>(`/api/pdf-templates/${encodeURIComponent(templateId)}/companies`, { companyIds });
+        return res.data;
+    },
     async setCompanyActive(id: string, isActive: boolean): Promise<Company> {
         const res = await apiClient.patch<ApiResponse<Company>>(`${BASE}/companies/${encodeURIComponent(id)}/status`, { isActive });
         return res.data;

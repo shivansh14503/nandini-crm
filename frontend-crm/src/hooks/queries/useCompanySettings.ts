@@ -86,7 +86,7 @@ export function useCompanies({ enabled = true }: { enabled?: boolean } = {}) {
     });
 }
 
-/** The PDF template a quotation issued from `company` prints with unless the user picks another (Company Details, CRM-355); null = the default. */
+/** The PDF template a quotation issued from `company` prints with unless the user picks another (Admin › PDF Templates, CRM-358); null = the default. */
 export function useQuotationPdfTemplate(company: string | null | undefined): string | null {
     const { data } = useCompanies();
     return companyQuotationPdfTemplate(data, company);
@@ -113,4 +113,7 @@ export const useUpdateCompany = () =>
     useCompanyMutation(({ id, payload }: { id: string; payload: SaveCompanyPayload }) => companySettingsService.updateCompany(id, payload));
 export const useSetCompanyActive = () =>
     useCompanyMutation(({ id, isActive }: { id: string; isActive: boolean }) => companySettingsService.setCompanyActive(id, isActive));
+/** Admin › PDF Templates' Companies column (CRM-358): the issuing companies that print with a Quotation template. */
+export const useSetQuotationTemplateCompanies = () =>
+    useCompanyMutation(({ templateId, companyIds }: { templateId: string; companyIds: string[] }) => companySettingsService.setQuotationTemplateCompanies(templateId, companyIds));
 export const useMakePrincipalCompany = () => useCompanyMutation((id: string) => companySettingsService.makePrincipal(id));

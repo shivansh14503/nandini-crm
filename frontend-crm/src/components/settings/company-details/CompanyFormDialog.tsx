@@ -5,7 +5,6 @@ import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActio
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { getStateOptionLabelsForCountry } from '@/data/addressMaster';
 import { useCreateCompany, useUpdateCompany } from '@/hooks/queries/useCompanySettings';
-import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import { ApiClientError } from '@/services/apiClient';
 import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
 import { phoneIssue } from '@/utils/phone';
@@ -17,7 +16,7 @@ const MAX = { companyName: 200, gstin: 15, pan: 10, phone: 16, email: 120, websi
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 type Details = Omit<SaveCompanyPayload, 'bankAccounts'>;
-const EMPTY: Details = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '', quotationPdfTemplateId: '' };
+const EMPTY: Details = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '' };
 
 type Field = keyof Details;
 type Errors = Partial<Record<Field, string>>;
@@ -76,7 +75,6 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                   city: company.city,
                   state: company.state,
                   postalCode: company.postalCode,
-                  quotationPdfTemplateId: company.quotationPdfTemplateId ?? '',
               }
             : EMPTY
     );
@@ -88,9 +86,6 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
     const saving = create.isPending || update.isPending;
     const states = useMemo(() => getStateOptionLabelsForCountry('IN'), []);
     const stateOptions = values.state && !states.includes(values.state) ? [...states, values.state] : states;
-    const templates = usePdfTemplates({ module: 'QUOTATION' });
-    // A saved template that is no longer active reads as the default (the server prints with the default then).
-    const pdfTemplate = templates.data?.find((t) => t.id === values.quotationPdfTemplateId) ?? null;
 
     const set = (key: Field, value: string) => {
         setValues((v) => ({ ...v, [key]: value }));
@@ -183,30 +178,6 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                         )}
                     />
                     {text('postalCode', 'PIN Code', { slotProps: { htmlInput: { maxLength: MAX.postalCode, inputMode: 'numeric' } } })}
-                    <Box sx={{ gridColumn: '1 / -1' }}>
-                        <Autocomplete
-                            options={templates.data ?? []}
-                            loading={templates.isLoading}
-                            value={pdfTemplate}
-                            onChange={(_, template) => set('quotationPdfTemplateId', template?.id ?? '')}
-                            getOptionLabel={(t) => (t.isDefault ? `${t.name} (default)` : t.name)}
-                            isOptionEqualToValue={(a, b) => a.id === b.id}
-                            size="small"
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    label="Quotation PDF Template"
-                                    placeholder="Default template"
-                                    error={Boolean(errors.quotationPdfTemplateId)}
-                                    helperText={
-                                        errors.quotationPdfTemplateId ||
-                                        'Quotations issued from this company print with this template unless the user picks another. Blank uses the default template.'
-                                    }
-                                    sx={inputSx}
-                                />
-                            )}
-                        />
-                    </Box>
                     <CompanyBankAccounts accounts={accounts} onChange={setAccounts} disabled={saving} />
                     {error && (
                         <Alert severity="error" sx={{ gridColumn: '1 / -1', fontSize: '0.8rem' }}>

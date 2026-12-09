@@ -156,11 +156,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'company-details',
         area: 'company',
         title: 'Company Details',
-        description: 'Manage your principal company and branch companies: GSTIN, PAN, address and contact details. Quotations are issued from one of them and print its details with its own PDF template; the principal company’s state decides IGST or CGST + SGST.',
+        description: 'Manage your principal company and branch companies: GSTIN, PAN, address and contact details. Quotations are issued from one of them and print its details; the principal company’s state decides IGST or CGST + SGST.',
         icon: <ApartmentOutlinedIcon />,
         href: ROUTES.COMPANY_DETAILS,
         highlights: ['Principal company', 'Branches', 'Company State', 'GST'],
-        keywords: ['system settings', 'gstin', 'pan', 'address', 'logo', 'branch', 'igst', 'cgst', 'sgst', 'quotation pdf template', 'issuing company'],
+        keywords: ['system settings', 'gstin', 'pan', 'address', 'logo', 'branch', 'igst', 'cgst', 'sgst'],
     },
     {
         key: 'company-formats',
@@ -232,11 +232,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'pdf-templates',
         area: 'customization',
         title: 'PDF Templates',
-        description: 'Design the printable layouts used for quotations: page size and margins, which fields and line-item columns appear, company branding, with a live preview against real records.',
+        description: 'Design the printable layouts used for quotations: page size and margins, which fields and line-item columns appear, company branding, with a live preview against real records. Pick which issuing companies print with each template.',
         icon: <PictureAsPdfOutlinedIcon />,
         href: ROUTES.PDF_TEMPLATES,
         highlights: ['Templates', 'Field visibility', 'Live preview', 'Branding'],
-        keywords: ['pdf', 'print', 'quotation layout', 'letterhead', 'branding'],
+        keywords: ['pdf', 'print', 'quotation layout', 'letterhead', 'branding', 'issuing company', 'company template'],
     },
     // Automation
     {
