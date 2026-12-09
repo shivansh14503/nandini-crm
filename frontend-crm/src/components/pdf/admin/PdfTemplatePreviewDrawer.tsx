@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Box, Button, CircularProgress, Drawer, IconButton, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Drawer, IconButton, Skeleton, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -17,12 +17,16 @@ import { StatusChip } from './PdfTemplateChips';
 
 /**
  * Right-side drawer of the PDF Templates list: the saved template rendered as a PDF with sample data, through the
- * same API renderer as the builder's Preview PDF. Full width on phones, where "Open PDF" opens it in a new tab
+ * same API renderer as the builder's Preview PDF. Shows the published version (what prints), with a switch to its
+ * unpublished draft when there is one (CRM-366). Full width on phones, where "Open PDF" opens it in a new tab
  * for browsers that don't show PDFs inline.
  */
 export function PdfTemplatePreviewDrawer({ template, onClose }: { template: PdfTemplateListItem | null; onClose: () => void }) {
     const detail = usePdfTemplate(template?.id);
-    const preview = usePdfTemplatePreview(detail.data);
+    const [shown, setShown] = useState<{ id: string | undefined; draft: boolean }>({ id: undefined, draft: false });
+    // Another template opens on its published version.
+    const showDraft = shown.id === template?.id && shown.draft && Boolean(detail.data?.draft);
+    const preview = usePdfTemplatePreview(detail.data, showDraft);
     const blob = preview.data;
     const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
     useEffect(() => () => {
@@ -78,6 +82,19 @@ export function PdfTemplatePreviewDrawer({ template, onClose }: { template: PdfT
                                     {template.pageSize} · {template.orientation === 'portrait' ? 'Portrait' : 'Landscape'} · Sample data
                                 </Typography>
                             </Box>
+                            {detail.data?.draft && (
+                                <ToggleButtonGroup
+                                    exclusive
+                                    size="small"
+                                    value={showDraft ? 'draft' : 'published'}
+                                    onChange={(_e, value: 'draft' | 'published' | null) => value && setShown({ id: template.id, draft: value === 'draft' })}
+                                    aria-label="Version to preview"
+                                    sx={{ mt: 1, '& .MuiToggleButton-root': { textTransform: 'none', fontSize: '0.74rem', py: 0.4, px: 1.25 } }}
+                                >
+                                    <ToggleButton value="published">Published v{detail.data.publishedVersionNo}</ToggleButton>
+                                    <ToggleButton value="draft">Unpublished draft</ToggleButton>
+                                </ToggleButtonGroup>
+                            )}
                         </>
                     ) : (
                         <Skeleton width="60%" height={26} />

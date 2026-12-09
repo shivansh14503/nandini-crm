@@ -2144,6 +2144,13 @@ model PdfTemplate {
   /// JSON PdfDocument (src/modules/pdf/document/schema.ts): page setup, theme and the header / body / footer
   /// sections, columns and blocks. pageSize / orientation above mirror it for listing.
   documentJson String    @db.NVarChar(Max)
+  /// Unpublished builder changes (JSON PdfDocument, CRM-366): Save writes here, Publish copies it to documentJson
+  /// (a new PdfTemplateVersion) and clears it. NULL = no draft; printing never reads it.
+  draftJson    String?   @db.NVarChar(Max)
+  draftSavedBy String?   @db.NVarChar(50)
+  draftSavedAt DateTime?
+  /// PdfTemplateVersion.versionNo of documentJson: the version that prints (CRM-366).
+  publishedVersionNo Int @default(1)
   /// Optimistic-concurrency counter; bumped on every update.
   version      Int       @default(1)
   createdBy    String    @db.NVarChar(50)
@@ -2154,6 +2161,7 @@ model PdfTemplate {
   deletedAt    DateTime?
 
   companies CompanyPdfTemplate[]
+  versions  PdfTemplateVersion[]
 
   @@index([module, isActive, isDeleted])
 }
@@ -2224,6 +2232,25 @@ model Document {
 }
 
 /// Builder library: a section or block saved by an admin, shared by every template of the module and inserted as a copy.
+/// One row per publish of a PDF template (CRM-366): the document exactly as published, for version history, restore
+/// and compare (CRM-367). Version 1 of every template that existed before drafts is its document at that time.
+model PdfTemplateVersion {
+  id            String      @id @default(uuid()) @db.NVarChar(50)
+  templateId    String      @db.NVarChar(50)
+  template      PdfTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  versionNo     Int
+  /// JSON PdfDocument as published (stored as sent, never upgraded in place).
+  documentJson  String      @db.NVarChar(Max)
+  /// PdfDocument.version of documentJson (1 until document v2, CRM-369).
+  schemaVersion Int
+  /// What changed, typed at Publish (optional; long text, no limit).
+  note          String?     @db.NVarChar(Max)
+  createdBy     String      @db.NVarChar(50)
+  createdAt     DateTime    @default(now())
+
+  @@unique([templateId, versionNo])
+}
+
 model PdfSavedItem {
   id          String    @id @default(uuid()) @db.NVarChar(50)
   module      String    @db.NVarChar(30)

@@ -43,6 +43,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     Role: ['description'],
     SecurityGroup: ['description'],
     PdfTemplate: ['description'],
+    PdfTemplateVersion: ['note'],
     CustomerEmailTemplate: ['body'],
     RecordEmail: ['body'],
     WorkflowRule: ['description'],

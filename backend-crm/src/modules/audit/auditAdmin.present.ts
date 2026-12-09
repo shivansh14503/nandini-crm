@@ -161,6 +161,8 @@ const ACTION_LABELS: Record<string, string> = {
     ACCESS_DENIED: 'Access refused',
     SET_DEFAULT: 'Set as default',
     DUPLICATE: 'Duplicated',
+    PUBLISH: 'Published',
+    DISCARD_DRAFT: 'Draft discarded',
     PDF_GENERATED: 'PDF generated',
     EXPORT: 'Exported',
     LEDGER_VERIFY: 'Integrity check',

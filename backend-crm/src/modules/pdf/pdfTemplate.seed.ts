@@ -3,6 +3,7 @@ import { prisma } from '../../config/prisma.js';
 import { documentSchema, type PdfDocument } from './document/index.js';
 import { PDF_MODULES } from './pdf.types.js';
 import { parseStoredDocument } from './pdfTemplate.mapper.js';
+import { addVersion, nextVersionNo } from './pdfTemplate.service.js';
 import { SYSTEM_TEMPLATES, type SystemTemplate } from './systemTemplates/index.js';
 
 const SEED_USER = 'system';
@@ -32,18 +33,34 @@ export async function ensurePdfTemplatesSeeded(): Promise<void> {
         const { document, data } = contentOf(template);
         const existing = await prisma.pdfTemplate.findFirst({ where: { module: template.module, name: template.name, isSystem: true } });
         if (!existing) {
-            await prisma.pdfTemplate.create({
-                data: { name: template.name, module: template.module, isSystem: true, isActive: true, isDefault: false, ...data, createdBy: SEED_USER, updatedBy: SEED_USER },
+            await prisma.$transaction(async (tx) => {
+                const row = await tx.pdfTemplate.create({
+                    data: { name: template.name, module: template.module, isSystem: true, isActive: true, isDefault: false, ...data, createdBy: SEED_USER, updatedBy: SEED_USER },
+                });
+                await addVersion(tx, row.id, 1, data.documentJson, SEED_USER, null);
             });
             created++;
             continue;
         }
         const stored = parseStoredDocument(existing.documentJson);
-        const unchanged = !existing.isDeleted && existing.description === data.description && stored !== null && withoutIds(stored) === withoutIds(document);
+        const sameDocument = stored !== null && withoutIds(stored) === withoutIds(document);
+        const unchanged = !existing.isDeleted && existing.description === data.description && sameDocument;
         if (unchanged) continue;
-        await prisma.pdfTemplate.update({
-            where: { id: existing.id },
-            data: { ...data, isDeleted: false, deletedAt: null, version: { increment: 1 }, updatedBy: SEED_USER },
+        // A changed built-in layout is published as the template's next version (CRM-366), so its history shows it.
+        await prisma.$transaction(async (tx) => {
+            const versionNo = sameDocument ? existing.publishedVersionNo : await nextVersionNo(tx, existing.id);
+            await tx.pdfTemplate.update({
+                where: { id: existing.id },
+                data: {
+                    ...(sameDocument ? { description: data.description } : { ...data, publishedVersionNo: versionNo }),
+                    draftJson: null,
+                    isDeleted: false,
+                    deletedAt: null,
+                    version: { increment: 1 },
+                    updatedBy: SEED_USER,
+                },
+            });
+            if (!sameDocument) await addVersion(tx, existing.id, versionNo, data.documentJson, SEED_USER, 'Built-in layout updated');
         });
         refreshed++;
     }

@@ -6,10 +6,11 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { validateDocumentRefs, type PdfDocument } from './document/index.js';
+import { DOCUMENT_VERSION, validateDocumentRefs, type PdfDocument } from './document/index.js';
 import { getFieldRegistry } from './fieldRegistry.js';
 import type { PdfFieldRegistry, PdfModule } from './pdf.types.js';
 import {
+    documentSummary,
     parseStoredDocument,
     toAuditSnapshot,
     toModule,
@@ -20,8 +21,10 @@ import {
 } from './pdfTemplate.mapper.js';
 import {
     activeBodySchema,
+    discardDraftBodySchema,
     duplicateBodySchema,
     listQuerySchema,
+    publishBodySchema,
     templateCreateSchema,
     templateUpdateSchema,
     type TemplateCreateInput,
@@ -33,6 +36,9 @@ import {
  * PdfTemplate) and bumps `version`, the optimistic-concurrency token clients must send back on update
  * (409 VERSION_CONFLICT when stale). System templates are seeded from code: only isActive / isDefault may
  * change; admins duplicate them to edit.
+ *
+ * Draft and Publish (CRM-366): saving the builder writes `draftJson`; PDFs keep printing `documentJson` until Publish
+ * copies the draft there as a new PdfTemplateVersion. Creating or duplicating a template publishes its version 1.
  */
 
 /** Holders of the Customization admin area (Admin › PDF Templates) also list inactive templates (SEC-10). */
@@ -105,9 +111,31 @@ async function clearOtherDefaults(tx: TransactionClient, module: string, exceptI
     });
 }
 
-async function audit(tx: TransactionClient, row: PdfTemplate, action: 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'SET_DEFAULT' | 'DUPLICATE', user: AuthUser, changes: unknown) {
+type TemplateAuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'SET_DEFAULT' | 'DUPLICATE' | 'PUBLISH' | 'DISCARD_DRAFT';
+
+async function audit(tx: TransactionClient, row: PdfTemplate, action: TemplateAuditAction, user: AuthUser, changes: unknown) {
     await auditService.record(tx, { entityType: 'PdfTemplate', entityId: row.id, action, changedBy: user.username, changes });
 }
+
+/** The number the template's next published version gets (1 for a new template). */
+export async function nextVersionNo(tx: TransactionClient, templateId: string): Promise<number> {
+    const last = await tx.pdfTemplateVersion.findFirst({ where: { templateId }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
+    return (last?.versionNo ?? 0) + 1;
+}
+
+/** Records a published document as version `versionNo` of the template (PdfTemplateVersion). */
+export async function addVersion(tx: TransactionClient, templateId: string, versionNo: number, documentJson: string, createdBy: string, note: string | null): Promise<void> {
+    await tx.pdfTemplateVersion.create({ data: { templateId, versionNo, documentJson, schemaVersion: DOCUMENT_VERSION, note: note || null, createdBy } });
+}
+
+/** The published document as it would be stored today (defaults filled in), to tell a draft that changes nothing. */
+const publishedJson = (row: PdfTemplate): string => {
+    const doc = parseStoredDocument(row.documentJson);
+    return doc ? JSON.stringify(doc) : '';
+};
+
+const nothingToPublish = (row: PdfTemplate) =>
+    new HttpError(`There are no changes to publish: the template is the same as version ${row.publishedVersionNo}.`, StatusCodes.BAD_REQUEST, { code: 'NOTHING_TO_PUBLISH' });
 
 function createData(input: TemplateCreateInput, documentJson: string, user: AuthUser, isSystem = false): Prisma.PdfTemplateUncheckedCreateInput {
     return {
@@ -149,6 +177,7 @@ export const pdfTemplateService = {
         const row = await runInTransaction(async (tx) => {
             await assertUniqueName(tx, input.module, input.name);
             const created = await tx.pdfTemplate.create({ data: createData(input, documentJson, user) });
+            await addVersion(tx, created.id, 1, documentJson, user.username, null);
             if (created.isDefault) await clearOtherDefaults(tx, created.module, created.id, user);
             await audit(tx, created, 'CREATE', user, toAuditSnapshot(created));
             return created;
@@ -172,11 +201,13 @@ export const pdfTemplateService = {
         if (isDefault && !isActive) throw HttpError.badRequest('The default template cannot be deactivated.');
 
         const documentJson = input.document ? assertDocumentValid(input.document, await getFieldRegistry(toModule(current.module))) : null;
+        // The document is saved as the draft; one that matches the published version simply has no draft.
+        const draftJson = documentJson === null ? undefined : documentJson === publishedJson(current) ? null : documentJson;
 
         const data: Prisma.PdfTemplateUpdateManyMutationInput = {
             ...(input.name !== undefined ? { name: input.name } : {}),
             ...(input.description !== undefined ? { description: input.description || null } : {}),
-            ...(input.document && documentJson ? { documentJson, pageSize: input.document.page.size, orientation: input.document.page.orientation } : {}),
+            ...(draftJson !== undefined ? { draftJson, draftSavedBy: draftJson ? user.username : null, draftSavedAt: draftJson ? new Date() : null } : {}),
             isActive,
             isDefault,
             version: { increment: 1 },
@@ -225,8 +256,74 @@ export const pdfTemplateService = {
                     updatedBy: user.username,
                 },
             });
-            await audit(tx, created, 'DUPLICATE', user, { sourceId: source.id, sourceName: source.name, ...toAuditSnapshot(created) });
+            await addVersion(tx, created.id, 1, source.documentJson, user.username, `Copied from "${source.name}" version ${source.publishedVersionNo}`);
+            await audit(tx, created, 'DUPLICATE', user, { sourceId: source.id, sourceName: source.name, sourceVersionNo: source.publishedVersionNo, ...toAuditSnapshot(created) });
             return created;
+        });
+        return toPdfTemplateDto(row, documentOf(row));
+    },
+
+    /**
+     * Publishes the sent document (the builder's, unsaved changes included) or the saved draft as the next version:
+     * from then on PDFs print it. Clears the draft. 400 NOTHING_TO_PUBLISH when it matches the published version.
+     */
+    async publish(id: string, body: unknown, user: AuthUser): Promise<PdfTemplateDto> {
+        const input = publishBodySchema.parse(body);
+        const current = await findTemplate(prisma, id);
+        if (input.version !== current.version) throw versionConflict();
+        if (current.isSystem) throw HttpError.forbidden('System templates are read-only. Duplicate the template to customize it.');
+
+        const registry = await getFieldRegistry(toModule(current.module));
+        const draft = input.document ?? parseStoredDocument(current.draftJson);
+        if (!draft) throw nothingToPublish(current);
+        const documentJson = assertDocumentValid(draft, registry);
+        if (documentJson === publishedJson(current)) throw nothingToPublish(current);
+
+        const row = await runInTransaction(async (tx) => {
+            // The guarded update comes first: a second publish of the same version waits on the row, then finds it changed.
+            const versionNo = await nextVersionNo(tx, id);
+            const { count } = await tx.pdfTemplate.updateMany({
+                where: { id, version: input.version, isDeleted: false },
+                data: {
+                    documentJson,
+                    pageSize: draft.page.size,
+                    orientation: draft.page.orientation,
+                    draftJson: null,
+                    draftSavedBy: null,
+                    draftSavedAt: null,
+                    publishedVersionNo: versionNo,
+                    version: { increment: 1 },
+                    updatedBy: user.username,
+                },
+            });
+            if (count === 0) throw versionConflict();
+            await addVersion(tx, id, versionNo, documentJson, user.username, input.note ?? null);
+            const updated = await tx.pdfTemplate.findUniqueOrThrow({ where: { id } });
+            await audit(tx, updated, 'PUBLISH', user, {
+                publishedVersionNo: { from: current.publishedVersionNo, to: versionNo },
+                document: { from: documentSummary(current.documentJson), to: documentSummary(documentJson) },
+                ...(input.note ? { note: input.note } : {}),
+            });
+            return updated;
+        });
+        return toPdfTemplateDto(row, documentOf(row));
+    },
+
+    /** Drops the unpublished changes: the builder opens the published version again. No-op without a draft. */
+    async discardDraft(id: string, body: unknown, user: AuthUser): Promise<PdfTemplateDto> {
+        const { version } = discardDraftBodySchema.parse(body);
+        const current = await findTemplate(prisma, id);
+        if (version !== current.version) throw versionConflict();
+        if (current.draftJson === null) return toPdfTemplateDto(current, documentOf(current));
+        const row = await runInTransaction(async (tx) => {
+            const { count } = await tx.pdfTemplate.updateMany({
+                where: { id, version, isDeleted: false },
+                data: { draftJson: null, draftSavedBy: null, draftSavedAt: null, version: { increment: 1 }, updatedBy: user.username },
+            });
+            if (count === 0) throw versionConflict();
+            const updated = await tx.pdfTemplate.findUniqueOrThrow({ where: { id } });
+            await audit(tx, updated, 'DISCARD_DRAFT', user, { draft: { from: documentSummary(current.draftJson as string), to: null } });
+            return updated;
         });
         return toPdfTemplateDto(row, documentOf(row));
     },

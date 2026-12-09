@@ -11,6 +11,7 @@ import type {
     PdfRenderContext,
     PdfSavedItem,
     PdfTemplateListItem,
+    PdfTemplatePublishInput,
     PdfTemplateUpdateInput,
 } from '../types/pdfTemplate.types';
 import type { PdfDocument, SavedItemContent } from '../lib/pdf-document';
@@ -60,6 +61,20 @@ export const pdfTemplateService = {
 
     update: async (id: string, input: PdfTemplateUpdateInput): Promise<PdfTemplate> => {
         const res = await apiClient.put<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}`, input);
+        writeNotify(id);
+        return res.data;
+    },
+
+    /** The sent document, or the saved draft, prints from now on as the next version (CRM-366). */
+    publish: async (id: string, input: PdfTemplatePublishInput): Promise<PdfTemplate> => {
+        const res = await apiClient.post<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}/publish`, input);
+        writeNotify(id);
+        return res.data;
+    },
+
+    /** Drops the unpublished changes. */
+    discardDraft: async (id: string, version: number): Promise<PdfTemplate> => {
+        const res = await apiClient.post<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}/discard-draft`, { version });
         writeNotify(id);
         return res.data;
     },

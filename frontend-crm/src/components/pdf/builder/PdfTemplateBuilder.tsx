@@ -23,6 +23,7 @@ import {
 } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
+import PublishRoundedIcon from '@mui/icons-material/PublishRounded';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import RedoRoundedIcon from '@mui/icons-material/RedoRounded';
@@ -32,10 +33,21 @@ import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import { ROUTES } from '@/config/constants';
 import { AppToast } from '@/components/common/AppToast';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
+import { LongTextInput } from '@/components/forms/LongTextInput';
 import { UnsavedChangesModal } from '@/components/common/UnsavedChangesModal';
 import { useFormDraftGuard } from '@/hooks/useFormDraftGuard';
 import { queryKeys } from '@/hooks/queries/queryKeys';
-import { useCreatePdfTemplate, useDuplicatePdfTemplate, usePdfContext, usePdfFields, usePdfTemplate, useSavePdfItem, useUpdatePdfTemplate } from '@/hooks/queries/usePdfTemplates';
+import {
+    useCreatePdfTemplate,
+    useDiscardPdfTemplateDraft,
+    useDuplicatePdfTemplate,
+    usePdfContext,
+    usePdfFields,
+    usePdfTemplate,
+    usePublishPdfTemplate,
+    useSavePdfItem,
+    useUpdatePdfTemplate,
+} from '@/hooks/queries/usePdfTemplates';
 import { blankDocument, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
 import { ApiClientError } from '@/services/apiClient';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
@@ -50,10 +62,45 @@ import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
 import { duplicateBlock, duplicateSection, removeSelected } from './state/docOps';
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
+import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 
 type Severity = 'success' | 'error' | 'info' | 'warning';
+
+/** Deep red in both schemes (white text stays readable); the hover gradient replaces the brand one. */
+const dangerButtonSx = {
+    ...primaryButtonSx,
+    color: '#ffffff',
+    background: 'linear-gradient(135deg, var(--crm-fill-red-800) 0%, var(--crm-fill-red-700) 100%)',
+    '&:hover': {
+        background: 'linear-gradient(135deg, color-mix(in srgb, var(--crm-fill-red-800) 85%, black) 0%, var(--crm-fill-red-800) 100%)',
+        boxShadow: 'none',
+    },
+} as const;
 const toastClosed = { open: false, message: '', severity: 'success' as Severity };
 const ZOOMS = [0.5, 0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.5];
+
+/** Where the saved template stands (Draft and Publish, CRM-366): the concurrency token and what prints. */
+interface SavedStatus {
+    version: number;
+    publishedVersionNo: number;
+    /** The published document as JSON, to tell whether the builder's document differs from what prints. */
+    publishedJson: string;
+    hasDraft: boolean;
+    draftSavedAt: string | null;
+    draftSavedBy: string;
+}
+
+const statusOf = (template: PdfTemplate | undefined): SavedStatus => ({
+    version: template?.version ?? 0,
+    publishedVersionNo: template?.publishedVersionNo ?? 0,
+    publishedJson: template ? JSON.stringify(template.document) : '',
+    hasDraft: Boolean(template?.hasDraft),
+    draftSavedAt: template?.draftSavedAt ?? null,
+    draftSavedBy: template?.draftSavedBy ?? '',
+});
+
+/** What a save attempt was, so "Overwrite with mine" after a version conflict repeats it. */
+type SaveAction = { kind: 'save' } | { kind: 'publish'; note: string } | { kind: 'discard' };
 
 const isTyping = (target: EventTarget | null) => {
     const el = target as HTMLElement | null;
@@ -109,7 +156,8 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
     const registry = fieldsQuery.data;
     const template = templateQuery.data;
     const source = sourceQuery.data;
-    const initialDoc: PdfDocument = template?.document ?? source?.document ?? blankDocument({ lineItemColumns: registry.lineItemColumns });
+    // An unpublished draft is what the admin was working on; PDFs keep printing the published document meanwhile.
+    const initialDoc: PdfDocument = template?.draft ?? template?.document ?? source?.document ?? blankDocument({ lineItemColumns: registry.lineItemColumns });
     const initialMeta: TemplateMeta = template
         ? { name: template.name, description: template.description, isActive: template.isActive, isDefault: template.isDefault }
         : { name: source ? `${source.name} (Custom)` : '', description: source?.description ?? '', isActive: true, isDefault: false };
@@ -241,54 +289,95 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
     const { readOnly } = useBuilderEnv();
     const isNew = !template;
 
+    useDisplayFormats(); // the draft's saved time follows the company format
     const [meta, setMeta] = useState<TemplateMeta>(initialMeta);
-    const [version, setVersion] = useState(template?.version ?? 0);
+    const [status, setStatus] = useState<SavedStatus>(() => statusOf(template));
     const [zoom, setZoom] = useState(1);
     const [conflictOpen, setConflictOpen] = useState(false);
+    const [publishOpen, setPublishOpen] = useState(false);
+    const [publishNote, setPublishNote] = useState('');
+    const [discardOpen, setDiscardOpen] = useState(false);
+    const lastAction = useRef<SaveAction>({ kind: 'save' });
     const [preview, setPreview] = useState<{ open: boolean; url?: string; loading: boolean; error?: string }>({ open: false, loading: false });
     const [baseline, setBaseline] = useState(() => JSON.stringify({ doc, meta: initialMeta }));
 
     const create = useCreatePdfTemplate();
     const update = useUpdatePdfTemplate();
+    const publish = usePublishPdfTemplate();
+    const discard = useDiscardPdfTemplateDraft();
     const duplicate = useDuplicatePdfTemplate();
-    const saving = create.isPending || update.isPending;
+    const saving = create.isPending || update.isPending || publish.isPending || discard.isPending;
 
     const isDirty = !readOnly && JSON.stringify({ doc, meta }) !== baseline;
+    const docJson = useMemo(() => JSON.stringify(doc), [doc]);
+    /** The builder's document differs from what prints: there is something to publish. */
+    const canPublish = !isNew && !readOnly && docJson !== status.publishedJson;
+    const baselineMeta = useMemo(() => JSON.stringify((JSON.parse(baseline) as { meta: TemplateMeta }).meta), [baseline]);
+    const metaDirty = JSON.stringify(meta) !== baselineMeta;
     const { confirmDiscard, discardModalOpen, handleKeepEditing, handleDiscardAndLeave } = useFormDraftGuard({ isDirty, enabled: !readOnly });
 
     const applySaved = useCallback(
         (saved: PdfTemplate) => {
             const savedMeta = { name: saved.name, description: saved.description, isActive: saved.isActive, isDefault: saved.isDefault };
-            setVersion(saved.version);
+            const savedDoc = saved.draft ?? saved.document;
+            setStatus(statusOf(saved));
             setMeta(savedMeta);
-            reset(saved.document);
-            setBaseline(JSON.stringify({ doc: saved.document, meta: savedMeta }));
+            reset(savedDoc);
+            setBaseline(JSON.stringify({ doc: savedDoc, meta: savedMeta }));
         },
         [reset],
     );
 
+    /**
+     * Save keeps the document as a draft; Publish (after saving any name / status change) makes the builder's document
+     * print as the next version; Discard drops the draft. A new template is created (and published) by either.
+     */
     const submit = useCallback(
-        async (overwriteVersion?: number) => {
+        async (action: SaveAction, overwriteVersion?: number) => {
             if (readOnly) return;
-            if (!meta.name.trim()) {
+            lastAction.current = action;
+            if (action.kind !== 'discard' && !meta.name.trim()) {
                 select(null);
                 notify('Give the template a name (Document settings → General).', 'error');
                 return;
             }
-            const body = { name: meta.name.trim(), description: meta.description.trim(), isActive: meta.isActive, isDefault: meta.isDefault, document: doc };
+            const body = { name: meta.name.trim(), description: meta.description.trim(), isActive: meta.isActive, isDefault: meta.isDefault };
             try {
                 if (isNew) {
-                    const created = await create.mutateAsync({ ...body, module });
+                    const created = await create.mutateAsync({ ...body, document: doc, module });
                     setBaseline(JSON.stringify({ doc, meta }));
                     notify('Template created');
                     router.replace(ROUTES.PDF_TEMPLATE_EDIT(created.id));
                     return;
                 }
-                const saved = await update.mutateAsync({ id: template.id, input: { ...body, version: overwriteVersion ?? version } });
-                applySaved(saved);
-                notify('Template saved');
+                let version = overwriteVersion ?? status.version;
+                if (action.kind === 'discard') {
+                    applySaved(await discard.mutateAsync({ id: template.id, version }));
+                    notify('Unpublished changes discarded', 'info');
+                    return;
+                }
+                if (action.kind === 'save') {
+                    const saved = await update.mutateAsync({ id: template.id, input: { ...body, document: doc, version } });
+                    applySaved(saved);
+                    notify(saved.hasDraft ? `Draft saved. PDFs print version ${saved.publishedVersionNo} until you publish it.` : 'Template saved');
+                    return;
+                }
+                if (metaDirty) {
+                    // Name and status changes are saved first (they apply at once), keeping the edited document as it is.
+                    const renamed = await update.mutateAsync({ id: template.id, input: { ...body, version } });
+                    const renamedMeta = { name: renamed.name, description: renamed.description, isActive: renamed.isActive, isDefault: renamed.isDefault };
+                    version = renamed.version;
+                    setStatus(statusOf(renamed));
+                    setBaseline((previous) => JSON.stringify({ ...(JSON.parse(previous) as object), meta: renamedMeta }));
+                }
+                const published = await publish.mutateAsync({ id: template.id, input: { version, document: doc, note: action.note.trim() || undefined } });
+                applySaved(published);
+                setPublishOpen(false);
+                setPublishNote('');
+                notify(`Version ${published.publishedVersionNo} published. PDFs print it from now on.`);
             } catch (err) {
                 if (err instanceof ApiClientError && err.status === 409 && err.details?.code === 'VERSION_CONFLICT') {
+                    setPublishOpen(false);
                     setConflictOpen(true);
                     return;
                 }
@@ -296,7 +385,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                 notify(`${errorMessage(err, 'The template could not be saved.')}${extra}`, 'error');
             }
         },
-        [applySaved, create, doc, isNew, meta, module, notify, readOnly, router, select, template, update, version],
+        [applySaved, create, discard, doc, isNew, meta, metaDirty, module, notify, publish, readOnly, router, select, status.version, template, update],
     );
 
     const openPreview = async () => {
@@ -324,7 +413,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
             const mod = e.ctrlKey || e.metaKey;
             if (mod && e.key.toLowerCase() === 's') {
                 e.preventDefault();
-                void s.submit();
+                void s.submit({ kind: 'save' });
                 return;
             }
             if (isTyping(e.target) || s.readOnly) return;
@@ -372,7 +461,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
         setConflictOpen(false);
         try {
             const latest = await pdfTemplateService.get(template.id);
-            await submit(latest.version);
+            await submit(lastAction.current, latest.version);
         } catch (err) {
             notify(errorMessage(err), 'error');
         }
@@ -407,7 +496,8 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                         {template?.isSystem && <StatusChip tone="system">System · read-only</StatusChip>}
                         {template?.isDefault && <StatusChip tone="default">Default</StatusChip>}
                         {template && <StatusChip tone={template.isActive ? 'active' : 'inactive'}>{template.isActive ? 'Active' : 'Inactive'}</StatusChip>}
-                        {!isNew && <StatusChip tone="neutral">v{version}</StatusChip>}
+                        {!isNew && <StatusChip tone="neutral">Published v{status.publishedVersionNo}</StatusChip>}
+                        {status.hasDraft && <StatusChip tone="custom">Draft</StatusChip>}
                         {isDirty && <StatusChip tone="custom">Unsaved changes</StatusChip>}
                     </Box>
                 </Box>
@@ -466,23 +556,67 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     <Button variant="contained" startIcon={duplicate.isPending ? <CircularProgress size={14} sx={{ color: '#fff' }} /> : <ContentCopyOutlinedIcon />} disabled={duplicate.isPending} onClick={() => void duplicateToEdit()} sx={{ ...primaryButtonSx, height: 34 }}>
                         Duplicate to edit
                     </Button>
-                ) : (
+                ) : isNew ? (
                     <Button
                         variant="contained"
                         startIcon={saving ? <CircularProgress size={14} sx={{ color: '#fff' }} /> : <SaveOutlinedIcon />}
-                        disabled={saving || (!isNew && !isDirty)}
-                        onClick={() => void submit()}
+                        disabled={saving}
+                        onClick={() => void submit({ kind: 'save' })}
                         aria-keyshortcuts="Control+S Meta+S"
                         sx={{ ...primaryButtonSx, height: 34 }}
                     >
-                        {isNew ? 'Create template' : 'Save'}
+                        Create template
                     </Button>
+                ) : (
+                    <>
+                        <Tooltip title="Keeps your changes as a draft. PDFs print the published version until you publish (Ctrl+S)" arrow>
+                            <span>
+                                <Button
+                                    variant="outlined"
+                                    startIcon={update.isPending && !publish.isPending ? <CircularProgress size={14} /> : <SaveOutlinedIcon />}
+                                    disabled={saving || !isDirty}
+                                    onClick={() => void submit({ kind: 'save' })}
+                                    aria-keyshortcuts="Control+S Meta+S"
+                                    sx={{ ...secondaryButtonSx, height: 34 }}
+                                >
+                                    Save draft
+                                </Button>
+                            </span>
+                        </Tooltip>
+                        <Tooltip title={canPublish ? `PDFs print these changes from now on, as version ${status.publishedVersionNo + 1}` : 'Nothing to publish: this is the version that prints'} arrow>
+                            <span>
+                                <Button
+                                    variant="contained"
+                                    startIcon={publish.isPending ? <CircularProgress size={14} sx={{ color: '#fff' }} /> : <PublishRoundedIcon />}
+                                    disabled={saving || !canPublish}
+                                    onClick={() => setPublishOpen(true)}
+                                    sx={{ ...primaryButtonSx, height: 34 }}
+                                >
+                                    Publish
+                                </Button>
+                            </span>
+                        </Tooltip>
+                    </>
                 )}
             </Box>
 
             {readOnly && (
                 <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.82rem', py: 0 }}>
                     This is a built-in template and can&apos;t be changed. Duplicate it to customise the layout, blocks and styling.
+                </Alert>
+            )}
+            {!readOnly && status.hasDraft && (
+                <Alert
+                    severity="info"
+                    sx={{ borderRadius: '10px', fontSize: '0.82rem', py: 0, alignItems: 'center', '& .MuiAlert-action': { pt: 0 } }}
+                    action={
+                        <Button size="small" variant="text" disabled={saving} onClick={() => setDiscardOpen(true)} sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.78rem' }}>
+                            Discard draft
+                        </Button>
+                    }
+                >
+                    Unpublished changes{status.draftSavedAt ? `, saved ${fmtInstant(status.draftSavedAt)}` : ''}
+                    {status.draftSavedBy ? ` by ${status.draftSavedBy}` : ''}. PDFs print version {status.publishedVersionNo} until you publish.
                 </Alert>
             )}
 
@@ -529,6 +663,57 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                 </DialogActions>
             </Dialog>
 
+            {/* Publish */}
+            <Dialog open={publishOpen} onClose={() => !publish.isPending && setPublishOpen(false)} maxWidth="sm" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
+                <DialogTitle sx={{ fontSize: '1rem', fontWeight: 700 }}>Publish version {status.publishedVersionNo + 1}</DialogTitle>
+                <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                        From now on every PDF printed with &ldquo;{meta.name.trim() || template?.name}&rdquo; uses this version{isDirty ? ', unsaved changes included' : ''}. Version {status.publishedVersionNo} stays in the template&apos;s history.
+                    </Typography>
+                    <LongTextInput label="What changed (optional)" inputLabel="What changed" value={publishNote} onChange={setPublishNote} placeholder="e.g. Added the HSN code under each item" />
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button variant="outlined" onClick={() => setPublishOpen(false)} disabled={publish.isPending} sx={secondaryButtonSx}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="contained"
+                        disabled={saving}
+                        startIcon={publish.isPending ? <CircularProgress size={14} sx={{ color: '#fff' }} /> : <PublishRoundedIcon />}
+                        onClick={() => void submit({ kind: 'publish', note: publishNote })}
+                        sx={primaryButtonSx}
+                    >
+                        Publish
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Discard draft */}
+            <Dialog open={discardOpen} onClose={() => setDiscardOpen(false)} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px' } } }}>
+                <DialogTitle sx={{ fontSize: '1rem', fontWeight: 700 }}>Discard the unpublished changes?</DialogTitle>
+                <DialogContent>
+                    <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                        The builder goes back to version {status.publishedVersionNo}, the one that prints{isDirty ? ', and your unsaved changes are lost too' : ''}. This can&apos;t be undone.
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button variant="outlined" onClick={() => setDiscardOpen(false)} sx={secondaryButtonSx}>
+                        Keep editing
+                    </Button>
+                    <Button
+                        variant="contained"
+                        disabled={saving}
+                        onClick={() => {
+                            setDiscardOpen(false);
+                            void submit({ kind: 'discard' });
+                        }}
+                        sx={dangerButtonSx}
+                    >
+                        Discard draft
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
             {/* Version conflict */}
             <Dialog open={conflictOpen} onClose={() => setConflictOpen(false)} slotProps={{ paper: { sx: { borderRadius: '12px' } } }}>
                 <DialogTitle sx={{ fontSize: '1rem', fontWeight: 700 }}>This template was changed by someone else</DialogTitle>
@@ -541,16 +726,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     <Button variant="outlined" onClick={() => void reloadFromServer()} sx={secondaryButtonSx}>
                         Reload theirs
                     </Button>
-                    <Button variant="contained" color="error" onClick={() => void overwrite()} sx={{
-                            ...primaryButtonSx,
-                            color: '#ffffff',
-                            // Deep red in both schemes (white text stays readable); the hover gradient replaces the brand one.
-                            background: 'linear-gradient(135deg, var(--crm-fill-red-800) 0%, var(--crm-fill-red-700) 100%)',
-                            '&:hover': {
-                                background: 'linear-gradient(135deg, color-mix(in srgb, var(--crm-fill-red-800) 85%, black) 0%, var(--crm-fill-red-800) 100%)',
-                                boxShadow: 'none',
-                            },
-                        }}>
+                    <Button variant="contained" color="error" onClick={() => void overwrite()} sx={dangerButtonSx}>
                         Overwrite with mine
                     </Button>
                 </DialogActions>

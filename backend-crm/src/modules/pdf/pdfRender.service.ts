@@ -8,7 +8,7 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { collectDocumentAssetKeys, type PdfDocument } from './document/index.js';
+import { collectDocumentAssetKeys, DOCUMENT_VERSION, type PdfDocument } from './document/index.js';
 import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type CustomFieldMeta } from './fieldRegistry.js';
 import { PDF_MODULE_ADAPTERS } from './moduleAdapters.js';
@@ -118,9 +118,11 @@ export const pdfRenderService = {
         const document = withCompanyLogo(documentOf(row), companyLogo.dataUri);
         const fileName = `${meta.fileBaseName}.pdf`;
 
+        // The published version (CRM-366: saving a draft or renaming doesn't change what prints) and the document schema.
         const cacheKey = pdfCacheKey(module, [
             row.id,
-            row.version,
+            row.publishedVersionNo,
+            DOCUMENT_VERSION,
             recordId,
             meta.updatedAt.toISOString(),
             customFields.map((c) => `${c.fieldKey}:${c.label}:${c.fieldType}`),
@@ -144,7 +146,7 @@ export const pdfRenderService = {
             entityId: recordId,
             action: 'PDF_GENERATED',
             changedBy: user.username,
-            changes: { templateId: row.id, templateName: row.name, templateVersion: row.version, bytes: buffer.length, cached: Boolean(cached) },
+            changes: { templateId: row.id, templateName: row.name, templateVersion: row.publishedVersionNo, bytes: buffer.length, cached: Boolean(cached) },
         });
         return { buffer, fileName };
     },
