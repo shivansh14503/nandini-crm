@@ -5,9 +5,8 @@ import { HttpError } from '../../utils/httpError.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { isOpenAt } from '../business-hours/businessTime.js';
-import { conditionFieldsFromForm, type ConditionField } from '../conditions/core/conditions.js';
+import { conditionFieldsFor, conditionRecord, recordValue } from '../conditions/conditionFields.js';
 import { businessConditionContext } from '../conditions/conditions.validator.js';
-import { formConfigService } from '../form-configs/formConfig.service.js';
 import { loadRatingConfig } from '../leads/lead.followUp.js';
 import { descendantIds } from '../security-groups/securityGroup.tree.js';
 import { acquireLocks } from '../shared/transactions.js';
@@ -25,45 +24,6 @@ type Db = TransactionClient | typeof prisma;
 
 /** The Entity type each module's records have in the audit and run logs. */
 export const ENTITY_TYPES: Readonly<Record<AutoAssignModule, string>> = { leads: 'Lead' };
-
-/** Fields a module's rules can test (Form Builder fields, record fields; users as options of user fields). */
-export async function conditionFieldsFor(module: AutoAssignModule): Promise<ConditionField[]> {
-    const [configs, users] = await Promise.all([
-        formConfigService.getAllConfigs(true),
-        prisma.user.findMany({ where: { isActive: true }, select: { username: true, fullName: true }, orderBy: { fullName: 'asc' } }),
-    ]);
-    return conditionFieldsFromForm(
-        configs.fieldsByModule[module] ?? [],
-        configs.categories.map((c) => ({ key: c.key, options: c.options })),
-        users.map((u) => ({ value: u.username, label: u.fullName.trim() || u.username })),
-    );
-}
-
-const DAY_MS = 86_400_000;
-
-/** A record (create input or saved row) with the record fields every module has, for the conditions. */
-export function conditionRecord(record: Record<string, unknown>, creator: string, now: Date): Record<string, unknown> {
-    const asDate = (v: unknown) => (v instanceof Date ? v : typeof v === 'string' && v ? new Date(v) : null);
-    const createdAt = asDate(record.createdAt) ?? now;
-    const updatedAt = asDate(record.updatedAt) ?? createdAt;
-    const days = (from: Date) => Math.max(0, Math.floor((now.getTime() - from.getTime()) / DAY_MS));
-    return {
-        ...record,
-        createdAt: createdAt.toISOString(),
-        updatedAt: updatedAt.toISOString(),
-        createdBy: record.createdBy ?? creator,
-        ageDays: days(createdAt),
-        unmodifiedDays: days(updatedAt),
-    };
-}
-
-/** A field's value: the record's own, else its custom field. */
-export function recordValue(record: unknown, key: string): unknown {
-    const r = (record ?? {}) as Record<string, unknown>;
-    if (r[key] !== undefined) return r[key];
-    const custom = r.customFields as Record<string, unknown> | undefined;
-    return custom?.[key];
-}
 
 const lower = (u: string) => u.trim().toLowerCase();
 

@@ -52,6 +52,7 @@ import businessHoursRouter from './modules/business-hours/businessHours.routes.j
 import { currencyAdminRouter, currencyRouter } from './modules/currencies/currency.routes.js';
 import quotationSettingsRouter from './modules/quotation-settings/quotationSettings.routes.js';
 import { autoAssignAdminRouter, autoAssignRouter } from './modules/auto-assignment/autoAssign.routes.js';
+import { workflowAdminRouter } from './modules/workflows/workflow.routes.js';
 import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
 import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
@@ -224,6 +225,7 @@ app.use('/api/admin/currencies', currencyAdminRouter);
 app.use('/api/quotation-settings', quotationSettingsRouter);
 app.use('/api/admin/auto-assignment', autoAssignAdminRouter);
 app.use('/api/auto-assignment', autoAssignRouter);
+app.use('/api/admin/workflows', workflowAdminRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);
 app.use('/api/record-merge', recordMergeRouter);

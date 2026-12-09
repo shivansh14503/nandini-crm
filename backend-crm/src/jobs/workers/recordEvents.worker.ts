@@ -8,12 +8,17 @@ import { throttledLogger } from './throttledLogger.js';
 import { purgeConnectorUsage } from '../../modules/integrations/connector.store.js';
 import { purgeIndiamartHistory } from '../../modules/integrations/indiamart.pull.js';
 import { purgeWebFormSubmissions } from '../../modules/web-forms/webForm.service.js';
+import { registerRecordEventHandler, recordEventHandlers } from '../../modules/record-events/recordEvents.handlers.js';
+import { sweepDateRules, workflowRecordEventHandler } from '../../modules/workflows/workflow.engine.js';
 
 const DRAIN_SCHEDULER = 'record-events-drain';
 const PURGE_SCHEDULER = 'record-events-purge';
+const DATES_SCHEDULER = 'workflow-dates';
 const DRAIN_EVERY_MS = 10_000;
 /** 03:30 every day in the business timezone. */
 const PURGE_PATTERN = '30 3 * * *';
+/** Workflow date rules (AUT-01): every 15 minutes, each rule from its own hour. */
+const DATES_PATTERN = '*/15 * * * *';
 /** One drain run handles at most this many batches, so a backlog never holds the worker for long. */
 const MAX_BATCHES_PER_RUN = 20;
 
@@ -33,26 +38,31 @@ export async function drainRecordEvents(workerId = workerIdentity()): Promise<{ 
 }
 
 /**
- * `crm-events` worker (admin plan F-03): `drain` every 10 s hands pending record events to the rule engines,
- * `purge` nightly deletes old events. Concurrency 1 per process; several processes are safe (claims use READPAST).
+ * `crm-events` worker (admin plan F-03): `drain` every 10 s hands pending record events to the rule engines (the
+ * workflow rules of AUT-01), `dates` every 15 minutes runs the workflow date rules, `purge` nightly deletes old events. Concurrency 1 per process; several processes are safe (claims use READPAST).
  * Without Redis nothing schedules a drain: events wait in the outbox until Redis is back.
  */
 export function startRecordEventsWorker(): Worker {
     const workerId = workerIdentity();
+    // Workflow rules (AUT-01) are the first engine to react to record events.
+    if (!recordEventHandlers().some((h) => h.name === workflowRecordEventHandler.name)) registerRecordEventHandler(workflowRecordEventHandler);
     const worker = new Worker(
         QUEUE_NAMES.recordEvents,
-        async (job: Job) =>
+        async (job: Job) => {
             // The nightly purge also drops rule runs past their 180 days (F-05 run log), connector usage past 400 (INT-07)
             // IndiaMART's run log (runs 90 days, enquiries 400; INT-01) and web form submissions past 400 days (SAL-05).
-            job.name === 'purge'
-                ? {
-                      purged: await purgeRecordEvents(),
-                      ruleRunsPurged: await ruleRunsService.purgeOld(),
-                      connectorUsagePurged: await purgeConnectorUsage(),
-                      indiamartPurged: await purgeIndiamartHistory(),
-                      webFormSubmissionsPurged: await purgeWebFormSubmissions(),
-                  }
-                : drainRecordEvents(workerId),
+            if (job.name === 'purge') {
+                return {
+                    purged: await purgeRecordEvents(),
+                    ruleRunsPurged: await ruleRunsService.purgeOld(),
+                    connectorUsagePurged: await purgeConnectorUsage(),
+                    indiamartPurged: await purgeIndiamartHistory(),
+                    webFormSubmissionsPurged: await purgeWebFormSubmissions(),
+                };
+            }
+            if (job.name === 'dates') return sweepDateRules();
+            return drainRecordEvents(workerId);
+        },
         { connection: createQueueConnection(), concurrency: 1 },
     );
     const warn = throttledLogger();
@@ -71,6 +81,7 @@ async function schedule(): Promise<void> {
         const queue = recordEventsQueue();
         await queue.upsertJobScheduler(DRAIN_SCHEDULER, { every: DRAIN_EVERY_MS }, { name: 'drain' });
         await queue.upsertJobScheduler(PURGE_SCHEDULER, { pattern: PURGE_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'purge' });
+        await queue.upsertJobScheduler(DATES_SCHEDULER, { pattern: DATES_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'dates' });
     } catch (err) {
         logger.warn({ err: (err as Error).message }, 'Could not schedule the record events worker');
     }

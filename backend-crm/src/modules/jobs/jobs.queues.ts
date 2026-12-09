@@ -31,7 +31,7 @@ export interface JobQueueEntry {
 export const JOB_QUEUES: Readonly<Record<JobQueueKey, JobQueueEntry>> = {
     recordEvents: {
         label: 'Record events',
-        description: 'Hands record changes to the automation rules every 10 seconds, and deletes old events each night.',
+        description: 'Hands record changes to the workflow rules every 10 seconds, runs the date rules every 15 minutes, and deletes old events each night.',
         queue: recordEventsQueue,
     },
     reminders: {

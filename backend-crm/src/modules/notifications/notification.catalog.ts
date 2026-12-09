@@ -64,6 +64,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('calendar_sync_error', 'Calendar', 'Calendar sync errors', "The user's calendar refused a change of an activity.", "The activity's owner"),
     def('calendar_invites_held', 'Calendar', 'Invitations held back', "Someone else put guests on a user's calendar event, so nobody was invited.", "The event's owner"),
     def('records_transferred', 'Records', 'Records transferred', 'Records of a user who left were moved to a new owner.', 'Each new owner'),
+    def('workflow_alert', 'Records', 'Workflow alerts', 'A workflow rule notifies people about a record (Admin › Automation › Workflows).', 'The people the rule names'),
     def('dev_project_update', 'Development Projects', 'Project updates', 'Something happens on a development project: created, question, version sent or tested, on hold, cancelled.', 'The creator and the developer', DEV_PROJECT_EMAIL),
     def('dev_project_reminder', 'Development Projects', 'Project reminders', 'A version waits for its test, or a project is past its Expected Close Date.', 'The creator and the developer', DEV_PROJECT_EMAIL),
     def('calendar_sync_issue', 'Admin and monitoring', 'Calendar connection problems', "A calendar provider can't be used, and the nightly list of people whose calendar isn't syncing.", 'Admins of Channels and integrations'),

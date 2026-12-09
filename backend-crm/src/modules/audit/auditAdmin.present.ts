@@ -201,6 +201,7 @@ const MODULE_LABELS: Record<string, string> = {
     'mass-update': 'Mass Update',
     'system-health': 'System Health',
     'auto-assignment': 'Auto-assignment',
+    workflows: 'Workflows',
     jobs: 'Jobs Monitor',
 };
 /** `form-customization` → `Form Customization`. */

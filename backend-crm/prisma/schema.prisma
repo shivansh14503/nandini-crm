@@ -3253,7 +3253,7 @@ model AssignmentCursor {
 /// it, for "Why was this assigned?" and a rule's run log. Rows are never edited; kept 180 days.
 model RuleRun {
   id         BigInt   @id @default(autoincrement())
-  /// The engine: `assignment` (more as they arrive: workflows, SLAs, approvals).
+  /// The engine: `assignment` (AUT-02) | `workflow` (AUT-01); SLAs and approvals follow.
   engine     String   @db.NVarChar(30)
   module     String   @db.NVarChar(30)
   entityType String   @db.NVarChar(50)
@@ -3262,6 +3262,7 @@ model RuleRun {
   ruleId     String?  @db.NVarChar(50)
   ruleName   String?  @db.NVarChar(120)
   /// Assignment: rule (a rule picked the owner) | fallback (the fallback owner) | creator (nothing applied).
+  /// Workflow: done (every action done or skipped) | partial | failed (no action done) | capped (over the daily cap).
   outcome    String   @db.NVarChar(20)
   /// What the run did, e.g. the username picked.
   result     String?  @db.NVarChar(200)
@@ -3276,6 +3277,53 @@ model RuleRun {
   @@index([ruleId, id])
   @@index([engine, module, id])
   @@index([createdAt])
+}
+
+/// Workflow rule (admin plan AUT-01, Jira CRM-341; Admin › Automation › Workflows): when a record of `module` is
+/// created, updated, has a field changed, or a date of it comes near, and the conditions hold, the actions run as the
+/// user `workflow`. Rules of a module run in `sortOrder`. Changes are audited as CONFIG on `WorkflowRule`.
+model WorkflowRule {
+  id             String   @id @default(uuid()) @db.NVarChar(50)
+  /// CrmModuleKey (the Mass Update modules).
+  module         String   @db.NVarChar(30)
+  name           String   @db.NVarChar(120)
+  description    String?  @db.NVarChar(Max)
+  isActive       Boolean  @default(true)
+  sortOrder      Int
+  /// created | updated | saved (created or updated) | fieldChanged | date
+  trigger        String   @db.NVarChar(20)
+  /// fieldChanged: { fields }; date: { field, days, direction (before | after), hour }; null otherwise.
+  triggerJson    String?  @db.NVarChar(Max)
+  /// The condition tree (F-02 ConditionGroup JSON); no conditions = every record the trigger hands over.
+  conditionsJson String   @db.NVarChar(Max)
+  /// The actions, in order: [{ type, … }] (workflow.validator.ts).
+  actionsJson    String   @db.NVarChar(Max)
+  /// True: runs at most once per record (date rules: once per record and date).
+  runOnce        Boolean  @default(false)
+  /// Most runs a day (business day); further matches are logged as capped.
+  dailyCap       Int      @default(500)
+  createdBy      String   @db.NVarChar(50)
+  updatedBy      String?  @db.NVarChar(50)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now())
+
+  fires WorkflowFire[]
+
+  @@index([module, isActive, sortOrder])
+  @@index([trigger, isActive])
+}
+
+/// What a workflow rule already ran on (AUT-01): a "once per record" rule's records (`key` = `once`) and a date rule's
+/// record and date (`key` = the day, `YYYY-MM-DD`). Written before the actions run, so two workers never both run it.
+model WorkflowFire {
+  ruleId   String   @db.NVarChar(50)
+  entityId String   @db.NVarChar(50)
+  key      String   @db.NVarChar(20)
+  firedAt  DateTime @default(now())
+
+  rule WorkflowRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([ruleId, entityId, key])
 }
 
 /// A connector of Admin › Integrations (admin plan INT-07, Jira CRM-274) that isn't a calendar provider

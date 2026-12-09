@@ -32,12 +32,12 @@ export interface NotificationDto {
     /**
      * activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue |
      * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created | records_transferred |
-     * security_alert | system_health | workers_down | dev_project_update | dev_project_reminder (notification.producer.ts)
+     * security_alert | system_health | workers_down | dev_project_update | dev_project_reminder | workflow_alert (notification.producer.ts)
      */
     kind: string;
     title: string;
     body: string;
-    /** activities | contracts | development-projects | admin-integrations | audit-log | system-health | jobs, '' when none. */
+    /** A CRM module key (activities, contracts, leads…) or admin-integrations | audit-log | system-health | jobs, '' when none. */
     entityModule: string;
     entityId: string;
     /** ISO instant the notification is about (activity start, renewal reminder), '' when none. */
@@ -63,8 +63,22 @@ export interface NotificationPage {
  * first: `admin-integrations` → Admin › Integrations › Calendar & email (calendar_sync_issue, integration_secret_expiring; the People tab filtered to calendar
  * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert);
  * `system-health` → Admin › System Health on the warning's tab (system_health; entityId `storage` | `backups`);
- * `jobs` → Admin › Jobs Monitor (workers_down).
+ * `jobs` → Admin › Jobs Monitor (workers_down). A CRM record opens its page (workflow_alert: any module).
  */
+/** CRM modules whose records have their own page (`/<module>/<id>`). */
+const RECORD_PAGE_MODULES: ReadonlySet<string> = new Set([
+    'leads',
+    'opportunities',
+    'quotations',
+    'organizations',
+    'contacts',
+    'products',
+    'tickets',
+    'contracts',
+    'referrals',
+    'development-projects',
+]);
+
 export function notificationHref(entityModule: string | null, entityId: string | null): string {
     if (entityModule === ADMIN_INTEGRATIONS_ENTITY_MODULE) {
         return entityId === PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID ? `${ADMIN_INTEGRATIONS_PAGE}?tab=people&issue=calendar_problem` : `${ADMIN_INTEGRATIONS_PAGE}?tab=calendar`;
@@ -75,8 +89,7 @@ export function notificationHref(entityModule: string | null, entityId: string |
     if (!entityId) return '';
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;
-    if (entityModule === 'contracts') return `/contracts/${id}`;
-    if (entityModule === 'development-projects') return `/development-projects/${id}`;
+    if (entityModule && RECORD_PAGE_MODULES.has(entityModule)) return `/${entityModule}/${id}`;
     return '';
 }
 
