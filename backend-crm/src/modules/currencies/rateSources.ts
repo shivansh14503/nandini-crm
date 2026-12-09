@@ -1,3 +1,4 @@
+import { logger } from '../../config/logger.js';
 import { BASE_CURRENCY, roundRate } from './currency.catalog.js';
 import type { RateSource } from './currencies.setting.js';
 
@@ -87,6 +88,17 @@ export function httpFailure(source: RateSource, status: number): string {
     return `${name} refused the request (HTTP ${status}).`;
 }
 
+/** What a failed `fetch` ran into, e.g. `ENOTFOUND api.frankfurter.dev` or `TimeoutError` (pure). */
+export function networkCause(err: unknown): string {
+    if (!(err instanceof Error)) return String(err);
+    const cause = (err as Error & { cause?: unknown }).cause;
+    if (cause instanceof Error) {
+        const code = (cause as Error & { code?: string }).code;
+        return [code, cause.message].filter(Boolean).join(' ');
+    }
+    return err.name === 'Error' ? err.message : `${err.name}: ${err.message}`;
+}
+
 async function getJson(source: RateSource, url: string): Promise<{ ok: true; body: unknown } | { ok: false; error: string }> {
     try {
         const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -94,6 +106,8 @@ async function getJson(source: RateSource, url: string): Promise<{ ok: true; bod
         return { ok: true, body: await response.json() };
     } catch (err) {
         const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+        // The real cause (DNS, refused, TLS, proxy…) is only in the server log; the admin sees the short message (CRM-375).
+        logger.warn({ source, url, cause: networkCause(err) }, 'Exchange rate source request failed');
         return { ok: false, error: timedOut ? `${RATE_SOURCE_LABELS[source]} did not answer within ${TIMEOUT_MS / 1000} seconds.` : `${RATE_SOURCE_LABELS[source]} could not be reached.` };
     }
 }

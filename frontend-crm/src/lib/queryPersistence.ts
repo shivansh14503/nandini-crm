@@ -34,6 +34,8 @@ export const PERSISTED_QUERY_KEYS: readonly QueryKey[] = [
     ['company-formats'],
     ['company-settings'],
     ['document-series', 'shown-modules'],
+    // The quotation Currency dropdown (CRM-375): offered from this copy when a later request fails.
+    ['currencies', 'quotation'],
 ];
 
 export const PERSIST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
