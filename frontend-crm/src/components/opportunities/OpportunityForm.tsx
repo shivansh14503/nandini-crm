@@ -8,6 +8,7 @@ import { CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseCo
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
+import { OpportunityQuoteButton } from './OpportunityQuoteAction';
 
 // Icons
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -310,7 +311,13 @@ export default function OpportunityForm({
                         editLabel: 'Edit Opportunity',
                         backHref: ROUTES.OPPORTUNITIES,
                         audit,
-                        actions: <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />,
+                        actions: (
+                            <>
+                                {/* Create Quote / View Quote, as on the drawer (CRM-378). */}
+                                <OpportunityQuoteButton opportunityId={opportunityId} notify={(message) => showToast(message, 'error')} />
+                                <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
+                            </>
+                        ),
                     }}
                     mode={mode}
                     disableContentPadding

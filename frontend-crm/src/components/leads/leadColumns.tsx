@@ -20,7 +20,6 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { formatDateTime } from '@/utils/date';
 import { fmtDayOrRaw, fmtTimeOrRaw } from '@/utils/formats';
 import { formatPhoneDisplay } from '@/utils/phone';
-import { ClampedText } from '@/components/common/ClampedText';
 
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as const;
 
@@ -241,15 +240,6 @@ export function useLeadColumns(openRecord: (record: Lead) => void): DataTableCol
                         </Box>
                     );
                 },
-            },
-            {
-                // Leads keep no remarks log: "Add Description" is the action-items note updated on each follow-up.
-                id: 'remarks',
-                label: 'LATEST REMARKS',
-                sortable: true,
-                minWidth: 220,
-                width: 280,
-                render: (l) => <Typography component="div" sx={plainCellSx}>{l.remarks ? <ClampedText toggleFontSize="0.72rem">{l.remarks}</ClampedText> : '-'}</Typography>,
             },
             {
                 id: 'nextFollowupDate',

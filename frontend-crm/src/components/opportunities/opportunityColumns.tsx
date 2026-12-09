@@ -17,7 +17,6 @@ import { OPPORTUNITY_PRODUCTS_FILTER_KEY } from '@/utils/productUsage';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { formatDateTime } from '@/utils/date';
 import { fmtDayOrRaw, fmtMoney, fmtTimeOrRaw } from '@/utils/formats';
-import { ClampedText } from '@/components/common/ClampedText';
 
 /** ₹ without decimals, in the company number grouping. */
 const formatCurrency = (val: number) => fmtMoney(val, { maxDecimals: 0 });
@@ -230,15 +229,6 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                         {formatCurrency(opportunityAmountBeforeTax(o))}
                     </Typography>
                 ),
-            },
-            {
-                // No remarks log on deals: "Add Description" is the note updated on each follow-up (as on leads).
-                id: 'remarks',
-                label: 'LATEST REMARKS',
-                sortable: false,
-                minWidth: 220,
-                width: 280,
-                render: (o) => <Typography component="div" sx={plainCellSx}>{o.remarks ? <ClampedText toggleFontSize="0.72rem">{o.remarks}</ClampedText> : '-'}</Typography>,
             },
             {
                 // Derived: a linked quotation has moved past Draft.

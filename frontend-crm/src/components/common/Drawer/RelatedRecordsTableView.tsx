@@ -13,6 +13,7 @@ import {
     useTheme,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
@@ -81,6 +82,8 @@ export interface RelatedRecordsTableViewProps {
     rightOffset: number; // width of right drawer (~540px - 580px)
     isRightDrawerCollapsed?: boolean;
     onClose?: () => void;
+    /** Back to the parent record's details (CRM-376): closes the table and shows the record again. */
+    onBack?: () => void;
     /** Tooltip of the close button. */
     closeTooltip?: string;
     onRowClick: (row: Record<string, unknown>, moduleId: string) => void;
@@ -347,6 +350,7 @@ export function RelatedRecordsTableView({
     rightOffset,
     isRightDrawerCollapsed = false,
     onClose,
+    onBack,
     closeTooltip = 'Close',
     onRowClick,
     parentRecordId,
@@ -560,6 +564,32 @@ export function RelatedRecordsTableView({
                 }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    {onBack && (
+                        <Tooltip title="Back to record details">
+                            <IconButton
+                                size="small"
+                                onClick={onBack}
+                                aria-label="Back to record details"
+                                sx={{
+                                    width: 28,
+                                    height: 28,
+                                    flexShrink: 0,
+                                    border: '1px solid var(--mui-palette-border-main)',
+                                    borderRadius: '6px',
+                                    color: 'var(--mui-palette-text-secondary)',
+                                    backgroundColor: 'var(--mui-palette-background-paper)',
+                                    transition: 'all 0.15s ease',
+                                    '&:hover': {
+                                        borderColor: 'var(--crm-blue-300)',
+                                        backgroundColor: 'var(--mui-palette-primary-soft)',
+                                        color: 'var(--crm-text-blue-700)',
+                                    },
+                                }}
+                            >
+                                <ArrowBackIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                        </Tooltip>
+                    )}
                     <Box sx={{ display: 'flex', alignItems: 'center', color: 'var(--crm-text-blue-600)' }}>
                         {getModuleIcon(moduleKey)}
                     </Box>
