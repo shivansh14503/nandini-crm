@@ -51,7 +51,7 @@ import type { MailAdapter, MailCtx, MailCursor, MailMessage, MailProviderKey } f
  * exchanged with live CRM contacts / leads and logs each once per Message-ID with a copy per mailbox and links to the
  * records.
  *
- *   - Runs come from the calendar poll tick (inside CALENDAR_SYNC_HOURS): up to 25 due mailboxes queued as `email-log`
+ *   - Runs come from the calendar poll tick (inside the calendar sync hours): up to 25 due mailboxes queued as `email-log`
  *     jobs on the calendar sync queue; a mailbox is due every EMAIL_LOG_POLL_MINUTES, at once again when its last run
  *     stopped at the 200-message limit, and after an error by backoff (15 min → 1 h → 6 h → 24 h). Redis down: the
  *     fallback tick runs one due mailbox in-process.
@@ -509,7 +509,7 @@ export interface EmailLogJobData {
 }
 
 /**
- * The calendar poll tick's step (inside CALENDAR_SYNC_HOURS only; the caller checks): one `email-log` job per due
+ * The calendar poll tick's step (inside the calendar sync hours only; the caller checks): one `email-log` job per due
  * mailbox, at most 25, at a low priority so activity pushes and calendar pulls go first. Returns how many were newly
  * queued (a job still waiting from an earlier tick isn't counted again). Nothing when the switch is off.
  */

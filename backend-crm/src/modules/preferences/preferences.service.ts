@@ -1,5 +1,5 @@
 import { StatusCodes } from 'http-status-codes';
-import { ENV } from '../../config/env.js';
+import { jobSchedules } from '../jobs/jobSchedules.setting.js';
 import { prisma } from '../../config/prisma.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { isMailConfigured } from '../../services/mail.service.js';
@@ -49,7 +49,7 @@ const valuesOf = (row: PreferenceRow): PreferenceValues => {
     return values;
 };
 
-const mailSwitches = () => ({ summaryEnabled: ENV.NOTIFICATIONS.MORNING_SUMMARY_ENABLED, mailEnabled: isMailConfigured() });
+const mailSwitches = () => ({ summaryEnabled: jobSchedules().morningSummary.enabled, mailEnabled: isMailConfigured() });
 
 export const preferencesService = {
     async get(user: AuthUser): Promise<PreferencesDto> {

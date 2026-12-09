@@ -126,18 +126,7 @@ export const ALL_DAY_REMINDER_OFFSET_MINUTES = 9 * 60;
 /** Google `reminders.overrides[].minutes` range [V]. */
 export const MAX_REMINDER_MINUTES = 40_320;
 
-/**
- * Default background sync window, business timezone (spec D24 / §10.4). Since P2-5 the window is the
- * `CALENDAR_SYNC_HOURS` setting (syncHours.ts); this is its default.
- */
-export const SYNC_WINDOW = { startMinute: 7 * 60, endMinute: 22 * 60 } as const;
-/**
- * Default `calendar-poll` pattern (every 5 minutes 07:00–21:55). Since P2-5 the worker builds it from
- * `CALENDAR_SYNC_HOURS` / `CALENDAR_POLL_MINUTES` (`pollCron()`); each tick pulls, sweeps the outbox and runs due checks.
- */
-export const POLL_PATTERN = '*/5 7-21 * * *';
-/** `calendar-nightly` scheduler: 00:25, right after `reminder-nightly` (00:20), inside the existing 00:05–00:25 nightly wake. */
-export const NIGHTLY_PATTERN = '25 0 * * *';
+/** Job schedulers of the calendar sync queue; their times come from the job schedules (jobs/jobSchedules.apply.ts). */
 export const POLL_SCHEDULER = 'calendar-poll';
 export const NIGHTLY_SCHEDULER = 'calendar-nightly';
 

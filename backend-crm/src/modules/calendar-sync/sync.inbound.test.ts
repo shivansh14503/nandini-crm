@@ -8,7 +8,8 @@ import { classifyInbound, isTooLong, type ClassifyInput } from './sync.classify.
 import { capAttendees, keepTimeOnDay, keptFollowUpNote, planInbound, slotLabel, type InboundPlanInput } from './sync.inbound.js';
 import type { CrmShape, ProviderEvent, ProviderShape } from './sync.shapes.js';
 import { shownWarning } from './sync.view.js';
-import { isInsideSyncHours, parseSyncHours, pollCron, syncHoursLabel } from './syncHours.js';
+import { isInsideSyncHours, syncHoursLabel } from './syncHours.js';
+import { windowCron } from '../jobs/jobSchedules.setting.js';
 
 /**
  * Pure parts of the pull (Calendar Phase 2 spec D24, §8.7, §8.8, D16, D19, D20, §11.5; P2-5): office hours, the
@@ -17,14 +18,7 @@ import { isInsideSyncHours, parseSyncHours, pollCron, syncHoursLabel } from './s
 
 const TZ = 'Asia/Kolkata';
 
-describe('sync hours (CALENDAR_SYNC_HOURS / CALENDAR_POLL_MINUTES)', () => {
-    it('parses HH:MM-HH:MM; refuses overnight, empty or unreadable windows', () => {
-        assert.deepEqual(parseSyncHours('07:00-22:00'), { startMinute: 420, endMinute: 1320 });
-        assert.deepEqual(parseSyncHours(' 07:30-21:45 '), { startMinute: 450, endMinute: 1305 });
-        assert.deepEqual(parseSyncHours('00:00-24:00'), { startMinute: 0, endMinute: 1440 });
-        for (const bad of ['22:00-07:00', '07:00-07:00', '7-22', '', null, '07:00-24:30', '25:00-26:00']) assert.equal(parseSyncHours(bad), null, String(bad));
-    });
-
+describe('sync hours (job schedules › calendarSync)', () => {
     it('inside / outside in the business zone (end exclusive)', () => {
         const hours = { startMinute: 420, endMinute: 1320 };
         // 07:00 IST = 01:30Z; 22:00 IST = 16:30Z.
@@ -35,10 +29,10 @@ describe('sync hours (CALENDAR_SYNC_HOURS / CALENDAR_POLL_MINUTES)', () => {
     });
 
     it('cron pattern covers the hours; label for screens', () => {
-        assert.equal(pollCron({ startMinute: 420, endMinute: 1320 }, 5), '*/5 7-21 * * *');
-        assert.equal(pollCron({ startMinute: 450, endMinute: 1305 }, 10), '*/10 7-21 * * *');
-        assert.equal(pollCron({ startMinute: 540, endMinute: 600 }, 60), '0 9 * * *');
-        assert.equal(pollCron({ startMinute: 0, endMinute: 1440 }, 1), '* 0-23 * * *');
+        assert.equal(windowCron('07:00', '22:00', 5), '*/5 7-21 * * *');
+        assert.equal(windowCron('07:30', '21:45', 10), '*/10 7-21 * * *');
+        assert.equal(windowCron('09:00', '10:00', 60), '0 9 * * *');
+        assert.equal(windowCron('00:00', '24:00', 1), '* 0-23 * * *');
         assert.deepEqual(syncHoursLabel({ startMinute: 420, endMinute: 1320 }, 5), { start: '07:00', end: '22:00', everyMinutes: 5 });
     });
 });
@@ -230,7 +224,7 @@ describe('inbound helpers', () => {
         assert.equal(shownWarning('2 attendees have no email address', null, new Date()), '2 attendees have no email address');
     });
 
-    it('CALENDAR_POLL_MINUTES takes only values that divide 60 (evenly spaced cron ticks)', () => {
+    it('CALENDAR_POLL_MINUTES (the default poll interval) takes only values that divide 60 (evenly spaced cron ticks)', () => {
         for (const minutes of POLL_MINUTE_STEPS) assert.equal(60 % minutes, 0, String(minutes));
         assert.ok(!POLL_MINUTE_STEPS.includes(45));
     });

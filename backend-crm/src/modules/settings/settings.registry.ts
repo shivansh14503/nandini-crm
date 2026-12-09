@@ -47,6 +47,12 @@ export interface SettingDefinition<T> {
     saveSchema?: z.ZodType<T>;
     /** A fresh default each call, so callers can't mutate a shared object. */
     defaultValue: () => T;
+    /**
+     * Runs in the saving process once a save or reset changed the stored value (after the commit and the cache drop),
+     * with the value now in force, for a setting that must act at once (job schedules re-schedule their jobs). A failure
+     * is logged; the save stands.
+     */
+    afterChange?: (value: T) => Promise<void> | void;
 }
 
 const registry = new Map<string, SettingDefinition<unknown>>();

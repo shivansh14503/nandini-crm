@@ -1,4 +1,5 @@
 import { ENV } from '../../config/env.js';
+import { jobSchedules, morningCron } from '../jobs/jobSchedules.setting.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -40,7 +41,7 @@ import {
 import { DECLINED } from './notification.reminders.js';
 
 /**
- * The morning summary email (about 9 AM, MORNING_SUMMARY_CRON): one email per active user with an email address who
+ * The morning summary email (default 9 AM Mon–Sat; Admin › Jobs Monitor › Schedules, SYS-01): one email per active user with an email address who
  * is not on leave, not out of office today and hasn't turned it off (My Profile › Notifications), listing today's activities, overdue activities, follow-ups due today and overdue, and contract renewals. The rows
  * come from the calendar feed's where-builders (activity.calendar.ts), so open leads / opportunities and the access
  * rules are the calendar's. Each send is deduplicated per business day and user (EmailLog), so a retry, a catch-up
@@ -368,7 +369,7 @@ async function runFor(now: Date): Promise<MorningSummaryRunResult> {
  */
 export function runMorningSummary(now = new Date()): Promise<MorningSummaryRunResult> {
     const day = zonedDayOf(now, ENV.BUSINESS_TIMEZONE);
-    if (!ENV.NOTIFICATIONS.MORNING_SUMMARY_ENABLED) {
+    if (!jobSchedules().morningSummary.enabled) {
         return Promise.resolve({ day, users: 0, sent: 0, skipped: 0, failed: 0, empty: 0, optedOut: 0, outOfOffice: 0, disabled: 'summary' });
     }
     if (!isMailConfigured()) {
@@ -397,8 +398,9 @@ async function ranToday(day: string): Promise<boolean> {
  * job (retries, stalled-run recovery, a graceful shutdown waits for it); `catchUpMorningSummary` runs it inline.
  */
 export async function missedMorningSummaryDay(now = new Date()): Promise<string | null> {
-    if (!ENV.NOTIFICATIONS.MORNING_SUMMARY_ENABLED || !isMailConfigured()) return null;
-    if (!shouldCatchUpMorningSummary(now, ENV.NOTIFICATIONS.MORNING_SUMMARY_CRON, ENV.BUSINESS_TIMEZONE, lastRunDay)) return null;
+    const schedule = jobSchedules().morningSummary;
+    if (!schedule.enabled || !isMailConfigured()) return null;
+    if (!shouldCatchUpMorningSummary(now, morningCron(schedule), ENV.BUSINESS_TIMEZONE, lastRunDay)) return null;
     const day = zonedDayOf(now, ENV.BUSINESS_TIMEZONE);
     if (await ranToday(day)) {
         lastRunDay = day;

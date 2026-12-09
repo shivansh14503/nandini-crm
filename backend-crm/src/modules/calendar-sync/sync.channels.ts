@@ -24,7 +24,7 @@ import { tokenSource } from './tokenSource.js';
  *
  * - **When**: only while webhooks are live (`PUBLIC_API_URL` https, `CALENDAR_WEBHOOKS_ENABLED`, `CALENDAR_SYNC_ENABLED`,
  *   encryption key set) and only for a live row in `ok`. `ensure` runs after the row's `enrolled` job, from the poll tick
- *   (≤ 20 people per tick, inside CALENDAR_SYNC_HOURS) and from the nightly run (everyone; plus the Graph existence check
+ *   (≤ 20 people per tick, inside the calendar sync hours) and from the nightly run (everyone; plus the Graph existence check
  *   and clean-up). Lifecycle notifications queue `watch` jobs (webhook.service.ts).
  * - **Identity**: our channel id `w<8 hex>-<uuid>` (≤ 64 chars [V]); the 8 hex are sha256(PUBLIC_API_URL), so a channel
  *   made for another address is replaced like one signed with an old key. Google `token` = b64url HMAC-SHA256(webhook
@@ -500,7 +500,7 @@ export async function healthyChannelConnectionIds(now: Date = new Date()): Promi
 }
 
 /**
- * Minutes between background pulls of one person: CALENDAR_POLL_MINUTES, or CALENDAR_POLL_MINUTES_WITH_WEBHOOKS while
+ * Minutes between background pulls of one person: the calendar poll interval, or CALENDAR_POLL_MINUTES_WITH_WEBHOOKS while
  * their channel is healthy (never shorter than the normal interval). Pure apart from ENV.
  */
 export function pollIntervalMinutes(hasHealthyChannel: boolean, pollMinutes: number): number {
@@ -545,7 +545,7 @@ const count = (into: ChannelMaintenance, outcome: EnsureOutcome) => {
 };
 
 /**
- * Channel upkeep. `poll` (inside CALENDAR_SYNC_HOURS, the database is awake anyway): creates / renews at most 20
+ * Channel upkeep. `poll` (inside the calendar sync hours, the database is awake anyway): creates / renews at most 20
  * people's channels, respecting the failed-row backoff. `nightly` (00:25, inside the nightly wake): everyone (≤ 500),
  * failed ones tried again, stray channels stopped, Graph subscriptions checked (`GET /subscriptions/{id}`; 404 →
  * re-create + a `missed` pull), old rows deleted; with webhooks off, every channel still active is stopped.

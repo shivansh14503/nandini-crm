@@ -445,11 +445,14 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'jobs',
         area: 'monitoring',
         title: 'Jobs Monitor',
-        description: 'Background queues (imports, emails, reminders, automation, calendar sync) with what is waiting, running and failed, their schedules, the worker processes, and Retry for failed jobs.',
+        description: 'Background queues (imports, emails, reminders, automation, calendar sync) with what is waiting, running and failed, the worker processes and Retry for failed jobs; and when the morning summary, reminder checks, calendar sync and night jobs run.',
         icon: <EngineeringOutlinedIcon />,
         href: ROUTES.ADMIN_JOBS,
         highlights: ['Queues', 'Failed jobs', 'Schedules', 'Workers'],
         keywords: ['jobs', 'queue', 'background', 'worker', 'scheduler', 'bullmq', 'redis', 'failed jobs', 'retry', 'pause'],
+        settings: [
+            { label: 'Job schedules', href: `${ROUTES.ADMIN_JOBS}?tab=schedules`, keywords: ['schedule', 'morning summary', 'reminder checks', 'calendar sync hours', 'night jobs', 'cron', 'timing'] },
+        ],
     },
 ];
 

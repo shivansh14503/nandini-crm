@@ -97,12 +97,18 @@ const envSchema = z
 
         /** Notifications (navbar bell): read rows older than this many days are deleted nightly, any row after twice that. */
         NOTIFICATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
-        /** The 9 AM morning summary email (it also needs MAIL_ENABLED and SMTP_HOST). */
+        /**
+         * The 9 AM morning summary email (it also needs outgoing email). Only the default of Admin › Jobs Monitor ›
+         * Schedules (SYS-01) until an admin saves there.
+         */
         MORNING_SUMMARY_ENABLED: z
             .enum(['true', 'false'])
             .default('true')
             .transform((value) => value === 'true'),
-        /** When the morning summary goes out, in BUSINESS_TIMEZONE (cron: minute hour day-of-month month day-of-week). */
+        /**
+         * When the morning summary goes out by default, in BUSINESS_TIMEZONE (cron: minute hour * * day-of-week). The
+         * schedules page keeps a time and weekdays; a pattern it can't read as those starts it at 09:00 Mon–Sat.
+         */
         MORNING_SUMMARY_CRON: z
             .string()
             .trim()
@@ -175,8 +181,8 @@ const envSchema = z
             .default('true')
             .transform((value) => value === 'true'),
         /**
-         * Office hours of the calendar poll (Calendar Phase 2 P2-5), business timezone, `HH:MM-HH:MM` (start before end,
-         * same day). Background pulls and the Redis-down fallback run only inside them, so SQL Server stays quiet
+         * Default office hours of the calendar poll (Calendar Phase 2 P2-5; Admin › Jobs Monitor › Schedules, SYS-01, once
+         * saved), business timezone, `HH:MM-HH:MM` (start before end, same day). Background pulls and the Redis-down fallback run only inside them, so SQL Server stays quiet
          * overnight; changes made in the calendar outside them arrive at the next start (or on Sync now).
          */
         CALENDAR_SYNC_HOURS: z
@@ -188,7 +194,7 @@ const envSchema = z
                 return end <= 24 * 60 && Number(match[1]) * 60 + Number(match[2]) < end;
             }, 'CALENDAR_SYNC_HOURS must look like 07:00-22:00 (start before end, same day).'),
         /**
-         * Minutes between calendar polls inside CALENDAR_SYNC_HOURS (P2-5), default 5. Only values that divide 60: the
+         * Default minutes between calendar polls inside the sync hours (P2-5; Jobs Monitor › Schedules once saved), 5. Only values that divide 60: the
          * cron's minute step restarts at :00 each hour, so 45 would poll 45 and 15 minutes apart.
          */
         CALENDAR_POLL_MINUTES: z.coerce

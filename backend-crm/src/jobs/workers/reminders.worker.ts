@@ -5,14 +5,18 @@ import { redis } from '../../config/redis.js';
 import { armPendingReminders, deliverActivityReminder, runNightlyMaintenance, runReminderSweep } from '../../modules/notifications/notification.reminders.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { activitySeriesService } from '../../modules/activities/activity.series.js';
-import { createQueueConnection, isQueueAvailable, QUEUE_NAMES, remindersQueue } from '../queues.js';
+import { insideWindow, jobSchedules } from '../../modules/jobs/jobSchedules.setting.js';
+import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
+import { instantToZonedWallClock } from '../../utils/zonedTime.js';
+import { createQueueConnection, isQueueAvailable, QUEUE_NAMES } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
 
 /**
  * Reminders and notifications (docs/system-design.md §5.1): the `crm-reminders` queue.
  *   remind   delayed job per activity reminder, fires at `remindAt` (added after every committed activity save)
- *   sweep    scheduler 'reminder-sweep', every 15 minutes 07:00–21:45: missed reminders + contract renewals
- *   nightly  scheduler 'reminder-nightly', 00:20: notification / email log retention + re-arm pending reminders (the
+ *   sweep    scheduler 'reminder-sweep', every 15 minutes 07:00–22:00 by default (Admin › Jobs Monitor › Schedules,
+ *            SYS-01): missed reminders + contract renewals
+ *   nightly  scheduler 'reminder-nightly', night start + 15 minutes (default 00:20): notification / email log retention + re-arm pending reminders (the
  *            calendar steps and the follow-up activity backfill it ran until P2-3b moved to the calendar sync worker's
  *            'calendar-nightly' at 00:25, calendarSync.worker.ts); then recurring activities (Calendar Phase 4,
  *            activity.series.ts `runNightly`): extend the series horizons and mark occurrences entering the calendar
@@ -23,16 +27,17 @@ import { throttledLogger } from './throttledLogger.js';
  * has its own queue and worker (mail.worker.ts), so SMTP trouble never delays a reminder.
  */
 
-/** Every 15 minutes from 07:00 to 21:45. */
-export const SWEEP_PATTERN = '*/15 7-21 * * *';
-/** 00:20, after the 00:05 Lead Rating ageing and the 00:15 audit ledger digest. */
-export const NIGHTLY_PATTERN = '20 0 * * *';
-const SWEEP_SCHEDULER = 'reminder-sweep';
-const NIGHTLY_SCHEDULER = 'reminder-nightly';
 /** The no-Redis fallback checks this often. */
 const FALLBACK_TICK_MS = 60_000;
 
 const ORIGIN = { source: 'JOB', route: 'job:reminders' } as const;
+
+/** Inside the reminder check hours at `now` (business timezone). */
+function insideReminderHours(now: Date): boolean {
+    const [hh, mm] = instantToZonedWallClock(now, ENV.BUSINESS_TIMEZONE).slice(11, 16).split(':').map(Number);
+    const { start, end } = jobSchedules().reminderSweep;
+    return insideWindow(hh * 60 + mm, start, end);
+}
 
 async function processJob(job: Job): Promise<unknown> {
     return runWithAuditOrigin(ORIGIN, async () => {
@@ -42,7 +47,8 @@ async function processJob(job: Job): Promise<unknown> {
                 return activityId ? deliverActivityReminder(activityId) : null;
             }
             case 'sweep':
-                return runReminderSweep();
+                // The scheduler ticks over whole hours; a tick before the start or after the end minute does nothing.
+                return insideReminderHours(new Date()) ? runReminderSweep() : null;
             case 'nightly': {
                 const maintenance = await runNightlyMaintenance();
                 // Recurring activities ride the same wake; a failure here never undoes the maintenance above.
@@ -57,14 +63,6 @@ async function processJob(job: Job): Promise<unknown> {
                 return null;
         }
     });
-}
-
-/** Creates or updates the job schedulers (one occurrence each for every API / worker process). */
-async function scheduleJobs(): Promise<void> {
-    const queue = remindersQueue();
-    const tz = ENV.BUSINESS_TIMEZONE;
-    await queue.upsertJobScheduler(SWEEP_SCHEDULER, { pattern: SWEEP_PATTERN, tz }, { name: 'sweep' });
-    await queue.upsertJobScheduler(NIGHTLY_SCHEDULER, { pattern: NIGHTLY_PATTERN, tz }, { name: 'nightly' });
 }
 
 const step = async (label: string, fn: () => Promise<unknown>) => {
@@ -83,7 +81,7 @@ async function recover(): Promise<void> {
     recovering = true;
     try {
         await runWithAuditOrigin(ORIGIN, async () => {
-            await step('Could not schedule the reminder jobs', scheduleJobs);
+            await step('Could not schedule the reminder jobs', () => scheduleQueue('reminders'));
             await step('Could not re-arm pending reminders', () => armPendingReminders());
             await step('Catch-up reminder sweep failed', () => runReminderSweep());
         });

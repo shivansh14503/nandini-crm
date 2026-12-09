@@ -205,6 +205,35 @@ describe('settingsService', () => {
         assert.equal(saved.version, 3);
     });
 
+    it('afterChange runs after a written save or reset with the value in force, not after a no-op; its failure keeps the save', async () => {
+        forgetSettingForTests(KEY);
+        const seen: unknown[] = [];
+        let fail = false;
+        const def = defineSetting({
+            key: KEY,
+            area: 'users',
+            label: 'Password policy',
+            schema: policySchema,
+            defaultValue: () => ({ minLength: 8, expiryDays: 0 }),
+            afterChange: (value) => {
+                if (fail) throw new Error('Redis down');
+                seen.push(value);
+            },
+        });
+        const { events } = setup();
+        await settingsService.save({ key: KEY }, { value: { minLength: 12, expiryDays: 0 }, clientVersion: null }, admin);
+        assert.deepEqual(seen, [{ minLength: 12, expiryDays: 0 }]);
+        assert.equal(events.at(-1), `invalidate ${settingCacheKey(KEY)}`, 'after the commit and the cache drop');
+        await settingsService.save({ key: KEY }, { value: { minLength: 12, expiryDays: 0 }, clientVersion: 1 }, admin);
+        assert.equal(seen.length, 1, 'saving the stored value changes nothing');
+        fail = true;
+        const saved = await settingsService.save({ key: KEY }, { value: { minLength: 14, expiryDays: 0 }, clientVersion: 1 }, admin);
+        assert.equal(saved.version, 2, 'the save stands');
+        fail = false;
+        await settingsService.reset({ key: KEY }, { clientVersion: 2 }, admin);
+        assert.deepEqual(seen.at(-1), def.defaultValue());
+    });
+
     it('an unknown key is a 404', async () => {
         setup();
         await assert.rejects(settingsService.get({ key: 'test.nobody' }, admin), (err: unknown) => err instanceof HttpError && err.statusCode === 404);

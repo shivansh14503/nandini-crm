@@ -10,6 +10,8 @@ import { auditService } from '../../services/audit.service.js';
 import { currentAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
+import { scheduleQueue } from '../jobs/jobSchedules.apply.js';
+import { jobSchedules, nightlyClock } from '../jobs/jobSchedules.setting.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { displayTime } from './audit.format.js';
 import { databaseFolder, digestFileName, isVerificationFailure, ledgerTime, parseDigest, sqlError, type LedgerDigest } from './auditLedger.js';
@@ -19,7 +21,8 @@ import { databaseFolder, digestFileName, isVerificationFailure, ledgerTime, pars
  * table: every transaction is hashed into a chain of blocks. A digest is the hash of the latest block; saved where
  * the database can't reach (AUDIT_DIGEST_DIR), it lets `sys.sp_verify_database_ledger` prove later that no entry
  * was changed or removed since, even by someone with full control of the database.
- *  • A digest is saved every night at 00:15 (business timezone) by the `crm-audit-ledger` queue, and on demand.
+ *  • A digest is saved every night at the night start + 10 minutes (default 00:15, business timezone; Admin › Jobs
+ *    Monitor › Schedules) by the `crm-audit-ledger` queue, and on demand.
  *  • "Verify integrity" checks the ledger against every saved digest file plus a fresh one, as a background job (it
  *    reads the whole ledger: ~100 s per million entries) on its own connection with a long timeout. The result is a
  *    LEDGER_VERIFY entry: INFO when verified, CRITICAL when the ledger doesn't match, WARNING when it couldn't run.
@@ -28,9 +31,6 @@ import { databaseFolder, digestFileName, isVerificationFailure, ledgerTime, pars
  */
 
 const VERIFY_JOB_ID = 'ledger-verify';
-const DIGEST_SCHEDULER_ID = 'audit-ledger-digest';
-/** 00:15 every night in the business timezone. */
-export const DIGEST_PATTERN = '15 0 * * *';
 
 export type DigestSource = 'JOB' | 'MANUAL' | 'VERIFY';
 
@@ -222,7 +222,7 @@ export const auditLedgerService = {
         const check = lastCheck ? (JSON.parse(lastCheck.changesJson ?? '{}') as Partial<VerifyOutcome>) : null;
         return {
             digestDirConfigured: ENV.AUDIT.DIGEST_DIR_CONFIGURED,
-            schedule: `Every night at 00:15 (${ENV.BUSINESS_TIMEZONE})`,
+            schedule: `Every night at ${nightlyClock(jobSchedules().nightly, 'auditDigest')} (${ENV.BUSINESS_TIMEZONE})`,
             digests: { count, latest: latest ? digestDto(latest, formats) : null },
             lastCheck:
                 lastCheck && check
@@ -279,7 +279,7 @@ export const auditLedgerService = {
             return;
         }
         try {
-            await auditLedgerQueue().upsertJobScheduler(DIGEST_SCHEDULER_ID, { pattern: DIGEST_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'digest' });
+            await scheduleQueue('auditDigest');
         } catch (err) {
             logger.warn({ err: (err as Error).message }, 'Could not schedule the nightly audit ledger digest');
         }

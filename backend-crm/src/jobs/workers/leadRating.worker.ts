@@ -1,17 +1,13 @@
 import { Worker } from 'bullmq';
-import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { ageLeadRatings } from '../../modules/leads/lead.ageing.js';
-import { createQueueConnection, isQueueAvailable, leadRatingQueue, QUEUE_NAMES } from '../queues.js';
+import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
+import { createQueueConnection, isQueueAvailable, QUEUE_NAMES } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
 
-/** One scheduler for every API / worker process: BullMQ runs each occurrence once. */
-const SCHEDULER_ID = 'lead-rating-ageing';
-/** 00:05 every day in the business timezone (IST). */
-const PATTERN = '5 0 * * *';
-
 /**
- * Nightly Rating ageing (docs/lead-rating-rules.md): a BullMQ job scheduler fires at 00:05 IST and this worker runs
+ * Nightly Rating ageing (docs/lead-rating-rules.md): a BullMQ job scheduler fires at the night start (default 00:05
+ * business time, Admin › Jobs Monitor › Schedules, SYS-01) and this worker runs
  * `ageLeadRatings`. A catch-up run also happens once when the worker starts, so a night missed while nothing was
  * running (or Redis was down) is made up; runs are idempotent.
  */
@@ -32,7 +28,7 @@ async function scheduleNightlyRun(): Promise<void> {
         return;
     }
     try {
-        await leadRatingQueue().upsertJobScheduler(SCHEDULER_ID, { pattern: PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'age-ratings' });
+        await scheduleQueue('leadRating');
     } catch (err) {
         logger.warn({ err: (err as Error).message }, 'Could not schedule the nightly Lead Rating ageing');
     }
