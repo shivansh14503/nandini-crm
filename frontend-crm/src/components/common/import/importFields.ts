@@ -16,8 +16,8 @@ import type { ImportEntityConfig, ImportEntityType, ImportFieldDef } from './typ
 /** Custom field cells are sent under this prefix (`customFields.region`), as the backend reads them. */
 export const CUSTOM_FIELD_PREFIX = `${CUSTOM_FIELDS_KEY}.`;
 
-/** Field types a spreadsheet can't carry. */
-const NOT_IMPORTABLE_TYPES = new Set(['file']);
+/** Field types a spreadsheet can't carry: a file, or a "Record link" (a record picked in the CRM, CRM-395). */
+const NOT_IMPORTABLE_TYPES = new Set(['file', 'recordlink']);
 /**
  * Built-in fields a spreadsheet can't set, per module: a product's Status (Admin only, Inactive needs a reason), so
  * imported products start Active; an activity's Video meeting (made by the owner's calendar) and Attendees (picked on

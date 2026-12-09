@@ -26,3 +26,4 @@ export * from './RhfFileList';
 export * from './RhfSuggestField';
 export * from './useRecordFormSync';
 export * from './PhoneInput';
+export * from './RhfRecordLinkField';

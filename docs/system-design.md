@@ -5074,3 +5074,19 @@ linked id) stays plain text. Off by default; on for the Opportunities Organizati
   column hooks, `useFormFieldColumns`, `DrawerLayoutRenderer` (field blocks), `FormField` (record page values) and
   `RhfRelatedRecordField`.
 - The Development Projects list's Organization column stays the link to the project itself (it is the record's title).
+
+**Record link custom fields (CRM-395).** An admin can add a custom field of type **Record Link** in Form Builder and
+choose which module it **Links to** (Organizations, Contacts, Opportunities or Referrals: the modules with a record
+picker and a page; `RECORD_LINK_TARGET_MODULES`). The module is stored as `validationRules.linkModule`, required on
+create and fixed after that (an update keeps it, whatever rules are sent). The value is `{ id, label }` in
+`customFields` (only the id and the name are kept; a cleared picker stores `null`). Such a field gets a `recordLink`
+of `{ idKey: 'id', module, inValue: true }` (the id is in the field's own value), so it has the New tab switch like a
+built-in linking field, on by default for a new Record Link field.
+
+- Form control: `RhfRecordLinkField` (suggestions while typing and the module's picker behind `[ > ]`); typed text
+  that names no record is replaced by the picked record's name when the field loses focus.
+- Shown by its name everywhere (lists, drawers, record page, PDFs, merge fields, exports); lists filter and sort it by
+  the name (`JSON_VALUE(…, '$.label')`). The name is the one saved with the value: a later rename of the linked record
+  shows after the field is saved again.
+- Not importable (a spreadsheet can't pick a record), not on public web forms, and not offered by mass updates,
+  report grouping or workflow conditions.

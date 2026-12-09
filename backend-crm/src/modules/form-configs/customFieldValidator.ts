@@ -129,6 +129,8 @@ export function isEmptyValue(value: unknown): boolean {
     if (typeof value === 'string') return value.trim() === '';
     // A list is empty when every entry is: e.g. email rows whose addresses are all blank.
     if (Array.isArray(value)) return value.every(isEmptyListEntry);
+    // A "Record link" value (`{ id, label }`, CRM-395) with no record picked.
+    if (typeof value === 'object' && 'id' in value) return isEmptyValue((value as { id?: unknown }).id);
     return false;
 }
 
@@ -150,6 +152,7 @@ function formatError(field: FormFieldDefinitionDto, value: unknown): string | un
         return Array.isArray(value) && value.every((v) => typeof v === 'string') ? undefined : `${label} must be a list of options.`;
     }
     if (field.fieldType === 'checkbox') return typeof value === 'boolean' ? undefined : `${label} must be checked or unchecked.`;
+    if (field.fieldType === 'recordlink') return isRecordLinkValue(value) ? undefined : `${label} must be a record picked from the list.`;
     if (!isScalar(value)) return `${label} has an invalid value.`;
 
     const text = asText(value);
@@ -258,9 +261,25 @@ function optionError(field: FormFieldDefinitionDto, value: unknown, previous: un
         : `${field.label}: "${invalid[0]}" is not an available option.`;
 }
 
+/** A "Record link" value (CRM-395): the picked record's id and the name shown for it. */
+export interface RecordLinkValue {
+    id: string;
+    label: string;
+}
+
+const RECORD_ID_MAX = 64;
+
+function isRecordLinkValue(value: unknown): value is RecordLinkValue {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const { id, label } = value as Record<string, unknown>;
+    return typeof id === 'string' && id.trim() !== '' && id.length <= RECORD_ID_MAX && typeof label === 'string' && label.length <= MAX_TEXT;
+}
+
 /** Normalizes a valid value to the shape its control produces. */
 function normalizeValue(field: FormFieldDefinitionDto, value: unknown): unknown {
     if (field.fieldType === 'uppercase' && typeof value === 'string') return value.toUpperCase();
+    // Only the id and the name are kept; an emptied picker stores nothing.
+    if (field.fieldType === 'recordlink') return isRecordLinkValue(value) ? { id: value.id.trim(), label: value.label.trim() } : null;
     return value;
 }
 

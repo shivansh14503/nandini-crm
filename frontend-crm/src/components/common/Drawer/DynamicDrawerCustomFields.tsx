@@ -4,10 +4,24 @@ import React, { useMemo } from 'react';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import { ReadOnlyField } from '@/components/forms/ReadOnlyField';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
-import type { CrmModuleKey } from '@/types/formConfig.types';
+import type { CrmModuleKey, FormFieldDefinitionDto } from '@/types/formConfig.types';
+import { RecordLink } from '@/components/common/RecordLink';
+import { linkedRecordHref } from '@/components/common/LinkedRecordField';
 import { findCategory, formatCustomValue, groupSections, isEmptyValue, moduleFields, optionLabelMap } from '@/utils/formConfig';
 import { DrawerFieldGrid, DrawerSectionCard } from './DrawerPrimitives';
 import { EmailActions, PhoneActions } from '../ContactActions';
+
+/** A "Record link" value with its New tab switch on opens the linked record in a new tab (CRM-395). */
+function linkedValue(field: FormFieldDefinitionDto, record: object | null | undefined, text: string): React.ReactNode {
+    const href = field.opensRecordInNewTab && text ? linkedRecordHref(field, record) : undefined;
+    return href ? (
+        <RecordLink href={href} newTab sx={{ fontWeight: 'inherit', fontSize: 'inherit' }}>
+            {text}
+        </RecordLink>
+    ) : (
+        text
+    );
+}
 
 export interface DynamicDrawerCustomFieldsProps {
     module: CrmModuleKey;
@@ -52,7 +66,7 @@ export function DynamicDrawerCustomFields({ module, record }: DynamicDrawerCusto
                                 <ReadOnlyField
                                     key={field.id}
                                     label={field.label}
-                                    value={formatCustomValue(field, raw, labels)}
+                                    value={linkedValue(field, record, formatCustomValue(field, raw, labels))}
                                     copyable={field.fieldType === 'uppercase'}
                                     actions={
                                         field.fieldType === 'phone' && rawText ? (

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import type { CrmModuleKey, FormFieldDefinitionDto } from '@/types/formConfig.types';
+import { recordLinkValueOf } from '@/utils/formConfig';
 
 type AnyRecord = Record<string, unknown>;
 
@@ -11,11 +12,16 @@ type AnyRecord = Record<string, unknown>;
  * The page of the record a linked field points to (Jira CRM-380), from the field's `recordLink` and the record's
  * values: undefined when the field links to nothing or the record holds no linked id (a name typed without picking).
  */
-export function linkedRecordHref(field: Pick<FormFieldDefinitionDto, 'recordLink'> | undefined, record: object | null | undefined): string | undefined {
+export function linkedRecordHref(
+    field: Pick<FormFieldDefinitionDto, 'recordLink' | 'fieldKey'> | undefined,
+    record: object | null | undefined
+): string | undefined {
     const link = field?.recordLink;
     if (!link || !record) return undefined;
     const values = record as AnyRecord;
-    const id = values[link.idKey];
+    // A custom "Record link" field (CRM-395) holds `{ id, label }` under `customFields` (or under its own key).
+    const ownValue = link.inValue ? ((values.customFields as AnyRecord | undefined)?.[field.fieldKey] ?? values[field.fieldKey]) : undefined;
+    const id = link.inValue ? recordLinkValueOf(ownValue)?.id : values[link.idKey];
     const target = link.module ?? (link.moduleKey ? values[link.moduleKey] : undefined);
     if (typeof id !== 'string' || !id.trim() || typeof target !== 'string' || !target) return undefined;
     return recordHref(target, id) ?? undefined;

@@ -183,6 +183,8 @@ export function isEmptyValue(value: unknown): boolean {
     if (typeof value === 'string') return value.trim() === '';
     // A list is empty when every entry is: e.g. email rows whose addresses are all blank.
     if (Array.isArray(value)) return value.every(isEmptyListEntry);
+    // A "Record link" value (`{ id, label }`, CRM-395) with no record picked.
+    if (typeof value === 'object' && 'id' in value) return isEmptyValue((value as { id?: unknown }).id);
     return false;
 }
 
@@ -312,7 +314,22 @@ export function formatCustomValue(field: FormFieldDefinitionDto, value: unknown,
         return fmtMoney(Number(value), { minDecimals: 0, maxDecimals: 2 });
     }
     if (field.fieldType === 'percentage') return `${String(value)}%`;
+    // A "Record link" shows the linked record's name (CRM-395).
+    if (field.fieldType === 'recordlink') return recordLinkValueOf(value)?.label ?? '';
     return label(String(value));
+}
+
+/** A "Record link" custom field's value (CRM-395): the picked record's id and name. */
+export interface RecordLinkValue {
+    id: string;
+    label: string;
+}
+
+/** The `{ id, label }` of a "Record link" value, or null when nothing is picked. */
+export function recordLinkValueOf(value: unknown): RecordLinkValue | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const { id, label } = value as Record<string, unknown>;
+    return typeof id === 'string' && id.trim() ? { id, label: typeof label === 'string' ? label : '' } : null;
 }
 
 const labelKey = (label: string) => label.trim().replace(/\s+/g, ' ').toUpperCase();

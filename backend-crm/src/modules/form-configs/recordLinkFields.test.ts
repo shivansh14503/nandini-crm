@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CRM_MODULES, DEFAULT_FIELDS } from './formConfig.defaults.js';
 import { RECORD_LINK_FIELDS, recordLinkFor } from './recordLinkFields.js';
-import { updateFieldSchema } from './formConfig.validator.js';
+import { createFieldSchema, updateFieldSchema } from './formConfig.validator.js';
 
 describe('Record link fields (CRM-380)', () => {
     it('lists only built-in fields of their module, each linking a fixed or a per-record module', () => {
@@ -18,12 +18,31 @@ describe('Record link fields (CRM-380)', () => {
     });
 
     it('finds the link of a listed field and none for others', () => {
-        assert.deepEqual(recordLinkFor('opportunities', 'organizationName'), { idKey: 'organizationId', module: 'organizations' });
-        assert.deepEqual(recordLinkFor('activities', 'relatedTo'), { idKey: 'relatedId', moduleKey: 'relatedModule' });
-        assert.equal(recordLinkFor('opportunities', 'assignedTo'), null);
-        assert.equal(recordLinkFor('organizations', 'memberOf'), null);
-        assert.equal(recordLinkFor('leads', 'organizationName'), null);
-        assert.equal(recordLinkFor('nope', 'organizationName'), null);
+        const builtIn = (module: string, fieldKey: string) => recordLinkFor({ module, fieldKey, isSystem: true, fieldType: 'text', validationRules: null });
+        assert.deepEqual(builtIn('opportunities', 'organizationName'), { idKey: 'organizationId', module: 'organizations' });
+        assert.deepEqual(builtIn('activities', 'relatedTo'), { idKey: 'relatedId', moduleKey: 'relatedModule' });
+        assert.equal(builtIn('opportunities', 'assignedTo'), null);
+        assert.equal(builtIn('organizations', 'memberOf'), null);
+        assert.equal(builtIn('leads', 'organizationName'), null);
+        assert.equal(builtIn('nope', 'organizationName'), null);
+    });
+
+    it('links a custom Record link field to the module it was created with (CRM-395)', () => {
+        const custom = (fieldType: string, validationRules: Record<string, unknown> | null) =>
+            recordLinkFor({ module: 'leads', fieldKey: 'cf_partner', isSystem: false, fieldType, validationRules });
+        assert.deepEqual(custom('recordlink', { linkModule: 'contacts' }), { idKey: 'id', module: 'contacts', inValue: true });
+        assert.equal(custom('recordlink', { linkModule: 'leads' }), null);
+        assert.equal(custom('recordlink', null), null);
+        assert.equal(custom('text', { linkModule: 'contacts' }), null);
+        // A custom field never borrows a built-in field's link by its key.
+        assert.equal(recordLinkFor({ module: 'opportunities', fieldKey: 'organizationName', isSystem: false, fieldType: 'text', validationRules: null }), null);
+    });
+
+    it('requires the linked module when a Record link field is created', () => {
+        const base = { module: 'leads', label: 'Partner', tabKey: 'main', sectionLabel: 'Custom' };
+        assert.ok(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink', validationRules: { linkModule: 'organizations' } }).success);
+        assert.equal(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink' }).success, false);
+        assert.equal(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink', validationRules: { linkModule: 'quotations' } }).success, false);
     });
 
     it('takes the switch on a field update', () => {

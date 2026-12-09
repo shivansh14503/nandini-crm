@@ -178,6 +178,7 @@ describe('checkModulePayload: formats and rules', () => {
         ['date', '2099-11-06', '06/11/2099'],
         ['checkbox', false, 'yes'],
         ['multiselect', ['a'], 'a'],
+        ['recordlink', { id: 'org-1', label: 'Acme' }, 'Acme'],
     ];
     for (const [fieldType, valid, invalid] of cases) {
         it(`validates ${fieldType}`, () => {
@@ -187,6 +188,16 @@ describe('checkModulePayload: formats and rules', () => {
             assert.deepEqual(issues[0].path, ['customFields', 'cf_x']);
         });
     }
+
+    it('stores a Record link as its id and name only, and treats a cleared picker as empty (CRM-395)', () => {
+        const config = configWith([
+            field({ fieldKey: 'cf_org', label: 'Partner', fieldType: 'recordlink', validationRules: { linkModule: 'organizations' }, isRequired: true }),
+        ]);
+        assert.deepEqual(checkModulePayload(config, {}, { cf_org: { id: ' org-1 ', label: 'Acme ', extra: 1 } }), { cf_org: { id: 'org-1', label: 'Acme' } });
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, {}, { cf_org: { id: '', label: '' } }))[0].message, 'Partner is required.');
+        assert.equal(issuesOf(() => checkModulePayload(config, {}, { cf_org: { label: 'Acme' } }))[0].message, 'Partner must be a record picked from the list.');
+        assert.equal(issuesOf(() => checkModulePayload(config, {}, { cf_org: ['org-1'] }))[0].message, 'Partner must be a record picked from the list.');
+    });
 
     it('caps text length like the form; long text (textarea) has no limit', () => {
         const config = configWith([field({ fieldKey: 'cf_t', fieldType: 'text' }), field({ fieldKey: 'cf_a', fieldType: 'textarea' })]);

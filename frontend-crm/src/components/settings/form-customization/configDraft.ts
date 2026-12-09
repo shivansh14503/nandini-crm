@@ -11,7 +11,7 @@ import type {
     UpdateFieldPayload,
     UpdateOptionPayload,
 } from '@/types/formConfig.types';
-import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, sectionKeyFromLabel } from '@/types/formConfig.types';
+import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, recordLinkTargetOf, sectionKeyFromLabel } from '@/types/formConfig.types';
 
 /**
  * Unsaved admin changes to the form configuration. Every edit in the builder becomes a `DraftOp`; the draft
@@ -293,6 +293,7 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
             const fields = (s.fieldsByModule[p.module] ??= []);
             const sectionKey = p.sectionKey || sectionKeyFromLabel(p.sectionLabel) || 'custom_fields';
             const existingSection = fields.find((f) => f.tabKey === p.tabKey && f.sectionKey === sectionKey);
+            const linkTarget = recordLinkTargetOf(p);
             const field: FormFieldDefinitionDto = {
                 id: op.id,
                 module: p.module,
@@ -323,7 +324,9 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
                 convertSectionKey: null,
                 dropdownCategoryId: null,
                 dropdownCategoryKey: null,
-                validationRules: null,
+                validationRules: p.validationRules ?? null,
+                // Same as the API: a "Record link" field links its module's records, opening them in a new tab (CRM-395).
+                ...(linkTarget ? { recordLink: { idKey: 'id', module: linkTarget.module, inValue: true }, opensRecordInNewTab: true } : {}),
             };
             setCategoryLink(s, field, p.dropdownCategoryKey ?? op.categoryKey ?? null);
             ensureTab(s, p.module, p.tabKey, p.tabLabel);

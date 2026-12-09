@@ -115,6 +115,8 @@ function formatCustomValue(value: unknown, fieldType: string, currency: string, 
     if (fieldType === 'number') return formatNumber(value, 2, formats);
     if (fieldType === 'percentage') return `${formatNumber(value, 2, formats)}%`;
     if (fieldType === 'checkbox') return value === 'true' || value === 1 ? 'Yes' : 'No';
+    // A "Record link" value prints the linked record's name (CRM-395).
+    if (fieldType === 'recordlink') return typeof value === 'object' && typeof (value as { label?: unknown }).label === 'string' ? (value as { label: string }).label : '';
     return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 

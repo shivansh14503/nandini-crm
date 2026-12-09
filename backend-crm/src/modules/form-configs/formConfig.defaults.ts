@@ -47,6 +47,8 @@ export const CUSTOM_FIELD_TYPES = [
     'checkbox',
     'uppercase',
     'pincode',
+    /** A record of another module (`validationRules.linkModule`), stored as `{ id, label }` (Jira CRM-395). */
+    'recordlink',
 ] as const;
 /** Built-in fields can additionally be rendered as lookups or date + time pickers. */
 export const FIELD_TYPES = [...CUSTOM_FIELD_TYPES, 'lookup', 'datetime', 'file'] as const;

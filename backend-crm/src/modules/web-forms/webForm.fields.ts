@@ -84,7 +84,8 @@ export function fieldCatalog(configs: FormConfigsPayload): Map<string, WebFormFi
     const leadFields = (configs.fieldsByModule.leads ?? []).filter((f) => !f.isDeleted && f.isActive);
     for (const field of leadFields) {
         const builtIn = field.isSystem && isBuiltInKey(field.fieldKey);
-        const custom = !field.isSystem && (CUSTOM_FIELD_TYPES as readonly string[]).includes(field.fieldType);
+        // A "Record link" picks a CRM record, which a public visitor can't browse (CRM-395).
+        const custom = !field.isSystem && field.fieldType !== 'recordlink' && (CUSTOM_FIELD_TYPES as readonly string[]).includes(field.fieldType);
         if (!builtIn && !custom) continue;
         const type = builtIn ? BUILT_IN_TYPES[field.fieldKey as BuiltInKey] : field.fieldType;
         const key = builtIn ? field.fieldKey : `${CUSTOM_PREFIX}${field.fieldKey}`;
