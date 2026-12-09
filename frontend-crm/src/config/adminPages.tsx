@@ -1,5 +1,6 @@
 import type React from 'react';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
+import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
@@ -247,6 +248,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_AUTO_ASSIGNMENT,
         highlights: ['Lead assignment rules', 'Round robin', 'Fallback owner', 'Run log'],
         keywords: ['assignment rules', 'lead routing', 'lead distribution', 'round robin', 'auto assign', 'territory', 'owner', 'why was this assigned', 'rule run log'],
+    },
+    {
+        key: 'workflows',
+        area: 'automation',
+        title: 'Workflows',
+        description: 'Rules that act on their own when a record is created or changed, or when one of its dates comes up: set a field, change the owner, create a follow-up, email the customer, alert people or call another system. Test a rule on a record and see what each run did.',
+        icon: <BoltOutlinedIcon />,
+        href: ROUTES.ADMIN_WORKFLOWS,
+        highlights: ['When / If / Then rules', 'Date reminders', 'Emails and alerts', 'Run log'],
+        keywords: ['workflow', 'workflow rules', 'automation', 'trigger', 'field update', 'auto email', 'alert', 'webhook', 'follow-up', 'reminder', 'process builder'],
     },
     {
         key: 'rating-rules',
