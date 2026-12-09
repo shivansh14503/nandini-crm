@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CRM_MODULES, DEFAULT_FIELDS } from './formConfig.defaults.js';
-import { RECORD_LINK_FIELDS, recordLinkFor } from './recordLinkFields.js';
+import { RECORD_LINK_FIELDS, RECORD_LINK_TARGET_MODULES, recordLinkFor } from './recordLinkFields.js';
 import { createFieldSchema, updateFieldSchema } from './formConfig.validator.js';
 
 describe('Record link fields (CRM-380)', () => {
@@ -31,7 +31,8 @@ describe('Record link fields (CRM-380)', () => {
         const custom = (fieldType: string, validationRules: Record<string, unknown> | null) =>
             recordLinkFor({ module: 'leads', fieldKey: 'cf_partner', isSystem: false, fieldType, validationRules });
         assert.deepEqual(custom('recordlink', { linkModule: 'contacts' }), { idKey: 'id', module: 'contacts', inValue: true });
-        assert.equal(custom('recordlink', { linkModule: 'leads' }), null);
+        assert.deepEqual(custom('recordlink', { linkModule: 'documents' }), { idKey: 'id', module: 'documents', inValue: true });
+        assert.equal(custom('recordlink', { linkModule: 'users' }), null);
         assert.equal(custom('recordlink', null), null);
         assert.equal(custom('text', { linkModule: 'contacts' }), null);
         // A custom field never borrows a built-in field's link by its key.
@@ -42,7 +43,12 @@ describe('Record link fields (CRM-380)', () => {
         const base = { module: 'leads', label: 'Partner', tabKey: 'main', sectionLabel: 'Custom' };
         assert.ok(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink', validationRules: { linkModule: 'organizations' } }).success);
         assert.equal(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink' }).success, false);
-        assert.equal(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink', validationRules: { linkModule: 'quotations' } }).success, false);
+        assert.equal(createFieldSchema.safeParse({ ...base, fieldType: 'recordlink', validationRules: { linkModule: 'dashboards' } }).success, false);
+    });
+
+    it('offers every module with a record page as a link target (CRM-397)', () => {
+        for (const module of CRM_MODULES) assert.ok((RECORD_LINK_TARGET_MODULES as readonly string[]).includes(module), `${module} is not offered`);
+        assert.ok((RECORD_LINK_TARGET_MODULES as readonly string[]).includes('documents'));
     });
 
     it('takes the switch on a field update', () => {
