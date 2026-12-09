@@ -40,6 +40,7 @@ const MODULE_TABS: { key: string; label: string }[] = [
     { key: 'all', label: 'All modules' },
     ...CRM_MODULE_KEYS.map((key) => ({ key, label: moduleNavLabel(key) })),
     { key: 'documents', label: 'Documents' },
+    { key: 'files', label: 'Files (ZIP)' },
 ];
 
 const cutPillSx = (role: boolean) => ({
@@ -57,13 +58,17 @@ const cutPillSx = (role: boolean) => ({
 });
 
 /** "500 of 1,200 rows" / "1,200 rows". */
-const rowsText = (item: ExportHistoryItem) => (item.truncated ? `${fmtCount(item.rows)} of ${fmtCount(item.total)} rows` : `${fmtCount(item.rows)} ${item.rows === 1 ? 'row' : 'rows'}`);
+const rowsText = (item: ExportHistoryItem) => {
+    // A File Export (CRM-345) counts files, not rows.
+    const [one, many] = item.format === 'zip' ? ['file', 'files'] : ['row', 'rows'];
+    return item.truncated ? `${fmtCount(item.rows)} of ${fmtCount(item.total)} ${many}` : `${fmtCount(item.rows)} ${item.rows === 1 ? one : many}`;
+};
 
 /** What was exported and how: `Filtered list · Excel · Sales fields`. */
 const selectionText = (item: ExportHistoryItem) =>
     [
         item.selection === 'ids' ? 'Selected records' : item.selection === 'view' ? 'Filtered list' : '',
-        item.format === 'xlsx' ? 'Excel' : item.format === 'csv' ? 'CSV' : item.format === 'pdf' ? 'PDF' : '',
+        item.format === 'xlsx' ? 'Excel' : item.format === 'csv' ? 'CSV' : item.format === 'pdf' ? 'PDF' : item.format === 'zip' ? 'Password-protected ZIP' : '',
         item.fieldSet ?? '',
     ]
         .filter(Boolean)

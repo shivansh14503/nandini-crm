@@ -2752,6 +2752,12 @@ flowchart LR
   name, address (street, "City - PIN", State), phone, email, GSTIN, website, plus `companyPan` / `companyState`. A
   blank detail, or a quotation whose Issuing Company is none of our companies, falls back to the template theme's
   company details. The builder canvas does the same (`contextWithTheme`, keyed on `company.fromCompanyDetails`).
+- **Empty line-item columns (CRM-347):** each Line items column has a "Hide when empty" option (`hideIfEmpty`;
+  omitted = on for Description, Note and Discount, off for the rest, so older templates hide them too). A column
+  that is blank, `-` or zero on every line item is left out of the table in the PDF and the builder canvas alike
+  (`columnHidesWhenEmpty` / `isEmptyCell` in `render.ts`); the table stays 100% wide, so the other columns take the
+  space. A table with no line items keeps all its headings. The block's own "Hide when empty" still drops the whole
+  table when there are no line items.
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
@@ -4143,6 +4149,12 @@ the sign-in page and isn't encrypted):
   2. `.env`: `CLAMAV_HOST=127.0.0.1` (or the scanner's address), `CLAMAV_PORT=3310`; restart; check System Health.
   3. `npm run db:deploy` (adds `scanStatus`), then `npm run files:scan -- --dry-run` and `npm run files:scan`.
   Test with the harmless EICAR test file (eicar.org): its upload must be refused and raise an alert.
+- **Admin file export** (CRM-345, Admin › Data › File Export `/admin/file-export`, Data area). The browser makes a
+  20-character password and shows it once; `POST /api/admin/exports/files/tickets` holds it in process memory for at
+  most 2 minutes (one use, that admin only), and `GET …/download/:ticket` streams an AES-256 ZIP straight to the
+  browser, decrypting one file at a time (no unencrypted copy on disk, ZIP built by `@zip.js/zip.js`). Several API
+  processes behind a load balancer would need sticky sessions for the ticket. 7-Zip / WinRAR / macOS Archive Utility
+  open it; Windows' built-in "Extract all" can't (AES ZIP).
 - Not yet (future steps): moving file content out of the database into object storage (MinIO's free edition was
   archived in late 2025; Garage / SeaweedFS self-hosted, or S3 / Azure Blob / R2) once files reach several GB.
 

@@ -114,6 +114,7 @@ export const ROUTES = {
     ADMIN_IMPORT_HISTORY: '/admin/import-history',
     ADMIN_EXPORT_HISTORY: '/admin/export-history',
     ADMIN_EXPORT_FIELDS: '/admin/export-fields',
+    ADMIN_FILE_EXPORT: '/admin/file-export',
     ADMIN_RECYCLE_BIN: '/admin/recycle-bin',
     ADMIN_BUSINESS_HOURS: '/admin/business-hours',
     /** Admin › Quotation Settings (SAL-01): default Round Off and each issuing company's quotation defaults. */

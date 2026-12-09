@@ -4,7 +4,7 @@ import React from 'react';
 import { Box, Button, Checkbox, IconButton, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { BLOCK_LABELS, newId, type Block, type BlockOf, type BlockType } from '@/lib/pdf-document';
+import { BLOCK_LABELS, columnHidesWhenEmpty, newId, type Block, type BlockOf, type BlockType } from '@/lib/pdf-document';
 import type { PdfFieldDefinition } from '@/types/pdfTemplate.types';
 import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
@@ -313,7 +313,7 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
     const missing = registry.lineItemColumns.filter((c) => !p.columns.some((col) => col.key === c.key));
     return (
         <>
-            <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Tip: double-click a heading on the page to rename it.">
+            <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Hide when empty drops a column no line item has a value in. Tip: double-click a heading on the page to rename it.">
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                     <DragList items={p.columns} idOf={keyOf} disabled={disabled} gap={0.75} onReorder={(ids) => set((pp) => reorderInPlace(pp.columns, keyOf, ids))} rowSxOf={(col) => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.5, opacity: col.visible ? 1 : 0.7 })}>
                         {(col, i, handle) => (
@@ -344,6 +344,12 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                                         />
                                     </Box>
                                 </Box>
+                                <Tooltip title="Leave this column out when no line item has a value in it (blank, - or 0)" arrow>
+                                    <Box component="label" sx={{ display: 'flex', alignItems: 'center', alignSelf: 'flex-start', gap: 0.5, pl: 3.25, minHeight: 32, fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', cursor: disabled ? 'default' : 'pointer' }}>
+                                        <Checkbox size="small" checked={columnHidesWhenEmpty(col)} disabled={disabled} onChange={(e) => set((pp) => void (pp.columns[i].hideIfEmpty = e.target.checked))} sx={{ p: 0.25 }} />
+                                        Hide when empty
+                                    </Box>
+                                </Tooltip>
                             </>
                         )}
                     </DragList>
