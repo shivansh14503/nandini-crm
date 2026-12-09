@@ -4726,18 +4726,20 @@ Validation Period / Terms / Payment Terms defaults were dropped (new opportuniti
 quotations start with the Form Builder defaults). Migration `20270219090000_company_quotation_pdf_template` carried
 saved template choices over and deleted the setting.
 
-What stays: which template each issuing company's quotations print with (`Company.quotationPdfTemplateId`; null =
-the default template). Since CRM-358 it is picked in Admin › PDF Templates, in the **Companies** column of each
-Quotation template (`TemplateCompaniesPicker`, saved on each change through `PUT /api/pdf-templates/:id/companies`). A
-company uses one template: picking it on one row moves it off another (the option says "Uses X now"); inactive
-templates take no companies; inactive branches are offered only while already picked. A quotation prints with its
-issuing company's template unless the user picks another:
+What stays: which templates each issuing company's quotations print with, picked in Admin › PDF Templates in the
+**Companies** column of each Quotation template (`TemplateCompaniesPicker`, saved on each change through
+`PUT /api/pdf-templates/:id/companies`; CRM-358). Many to many since CRM-359 (table `CompanyPdfTemplate`, the DTO's
+`Company.quotationPdfTemplateIds`): a template can serve several companies and a company can use several templates.
+Inactive templates take no companies; inactive branches are offered only while already picked.
 
-- `PdfActionsButton` takes `preferredTemplateId` (drawer and view page, `useQuotationPdfTemplate` from the companies
-  list) and the print page uses it when the link names no template; the user's own pick in the menu still wins.
-- On the server `renderRecordPdf` without a template asks the record's `RecordMeta.preferredTemplateId` (quotation:
-  `companyService.quotationPdfTemplateFor(company)`, which never throws) before the module default; an inactive or
-  deleted template falls through to the default.
+- On a quotation the Print / PDF menu (`PdfActionsButton linkedTemplateIds`, drawer and view page, from
+  `useQuotationPdfTemplates`) and the print page list only the issuing company's active templates
+  (`linkedTemplateChoices`); a company with none linked (or none active) gets every active template. It starts on the
+  module default when that is one of them, else the first by name; the user's own pick (remembered in the browser)
+  still wins, and a `?templateId=` link prints that template whatever the company.
+- On the server `renderRecordPdf` without a template passes the record's `RecordMeta.preferredTemplateIds` (quotation:
+  `companyService.quotationPdfTemplatesFor(company)`, which never throws) to `resolveTemplate`, which takes the active
+  default among them, else the first active by name, else falls through to the module default.
 
 ### 8.35 Notification centre and browser notifications (COM-02, CRM-338)
 

@@ -30,8 +30,11 @@ const CACHE_TTL_SECONDS = 3600;
 
 type Db = TransactionClient | typeof prisma;
 
-/** A company row with its bank accounts in order. */
-const WITH_ACCOUNTS = { bankAccounts: { orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }] } } satisfies Prisma.CompanyInclude;
+/** A company row with its bank accounts in order and its Quotation PDF template links. */
+const WITH_ACCOUNTS = {
+    bankAccounts: { orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }] },
+    pdfTemplates: { select: { templateId: true } },
+} satisfies Prisma.CompanyInclude;
 type Company = Prisma.CompanyGetPayload<{ include: typeof WITH_ACCOUNTS }>;
 type BankAccountRow = Company['bankAccounts'][number];
 
@@ -66,8 +69,8 @@ export interface CompanyDto {
     /** The principal company's State is the Company State (GST). */
     state: string;
     postalCode: string;
-    /** The Quotation PDF template its quotations print with unless the user picks another; null = the module default. */
-    quotationPdfTemplateId: string | null;
+    /** The Quotation PDF templates its quotations print with (Admin › PDF Templates, CRM-359); empty = every active one. */
+    quotationPdfTemplateIds: string[];
     isActive: boolean;
     sortOrder: number;
     /** In the admin's order, inactive ones included. */
@@ -118,7 +121,7 @@ const toDto = (row: Company): CompanyDto => ({
     city: row.city ?? '',
     state: row.state ?? '',
     postalCode: row.postalCode ?? '',
-    quotationPdfTemplateId: row.quotationPdfTemplateId,
+    quotationPdfTemplateIds: row.pdfTemplates.map((link) => link.templateId).sort(),
     isActive: row.isActive,
     sortOrder: row.sortOrder,
     bankAccounts: row.bankAccounts.map(toBankAccountDto),
@@ -342,22 +345,22 @@ export const companyService = {
     },
 
     /**
-     * The PDF template a quotation issued from `issuingCompany` prints with when none is picked (picked per template in
-     * Admin › PDF Templates, Jira CRM-358), or null for the module default. Never throws: a read failure falls back to the default template.
+     * The Quotation PDF templates a quotation issued from `issuingCompany` prints with (Admin › PDF Templates, Jira
+     * CRM-359); empty = any active template. Never throws: a read failure falls back to the default template.
      */
-    async quotationPdfTemplateFor(issuingCompany: string | null | undefined): Promise<string | null> {
+    async quotationPdfTemplatesFor(issuingCompany: string | null | undefined): Promise<string[]> {
         try {
-            return findIssuer(await this.list(), issuingCompany)?.quotationPdfTemplateId ?? null;
+            return findIssuer(await this.list(), issuingCompany)?.quotationPdfTemplateIds ?? [];
         } catch (err) {
             logger.warn({ err: (err as Error).message }, 'Companies could not be read; the default PDF template is used');
-            return null;
+            return [];
         }
     },
 
     /**
-     * PUT /api/pdf-templates/:id/companies (Customization admin, Jira CRM-358): exactly `companyIds` print their
-     * quotations with this active Quotation template. A listed company moves off its previous template; a company no
-     * longer listed goes back to the default template. Each changed company is audited as `Company UPDATE`.
+     * PUT /api/pdf-templates/:id/companies (Customization admin, Jira CRM-359): exactly `companyIds` are linked to this
+     * active Quotation template. Links to other templates stay (a company may use several, a template serve several).
+     * Each company whose links change is audited as `Company UPDATE`.
      */
     async setQuotationPdfTemplateCompanies(templateId: string, body: unknown, user: AuthUser): Promise<CompanyDto[]> {
         const ids = [...new Set(templateCompaniesSchema.parse(body).companyIds)];
@@ -367,22 +370,24 @@ export const companyService = {
             if (!template) throw HttpError.notFound('PDF template not found');
             if (template.module !== 'QUOTATION') throw HttpError.badRequest('Only Quotation templates can be picked for an issuing company.');
             if (!template.isActive && ids.length > 0) throw HttpError.badRequest('Activate the template before picking companies for it.');
-            const companies = await tx.company.findMany({ select: { id: true, quotationPdfTemplateId: true } });
-            const known = new Set(companies.map((c) => c.id));
-            const unknown = ids.find((id) => !known.has(id));
-            if (unknown) throw HttpError.badRequest('A picked company no longer exists. Reload the page and try again.', [{ path: ['companyIds'], message: 'Unknown company.' }]);
+            const known = new Set((await tx.company.findMany({ select: { id: true } })).map((c) => c.id));
+            if (ids.some((id) => !known.has(id))) {
+                throw HttpError.badRequest('A picked company no longer exists. Reload the page and try again.', [{ path: ['companyIds'], message: 'Unknown company.' }]);
+            }
+            const before = new Set((await tx.companyPdfTemplate.findMany({ where: { templateId }, select: { companyId: true } })).map((l) => l.companyId));
             const wanted = new Set(ids);
-            for (const company of companies) {
-                const next = wanted.has(company.id) ? templateId : company.quotationPdfTemplateId === templateId ? null : company.quotationPdfTemplateId;
-                if (next === company.quotationPdfTemplateId) continue;
-                await tx.company.update({ where: { id: company.id }, data: { quotationPdfTemplateId: next, updatedBy: user.username } });
-                await auditService.record(tx, {
-                    entityType: 'Company',
-                    entityId: company.id,
-                    action: 'UPDATE',
-                    changedBy: user.username,
-                    changes: { quotationPdfTemplateId: { from: company.quotationPdfTemplateId, to: next } },
-                });
+            const removed = [...before].filter((id) => !wanted.has(id));
+            const added = ids.filter((id) => !before.has(id));
+            if (removed.length) await tx.companyPdfTemplate.deleteMany({ where: { templateId, companyId: { in: removed } } });
+            if (added.length) await tx.companyPdfTemplate.createMany({ data: added.map((companyId) => ({ companyId, templateId })) });
+            for (const [companyIds, change] of [
+                [added, { added: templateId }],
+                [removed, { removed: templateId }],
+            ] as const) {
+                for (const companyId of companyIds) {
+                    await tx.company.update({ where: { id: companyId }, data: { updatedBy: user.username } });
+                    await auditService.record(tx, { entityType: 'Company', entityId: companyId, action: 'UPDATE', changedBy: user.username, changes: { quotationPdfTemplates: change } });
+                }
             }
         });
         await cacheService.invalidate(COMPANIES_CACHE_KEY);

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMPANY_SETTINGS_SYNC_ENTITY, companySettingsService } from '@/services/companySettings.service';
 import { notifyCrmUpdate } from '@/services/crmSync';
 import { ENV } from '@/config/env';
-import { companyQuotationPdfTemplate, type CompanySettingsDto, type SaveCompanyPayload, type SaveCompanySettingsPayload } from '@/types/companySettings.types';
+import { companyQuotationPdfTemplates, type CompanySettingsDto, type SaveCompanyPayload, type SaveCompanySettingsPayload } from '@/types/companySettings.types';
 import { DOCUMENT_SERIES_QUERY_KEY } from './useDocumentSeries';
 import { FORM_CONFIGS_QUERY_KEY } from './useFormConfigs';
 
@@ -86,10 +86,13 @@ export function useCompanies({ enabled = true }: { enabled?: boolean } = {}) {
     });
 }
 
-/** The PDF template a quotation issued from `company` prints with unless the user picks another (Admin › PDF Templates, CRM-358); null = the default. */
-export function useQuotationPdfTemplate(company: string | null | undefined): string | null {
+const NO_TEMPLATES: string[] = [];
+
+/** The Quotation PDF templates a quotation issued from `company` may print with (Admin › PDF Templates, CRM-359); empty = every active one. */
+export function useQuotationPdfTemplates(company: string | null | undefined): string[] {
     const { data } = useCompanies();
-    return companyQuotationPdfTemplate(data, company);
+    const ids = companyQuotationPdfTemplates(data, company);
+    return ids.length ? ids : NO_TEMPLATES;
 }
 
 /**

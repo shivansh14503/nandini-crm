@@ -120,7 +120,7 @@ export const pdfRenderService = {
         const [row, meta, customFields, formats, companyLogo] = await Promise.all([
             params.templateId
                 ? pdfTemplateService.resolveTemplate(module, params.templateId)
-                : metaRead.then((m) => pdfTemplateService.resolveTemplate(module, undefined, m.preferredTemplateId)),
+                : metaRead.then((m) => pdfTemplateService.resolveTemplate(module, undefined, m.preferredTemplateIds)),
             metaRead,
             loadCustomFieldMeta(module),
             companyFormatsService.load(),

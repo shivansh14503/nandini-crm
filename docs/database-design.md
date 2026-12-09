@@ -560,7 +560,6 @@ Company option (the default option, else the first, becomes the principal and ta
 | `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
 | `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
 | `city` / `state` / `postalCode` | NVARCHAR(80) / (80) / (6) NULL | India only: state from the address master, 6-digit PIN. The principal's state mirrors `CompanySettings.companyState` (the GST source of truth, read from there) |
-| `quotationPdfTemplateId` | NVARCHAR(50) NULL | `PdfTemplate.id` (QUOTATION) its quotations print with unless the user picks another, picked in Admin › PDF Templates › Companies column (CRM-358; CRM-355, migration `20270219090000_company_quotation_pdf_template`, which carried over the removed Quotation Settings' choices). No FK: NULL or an inactive / deleted template = the module default |
 | `isActive` | BIT, default 1 | Inactive branches leave the dropdown; the principal is always active |
 | `sortOrder` | INT | Principal first, then branches in the order added |
 | `createdBy` / `updatedBy` / `createdAt` / `updatedAt` | | |
@@ -591,6 +590,22 @@ fields.
 
 Index `(companyId, sortOrder)`. Changes are audited on the company's `Company UPDATE` as one `bankAccounts` change
 ("HDFC Bank ••••5678 (default); …", account numbers masked).
+
+### 4.6d `CompanyPdfTemplate` (which Quotation PDF templates a company uses, Jira CRM-359)
+
+Migration `20270220090000_company_pdf_templates` (it moved each company's one `Company.quotationPdfTemplateId` of
+CRM-355 / CRM-358 into a row here and dropped that column). Many to many, edited in Admin › PDF Templates' Companies
+column (`PUT /api/pdf-templates/:id/companies`). A quotation's Print / PDF menu lists its issuing company's active
+templates (every active one when it has none) and starts on the module default when it is one of them, else the first
+by name.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `companyId` | NVARCHAR(50) FK → `Company` | PK part; cascade delete |
+| `templateId` | NVARCHAR(50) FK → `PdfTemplate` | PK part; cascade delete (templates are soft-deleted, so links to a deleted template stay but never print) |
+| `createdAt` | DATETIME2 | |
+
+Index `templateId`. Changes are audited per company as `Company UPDATE` (`quotationPdfTemplates: { added | removed }`).
 
 Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assignedTo`, city ids, scoped-list composites
 (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
@@ -2180,6 +2195,8 @@ Indexes: `(isActive, nextRunAt)` (the sweep), `(createdBy)` (a person's schedule
   in `Latin1_General_BIN2`, so comparing them with a table column needs `COLLATE DATABASE_DEFAULT` on both sides or
   SQL Server stops with error 468 (comparisons with string literals are fine). A database where it had failed runs
   `npx prisma migrate resolve --rolled-back 20270219090000_company_quotation_pdf_template`, then deploys again.
+- `20270220090000_company_pdf_templates` (CRM-359) moves `Company.quotationPdfTemplateId` into `CompanyPdfTemplate`
+  rows (templates that still exist) and drops the column.
 - `npm run seed` is idempotent: admin user, Nature of Call master, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
   `SEED_DEMO_DATA=true`.

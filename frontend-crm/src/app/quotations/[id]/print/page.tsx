@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -8,13 +8,13 @@ import { ROUTES } from '@/config/constants';
 import { LoadingScreen } from '@/components/common/LoadingScreen';
 import { PdfViewerPage } from '@/components/pdf/PdfViewerPage';
 import { pdfErrorMessage } from '@/components/pdf/usePdfActions';
-import { useSelectedPdfTemplate } from '@/components/pdf/useSelectedPdfTemplate';
+import { linkedTemplateChoices, useSelectedPdfTemplate } from '@/components/pdf/useSelectedPdfTemplate';
 import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import { useQuotation } from '@/hooks/queries/useQuotations';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { useCompanies } from '@/hooks/queries/useCompanySettings';
-import { companyQuotationPdfTemplate } from '@/types/companySettings.types';
+import { companyQuotationPdfTemplates } from '@/types/companySettings.types';
 
 const MODULE = 'QUOTATION' as const;
 
@@ -28,12 +28,15 @@ function QuotationPrintContent() {
 
     const templatesQuery = usePdfTemplates({ module: MODULE }, { enabled: isAuthenticated });
     const quotationQuery = useQuotation(id);
-    // No template in the link: the issuing company's (Company Details, CRM-355), once the quotation and the companies are known.
+    // No template in the link: one of the issuing company's (Admin › PDF Templates, CRM-359), once the quotation and the
+    // companies are known; the picker then lists only the company's templates.
     const linkTemplateId = searchParams.get('templateId');
     const companies = useCompanies({ enabled: isAuthenticated && !linkTemplateId });
-    const companyTemplateId = companyQuotationPdfTemplate(companies.data, quotationQuery.data?.company);
+    const company = quotationQuery.data?.company;
+    const linkedIds = useMemo(() => (linkTemplateId ? null : companyQuotationPdfTemplates(companies.data, company)), [linkTemplateId, companies.data, company]);
     const preferredKnown = Boolean(linkTemplateId) || (quotationQuery.isFetched && !companies.isPending);
-    const { selected, select } = useSelectedPdfTemplate(MODULE, templatesQuery.data, linkTemplateId ?? companyTemplateId);
+    const { templates, preferredId } = useMemo(() => linkedTemplateChoices(templatesQuery.data, linkedIds), [templatesQuery.data, linkedIds]);
+    const { selected, select } = useSelectedPdfTemplate(MODULE, templates, linkTemplateId ?? preferredId);
     const templateId = preferredKnown ? selected?.id : undefined;
 
     const [attempt, setAttempt] = useState(0);
@@ -113,7 +116,7 @@ function QuotationPrintContent() {
         <PdfViewerPage
             title={title}
             subtitle={subtitle}
-            templates={templatesQuery.data ?? []}
+            templates={templates ?? []}
             templateId={templateId}
             onTemplateChange={changeTemplate}
             pdfUrl={pdfUrl}

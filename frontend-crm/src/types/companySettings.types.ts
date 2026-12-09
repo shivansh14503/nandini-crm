@@ -84,8 +84,8 @@ export interface Company {
     /** An Indian state or union territory; the principal company's is the Company State. */
     state: string;
     postalCode: string;
-    /** The Quotation PDF template its quotations print with unless the user picks another; picked in Admin › PDF Templates (CRM-358). null = the default. */
-    quotationPdfTemplateId: string | null;
+    /** The Quotation PDF templates its quotations print with, picked in Admin › PDF Templates (CRM-359); empty = every active one. */
+    quotationPdfTemplateIds: string[];
     isActive: boolean;
     sortOrder: number;
     /** In the admin's order, inactive ones included. */
@@ -99,9 +99,9 @@ export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' |
     bankAccounts: SaveBankAccountPayload[];
 };
 
-/** The PDF template a quotation issued from `company` prints with unless the user picks another (matched by name like the server's findIssuer); null = the default. */
-export function companyQuotationPdfTemplate(companies: readonly Company[] | null | undefined, company: string | null | undefined): string | null {
+/** The Quotation PDF templates of the company a quotation is issued from (matched by name like the server's findIssuer); empty = every active one. */
+export function companyQuotationPdfTemplates(companies: readonly Company[] | null | undefined, company: string | null | undefined): string[] {
     const name = (company ?? '').trim().toLowerCase();
-    if (!name) return null;
-    return companies?.find((c) => c.companyName.trim().toLowerCase() === name)?.quotationPdfTemplateId ?? null;
+    if (!name) return [];
+    return companies?.find((c) => c.companyName.trim().toLowerCase() === name)?.quotationPdfTemplateIds ?? [];
 }

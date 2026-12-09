@@ -273,18 +273,20 @@ export const pdfTemplateService = {
     },
 
     /**
-     * The template to render: the explicit (active) one, else the record's preferred one while it is active (the
-     * issuing company's quotation template), else the module default, else the first active system template, else
-     * any active template. 404 when the module has none.
+     * The template to render: the explicit (active) one, else one of the record's preferred ones (the issuing
+     * company's quotation templates: the module default when it is one of them, else the first active by name), else
+     * the module default, else the first active system template, else any active template. 404 when the module has none.
      */
-    async resolveTemplate(module: PdfModule, templateId?: string, preferredTemplateId?: string | null): Promise<PdfTemplate> {
+    async resolveTemplate(module: PdfModule, templateId?: string, preferredTemplateIds: readonly string[] = []): Promise<PdfTemplate> {
         const base = { module, isDeleted: false, isActive: true } as const;
         if (templateId) {
             const row = await prisma.pdfTemplate.findFirst({ where: { ...base, id: templateId } });
             if (!row) throw HttpError.notFound('PDF template not found or inactive');
             return row;
         }
-        const preferred = preferredTemplateId ? await prisma.pdfTemplate.findFirst({ where: { ...base, id: preferredTemplateId } }) : null;
+        const preferred = preferredTemplateIds.length
+            ? await prisma.pdfTemplate.findFirst({ where: { ...base, id: { in: [...preferredTemplateIds] } }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }] })
+            : null;
         if (preferred) return preferred;
         const row =
             (await prisma.pdfTemplate.findFirst({ where: { ...base, isDefault: true } })) ??

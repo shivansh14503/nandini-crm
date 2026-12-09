@@ -5,6 +5,19 @@ import type { PdfModule, PdfTemplateListItem } from '@/types/pdfTemplate.types';
 import { readRememberedTemplate, rememberTemplate, subscribeRememberedTemplate } from './usePdfActions';
 
 /**
+ * The templates a record may print with and the one it starts on (a quotation's issuing company's, Admin › PDF
+ * Templates, CRM-359): its linked active templates, starting on the module default when it is one of them, else the
+ * first by name (the server's rule). No links, or none active: every active template, no preference.
+ */
+export function linkedTemplateChoices(templates: PdfTemplateListItem[] | undefined, linkedIds: readonly string[] | null | undefined) {
+    const all = templates ?? [];
+    const linked = linkedIds?.length ? all.filter((t) => linkedIds.includes(t.id)) : [];
+    if (linked.length === 0) return { templates, preferredId: null };
+    const preferred = linked.find((t) => t.isDefault) ?? [...linked].sort((a, b) => a.name.localeCompare(b.name))[0];
+    return { templates: linked, preferredId: preferred.id };
+}
+
+/**
  * The template to use for a module: the one picked here, else `explicitId` (e.g. `?templateId=`), else the
  * one remembered in this browser (if still active), else the module default, else the first active one.
  */
