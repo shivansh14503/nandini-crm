@@ -1,10 +1,10 @@
 import { newId, newTableCell, newTableRow } from './defaults.js';
 import { MAX_CELL_PARTS } from './lineItemEdits.js';
-import { TABLE_LIMITS, TABLE_ZONES, tableIssues, type TableCell, type TableGridProps, type TablePart, type TableZone } from './schema.js';
+import { TABLE_LIMITS, TABLE_ZONES, tableIssues, type TableCell, type TableGridProps, type TablePart, type TableRowRepeat, type TableZone } from './schema.js';
 
 /**
  * Edits of a Table block's grid made on the builder's page (Jira CRM-372): rows and columns added, removed and moved,
- * cells merged and split, column widths, a cell's text. Pure and in place on the props, so the builder runs them on a
+ * cells merged and split, column widths, a cell's text, which row repeats over a list (CRM-373). Pure and in place on the props, so the builder runs them on a
  * copy (to learn whether they apply and what to select) and the tests on plain objects. Every edit leaves a sound grid
  * (`tableIssues` empty) or changes nothing and says why.
  */
@@ -34,7 +34,9 @@ export type TableEdit =
     /** A cell of fixed text only (or empty) gets this text: one text part, keeping the first one's look. */
     | { kind: 'text'; cellId: string; text: string }
     /** Empties a cell (its fields, text and look). */
-    | { kind: 'clear'; cellId: string };
+    | { kind: 'clear'; cellId: string }
+    /** A body row repeats over a list (`null` = prints once). Only one row repeats. */
+    | { kind: 'repeat'; zone: TableZone; row: number; repeat: TableRowRepeat | null };
 
 export interface TableEditResult {
     /** False when the edit changed nothing. */
@@ -248,6 +250,7 @@ function moveRow(props: TableGridProps, zone: TableZone, from: number, toZone: T
     const index = Math.min(Math.max(to, 0), max);
     if (zone === toZone && index === from) return { changed: false };
     if (zone !== toZone && target.length >= TABLE_LIMITS[toZone]) return { changed: false, message: `The table's ${ZONE_NAMES[toZone]} has at most ${TABLE_LIMITS[toZone]} rows.` };
+    if (row.repeat && toZone !== 'body') return { changed: false, message: 'A row that repeats over a list stays in the body: turn its Repeat off first.' };
     if (zone !== 'body') {
         const grid = owners(props, zone);
         for (let c = 0; c < props.columns.length; c++) {
@@ -345,6 +348,27 @@ function columnWidths(props: TableGridProps, widths: readonly number[]): TableEd
     return { changed: true };
 }
 
+function setRepeat(props: TableGridProps, zone: TableZone, index: number, repeat: TableRowRepeat | null): TableEditResult {
+    const row = props[zone][index];
+    if (!row) return { changed: false };
+    if (!repeat) {
+        if (!row.repeat) return { changed: false };
+        if (row.cells.some((cell) => cell.parts.some((part) => part.kind === 'item'))) {
+            return { changed: false, message: 'This row prints fields of the list: remove them before it stops repeating.' };
+        }
+        const sums = TABLE_ZONES.some((z) => props[z].some((line) => line.cells.some((cell) => cell.parts.some((part) => part.kind === 'aggregate'))));
+        if (sums) return { changed: false, message: "The table adds up this row's entries: remove its sums before the row stops repeating." };
+        delete row.repeat;
+        return { changed: true };
+    }
+    if (zone !== 'body') return { changed: false, message: 'Only a body row can repeat over a list: move it to the body first.' };
+    if (props.body.some((line, r) => r !== index && line.repeat)) return { changed: false, message: 'Only one row of a table can repeat over a list.' };
+    const next = Object.fromEntries(Object.entries(repeat).filter(([, v]) => v !== undefined && v !== '')) as TableRowRepeat;
+    if (JSON.stringify(next) === JSON.stringify(row.repeat)) return { changed: false };
+    row.repeat = next;
+    return { changed: true };
+}
+
 function run(props: TableGridProps, edit: TableEdit): TableEditResult {
     switch (edit.kind) {
         case 'insertRow':
@@ -369,6 +393,8 @@ function run(props: TableGridProps, edit: TableEdit): TableEditResult {
             return setText(props, edit.cellId, edit.text);
         case 'clear':
             return clear(props, edit.cellId);
+        case 'repeat':
+            return setRepeat(props, edit.zone, edit.row, edit.repeat);
     }
 }
 

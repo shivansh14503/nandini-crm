@@ -169,7 +169,7 @@ describe('table editing on the page (CRM-372)', () => {
         assert.equal(apply(grid(), { kind: 'moveRow', zone: 'body', row: 0, toZone: 'head', to: 2 }).changed, true);
         const repeating = grid();
         repeating.body[0].repeat = { list: 'lineItems' };
-        assert.deepEqual(editTable(structuredClone(repeating), { kind: 'moveRow', zone: 'body', row: 0, toZone: 'foot', to: 0 }), { changed: false, message: 'Only a body row can repeat over a list.' });
+        assert.deepEqual(editTable(structuredClone(repeating), { kind: 'moveRow', zone: 'body', row: 0, toZone: 'foot', to: 0 }), { changed: false, message: 'A row that repeats over a list stays in the body: turn its Repeat off first.' });
     });
 
     it('merges right and down, joining what the cells print, and splits them again', () => {
@@ -221,6 +221,29 @@ describe('table editing on the page (CRM-372)', () => {
             [2, 33.5, 95],
         );
         assert.deepEqual(apply(props, { kind: 'columnWidths', widths: [50, 50] }), { changed: false });
+    });
+
+    it('makes a body row repeat over a list, one row only, and stops it only once nothing needs the list (CRM-373)', () => {
+        const props = grid();
+        assert.deepEqual(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: { list: 'gstRates', sortBy: undefined, emptyText: '' } }), { changed: true });
+        assert.deepEqual(props.body[1].repeat, { list: 'gstRates' }, 'empty options are left out');
+        assert.deepEqual(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: { list: 'gstRates' } }), { changed: false });
+        assert.equal(apply(props, { kind: 'repeat', zone: 'body', row: 0, repeat: { list: 'lineItems' } }).message, 'Only one row of a table can repeat over a list.');
+        assert.equal(apply(props, { kind: 'repeat', zone: 'head', row: 1, repeat: { list: 'lineItems' } }).message, 'Only a body row can repeat over a list: move it to the body first.');
+        assert.match(apply(props, { kind: 'moveRow', zone: 'body', row: 1, toZone: 'foot', to: 0 }).message ?? '', /stays in the body/);
+        assert.deepEqual(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: { list: 'gstRates', onlyWith: 'gstAmount', sortBy: 'taxableAmount', sortDir: 'desc', limit: 5, emptyText: 'No GST' } }), { changed: true });
+        assert.equal(props.body[1].repeat?.onlyWith, 'gstAmount');
+
+        const itemPart: TablePart = { id: 'i', kind: 'item', key: 'taxRate', label: '', ...look };
+        props.body[1].cells[0].parts = [itemPart];
+        assert.match(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: null }).message ?? '', /prints fields of the list/);
+        props.body[1].cells[0].parts = [];
+        props.foot = [row('f', [{ parts: [{ id: 's', kind: 'aggregate', fn: 'count', format: 'number', label: '', ...look }] }, '', ''])];
+        assert.match(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: null }).message ?? '', /remove its sums/);
+        props.foot = [];
+        assert.deepEqual(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: null }), { changed: true });
+        assert.equal(props.body[1].repeat, undefined);
+        assert.deepEqual(apply(props, { kind: 'repeat', zone: 'body', row: 1, repeat: null }), { changed: false });
     });
 
     it('edits a new Table block and the result still saves', () => {

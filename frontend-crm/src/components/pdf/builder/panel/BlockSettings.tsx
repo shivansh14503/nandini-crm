@@ -1047,7 +1047,7 @@ export function BlockSettings({ block }: { block: Block }) {
             content = <SignatureSettings block={block} {...common} />;
             break;
         case 'table':
-            content = <TableSettings block={block} disabled={disabled} accent={accent} />;
+            content = <TableSettings block={block} set={set as never} disabled={disabled} accent={accent} />;
             break;
     }
 

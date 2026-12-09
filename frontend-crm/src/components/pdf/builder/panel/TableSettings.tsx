@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
+import React, { useMemo, useState } from 'react';
+import { Box, Button, IconButton, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import FormatItalicRoundedIcon from '@mui/icons-material/FormatItalicRounded';
 import {
     MAX_CELL_PARTS,
     newTableAggregate,
@@ -17,43 +16,30 @@ import {
     type CellPartPlacement,
     type TableAggregate,
     type TableCell,
-    type TableCellStyle,
     type TableNumberFormat,
     type TablePart,
 } from '@/lib/pdf-document';
 import type { PdfFieldDefinition, PdfListDefinition } from '@/types/pdfTemplate.types';
-import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { tableCellActions, tableCellCaption, type TableActionGroup } from '../canvas/tableActions';
+import { tableCellActions, tableCellCaption } from '../canvas/tableActions';
 import { FieldPickerButton, PickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
 import { useTableEdit } from '../state/useTableEdit';
-import { ColorInput, Field, NumberInput, Segmented, SelectInput, TextInput } from './controls';
-import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect, toggleSx } from './partControls';
+import { Field, Segmented, SelectInput, TextInput } from './controls';
+import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect } from './partControls';
+import { TableLookSettings } from './TableLookSettings';
+import { applyTableStyle, headingSx, hintSx, smallButtonSx, TableActionButtons, TableStyleFields, twoColumnsSx, type SetTableProps } from './tablePanelParts';
+import { TableColumnSettings, TableRowSettings } from './TableRowColumnSettings';
 
 /**
- * Table settings (CRM-372): the selected cell's place, its row / column / merge actions (the toolbar's twins, for
- * touch and keyboard), what it prints (texts, record fields, fields of the repeating row's items, sums), reordered by
- * drag and drop, and its own look. Without a selected cell: how to start, and Add row / Add column.
+ * Table settings. With a cell selected on the page, four views: the cell (what it prints: texts, record fields, fields
+ * of the repeating row's items, sums, reordered by drag and drop; merges; its look) (CRM-372), its row and its column
+ * (CRM-373), and the whole table. Without one: how to start, and the table's look.
  */
 
-const AGGREGATE_LABELS: Record<TableAggregate, string> = { sum: 'Sum', count: 'Count', min: 'Lowest', max: 'Highest', avg: 'Average' };
-const ACTION_LABELS: Record<string, string> = {
-    rowAbove: 'Insert above',
-    rowBelow: 'Insert below',
-    rowDelete: 'Delete',
-    colLeft: 'Insert left',
-    colRight: 'Insert right',
-    colDelete: 'Delete',
-    mergeRight: 'Merge right',
-    mergeDown: 'Merge down',
-    split: 'Split',
-};
-const GROUP_LABELS: Record<TableActionGroup, string> = { row: 'Row', column: 'Column', merge: 'Cells' };
+type Scope = 'cell' | 'row' | 'column' | 'table';
 
-const hintSx = { fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' } as const;
-const headingSx = { fontSize: '0.72rem', fontWeight: 700, letterSpacing: 0.3, textTransform: 'uppercase', color: 'var(--mui-palette-text-secondary)' } as const;
-const smallButtonSx = { ...secondaryButtonSx, minHeight: 32, px: 1, fontSize: '0.74rem' } as const;
+const AGGREGATE_LABELS: Record<TableAggregate, string> = { sum: 'Sum', count: 'Count', min: 'Lowest', max: 'Highest', avg: 'Average' };
 
 /** Item fields that can be added up: numbers and amounts. */
 const summable = (list: PdfListDefinition | undefined) => (list?.fields ?? []).filter((f) => (f.type === 'number' || f.type === 'currency') && f.key !== 'rowNo');
@@ -79,10 +65,11 @@ function partName(part: TablePart, fields: PdfFieldDefinition[], list: PdfListDe
     }
 }
 
-export function TableSettings({ block, disabled, accent }: { block: BlockOf<'table'>; disabled: boolean; accent: string }) {
+export function TableSettings({ block, set, disabled, accent }: { block: BlockOf<'table'>; set: SetTableProps; disabled: boolean; accent: string }) {
     const { focusedItem, focusItem, edit } = useBuilder();
     const { registry } = useBuilderEnv();
     const tableEdit = useTableEdit();
+    const [scope, setScope] = useState<Scope>('cell');
     const p = block.props;
     const places = useMemo(() => tableCellPlaces(p), [p]);
     const cellId = focusedItem?.blockId === block.id && places.has(focusedItem.key) ? focusedItem.key : null;
@@ -92,23 +79,16 @@ export function TableSettings({ block, disabled, accent }: { block: BlockOf<'tab
     if (!cellId) {
         const firstCell = [...places.keys()][0];
         return (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                 <Typography sx={hintSx}>
-                    Click a cell on the page to choose what it prints. Double-click a cell, or select it and press Enter, to type its text. Drag the lines between columns to resize them.
+                    Click a cell on the page to choose what it prints, or to set up its row and column. Double-click a cell, or select it and press Enter, to type its text. Drag the lines between columns to resize them.
                 </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                    <Button size="small" startIcon={<AddRoundedIcon />} disabled={disabled} onClick={() => tableEdit(block.id, { kind: 'insertRow', zone: 'body', at: p.body.length })} sx={smallButtonSx}>
-                        Add row
+                {firstCell && (
+                    <Button size="small" onClick={() => focusItem(block.id, firstCell)} sx={{ ...smallButtonSx, alignSelf: 'flex-start' }}>
+                        Select the first cell
                     </Button>
-                    <Button size="small" startIcon={<AddRoundedIcon />} disabled={disabled} onClick={() => tableEdit(block.id, { kind: 'insertColumn', at: p.columns.length })} sx={smallButtonSx}>
-                        Add column
-                    </Button>
-                    {firstCell && (
-                        <Button size="small" onClick={() => focusItem(block.id, firstCell)} sx={smallButtonSx}>
-                            Select the first cell
-                        </Button>
-                    )}
-                </Box>
+                )}
+                <TableLookSettings blockId={block.id} props={p} set={set} disabled={disabled} accent={accent} />
             </Box>
         );
     }
@@ -135,19 +115,12 @@ export function TableSettings({ block, disabled, accent }: { block: BlockOf<'tab
             coalesceKey ? { coalesceKey: `${block.id}:${cellId}:${coalesceKey}` } : undefined,
         );
     const setPart = (index: number, recipe: (part: TablePart) => void, coalesceKey?: string) => setCell((c) => c.parts[index] && recipe(c.parts[index]), coalesceKey);
-    const setStyle = (recipe: (style: TableCellStyle) => void) =>
-        setCell((c) => {
-            const style = { ...c.style };
-            recipe(style);
-            const kept = Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined)) as TableCellStyle;
-            if (Object.keys(kept).length) c.style = kept;
-            else delete c.style;
-        });
     const addPart = (part: TablePart) => setCell((c) => void c.parts.push(part));
     const full = cell.parts.length >= MAX_CELL_PARTS;
     const sums = summable(list);
     const actions = tableCellActions(p, cellId);
-    const style = cell.style ?? {};
+
+    const scoped = { blockId: block.id, props: p, cellId, place, set, disabled, accent };
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
@@ -161,179 +134,116 @@ export function TableSettings({ block, disabled, accent }: { block: BlockOf<'tab
                     Done
                 </Button>
             </Box>
-
-            {!disabled && (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    {(['row', 'column', 'merge'] as const).map((group) => (
-                        <Box key={group} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                            <Typography sx={{ ...hintSx, width: 52, flexShrink: 0 }}>{GROUP_LABELS[group]}</Typography>
-                            {actions
-                                .filter((a) => a.group === group)
-                                .map((a) => (
-                                    <Button
-                                        key={a.id}
-                                        size="small"
-                                        title={a.label}
-                                        onClick={() => tableEdit(block.id, a.edit)}
-                                        sx={{ ...smallButtonSx, ...(a.danger ? { '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' } } : {}) }}
-                                    >
-                                        {ACTION_LABELS[a.id] ?? a.label}
-                                    </Button>
-                                ))}
-                        </Box>
-                    ))}
-                </Box>
-            )}
-
-            <Typography sx={headingSx}>Prints</Typography>
-            {cell.parts.length === 0 && <Typography sx={hintSx}>Nothing yet: add a text or a field.</Typography>}
-            {cell.parts.length > 0 && (
-                <DragList items={cell.parts} idOf={rowIdOf} disabled={disabled} gap={0.75} onReorder={(ids) => setCell((c) => reorderInPlace(c.parts, rowIdOf, ids))} rowSxOf={() => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.75, backgroundColor: 'var(--mui-palette-background-paper)' })}>
-                    {(part, i, handle) => {
-                        const { name, unknown } = partName(part, registry.fields, list);
-                        return (
-                            <>
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                    {handle}
-                                    <Typography title={name} sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: unknown ? 'normal' : 'nowrap', fontSize: '0.78rem', fontWeight: 600, color: unknown ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-900)' }}>
-                                        {name}
-                                    </Typography>
-                                    {i > 0 && (
-                                        <Box sx={{ width: 112, flexShrink: 0 }}>
-                                            <Segmented<CellPartPlacement>
-                                                value={part.placement}
-                                                onChange={(v) => setPart(i, (pt) => void (pt.placement = v))}
-                                                options={[
-                                                    { value: 'below', label: 'Below', title: 'On a line of its own' },
-                                                    { value: 'inline', label: 'Inline', title: 'On the same line, after a separator' },
-                                                ]}
-                                                disabled={disabled}
-                                                ariaLabel={`Where ${name} prints`}
-                                            />
+            <Segmented<Scope>
+                value={scope}
+                onChange={setScope}
+                options={[
+                    { value: 'cell', label: 'Cell', title: 'What this cell prints, and its look' },
+                    { value: 'row', label: 'Row', title: "This cell's row: heading, body or footer, repeat over a list, look" },
+                    { value: 'column', label: 'Column', title: "This cell's column: width and look" },
+                    { value: 'table', label: 'Table', title: 'The whole table: style, borders, colours' },
+                ]}
+                ariaLabel="Settings of the cell, its row, its column or the table"
+            />
+            {scope === 'row' && <TableRowSettings {...scoped} />}
+            {scope === 'column' && <TableColumnSettings {...scoped} />}
+            {scope === 'table' && <TableLookSettings blockId={block.id} props={p} set={set} disabled={disabled} accent={accent} />}
+            {scope === 'cell' && (
+                <>
+                    {!disabled && <TableActionButtons actions={actions} group="merge" label="Cells" onRun={(a) => tableEdit(block.id, a.edit)} />}
+                    <Typography sx={headingSx}>Prints</Typography>
+                    {cell.parts.length === 0 && <Typography sx={hintSx}>Nothing yet: add a text or a field.</Typography>}
+                    {cell.parts.length > 0 && (
+                        <DragList items={cell.parts} idOf={rowIdOf} disabled={disabled} gap={0.75} onReorder={(ids) => setCell((c) => reorderInPlace(c.parts, rowIdOf, ids))} rowSxOf={() => ({ ...rowSx, flexDirection: 'column', alignItems: 'stretch', gap: 0.75, backgroundColor: 'var(--mui-palette-background-paper)' })}>
+                            {(part, i, handle) => {
+                                const { name, unknown } = partName(part, registry.fields, list);
+                                return (
+                                    <>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                            {handle}
+                                            <Typography title={name} sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: unknown ? 'normal' : 'nowrap', fontSize: '0.78rem', fontWeight: 600, color: unknown ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-900)' }}>
+                                                {name}
+                                            </Typography>
+                                            {i > 0 && (
+                                                <Box sx={{ width: 112, flexShrink: 0 }}>
+                                                    <Segmented<CellPartPlacement>
+                                                        value={part.placement}
+                                                        onChange={(v) => setPart(i, (pt) => void (pt.placement = v))}
+                                                        options={[
+                                                            { value: 'below', label: 'Below', title: 'On a line of its own' },
+                                                            { value: 'inline', label: 'Inline', title: 'On the same line, after a separator' },
+                                                        ]}
+                                                        disabled={disabled}
+                                                        ariaLabel={`Where ${name} prints`}
+                                                    />
+                                                </Box>
+                                            )}
+                                            <IconButton size="small" aria-label={`Remove ${name} from this cell`} title="Remove from this cell" disabled={disabled} onClick={() => setCell((c) => void c.parts.splice(i, 1))} sx={removeButtonSx}>
+                                                <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                                            </IconButton>
                                         </Box>
-                                    )}
-                                    <IconButton size="small" aria-label={`Remove ${name} from this cell`} title="Remove from this cell" disabled={disabled} onClick={() => setCell((c) => void c.parts.splice(i, 1))} sx={removeButtonSx}>
-                                        <CloseRoundedIcon sx={{ fontSize: 15 }} />
-                                    </IconButton>
-                                </Box>
-                                <PartBody part={part} index={i} setPart={setPart} disabled={disabled} fields={registry.fields} list={list} name={name} />
-                                {i > 0 && part.placement === 'inline' && (
-                                    <Field label="After">
-                                        <SeparatorSelect
-                                            value={part.separator}
-                                            onChange={(value) =>
-                                                setPart(i, (pt) => {
-                                                    if (value === undefined) delete pt.separator;
-                                                    else pt.separator = value;
-                                                })
-                                            }
-                                            disabled={disabled}
-                                            ariaLabel={`What goes before ${name}`}
-                                        />
-                                    </Field>
-                                )}
-                                <PartLookRow look={part} onChange={(recipe, key) => setPart(i, (pt) => recipe(pt), key)} name={name} accent={accent} disabled={disabled} coalesceKey={`size-${part.id}`} />
-                            </>
-                        );
-                    }}
-                </DragList>
-            )}
-            {!full && !disabled && (
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                    <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => addPart(newTableText('Text'))} sx={smallButtonSx}>
-                        Text
-                    </Button>
-                    <FieldPickerButton fields={registry.fields} label="Field" variant="compact" onPick={(f) => addPart(newTableField(f.path))} />
-                    {inRepeat && list && (
-                        <PickerButton
-                            options={list.fields.map((f) => ({ key: f.key, label: f.label, group: list.label }))}
-                            label={`${list.label} field`}
-                            icon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
-                            placeholder={`Search ${list.label} fields…`}
-                            variant="compact"
-                            onPick={(o) => addPart(newTableItem(o.key))}
-                        />
-                    )}
-                    {!inRepeat && list && (
-                        <PickerButton
-                            options={[
-                                { key: '', label: `Count of ${list.label}`, group: 'Count' },
-                                ...sums.map((f) => ({ key: f.key, label: `Sum of ${f.label}`, group: 'Add up' })),
-                            ]}
-                            label="Sum or count"
-                            icon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
-                            placeholder="Search fields to add up…"
-                            variant="compact"
-                            onPick={(o) => {
-                                const f = sums.find((x) => x.key === o.key);
-                                addPart(f ? newTableAggregate('sum', f.key, f.type === 'currency' ? 'currency' : 'number') : newTableAggregate('count', undefined, 'number'));
+                                        <PartBody part={part} index={i} setPart={setPart} disabled={disabled} fields={registry.fields} list={list} name={name} />
+                                        {i > 0 && part.placement === 'inline' && (
+                                            <Field label="After">
+                                                <SeparatorSelect
+                                                    value={part.separator}
+                                                    onChange={(value) =>
+                                                        setPart(i, (pt) => {
+                                                            if (value === undefined) delete pt.separator;
+                                                            else pt.separator = value;
+                                                        })
+                                                    }
+                                                    disabled={disabled}
+                                                    ariaLabel={`What goes before ${name}`}
+                                                />
+                                            </Field>
+                                        )}
+                                        <PartLookRow look={part} onChange={(recipe, key) => setPart(i, (pt) => recipe(pt), key)} name={name} accent={accent} disabled={disabled} coalesceKey={`size-${part.id}`} />
+                                    </>
+                                );
                             }}
-                        />
+                        </DragList>
                     )}
-                </Box>
-            )}
-            {full && <Typography sx={hintSx}>A cell prints at most {MAX_CELL_PARTS} texts and fields.</Typography>}
+                    {!full && !disabled && (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                            <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => addPart(newTableText('Text'))} sx={smallButtonSx}>
+                                Text
+                            </Button>
+                            <FieldPickerButton fields={registry.fields} label="Field" variant="compact" onPick={(f) => addPart(newTableField(f.path))} />
+                            {inRepeat && list && (
+                                <PickerButton
+                                    options={list.fields.map((f) => ({ key: f.key, label: f.label, group: list.label }))}
+                                    label={`${list.label} field`}
+                                    icon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
+                                    placeholder={`Search ${list.label} fields…`}
+                                    variant="compact"
+                                    onPick={(o) => addPart(newTableItem(o.key))}
+                                />
+                            )}
+                            {!inRepeat && list && (
+                                <PickerButton
+                                    options={[
+                                        { key: '', label: `Count of ${list.label}`, group: 'Count' },
+                                        ...sums.map((f) => ({ key: f.key, label: `Sum of ${f.label}`, group: 'Add up' })),
+                                    ]}
+                                    label="Sum or count"
+                                    icon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
+                                    placeholder="Search fields to add up…"
+                                    variant="compact"
+                                    onPick={(o) => {
+                                        const f = sums.find((x) => x.key === o.key);
+                                        addPart(f ? newTableAggregate('sum', f.key, f.type === 'currency' ? 'currency' : 'number') : newTableAggregate('count', undefined, 'number'));
+                                    }}
+                                />
+                            )}
+                        </Box>
+                    )}
+                    {full && <Typography sx={hintSx}>A cell prints at most {MAX_CELL_PARTS} texts and fields.</Typography>}
 
-            <Typography sx={headingSx}>Cell look</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.75 }}>
-                <Field label="Align">
-                    <SelectInput
-                        value={style.align ?? 'default'}
-                        onChange={(v) => setStyle((s) => void (s.align = v === 'default' ? undefined : v))}
-                        options={[
-                            { value: 'default', label: 'As its column' },
-                            { value: 'left', label: 'Left' },
-                            { value: 'center', label: 'Centre' },
-                            { value: 'right', label: 'Right' },
-                        ]}
-                        disabled={disabled}
-                        ariaLabel="Cell alignment"
-                    />
-                </Field>
-                <Field label="Vertical">
-                    <SelectInput
-                        value={style.valign ?? 'default'}
-                        onChange={(v) => setStyle((s) => void (s.valign = v === 'default' ? undefined : v))}
-                        options={[
-                            { value: 'default', label: 'As its row' },
-                            { value: 'top', label: 'Top' },
-                            { value: 'middle', label: 'Middle' },
-                            { value: 'bottom', label: 'Bottom' },
-                        ]}
-                        disabled={disabled}
-                        ariaLabel="Cell vertical alignment"
-                    />
-                </Field>
-                <Field label="Background">
-                    <ColorInput value={style.background} onChange={(v) => setStyle((s) => void (s.background = v))} accent={accent} disabled={disabled} ariaLabel="Cell background" />
-                </Field>
-                <Field label="Text colour">
-                    <ColorInput value={style.color} onChange={(v) => setStyle((s) => void (s.color = v))} accent={accent} disabled={disabled} ariaLabel="Cell text colour" />
-                </Field>
-                <Field label="Weight">
-                    <SelectInput
-                        value={style.bold === undefined ? 'default' : style.bold ? 'bold' : 'regular'}
-                        onChange={(v) => setStyle((s) => void (s.bold = v === 'default' ? undefined : v === 'bold'))}
-                        options={[
-                            { value: 'default', label: 'As its row' },
-                            { value: 'bold', label: 'Bold' },
-                            { value: 'regular', label: 'Regular' },
-                        ]}
-                        disabled={disabled}
-                        ariaLabel="Cell text weight"
-                    />
-                </Field>
-                <Field label="Size">
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <NumberInput value={style.sizePct} onChange={(v) => setStyle((s) => void (s.sizePct = v))} min={50} max={200} step={5} unit="%" optional disabled={disabled} ariaLabel="Cell text size" width={96} />
-                        <Tooltip title="Italic" arrow>
-                            <IconButton size="small" aria-label="Cell italic" aria-pressed={Boolean(style.italic)} disabled={disabled} onClick={() => setStyle((s) => void (s.italic = s.italic ? undefined : true))} sx={toggleSx(Boolean(style.italic))}>
-                                <FormatItalicRoundedIcon sx={{ fontSize: 17 }} />
-                            </IconButton>
-                        </Tooltip>
-                    </Box>
-                </Field>
-            </Box>
+                    <Typography sx={headingSx}>Cell look</Typography>
+                    <TableStyleFields style={cell.style ?? {}} onChange={(recipe, key) => setCell((c) => applyTableStyle(c, recipe), key)} inherit="As its row" name="Cell" accent={accent} disabled={disabled} />
+                </>
+            )}
         </Box>
     );
 }
@@ -381,7 +291,7 @@ function PartBody({
                 </Field>
             )}
             {part.kind === 'aggregate' && (
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.75 }}>
+                <Box sx={twoColumnsSx}>
                     <Field label="Work out">
                         <SelectInput<TableAggregate>
                             value={part.fn}
@@ -424,7 +334,7 @@ function PartBody({
                     )}
                 </Box>
             )}
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.75 }}>
+            <Box sx={twoColumnsSx}>
                 <Field label="Label before it">
                     <TextInput value={part.label} onChange={(v) => setPart(index, (pt) => pt.kind !== 'text' && void (pt.label = v), `label-${part.id}`)} disabled={disabled} placeholder="e.g. Total: " ariaLabel={`${name} label`} maxLength={40} />
                 </Field>

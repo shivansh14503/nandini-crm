@@ -163,19 +163,50 @@ export const newTableCell = (parts: TablePart[] = []): TableCell => ({ id: newId
 /** A row of empty cells, one per column. */
 export const newTableRow = (columnCount: number): TableRow => ({ id: newId('r'), cells: Array.from({ length: columnCount }, () => newTableCell()) });
 
+type TableProps = BlockOf<'table'>['props'];
+
+/** The parts of a Table's look a style preset sets (CRM-373). */
+export type TableLook = Pick<TableProps, 'borders' | 'borderColor' | 'headBackground' | 'headColor' | 'footBackground' | 'zebra'>;
+
+export interface TableStylePreset {
+    key: string;
+    label: string;
+    look: TableLook;
+}
+
+/** Ready-made looks for a Table; the first is a new table's. A preset sets every one of these props (omitted = none). */
+export const TABLE_STYLE_PRESETS: readonly TableStylePreset[] = [
+    { key: 'accent', label: 'Accent heading', look: { borders: 'grid', borderColor: '#cbd5e1', headBackground: 'accent', headColor: '#ffffff', zebra: false } },
+    { key: 'lines', label: 'Lines', look: { borders: 'rows', borderColor: '#cbd5e1', headColor: 'accent', zebra: false } },
+    { key: 'striped', label: 'Striped', look: { borders: 'rows', borderColor: '#e2e8f0', headBackground: '#f1f5f9', headColor: '#0f172a', footBackground: '#f1f5f9', zebra: true } },
+    { key: 'boxed', label: 'Boxed', look: { borders: 'outer', borderColor: '#94a3b8', headBackground: '#f1f5f9', headColor: '#0f172a', footBackground: '#f8fafc', zebra: false } },
+    { key: 'grid', label: 'Plain grid', look: { borders: 'grid', borderColor: '#94a3b8', zebra: false } },
+    { key: 'none', label: 'No lines', look: { borders: 'none', borderColor: '#cbd5e1', headColor: 'accent', zebra: false } },
+];
+
+const TABLE_LOOK_KEYS = ['borders', 'borderColor', 'headBackground', 'headColor', 'footBackground', 'zebra'] as const;
+
+/** Gives a table a preset's look (in place). */
+export function applyTableStylePreset(props: TableProps, preset: TableStylePreset): void {
+    for (const key of TABLE_LOOK_KEYS) {
+        const value = preset.look[key];
+        if (value === undefined) delete props[key];
+        else (props as Record<string, unknown>)[key] = value;
+    }
+}
+
+/** The preset a table's look matches, if any. */
+export const tableStylePresetOf = (props: TableProps): TableStylePreset | undefined => TABLE_STYLE_PRESETS.find((preset) => TABLE_LOOK_KEYS.every((key) => props[key] === preset.look[key]));
+
 /** A new Table block's grid: a heading row and two empty rows over three columns, drawn like the Line items table. */
-function newTableProps(): BlockOf<'table'>['props'] {
+function newTableProps(): TableProps {
     const head: TableRow = { id: newId('r'), cells: ['Heading 1', 'Heading 2', 'Heading 3'].map((text) => newTableCell([newTableText(text)])) };
     return {
         columns: Array.from({ length: 3 }, () => ({ id: newId('k') })),
         head: [head],
         body: [newTableRow(3), newTableRow(3)],
         foot: [],
-        borders: 'grid',
-        borderColor: '#cbd5e1',
-        headBackground: 'accent',
-        headColor: '#ffffff',
-        zebra: false,
+        ...TABLE_STYLE_PRESETS[0].look,
         fontSize: 0,
         cellPadding: 1.5,
         repeatHead: true,
