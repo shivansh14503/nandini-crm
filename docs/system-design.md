@@ -2752,6 +2752,12 @@ flowchart LR
   name, address (street, "City - PIN", State), phone, email, GSTIN, website, plus `companyPan` / `companyState`. A
   blank detail, or a quotation whose Issuing Company is none of our companies, falls back to the template theme's
   company details. The builder canvas does the same (`contextWithTheme`, keyed on `company.fromCompanyDetails`).
+- **Empty line-item columns (CRM-347):** each Line items column has a "Hide when empty" option (`hideIfEmpty`;
+  omitted = on for Description, Note and Discount, off for the rest, so older templates hide them too). A column
+  that is blank, `-` or zero on every line item is left out of the table in the PDF and the builder canvas alike
+  (`columnHidesWhenEmpty` / `isEmptyCell` in `render.ts`); the table stays 100% wide, so the other columns take the
+  space. A table with no line items keeps all its headings. The block's own "Hide when empty" still drops the whole
+  table when there are no line items.
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link

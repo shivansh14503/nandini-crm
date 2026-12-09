@@ -1,4 +1,5 @@
 import type { Band, Block, BlockOf, Box, Column, PdfDocument, RichMark, RichText, Section, Style, Theme } from './schema.js';
+import { columnHidesWhenEmpty } from './schema.js';
 
 /**
  * PdfDocument + record context → HTML. The server feeds the result to Chromium; the builder canvas renders each
@@ -178,12 +179,24 @@ function imageHtml(src: string | null, widthMm: number, heightMm: number, alt: s
 const chargesGst = (ctx: RenderContext): boolean => !(isRecord(ctx.totals) && ctx.totals.chargesGst === false);
 const GST_TOTAL_ROWS: readonly string[] = ['taxes', 'totalTax'];
 
+/** True when a line item has nothing to show in a column: no value, a blank or "-" text, or zero. */
+function isEmptyCell(item: Record<string, unknown>, key: string): boolean {
+    const value = item[key];
+    if (value === null || value === undefined || value === 0) return true;
+    if (typeof value === 'string' && value.trim() === '') return true;
+    const formatted = item[`${key}Formatted`];
+    return typeof formatted === 'string' && (formatted.trim() === '' || formatted.trim() === '-');
+}
+
 function lineItemsHtml(block: BlockOf<'lineItems'>, ctx: RenderContext, theme: Theme): BlockRender {
     const p = block.props;
     const visible = p.columns.filter((c) => c.visible && (c.key !== 'taxRate' || chargesGst(ctx)));
     const underName = p.descriptionUnderName && visible.some((c) => c.key === 'description') && visible.some((c) => c.key === 'productName');
-    const columns = underName ? visible.filter((c) => c.key !== 'description') : visible;
     const items = Array.isArray(ctx.lineItems) ? (ctx.lineItems as Record<string, unknown>[]) : [];
+    // A column set to hide when empty drops out when no line item has a value in it (CRM-347): blank, "-" or zero.
+    const columns = (underName ? visible.filter((c) => c.key !== 'description') : visible).filter(
+        (c) => !items.length || !columnHidesWhenEmpty(c) || items.some((item) => !isEmptyCell(item, c.key)),
+    );
     const border = resolveColor(p.borderColor, theme) ?? BORDER;
     const cellBorder = p.borders === 'grid' ? `border:1px solid ${border};` : p.borders === 'rows' ? `border-bottom:1px solid ${border};` : '';
     const font = p.fontSize ? `font-size:${num(p.fontSize)}pt;` : '';

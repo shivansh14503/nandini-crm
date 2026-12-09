@@ -204,7 +204,16 @@ const lineItemColumnSchema = z.object({
     /** Percent of the table width; omitted = share the remaining width. */
     widthPct: z.number().min(2).max(90).optional(),
     align: z.enum(['left', 'center', 'right']),
+    /** Leave the column out when it is empty on every line item (CRM-347); omitted = the key's default. */
+    hideIfEmpty: z.boolean().optional(),
 });
+type LineItemColumn = z.infer<typeof lineItemColumnSchema>;
+
+/** Columns that hide when empty unless the template says otherwise (templates saved before CRM-347 included). */
+const HIDE_EMPTY_BY_DEFAULT: ReadonlySet<string> = new Set(['description', 'note', 'discount']);
+
+/** Whether a line-item column is left out when every line item has nothing in it. */
+export const columnHidesWhenEmpty = (col: Pick<LineItemColumn, 'key' | 'hideIfEmpty'>): boolean => col.hideIfEmpty ?? HIDE_EMPTY_BY_DEFAULT.has(col.key);
 
 export const TOTAL_ROW_KEYS = ['totalAmount', 'totalDiscount', 'lumpSumDiscount', 'subtotal', 'actualBeforeTax', 'taxes', 'totalTax', 'roundOffAmount', 'grandTotal'] as const;
 const totalRowSchema = z.object({ key: z.enum(TOTAL_ROW_KEYS), label: shortText(60), visible: z.boolean(), hideIfZero: z.boolean() });
