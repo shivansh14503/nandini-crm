@@ -35,6 +35,7 @@ import {
     type AutoAssignModule,
 } from '@/types/autoAssignment.types';
 import { ConditionBuilder } from '@/components/settings/conditions/ConditionBuilder';
+import { keyedOption } from '@/components/common/keyedOption';
 
 const labelSx = { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.75 } as const;
 
@@ -164,6 +165,7 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
                             value={userOption(draft.assignee)}
                             getOptionLabel={(u) => u.name || u.username}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
+                            renderOption={(props, u) => keyedOption(props, u.username, u.name || u.username)}
                             onChange={(_, u) => set({ assignee: u?.username ?? null })}
                             renderInput={(params) => <TextField {...params} label="Person" error={touched && Boolean(targetIssue)} helperText={touched ? targetIssue : null} sx={inputSx} />}
                         />
@@ -176,6 +178,7 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
                                 value={draft.pool.users.map((u) => userOption(u) ?? { username: u, name: u } as (typeof users)[number])}
                                 getOptionLabel={(u) => (u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username)}
                                 isOptionEqualToValue={(a, b) => a.username === b.username}
+                                renderOption={(props, u) => keyedOption(props, u.username, u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username)}
                                 onChange={(_, next) => set({ pool: { ...draft.pool, users: next.map((u) => u.username) } })}
                                 renderInput={(params) => <TextField {...params} label="People" sx={inputSx} />}
                             />
@@ -187,6 +190,7 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
                                 value={draft.pool.groupIds.map((id) => groupOptions.find((g) => g.id === id) ?? { id, name: `Group ${id}`, isActive: true, parentId: null, members: 0 })}
                                 getOptionLabel={(g) => `${g.name}${g.isActive ? '' : ' (archived)'} · ${g.members} ${g.members === 1 ? 'member' : 'members'}`}
                                 isOptionEqualToValue={(a, b) => a.id === b.id}
+                                renderOption={(props, g) => keyedOption(props, g.id, `${g.name}${g.isActive ? '' : ' (archived)'} · ${g.members} ${g.members === 1 ? 'member' : 'members'}`)}
                                 onChange={(_, next) => set({ pool: { ...draft.pool, groupIds: next.map((g) => g.id) } })}
                                 renderInput={(params) => <TextField {...params} label="Security groups (with their sub-groups)" sx={inputSx} />}
                             />

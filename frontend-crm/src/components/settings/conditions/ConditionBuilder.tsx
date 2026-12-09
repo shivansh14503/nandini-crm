@@ -15,6 +15,7 @@ import {
     type ConditionOperator,
     type ConditionRule,
 } from '@/lib/conditions/conditions';
+import { keyedOption } from '@/components/common/keyedOption';
 
 /** The "changed" tests: only rules that run on updates offer them (auto-assignment runs on create, workflows on updates too). */
 const CHANGE_OPS: ReadonlySet<ConditionOperator> = new Set(['changed', 'changed_to', 'changed_from']);
@@ -182,6 +183,7 @@ function ConditionRow({
                     disabled={disabled}
                     getOptionLabel={(f) => f.label}
                     isOptionEqualToValue={(a, b) => a.key === b.key}
+                    renderOption={(props, f) => keyedOption(props, f.key, f.label)}
                     onChange={(_, next) => next && onChange(newCondition(next, allowChanges))}
                     renderInput={(params) => <TextField {...params} placeholder="Field" sx={inputSx} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Field' } }} />}
                     sx={{ minWidth: 0 }}
@@ -247,6 +249,7 @@ function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; 
                 disabled={disabled}
                 getOptionLabel={(o) => o.label}
                 isOptionEqualToValue={(a, b) => a.value.toLowerCase() === b.value.toLowerCase()}
+                renderOption={(props, o) => keyedOption(props, o.value, o.label)}
                 onChange={(_, next) => onChange({ ...rule, values: next.map((o) => o.value) })}
                 renderInput={(params) => <TextField {...params} placeholder={picked.length ? '' : 'Pick values'} sx={inputSx} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Values' } }} />}
             />

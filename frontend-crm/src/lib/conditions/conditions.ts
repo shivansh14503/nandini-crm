@@ -191,6 +191,8 @@ export interface FormFieldLike {
     fieldType: string;
     isActive: boolean;
     dropdownCategoryKey?: string | null;
+    /** The form section; names fields that share a label ("Country (Billing Address)"). */
+    sectionLabel?: string | null;
 }
 
 /** The parts of a dropdown the engine needs. */
@@ -218,11 +220,33 @@ export function conditionKindOf(fieldType: string, hasDropdown: boolean): Condit
     return undefined;
 }
 
+/** "BILLING ADDRESS" → "Billing Address"; a section label already in mixed case stays as it is. */
+const sectionTitle = (label: string): string =>
+    label === label.toUpperCase() ? label.toLowerCase().replace(/(^|[\s/(-])\p{L}/gu, (m) => m.toUpperCase()) : label;
+
+/**
+ * Labels that tell a list of form fields apart: a label two fields share gets the field's section,
+ * "Country (Billing Address)" and "Country (Shipping Address)"; the rest stay as they are. By field key. Field pickers
+ * (rule conditions, workflow and mass update "Set a field") use it so the same name never shows twice.
+ */
+export function distinctFieldLabels(fields: readonly Pick<FormFieldLike, 'fieldKey' | 'label' | 'sectionLabel'>[]): Map<string, string> {
+    const count = new Map<string, number>();
+    for (const f of fields) count.set(f.label.trim().toLowerCase(), (count.get(f.label.trim().toLowerCase()) ?? 0) + 1);
+    return new Map(
+        fields.map((f) => {
+            const section = f.sectionLabel?.trim();
+            const shared = (count.get(f.label.trim().toLowerCase()) ?? 0) > 1;
+            return [f.fieldKey, shared && section ? `${f.label} (${sectionTitle(section)})` : f.label];
+        }),
+    );
+}
+
 /**
  * The fields a module's rules can test: its active Form Builder fields (custom fields included), then the record
  * fields every module has (Date Created, Date Modified, Created By, Age, Unmodified Since). `users` are the options
  * of user fields (Assigned To, Created By); without them those fields are text. The caller's `getValue` resolves
- * `ageDays` / `unmodifiedDays` (whole days since createdAt / updatedAt).
+ * `ageDays` / `unmodifiedDays` (whole days since createdAt / updatedAt). Fields that share a label (the Country of the
+ * billing and of the shipping address) carry their section in it: "Country (Billing Address)".
  */
 export function conditionFieldsFromForm(
     fields: readonly FormFieldLike[],
@@ -249,6 +273,9 @@ export function conditionFieldsFromForm(
         }
         out.push(field);
     }
+    const listed = new Set(out.map((f) => f.key));
+    const labels = distinctFieldLabels(fields.filter((f) => listed.has(f.fieldKey)));
+    for (const f of out) f.label = labels.get(f.key) ?? f.label;
     const has = new Set(out.map((f) => f.key));
     const record: ConditionField[] = [
         { key: 'createdAt', label: 'Date Created', kind: 'date' },

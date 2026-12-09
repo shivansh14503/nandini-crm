@@ -1,5 +1,6 @@
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { HttpError } from '../../utils/httpError.js';
+import { distinctFieldLabels } from '../conditions/core/conditions.js';
 import type { MassModuleKey } from './massAction.modules.js';
 
 /**
@@ -211,14 +212,19 @@ export function massSettableFieldDefs(module: MassModuleKey, configs: FormConfig
 }
 
 export function massSettableFields(module: MassModuleKey, configs: FormConfigsPayload): MassFieldDto[] {
-    return massSettableFieldDefs(module, configs).map((f) => ({
-        key: f.fieldKey,
-        label: f.label,
-        fieldType: f.fieldType,
-        isCustom: !f.isSystem,
-        isRequired: f.isRequired,
-        dropdownCategoryKey: f.dropdownCategoryKey,
-    }));
+    const defs = massSettableFieldDefs(module, configs);
+    // Two fields named alike (billing and shipping Country) carry their section.
+    const labels = distinctFieldLabels(defs);
+    return defs
+        .map((f) => ({
+            key: f.fieldKey,
+            label: labels.get(f.fieldKey) ?? f.label,
+            fieldType: f.fieldType,
+            isCustom: !f.isSystem,
+            isRequired: f.isRequired,
+            dropdownCategoryKey: f.dropdownCategoryKey,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** The label of the module's owner field ("Assigned To", "Contract Manager"); null when it has none (products). */
