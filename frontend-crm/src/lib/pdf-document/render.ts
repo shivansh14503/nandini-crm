@@ -469,8 +469,16 @@ function formatAggregate(value: number, part: Extract<TablePart, { kind: 'aggreg
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
 
+/** A value part's label, in its own colour / weight when it has one. */
+function tablePartLabel(part: Exclude<TablePart, { kind: 'text' }>, theme: Theme): string {
+    if (!part.label) return '';
+    const color = resolveColor(part.labelColor, theme);
+    const css = `${color ? `color:${color};` : ''}${part.labelBold === undefined ? '' : `font-weight:${part.labelBold ? 700 : 400};`}`;
+    return css ? `<span style="${css}">${escapeHtml(part.label)}</span>` : escapeHtml(part.label);
+}
+
 /** What a table cell part prints (escaped), '' when it has nothing; `placeholder` marks an empty record field in the builder. */
-function tablePartText(part: TablePart, ctx: RenderContext, item: ListItem | null, items: readonly ListItem[], opts: RenderOptions): string {
+function tablePartText(part: TablePart, ctx: RenderContext, item: ListItem | null, items: readonly ListItem[], theme: Theme, opts: RenderOptions): string {
     let value = '';
     switch (part.kind) {
         case 'text':
@@ -487,8 +495,8 @@ function tablePartText(part: TablePart, ctx: RenderContext, item: ListItem | nul
             break;
         }
     }
-    if (value) return `${escapeHtml(part.label)}${value}`;
-    if (part.fallback) return `${escapeHtml(part.label)}${escapeHtml(part.fallback)}`;
+    if (value) return `${tablePartLabel(part, theme)}${value}`;
+    if (part.fallback) return `${tablePartLabel(part, theme)}${escapeHtml(part.fallback)}`;
     if (opts.mode === 'editor' && part.kind === 'field') return placeholder(opts.fieldLabel?.(part.path) ?? part.path);
     if (opts.mode === 'editor' && part.kind === 'item' && !item) return placeholder(part.key);
     return '';
@@ -498,7 +506,7 @@ function tablePartText(part: TablePart, ctx: RenderContext, item: ListItem | nul
 function tableCellContent(cell: TableCell, ctx: RenderContext, item: ListItem | null, items: readonly ListItem[], theme: Theme, opts: RenderOptions): string {
     let html = '';
     for (const part of cell.parts) {
-        const text = tablePartText(part, ctx, item, items, opts);
+        const text = tablePartText(part, ctx, item, items, theme, opts);
         if (!text) continue;
         const color = resolveColor(part.color, theme);
         const css = `${color ? `color:${color};` : ''}${part.sizePct !== 100 ? `font-size:${num(part.sizePct / 100)}em;` : ''}${part.bold ? 'font-weight:700;' : ''}${part.italic ? 'font-style:italic;' : ''}`;
@@ -510,6 +518,32 @@ function tableCellContent(cell: TableCell, ctx: RenderContext, item: ListItem | 
 }
 
 const ZEBRA = '#f8fafc';
+
+/** A context value as it is (the number behind a `…Formatted` text), for "Hide this row when zero". */
+function rawValue(ctx: RenderContext, path: string): unknown {
+    let current: unknown = ctx;
+    for (const part of path.split('.')) {
+        if (!isRecord(current) || !Object.prototype.hasOwnProperty.call(current, part)) return undefined;
+        current = current[part];
+    }
+    return current;
+}
+
+/** Whether a record field or sum of a row prints nothing ("" or "-"), or with `zero` also a zero amount (CRM-374). */
+function tableValueBlank(part: TablePart, ctx: RenderContext, items: readonly ListItem[], zero: boolean): boolean {
+    if (part.kind === 'field') {
+        const value = getValue(ctx, part.path).trim();
+        if (value === '' || value === '-') return true;
+        if (!zero) return false;
+        const raw = rawValue(ctx, part.path.endsWith('Formatted') ? part.path.slice(0, -'Formatted'.length) : part.path);
+        return raw === 0;
+    }
+    if (part.kind === 'aggregate') {
+        const result = tableAggregate(part.fn, part.key, items);
+        return result === null || (zero && result === 0);
+    }
+    return true;
+}
 
 function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
     const p = block.props;
@@ -555,12 +589,34 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
         return `<tr${editor ? ` data-row="${escapeHtml(row.id)}"` : ''} style="break-inside:avoid;page-break-inside:avoid">${cells}</tr>`;
     };
 
+    /** Body rows printed (a repeating row counts once per item): none = the block is empty (Hide when empty). */
+    let bodyRows = 0;
     const zoneRows = (zone: TableZone): string => {
         const rows = p[zone];
         const grid = tableZoneGrid(zone, rows, columnCount);
+        // Rows a merged cell runs down over always print, so the merge keeps its shape.
+        const merged = new Set<number>();
+        grid.forEach((line, ri) =>
+            line.forEach((cell) => {
+                for (let k = 1; k < (cell?.rowSpan ?? 1); k++) merged.add(ri).add(ri + k);
+            }),
+        );
+        /** "Hide this row" (CRM-374): in the PDF a row whose record fields and sums all print nothing (or zero) is left out. */
+        const hidden = (row: TableRow, ri: number): boolean => {
+            if (!row.hideWhen || row.repeat || editor || merged.has(ri)) return false;
+            const values = grid[ri].flatMap((cell) => cell?.parts ?? []).filter((part) => part.kind === 'field' || part.kind === 'aggregate');
+            return values.length > 0 && values.every((part) => tableValueBlank(part, ctx, items, row.hideWhen === 'zero'));
+        };
+        const shown = rows.map((row, ri) => !hidden(row, ri));
+        const lastShown = shown.lastIndexOf(true);
         return rows
             .map((row, ri) => {
-                if (!row.repeat) return rowHtml(zone, row, grid[ri], null, false, zone === 'head' && ri === rows.length - 1);
+                if (!shown[ri]) return '';
+                if (!row.repeat) {
+                    if (zone === 'body') bodyRows++;
+                    return rowHtml(zone, row, grid[ri], null, false, zone === 'head' && ri === lastShown);
+                }
+                bodyRows += items.length;
                 if (items.length) return items.map((item, ii) => rowHtml(zone, row, grid[ri], item, p.zebra && ii % 2 === 1, false)).join('');
                 // No items: the builder still shows the row (empty fields as placeholders); the PDF prints the empty text.
                 if (editor) return rowHtml(zone, row, grid[ri], null, false, false);
@@ -581,7 +637,7 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
     const html =
         `<table style="width:100%;border-collapse:collapse;table-layout:fixed;${font}${outer}">${widths}` +
         `${head ? (p.repeatHead ? `<thead>${head}</thead>` : `<tbody>${head}</tbody>`) : ''}${body ? `<tbody>${body}</tbody>` : ''}${foot ? `<tbody>${foot}</tbody>` : ''}</table>`;
-    return { html, empty: Boolean(repeatRow) && items.length === 0 };
+    return { html, empty: bodyRows === 0 && (Boolean(repeatRow) || p.body.length > 0) };
 }
 
 /** The block's content (without its own wrapper / style). */

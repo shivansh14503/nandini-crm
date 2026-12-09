@@ -25,7 +25,7 @@ import { FieldPickerButton, PickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
 import { useTableEdit } from '../state/useTableEdit';
-import { Field, Segmented, SelectInput, TextInput } from './controls';
+import { ColorInput, Field, Segmented, SelectInput, TextInput } from './controls';
 import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect } from './partControls';
 import { TableLookSettings } from './TableLookSettings';
 import { applyTableStyle, headingSx, hintSx, smallButtonSx, TableActionButtons, TableStyleFields, twoColumnsSx, type SetTableProps } from './tablePanelParts';
@@ -182,7 +182,7 @@ export function TableSettings({ block, set, disabled, accent }: { block: BlockOf
                                                 <CloseRoundedIcon sx={{ fontSize: 15 }} />
                                             </IconButton>
                                         </Box>
-                                        <PartBody part={part} index={i} setPart={setPart} disabled={disabled} fields={registry.fields} list={list} name={name} />
+                                        <PartBody part={part} index={i} setPart={setPart} disabled={disabled} fields={registry.fields} list={list} name={name} accent={accent} />
                                         {i > 0 && part.placement === 'inline' && (
                                             <Field label="After">
                                                 <SeparatorSelect
@@ -257,6 +257,7 @@ function PartBody({
     fields,
     list,
     name,
+    accent,
 }: {
     part: TablePart;
     index: number;
@@ -265,6 +266,7 @@ function PartBody({
     fields: PdfFieldDefinition[];
     list: PdfListDefinition | undefined;
     name: string;
+    accent: string;
 }) {
     if (part.kind === 'text') {
         return (
@@ -359,6 +361,32 @@ function PartBody({
                     />
                 </Field>
             </Box>
+            {part.label && (
+                <Box sx={twoColumnsSx}>
+                    <Field label="Label colour">
+                        <ColorInput value={part.labelColor} onChange={(v) => setPart(index, (pt) => pt.kind !== 'text' && void (pt.labelColor = v))} accent={accent} disabled={disabled} ariaLabel={`${name} label colour`} />
+                    </Field>
+                    <Field label="Label weight">
+                        <SelectInput
+                            value={part.labelBold === undefined ? 'default' : part.labelBold ? 'bold' : 'regular'}
+                            onChange={(v) =>
+                                setPart(index, (pt) => {
+                                    if (pt.kind === 'text') return;
+                                    if (v === 'default') delete pt.labelBold;
+                                    else pt.labelBold = v === 'bold';
+                                })
+                            }
+                            options={[
+                                { value: 'default', label: 'As the value' },
+                                { value: 'bold', label: 'Bold' },
+                                { value: 'regular', label: 'Regular' },
+                            ]}
+                            disabled={disabled}
+                            ariaLabel={`${name} label weight`}
+                        />
+                    </Field>
+                </Box>
+            )}
         </>
     );
 }

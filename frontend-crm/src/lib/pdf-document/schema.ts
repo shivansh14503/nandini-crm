@@ -217,6 +217,9 @@ export type TableAggregate = (typeof TABLE_AGGREGATES)[number];
 export const TABLE_NUMBER_FORMATS = ['currency', 'number'] as const;
 export type TableNumberFormat = (typeof TABLE_NUMBER_FORMATS)[number];
 export const TABLE_BORDERS = ['grid', 'rows', 'outer', 'none'] as const;
+/** When a row that doesn't repeat is left out of the PDF: its fields and sums all print nothing, or nothing or zero (CRM-374). */
+export const TABLE_ROW_HIDE = ['empty', 'zero'] as const;
+export type TableRowHide = (typeof TABLE_ROW_HIDE)[number];
 /** Most columns, and rows per zone. */
 export const TABLE_LIMITS = { columns: 20, head: 10, body: 50, foot: 10 } as const;
 
@@ -234,7 +237,14 @@ const tablePartLook = {
     bold: z.boolean(),
     italic: z.boolean(),
 };
-const tableValueLook = { ...tablePartLook, label: shortText(40), fallback: shortText(40).optional() };
+const tableValueLook = {
+    ...tablePartLook,
+    label: shortText(40),
+    /** Colour and weight of the label (CRM-374); omitted = the value's. */
+    labelColor: colorSchema.optional(),
+    labelBold: z.boolean().optional(),
+    fallback: shortText(40).optional(),
+};
 const tablePartSchema = z.discriminatedUnion('kind', [
     /** Fixed text; its line breaks print. */
     z.object({ ...tablePartLook, kind: z.literal('text'), text: shortText(1000) }),
@@ -293,6 +303,8 @@ const tableRowSchema = z.object({
     style: tableCellStyleSchema.optional(),
     /** Body rows only: print this row once per item of a list. */
     repeat: tableRepeatSchema.optional(),
+    /** Leave the row out when its record fields and sums print nothing (`empty`) or nothing or zero (`zero`); omitted = always print. */
+    hideWhen: z.enum(TABLE_ROW_HIDE).optional(),
 });
 export type TableRow = z.infer<typeof tableRowSchema>;
 
@@ -355,6 +367,7 @@ function checkTable(props: TableGridProps, report: (message: string, path: (stri
         rows.forEach((row, ri) => {
             if (row.cells.length !== columnCount) report(`Every row needs one cell per column (${columnCount}).`, [zone, ri, 'cells']);
             if (row.repeat && zone !== 'body') report('Only a body row can repeat over a list.', [zone, ri, 'repeat']);
+            if (row.repeat && row.hideWhen) report('A repeating row picks its entries with "Only entries with", not "Hide this row".', [zone, ri, 'hideWhen']);
             row.cells.forEach((cell, ci) => {
                 if ((cell.rowSpan ?? 1) > 1 && zone === 'body') report('Cells can be merged down in heading and footer rows only.', [zone, ri, 'cells', ci, 'rowSpan']);
                 cell.parts.forEach((part, pi) => {

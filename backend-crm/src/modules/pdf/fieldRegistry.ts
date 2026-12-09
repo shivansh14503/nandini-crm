@@ -187,6 +187,13 @@ const GST_RATE_LIST: PdfListDefinition = {
     ],
 };
 
+/** The totals' GST lines: "Add: IGST" (or "Add: CGST" and "Add: SGST"), each over every rate, as the Totals block prints them (CRM-374). */
+const TAX_LINE_LIST: PdfListDefinition = {
+    key: 'totals.taxRows',
+    label: 'GST lines of the totals',
+    fields: [ROW_NO_FIELD, { key: 'label', label: 'GST Line', type: 'text' }, { key: 'amount', label: 'Amount', type: 'currency' }],
+};
+
 /** The record's custom fields that have a value, in form order. */
 const CUSTOM_FIELD_LIST: PdfListDefinition = {
     key: 'customList',
@@ -201,7 +208,7 @@ function quotationLists(lineItemColumns: readonly LineItemColumnDefinition[]): P
         label: 'Line items',
         fields: [ROW_NO_FIELD, ...lineItemColumns.map((c): PdfListFieldDefinition => ({ key: c.key, label: c.label, type: LINE_ITEM_FIELD_TYPES[c.key] ?? 'text' }))],
     };
-    return [lineItems, GST_RATE_LIST, BANK_ACCOUNT_LIST, CUSTOM_FIELD_LIST];
+    return [lineItems, GST_RATE_LIST, TAX_LINE_LIST, BANK_ACCOUNT_LIST, CUSTOM_FIELD_LIST];
 }
 
 interface ModuleFieldConfig {

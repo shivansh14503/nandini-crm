@@ -2847,7 +2847,12 @@ flowchart LR
   colour (default the accent band), footer background, `zebra`, `fontSize` (0 = the template's), `cellPadding` (mm).
   Fixed table layout: columns keep their widths and long words wrap. Sums are added in whole paisa and printed in
   the record's currency with the company's digit grouping (`meta.numberLocale`: en-IN lakh / crore or en-US). The
-  block counts as empty (Hide when empty) when its repeating row has no items. In the builder, cells carry
+  block counts as empty (Hide when empty) when its body prints no row (a repeating row without items, rows left out by
+  Hide this row; since CRM-374, so a table with other body rows isn't empty just because its list is). A row that
+  doesn't repeat can `hideWhen` `empty` (its record fields and sums all print nothing, "" or "-") or `zero` (nothing
+  or a zero amount: a `…Formatted` field is zero when its number is) and is then left out of the PDF (the builder still
+  shows it); texts don't count, rows a merged cell runs down over always print. A value part's label can have its
+  own `labelColor` / `labelBold` (CRM-374). In the builder, cells carry
   `data-cell` and rows `data-row` (editor mode only). Structure rules are schema refinements (`checkTable`);
   `validateBlockRefs` checks lists, item fields, sort fields and record paths against the registry. Copies get new
   column, row, cell and part ids. Key renames (`custom.<key>`, `productCustom.<key>`) follow into table parts and
@@ -2881,11 +2886,26 @@ flowchart LR
   `tableStylePresetOf` marks the current one, any other change makes it "your own style"), then each of those
   settings, font size, cell padding, Repeat heading on every page and buttons adding heading / body / footer rows and
   columns. Looks merge column < row < cell, so each view's "default" option names where the value comes from.
+- **Turn into table (CRM-374):** Details list, Bank details and Totals blocks have a "Turn into table" button in their
+  settings: `document/convert.ts` `blockToTable` replaces the block (same id, style and Hide when empty; undo brings it
+  back) with a Table printing the same text, which the admin then changes freely. Details list: label | field rows
+  (label width and colour, bold values, borders), rows hidden when empty as before. Bank details: the title as a
+  heading row across the table; the default account as label | `company.bank.*` rows hidden when empty; every account
+  as one row repeating over `company.bankAccounts`, its details one under another as "Label: value" (labels in the
+  label colour) with a line between accounts; the table always hides when empty, as the block printed nothing without
+  an account. Totals: label | `totals.<key>Formatted` rows (amounts right, discounts with "- ", zero rows hidden
+  where the block hid them, the grand total row in its highlight), the GST lines as a row repeating over
+  `totals.taxRows` (only non-zero lines when the block hid zero rows) and the GST total hidden when zero (records
+  without GST have none). `convert.test.ts` checks the printed text matches the block for GST split / IGST / unknown /
+  another currency, one or no bank account; the golden fixture `synthetic-turned-into-tables` is
+  `synthetic-summary-blocks` converted.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
   SGST Rate, SGST, IGST Rate, IGST, GST Amount, Amount with GST; empty in another currency), `company.bankAccounts`
-  (the issuing company's active accounts) and `customList` (Field Name / Value of filled-in custom fields). Every
+  (the issuing company's active accounts), `totals.taxRows` (the totals' GST lines, "Add: IGST" or "Add: CGST" and
+  "Add: SGST" over every rate: GST Line, Amount; none without GST; CRM-374) and `customList` (Field Name / Value of
+  filled-in custom fields). Every
   list has the virtual `rowNo` (1, 2, 3… after sorting and the limit). Number / currency fields can be summed.
 - **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 2. `document/upgrades.ts` holds every upgrade:
   block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part),

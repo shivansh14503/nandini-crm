@@ -366,6 +366,7 @@ function setRepeat(props: TableGridProps, zone: TableZone, index: number, repeat
     const next = Object.fromEntries(Object.entries(repeat).filter(([, v]) => v !== undefined && v !== '')) as TableRowRepeat;
     if (JSON.stringify(next) === JSON.stringify(row.repeat)) return { changed: false };
     row.repeat = next;
+    delete row.hideWhen;
     return { changed: true };
 }
 

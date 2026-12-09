@@ -9,8 +9,11 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import {
     BLOCK_LABELS,
+    blockToTable,
+    canTurnIntoTable,
     columnHidesWhenEmpty,
     lineItemColumnFrom,
     MAX_CELL_PARTS,
@@ -932,7 +935,7 @@ const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsLi
 
 export function BlockSettings({ block }: { block: Block }) {
     const { edit } = useBuilder();
-    const { registry, readOnly, context } = useBuilderEnv();
+    const { registry, readOnly, context, notify } = useBuilderEnv();
     const { doc } = useBuilder();
     const disabled = readOnly;
     const accent = doc.theme.accentColor;
@@ -1067,6 +1070,30 @@ export function BlockSettings({ block }: { block: Block }) {
                     }
                     disabled={disabled}
                 />
+            )}
+            {canTurnIntoTable(block) && !disabled && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5 }}>
+                    <Button
+                        size="small"
+                        startIcon={<TableChartOutlinedIcon />}
+                        onClick={() => {
+                            const label = BLOCK_LABELS[block.type];
+                            // Same id: the new table stays selected and its settings open here; undo brings the block back.
+                            const table = blockToTable(block);
+                            edit((d) => {
+                                const at = findBlock(d, id);
+                                if (at?.block.type === block.type) at.column.blocks[at.blockIndex] = table;
+                            });
+                            notify(`${label} turned into a table. Undo brings the ${label} back.`, 'success');
+                        }}
+                        sx={{ ...secondaryButtonSx, minHeight: 32, fontSize: '0.78rem' }}
+                    >
+                        Turn into table
+                    </Button>
+                    <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>
+                        Prints the same as a Table, so you can change every row, column and colour.
+                    </Typography>
+                </Box>
             )}
         </PanelSection>
     );

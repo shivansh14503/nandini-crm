@@ -986,7 +986,7 @@ activity series: `activities`, `id` = the series id). They can be cancelled here
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | GET | `/pdf-templates?module=QUOTATION&includeInactive` | ✔ | List without documents |
-| GET | `/pdf-templates/fields?module=QUOTATION` | ✔ | Printable field registry + line-item columns (`{ key, label, group: 'Line item' \| 'Product' \| 'GST', defaultVisible, align, widthPct?, inNewTables? }`; product custom fields as `productCustom.<fieldKey>`, CRM-368) and `lists` a Table block row can repeat over (`{ key, label, fields: [{ key, label, type: 'text' \| 'multiline' \| 'number' \| 'currency' }] }`: `lineItems`, `gstRates`, `company.bankAccounts`, `customList`, each with `rowNo`; CRM-371) |
+| GET | `/pdf-templates/fields?module=QUOTATION` | ✔ | Printable field registry + line-item columns (`{ key, label, group: 'Line item' \| 'Product' \| 'GST', defaultVisible, align, widthPct?, inNewTables? }`; product custom fields as `productCustom.<fieldKey>`, CRM-368) and `lists` a Table block row can repeat over (`{ key, label, fields: [{ key, label, type: 'text' \| 'multiline' \| 'number' \| 'currency' }] }`: `lineItems`, `gstRates`, `totals.taxRows` (CRM-374), `company.bankAccounts`, `customList`, each with `rowNo`; CRM-371) |
 | GET | `/pdf-templates/context?module&recordId?` | 🔐 | Record (or sample) context for the builder canvas |
 | POST | `/pdf-templates/preview` | 🔐 | `{ module, document, recordId? }` → PDF of an unsaved document (20/min/user) |
 | GET | `/pdf-templates/:id` | 🔐 | Full template: `document` (published, what prints), `draft` (unpublished changes or null), `publishedVersionNo`, `hasDraft`, `draftSavedBy`, `draftSavedAt` (the last four on list items too) |

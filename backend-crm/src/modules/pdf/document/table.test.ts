@@ -16,6 +16,7 @@ import {
     createBlock,
     DEFAULT_THEME,
     documentSchema,
+    editTable,
     newTableCell,
     newTableRow,
     newTableText,
@@ -164,12 +165,13 @@ describe('Table block model (CRM-371)', () => {
         );
     });
 
-    it('lists line items (product custom fields included), GST by rate, bank accounts and custom fields, each with a row number', () => {
+    it('lists line items (product custom fields included), GST by rate, GST lines, bank accounts and custom fields, each with a row number', () => {
         assert.deepEqual(
             registry.lists.map((l) => [l.key, l.label]),
             [
                 ['lineItems', 'Line items'],
                 ['gstRates', 'GST by rate'],
+                ['totals.taxRows', 'GST lines of the totals'],
                 ['company.bankAccounts', 'Bank accounts'],
                 ['customList', 'Custom fields'],
             ],
@@ -179,7 +181,7 @@ describe('Table block model (CRM-371)', () => {
         assert.equal(lineItems.find((f) => f.key === 'taxableAmount')?.type, 'currency');
         assert.equal(lineItems.find((f) => f.key === 'productCustom.warranty')?.type, 'text');
         assert.deepEqual(
-            registry.lists[2].fields.map((f) => f.key),
+            registry.lists[3].fields.map((f) => f.key),
             ['rowNo', 'accountName', 'bankName', 'accountNo', 'ifscCode', 'typeOfAccount', 'bankAddress', 'upiId', 'swiftCode'],
         );
         // Same keys and labels as the line items' GST columns.
@@ -327,6 +329,9 @@ describe('Table block renderer (CRM-371)', () => {
         assert.match(html, /&lt;b&gt;GST&lt;\/b&gt;<br>rate/);
         assert.match(html, new RegExp(`<td style="[^"]*text-align:right;[^"]*background:${DEFAULT_THEME.accentColor};[^"]*font-weight:700;[^"]*">Quote QT-1<div style="margin-top:0\\.5mm">Ref: none</div></td>`));
         assert.match(html, /<td style="[^"]*text-align:center;/, "a column's alignment");
+        const labelled = gstSummary();
+        labelled.props.foot[0].cells[0].parts = [field('quotation.code', { label: 'Quote ', labelColor: 'accent', labelBold: false } as Partial<TablePart>)];
+        assert.match(renderBlock(labelled, c, DEFAULT_THEME, pdf), new RegExp(`><span style="color:${DEFAULT_THEME.accentColor};font-weight:400;">Quote </span>QT-1</td>`), "a label's own colour and weight");
         assert.match(html, /background:#f8fafc;/, 'every other repeated row tinted');
         assert.match(html, /border-bottom:1\.5px solid #cbd5e1;[^"]*"/, 'heading rows underlined');
         const shown = renderBlock(gstSummary(), c, DEFAULT_THEME, editor);
@@ -398,5 +403,60 @@ describe('Table settings (CRM-373)', () => {
         assert.equal(block.props.zebra, false);
         block.props.borderColor = '#000000';
         assert.equal(tableStylePresetOf(block.props), undefined, 'a changed colour is a look of its own');
+    });
+});
+
+describe('Hide this row (CRM-374)', () => {
+    /** Label | value rows over record fields, no repeating row. */
+    function details(): BlockOf<'table'> {
+        const block = gstSummary();
+        block.props.head = [];
+        block.props.foot = [];
+        block.props.body = [
+            row('code', [[text('Code')], [field('quotation.code')], []], { hideWhen: 'empty' }),
+            row('ref', [[text('Ref')], [field('quotation.otherRef')], []], { hideWhen: 'empty' }),
+            row('disc', [[text('Discount')], [field('totals.totalDiscountFormatted')], []], { hideWhen: 'zero' }),
+            row('note', [[text('Always')], [], []], { hideWhen: 'empty' }),
+        ];
+        return block;
+    }
+    const c = { quotation: { code: 'QT-1', otherRef: ' ' }, totals: { totalDiscount: 0, totalDiscountFormatted: '₹0.00' } };
+
+    it('leaves out a row whose fields print nothing, or nothing or zero; rows without fields always print', () => {
+        const html = renderBlock(details(), c, DEFAULT_THEME, pdf);
+        assert.match(html, />Code<\/td>/);
+        assert.doesNotMatch(html, />Ref<|>Discount</);
+        assert.match(html, />Always<\/td>/, 'a row of text only is never empty');
+        const withDiscount = { ...c, totals: { totalDiscount: 50, totalDiscountFormatted: '₹50.00' } };
+        assert.match(renderBlock(details(), withDiscount, DEFAULT_THEME, pdf), />₹50\.00<\/td>/);
+        const emptyOnly = details();
+        emptyOnly.props.body[2].hideWhen = 'empty';
+        assert.match(renderBlock(emptyOnly, c, DEFAULT_THEME, pdf), />₹0\.00<\/td>/, '"empty" keeps a zero');
+        assert.match(renderBlock(details(), c, DEFAULT_THEME, editor), />Ref<\/td>.*>Discount<\/td>/, 'the builder shows every row');
+    });
+
+    it('is empty (for Hide when empty) when no body row prints, and keeps rows a merge runs over', () => {
+        const block = details();
+        block.props.body.pop();
+        block.hideIfEmpty = true;
+        assert.equal(renderBlock(block, { ...c, quotation: {} }, DEFAULT_THEME, pdf), '');
+        const merged = gstSummary();
+        merged.props.head = [row('h1', [[text('GST')], [field('quotation.otherRef')], [text('x')]], { hideWhen: 'empty' }), row('h2', [[], [text('Taxable')], [text('Tax')]])];
+        merged.props.head[0].cells[0].rowSpan = 2;
+        assert.match(renderBlock(merged, multiRateContext('IGST'), DEFAULT_THEME, pdf), /<th rowspan="2" [^>]*>GST<\/th>/, 'a row in a merge stays');
+        // A table whose repeating row has no entries but other rows print is not empty.
+        const totals = gstSummary();
+        totals.props.body.unshift(row('fixed', [[text('Fixed')], [], []]));
+        totals.hideIfEmpty = true;
+        assert.match(renderBlock(totals, { ...ctx, gstRates: [] }, DEFAULT_THEME, pdf), />Fixed</);
+    });
+
+    it("doesn't go with a repeating row: turning Repeat on drops it", () => {
+        const block = gstSummary();
+        block.props.body[0].hideWhen = 'empty';
+        assert.ok(issuesOf(block).some((m) => m.includes('Only entries with')));
+        const props = details().props;
+        assert.equal(editTable(props, { kind: 'repeat', zone: 'body', row: 0, repeat: { list: 'lineItems' } }).changed, true);
+        assert.equal(props.body[0].hideWhen, undefined);
     });
 });

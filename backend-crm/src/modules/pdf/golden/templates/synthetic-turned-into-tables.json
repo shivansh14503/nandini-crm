@@ -1,0 +1,1481 @@
+{
+  "name": "synthetic-turned-into-tables",
+  "kind": "template",
+  "document": {
+    "version": 2,
+    "page": {
+      "size": "Legal",
+      "orientation": "portrait",
+      "margins": {
+        "top": 12,
+        "right": 10,
+        "bottom": 18,
+        "left": 10,
+        "header": 0,
+        "footer": 6
+      },
+      "headerOn": "everyPage"
+    },
+    "theme": {
+      "accentColor": "#0f766e",
+      "textColor": "#1f2937",
+      "fontSize": 9.5,
+      "lineHeight": 1.4,
+      "companyName": "Nandini Infosys Pvt. Ltd.",
+      "companyAddress": "",
+      "companyPhone": "",
+      "companyEmail": "",
+      "companyGstin": "",
+      "companyWebsite": ""
+    },
+    "header": [],
+    "body": [
+      {
+        "id": "s1",
+        "columns": [
+          {
+            "id": "c1",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b1",
+                "type": "table",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "tt1",
+                      "widthPct": 40,
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "tt2",
+                      "style": {
+                        "align": "right"
+                      }
+                    }
+                  ],
+                  "head": [],
+                  "body": [
+                    {
+                      "id": "tt3",
+                      "cells": [
+                        {
+                          "id": "tt4",
+                          "parts": [
+                            {
+                              "id": "tt5",
+                              "kind": "text",
+                              "text": "Total Taxable Amount",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt6",
+                          "parts": [
+                            {
+                              "id": "tt7",
+                              "kind": "field",
+                              "path": "totals.subtotalFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt8",
+                      "cells": [
+                        {
+                          "id": "tt9",
+                          "parts": [
+                            {
+                              "id": "tt10",
+                              "kind": "text",
+                              "text": "Lump Sum Discount",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt11",
+                          "parts": [
+                            {
+                              "id": "tt12",
+                              "kind": "field",
+                              "path": "totals.lumpSumDiscountFormatted",
+                              "label": "- ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "zero"
+                    },
+                    {
+                      "id": "tt13",
+                      "cells": [
+                        {
+                          "id": "tt14",
+                          "parts": [
+                            {
+                              "id": "tt15",
+                              "kind": "text",
+                              "text": "Actual (Before Tax)",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt16",
+                          "parts": [
+                            {
+                              "id": "tt17",
+                              "kind": "field",
+                              "path": "totals.actualBeforeTaxFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt18",
+                      "cells": [
+                        {
+                          "id": "tt19",
+                          "parts": [
+                            {
+                              "id": "tt20",
+                              "kind": "item",
+                              "key": "label",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt21",
+                          "parts": [
+                            {
+                              "id": "tt22",
+                              "kind": "item",
+                              "key": "amount",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "totals.taxRows",
+                        "onlyWith": "amount"
+                      }
+                    },
+                    {
+                      "id": "tt23",
+                      "cells": [
+                        {
+                          "id": "tt24",
+                          "parts": [
+                            {
+                              "id": "tt25",
+                              "kind": "text",
+                              "text": "Round Off",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt26",
+                          "parts": [
+                            {
+                              "id": "tt27",
+                              "kind": "field",
+                              "path": "totals.roundOffAmountFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "zero"
+                    },
+                    {
+                      "id": "tt28",
+                      "cells": [
+                        {
+                          "id": "tt29",
+                          "parts": [
+                            {
+                              "id": "tt30",
+                              "kind": "text",
+                              "text": "Grand Total",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt31",
+                          "parts": [
+                            {
+                              "id": "tt32",
+                              "kind": "field",
+                              "path": "totals.grandTotalFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "style": {
+                        "bold": true
+                      }
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "none",
+                  "borderColor": "#cbd5e1",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1,
+                  "repeatHead": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b2",
+                "type": "table",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "id": "tt33",
+                      "widthPct": 55,
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "tt34",
+                      "style": {
+                        "align": "right"
+                      }
+                    }
+                  ],
+                  "head": [],
+                  "body": [
+                    {
+                      "id": "tt35",
+                      "cells": [
+                        {
+                          "id": "tt36",
+                          "parts": [
+                            {
+                              "id": "tt37",
+                              "kind": "text",
+                              "text": "Gross Amount",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt38",
+                          "parts": [
+                            {
+                              "id": "tt39",
+                              "kind": "field",
+                              "path": "totals.totalAmountFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt40",
+                      "cells": [
+                        {
+                          "id": "tt41",
+                          "parts": [
+                            {
+                              "id": "tt42",
+                              "kind": "text",
+                              "text": "Discount",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt43",
+                          "parts": [
+                            {
+                              "id": "tt44",
+                              "kind": "field",
+                              "path": "totals.totalDiscountFormatted",
+                              "label": "- ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt45",
+                      "cells": [
+                        {
+                          "id": "tt46",
+                          "parts": [
+                            {
+                              "id": "tt47",
+                              "kind": "text",
+                              "text": "Total Taxable Amount",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt48",
+                          "parts": [
+                            {
+                              "id": "tt49",
+                              "kind": "field",
+                              "path": "totals.subtotalFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt50",
+                      "cells": [
+                        {
+                          "id": "tt51",
+                          "parts": [
+                            {
+                              "id": "tt52",
+                              "kind": "text",
+                              "text": "Lump Sum Discount",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt53",
+                          "parts": [
+                            {
+                              "id": "tt54",
+                              "kind": "field",
+                              "path": "totals.lumpSumDiscountFormatted",
+                              "label": "- ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt55",
+                      "cells": [
+                        {
+                          "id": "tt56",
+                          "parts": [
+                            {
+                              "id": "tt57",
+                              "kind": "text",
+                              "text": "Actual (Before Tax)",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt58",
+                          "parts": [
+                            {
+                              "id": "tt59",
+                              "kind": "field",
+                              "path": "totals.actualBeforeTaxFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt60",
+                      "cells": [
+                        {
+                          "id": "tt61",
+                          "parts": [
+                            {
+                              "id": "tt62",
+                              "kind": "item",
+                              "key": "label",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt63",
+                          "parts": [
+                            {
+                              "id": "tt64",
+                              "kind": "item",
+                              "key": "amount",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "totals.taxRows"
+                      }
+                    },
+                    {
+                      "id": "tt65",
+                      "cells": [
+                        {
+                          "id": "tt66",
+                          "parts": [
+                            {
+                              "id": "tt67",
+                              "kind": "text",
+                              "text": "GST",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt68",
+                          "parts": [
+                            {
+                              "id": "tt69",
+                              "kind": "field",
+                              "path": "totals.totalTaxFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "zero"
+                    },
+                    {
+                      "id": "tt70",
+                      "cells": [
+                        {
+                          "id": "tt71",
+                          "parts": [
+                            {
+                              "id": "tt72",
+                              "kind": "text",
+                              "text": "Round Off",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt73",
+                          "parts": [
+                            {
+                              "id": "tt74",
+                              "kind": "field",
+                              "path": "totals.roundOffAmountFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt75",
+                      "cells": [
+                        {
+                          "id": "tt76",
+                          "parts": [
+                            {
+                              "id": "tt77",
+                              "kind": "text",
+                              "text": "Grand Total",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt78",
+                          "parts": [
+                            {
+                              "id": "tt79",
+                              "kind": "field",
+                              "path": "totals.grandTotalFormatted",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "style": {
+                        "background": "#111827",
+                        "color": "#fde68a",
+                        "bold": true
+                      }
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "grid",
+                  "borderColor": "#cbd5e1",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1,
+                  "repeatHead": true
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      },
+      {
+        "id": "s2",
+        "columns": [
+          {
+            "id": "c3",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b3",
+                "style": {
+                  "margin": {
+                    "top": 4,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "type": "terms",
+                "props": {
+                  "sections": [
+                    {
+                      "key": "paymentTerms",
+                      "title": "Payment Terms",
+                      "visible": true,
+                      "nameDisplay": "inTitle"
+                    },
+                    {
+                      "key": "termsAndConditions",
+                      "title": "Terms & Conditions",
+                      "visible": true,
+                      "nameDisplay": "hidden"
+                    },
+                    {
+                      "key": "remarks",
+                      "title": "Remarks",
+                      "visible": true
+                    }
+                  ],
+                  "titleColor": "#0c4a6e",
+                  "titleBackground": "#e0f2fe",
+                  "showTitles": true
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      },
+      {
+        "id": "s3",
+        "columns": [
+          {
+            "id": "c4",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b4",
+                "style": {
+                  "margin": {
+                    "top": 4,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "type": "terms",
+                "props": {
+                  "sections": [
+                    {
+                      "key": "paymentTerms",
+                      "title": "Payment Terms",
+                      "visible": true,
+                      "nameDisplay": "inTitle"
+                    },
+                    {
+                      "key": "termsAndConditions",
+                      "title": "",
+                      "visible": true,
+                      "nameDisplay": "subheading"
+                    },
+                    {
+                      "key": "remarks",
+                      "title": "Remarks",
+                      "visible": false
+                    }
+                  ],
+                  "titleColor": "accent",
+                  "showTitles": false
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      },
+      {
+        "id": "s4",
+        "columns": [
+          {
+            "id": "c5",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b5",
+                "type": "table",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "hideIfEmpty": true,
+                "props": {
+                  "columns": [
+                    {
+                      "id": "tt80"
+                    }
+                  ],
+                  "head": [
+                    {
+                      "id": "tt81",
+                      "cells": [
+                        {
+                          "id": "tt82",
+                          "parts": [
+                            {
+                              "id": "tt83",
+                              "kind": "text",
+                              "text": "Bank Details",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ],
+                          "style": {
+                            "color": "#7c2d12",
+                            "background": "#ffedd5",
+                            "bold": true
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "body": [
+                    {
+                      "id": "tt84",
+                      "cells": [
+                        {
+                          "id": "tt85",
+                          "parts": [
+                            {
+                              "id": "tt86",
+                              "kind": "item",
+                              "key": "accountName",
+                              "label": "Account Name: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt87",
+                              "kind": "item",
+                              "key": "bankName",
+                              "label": "Bank Name: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt88",
+                              "kind": "item",
+                              "key": "accountNo",
+                              "label": "Account No: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt89",
+                              "kind": "item",
+                              "key": "ifscCode",
+                              "label": "IFSC Code: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt90",
+                              "kind": "item",
+                              "key": "bankAddress",
+                              "label": "Bank Address: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt91",
+                              "kind": "item",
+                              "key": "typeOfAccount",
+                              "label": "Type Of Account: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt92",
+                              "kind": "item",
+                              "key": "upiId",
+                              "label": "UPI ID: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            },
+                            {
+                              "id": "tt93",
+                              "kind": "item",
+                              "key": "swiftCode",
+                              "label": "SWIFT Code: ",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": true,
+                              "italic": false,
+                              "labelColor": "#7c2d12",
+                              "labelBold": true
+                            }
+                          ]
+                        }
+                      ],
+                      "repeat": {
+                        "list": "company.bankAccounts"
+                      }
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "grid",
+                  "borderColor": "#cbd5e1",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1,
+                  "repeatHead": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "c6",
+            "widthPct": 50,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b6",
+                "type": "table",
+                "style": {
+                  "avoidPageBreak": true
+                },
+                "hideIfEmpty": true,
+                "props": {
+                  "columns": [
+                    {
+                      "id": "tt94",
+                      "widthPct": 50,
+                      "style": {
+                        "color": "#64748b",
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "tt95"
+                    }
+                  ],
+                  "head": [],
+                  "body": [
+                    {
+                      "id": "tt96",
+                      "cells": [
+                        {
+                          "id": "tt97",
+                          "parts": [
+                            {
+                              "id": "tt98",
+                              "kind": "text",
+                              "text": "Account Name",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt99",
+                          "parts": [
+                            {
+                              "id": "tt100",
+                              "kind": "field",
+                              "path": "company.bank.accountName",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt101",
+                      "cells": [
+                        {
+                          "id": "tt102",
+                          "parts": [
+                            {
+                              "id": "tt103",
+                              "kind": "text",
+                              "text": "Bank Name",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt104",
+                          "parts": [
+                            {
+                              "id": "tt105",
+                              "kind": "field",
+                              "path": "company.bank.bankName",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt106",
+                      "cells": [
+                        {
+                          "id": "tt107",
+                          "parts": [
+                            {
+                              "id": "tt108",
+                              "kind": "text",
+                              "text": "Account No",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt109",
+                          "parts": [
+                            {
+                              "id": "tt110",
+                              "kind": "field",
+                              "path": "company.bank.accountNo",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt111",
+                      "cells": [
+                        {
+                          "id": "tt112",
+                          "parts": [
+                            {
+                              "id": "tt113",
+                              "kind": "text",
+                              "text": "IFSC Code",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt114",
+                          "parts": [
+                            {
+                              "id": "tt115",
+                              "kind": "field",
+                              "path": "company.bank.ifscCode",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt116",
+                      "cells": [
+                        {
+                          "id": "tt117",
+                          "parts": [
+                            {
+                              "id": "tt118",
+                              "kind": "text",
+                              "text": "Bank Address",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt119",
+                          "parts": [
+                            {
+                              "id": "tt120",
+                              "kind": "field",
+                              "path": "company.bank.bankAddress",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "none",
+                  "borderColor": "#cbd5e1",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 0.5,
+                  "repeatHead": true
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      },
+      {
+        "id": "s5",
+        "columns": [
+          {
+            "id": "c7",
+            "widthPct": 60,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b7",
+                "style": {
+                  "margin": {
+                    "top": 3,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "hideIfEmpty": false,
+                "type": "customFields",
+                "props": {
+                  "title": "Other Details",
+                  "titleColor": "#ffffff",
+                  "titleBackground": "accent",
+                  "labelWidthPct": 35
+                }
+              }
+            ]
+          },
+          {
+            "id": "c8",
+            "widthPct": 40,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b8",
+                "type": "table",
+                "style": {},
+                "props": {
+                  "columns": [
+                    {
+                      "id": "tt121",
+                      "widthPct": 40,
+                      "style": {
+                        "color": "accent",
+                        "bold": true
+                      }
+                    },
+                    {
+                      "id": "tt122"
+                    }
+                  ],
+                  "head": [],
+                  "body": [
+                    {
+                      "id": "tt123",
+                      "cells": [
+                        {
+                          "id": "tt124",
+                          "parts": [
+                            {
+                              "id": "tt125",
+                              "kind": "text",
+                              "text": "Quote No.",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt126",
+                          "parts": [
+                            {
+                              "id": "tt127",
+                              "kind": "field",
+                              "path": "quotation.code",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt128",
+                      "cells": [
+                        {
+                          "id": "tt129",
+                          "parts": [
+                            {
+                              "id": "tt130",
+                              "kind": "text",
+                              "text": "Date",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt131",
+                          "parts": [
+                            {
+                              "id": "tt132",
+                              "kind": "field",
+                              "path": "quotation.date",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt133",
+                      "cells": [
+                        {
+                          "id": "tt134",
+                          "parts": [
+                            {
+                              "id": "tt135",
+                              "kind": "text",
+                              "text": "Valid Till",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt136",
+                          "parts": [
+                            {
+                              "id": "tt137",
+                              "kind": "field",
+                              "path": "quotation.validUntil",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    },
+                    {
+                      "id": "tt138",
+                      "cells": [
+                        {
+                          "id": "tt139",
+                          "parts": [
+                            {
+                              "id": "tt140",
+                              "kind": "text",
+                              "text": "Reference",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt141",
+                          "parts": [
+                            {
+                              "id": "tt142",
+                              "kind": "field",
+                              "path": "quotation.otherRef",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "tt143",
+                      "cells": [
+                        {
+                          "id": "tt144",
+                          "parts": [
+                            {
+                              "id": "tt145",
+                              "kind": "text",
+                              "text": "Exchange Rate",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        },
+                        {
+                          "id": "tt146",
+                          "parts": [
+                            {
+                              "id": "tt147",
+                              "kind": "field",
+                              "path": "quotation.exchangeRate",
+                              "label": "",
+                              "placement": "below",
+                              "sizePct": 100,
+                              "bold": false,
+                              "italic": false
+                            }
+                          ]
+                        }
+                      ],
+                      "hideWhen": "empty"
+                    }
+                  ],
+                  "foot": [],
+                  "borders": "grid",
+                  "borderColor": "#cbd5e1",
+                  "zebra": false,
+                  "fontSize": 0,
+                  "cellPadding": 1,
+                  "repeatHead": true
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      },
+      {
+        "id": "s6",
+        "columns": [
+          {
+            "id": "c9",
+            "widthPct": 34,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b9",
+                "style": {},
+                "hideIfEmpty": true,
+                "type": "field",
+                "props": {
+                  "path": "customer.organizationName",
+                  "label": "Customer",
+                  "showLabel": true,
+                  "layout": "stacked",
+                  "labelColor": "accent",
+                  "labelBold": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "c10",
+            "widthPct": 33,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b10",
+                "style": {},
+                "hideIfEmpty": false,
+                "type": "field",
+                "props": {
+                  "path": "quotation.remarks",
+                  "label": "Quotation No.",
+                  "showLabel": false,
+                  "layout": "inline",
+                  "labelBold": false
+                }
+              }
+            ]
+          },
+          {
+            "id": "c11",
+            "widthPct": 33,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b11",
+                "style": {},
+                "hideIfEmpty": true,
+                "type": "amountInWords",
+                "props": {
+                  "label": "Amount in words",
+                  "showLabel": false
+                }
+              },
+              {
+                "id": "b12",
+                "style": {},
+                "hideIfEmpty": false,
+                "type": "amountInWords",
+                "props": {
+                  "label": "Rupees",
+                  "showLabel": true
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      },
+      {
+        "id": "s7",
+        "columns": [
+          {
+            "id": "c12",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b13",
+                "style": {},
+                "hideIfEmpty": true,
+                "type": "field",
+                "props": {
+                  "path": "custom.cf_po_number",
+                  "label": "PO Number",
+                  "showLabel": true,
+                  "layout": "inline",
+                  "labelBold": false
+                }
+              }
+            ]
+          }
+        ],
+        "style": {}
+      }
+    ],
+    "footer": []
+  }
+}
