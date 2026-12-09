@@ -1,0 +1,71 @@
+/**
+ * Every notification kind the CRM writes (the navbar bell), with who gets each. Free of imports, so the producer, the
+ * notification centre's catalog and its setting can all read it without a cycle. Admin › Notifications lists them all
+ * (notification.catalog.ts).
+ */
+
+/**
+ * `calendar_sync_issue` (Calendar Phase 2 P2-2b): admins only. A calendar provider can't be used (entityModule
+ * `admin-integrations`, entityId the provider), or the nightly digest of people whose calendar isn't syncing (entityId
+ * `people:calendar_problem`). It opens Admin › Integrations. P2-2's `calendar_reconnect` is retired (its rows were
+ * deleted by migration 20261128090000_calendar_admin_connect).
+ *
+ * P2-3b (the push engine, calendar-sync/sync.notifications.ts), system kinds that always deliver:
+ *   - `calendar_sync_error` → the activity's owner: the calendar refused a change of that activity (entityModule
+ *     `activities`; once per activity and business day).
+ *   - `calendar_invites_held` → the owner (D41): someone else put guests on the owner's calendar event and nobody was
+ *     invited (entityModule `activities`).
+ *   - `integration_secret_expiring` → admins: a provider's client secret expires within 30 days (entityModule
+ *     `admin-integrations`, entityId the provider; once a week).
+ */
+/**
+ * `booking_created` (Calendar Phase 4, booking links): a visitor booked a time on the owner's public booking page. Sent to
+ * the link's owner (entityModule `activities`, entityId the booked activity, so it opens in the calendar). A system kind:
+ * no preference switch, always delivered.
+ */
+/**
+ * `records_transferred` (SEC-11 leaver record transfer): "<n> records from <leaver> were moved to you", one per new owner
+ * when the transfer run ends (mass-actions/massAction.runner.ts; dedupe key per run and owner). No record link
+ * (entityModule / entityId null). A system kind: no preference switch, always delivered.
+ */
+/**
+ * `security_alert` (SEC-12 security alerts, security-alerts/securityAlert.service.ts): a security alert rule fired. Sent to
+ * every active, non-group admin of the Monitoring area (entityModule `audit-log`, entityId the alert id: opens Admin ›
+ * Audit Log › Alerts with the alert's drawer); dedupe key per alert and admin. A system kind: no preference switch,
+ * always delivered, and never muted by quiet mode (a mass update's deletes still alert).
+ */
+/**
+ * `system_health` (DAT-07 / DAT-08 storage and backup warnings, system-health/systemHealth.warnings.ts): the database is
+ * 70% / 85% full against the SQL Server Express cap, or the last full backup is too old. Sent to every active, non-group
+ * admin of the Monitoring area (entityModule `system-health`, entityId the tab `storage` | `backups`: opens Admin ›
+ * System Health on it); dedupe key per warning and admin. A system kind: no preference switch, always delivered.
+ */
+/**
+ * `workers_down` (SYS-02 jobs monitor, jobs/jobs.watch.ts): no background worker has beaten for 3 minutes while Redis is
+ * up. Sent to every active, non-group admin of the Monitoring area (entityModule `jobs`, no entity id: opens Admin ›
+ * Jobs Monitor); dedupe key per outage and admin. A system kind: no preference switch, always delivered.
+ */
+/**
+ * `dev_project_update` / `dev_project_reminder` (Development Projects, CRM-310, development-projects/devProject.notify.ts):
+ * what happened on a project, to the people it concerns (creator, developer), and its reminders (a version waiting 2
+ * working days for its test; past the Expected Close Date). entityModule `development-projects`, entityId the project.
+ * System kinds: no preference switch (admins switch the reminders off in Admin › Development Projects).
+ */
+export const NOTIFICATION_KINDS = [
+    'activity_reminder',
+    'activity_assigned',
+    'activity_invited',
+    'contract_renewal',
+    'calendar_sync_issue',
+    'calendar_sync_error',
+    'calendar_invites_held',
+    'integration_secret_expiring',
+    'booking_created',
+    'records_transferred',
+    'security_alert',
+    'system_health',
+    'workers_down',
+    'dev_project_update',
+    'dev_project_reminder',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

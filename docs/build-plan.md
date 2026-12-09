@@ -1131,7 +1131,12 @@ stays. Earlier entries below that mention partner companies are history.
 
 **Communication channels (COM)**
 - [ ] COM-01 Customer email templates and sending — L, Must, P8 (moved from P4 at the owner's request, 2026-12-09)
-- [ ] COM-02 Notification centre — M, Should, P8
+- [x] COM-02 Notification centre — M, Should, P8. Jira CRM-338 (2026-12-09): Admin › Notifications
+  (`/admin/notifications`, setting `notifications.center`) lists every notification type with Email, Browser
+  notification, "People may turn it off" and Also notify (manager, roles); My Profile › Notifications shows the types
+  people may change with Bell / Email / Browser switches (`UserPreference.notificationsJson` replaced the four bell
+  columns) and a Browser notifications card (Web Push, `PushSubscription`, service worker `push-sw.js`). Watchers are
+  not built (the CRM has no watchers). See system-design §8.35.
 - [ ] COM-03 WhatsApp Business — XL, Should, P12
 - [ ] COM-04 SMS — M, Later, P12
 - [ ] COM-05 Telephony — XL, Later, P13

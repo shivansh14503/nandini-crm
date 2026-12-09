@@ -16,14 +16,18 @@ describe('preferencesPatchSchema', () => {
 
     it('refuses unknown keys, top-level and nested', () => {
         assert.equal(issues({ theme: 'dark' }).length, 1);
-        assert.deepEqual(issues({ inApp: { calendar_sync_issue: false } }).map((issue) => issue.path), ['inApp']);
+        assert.deepEqual(issues({ notifications: { calendar_sync_issue: { sms: false } } }).map((issue) => issue.path), ['notifications.calendar_sync_issue']);
+        assert.equal(issues({ notifications: { not_a_type: { bell: false } } }).length > 0, true);
         assert.deepEqual(issues({ outOfOffice: { from: '2026-12-01', to: '2026-12-02', reason: 'x' } }).map((issue) => issue.path), ['outOfOffice']);
     });
 
-    it('takes on / off switches, with the row label in the message', () => {
-        assert.deepEqual(parse({ inApp: { activity_assigned: false }, morningSummaryEmail: true }), { inApp: { activity_assigned: false }, morningSummaryEmail: true });
-        assert.deepEqual(issues({ inApp: { activity_reminder: 'no' } }), [{ path: 'inApp.activity_reminder', message: '"Activity reminders" must be on or off.' }]);
-        assert.deepEqual(issues({ inApp: { contract_renewal: null } }), [{ path: 'inApp.contract_renewal', message: '"Contract renewals" must be on or off.' }]);
+    it('takes on / off switches per type and channel, with the channel in the message', () => {
+        assert.deepEqual(parse({ notifications: { activity_assigned: { bell: false, push: true } }, morningSummaryEmail: true }), {
+            notifications: { activity_assigned: { bell: false, push: true } },
+            morningSummaryEmail: true,
+        });
+        assert.deepEqual(issues({ notifications: { activity_reminder: { bell: 'no' } } }), [{ path: 'notifications.activity_reminder.bell', message: '"Bell" must be on or off.' }]);
+        assert.deepEqual(issues({ notifications: { contract_renewal: { email: null } } }), [{ path: 'notifications.contract_renewal.email', message: '"Email" must be on or off.' }]);
         assert.deepEqual(issues({ morningSummaryEmail: 1 }), [{ path: 'morningSummaryEmail', message: '"Morning summary email" must be on or off.' }]);
     });
 

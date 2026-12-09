@@ -28,8 +28,8 @@ const row = (n: number, overrides: Partial<NotificationInput> = {}): Notificatio
     ...overrides,
 });
 
-/** A UserPreference row as the mute filter reads it (only the switches it is given; the rest are on). */
-type FakePreference = { username: string } & Partial<Record<'inAppActivityReminder' | 'inAppActivityAssigned' | 'inAppActivityInvited' | 'inAppContractRenewal', boolean>>;
+/** A user's stored notification choices as the mute filter reads them (only the types given; the rest are on). */
+type FakePreference = { username: string; off?: string[] };
 
 /**
  * Records every read and insert; `stored` keys exist up front; `raceKeys` make createMany fail like a lost race;
@@ -51,13 +51,9 @@ function fakeDb(stored: string[] = [], raceKeys: string[] = [], failBatches: num
                 const wanted = new Set(where.user.username.in.map((name) => name.toLowerCase()));
                 return preferences
                     .filter((pref) => wanted.has(pref.username.toLowerCase()))
-                    .map(({ username, ...columns }) => ({
+                    .map(({ username, off = [] }) => ({
                         user: { username },
-                        inAppActivityReminder: true,
-                        inAppActivityAssigned: true,
-                        inAppActivityInvited: true,
-                        inAppContractRenewal: true,
-                        ...columns,
+                        notificationsJson: JSON.stringify(Object.fromEntries(off.map((kind) => [kind, { bell: false }]))),
                     }));
             },
         },
@@ -119,7 +115,7 @@ describe('insertMissingNotifications', () => {
             row(2, { username: 'palak', kind: 'activity_assigned', dedupeKey: 'k2' }),
             row(3, { username: 'ravi', dedupeKey: 'k3' }),
         ];
-        const { db, keys } = fakeDb([], [], [], [{ username: 'Palak', inAppActivityReminder: false }]);
+        const { db, keys } = fakeDb([], [], [], [{ username: 'Palak', off: ['activity_reminder'] }]);
         const inserted = await insertMissingNotifications(db, rows, now);
         assert.deepEqual(inserted.map((item) => item.dedupeKey), ['k2', 'k3']);
         assert.equal(keys.has('k1'), false);
@@ -182,7 +178,7 @@ describe('notify', () => {
             row(1, { username: 'palak', kind: 'contract_renewal', dedupeKey: 'renewal:palak' }),
             row(2, { username: 'palak', kind: 'calendar_sync_issue', dedupeKey: 'reconnect:palak' }),
         ];
-        const { db, reads } = fakeDb([], [], [], [{ username: 'palak', inAppContractRenewal: false }]);
+        const { db, reads } = fakeDb([], [], [], [{ username: 'palak', off: ['contract_renewal'] }]);
         assert.deepEqual(await notify(rows, db, now), { created: 1 });
         assert.deepEqual(reads, [1]);
         assert.deepEqual(dropped, ['palak']);

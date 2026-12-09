@@ -1,9 +1,13 @@
 import type { ActivityReminder } from '../activities/activity.schedule.js';
+import { NOTIFICATION_TYPES, type NotificationGroup } from '../notifications/notification.catalog.js';
+import type { NotificationKind } from '../notifications/notification.kinds.js';
+import type { NotificationCenterSettings } from '../notifications/notificationCenter.setting.js';
 import {
-    IN_APP_NOTIFICATION_KINDS,
-    IN_APP_PREFERENCE_COLUMN,
+    NOTIFICATION_CHANNELS,
+    parseNotificationChoices,
     PREFERENCE_DEFAULTS,
-    type InAppNotificationKind,
+    type NotificationChannel,
+    type NotificationChoices,
     type PreferenceValues,
 } from './preferences.constants.js';
 import { isOutOfOfficeOn, type OutOfOfficeRange } from './preferences.rules.js';
@@ -15,10 +19,7 @@ import { isOutOfOfficeOn, type OutOfOfficeRange } from './preferences.rules.js';
 
 /** UserPreference columns the API reads (no key, no createdAt). */
 export const PREFERENCE_SELECT = {
-    inAppActivityReminder: true,
-    inAppActivityAssigned: true,
-    inAppActivityInvited: true,
-    inAppContractRenewal: true,
+    notificationsJson: true,
     emailMorningSummary: true,
     defaultReminder: true,
     outOfOfficeFrom: true,
@@ -42,8 +43,24 @@ export interface OutOfOfficeDto {
     message: string | null;
 }
 
+/**
+ * A notification type the user may change (Admin › Notifications lets users change it), with the channels the
+ * company sends it on and the user's own switches (on unless the user turned one off). With the bell off nothing of
+ * the type is sent, whatever the other switches say.
+ */
+export interface NotificationChoiceDto {
+    kind: NotificationKind;
+    group: NotificationGroup;
+    label: string;
+    description: string;
+    /** Channels besides the bell that the company sends this type on. */
+    channels: { email: boolean; push: boolean };
+    values: Record<NotificationChannel, boolean>;
+}
+
 export interface PreferencesDto {
-    inApp: Record<InAppNotificationKind, boolean>;
+    /** Catalog order; empty when the admin lets users change no type. */
+    notifications: NotificationChoiceDto[];
     morningSummaryEmail: boolean;
     /** null = company default. */
     defaultReminder: ActivityReminder | 'none' | null;
@@ -60,6 +77,8 @@ export interface PreferencesDto {
 }
 
 export interface PreferencesDtoContext {
+    /** Admin › Notifications in force. */
+    center: NotificationCenterSettings;
     /** Business-timezone today, `YYYY-MM-DD`. */
     today: string;
     onLeave: boolean;
@@ -88,11 +107,26 @@ export function outOfOfficeOf(pref: OutOfOfficeColumns | null | undefined, today
 export const isOutOfOfficeToday = (pref: Pick<PreferenceValues, 'outOfOfficeFrom' | 'outOfOfficeTo'> | null | undefined, day: string): boolean =>
     isOutOfOfficeOn(outOfOfficeRangeOf(pref), day);
 
+/** The types the user may change, with the channels offered and the user's values. */
+export function notificationChoices(center: NotificationCenterSettings, choices: NotificationChoices): NotificationChoiceDto[] {
+    return NOTIFICATION_TYPES.filter((type) => center[type.kind].userChoice).map((type) => {
+        const setting = center[type.kind];
+        return {
+            kind: type.kind,
+            group: type.group,
+            label: type.label,
+            description: type.description,
+            channels: { email: type.email === 'switch' && setting.email, push: setting.push },
+            values: Object.fromEntries(NOTIFICATION_CHANNELS.map((channel) => [channel, choices[type.kind]?.[channel] ?? true])) as Record<NotificationChannel, boolean>,
+        };
+    });
+}
+
 export function toPreferencesDto(row: PreferenceRow | null, ctx: PreferencesDtoContext): PreferencesDto {
     const values: PreferenceValues = row ?? PREFERENCE_DEFAULTS;
     const outOfOffice = outOfOfficeOf(values, ctx.today);
     return {
-        inApp: Object.fromEntries(IN_APP_NOTIFICATION_KINDS.map((kind) => [kind, values[IN_APP_PREFERENCE_COLUMN[kind]]])) as Record<InAppNotificationKind, boolean>,
+        notifications: notificationChoices(ctx.center, parseNotificationChoices(values.notificationsJson)),
         morningSummaryEmail: values.emailMorningSummary,
         defaultReminder: values.defaultReminder as PreferencesDto['defaultReminder'],
         outOfOffice: outOfOffice ? { ...outOfOffice, active: isOutOfOfficeOn(outOfOffice, ctx.today) } : null,
@@ -103,13 +137,19 @@ export function toPreferencesDto(row: PreferenceRow | null, ctx: PreferencesDtoC
     };
 }
 
-/** The 9 stored preferences as the audit diff compares them (dates as `YYYY-MM-DD`). */
-export function preferenceAuditSnapshot(values: PreferenceValues) {
+/**
+ * The stored preferences as the audit diff compares them (dates as `YYYY-MM-DD`; each stored notification choice as
+ * `notification.<kind>.<channel>`).
+ */
+export function preferenceAuditSnapshot(values: PreferenceValues): Record<string, unknown> {
+    const choices = parseNotificationChoices(values.notificationsJson);
+    const notificationKeys = Object.fromEntries(
+        Object.entries(choices).flatMap(([kind, channels]) =>
+            NOTIFICATION_CHANNELS.filter((channel) => typeof channels?.[channel] === 'boolean').map((channel) => [`notification.${kind}.${channel}`, channels?.[channel]]),
+        ),
+    );
     return {
-        inAppActivityReminder: values.inAppActivityReminder,
-        inAppActivityAssigned: values.inAppActivityAssigned,
-        inAppActivityInvited: values.inAppActivityInvited,
-        inAppContractRenewal: values.inAppContractRenewal,
+        ...notificationKeys,
         emailMorningSummary: values.emailMorningSummary,
         defaultReminder: values.defaultReminder,
         outOfOfficeFrom: values.outOfOfficeFrom ? dayOf(values.outOfOfficeFrom) : null,

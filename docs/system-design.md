@@ -1782,17 +1782,16 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
   `skipDuplicates` on SQL Server), treats a P2002 race as "already sent", and drops the recipients' unread-count cache.
   The chunks are not one transaction, so when one fails the earlier ones stay and a retry skips their keys: on any
   failure every recipient of the rows it tried has their count dropped before the error is thrown.
-- **Muted kinds** (Profile Phase 3, as of 2026-11-26): every row, on every path (`notify` and
-  `insertMissingNotifications`, so reminders, assignments, invitations and renewals alike), first goes through
-  `withoutMutedRecipients` (`notification.preferences.ts`): one batched read of the recipients' `UserPreference`
-  switches (500 usernames per query, compared lower-cased) drops the rows of kinds a recipient turned off in My Profile
-  › Notifications. Only `activity_reminder`, `activity_assigned`, `activity_invited` and `contract_renewal` are
-  configurable (`preferences.constants.ts`); any other kind (`calendar_sync_issue`, `calendar_sync_error`,
-  `calendar_invites_held`, `integration_secret_expiring`, `booking_created`, `records_transferred`, `security_alert`,
-  `system_health`, `workers_down`, `dev_project_update`, `dev_project_reminder`) always delivers and costs no query. Quiet mode (`runWithQuietNotifications`, a mass update) never mutes
-  `security_alert`: its producer doesn't check it, and the sweep runs outside the run anyway.
+- **Who gets a row** (COM-02, §8.35): every row, on every path (`notify` and `insertMissingNotifications`, so
+  reminders, assignments, invitations and renewals alike), first goes through `bellRows` (`notification.preferences.ts`):
+  "Also notify" copies (the recipient's manager, chosen roles) are added from the admin's `notifications.center`
+  setting, then the rows of types a recipient turned the bell off for in My Profile › Notifications are dropped (only
+  for types whose "People may turn it off" is on). One batched read of `UserPreference.notificationsJson` (500 usernames
+  per query, compared lower-cased); a type nobody may change costs no query. Quiet mode (`runWithQuietNotifications`,
+  a mass update) never mutes `security_alert`: its producer doesn't check it, and the sweep runs outside the run anyway.
   Inside the reminder claim the read uses the transaction, and a reminder whose recipients all muted it is still
-  claimed (`delivered`, nothing inserted), so it is not retried. Out of office never stops bell rows.
+  claimed (`delivered`, nothing inserted), so it is not retried. Out of office never stops bell rows. After the rows
+  are written (after the commit), `deliverChannels` sends the email and browser-push copies (§8.35).
 - **Delayed job per reminder** (`scheduleActivityReminder`): when `remindAt` is set and `reminderSentAt` is null,
   `tryEnqueue(remindersQueue, 'remind', { activityId }, { delay: remindAt − now, jobId: 'reminder-<activityId>-<remindAtMs>' })`.
   A reschedule enqueues a new id; the old job then finds `remindAt` changed and does nothing.
@@ -4298,6 +4297,13 @@ The morning summary's schedule and behaviour: `MORNING_SUMMARY_ENABLED` (default
 `MORNING_SUMMARY_CRON` (default `0 9 * * 1-6`, business timezone), `MORNING_SUMMARY_SKIP_EMPTY` (default true).
 Retention: `NOTIFICATION_RETENTION_DAYS` (90), `EMAIL_LOG_RETENTION_DAYS` (180).
 
+Browser notifications (COM-02, §8.35): `WEB_PUSH_PUBLIC_KEY` / `WEB_PUSH_PRIVATE_KEY` (a VAPID pair from
+`npx web-push generate-vapid-keys`; both or neither, else the process doesn't start) and `WEB_PUSH_SUBJECT` (a
+`mailto:` or https contact for the push services; default `mailto:` + the `MAIL_FROM` address). Without the pair the
+CRM generates one on first use and keeps it in the `Connector` row `web-push`, sealed with
+`INTEGRATIONS_ENCRYPTION_KEY`; without that key either, browser notifications are off. Changing or losing the key pair
+makes every browser subscribe again.
+
 ## 10. Known gaps and risks
 
 | Item | Notes |
@@ -4306,7 +4312,7 @@ Retention: `NOTIFICATION_RETENTION_DAYS` (90), `EMAIL_LOG_RETENTION_DAYS` (180).
 | Sessions opened while Redis was down | They are untracked: not in the My Profile list and not signed out by a password change; they last until their JWT expires (8 h by default). |
 | Dashboard widgets can lag | A widget result is cached for 120 s per user. Record writes drop it, but changes that don't go through `invalidateEntityCaches` (a role's permissions, Documents) show after the 120 s. |
 | No automated frontend tests | Backend has 114 `node:test` files (pure logic: validators, numbering, PDF document, access control, audit, time zones, activities (P2-4: the follow-up planner, write path, locks, feed and backfill check against the in-memory activity double), referrals, documents, notifications, mail, cache, integrations: secret box, URL redaction, probes against recorded provider answers, a fake Prisma for the integrations service; profile, password rules, sessions; Admin › Users: username and role rules, reports-to cycles, admin guards; set-password links: tokens, the email, send / verify / accept against Prisma doubles, the link rate limit; calendar connections: the connect → callback → refresh → disconnect flow against the fake provider and replayed Google / Microsoft answers, token refresh races, `providerFetch`; My Profile › Notifications: preference validation, out-of-office rules (contract-tested against the frontend mirror), the preferences DTO and service, per-kind muting in the producer, morning-summary skip reasons; user lookups' away fields; P2-3b calendar push: the outbox and push end to end against the fake provider and the in-memory activity double, Google / Graph event writes against recorded answers, the planner, three-way merge, keys, time-zone mapping, lease and worker helpers). The guarded cache read's Redis tests (Lua compare-and-set, `SCAN` + `UNLINK`, placeholder expiry, 2 MB values) run only with `REDIS_TEST_URL` set. No integration/E2E tests. |
-| Notifications are polled, not pushed | The bell asks every minute (§8.4), so a reminder can show up to a minute late; background tabs don't poll. SSE through Redis pub/sub is the upgrade path. There are no browser / push notifications. |
+| Notifications are polled, not pushed | The bell asks every minute (§8.4), so a reminder can show up to a minute late; background tabs don't poll. SSE through Redis pub/sub is the upgrade path. Browser notifications (COM-02, §8.35) arrive at once, but only on devices where the user turned them on. |
 | Reminders depend on a worker | No worker running = no reminders, renewals or morning email (§9.1). Off-hours contract renewals wait for the 07:00 sweep. With Redis down the fallback polls the database every minute. |
 | Follow-up activities not yet run against SQL Server (P2-4) | As of 2026-11-26 the `20261127130000_followup_activities` migration (the `origin` column and the hand-written filtered index `UX_Activity_openFollowUp`) was checked with `prisma migrate diff`, and the write path, planner, locks, feed and backfill with unit tests and the in-memory double, but no real SQL Server run was made. Run `npm run db:deploy` on the dev database, then `npm run followups:backfill -- --dry-run` and the real run (or wait for the nightly step) before relying on it. The morning email deliberately leaves follow-up activities out (`origin <> 'followup'` in its activity sections: it lists follow-ups from the records); a parked hook comment (`morningSummary.sections.ts`) marks where they would join. |
 | Morning email not yet proven against the relay | The mail layer, EmailLog claims and the summary are unit-tested (STARTTLS enforcement against a fake SMTP server), and the job schedulers and the guarded unread-count cache were checked against a local Redis, but no real SMTP send or SQL Server run has been done yet; the first real send should be an admin's "Send me a test". `MORNING_SUMMARY_CRON` is read with a small cron subset for the catch-up check (numbers, names, ranges, lists, steps). |
@@ -4635,3 +4641,35 @@ their text (long text, no limit, `LongTextInput`; shown 3 lines with Show more).
 › Dropdowns and the company defaults all read the same list; add, edit (a rename renames saved quotations' value, as
 in the Dropdown Manager), delete (not built-in ones), one default (star), drag to reorder. A Sales setup admin may make
 exactly these writes (`TERMS_LIBRARY_CATEGORY_KEYS`, `changesOnlyTermsLibrary` in `formConfig.access.ts`).
+
+### 8.35 Notification centre and browser notifications (COM-02, CRM-338)
+
+Admin › Channels and integrations › **Notifications** (`/admin/notifications`, `components/settings/notifications`)
+saves the `notifications.center` setting (`modules/notifications/notificationCenter.setting.ts`; api-plan §2.23). The
+catalog of types (`notification.catalog.ts`: group, label, who gets it, whether the type may send the shared email)
+is code; each type's row has:
+
+- **Email** (off by default): each bell row is also emailed through the `notification` template (Admin › Email ›
+  Templates), queued, deduped by the bell row's key. Types that already send their own email (Development Projects,
+  Security alert, System health) link to where that is set instead; Background jobs stopped has no email (mail may be
+  what is down).
+- **Browser notification** (on by default): reaches only devices where the person turned it on.
+- **People may turn it off** (on by default for activity reminders, assignments, invitations and contract renewals,
+  the four types My Profile had before): when on, the type shows in My Profile › Notifications with a Bell switch and,
+  where the type has them, Email and Browser switches. The bell off turns the whole type off for that person; email
+  and browser follow the bell (`notification.delivery.ts` `channelsFor`). Switches only ever turn things off.
+- **Also notify**: the recipient's manager and / or every active user of chosen roles get a copy ("For <names> · …").
+
+Delivery (`notification.channels.ts` `deliverChannels`, called by `notify`, the reminder sweep and the public booking
+after their rows are written): reads the recipients once, queues the emails (`sendTemplatedMail`, `deliver: 'queue'`)
+and hands the pushes to `push.service.ts` `sendPush` without waiting. It never throws; a type with neither channel on
+costs nothing. Watchers (people following a record) are not a concept in the CRM, so they are not a recipient choice.
+
+**Browser push** (`modules/push`, Web Push with VAPID through the `web-push` package): My Profile › Notifications ›
+Browser notifications (`BrowserPushCard`) registers `public/push-sw.js`, asks the browser's permission and posts the
+subscription to `/api/me/push/subscriptions` (one `PushSubscription` row per browser, database-design §4.51). The
+service worker shows the message (title, body, the CRM logo) and a click focuses or opens the CRM at the record. A
+push service answering 404 / 410, or 10 failures in a row, deletes the device. Keys: `WEB_PUSH_*` env pair, else a
+generated pair in the `Connector` row `web-push` (§9). Admin › System Health › Diagnostics shows "Browser
+notifications" as ready or not set up. Push needs https (or localhost) and, on iPhone / iPad, the CRM added to the
+Home Screen (iOS 16.4+).

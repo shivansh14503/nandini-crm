@@ -12,6 +12,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { getMailConfig, invalidateMailConfig, readinessOf } from '../email/email.settings.js';
 import { readWorkers } from '../jobs/jobs.heartbeat.js';
 import { refreshJobSchedules } from '../jobs/jobSchedules.apply.js';
+import { pushKeys } from '../push/push.keys.js';
 import { jobSchedules } from '../jobs/jobSchedules.setting.js';
 import { jobsService } from '../jobs/jobs.service.js';
 import { getPdfRenderer } from '../pdf/renderer/puppeteerRenderer.js';
@@ -191,6 +192,7 @@ export const diagnosticsService = {
             { label: 'Business time zone', value: ENV.BUSINESS_TIMEZONE },
         ];
 
+        const push = await pushKeys();
         const readiness = readinessChecks({
             production: process.env.NODE_ENV === 'production',
             mail: mailState,
@@ -203,6 +205,7 @@ export const diagnosticsService = {
             workersLive: liveWorkers,
             redisUp: isRedisReady(),
             pdfOk: services.find((s) => s.key === 'pdf')?.status === 'ok',
+            push: push.keys ? 'ok' : (push.reason ?? 'no_keys'),
             usingDevJwtSecret: ENV.USING_DEV_JWT_SECRET,
             migrationsPending: migrations.pending.length,
         });

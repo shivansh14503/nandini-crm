@@ -283,6 +283,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
     security_alert: 'Security alert',
     system_health: 'Storage or backup warning',
     web_form_thank_you: 'Web form thank-you',
+    notification: 'Notification',
 };
 
 export interface EmailLogDto {

@@ -79,7 +79,7 @@ function fakeDb(options: Options = {}) {
             const wanted = new Set(where.user.username.in.map((name) => name.toLowerCase()));
             return (options.remindersOff ?? [])
                 .filter((name) => wanted.has(name.toLowerCase()))
-                .map((username) => ({ user: { username }, inAppActivityReminder: false, inAppActivityAssigned: true, inAppActivityInvited: true, inAppContractRenewal: true }));
+                .map((username) => ({ user: { username }, notificationsJson: '{"activity_reminder":{"bell":false}}' }));
         },
     };
 

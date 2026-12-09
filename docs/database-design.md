@@ -49,7 +49,7 @@
 
 | Domain | Tables |
 | --- | --- |
-| Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `UserInvites` (set-password links), `PasswordHistory` (replaced password hashes), `UserImportRows` (the user each Bulk add row added) |
+| Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `PushSubscription` (browser notifications), `UserInvites` (set-password links), `PasswordHistory` (replaced password hashes), `UserImportRows` (the user each Bulk add row added) |
 | CRM core | `Organization`, `Contact`, `Lead`, `Opportunity`, `Quotation`, `Ticket`, `Contract`, `DevelopmentProject` (with `DevelopmentProjectRequirement`, `DevelopmentProjectFile`, §4.48), `Document`, `Product` |
 | Activities & calendar | `Activity`, `ActivityAttendee`, `ActivityExternalLink` (an activity's copy in a connected calendar + push outbox, P2-3b), `ActivitySeries` (a recurring activity's rule; its occurrences are `Activity` rows, Calendar Phase 4) |
 | Owned children | `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem` |
@@ -1213,7 +1213,7 @@ default reminder, not out of office), which is the behaviour before this table, 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `userId` | INT PK, FK → `Users.Id` (CASCADE / NO ACTION) | Deleting a user deletes the row (the app only deactivates users) |
-| `inAppActivityReminder`, `inAppActivityAssigned`, `inAppActivityInvited`, `inAppContractRenewal` | BIT NOT NULL, default 1 | Bell kinds `activity_reminder` / `activity_assigned` / `activity_invited` / `contract_renewal`; 0 = no `Notification` row of that kind is written for the user (`notifications/notification.preferences.ts`). Other kinds (`calendar_sync_issue`) have no column and always deliver |
+| `notificationsJson` | NVARCHAR(MAX) NULL | The user's own switches per notification type and channel (COM-02, migration `20270213090000_notification_center`): `{ <kind>: { bell?, email?, push? } }` holding only the switches turned **off** (a switch turned back on is removed; NULL = none). Read only for types whose admin setting `notifications.center` allows "People may turn it off"; the bell off turns the whole type off for the user (`notifications/notification.preferences.ts`, `notification.delivery.ts` `channelsFor`). Replaced the four BIT columns `inAppActivityReminder` / `inAppActivityAssigned` / `inAppActivityInvited` / `inAppContractRenewal` (0 values were copied as `{"bell":false}`) |
 | `emailMorningSummary` | BIT NOT NULL, default 1 | The 9 AM morning summary email |
 | `defaultReminder` | NVARCHAR(30) NULL | Pre-fills Reminder on activities the user creates (client side): an `ACTIVITY_REMINDERS` label, `none` (No reminder), NULL = company default |
 | `outOfOfficeFrom`, `outOfOfficeTo` | DATE NULL | Inclusive business-timezone days, stored at UTC midnight like `Holiday` / `Contract` dates; both set or both NULL. At most 365 days; a new or changed range can't end in the past or start more than 365 days ahead (`preferences.rules.ts`). While today is in range: no morning summary, and "Out of office until …" next to the user in pickers and Admin › Users. Bell notifications keep arriving. An ended range stays stored but reads as none |
@@ -1224,7 +1224,7 @@ default reminder, not out of office), which is the behaviour before this table, 
 No extra index: reads are by primary key, by a batch of usernames through the `Users` join (the bell producer, at
 most 500 per query), or the full list with the user directory. Saves take the per-user application lock
 (`user:id:<id>`, shared with My Profile and Admin › Users) and are audited as `User UPDATE` with the changed columns
-(dates as `YYYY-MM-DD`); a save that changes nothing writes nothing.
+(dates as `YYYY-MM-DD`, notification switches as `notification.<kind>.<channel>`); a save that changes nothing writes nothing.
 
 ### 4.31 `CompanyFormatSettings` (Admin › Company formats)
 
@@ -1728,7 +1728,7 @@ flush of a connector still on a server key (then it holds only run facts). Migra
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `key` | NVARCHAR(40) PK | `quickemailverification`, `indiamart` |
+| `key` | NVARCHAR(40) PK | `quickemailverification`, `indiamart`; `web-push` holds the generated browser-push VAPID key pair (`secretsEnc` `{ privateKey }`, `settingsJson` `{ publicKey }`, COM-02; not shown on the hub) |
 | `enabled` | BIT, default 1 | Off: the connector makes no calls (QEV: only the free checks run; IndiaMART: no pulls). IndiaMART's row is created off and switched on by the first key save |
 | `secretsEnc` | NVARCHAR(MAX) NULL | secretBox-sealed JSON (AAD `Connector:<key>:secrets`), e.g. `{ apiKey }`; never returned |
 | `keyId` | NVARCHAR(8) NULL | Key id of `secretsEnc` (rotation) |
@@ -1879,6 +1879,26 @@ foreign keys.
 | `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
 
 Indexes: `(owner)`, `(scope)`. The starter dashboard (standard reports only) is in code, not a row.
+
+### 4.51 `PushSubscription` (browser notifications, COM-02)
+
+Migration `20270213090000_notification_center` (Jira CRM-338; `modules/push`; api-plan §2.23). One row per browser a
+user turned browser notifications on in (My Profile › Notifications › Browser notifications). Not audited.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `userId` | INT, FK → `Users.Id` (CASCADE / NO ACTION) | Owner of the browser |
+| `endpointHash` | CHAR(64) UNIQUE | sha256 of `endpoint`: a browser that subscribes again (or moves to another user on a shared PC) updates its row |
+| `endpoint` | NVARCHAR(MAX) | The push service URL the browser gave (https) |
+| `p256dh`, `auth` | NVARCHAR(200) / NVARCHAR(100) | The browser's encryption keys |
+| `deviceLabel` | NVARCHAR(100) | "Chrome on Windows" and the like, from the User-Agent |
+| `createdAt` | DATETIME2 | |
+| `lastSentAt` | DATETIME2 NULL | Last successful send |
+| `failures` | INT, default 0 | Failed sends in a row; reset by a success. The row is deleted when the push service answers 404 / 410 (the browser dropped it) or after 10 failures |
+
+Index: `(userId)`. The VAPID key pair used to sign sends is in `Connector` row `web-push` (§4.45) unless the server
+sets `WEB_PUSH_PUBLIC_KEY` / `WEB_PUSH_PRIVATE_KEY`.
 
 ## 5. Index strategy
 

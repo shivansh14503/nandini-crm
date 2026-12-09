@@ -83,6 +83,7 @@ model User {
 
   photo         UserPhoto?
   preference    UserPreference?
+  pushSubscriptions PushSubscription[]
   invites       UserInvite[]
   passwordHistory PasswordHistory[]
   securityGroups SecurityGroupMember[]
@@ -245,12 +246,10 @@ model UserPhoto {
 model UserPreference {
   userId                Int       @id
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  /// Bell (in-app) notifications per kind; false = that kind is not created for this user. Kinds without a column
-  /// (calendar_sync_issue) always deliver. notifications/notification.preferences.ts applies them.
-  inAppActivityReminder Boolean   @default(true)
-  inAppActivityAssigned Boolean   @default(true)
-  inAppActivityInvited  Boolean   @default(true)
-  inAppContractRenewal  Boolean   @default(true)
+  /// The user's own notification choices per type and channel (COM-02), JSON `{ <kind>: { bell?, email?, push? } }`:
+  /// only what the user changed; NULL = every channel follows Admin › Notifications. They count only for types the admin
+  /// lets users change; bell false = that type is not created for this user (notifications/notification.preferences.ts).
+  notificationsJson     String?   @db.NVarChar(Max)
   /// The 9 AM morning summary email.
   emailMorningSummary   Boolean   @default(true)
   /// Pre-fills Reminder on activities the user creates: an ACTIVITY_REMINDERS label, 'none' (No reminder), NULL = company default.
@@ -2197,6 +2196,30 @@ model TableFilter {
 }
 
 // ── Notifications & outgoing mail ──────────────────────────────────────────────
+
+/// A browser (device) a user turned push notifications on in (COM-02, My Profile › Notifications › Browser
+/// notifications): its Web Push subscription. One row per endpoint (`endpointHash` = SHA-256 hex of it, as the
+/// endpoint is too long to index); signing in as someone else in the same browser moves the row to them. Removed when
+/// the user turns it off, when the push service answers 404 / 410 (unsubscribed), or after 10 failed sends in a row.
+/// Deleting a user deletes their rows. Personal state, not audited.
+model PushSubscription {
+  id           String    @id @default(uuid()) @db.NVarChar(50)
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  endpointHash String    @unique @db.Char(64)
+  endpoint     String    @db.NVarChar(Max)
+  /// The subscription's keys (public key and auth secret of the browser, base64url).
+  p256dh       String    @db.NVarChar(200)
+  auth         String    @db.NVarChar(100)
+  /// "Chrome on Windows", from the browser's user agent when it subscribed.
+  deviceLabel  String    @db.NVarChar(100)
+  createdAt    DateTime  @default(now())
+  lastSentAt   DateTime?
+  /// Failed sends in a row (reset by a delivered one).
+  failures     Int       @default(0)
+
+  @@index([userId])
+}
 
 /// In-app notification for one user (navbar bell): activity reminders, assignments and invitations, contract renewal
 /// reminders (src/modules/notifications). Personal state: hard-deleted by the nightly retention job

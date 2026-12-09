@@ -1,29 +1,57 @@
-/**
- * My Profile › Notifications: the configurable bell kinds and the limits of the user's preferences. Pure.
- *
- * Mirrored by frontend-crm/src/utils/notificationPreferences.ts; contractSync.test.ts checks the two agree.
- */
+import { NOTIFICATION_KINDS, type NotificationKind } from '../notifications/notification.kinds.js';
 
 /**
- * Bell (in-app) kinds a user can turn off, in the order My Profile lists them. A kind added later (e.g.
- * `calendar_sync_issue`, `calendar_sync_error`, `calendar_invites_held`, `integration_secret_expiring`, `booking_created`) is not
- * configurable unless it is added here with a UserPreference column: it always delivers.
+ * My Profile › Notifications: the user's own notification choices and the limits of the user's preferences. Pure.
+ * Frontend types/preferences.types.ts mirrors NOTIFICATION_CHANNELS; contractSync.test.ts checks the two agree.
  */
-export const IN_APP_NOTIFICATION_KINDS = ['activity_reminder', 'activity_assigned', 'activity_invited', 'contract_renewal'] as const;
-export type InAppNotificationKind = (typeof IN_APP_NOTIFICATION_KINDS)[number];
 
-/** UserPreference column holding each configurable kind's switch. */
-export type InAppPreferenceColumn = 'inAppActivityReminder' | 'inAppActivityAssigned' | 'inAppActivityInvited' | 'inAppContractRenewal';
+/** Where a notification reaches a user (COM-02): the navbar bell, the generic notification email, browser push. */
+export const NOTIFICATION_CHANNELS = ['bell', 'email', 'push'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
-export const IN_APP_PREFERENCE_COLUMN: Readonly<Record<InAppNotificationKind, InAppPreferenceColumn>> = Object.freeze({
-    activity_reminder: 'inAppActivityReminder',
-    activity_assigned: 'inAppActivityAssigned',
-    activity_invited: 'inAppActivityInvited',
-    contract_renewal: 'inAppContractRenewal',
-});
+/**
+ * A user's own choices per notification type and channel (`UserPreference.notificationsJson`): only what the user
+ * changed is stored; a channel left out follows the company (on). They count only for types Admin › Notifications
+ * lets users change (notification.delivery.ts). Turning the bell off turns the whole type off.
+ */
+export type NotificationChoices = Partial<Record<NotificationKind, Partial<Record<NotificationChannel, boolean>>>>;
 
-/** Whether `kind` has a switch on My Profile (else it always delivers). */
-export const isConfigurableKind = (kind: string): kind is InAppNotificationKind => Object.hasOwn(IN_APP_PREFERENCE_COLUMN, kind);
+const KNOWN_KINDS: ReadonlySet<string> = new Set(NOTIFICATION_KINDS);
+
+/** The stored JSON as choices: unknown kinds, unknown channels and non-booleans are dropped; bad JSON reads as none. */
+export function parseNotificationChoices(json: string | null | undefined): NotificationChoices {
+    if (!json) return {};
+    let raw: unknown;
+    try {
+        raw = JSON.parse(json);
+    } catch {
+        return {};
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const choices: NotificationChoices = {};
+    for (const [kind, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (!KNOWN_KINDS.has(kind) || !value || typeof value !== 'object') continue;
+        const channels: Partial<Record<NotificationChannel, boolean>> = {};
+        for (const channel of NOTIFICATION_CHANNELS) {
+            const on = (value as Record<string, unknown>)[channel];
+            if (typeof on === 'boolean') channels[channel] = on;
+        }
+        if (Object.keys(channels).length > 0) choices[kind as NotificationKind] = channels;
+    }
+    return choices;
+}
+
+/** The JSON to store (kinds and channels in a fixed order, so equal choices compare equal), or null when none. */
+export function serializeNotificationChoices(choices: NotificationChoices): string | null {
+    const ordered: Record<string, Record<string, boolean>> = {};
+    for (const kind of NOTIFICATION_KINDS) {
+        const channels = choices[kind];
+        if (!channels) continue;
+        const kept = Object.fromEntries(NOTIFICATION_CHANNELS.filter((c) => typeof channels[c] === 'boolean').map((c) => [c, channels[c] as boolean]));
+        if (Object.keys(kept).length > 0) ordered[kind] = kept;
+    }
+    return Object.keys(ordered).length > 0 ? JSON.stringify(ordered) : null;
+}
 
 /** `defaultReminder` value for "No reminder" (NULL means "Company default"). */
 export const DEFAULT_REMINDER_NONE = 'none';
@@ -34,10 +62,8 @@ export const OUT_OF_OFFICE_MESSAGE_MAX = 200;
 
 /** A user's stored preferences as the API reads them (a UserPreference row without its keys and timestamps). */
 export interface PreferenceValues {
-    inAppActivityReminder: boolean;
-    inAppActivityAssigned: boolean;
-    inAppActivityInvited: boolean;
-    inAppContractRenewal: boolean;
+    /** NotificationChoices as JSON; null = none (every channel follows the company). */
+    notificationsJson: string | null;
     emailMorningSummary: boolean;
     /** An ACTIVITY_REMINDERS label, 'none', or null (company default). */
     defaultReminder: string | null;
@@ -49,10 +75,7 @@ export interface PreferenceValues {
 
 /** What a user without a UserPreference row has: the behaviour before Profile Phase 3. */
 export const PREFERENCE_DEFAULTS: Readonly<PreferenceValues> = Object.freeze({
-    inAppActivityReminder: true,
-    inAppActivityAssigned: true,
-    inAppActivityInvited: true,
-    inAppContractRenewal: true,
+    notificationsJson: null,
     emailMorningSummary: true,
     defaultReminder: null,
     outOfOfficeFrom: null,

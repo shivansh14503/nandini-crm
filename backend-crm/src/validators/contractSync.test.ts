@@ -137,7 +137,7 @@ import { isSuperAdminRole, normalizeRole, ROLE_ACCESS_LEVELS, ROLE_NAME_MAX_LENG
 import { GLOBAL_ACCESS_ROLES, LEGACY_ADMIN_ROLES, SUPER_ADMIN_ROLE } from '../modules/roles/roleDefaults.js';
 import * as rolePermissions from '../modules/roles/permissions.js';
 import { ADMIN_USER_STATUSES, DEPARTMENT_MAX_LENGTH, JOB_TITLE_MAX_LENGTH } from '../modules/user-admin/userAdmin.validator.js';
-import { DEFAULT_REMINDER_NONE, IN_APP_NOTIFICATION_KINDS, OUT_OF_OFFICE_MAX_DAYS, OUT_OF_OFFICE_MESSAGE_MAX } from '../modules/preferences/preferences.constants.js';
+import { DEFAULT_REMINDER_NONE, NOTIFICATION_CHANNELS, OUT_OF_OFFICE_MAX_DAYS, OUT_OF_OFFICE_MESSAGE_MAX } from '../modules/preferences/preferences.constants.js';
 import { isOutOfOfficeOn, outOfOfficeIssues, type OutOfOfficeRange } from '../modules/preferences/preferences.rules.js';
 
 /**
@@ -319,7 +319,7 @@ interface FrontendUserAdminTypes {
 }
 
 interface FrontendNotificationPreferences {
-    IN_APP_NOTIFICATION_KINDS: readonly string[];
+    NOTIFICATION_CHANNELS: readonly string[];
     DEFAULT_REMINDER_NONE: string;
     OUT_OF_OFFICE_MAX_DAYS: number;
     OUT_OF_OFFICE_MESSAGE_MAX: number;
@@ -811,10 +811,9 @@ describe('backend ↔ frontend contract', { skip }, () => {
         }
     });
 
-    it('frontend utils/notificationPreferences.ts matches the preference constants and out-of-office rules', async () => {
+    it('frontend utils/notificationPreferences.ts matches the notification channels and out-of-office rules', async () => {
         const frontend = await loadFrontend<FrontendNotificationPreferences>('utils/notificationPreferences.ts');
-        assert.deepEqual([...frontend.IN_APP_NOTIFICATION_KINDS], [...IN_APP_NOTIFICATION_KINDS]);
-        assert.ok(IN_APP_NOTIFICATION_KINDS.every((kind) => (NOTIFICATION_KINDS as readonly string[]).includes(kind)), 'every configurable kind is a bell kind');
+        assert.deepEqual([...frontend.NOTIFICATION_CHANNELS], [...NOTIFICATION_CHANNELS]);
         assert.equal(frontend.DEFAULT_REMINDER_NONE, DEFAULT_REMINDER_NONE);
         assert.equal(frontend.OUT_OF_OFFICE_MAX_DAYS, OUT_OF_OFFICE_MAX_DAYS);
         assert.equal(frontend.OUT_OF_OFFICE_MESSAGE_MAX, OUT_OF_OFFICE_MESSAGE_MAX);

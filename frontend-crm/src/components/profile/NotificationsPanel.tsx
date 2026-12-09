@@ -3,6 +3,7 @@
 import { Alert, Box, Button, Skeleton } from '@mui/material';
 import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useMyPreferences } from '@/hooks/queries/useProfile';
+import { BrowserPushCard } from './BrowserPushCard';
 import { MorningSummaryCard } from './MorningSummaryCard';
 import { NotificationTypesCard } from './NotificationTypesCard';
 import { OutOfOfficeCard } from './OutOfOfficeCard';
@@ -10,8 +11,8 @@ import type { Notify } from './ProfileView';
 import { ReminderDefaultCard } from './ReminderDefaultCard';
 
 /**
- * My Profile › Notifications (`?tab=notifications`): bell notification types, the morning summary email, the
- * default reminder and out of office. Each card saves on its own.
+ * My Profile › Notifications (`?tab=notifications`): notification types per channel, browser notifications on this
+ * device, the morning summary email, the default reminder and out of office. Each card saves on its own.
  */
 export function NotificationsPanel({ notify }: { notify: Notify }) {
     const { data: preferences, isPending, isError, error, refetch, isFetching } = useMyPreferences();
@@ -39,6 +40,7 @@ export function NotificationsPanel({ notify }: { notify: Notify }) {
             ) : (
                 <>
                     <NotificationTypesCard preferences={preferences} notify={notify} />
+                    <BrowserPushCard notify={notify} />
                     <MorningSummaryCard preferences={preferences} notify={notify} />
                     <ReminderDefaultCard preferences={preferences} notify={notify} />
                     <OutOfOfficeCard preferences={preferences} notify={notify} />

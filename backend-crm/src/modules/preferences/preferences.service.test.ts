@@ -9,9 +9,17 @@ const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
 describe('applyPreferencesPatch', () => {
     it('changes only the keys sent', () => {
-        const next = applyPreferencesPatch(PREFERENCE_DEFAULTS, { inApp: { contract_renewal: false }, defaultReminder: '1 hour before' });
-        assert.deepEqual(next, { ...PREFERENCE_DEFAULTS, inAppContractRenewal: false, defaultReminder: '1 hour before' });
+        const next = applyPreferencesPatch(PREFERENCE_DEFAULTS, { notifications: { contract_renewal: { bell: false } }, defaultReminder: '1 hour before' });
+        assert.deepEqual(next, { ...PREFERENCE_DEFAULTS, notificationsJson: '{"contract_renewal":{"bell":false}}', defaultReminder: '1 hour before' });
         assert.deepEqual(applyPreferencesPatch(next, {}), next);
+    });
+
+    it('merges notification switches per type and channel, and drops a switch turned back on', () => {
+        const stored = { ...PREFERENCE_DEFAULTS, notificationsJson: '{"activity_reminder":{"bell":false,"push":false}}' };
+        const next = applyPreferencesPatch(stored, { notifications: { activity_reminder: { bell: true }, activity_invited: { email: false } } });
+        assert.equal(next.notificationsJson, '{"activity_reminder":{"push":false},"activity_invited":{"email":false}}');
+        const allOn = applyPreferencesPatch(next, { notifications: { activity_reminder: { push: true }, activity_invited: { email: true } } });
+        assert.equal(allOn.notificationsJson, null);
     });
 
     it('sets a range at UTC midnight, keeps the stored message when none is sent, and clears all three on null', () => {
@@ -26,8 +34,8 @@ describe('applyPreferencesPatch', () => {
     });
 
     it('re-sending the stored values is no change (nothing written or audited)', () => {
-        const stored = { ...PREFERENCE_DEFAULTS, inAppActivityReminder: false, outOfOfficeFrom: day('2026-12-01'), outOfOfficeTo: day('2026-12-05') };
-        const next = applyPreferencesPatch(stored, { inApp: { activity_reminder: false }, outOfOffice: { from: '2026-12-01', to: '2026-12-05' } });
+        const stored = { ...PREFERENCE_DEFAULTS, notificationsJson: '{"activity_reminder":{"bell":false}}', outOfOfficeFrom: day('2026-12-01'), outOfOfficeTo: day('2026-12-05') };
+        const next = applyPreferencesPatch(stored, { notifications: { activity_reminder: { bell: false } }, outOfOffice: { from: '2026-12-01', to: '2026-12-05' } });
         assert.deepEqual(diffRecords(preferenceAuditSnapshot(stored), preferenceAuditSnapshot(next)), {});
     });
 });
