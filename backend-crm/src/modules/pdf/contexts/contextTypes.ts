@@ -13,6 +13,8 @@ export interface ContextBuildInput {
     /** data: URI of the theme logo ('' when none). */
     logoDataUri: string;
     customFields: CustomFieldMeta[];
+    /** Custom fields of the line items' products (`productCustom.<fieldKey>` columns). */
+    productCustomFields: CustomFieldMeta[];
     generatedBy: string;
     timeZone: string;
     /** Company display formats (Admin › Company formats) every date, amount and number is written in. */
@@ -22,6 +24,7 @@ export interface ContextBuildInput {
 /** Cheap per-record facts used for the cache key and file name before the full context is built. */
 export interface RecordMeta {
     id: string;
+    /** When the record, or anything else its PDF prints (its line items' products), last changed. */
     updatedAt: Date;
     /** e.g. `QT-0042_acme-pvt-ltd` (no extension). */
     fileBaseName: string;

@@ -21,7 +21,7 @@ import {
     roundOffSchema,
     unusedProductCategories,
 } from './lineItems.js';
-import { summaryTaxLines } from './lineItemMath.js';
+import { lineItemTaxes, summaryTaxLines, sumTax } from './lineItemMath.js';
 
 const line = { productName: 'TallyPrime Silver', quantity: 2, rate: 1000, discount: 10, taxRate: '18%' };
 
@@ -192,6 +192,61 @@ describe('Summary Breakdown (CRM-111)', () => {
         const { totals } = calculateLineItems(parsed, { lumpSumDiscount: 0.5, gstType: 'IGST', roundOff: false });
         assert.doesNotThrow(() => assertTotalsMatch({ grandTotal: totals.grandTotal, actualBeforeTax: 1799.5 }, totals));
         assert.throws(() => assertTotalsMatch({ grandTotal: totals.grandTotal + 0.01 }, totals), /Totals do not match/);
+    });
+
+    it("each line's GST (PDF columns, CRM-368) adds up exactly to the Summary Breakdown's, rate by rate", () => {
+        const lines = [
+            { quantity: 1, rate: 333.33, discount: 0, taxRate: '18%' },
+            { quantity: 3, rate: 111.11, discount: 7, taxRate: '18%' },
+            { quantity: 1, rate: 99.99, discount: 0, taxRate: '5%' },
+            { quantity: 2, rate: 0.03, discount: 0, taxRate: '18%' },
+            { quantity: 1, rate: 50, discount: 0, taxRate: '0%' },
+        ];
+        for (const gstType of ['IGST', 'CGST_SGST', null] as const) {
+            for (const lumpSumDiscount of [0, 17.77, 600]) {
+                const summary = lineItemSummary(lines, { lumpSumDiscount, gstType });
+                const taxes = lineItemTaxes(lines, { lumpSumDiscount, gstType });
+                const total = (key: 'igst' | 'cgst' | 'sgst' | 'tax') => Math.round(taxes.reduce((sum, t) => sum + t[key] * 100, 0)) / 100;
+                assert.equal(total('igst'), sumTax(summary.taxes, 'igst'), `IGST ${gstType} ${lumpSumDiscount}`);
+                assert.equal(total('cgst'), sumTax(summary.taxes, 'cgst'));
+                assert.equal(total('sgst'), sumTax(summary.taxes, 'sgst'));
+                assert.equal(total('tax'), summary.totalTax);
+                for (const t of taxes) {
+                    assert.equal(t.cgst, t.sgst);
+                    assert.ok(t.igst >= 0 && t.cgst >= 0, 'never below zero');
+                }
+                assert.deepEqual(taxes[4], { igst: 0, cgst: 0, sgst: 0, tax: 0 }, 'a 0% line has no GST');
+            }
+        }
+    });
+
+    it("shares a rate's GST in proportion to the Taxable Amount, the last line of that rate taking the paisa left over", () => {
+        // 3 × ₹100 at 18%: ₹54 IGST, 18 each. 3 × ₹33.33 at 5% = ₹99.99 → ₹5.00 (4.9995 rounded): 1.67 + 1.67 + 1.66.
+        const hundred = { quantity: 1, rate: 100, discount: 0, taxRate: '18%' };
+        assert.deepEqual(
+            lineItemTaxes([hundred, hundred, hundred], { gstType: 'IGST' }).map((t) => t.igst),
+            [18, 18, 18],
+        );
+        const third = { quantity: 1, rate: 33.33, discount: 0, taxRate: '5%' };
+        assert.deepEqual(
+            lineItemTaxes([third, third, third], { gstType: 'IGST' }).map((t) => t.igst),
+            [1.67, 1.67, 1.66],
+        );
+        // A lump sum lowers every line's GST by its share: ₹300 taxable, ₹30 off → ₹270 × 18% = ₹48.60, 16.20 each.
+        assert.deepEqual(
+            lineItemTaxes([hundred, hundred, hundred], { gstType: 'CGST_SGST', lumpSumDiscount: 30 }).map((t) => [t.cgst, t.sgst, t.tax]),
+            [
+                [8.1, 8.1, 16.2],
+                [8.1, 8.1, 16.2],
+                [8.1, 8.1, 16.2],
+            ],
+        );
+        // The last line with something taxable takes the difference, never a line with nothing on it.
+        const free = { quantity: 1, rate: 10, discount: 100, taxRate: '5%' };
+        assert.deepEqual(
+            lineItemTaxes([third, third, third, free], { gstType: 'IGST' }).map((t) => t.igst),
+            [1.67, 1.67, 1.66, 0],
+        );
     });
 
     it('the frontend copy of the math is identical', () => {

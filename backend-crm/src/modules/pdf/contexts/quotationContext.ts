@@ -4,7 +4,7 @@ import { decimalToNumber, parseCustomFields, text } from '../../../utils/mappers
 import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { lineItemsInclude } from '../../shared/lineItems.js';
-import { GST_TYPE_LABELS, lineItemSummary, summaryTaxLines, sumTax, toDiscountType, toGstType, type GstType } from '../../shared/lineItemMath.js';
+import { GST_TYPE_LABELS, lineItemSummary, lineItemTaxes, parseTaxRate, roundMoney, summaryTaxLines, sumTax, toDiscountType, toGstType, type GstType, type LineItemTax } from '../../shared/lineItemMath.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import type { DisplayFormats } from '../../company-formats/core/displayFormats.js';
 import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
@@ -19,7 +19,20 @@ import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextT
  * shared by the database loader below and the sample context used for previews without a record.
  */
 
+/** The Product Catalog row a line item is linked to (what its Product columns print). */
+export interface QuotationLineProduct {
+    /** Blank while product numbers aren't shown (no Document Series for products). */
+    productCode: string;
+    hsnCode: string;
+    productCategory: string;
+    type: string;
+    manufacturer: string;
+    customValues: Record<string, unknown>;
+}
+
 export interface QuotationSourceLineItem {
+    /** Null / missing for a typed product that isn't in the catalog. */
+    product?: QuotationLineProduct | null;
     productName: string;
     description: string;
     note: string;
@@ -130,29 +143,64 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     // Only quotations in rupees charge GST (CRM-291): in another currency the GST column and rows are left out.
     const gst = chargesGst(currency);
 
-    const lineItems: PdfLineItem[] = source.lineItems.map((item, index) => ({
-        srNo: index + 1,
-        productName: item.productName,
-        description: item.description,
-        note: item.note,
-        quantity: item.quantity,
-        quantityFormatted: number(item.quantity),
-        rate: item.rate,
-        rateFormatted: money(item.rate),
-        grossAmount: item.grossAmount,
-        grossAmountFormatted: money(item.grossAmount),
-        discount: item.discount,
-        discountType: toDiscountType(item.discountType),
-        discountAmount: item.discountAmount,
-        // A percentage shows as `10%`, an amount as the money it takes off the line.
-        discountFormatted: !item.discount ? '-' : toDiscountType(item.discountType) === 'amount' ? money(item.discountAmount) : `${number(item.discount)}%`,
-        discountAmountFormatted: item.discountAmount ? money(item.discountAmount) : '-',
-        taxRate: item.taxRate,
-        taxableAmount: item.taxableAmount,
-        taxableAmountFormatted: money(item.taxableAmount),
-    }));
-
     const t = source.totals;
+    // Each line's share of the GST, adding up exactly to the totals' (none in another currency).
+    const lineTaxes: LineItemTax[] = gst ? lineItemTaxes(source.lineItems, { lumpSumDiscount: t.lumpSumDiscount, gstType: t.gstType }) : [];
+    const rateText = (percent: number) => `${Number(percent.toFixed(4))}%`;
+    const moneyOrDash = (value: number) => (value ? money(value) : '-');
+
+    const lineItems: PdfLineItem[] = source.lineItems.map((item, index) => {
+        const tax = lineTaxes[index] ?? { igst: 0, cgst: 0, sgst: 0, tax: 0 };
+        const rate = parseTaxRate(item.taxRate);
+        const split = gst && t.gstType === 'CGST_SGST';
+        const product = item.product ?? null;
+        const productCustom: Record<string, string> = {};
+        for (const field of input.productCustomFields) {
+            // Product amounts are in rupees whatever the quotation's currency.
+            productCustom[field.fieldKey] = product ? formatCustomValue(product.customValues[field.fieldKey], field.fieldType, BASE_CURRENCY, formats) : '';
+        }
+        return {
+            srNo: index + 1,
+            productName: item.productName,
+            description: item.description,
+            note: item.note,
+            quantity: item.quantity,
+            quantityFormatted: number(item.quantity),
+            rate: item.rate,
+            rateFormatted: money(item.rate),
+            grossAmount: item.grossAmount,
+            grossAmountFormatted: money(item.grossAmount),
+            discount: item.discount,
+            discountType: toDiscountType(item.discountType),
+            discountAmount: item.discountAmount,
+            // A percentage shows as `10%`, an amount as the money it takes off the line.
+            discountFormatted: !item.discount ? '-' : toDiscountType(item.discountType) === 'amount' ? money(item.discountAmount) : `${number(item.discount)}%`,
+            discountAmountFormatted: moneyOrDash(item.discountAmount),
+            taxRate: item.taxRate,
+            taxableAmount: item.taxableAmount,
+            taxableAmountFormatted: money(item.taxableAmount),
+            productCode: product?.productCode ?? '',
+            hsnCode: product?.hsnCode ?? '',
+            productCategory: product?.productCategory ?? '',
+            productType: product?.type ?? '',
+            manufacturer: product?.manufacturer ?? '',
+            productCustom,
+            gstAmount: tax.tax,
+            gstAmountFormatted: gst ? moneyOrDash(tax.tax) : '',
+            cgst: tax.cgst,
+            cgstFormatted: gst ? moneyOrDash(tax.cgst) : '',
+            sgst: tax.sgst,
+            sgstFormatted: gst ? moneyOrDash(tax.sgst) : '',
+            igst: tax.igst,
+            igstFormatted: gst ? moneyOrDash(tax.igst) : '',
+            cgstRate: split ? rateText(rate / 2) : '',
+            sgstRate: split ? rateText(rate / 2) : '',
+            igstRate: gst && !split ? rateText(rate) : '',
+            amountWithGst: gst ? roundMoney(item.taxableAmount + tax.tax) : 0,
+            amountWithGstFormatted: gst ? money(roundMoney(item.taxableAmount + tax.tax)) : '',
+        };
+    });
+
     // The GST rows ("Add: IGST", or "Add: CGST" and "Add: SGST", combined over every rate), recomputed from the saved lines with the saved options.
     const summary = lineItemSummary(source.lineItems, { lumpSumDiscount: t.lumpSumDiscount, roundOff: t.roundOff, gstType: t.gstType });
     const taxRows = gst ? summaryTaxLines(summary.taxes, t.gstType).map((line) => ({ ...line, amountFormatted: money(line.amount) })) : [];
@@ -258,6 +306,9 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
 
 const notFound = () => HttpError.notFound('Quotation not found');
 
+/** What a line item's Product columns print of its catalog product (deleted products included: the line still names them). */
+const LINE_PRODUCT_COLUMNS = { productCode: true, hsnCode: true, productCategory: true, type: true, manufacturer: true, customDataJson: true } as const;
+
 function fileBaseName(code: string, organizationName: string | null, contactName: string): string {
     const who = slugify(organizationName || contactName || '');
     const safeCode = code.replace(/[^A-Za-z0-9_-]+/g, '-');
@@ -280,11 +331,17 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
     });
     if (!row) throw notFound();
     assertRecordAccess(user, row, 'quotations', 'view');
+    const [shown, products] = await Promise.all([
+        shownNumberModules(),
+        // The Product columns print the catalog's current values, so editing a line's product changes the PDF too.
+        prisma.product.aggregate({ where: { quotationLineItems: { some: { quotationId: row.id } } }, _max: { updatedAt: true } }),
+    ]);
     // Numbers without an admin-added series stay in the backend.
-    const code = (await shownNumberModules()).has('quotation') ? row.quotationCode : '';
+    const code = shown.has('quotation') ? row.quotationCode : '';
+    const productsUpdatedAt = products._max.updatedAt;
     return {
         id: row.id,
-        updatedAt: row.updatedAt,
+        updatedAt: productsUpdatedAt && productsUpdatedAt > row.updatedAt ? productsUpdatedAt : row.updatedAt,
         fileBaseName: fileBaseName(code, row.organizationName, row.contact),
         title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
         preferredTemplateIds: await companyService.quotationPdfTemplatesFor(row.company),
@@ -294,7 +351,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
 async function loadSource(recordId: string): Promise<QuotationSource> {
     const row = await prisma.quotation.findFirst({
         where: { id: recordId, isDeleted: false },
-        include: { lineItems: lineItemsInclude, opportunityRecord: { select: { opportunityCode: true } } },
+        include: { lineItems: { ...lineItemsInclude, include: { product: { select: LINE_PRODUCT_COLUMNS } } }, opportunityRecord: { select: { opportunityCode: true } } },
     });
     if (!row) throw notFound();
     const user = row.assignedTo
@@ -366,6 +423,16 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
             termsAndConditionDescription: text(row.termsAndConditionDescription || row.termsAndConditions),
         },
         lineItems: (row.lineItems ?? []).map((item) => ({
+            product: item.product
+                ? {
+                      productCode: shown.has('product') ? item.product.productCode : '',
+                      hsnCode: text(item.product.hsnCode),
+                      productCategory: text(item.product.productCategory),
+                      type: text(item.product.type),
+                      manufacturer: text(item.product.manufacturer),
+                      customValues: parseCustomFields(item.product.customDataJson),
+                  }
+                : null,
             productName: item.productName,
             description: text(item.description),
             note: text(item.note),

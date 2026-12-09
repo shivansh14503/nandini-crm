@@ -31,7 +31,12 @@ export const TEMPLATES_DIR = path.join(GOLDEN_DIR, 'templates');
 export const EXPECTED_FILE = path.join(GOLDEN_DIR, 'expected.json');
 
 const CUSTOM_FIELDS: CustomFieldMeta[] = [{ fieldKey: 'cf_po_number', label: 'PO Number', fieldType: 'text' }];
-const REGISTRY = buildFieldRegistry('QUOTATION', CUSTOM_FIELDS);
+/** Custom fields of the line items' products (`productCustom.<fieldKey>` columns). */
+const PRODUCT_FIELDS: CustomFieldMeta[] = [
+    { fieldKey: 'warranty', label: 'Warranty', fieldType: 'text' },
+    { fieldKey: 'list_price', label: 'List Price', fieldType: 'amount' },
+];
+const REGISTRY = buildFieldRegistry('QUOTATION', { record: CUSTOM_FIELDS, product: PRODUCT_FIELDS });
 /** `meta.generatedAt` is the print time; fixed so the hash doesn't change by the minute. */
 const GENERATED_AT = '09 Dec 2026, 10:00 AM';
 /** Every image key gets a fixed data URI except this one (an image whose upload was deleted). */
@@ -63,6 +68,7 @@ function multiPageLines(): QuotationSourceLineItem[] {
                 ? `${base.description}. Includes delivery, unpacking, rack mounting, cable dressing, labelling of every port and a one-hour walkthrough for the customer's IT team.\nSecond line of the description.`
                 : base.description;
         return {
+            product: base.product,
             productName: `${base.productName} #${i + 1}`,
             description,
             note: i % 6 === 0 ? `Note for line ${i + 1}` : '',
@@ -76,7 +82,12 @@ function multiPageLines(): QuotationSourceLineItem[] {
     });
 }
 
-const SAMPLE_SOURCE: SourceWithoutTotals = { ...SAMPLE_QUOTATION, customValues: sampleCustomValues(CUSTOM_FIELDS) };
+const SAMPLE_SOURCE: SourceWithoutTotals = {
+    ...SAMPLE_QUOTATION,
+    // The first two products fill the product custom fields; the service leaves them empty.
+    lineItems: SAMPLE_QUOTATION.lineItems.map((item, i) => (item.product ? { ...item, product: { ...item.product, customValues: i < 2 ? { warranty: `${i + 1} year onsite`, list_price: 41000 - i * 27000 } : {} } } : item)),
+    customValues: sampleCustomValues(CUSTOM_FIELDS),
+};
 
 /** The records every template is rendered against. Add one only together with an --update of expected.json. */
 export const GOLDEN_CONTEXTS: Record<string, QuotationSource> = {
@@ -123,6 +134,7 @@ function buildContext(source: QuotationSource, doc: PdfDocument): RenderContext 
         theme: doc.theme,
         logoDataUri: doc.theme.logoAssetKey ? (doc.theme.logoAssetKey === 'company:logo' ? COMPANY_LOGO_DATA_URI : (assetSrc(doc.theme.logoAssetKey) ?? '')) : '',
         customFields: CUSTOM_FIELDS,
+        productCustomFields: PRODUCT_FIELDS,
         generatedBy: 'golden',
         timeZone: 'Asia/Kolkata',
         formats: DEFAULT_DISPLAY_FORMATS,

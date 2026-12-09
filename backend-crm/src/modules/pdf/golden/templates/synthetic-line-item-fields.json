@@ -1,0 +1,293 @@
+{
+  "name": "synthetic-line-item-fields",
+  "kind": "template",
+  "document": {
+    "version": 1,
+    "page": {
+      "size": "Letter",
+      "orientation": "landscape",
+      "margins": {
+        "top": 12,
+        "right": 10,
+        "bottom": 18,
+        "left": 10,
+        "header": 0,
+        "footer": 6
+      },
+      "headerOn": "everyPage"
+    },
+    "theme": {
+      "accentColor": "#1d4ed8",
+      "textColor": "#1f2937",
+      "fontSize": 9.5,
+      "lineHeight": 1.4,
+      "companyName": "Nandini Infosys Pvt. Ltd.",
+      "companyAddress": "",
+      "companyPhone": "",
+      "companyEmail": "",
+      "companyGstin": "",
+      "companyWebsite": ""
+    },
+    "header": [],
+    "footer": [],
+    "body": [
+      {
+        "id": "s1",
+        "style": {},
+        "columns": [
+          {
+            "id": "c1",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b1",
+                "type": "lineItems",
+                "style": {
+                  "margin": {
+                    "top": 3,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "key": "srNo",
+                      "label": "Sr. No.",
+                      "visible": true,
+                      "align": "center",
+                      "widthPct": 5
+                    },
+                    {
+                      "key": "productName",
+                      "label": "Item Name",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "description",
+                      "label": "Description",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "productCode",
+                      "label": "Product No.",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 9
+                    },
+                    {
+                      "key": "hsnCode",
+                      "label": "HSN Code",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 9
+                    },
+                    {
+                      "key": "productCategory",
+                      "label": "Product Category",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "productType",
+                      "label": "Type",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "manufacturer",
+                      "label": "Manufacturer",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "productCustom.warranty",
+                      "label": "Warranty",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "productCustom.list_price",
+                      "label": "List Price",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 11
+                    },
+                    {
+                      "key": "quantity",
+                      "label": "Qty",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 6
+                    },
+                    {
+                      "key": "rate",
+                      "label": "Rate",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 10
+                    },
+                    {
+                      "key": "discountAmount",
+                      "label": "Discount Amount",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 10
+                    },
+                    {
+                      "key": "taxableAmount",
+                      "label": "Taxable Amount",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 11
+                    }
+                  ],
+                  "descriptionUnderName": true,
+                  "headerBackground": "accent",
+                  "headerColor": "#ffffff",
+                  "borderColor": "#cbd5e1",
+                  "borders": "grid",
+                  "zebra": false,
+                  "fontSize": 8,
+                  "emptyText": "Nothing quoted"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "style": {},
+        "columns": [
+          {
+            "id": "c2",
+            "widthPct": 100,
+            "style": {},
+            "blocks": [
+              {
+                "id": "b2",
+                "type": "lineItems",
+                "style": {
+                  "margin": {
+                    "top": 3,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  }
+                },
+                "props": {
+                  "columns": [
+                    {
+                      "key": "srNo",
+                      "label": "Sr. No.",
+                      "visible": true,
+                      "align": "center",
+                      "widthPct": 5
+                    },
+                    {
+                      "key": "productName",
+                      "label": "Item Name",
+                      "visible": true,
+                      "align": "left"
+                    },
+                    {
+                      "key": "hsnCode",
+                      "label": "HSN/SAC",
+                      "visible": true,
+                      "align": "left",
+                      "widthPct": 8
+                    },
+                    {
+                      "key": "taxableAmount",
+                      "label": "Taxable Value",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 11
+                    },
+                    {
+                      "key": "taxRate",
+                      "label": "GST",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 6
+                    },
+                    {
+                      "key": "cgstRate",
+                      "label": "CGST %",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 6
+                    },
+                    {
+                      "key": "cgst",
+                      "label": "CGST",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 9
+                    },
+                    {
+                      "key": "sgstRate",
+                      "label": "SGST %",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 6
+                    },
+                    {
+                      "key": "sgst",
+                      "label": "SGST",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 9
+                    },
+                    {
+                      "key": "igstRate",
+                      "label": "IGST %",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 6
+                    },
+                    {
+                      "key": "igst",
+                      "label": "IGST",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 9,
+                      "hideIfEmpty": false
+                    },
+                    {
+                      "key": "gstAmount",
+                      "label": "GST Amount",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 10
+                    },
+                    {
+                      "key": "amountWithGst",
+                      "label": "Amount with GST",
+                      "visible": true,
+                      "align": "right",
+                      "widthPct": 12
+                    }
+                  ],
+                  "descriptionUnderName": true,
+                  "headerBackground": "accent",
+                  "headerColor": "#ffffff",
+                  "borderColor": "#cbd5e1",
+                  "borders": "grid",
+                  "zebra": false,
+                  "fontSize": 8,
+                  "emptyText": "Nothing quoted"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

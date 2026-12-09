@@ -3,12 +3,13 @@
 import React from 'react';
 import { Box, Button, Checkbox, IconButton, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { BLOCK_LABELS, columnHidesWhenEmpty, newId, type Block, type BlockOf, type BlockType, type TermsNameDisplay, type TermsSectionKey } from '@/lib/pdf-document';
-import type { PdfFieldDefinition } from '@/types/pdfTemplate.types';
+import { BLOCK_LABELS, columnHidesWhenEmpty, lineItemColumnFrom, newId, type Block, type BlockOf, type BlockType, type TermsNameDisplay, type TermsSectionKey } from '@/lib/pdf-document';
+import type { LineItemColumnDefinition, LineItemColumnGroup, PdfFieldDefinition } from '@/types/pdfTemplate.types';
 import { DragHandle, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
-import { FieldPickerButton } from '../common/FieldPicker';
+import { FieldPickerButton, PickerButton, type PickerOption } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, SwitchRow, TextInput } from './controls';
@@ -307,10 +308,22 @@ function AddressSettings({ block, set, disabled }: Props<'address'>) {
     );
 }
 
+const COLUMN_GROUP_ORDER: readonly LineItemColumnGroup[] = ['Line item', 'Product', 'GST'];
+
+type ColumnOption = PickerOption & { column: LineItemColumnDefinition };
+
+/** The registry's columns the block doesn't have yet, grouped for the Add column picker (catalog order within a group). */
+function columnOptions(registry: LineItemColumnDefinition[], present: readonly { key: string }[]): ColumnOption[] {
+    return COLUMN_GROUP_ORDER.flatMap((group) =>
+        registry.filter((c) => c.group === group && !present.some((col) => col.key === c.key)).map((c) => ({ key: c.key, label: c.label, group: c.group, column: c })),
+    );
+}
+
 function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>) {
     const { registry } = useBuilderEnv();
     const p = block.props;
-    const missing = registry.lineItemColumns.filter((c) => !p.columns.some((col) => col.key === c.key));
+    const addable = columnOptions(registry.lineItemColumns, p.columns);
+    const known = new Set(registry.lineItemColumns.map((c) => c.key));
     return (
         <>
             <Field label="Columns" hint="Tick to show. Widths are % of the table; leave empty to share the remaining space. Hide when empty drops a column no line item has a value in. Tip: double-click a heading on the page to rename it.">
@@ -324,7 +337,13 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                                     <Box sx={{ flex: 1, minWidth: 0 }}>
                                         <TextInput value={col.label} onChange={(v) => set((pp) => void (pp.columns[i].label = v), `col-${col.key}`)} disabled={disabled} ariaLabel={`${col.key} column label`} maxLength={60} />
                                     </Box>
+                                    <IconButton size="small" aria-label={`Remove the ${col.label} column`} title="Remove column" disabled={disabled} onClick={() => set((pp) => void pp.columns.splice(i, 1))} sx={removeButtonSx}>
+                                        <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                                    </IconButton>
                                 </Box>
+                                {!known.has(col.key) && (
+                                    <Typography sx={{ pl: 3.5, fontSize: '0.7rem', color: 'var(--mui-palette-error-main)' }}>This field no longer exists. Remove the column to save the template.</Typography>
+                                )}
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 3.5 }}>
                                     <Typography component="span" sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>
                                         Width
@@ -353,16 +372,16 @@ function LineItemsSettings({ block, set, disabled, accent }: Props<'lineItems'>)
                             </>
                         )}
                     </DragList>
-                    {missing.length > 0 && (
-                        <Button
-                            size="small"
-                            variant="text"
+                    {addable.length > 0 && (
+                        <PickerButton
+                            options={addable}
+                            label="Add column"
+                            icon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
+                            placeholder="Search line item, product and GST fields…"
                             disabled={disabled}
-                            onClick={() => set((pp) => void pp.columns.push(...missing.map((c) => ({ key: c.key, label: c.label, visible: false, align: c.align, ...(c.widthPct !== undefined ? { widthPct: c.widthPct } : {}) }))))}
-                            sx={{ alignSelf: 'flex-start', textTransform: 'none', fontSize: '0.75rem' }}
-                        >
-                            Add {missing.length} new column{missing.length > 1 ? 's' : ''}
-                        </Button>
+                            onPick={(o) => set((pp) => void pp.columns.push({ ...lineItemColumnFrom(o.column), visible: true }))}
+                            sx={{ alignSelf: 'flex-start' }}
+                        />
                     )}
                 </Box>
             </Field>

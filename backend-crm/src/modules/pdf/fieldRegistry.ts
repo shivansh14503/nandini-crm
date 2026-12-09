@@ -103,30 +103,52 @@ const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     f('termsAndConditionDescription', 'terms.termsAndConditionDescription', 'Terms & Conditions Details', 'Terms', 'multiline'),
 ];
 
-/** Line-item column catalogue (default order = array order). */
+/**
+ * Line-item column catalogue. The first ten (default order = array order) make up a new Line items block; the rest are
+ * added from the builder's Add column picker (Jira CRM-368). Labels follow the quotation form and the Product Catalog.
+ */
 export const QUOTATION_LINE_ITEM_COLUMNS: LineItemColumnDefinition[] = [
-    { key: 'srNo', label: 'Sr. No.', defaultVisible: true, align: 'center', widthPct: 6 },
-    { key: 'productName', label: 'Item Name', defaultVisible: true, align: 'left' },
-    { key: 'description', label: 'Description', defaultVisible: true, align: 'left' },
-    { key: 'note', label: 'Note', defaultVisible: false, align: 'left' },
+    { key: 'srNo', label: 'Sr. No.', group: 'Line item', defaultVisible: true, align: 'center', widthPct: 6 },
+    { key: 'productName', label: 'Item Name', group: 'Line item', defaultVisible: true, align: 'left' },
+    { key: 'description', label: 'Description', group: 'Line item', defaultVisible: true, align: 'left' },
+    { key: 'note', label: 'Note', group: 'Line item', defaultVisible: false, align: 'left' },
     // Same fields, labels, order and left alignment as the line items on the quotation form (Jira CRM-111).
-    { key: 'quantity', label: 'Qty', defaultVisible: true, align: 'left', widthPct: 7 },
-    { key: 'rate', label: 'Rate', defaultVisible: true, align: 'left', widthPct: 12 },
-    { key: 'grossAmount', label: 'Gross Amount', defaultVisible: true, align: 'left', widthPct: 12 },
-    { key: 'discount', label: 'Discount', defaultVisible: true, align: 'left', widthPct: 8 },
-    { key: 'taxRate', label: 'GST', defaultVisible: true, align: 'left', widthPct: 7 },
-    { key: 'taxableAmount', label: 'Taxable Amount', defaultVisible: true, align: 'left', widthPct: 13 },
+    { key: 'quantity', label: 'Qty', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 7 },
+    { key: 'rate', label: 'Rate', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 12 },
+    { key: 'grossAmount', label: 'Gross Amount', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 12 },
+    { key: 'discount', label: 'Discount', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 8 },
+    { key: 'taxRate', label: 'GST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 7 },
+    { key: 'taxableAmount', label: 'Taxable Amount', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 13 },
+    { key: 'discountAmount', label: 'Discount Amount', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 12, inNewTables: false },
+    { key: 'productCode', label: 'Product No.', group: 'Product', defaultVisible: true, align: 'left', widthPct: 10, inNewTables: false },
+    { key: 'hsnCode', label: 'HSN Code', group: 'Product', defaultVisible: true, align: 'left', widthPct: 10, inNewTables: false },
+    { key: 'productCategory', label: 'Product Category', group: 'Product', defaultVisible: true, align: 'left', inNewTables: false },
+    { key: 'productType', label: 'Type', group: 'Product', defaultVisible: true, align: 'left', inNewTables: false },
+    { key: 'manufacturer', label: 'Manufacturer', group: 'Product', defaultVisible: true, align: 'left', inNewTables: false },
+    { key: 'gstAmount', label: 'GST Amount', group: 'GST', defaultVisible: true, align: 'left', widthPct: 12, inNewTables: false },
+    { key: 'cgstRate', label: 'CGST Rate', group: 'GST', defaultVisible: true, align: 'left', widthPct: 7, inNewTables: false },
+    { key: 'cgst', label: 'CGST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 11, inNewTables: false },
+    { key: 'sgstRate', label: 'SGST Rate', group: 'GST', defaultVisible: true, align: 'left', widthPct: 7, inNewTables: false },
+    { key: 'sgst', label: 'SGST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 11, inNewTables: false },
+    { key: 'igstRate', label: 'IGST Rate', group: 'GST', defaultVisible: true, align: 'left', widthPct: 7, inNewTables: false },
+    { key: 'igst', label: 'IGST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 11, inNewTables: false },
+    { key: 'amountWithGst', label: 'Amount with GST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 13, inNewTables: false },
 ];
+
+/** Column key of a custom field of the line's product (Product Catalog's own custom fields). */
+export const PRODUCT_CUSTOM_COLUMN_PREFIX = 'productCustom.';
 
 interface ModuleFieldConfig {
     /** FormFieldDefinition.module whose active custom fields are appended. */
     formModule: string;
     fields: PdfFieldDefinition[];
     lineItemColumns: LineItemColumnDefinition[];
+    /** FormFieldDefinition.module of the line items' products, whose custom fields become `productCustom.<key>` columns. */
+    productModule?: string;
 }
 
 const MODULE_FIELDS: Record<PdfModule, ModuleFieldConfig> = {
-    QUOTATION: { formModule: 'quotations', fields: QUOTATION_FIELDS, lineItemColumns: QUOTATION_LINE_ITEM_COLUMNS },
+    QUOTATION: { formModule: 'quotations', fields: QUOTATION_FIELDS, lineItemColumns: QUOTATION_LINE_ITEM_COLUMNS, productModule: 'products' },
 };
 
 const CUSTOM_TYPE_MAP: Record<string, PdfFieldType> = {
@@ -150,23 +172,47 @@ export interface CustomFieldMeta {
     fieldType: string;
 }
 
-/** Active admin-defined custom fields of the module, in form order. */
-export async function loadCustomFieldMeta(module: PdfModule): Promise<CustomFieldMeta[]> {
+/**
+ * The admin-defined custom fields a module's PDFs can print: the record's own (`custom.<fieldKey>` fields) and those of
+ * its line items' products (`productCustom.<fieldKey>` columns, Jira CRM-368).
+ */
+export interface PdfCustomFields {
+    record: CustomFieldMeta[];
+    product: CustomFieldMeta[];
+}
+
+/** Active admin-defined custom fields of a form module, in form order. */
+async function loadFormCustomFields(formModule: string): Promise<CustomFieldMeta[]> {
     const rows = await prisma.formFieldDefinition.findMany({
-        where: { module: MODULE_FIELDS[module].formModule, isActive: true, isSystem: false },
+        where: { module: formModule, isActive: true, isSystem: false },
         orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }],
         select: { fieldKey: true, label: true, fieldType: true, validationRulesJson: true },
     });
     return rows.filter((r) => !isFieldTombstoned(r.validationRulesJson)).map(({ fieldKey, label, fieldType }) => ({ fieldKey, label, fieldType }));
 }
 
-/** Static fields + `custom.<fieldKey>` entries (hidden by default). */
-export function buildFieldRegistry(module: PdfModule, customFields: CustomFieldMeta[]): PdfFieldRegistry {
+/** The module's custom fields and its line items' products' custom fields. */
+export async function loadCustomFieldMeta(module: PdfModule): Promise<PdfCustomFields> {
+    const { formModule, productModule } = MODULE_FIELDS[module];
+    const [record, product] = await Promise.all([loadFormCustomFields(formModule), productModule ? loadFormCustomFields(productModule) : Promise.resolve([])]);
+    return { record, product };
+}
+
+/** Static fields + `custom.<fieldKey>` entries (hidden by default) + a `productCustom.<fieldKey>` column per product custom field. */
+export function buildFieldRegistry(module: PdfModule, customFields: PdfCustomFields): PdfFieldRegistry {
     const base = getStaticFieldRegistry(module);
-    const custom = customFields.map((c) =>
-        f(c.fieldKey, `custom.${c.fieldKey}`, c.label, 'Custom Fields', CUSTOM_TYPE_MAP[c.fieldType] ?? 'text', false),
+    const custom = customFields.record.map((c) => f(c.fieldKey, `custom.${c.fieldKey}`, c.label, 'Custom Fields', CUSTOM_TYPE_MAP[c.fieldType] ?? 'text', false));
+    const productColumns = customFields.product.map(
+        (c): LineItemColumnDefinition => ({
+            key: `${PRODUCT_CUSTOM_COLUMN_PREFIX}${c.fieldKey}`,
+            label: c.label,
+            group: 'Product',
+            defaultVisible: true,
+            align: 'left',
+            inNewTables: false,
+        }),
     );
-    return { ...base, fields: [...base.fields, ...custom] };
+    return { ...base, fields: [...base.fields, ...custom], lineItemColumns: [...base.lineItemColumns, ...productColumns] };
 }
 
 export async function getFieldRegistry(module: PdfModule): Promise<PdfFieldRegistry> {

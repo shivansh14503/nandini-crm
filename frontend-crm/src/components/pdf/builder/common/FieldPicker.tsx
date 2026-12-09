@@ -16,49 +16,69 @@ function InlineListPopper({ children, open, className }: PopperProps) {
     );
 }
 
-/** Searchable, grouped list of record fields (image fields excluded). */
-export function FieldSearchList({ fields, onPick, autoFocusRef }: { fields: PdfFieldDefinition[]; onPick: (field: PdfFieldDefinition) => void; autoFocusRef?: React.Ref<HTMLInputElement> }) {
-    const options = fields.filter((f) => f.type !== 'image');
+/** An entry of a search picker: listed under its group, with an optional second line (a field's path). */
+export interface PickerOption {
+    key: string;
+    label: string;
+    group: string;
+    detail?: string;
+}
+
+/** Searchable, grouped list (options of one group must be next to each other). */
+export function SearchList<T extends PickerOption>({ options, onPick, autoFocusRef, placeholder }: { options: T[]; onPick: (option: T) => void; autoFocusRef?: React.Ref<HTMLInputElement>; placeholder: string }) {
     return (
-        <Autocomplete<PdfFieldDefinition>
+        <Autocomplete<T>
             open
             autoHighlight
             options={options}
-            groupBy={(f) => f.group}
-            getOptionLabel={(f) => `${f.label} (${f.path})`}
-            onChange={(_e, field) => field && onPick(field)}
-            renderOption={(props, f) => {
+            groupBy={(o) => o.group}
+            getOptionLabel={(o) => (o.detail ? `${o.label} (${o.detail})` : o.label)}
+            isOptionEqualToValue={(a, b) => a.key === b.key}
+            onChange={(_e, option) => option && onPick(option)}
+            renderOption={(props, o) => {
                 const { key, ...rest } = props;
                 return (
                     <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important' }}>
-                        <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{f.label}</Typography>
-                        <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', fontFamily: 'monospace' }}>{f.path}</Typography>
+                        <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{o.label}</Typography>
+                        {o.detail && <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', fontFamily: 'monospace' }}>{o.detail}</Typography>}
                     </Box>
                 );
             }}
             slots={{ popper: InlineListPopper }}
             slotProps={{ listbox: { sx: { maxHeight: 300, py: 0 } }, paper: { sx: { boxShadow: 'none', border: 0, borderRadius: 0, m: 0 } } }}
-            renderInput={(params) => <TextField {...params} inputRef={autoFocusRef} size="small" placeholder="Search fields…" sx={inputSx} />}
+            renderInput={(params) => <TextField {...params} inputRef={autoFocusRef} size="small" placeholder={placeholder} sx={inputSx} />}
         />
     );
 }
 
-/** Button that opens the field search in a popover. */
-export function FieldPickerButton({
-    fields,
-    onPick,
-    label = 'Insert field',
-    disabled,
-    sx,
-    variant = 'button',
-}: {
-    fields: PdfFieldDefinition[];
-    onPick: (field: PdfFieldDefinition) => void;
-    label?: string;
+type FieldOption = PickerOption & { field: PdfFieldDefinition };
+
+const fieldOptions = (fields: PdfFieldDefinition[]): FieldOption[] => fields.filter((f) => f.type !== 'image').map((f) => ({ key: f.path, label: f.label, group: f.group, detail: f.path, field: f }));
+
+/** Searchable, grouped list of record fields (image fields excluded). */
+export function FieldSearchList({ fields, onPick, autoFocusRef }: { fields: PdfFieldDefinition[]; onPick: (field: PdfFieldDefinition) => void; autoFocusRef?: React.Ref<HTMLInputElement> }) {
+    return <SearchList options={fieldOptions(fields)} onPick={(o) => onPick(o.field)} autoFocusRef={autoFocusRef} placeholder="Search fields…" />;
+}
+
+interface PickerButtonProps {
+    label: string;
+    icon?: React.ReactNode;
     disabled?: boolean;
     sx?: SxProps<Theme>;
     variant?: 'button' | 'compact';
-}) {
+}
+
+/** Button that opens a search list in a popover. */
+export function PickerButton<T extends PickerOption>({
+    options,
+    onPick,
+    placeholder,
+    label,
+    icon = <DataObjectOutlinedIcon sx={{ fontSize: 16 }} />,
+    disabled,
+    sx,
+    variant = 'button',
+}: PickerButtonProps & { options: T[]; onPick: (option: T) => void; placeholder: string }) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const searchRef = useRef<HTMLInputElement | null>(null);
     return (
@@ -66,7 +86,7 @@ export function FieldPickerButton({
             <Button
                 size="small"
                 variant="outlined"
-                startIcon={<DataObjectOutlinedIcon sx={{ fontSize: 16 }} />}
+                startIcon={icon}
                 disabled={disabled}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
@@ -90,15 +110,21 @@ export function FieldPickerButton({
                     transition: { onEntered: () => searchRef.current?.focus() },
                 }}
             >
-                <FieldSearchList
-                    fields={fields}
+                <SearchList
+                    options={options}
+                    placeholder={placeholder}
                     autoFocusRef={searchRef}
-                    onPick={(field) => {
+                    onPick={(option) => {
                         setAnchor(null);
-                        onPick(field);
+                        onPick(option);
                     }}
                 />
             </Popover>
         </>
     );
+}
+
+/** Button that opens the field search in a popover. */
+export function FieldPickerButton({ fields, onPick, label = 'Insert field', ...rest }: Omit<PickerButtonProps, 'label'> & { label?: string; fields: PdfFieldDefinition[]; onPick: (field: PdfFieldDefinition) => void }) {
+    return <PickerButton options={fieldOptions(fields)} onPick={(o) => onPick(o.field)} placeholder="Search fields…" label={label} {...rest} />;
 }

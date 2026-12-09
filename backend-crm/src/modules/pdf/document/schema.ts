@@ -201,7 +201,8 @@ export function upgradeTotalRows(value: unknown): unknown {
 }
 
 const lineItemColumnSchema = z.object({
-    key: z.string().regex(/^\w{1,40}$/),
+    /** A line item value (`hsnCode`), or `productCustom.<fieldKey>` for a custom field of the line's product (CRM-368). */
+    key: z.string().regex(/^\w{1,40}(\.\w{1,80})?$/),
     label: shortText(60),
     visible: z.boolean(),
     /** Percent of the table width; omitted = share the remaining width. */
@@ -212,11 +213,32 @@ const lineItemColumnSchema = z.object({
 });
 type LineItemColumn = z.infer<typeof lineItemColumnSchema>;
 
-/** Columns that hide when empty unless the template says otherwise (templates saved before CRM-347 included). */
-const HIDE_EMPTY_BY_DEFAULT: ReadonlySet<string> = new Set(['description', 'note', 'discount']);
+/**
+ * Columns that hide when empty unless the template says otherwise (templates saved before CRM-347 included): the
+ * optional texts, discounts, the product's details (CRM-368: typed products have none) and the GST split, whose CGST /
+ * SGST or IGST side is empty on every quotation.
+ */
+const HIDE_EMPTY_BY_DEFAULT: ReadonlySet<string> = new Set([
+    'description',
+    'note',
+    'discount',
+    'discountAmount',
+    'productCode',
+    'hsnCode',
+    'productCategory',
+    'productType',
+    'manufacturer',
+    'gstAmount',
+    'cgstRate',
+    'cgst',
+    'sgstRate',
+    'sgst',
+    'igstRate',
+    'igst',
+]);
 
 /** Whether a line-item column is left out when every line item has nothing in it. */
-export const columnHidesWhenEmpty = (col: Pick<LineItemColumn, 'key' | 'hideIfEmpty'>): boolean => col.hideIfEmpty ?? HIDE_EMPTY_BY_DEFAULT.has(col.key);
+export const columnHidesWhenEmpty = (col: Pick<LineItemColumn, 'key' | 'hideIfEmpty'>): boolean => col.hideIfEmpty ?? (HIDE_EMPTY_BY_DEFAULT.has(col.key) || col.key.includes('.'));
 
 export const TOTAL_ROW_KEYS = ['totalAmount', 'totalDiscount', 'lumpSumDiscount', 'subtotal', 'actualBeforeTax', 'taxes', 'totalTax', 'roundOffAmount', 'grandTotal'] as const;
 const totalRowSchema = z.object({ key: z.enum(TOTAL_ROW_KEYS), label: shortText(60), visible: z.boolean(), hideIfZero: z.boolean() });
@@ -286,7 +308,7 @@ const lineItemsBlock = z.object({
     ...blockBase,
     type: z.literal('lineItems'),
     props: z.object({
-        columns: z.preprocess(upgradeLineItemColumns, z.array(lineItemColumnSchema).max(20)),
+        columns: z.preprocess(upgradeLineItemColumns, z.array(lineItemColumnSchema).max(60)),
         descriptionUnderName: z.boolean(),
         headerBackground: colorSchema,
         headerColor: colorSchema,

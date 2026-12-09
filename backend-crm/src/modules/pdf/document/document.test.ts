@@ -4,7 +4,9 @@ import { DEFAULT_DISPLAY_FORMATS } from '../../company-formats/core/displayForma
 import type { ContextBuildInput } from '../contexts/contextTypes.js';
 import { buildFieldRegistry, QUOTATION_LINE_ITEM_COLUMNS } from '../fieldRegistry.js';
 import { registryRefs } from '../pdfTemplate.service.js';
-import { buildSampleQuotationContext } from '../sampleContext.js';
+import { assembleQuotationContext } from '../contexts/quotationContext.js';
+import { buildSampleQuotationContext, SAMPLE_QUOTATION, SAMPLE_TOTAL_OPTIONS } from '../sampleContext.js';
+import { lineItemTotals } from '../../shared/lineItemMath.js';
 import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 import { QUOTATION_FACTORY } from '../systemTemplates/types.js';
 import {
@@ -29,7 +31,8 @@ import {
 } from './index.js';
 
 const customFields = [{ fieldKey: 'cf_po_number', label: 'PO Number', fieldType: 'text' }];
-const registry = buildFieldRegistry('QUOTATION', customFields);
+const productCustomFields = [{ fieldKey: 'warranty', label: 'Warranty', fieldType: 'text' }];
+const registry = buildFieldRegistry('QUOTATION', { record: customFields, product: productCustomFields });
 const refs = registryRefs(registry);
 
 const input = (overrides: Partial<ContextBuildInput> = {}): ContextBuildInput => ({
@@ -37,6 +40,7 @@ const input = (overrides: Partial<ContextBuildInput> = {}): ContextBuildInput =>
     theme: { ...DEFAULT_THEME, companyName: 'Nandini Infosys Pvt. Ltd.', companyPhone: '+91 261 000 0000' },
     logoDataUri: '',
     customFields,
+    productCustomFields,
     generatedBy: 'tester',
     timeZone: 'Asia/Kolkata',
     formats: DEFAULT_DISPLAY_FORMATS,
@@ -343,6 +347,80 @@ describe('renderer', () => {
         assert.equal(company.bank.accountNo, '50200012345678');
         assert.equal(company.bank.bankName, 'HDFC Bank');
         assert.ok(registry.fields.some((f) => f.path === 'company.bank.ifscCode' && f.group === 'Company Bank'));
+    });
+});
+
+describe('line-item product and GST columns (CRM-368)', () => {
+    const lineItems = (ctx as { lineItems: Record<string, unknown>[] }).lineItems;
+    const totals = (ctx as { totals: Record<string, unknown> }).totals;
+
+    it("lists the product's fields, the GST split and the product custom fields; new tables keep the usual ten columns", () => {
+        const keys = registry.lineItemColumns.map((c) => c.key);
+        for (const key of ['productCode', 'hsnCode', 'productCategory', 'productType', 'manufacturer', 'discountAmount', 'gstAmount', 'cgst', 'sgst', 'igst', 'amountWithGst', 'productCustom.warranty']) {
+            assert.ok(keys.includes(key), key);
+        }
+        assert.equal(registry.lineItemColumns.find((c) => c.key === 'productCustom.warranty')?.label, 'Warranty');
+        assert.deepEqual(
+            createBlock('lineItems', { lineItemColumns: registry.lineItemColumns }).props.columns.map((c) => c.key),
+            QUOTATION_LINE_ITEM_COLUMNS.slice(0, 10).map((c) => c.key),
+        );
+    });
+
+    it("fills each line's product details and its share of the GST, adding up to the totals to the paisa", () => {
+        assert.deepEqual(
+            lineItems.map((item) => [item.productCode, item.hsnCode, item.productCategory, item.productType, item.manufacturer]),
+            [
+                ['PR-00007', '85176290', 'Networking', 'Product', 'Cisco'],
+                ['PR-00012', '85176290', 'Networking', 'Product', 'Ubiquiti'],
+                ['PR-00031', '998732', 'Services', 'Service', ''],
+            ],
+        );
+        assert.equal((lineItems[0].productCustom as Record<string, string>).warranty, 'Sample Warranty');
+        const sum = (key: string) => Math.round(lineItems.reduce((total, item) => total + Number(item[key]) * 100, 0)) / 100;
+        assert.equal(sum('cgst'), totals.cgst);
+        assert.equal(sum('sgst'), totals.sgst);
+        assert.equal(sum('gstAmount'), totals.totalTax);
+        assert.equal(sum('igst'), 0);
+        assert.deepEqual([lineItems[0].cgstRate, lineItems[0].sgstRate, lineItems[0].igstRate, lineItems[0].igstFormatted], ['9%', '9%', '', '-']);
+        assert.equal(lineItems[0].amountWithGst, Number(lineItems[0].taxableAmount) + Number(lineItems[0].gstAmount));
+    });
+
+    it('a quotation in another currency has no GST on its lines, and its GST columns are left out', () => {
+        const usd = assembleQuotationContext(
+            { ...SAMPLE_QUOTATION, currency: 'USD', exchangeRate: 84, totals: { ...lineItemTotals(SAMPLE_QUOTATION.lineItems, SAMPLE_TOTAL_OPTIONS), ...SAMPLE_TOTAL_OPTIONS }, customValues: {} },
+            input(),
+        );
+        assert.deepEqual([usd.lineItems[0].gstAmountFormatted, usd.lineItems[0].cgstRate, usd.lineItems[0].amountWithGstFormatted], ['', '', '']);
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        items.props.columns = ['productName', 'hsnCode', 'taxRate', 'cgst', 'amountWithGst'].map((key) => ({ key, label: `H-${key}`, visible: true, align: 'left' as const, hideIfEmpty: false }));
+        const html = renderBlock(items, usd as unknown as Record<string, unknown>, DEFAULT_THEME, pdf);
+        assert.match(html, />H-hsnCode</);
+        assert.doesNotMatch(html, /H-taxRate|H-cgst|H-amountWithGst/);
+    });
+
+    it("prints product custom fields and drops the GST side that doesn't apply when it hides when empty", () => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        items.props.columns = ['productName', 'productCustom.warranty', 'productCustom.missing', 'cgst', 'igst'].map((key) => ({ key, label: `H-${key}`, visible: true, align: 'left' as const }));
+        const html = renderBlock(items, ctx, DEFAULT_THEME, pdf);
+        assert.match(html, />H-productCustom\.warranty<\/th>/);
+        assert.match(html, />Sample Warranty</);
+        assert.doesNotMatch(html, /H-productCustom\.missing/, 'an empty product custom field hides by default');
+        assert.match(html, />H-cgst</);
+        assert.doesNotMatch(html, />H-igst</, 'IGST is empty on a same-state quotation');
+    });
+
+    it("accepts a product custom field's column only while the field exists", () => {
+        const items = createBlock('lineItems', QUOTATION_FACTORY);
+        items.props.columns = [
+            { key: 'productCustom.warranty', label: 'Warranty', visible: true, align: 'left' },
+            { key: 'productCustom.gone', label: 'Gone', visible: true, align: 'left' },
+        ];
+        const doc = documentSchema.parse(docWith([items]));
+        assert.deepEqual(
+            validateDocumentRefs(doc, refs).map((issue) => issue.message),
+            ['Unknown line-item column "productCustom.gone".'],
+        );
+        assert.equal(documentSchema.safeParse(docWith([{ ...items, props: { ...items.props, columns: [{ key: 'a.b.c', label: 'X', visible: true, align: 'left' }] } }])).success, false);
     });
 });
 

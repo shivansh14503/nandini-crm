@@ -69,6 +69,8 @@ export interface LineItemColumnInfo {
     align: 'left' | 'right' | 'center';
     defaultVisible: boolean;
     widthPct?: number;
+    /** False: only added from the builder's Add column picker, not part of a new Line items block. Missing = part of it. */
+    inNewTables?: boolean;
 }
 
 export interface BlockFactoryInput {
@@ -106,8 +108,14 @@ export function blockName(block: Block): string {
 
 const style = (s: Style = {}): Style => s;
 
+/** A Line items block's column for a registry column (shown as the registry says). */
+export function lineItemColumnFrom(c: LineItemColumnInfo): BlockOf<'lineItems'>['props']['columns'][number] {
+    return { key: c.key, label: c.label, visible: c.defaultVisible, align: c.align, ...(c.widthPct !== undefined ? { widthPct: c.widthPct } : {}) };
+}
+
+/** The columns of a new Line items block: the registry's, less those only offered in the Add column picker. */
 export function lineItemColumnsFrom(columns: LineItemColumnInfo[]): BlockOf<'lineItems'>['props']['columns'] {
-    return columns.map((c) => ({ key: c.key, label: c.label, visible: c.defaultVisible, align: c.align, ...(c.widthPct !== undefined ? { widthPct: c.widthPct } : {}) }));
+    return columns.filter((c) => c.inNewTables !== false).map(lineItemColumnFrom);
 }
 
 /** A new Bank Details block's rows: the usual ones shown, the rest ready to switch on. */

@@ -49,12 +49,19 @@ export interface PdfFieldDefinition {
     defaultVisible: boolean;
 }
 
+/** Where a line-item column is listed in the builder's Add column picker. */
+export type LineItemColumnGroup = 'Line item' | 'Product' | 'GST';
+
 export interface LineItemColumnDefinition {
+    /** The line item's value (`hsnCode`), or `productCustom.<fieldKey>` for a custom field of the line's product. */
     key: string;
     label: string;
+    group: LineItemColumnGroup;
     defaultVisible: boolean;
     align: 'left' | 'right' | 'center';
     widthPct?: number;
+    /** False: only added from the Add column picker, not part of a new Line items block. Missing = part of it. */
+    inNewTables?: boolean;
 }
 
 /** Everything a template (or the Fields panel) needs to know about a module. */
@@ -98,6 +105,33 @@ export interface PdfLineItem {
     taxRate: string;
     taxableAmount: number;
     taxableAmountFormatted: string;
+    /** The line's product in the Product Catalog (blank for a typed product; Product No. only while numbers are shown). */
+    productCode: string;
+    hsnCode: string;
+    productCategory: string;
+    productType: string;
+    manufacturer: string;
+    /** The product's custom fields by field key, formatted (`productCustom.<fieldKey>` columns). */
+    productCustom: Record<string, string>;
+    /**
+     * The line's share of the GST (lineItemTaxes: adds up exactly to the totals, Lump Sum Discount included). IGST holds
+     * plain GST while the company state isn't set, like the totals. All 0 / blank for a quotation without GST.
+     */
+    gstAmount: number;
+    gstAmountFormatted: string;
+    cgst: number;
+    cgstFormatted: string;
+    sgst: number;
+    sgstFormatted: string;
+    igst: number;
+    igstFormatted: string;
+    /** `9%`: half the GST rate for CGST + SGST, the rate for IGST / GST; blank for the other kind. */
+    cgstRate: string;
+    sgstRate: string;
+    igstRate: string;
+    /** Taxable Amount + GST Amount. */
+    amountWithGst: number;
+    amountWithGstFormatted: string;
 }
 
 /** One printable bank account of the issuing company. */
