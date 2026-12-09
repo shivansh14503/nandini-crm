@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Alert } from '@mui/material';
+import { Alert, Link } from '@mui/material';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import { LockedField, RhfLookup, RhfSelect, RhfTextField } from '@/components/forms';
@@ -22,7 +22,7 @@ import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { CONVERT_FIELD_NAMES, type ConvertLeadFormValues } from '@/validations';
 import { useDropdownOptionsGetter, useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { extraValuesFrom } from '@/utils/convertLeadFields';
-import { isPartnerCustomerType } from '@/config/constants';
+import { isPartnerCustomerType, ROUTES } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 
 type F = ConvertLeadFormValues;
@@ -161,8 +161,18 @@ export function ConvertOrganizationSection() {
         <>
             {existing && (
                 <Alert severity="info" sx={{ mb: 2 }}>
-                    Organization “{existing.organizationName}” already exists and will be linked as it is — no duplicate will be created, and its
-                    details can’t be edited here.
+                    {/* Like every duplicate note: the existing organization opens in a new tab, so the conversion isn't lost. */}
+                    Organization “
+                    <Link
+                        href={ROUTES.ORGANIZATION_DETAIL(existing.id)}
+                        target="_blank"
+                        rel="noopener"
+                        title="View organization (new tab)"
+                        sx={{ fontWeight: 700, color: 'inherit', textDecorationColor: 'currentColor', wordBreak: 'break-word' }}
+                    >
+                        {existing.organizationName}
+                    </Link>
+                    ” already exists and will be linked as it is — no duplicate will be created, and its details can’t be edited here.
                     {!sameText(organizationName, existing.organizationName) &&
                         (linked?.visible && linked.matchedField === 'tradeName'
                             ? ` You typed “${organizationName.trim()}”, which is its trade name.`

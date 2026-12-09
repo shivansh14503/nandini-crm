@@ -9,6 +9,8 @@ export type ImportEntity = ImportEntityType;
 export interface ImportRowFailure {
     rowNumber: number;
     errors: string[];
+    /** A row a duplicate rule refused (Block): the records it matched, shown with a link to each. */
+    matches?: DuplicateMatch[];
 }
 
 /**

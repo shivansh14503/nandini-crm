@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { isDuplicateWarning } from '@/services/duplicate.service';
+import { isDuplicateBlock, isDuplicateWarning } from '@/services/duplicate.service';
 import type { DuplicateMatch, DuplicatePayload } from '@/types/duplicates.types';
 import { DuplicateWarningDialog } from './DuplicateWarningDialog';
 
@@ -22,8 +22,9 @@ export interface DuplicateConfirm {
     dialog: React.ReactNode;
     /**
      * Runs `save(ack)`; on a 409 DUPLICATE_WARNING shows the matches and, on "Save anyway", runs it again with the
-     * warning's token added to `ack`. Resolves `undefined` when the user goes back or picks a record. Any other error
-     * (DUPLICATE_RECORD included) is thrown to the caller's own handler, which marks `errors[].path` inline.
+     * warning's token added to `ack`. Resolves `undefined` when the user goes back or picks a record. A 409
+     * DUPLICATE_RECORD (a Block rule) shows the same list with only "Go back", then is thrown to the caller's handler,
+     * which marks `errors[].path` inline. Any other error is thrown as is.
      */
     saveWithDuplicateConfirm: <R>(save: (ack: string[]) => Promise<R>, opts?: DuplicateConfirmOptions) => Promise<R | undefined>;
 }
@@ -34,7 +35,7 @@ export interface DuplicateConfirm {
  * notes (`useDuplicateFieldCheck`) already show matches while the user types.
  */
 export function useDuplicateConfirm(): DuplicateConfirm {
-    const [prompt, setPrompt] = React.useState<{ payload: DuplicatePayload; opts?: DuplicateConfirmOptions; resolve: (choice: Choice) => void } | null>(null);
+    const [prompt, setPrompt] = React.useState<{ payload: DuplicatePayload; opts?: DuplicateConfirmOptions; blocked: boolean; resolve: (choice: Choice) => void } | null>(null);
 
     // An unmounting form must not leave a save waiting forever.
     const pendingRef = React.useRef<((choice: Choice) => void) | null>(null);
@@ -46,7 +47,7 @@ export function useDuplicateConfirm(): DuplicateConfirm {
     );
 
     const ask = React.useCallback(
-        (payload: DuplicatePayload, opts?: DuplicateConfirmOptions) =>
+        (payload: DuplicatePayload, opts?: DuplicateConfirmOptions, blocked = false) =>
             new Promise<Choice>((resolve) => {
                 const finish = (choice: Choice) => {
                     pendingRef.current = null;
@@ -54,7 +55,7 @@ export function useDuplicateConfirm(): DuplicateConfirm {
                     resolve(choice);
                 };
                 pendingRef.current = finish;
-                setPrompt({ payload, opts, resolve: finish });
+                setPrompt({ payload, opts, blocked, resolve: finish });
             }),
         []
     );
@@ -66,6 +67,16 @@ export function useDuplicateConfirm(): DuplicateConfirm {
                 try {
                     return await save([...tokens]);
                 } catch (err) {
+                    // Refused by a Block rule: show which records it duplicates (with View), then let the form mark the fields.
+                    const refused = isDuplicateBlock(err) ? (err.details?.duplicates as DuplicatePayload | undefined) : undefined;
+                    if (refused?.matches.some((m) => m.action === 'block')) {
+                        const choice = await ask({ ...refused, matches: refused.matches.filter((m) => m.action === 'block') }, opts, true);
+                        if (choice.kind === 'pick') {
+                            opts?.onPick?.(choice.match);
+                            return undefined;
+                        }
+                        throw err;
+                    }
                     if (!isDuplicateWarning(err) || round >= MAX_ROUNDS) throw err;
                     const payload = err.details.duplicates;
                     const token = payload.ackToken;
@@ -91,6 +102,7 @@ export function useDuplicateConfirm(): DuplicateConfirm {
             moreCount={prompt?.payload.moreCount ?? 0}
             onCancel={() => prompt?.resolve({ kind: 'cancel' })}
             onConfirm={() => prompt?.resolve({ kind: 'confirm' })}
+            blocked={prompt?.blocked}
             onPick={prompt?.opts?.onPick ? (match) => prompt.resolve({ kind: 'pick', match }) : undefined}
             canPick={prompt?.opts?.canPick}
         />

@@ -43,6 +43,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { ProductStatusSection, type SavedProductStatus } from './ProductStatusSection';
 import { LINE_ITEM_TAX_RATE_CATEGORY, LINE_ITEM_TAX_RATES } from '@/lib/line-items';
+import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 
 // ─── Option Lists ──────────────────────────────────────────────────────────────
 // Fallbacks only: inside the FormConfigProvider every dropdown offers the admin's options. Product Category is the
@@ -194,7 +195,7 @@ export default function ProductForm({
                 // 400 / 409 responses name the offending fields (e.g. a product name already in use): mark them inline.
                 const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
                 fieldErrors.forEach((fieldErr) => {
-                    methods.setError(fieldErr.path.join('.') as Path<ProductFormData>, { type: 'server', message: fieldErr.message });
+                    methods.setError(fieldErr.path.join('.') as Path<ProductFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
                 });
                 if (fieldErrors.length > 0) message = fieldErrors[0].message || message;
             }

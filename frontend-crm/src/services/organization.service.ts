@@ -1,5 +1,6 @@
 import type { OrganizationFormData, ExtendedOrganization } from '../types/organization.types';
 import type { ApiResponse } from '../types/api.types';
+import type { DuplicateMatch } from '../types/duplicates.types';
 import { createCrudService } from './base.service';
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
@@ -55,6 +56,8 @@ export interface OrganizationUniqueCheck {
     visible?: boolean;
     /** A warn match (`exists: false`): shown as a note under the field, never blocks the form. */
     warning?: { field: 'organizationName' | 'gstNumber'; message: string; matchKind?: string };
+    /** The records behind the verdict (block or warn), shown with a link to each like every duplicate note. */
+    matches?: DuplicateMatch[];
     /** Existing organizations with matching / similar names, for the autocomplete dropdown. */
     suggestions?: SimilarOrganizationMatch[];
 }

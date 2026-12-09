@@ -20,7 +20,7 @@ export const IMPORT_DUPLICATES_HEADER = 'Possible duplicates';
 export const IMPORT_REASON_HEADERS: readonly string[] = [IMPORT_ERRORS_HEADER, IMPORT_DUPLICATES_HEADER];
 
 /** Rows the import didn't create: the server's failures plus the rows the preview skipped, in file order. */
-export function importProblemRows(item: TrackedImport): { rowNumber: number; errors: string[] }[] {
+export function importProblemRows(item: TrackedImport): { rowNumber: number; errors: string[]; matches?: DuplicateMatch[] }[] {
     const failed = item.result?.failed ?? [];
     return [...failed, ...item.skipped].sort((a, b) => a.rowNumber - b.rowNumber);
 }

@@ -8,9 +8,9 @@ import { canDo, permissionDeniedMessage } from '../shared/accessControl.js';
 import type { TaxIdField, TaxIdHolder, TaxIdOwner, TaxIds } from '../shared/taxIdentifiers.js';
 import type { DuplicateRule, DupModule } from './core/rules.js';
 import { findDuplicates } from './duplicate.engine.js';
-import { matchContext } from './duplicate.errors.js';
+import { listMatches, matchContext } from './duplicate.errors.js';
 import { duplicateMessage } from './duplicate.messages.js';
-import type { DuplicateHit } from './duplicate.types.js';
+import type { DuplicateHit, DuplicateMatchDto } from './duplicate.types.js';
 import { runWithDuplicatePolicy } from './duplicatePolicy.js';
 import { loadDuplicateRules } from './duplicateRules.setting.js';
 
@@ -140,6 +140,11 @@ export interface OrganizationUniqueVerdict {
     visible?: boolean;
     /** A warn match (an admin lowered the rule): shown, never blocks. */
     warning?: { field: 'organizationName' | 'gstNumber'; message: string; matchKind: string };
+    /**
+     * The records behind the verdict (its field and action, as a 409 lists them), so the form shows them with a link to
+     * each one like every other duplicate note. Records the caller can't open carry no id or name.
+     */
+    matches?: DuplicateMatchDto[];
 }
 
 const HIDDEN_NAME_MESSAGE = "An organization with this name already exists (you can't open it).";
@@ -161,12 +166,15 @@ export async function organizationUniqueVerdict(query: unknown, user: AuthUser):
     const rank = (h: DuplicateHit) => (h.rule.action === 'block' ? 0 : 2) + (h.field === 'organizationName' ? 0 : 1);
     const top = [...hits].filter((h) => h.rule.action !== 'allow').sort((a, b) => rank(a) - rank(b))[0];
     if (!top) return { exists: false };
-    const { shown } = await matchContext(prisma, []);
+    const same = hits.filter((h) => h.field === top.field && h.rule.action === top.rule.action);
+    const ctx = await matchContext(prisma, same);
+    const { shown } = ctx;
+    const { matches } = listMatches(same, new Set(), ctx);
     const field = top.field === 'gstNumber' ? 'gstNumber' : 'organizationName';
     const matchKind = field === 'gstNumber' ? 'gstNumber' : top.matchKind === 'canonical' ? 'canonical' : 'exact';
     const message = !top.visible && field === 'organizationName' ? HIDDEN_NAME_MESSAGE : duplicateMessage(top, shown);
-    if (top.rule.action === 'warn') return { exists: false, action: 'warn', visible: top.visible, warning: { field, message, matchKind } };
-    if (!top.visible) return { exists: true, matchKind, field, message, action: 'block', visible: false };
+    if (top.rule.action === 'warn') return { exists: false, action: 'warn', visible: top.visible, warning: { field, message, matchKind }, matches };
+    if (!top.visible) return { exists: true, matchKind, field, message, action: 'block', visible: false, matches };
     return {
         exists: true,
         matchKind,
@@ -178,5 +186,6 @@ export async function organizationUniqueVerdict(query: unknown, user: AuthUser):
         message,
         action: 'block',
         visible: true,
+        matches,
     };
 }

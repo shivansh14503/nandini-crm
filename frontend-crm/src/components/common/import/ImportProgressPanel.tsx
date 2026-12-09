@@ -8,6 +8,7 @@ import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { importTracker, isImportFinished, type TrackedImport } from '@/services/importTracker';
+import { ExistingRecordMatches } from '@/components/forms/ExistingRecordMatches';
 import { downloadImportErrors, importSkipReasons, importDuplicateRows, importProblemRows, importRowsNotListed, notListedText } from './importErrorsFile';
 
 const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -262,9 +263,16 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                         {problems.map((row) => (
                             <Box key={row.rowNumber} sx={rowSx}>
                                 <Typography sx={rowNumberSx}>Row {row.rowNumber}</Typography>
-                                <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-error-main)', minWidth: 0, overflowWrap: 'anywhere' }}>
-                                    {row.errors.join(' · ')}
-                                </Typography>
+                                {row.matches?.length ? (
+                                    // Refused by a Block rule: the records it duplicates, each with a link (like every duplicate note).
+                                    <Box sx={{ minWidth: 0 }}>
+                                        <ExistingRecordMatches matches={row.matches} showMatchedOn />
+                                    </Box>
+                                ) : (
+                                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-error-main)', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                        {row.errors.join(' · ')}
+                                    </Typography>
+                                )}
                             </Box>
                         ))}
                     </Box>
@@ -292,11 +300,16 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                             <Box key={row.rowNumber} sx={rowSx}>
                                 <Typography sx={rowNumberSx}>Row {row.rowNumber}</Typography>
                                 <Box sx={{ minWidth: 0 }}>
-                                    {importSkipReasons(row).map((reason, i) => (
-                                        <Typography key={i} sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)', minWidth: 0, overflowWrap: 'anywhere' }}>
-                                            {reason}
-                                        </Typography>
-                                    ))}
+                                    {row.kind !== 'unmatched' && row.matches.length > 0 ? (
+                                        // The records the row looks like, each with a link (like every duplicate note).
+                                        <ExistingRecordMatches matches={row.matches} title="Possible duplicate" showMatchedOn />
+                                    ) : (
+                                        importSkipReasons(row).map((reason, i) => (
+                                            <Typography key={i} sx={{ fontSize: '0.75rem', color: 'var(--crm-slate-700)', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                                {reason}
+                                            </Typography>
+                                        ))
+                                    )}
                                 </Box>
                             </Box>
                         ))}

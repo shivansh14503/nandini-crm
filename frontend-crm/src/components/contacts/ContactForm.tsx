@@ -38,6 +38,7 @@ import {
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
+import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 
 // ─── Single Source of Truth for Contact Form Tabs ──────────────────────────────
 export const CONTACT_FORM_TABS: FormTabDefinition[] = [
@@ -159,7 +160,7 @@ export default function ContactForm({
                 // 400 / 409 responses name the offending fields (e.g. an email that can't receive mail): mark them inline.
                 const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
                 fieldErrors.forEach((fieldErr) => {
-                    methods.setError(fieldErr.path.join('.') as Path<ContactFormData>, { type: 'server', message: fieldErr.message });
+                    methods.setError(fieldErr.path.join('.') as Path<ContactFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
                 });
                 if (fieldErrors.length > 0) message = fieldErrors[0].message || message;
             }
