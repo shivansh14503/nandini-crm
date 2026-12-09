@@ -36,6 +36,7 @@ import { fmtCount } from '@/utils/formats';
 import { countOf, dangerButtonSx, hintSx, moduleLabel, recordNoun, sectionTitleSx } from './massUpdateUi';
 import { isMassValueReady, massValueForApi, MassValueInput, useMassValueText } from './MassValueInput';
 import { useMassFilterColumns } from './useMassFilterColumns';
+import { withoutKey } from '@/components/common/keyedOption';
 
 const NO_CONDITIONS: Record<string, FilterCondition> = {};
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -322,8 +323,8 @@ export function MassUpdateForm({ module, blockingRun, onStarted }: MassUpdateFor
                                     onChange={(_, u) => setAssignTo(u)}
                                     getOptionLabel={(u) => u.name || u.username}
                                     isOptionEqualToValue={(a, b) => a.username === b.username}
-                                    renderOption={({ key, ...props }, u) => (
-                                        <Box component="li" key={key} {...props} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                    renderOption={(props, u) => (
+                                        <Box component="li" key={u.username} {...withoutKey(props)} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                             <UserAvatar name={u.name || u.username} photoUrl={u.photoUrl} size={24} />
                                             <Box sx={{ minWidth: 0 }}>
                                                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)' }}>{u.name || u.username}</Typography>
@@ -353,8 +354,8 @@ export function MassUpdateForm({ module, blockingRun, onStarted }: MassUpdateFor
                                     onChange={(_, f) => pickField(f)}
                                     getOptionLabel={(f) => f.label}
                                     isOptionEqualToValue={(a, b) => a.key === b.key}
-                                    renderOption={({ key, ...props }, f) => (
-                                        <Box component="li" key={key} {...props} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                                    renderOption={(props, f) => (
+                                        <Box component="li" key={f.key} {...withoutKey(props)} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
                                             <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)' }}>{f.label}</Typography>
                                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', whiteSpace: 'nowrap' }}>
                                                 {FIELD_TYPE_LABEL[f.fieldType] ?? f.fieldType}

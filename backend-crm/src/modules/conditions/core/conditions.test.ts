@@ -251,4 +251,19 @@ describe('condition engine: fields from Form Builder', () => {
         assert.equal(conditionFieldsFromForm([{ fieldKey: 'assignedTo', label: 'Assigned To', fieldType: 'lookup', isActive: true }], []).find((f) => f.key === 'createdBy')?.kind, 'text');
         assert.equal(describeRule({ field: 'status', op: 'in', values: ['new', 'Other'] }, fields), 'Status is any of New, Other');
     });
+
+    it('names fields that share a label by their section', () => {
+        const fields = conditionFieldsFromForm(
+            [
+                { fieldKey: 'billingCountry', label: 'Country', fieldType: 'text', isActive: true, sectionLabel: 'BILLING ADDRESS' },
+                { fieldKey: 'shippingCountry', label: 'Country', fieldType: 'text', isActive: true, sectionLabel: 'Shipping Address' },
+                { fieldKey: 'billingCity', label: 'City', fieldType: 'text', isActive: true, sectionLabel: 'BILLING ADDRESS' },
+            ],
+            [],
+        );
+        assert.deepEqual(
+            fields.slice(0, 3).map((f) => f.label),
+            ['Country (Billing Address)', 'Country (Shipping Address)', 'City'],
+        );
+    });
 });

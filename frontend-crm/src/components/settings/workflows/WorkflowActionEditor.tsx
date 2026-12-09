@@ -11,6 +11,7 @@ import type { CrmUser } from '@/types/user.types';
 import type { MassFieldValue } from '@/types/massActions.types';
 import { MAX_DUE_DAYS, MAX_NOTIFY_ROLES, MAX_NOTIFY_USERS, type WorkflowAction, type WorkflowActionType, type WorkflowModule, type WorkflowOptions } from '@/types/workflow.types';
 import { hintSx } from './workflowUi';
+import { keyedOption } from '@/components/common/keyedOption';
 
 /** An action as the editor holds it: "Set a field" may have no value picked yet; `key` identifies the row while dragging. */
 export type DraftAction = (Exclude<WorkflowAction, { type: 'setField' }> | { type: 'setField'; fieldKey: string; value: MassFieldValue | undefined }) & { key: string };
@@ -165,6 +166,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                         value={field}
                         getOptionLabel={(f) => f.label}
                         isOptionEqualToValue={(a, b) => a.key === b.key}
+                        renderOption={(props, f) => keyedOption(props, f.key, f.label)}
                         onChange={(_, f) => set({ fieldKey: f?.key ?? '', value: undefined })}
                         renderInput={(params) => <TextField {...params} label="Field" placeholder="Pick a field" sx={inputSx} />}
                         sx={{ width: '100%', maxWidth: 420 }}
@@ -192,6 +194,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                     value={findUser(action.username)}
                     getOptionLabel={userLabel}
                     isOptionEqualToValue={(a, b) => a.username === b.username}
+                    renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                     onChange={(_, u) => set({ username: u?.username ?? '' })}
                     renderInput={(params) => <TextField {...params} label={`New ${options.ownerLabel ?? 'owner'}`} sx={inputSx} />}
                     sx={{ width: '100%', maxWidth: 420 }}
@@ -247,6 +250,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             value={findUser(action.username)}
                             getOptionLabel={userLabel}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
+                            renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                             onChange={(_, u) => set({ username: u?.username ?? null })}
                             renderInput={(params) => <TextField {...params} label="Person" sx={inputSx} />}
                             sx={{ width: '100%', maxWidth: 420 }}
@@ -302,6 +306,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             value={action.users.map((u) => findUser(u) ?? ({ username: u, name: u } as CrmUser))}
                             getOptionLabel={userLabel}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
+                            renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                             onChange={(_, next) => set({ users: next.slice(0, MAX_NOTIFY_USERS).map((u) => u.username) })}
                             renderInput={(params) => <TextField {...params} label="People" sx={inputSx} />}
                         />
@@ -312,6 +317,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             value={roleValue}
                             getOptionLabel={(r) => r.name}
                             isOptionEqualToValue={(a, b) => a.id === b.id}
+                            renderOption={(props, r) => keyedOption(props, r.id, r.name)}
                             onChange={(_, next) => set({ roleIds: next.slice(0, MAX_NOTIFY_ROLES).map((r) => r.id) })}
                             renderInput={(params) => <TextField {...params} label="Everyone with these roles" sx={inputSx} />}
                         />

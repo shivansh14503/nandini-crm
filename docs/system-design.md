@@ -1129,7 +1129,10 @@ so a rule gives the same answer in the app as on the server.
 - **Fields.** `conditionFieldsFromForm(fields, dropdowns, users?)` builds a module's field list from Form Builder,
   custom fields included, with the same type mapping as the Filter dialog. It then adds Date Created, Date Modified,
   Created By, Age (Days) and Unmodified Since (Days). Related-record fields come with the first engine that needs
-  them.
+  them. Fields that share a label carry their section (`distinctFieldLabels`): "Country (Billing Address)" and
+  "Country (Shipping Address)"; Mass Update / workflow "Set a field" (`massSettableFields`) does the same. Pickers
+  key their rows by field key or id (`keyedOption` in `components/common`), never by label, so options that read
+  alike (users with the same name) don't clash.
 - **Evaluate.** `evaluateConditions(tree, record, fields, context)` returns `{ matched, rules }`. Every rule is
   evaluated, with no short circuit, so `rules` explains the result (the "why" of the rule run log, F-05). Dates are
   read on the business calendar: `context.today` and `context.timeZone`, from `businessConditionContext` on the

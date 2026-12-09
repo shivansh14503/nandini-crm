@@ -65,6 +65,23 @@ describe('massSettableFields', () => {
         }
     });
 
+    it('never offers two fields with the same label (fields named alike carry their section)', () => {
+        for (const module of MASS_MODULE_KEYS) {
+            const labels = massSettableFields(module, defaults).map((f) => f.label.toLowerCase());
+            assert.equal(new Set(labels).size, labels.length, `${module}: ${labels.filter((l, i) => labels.indexOf(l) !== i).join(', ')}`);
+        }
+        const configs = configsOf({
+            leads: [
+                field({ fieldKey: 'plant_region', fieldType: 'text', isSystem: false, label: 'Region', sectionLabel: 'PLANT' }),
+                field({ fieldKey: 'office_region', fieldType: 'text', isSystem: false, label: 'Region', sectionLabel: 'Head Office' }),
+            ],
+        });
+        assert.deepEqual(
+            massSettableFields('leads', configs).map((f) => f.label),
+            ['Region (Head Office)', 'Region (Plant)'],
+        );
+    });
+
     it('keeps the side-effect fields of each module out and plain dropdowns in', () => {
         const keys = (module: (typeof MASS_MODULE_KEYS)[number]) => massSettableFields(module, defaults).map((f) => f.key);
         const leads = keys('leads');
