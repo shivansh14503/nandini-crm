@@ -102,6 +102,7 @@ import emailLogRouter from './modules/email-log/emailLog.routes.js';
 import emailLogAdminRouter from './modules/email-log/emailLogAdmin.routes.js';
 import emailAdminRouter from './modules/email/email.routes.js';
 import { startMailConfigRefresh, stopMailConfigRefresh } from './modules/email/email.settings.js';
+import { startJobSchedulesRefresh, stopJobSchedulesRefresh } from './modules/jobs/jobSchedules.apply.js';
 
 const app: Express = express();
 
@@ -270,6 +271,8 @@ async function start(): Promise<Server> {
     await connectDatabase();
     // Outbound email settings snapshot (isMailConfigured), refreshed every 30 s.
     startMailConfigRefresh();
+    // Job schedules (SYS-01): this process's snapshot of the setting, refreshed every minute.
+    startJobSchedulesRefresh();
     startConnectorRefresh();
     startDatabaseKeepAlive();
     // Missing dropdown / form-field defaults are inserted without overwriting admin customizations.
@@ -348,6 +351,7 @@ function registerShutdown(server: Server): void {
             await stopWorkers();
             closeMail();
             stopMailConfigRefresh();
+            stopJobSchedulesRefresh();
             await stopConnectorRefresh();
             await Promise.allSettled([closeQueues(), shutdownPdfRenderer(), prisma.$disconnect(), redis.quit()]);
             process.exit(0);

@@ -1,14 +1,10 @@
 import { DelayedError, Worker, type Job } from 'bullmq';
-import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { redis } from '../../config/redis.js';
 import { checkConnection } from '../../modules/calendar-sync/calendarAccess.js';
 import {
     CALENDAR_SYNC_JOBS,
     LEASE_RETRY_DELAY_MS,
-    NIGHTLY_PATTERN,
-    NIGHTLY_SCHEDULER,
-    POLL_SCHEDULER,
     PULL_REASONS,
     WORKER_HEARTBEAT_EVERY_MS,
     type PullReason,
@@ -19,13 +15,13 @@ import { pullConnection, type PullResult } from '../../modules/calendar-sync/syn
 import { markPushExhausted, pushLink, type PushResult } from '../../modules/calendar-sync/sync.push.js';
 import { rsvpRetryDelay, runRsvp } from '../../modules/calendar-sync/sync.rsvp.js';
 import { checkConference, markConferenceExhausted } from '../../modules/calendar-sync/sync.conference.js';
-import { pollCron } from '../../modules/calendar-sync/syncHours.js';
+import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
 import { pullAgainIfNotified } from '../../modules/calendar-sync/webhook.service.js';
 import { writeWorkerHeartbeat } from '../../modules/calendar-sync/workerHeartbeat.js';
 import { EMAIL_LOG_JOB } from '../../modules/email-log/emailLog.constants.js';
 import { runEmailLogJob } from '../../modules/email-log/emailLog.ingest.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
-import { calendarSyncQueue, createQueueConnection, isQueueAvailable, QUEUE_NAMES } from '../queues.js';
+import { createQueueConnection, isQueueAvailable, QUEUE_NAMES } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
 
 /**
@@ -43,11 +39,12 @@ import { throttledLogger } from './throttledLogger.js';
  *             recreate | stop (Graph lifecycle notifications)
  *   rsvp      a colleague's CRM reply sent to their calendar copy (`rsvp-<activityId>-<username>-<respondedAtMs>`,
  *             P2-8, sync.rsvp.ts); transient failures retried by the queue
- *   poll      scheduler 'calendar-poll', every CALENDAR_POLL_MINUTES (5) inside CALENDAR_SYNC_HOURS (07:00–22:00):
+ *   poll      scheduler 'calendar-poll', every few minutes (default 5) inside the calendar sync hours (default
+ *             07:00–22:00; Admin › Jobs Monitor › Schedules, SYS-01):
  *             a pull per synced person (with webhooks live, every CALENDAR_POLL_MINUTES_WITH_WEBHOOKS for people whose
  *             channel is healthy) + outbox sweep + due checks + up to 20 webhook channels created / renewed
  *   email-log one mailbox's email logging run (`email-log-<user tag>-<bucket>`, Calendar Phase 4), queued by the poll
- *   nightly   scheduler 'calendar-nightly', 00:25: reconcile + due checks + admin digest (from the reminders worker),
+ *   nightly   scheduler 'calendar-nightly', night start + 20 minutes (default 00:25): reconcile + due checks + admin digest (from the reminders worker),
  *             the follow-up activity backfill (from the reminders worker), error-link retries, client secrets
  *             expiring, expired leases cleared, stale video links failed (P3-1), Outlook delta windows
  *             re-baselined, webhook channels (P2-7), imported meetings auto-completed (P2-8), logged-email
@@ -169,13 +166,6 @@ export async function processCalendarJob(job: Job, token?: string): Promise<unkn
     });
 }
 
-async function scheduleJobs(): Promise<void> {
-    const queue = calendarSyncQueue();
-    const tz = ENV.BUSINESS_TIMEZONE;
-    await queue.upsertJobScheduler(POLL_SCHEDULER, { pattern: pollCron(), tz }, { name: CALENDAR_SYNC_JOBS.poll });
-    await queue.upsertJobScheduler(NIGHTLY_SCHEDULER, { pattern: NIGHTLY_PATTERN, tz }, { name: CALENDAR_SYNC_JOBS.nightly });
-}
-
 const step = async (label: string, fn: () => Promise<unknown>) => {
     try {
         await fn();
@@ -192,7 +182,7 @@ async function recover(): Promise<void> {
     recovering = true;
     try {
         await runWithAuditOrigin(ORIGIN, async () => {
-            await step('Could not schedule the calendar sync jobs', scheduleJobs);
+            await step('Could not schedule the calendar sync jobs', () => scheduleQueue('calendar'));
             await step('Calendar outbox sweep after Redis came back failed', () => sweepOutbox());
         });
     } finally {

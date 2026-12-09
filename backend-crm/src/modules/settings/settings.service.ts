@@ -55,6 +55,16 @@ async function readRow(db: Db, key: string): Promise<StoredSetting | null> {
 /** The stored row through the cache; a miss reads it with `db` (a write's own transaction, so it takes no other connection). */
 const cachedRow = (key: string, db: Db = prisma) => cacheService.getOrSetGuarded(settingCacheKey(key), CACHE_TTL_SECONDS, () => readRow(db, key));
 
+/** Runs the setting's `afterChange` (if any) with the value now in force; a failure is logged, never thrown. */
+async function notifyChange(definition: SettingDefinition<unknown>, value: unknown): Promise<void> {
+    if (!definition.afterChange) return;
+    try {
+        await definition.afterChange(value);
+    } catch (err) {
+        logger.warn({ setting: definition.key, err: (err as Error).message }, 'A setting was saved but applying it at once failed; it applies on the next refresh');
+    }
+}
+
 /** The stored value when it still parses against the setting's schema, else undefined (logged). Pure apart from the log. */
 export function parseStored<T>(definition: SettingDefinition<T>, row: StoredSetting | null): T | undefined {
     if (!row) return undefined;
@@ -190,7 +200,10 @@ export const settingsService = {
             });
             return { row: await readRow(tx, definition.key), written: true };
         });
-        if (written) await cacheService.invalidate(settingCacheKey(definition.key));
+        if (written) {
+            await cacheService.invalidate(settingCacheKey(definition.key));
+            await notifyChange(definition, value);
+        }
         return toSettingDto(definition, row);
     },
 
@@ -213,7 +226,10 @@ export const settingsService = {
             });
             return true;
         });
-        if (written) await cacheService.invalidate(settingCacheKey(definition.key));
+        if (written) {
+            await cacheService.invalidate(settingCacheKey(definition.key));
+            await notifyChange(definition, definition.defaultValue());
+        }
         return toSettingDto(definition, null);
     },
 };

@@ -241,7 +241,7 @@ describe('first-sync backfill (enrolled job)', () => {
         assert.deepEqual(due.map((r) => r.id).sort(), ['c1', 'c3', 'c4'], 'a run that started (stamp written) but never finished is due too');
     });
 
-    it('the recovery runs only inside CALENDAR_SYNC_HOURS (P2-5): nothing is queued or backfilled at night', async () => {
+    it('the recovery runs only inside the calendar sync hours (P2-5): nothing is queued or backfilled at night', async () => {
         const long = new Date(Date.now() - 20 * 60_000);
         install([conn({ id: 'c3', username: 'ravi', backfilledAt: null, backfillCount: null, lastSuccessAt: long })]);
         const night = zonedWallClockToInstant(`${zonedDayOf(new Date(), ENV.BUSINESS_TIMEZONE)}T03:00`, ENV.BUSINESS_TIMEZONE);

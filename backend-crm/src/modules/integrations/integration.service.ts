@@ -249,7 +249,7 @@ export interface IntegrationsAdminDto {
     webhooksOffReason: WebhooksOffReason | null;
     /**
      * Safety-net poll interval of people with a healthy channel, as the scheduler uses it: the larger of
-     * CALENDAR_POLL_MINUTES_WITH_WEBHOOKS and CALENDAR_POLL_MINUTES (pollIntervalMinutes in sync.channels.ts).
+     * CALENDAR_POLL_MINUTES_WITH_WEBHOOKS and the calendar poll interval (pollIntervalMinutes in sync.channels.ts).
      */
     pollMinutesWithWebhooks: number;
     /** The dev-only test calendar provider is on (CALENDAR_FAKE_PROVIDER): People may pick "Test (dev)". */

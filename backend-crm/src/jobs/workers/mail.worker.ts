@@ -5,6 +5,7 @@ import { redis } from '../../config/redis.js';
 import { catchUpMorningSummary, missedMorningSummaryDay, runMorningSummary } from '../../modules/notifications/morningSummary.service.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { deliverDueEmails } from '../../services/mail.service.js';
+import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
 import { zonedDayOf } from '../../utils/zonedTime.js';
 import { createQueueConnection, isQueueAvailable, mailQueue, QUEUE_NAMES } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
@@ -13,7 +14,8 @@ import { throttledLogger } from './throttledLogger.js';
  * Outgoing email (docs/system-design.md §5.2): the `crm-mail` queue.
  *   deliver  scheduler 'mail-queue' every minute, and a one-off job whenever an email is queued: sends queued emails
  *            and retries failed ones whose backoff is over (mail.service.ts deliverDueEmails, daily limit held)
- *   morning  scheduler 'morning-summary', MORNING_SUMMARY_CRON (default 09:00 Mon–Sat, business timezone);
+ *   morning  scheduler 'morning-summary', default 09:00 Mon–Sat, business timezone (Admin › Jobs Monitor › Schedules,
+ *            SYS-01; MORNING_SUMMARY_ENABLED / _CRON are only the defaults);
  *            a missed run is added as a one-off `morning` job (id `morning-catchup-<day>`)
  * Kept apart from `crm-reminders`: a run sends to every user with 20 s SMTP timeouts and is retried while sends fail,
  * so a slow or unreachable SMTP server would otherwise hold back activity reminders for minutes. Every Redis `ready`
@@ -23,7 +25,6 @@ import { throttledLogger } from './throttledLogger.js';
  * inline instead (it reads the database at most once a day per process, between the scheduled time and noon).
  */
 
-const MORNING_SCHEDULER = 'morning-summary';
 const QUEUE_SCHEDULER = 'mail-queue';
 /** The no-Redis fallback checks this often. */
 const FALLBACK_TICK_MS = 60_000;
@@ -64,11 +65,7 @@ async function processJob(job: Job): Promise<unknown> {
 async function scheduleJobs(): Promise<void> {
     const queue = mailQueue();
     await queue.upsertJobScheduler(QUEUE_SCHEDULER, { every: 60_000 }, { name: 'deliver', opts: { removeOnComplete: { count: 10 }, removeOnFail: { count: 50 } } });
-    if (ENV.NOTIFICATIONS.MORNING_SUMMARY_ENABLED) {
-        await queue.upsertJobScheduler(MORNING_SCHEDULER, { pattern: ENV.NOTIFICATIONS.MORNING_SUMMARY_CRON, tz: ENV.BUSINESS_TIMEZONE }, { name: 'morning' });
-    } else {
-        await queue.removeJobScheduler(MORNING_SCHEDULER);
-    }
+    await scheduleQueue('morningSummary');
 }
 
 /** Queues a missed morning summary as a one-off `morning` job. */

@@ -1,7 +1,8 @@
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 
 /**
- * When the morning summary runs (MORNING_SUMMARY_CRON, default `0 9 * * 1-6` in the business timezone) and whether a
+ * When the morning summary runs (the job schedules' morning time and days as a cron, default `0 9 * * 1-6` in the
+ * business timezone) and whether a
  * missed run should be made up. BullMQ's job scheduler doesn't backfill an occurrence missed while no worker (or no
  * Redis) was up, so a worker starting, Redis coming back, or the no-Redis fallback tick makes it up once, between the
  * scheduled time and noon on a scheduled day. Pure: only the subset of cron this needs (numbers, names, `*`, ranges,

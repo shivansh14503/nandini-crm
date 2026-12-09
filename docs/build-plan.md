@@ -1305,7 +1305,10 @@ stays. Earlier entries below that mention partner companies are history.
 - [ ] DAT-10 Privacy tools — M, Later, P14
 
 **Monitoring and system (SYS)**
-- [ ] SYS-01 Job schedule settings — S, Should, P8
+- [x] SYS-01 Job schedule settings — S, Should, P8. Done 2026-12-09 (Jira CRM-334): Admin › Jobs Monitor › Schedules
+      (setting `system.jobSchedules`): morning summary on / off, time and days; reminder check hours and interval;
+      calendar and email sync hours and interval; the night jobs' start (00:00–05:00). A save re-schedules the BullMQ
+      schedulers at once; env vars are only defaults (system-design §3.6d). Settings registry gained `afterChange`.
 - [x] SYS-02 Jobs monitor — M, Must, P3. Jira CRM-288 (2026-12-07): Admin › Jobs Monitor (`/admin/jobs`, Monitoring
   area): every BullMQ queue with waiting / running / scheduled / failed / finished counts, its job schedulers and last
   run, Pause / Resume; each list's jobs (no job data) with the error and stack head of a failed one, Retry and Remove;

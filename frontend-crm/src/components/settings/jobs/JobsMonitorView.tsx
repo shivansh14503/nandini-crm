@@ -1,15 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Box, Button, ButtonBase, Skeleton, Typography } from '@mui/material';
 import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
+import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
+import ViewListOutlinedIcon from '@mui/icons-material/ViewListOutlined';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import { AppToast } from '@/components/common/AppToast';
-import { panelHeaderSx, errorMessage, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { panelHeaderSx, errorMessage, PillTabs, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ToneChip, type Tone } from '@/components/settings/integrations/channelOutcome';
 import { useJobMutations, useJobsOverview } from '@/hooks/queries/useJobs';
 import { JOB_STATE_LABELS, JOB_STATES, type JobQueue, type JobState, type JobWorker } from '@/types/jobs.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
+import { JobSchedulesPanel } from './JobSchedulesPanel';
 import { QueueJobsDialog } from './QueueJobsDialog';
 
 const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
@@ -138,7 +142,8 @@ function WorkerRow({ worker, labels }: { worker: JobWorker; labels: ReadonlyMap<
  * finished counts, schedules and last run, Pause / Resume, the jobs of each list with Retry and Remove, and the worker
  * processes from their heartbeat, with a banner when none runs (the bell rings the Monitoring admins after 3 minutes).
  */
-export function JobsMonitorView() {
+/** The Queues tab: workers, each queue's counts, pause / resume and the jobs dialog. Polls every 10 seconds while shown. */
+function QueuesPanel() {
     const overview = useJobsOverview();
     const { setPaused } = useJobMutations();
     const [open, setOpen] = useState<{ key: string; state: JobState } | null>(null);
@@ -161,16 +166,6 @@ export function JobsMonitorView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box>
-                <Typography component="h1" sx={{ fontSize: { xs: '1.15rem', md: '1.3rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>
-                    Jobs Monitor
-                </Typography>
-                <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820 }}>
-                    The work the CRM does in the background: imports, exports, emails, reminders, automation and calendar sync. See what is waiting,
-                    running or failed, retry a failed job, or pause a queue. Updates every 10 seconds.
-                </Typography>
-            </Box>
-
             {overview.isLoading ? (
                 <Skeleton variant="rounded" height={220} />
             ) : overview.isError || !data ? (
@@ -237,6 +232,61 @@ export function JobsMonitorView() {
 
             {open && openQueue && <QueueJobsDialog queue={openQueue} initialState={open.state} onClose={() => setOpen(null)} onDone={notify} />}
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
+        </Box>
+    );
+}
+
+type JobsTab = 'queues' | 'schedules';
+const isJobsTab = (v: string | null): v is JobsTab => v === 'queues' || v === 'schedules';
+
+/** Follows `?tab=` on load and on later navigations to it. Renders nothing; it reads useSearchParams. */
+function TabListener({ onTab }: { onTab: (tab: JobsTab) => void }) {
+    const tab = useSearchParams().get('tab');
+    useEffect(() => {
+        if (isJobsTab(tab)) onTab(tab);
+    }, [tab, onTab]);
+    return null;
+}
+
+/**
+ * Admin › Jobs Monitor (SYS-02, CRM-288; Schedules SYS-01, CRM-334): the Queues tab (what is waiting, running or
+ * failed) and the Schedules tab (`?tab=schedules`: when the scheduled jobs run).
+ */
+export function JobsMonitorView() {
+    const router = useRouter();
+    const pathname = usePathname();
+    const [tab, setTab] = useState<JobsTab>('queues');
+    const choose = useCallback(
+        (next: JobsTab) => {
+            setTab(next);
+            router.replace(next === 'queues' ? pathname : `${pathname}?tab=${next}`, { scroll: false });
+        },
+        [pathname, router],
+    );
+
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <Suspense fallback={null}>
+                <TabListener onTab={setTab} />
+            </Suspense>
+            <Box>
+                <Typography component="h1" sx={{ fontSize: { xs: '1.15rem', md: '1.3rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>
+                    Jobs Monitor
+                </Typography>
+                <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820 }}>
+                    The work the CRM does in the background: imports, exports, emails, reminders, automation and calendar sync. See what is waiting,
+                    running or failed, retry a failed job, pause a queue, or change when the scheduled jobs run.
+                </Typography>
+            </Box>
+            <PillTabs<JobsTab>
+                items={[
+                    { key: 'queues', label: 'Queues', icon: <ViewListOutlinedIcon sx={{ fontSize: 18 }} /> },
+                    { key: 'schedules', label: 'Schedules', icon: <ScheduleOutlinedIcon sx={{ fontSize: 18 }} /> },
+                ]}
+                value={tab}
+                onChange={choose}
+            />
+            {tab === 'queues' ? <QueuesPanel /> : <JobSchedulesPanel />}
         </Box>
     );
 }

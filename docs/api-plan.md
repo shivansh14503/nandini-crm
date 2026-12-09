@@ -636,6 +636,13 @@ creator hears once of a version still Waiting for its test 2 working days after 
 the developer hear every working day while a project not Deployed, Closed, Cancelled or On Hold is past its Expected
 Close Date. Both ring the bell (`dev_project_reminder`) and email (template `dev_project_reminder`).
 
+The job schedules are the setting `system.jobSchedules` (area monitoring, SYS-01, CRM-334; Admin › Jobs Monitor ›
+Schedules): `{ morningSummary: { enabled, time 'HH:MM', days: (0 = Sun … 6 = Sat)[] ≥ 1 }, reminderSweep: { start,
+end ('24:00' allowed), everyMinutes: 5 | 10 | 15 | 20 | 30 | 60 }, nightly: { time ≤ '05:00' }, calendarSync: { start,
+end, pollMinutes: a value dividing 60 } }`, windows end after they start (400 otherwise). Defaults: morning summary from
+`MORNING_SUMMARY_ENABLED` / `_CRON` (09:00 Mon–Sat), reminders 07:00–22:00 every 15, nights 00:05, calendar from
+`CALENDAR_SYNC_HOURS` / `CALENDAR_POLL_MINUTES`. A save re-schedules the jobs at once (system-design §3.6d).
+
 The security alert rules are the setting `security.alertRules` (area monitoring, SEC-12; Admin ›
 Audit Log › Alerts › Alert rules): `{ failedSignIns: { enabled, threshold (2 – LOGIN_RATE_LIMIT_MAX, default 10, checked
 on save; a stored threshold above a since-lowered maximum reads clamped to it instead of resetting the setting),
