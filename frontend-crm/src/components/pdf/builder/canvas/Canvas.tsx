@@ -26,11 +26,13 @@ import {
 } from '@/lib/pdf-document';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
-import { BAND_LABELS, findBlock, holdsSelection, removeColumn, resizeColumnPair } from '../state/docOps';
+import { BAND_LABELS, findBlock, holdsSelection, removeColumn, resizeColumnPair, setSpacing } from '../state/docOps';
 import { InlineTextEditor } from '../richtext/InlineTextEditor';
 import { CANVAS_SCROLL_ATTR, LAYER_HOVER_ATTR, OWN_DRAG_ATTR } from './canvasDom';
 import { cssToStyle, useMergedRef } from './cssToStyle';
 import { ElementTag, ElementToolbar, SelectionToolbar } from './ElementToolbar';
+import { ImageResizer } from './ImageResizer';
+import { DragValue, SpacingHandles } from './SpacingHandles';
 import { lineItemsMarkSx, useLineItemsCanvas } from './useLineItemsCanvas';
 import { tableMarkSx, useTableCanvas } from './useTableCanvas';
 
@@ -260,6 +262,30 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
+            {alone && !readOnly && !typing && (
+                <SpacingHandles
+                    boxRef={contentRef}
+                    style={block.style}
+                    margin
+                    onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'block', id: block.id }, spacing, sides), { coalesceKey: `spacing:${block.id}:${key}` })}
+                />
+            )}
+            {alone && !readOnly && block.type === 'image' && (
+                <ImageResizer
+                    block={block}
+                    contentRef={contentRef}
+                    html={html}
+                    onResize={(size) =>
+                        edit(
+                            (d) => {
+                                const at = findBlock(d, block.id);
+                                if (at?.block.type === 'image') Object.assign(at.block.props, size);
+                            },
+                            { coalesceKey: `image-size:${block.id}` },
+                        )
+                    }
+                />
+            )}
             {hiddenInPdf && (
                 <Tooltip title="Empty for this record, so it's hidden in the PDF" arrow>
                     <VisibilityOffOutlinedIcon sx={{ position: 'absolute', top: 0, right: 0, fontSize: 12, color: '#94a3b8', zIndex: 5 }} />
@@ -303,7 +329,9 @@ const ColumnView = memo(function ColumnView({ column, index, count, band, theme,
         data: { source: 'canvas-column', columnId: column.id, ownerId, label: `Column ${index + 1}` } satisfies DragSource,
         disabled: readOnly || onlyColumn,
     });
-    const setNodeRef = useMergedRef(setDropRef, setDragRef);
+    const cellRef = useRef<HTMLTableCellElement | null>(null);
+    const setCellRef = useCallback((node: HTMLTableCellElement | null) => void (cellRef.current = node), []);
+    const setNodeRef = useMergedRef(useMergedRef(setDropRef, setDragRef), setCellRef);
     const selected = selection?.kind === 'column' && selection.id === column.id;
     const columnBar = target?.kind === 'column' && target.ownerId === ownerId ? (target.index === index ? 'left' : target.index === count && index === count - 1 ? 'right' : null) : null;
     const endBar = target?.kind === 'block' && target.columnId === column.id && target.index === column.blocks.length;
@@ -320,6 +348,14 @@ const ColumnView = memo(function ColumnView({ column, index, count, band, theme,
             }}
         >
             {columnBar && <InsertBar position={columnBar} />}
+            {selected && !readOnly && (
+                <SpacingHandles
+                    boxRef={cellRef}
+                    style={column.style}
+                    margin={false}
+                    onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'column', id: column.id }, spacing, sides), { coalesceKey: `spacing:${column.id}:${key}` })}
+                />
+            )}
             {selected && <ElementTag label="Column" selected />}
             {selected && !readOnly && (
                 <ElementToolbar
@@ -346,11 +382,15 @@ const ColumnView = memo(function ColumnView({ column, index, count, band, theme,
 
 // ─── Section ────────────────────────────────────────────────────────────────────
 
+/** Column widths are dragged in steps of this many percent. */
+const WIDTH_SNAP = 5;
+
 /** The bar between column `index` and the next of a section or Columns block (`ownerId`). */
 function ColumnResizer({ ownerId, columns, index, leftPct }: { ownerId: string; columns: readonly Column[]; index: number; leftPct: number }) {
     const { edit } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const start = useRef<{ x: number; width: number; left: number } | null>(null);
+    const [dragging, setDragging] = useState(false);
 
     const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if (readOnly) return;
@@ -360,22 +400,26 @@ function ColumnResizer({ ownerId, columns, index, leftPct }: { ownerId: string; 
         if (!table) return;
         start.current = { x: e.clientX, width: table.getBoundingClientRect().width, left: columns[index].widthPct };
         e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging(true);
     };
     const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
         const s = start.current;
         if (!s || !s.width) return;
-        const next = Math.round(s.left + ((e.clientX - s.x) / s.width) * 100);
+        const raw = s.left + ((e.clientX - s.x) / s.width) * 100;
+        // Widths go in steps of 5%; Alt lets go of the steps.
+        const next = e.altKey ? Math.round(raw) : Math.round(raw / WIDTH_SNAP) * WIDTH_SNAP;
         edit((d) => resizeColumnPair(d, ownerId, index, next), { coalesceKey: `resize:${ownerId}:${index}` });
     };
     const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
         start.current = null;
+        setDragging(false);
         if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     };
 
     const a = columns[index];
     const b = columns[index + 1];
     return (
-        <Tooltip title={`${Math.round(a.widthPct)}% / ${Math.round(b.widthPct)}% — drag to resize`} arrow placement="top">
+        <Tooltip title={dragging ? '' : `${Math.round(a.widthPct)}% / ${Math.round(b.widthPct)}%. Drag to resize in steps of ${WIDTH_SNAP}% (hold Alt for any width).`} arrow placement="top">
             <Box
                 role="separator"
                 aria-orientation="vertical"
@@ -400,7 +444,9 @@ function ColumnResizer({ ownerId, columns, index, leftPct }: { ownerId: string; 
                     '&:hover::after': { opacity: 1 },
                     touchAction: 'none',
                 }}
-            />
+            >
+                {dragging && <DragValue text={`${Math.round(a.widthPct)}% / ${Math.round(b.widthPct)}%`} sx={{ top: -20, left: '50%', transform: 'translateX(-50%)' }} />}
+            </Box>
         </Tooltip>
     );
 }
@@ -426,8 +472,9 @@ function ColumnsRow({ ownerKind, ownerId, columns, band, theme, resizable }: { c
 }
 
 const SectionView = memo(function SectionView({ section, band, index, theme }: { section: Section; band: Band; index: number; theme: Theme }) {
-    const { selection, also, select, toggleSelect } = useBuilder();
+    const { selection, also, select, toggleSelect, edit } = useBuilder();
     const { readOnly, saveToLibrary } = useBuilderEnv();
+    const boxRef = useRef<HTMLDivElement>(null);
     const target = useDropTarget();
     const selected = selection?.kind === 'section' && selection.id === section.id;
     const several = selection?.kind === 'section' && also.length > 0;
@@ -474,7 +521,15 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
-            <div style={cssToStyle(sectionCss(section, theme))}>
+            {selected && !several && !readOnly && (
+                <SpacingHandles
+                    boxRef={boxRef}
+                    style={section.style}
+                    margin
+                    onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'section', id: section.id }, spacing, sides), { coalesceKey: `spacing:${section.id}:${key}` })}
+                />
+            )}
+            <div ref={boxRef} style={cssToStyle(sectionCss(section, theme))}>
                 <ColumnsRow ownerKind="section" ownerId={section.id} columns={section.columns} band={band} theme={theme} resizable={selected || childSelected} />
             </div>
         </Box>

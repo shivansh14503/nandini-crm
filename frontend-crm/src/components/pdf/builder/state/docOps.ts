@@ -10,6 +10,7 @@ import {
     type Band,
     type Block,
     type BlockOf,
+    type Box as Sides,
     type Column,
     type PdfDocument,
     type Section,
@@ -254,6 +255,12 @@ export function removeSelected(doc: PdfDocument, selection: Selection): void {
     if (selection.kind === 'section') removeSection(doc, selection.id);
     else if (selection.kind === 'block') removeBlock(doc, selection.id);
     else removeColumn(doc, selection.id);
+}
+
+/** Sets the padding or margin (mm per side) of a section, column or block: the canvas handles' edit (CRM-412). */
+export function setSpacing(doc: PdfDocument, selection: Selection, spacing: 'padding' | 'margin', sides: Sides): void {
+    const target = selection.kind === 'section' ? findSection(doc, selection.id)?.section : selection.kind === 'column' ? findColumn(doc, selection.id)?.column : findBlock(doc, selection.id)?.block;
+    if (target) target.style[spacing] = sides;
 }
 
 // ─── Several items at once (CRM-411) ────────────────────────────────────────────
