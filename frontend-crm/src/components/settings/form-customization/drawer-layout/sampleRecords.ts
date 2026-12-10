@@ -152,7 +152,6 @@ const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
     productCategory: ['TallyPrime', 'Tally On Cloud'],
     remarks: 'Send the revised price with the cloud bundle before Friday.',
     description: 'Move all three plants onto one company with branch-wise billing.',
-    tallySerialNo: '780012345',
     invoiceNo: 'INV-2026-0412',
     invoiceDate: '2026-11-20',
     commission: 'Yes',
@@ -168,6 +167,8 @@ const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
     documentDate: '2026-11-18',
     documentFile: { id: '__sample', fileName: 'Sunrise-Dairy-PO.pdf', mimeType: 'application/pdf', sizeBytes: 248320, url: '' },
     ...TOTALS,
+    // Opportunity lines carry a Tally Serial No (CRM-390).
+    lineItems: LINE_ITEMS.map((line, index) => (index === 0 ? { ...line, tallySerialNo: '780012345' } : line)),
     customFields: {},
 };
 
@@ -217,6 +218,7 @@ const SAMPLE_PRODUCT: Record<string, unknown> = {
     taxRate: '18%',
     discount: '10',
     contractCreate: 'Yes',
+    tallySerialRequired: 'Yes',
     description: 'Unlimited users on one LAN, with remote access and a year of Tally Software Services.',
     termsAndConditions: 'Licence is non-transferable once activated.',
     customFields: {},

@@ -3240,7 +3240,8 @@ longer in it; the address master and libphonenumber remain there through the lea
   `lineItemProducts`, each line's product, for the Products column and its server-searched Product filter);
   `GET /:id`, global search hits and `POST /export` keep full rows. The engine takes a `fullRowsByIds` next to
   `rowsByIds` (the export and `fullRows`); the related records endpoint (`modules/related`) loads the record and an
-  organization's quotations through `fullRows`, so its Products tab reads the lines from the database as before.
+  organization's Closed Won opportunities (CRM-394) through `fullRows`, so its Products tab reads the lines from the
+  database as before.
   `GET /?withLineItems=true` asks for full rows where a browser list needs the lines (the Drawer Layout preview,
   `previewRecords.ts`). The drawers already load the record by id with the row as placeholder; until it arrives the
   Line items and Totals blocks say "Loading line items…" instead of "No line items", and if that load fails
@@ -5326,3 +5327,25 @@ built-in linking field, on by default for a new Record Link field.
   shows after the field is saved again.
 - Not importable (a spreadsheet can't pick a record), not on public web forms, and not offered by mass updates,
   report grouping or workflow conditions.
+
+### 8.41 Tally Serial No on opportunity line items (CRM-390 to CRM-394)
+
+The Tally Serial No moved from the opportunity (Billing Details) to each opportunity line item.
+
+- **Line item field** (CRM-390 / CRM-393): under each line, beside Description and Note, a Tally Serial No picker
+  (`TallySerialInput` in `CrmLineItemsSection`, on when `OpportunityLineItemsSection` passes `withTallySerial`). It
+  lists the organization's stored serials (`GET /api/lookups/tally-serials`, the line's product first, each with its
+  product and source opportunity) and takes a new one typed (digits only, 9 digits starting with 7). Tab / Enter pick
+  the highlighted serial as in every dropdown (freeSolo). Quotation lines have no serial. The view page, drawer Line
+  items block and Products tab show it.
+- **Required per product** (CRM-391): Product Catalog › Pricing & Tax › **Tally Serial Required** (Yes / No, default
+  No, a Form Builder field with a fixed dropdown). A line with such a product shows "Required at Closed Won" and, once
+  the Sales Stage is Closed Won, a required mark; the API refuses the save without it and the form puts the message
+  under the line's field (Line Items tab).
+- **Stored on the organization** (CRM-392): `OrganizationTallySerial` (database-design §4.5), kept in step with the
+  opportunity by `syncOpportunityTallySerials` after every save, delete and restore.
+- **Products tab** (CRM-394): an organization's Products / Line Items tab lists the lines of its Closed Won
+  opportunities (no longer its quotations'), one row per product and Tally Serial No, with a Tally Serial No column.
+- Contracts and Development Projects made from an opportunity take its first line item's serial (opportunity lookup
+  `tallySerialNo`, `opportunityTallySerial`). The old opportunity value moved to the first line item (migration
+  `20270223090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.

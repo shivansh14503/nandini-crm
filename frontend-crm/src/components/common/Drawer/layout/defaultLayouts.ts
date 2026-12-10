@@ -380,7 +380,6 @@ function opportunitiesLayout(): DrawerLayoutDocument {
                     f('b-owner', 'assignedTo', 'standard'),
                 ]),
                 sec('s-billing', 'BILLING & COMMISSION', 'subtle', 2, [
-                    f('b-tally', 'tallySerialNo', 'standard'),
                     f('b-invoice', 'invoiceNo', 'standard'),
                     f('b-invdate', 'invoiceDate', 'standard'),
                     f('b-commission', 'commission', 'standard'),
@@ -500,6 +499,7 @@ function productsLayout(): DrawerLayoutDocument {
                     f('b-discount', 'discount', 'standard'),
                     f('b-taxrate', 'taxRate', 'standard'),
                     f('b-contract', 'contractCreate', 'chip'),
+                    f('b-tally-required', 'tallySerialRequired', 'chip'),
                 ]),
                 // Inactive Since, the reason and who set it are empty while Active, so they hide.
                 sec('s-status', 'STATUS', 'card', 2, [

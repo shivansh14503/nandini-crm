@@ -9,6 +9,7 @@ import { contractInputSchema, contractPastChecks } from '../../contracts/contrac
 import type { ContractDto } from '../../contracts/contract.mapper.js';
 import type { ModuleFieldConfig } from '../../form-configs/customFieldValidator.js';
 import { opportunityLabel } from '../../shared/opportunityLabel.js';
+import { opportunityTallySerial } from '../../opportunities/opportunity.tallySerials.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../../shared/prefetch.js';
 import { buildImportPayload } from '../importValues.js';
 import { contractDropdownDefaults, contractEndDate, reminderCell, renewalReminderFor, type ContractDropdownDefaults } from './contracts.values.js';
@@ -67,7 +68,9 @@ const OPPORTUNITY_SELECT = {
     organizationId: true,
     contact: true,
     contactId: true,
+    // Its Tally Serial No: the first line item's (CRM-390), else the value saved on it before.
     tallySerialNo: true,
+    lineItems: { select: { tallySerialNo: true }, where: { tallySerialNo: { not: null } }, orderBy: { sortOrder: 'asc' }, take: 1 },
 } as const;
 
 const CONTACT_SELECT = { id: true, name: true } as const;
@@ -176,7 +179,7 @@ export function buildContractImportRow(
             contactId: contact?.id,
             opportunity: opportunity ? opportunityLabel(opportunity) : undefined,
             opportunityId: opportunity?.id,
-            tallySerialNo: firstOf(payload.tallySerialNo, opportunity?.tallySerialNo) || undefined,
+            tallySerialNo: firstOf(payload.tallySerialNo, opportunity ? opportunityTallySerial(opportunity) : undefined) || undefined,
             startDate,
             endDate: endDate || undefined,
             contractPeriod: contractPeriod || undefined,

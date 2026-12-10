@@ -44,7 +44,6 @@ export interface OpportunityDto {
     remarks: string;
     description: string;
     assignedTo: string;
-    tallySerialNo: string;
     invoiceNo: string;
     invoiceDate: string;
     commission: string;
@@ -127,7 +126,6 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
         remarks: text(row.remarks),
         description: text(row.description),
         assignedTo: row.assignedTo,
-        tallySerialNo: text(row.tallySerialNo),
         invoiceNo: text(row.invoiceNo),
         invoiceDate: toDateOnly(row.invoiceDate),
         commission: text(row.commission),
@@ -207,7 +205,6 @@ export function toOpportunityData(
         remarks: nullable(input.remarks),
         description: nullable(input.description),
         assignedTo: input.assignedTo,
-        tallySerialNo: nullable(input.tallySerialNo),
         invoiceNo: nullable(input.invoiceNo),
         invoiceDate: input.invoiceDate ? fromDateOnly(input.invoiceDate) : null,
         commission: input.commission,

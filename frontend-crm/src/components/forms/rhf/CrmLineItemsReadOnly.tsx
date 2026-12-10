@@ -98,6 +98,11 @@ export function CrmLineItemsReadOnly({
                                 <TableRow key={item.id}>
                                     <TableCell sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', minWidth: 220 }}>
                                         {item.productName || '—'}
+                                        {item.tallySerialNo && (
+                                            <Typography component="div" sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', fontWeight: 400, mt: 0.3 }}>
+                                                {LABELS.tallySerialNo}: <Box component="span" sx={{ fontWeight: 600, color: 'var(--crm-slate-900)', fontVariantNumeric: 'tabular-nums' }}>{item.tallySerialNo}</Box>
+                                            </Typography>
+                                        )}
                                         {(item.description || item.note) && (
                                             <Typography component="div" sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', fontWeight: 400, mt: 0.3, whiteSpace: 'pre-wrap' }}>
                                                 <ClampedText toggleFontSize="0.72rem">{[item.description, item.note].filter(Boolean).join(' • ')}</ClampedText>

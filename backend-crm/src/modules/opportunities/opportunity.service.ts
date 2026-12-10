@@ -17,7 +17,7 @@ import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefet
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
 import { CLOSED_STAGES, loadResponseRules, planOpportunityFollowUp, type FollowUpPlan } from './opportunity.followUp.js';
-import { tallySerialIssue } from '../../validators/tallySerial.js';
+import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
@@ -172,7 +172,7 @@ async function replaceLineItems(
     if (!isNew) await tx.opportunityLineItem.deleteMany({ where: { opportunityId } });
     if (computed.items.length === 0) return;
     await tx.opportunityLineItem.createMany({
-        data: computed.items.map((item, index) => ({ ...toLineItemData(item, index, knownProducts), opportunityId })),
+        data: computed.items.map((item, index) => ({ ...toLineItemData(item, index, knownProducts), tallySerialNo: item.tallySerialNo ?? null, opportunityId })),
     });
 }
 
@@ -228,6 +228,7 @@ export async function createOpportunityRecord(
     const lines = await prepareOpportunityLines(tx, null, input, lookups.followProductCategory === false ? null : []);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+    await assertLineSerials(tx, { opportunityId: null, organizationId: links.organization.id }, input.lineItems, input.salesStage);
     // GST: IGST or CGST + SGST by the organization's state and the company's (Summary Breakdown, CRM-111).
     const gstType = await opportunityGstType(tx, links.organization.id);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
@@ -237,6 +238,8 @@ export async function createOpportunityRecord(
     });
     await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     await syncOpportunityDocument(tx, row.id, input, user, { isNew: true });
+    // Closed Won: the line serials go on the organization (CRM-392).
+    await syncOpportunityTallySerials(tx, [row.id], user.username);
 
     const dto = toOpportunityDto(await tx.opportunity.findUniqueOrThrow({ where: { id: row.id }, include }));
     await auditService.record(tx, { entityType: 'Opportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
@@ -381,10 +384,6 @@ export const opportunityService = {
             if ('organizationName' in patch && !('organizationId' in patch)) delete merged.organizationId;
             if ('contact' in patch && !('contactId' in patch)) delete merged.contactId;
             if ('referredBy' in patch && !('referredById' in patch)) delete merged.referredById;
-            // A Tally Serial No saved before the 9-digit rule existed is kept as is until someone edits that field,
-            // so it doesn't block unrelated edits (stage changes, follow-ups, …) on the record.
-            const keepLegacyTallySerial = !('tallySerialNo' in patch) && tallySerialIssue(before.tallySerialNo) !== null;
-            if (keepLegacyTallySerial) delete merged.tallySerialNo;
             const input = opportunityInputSchema.parse(merged);
             // An edit that sends line items (the form always does) needs one; other edits (stage changes, follow-ups, …)
             // still go through on opportunities saved without products (Convert Lead, imports, older records).
@@ -397,7 +396,6 @@ export const opportunityService = {
             // Likewise the Lead Source's follow-up field (Referred By / Partner Company), when the edit touches them.
             if (LEAD_SOURCE_DETAIL_KEYS.some((key) => key in patch)) assertLeadSourceDetails(input);
             await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', existing.document?.documentFileId);
-            if (keepLegacyTallySerial) input.tallySerialNo = before.tallySerialNo;
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
             // takes no follow-up) come with a next follow-up later than now. A closed stage clears both.
             const responseRecorded = typeof patch.customerResponse === 'string' && patch.customerResponse.trim() !== '';
@@ -428,6 +426,8 @@ export const opportunityService = {
             }
             // Checked when the edit sends the lines or the lump sum (older records keep taking unrelated edits).
             if (lines || 'lumpSumDiscount' in patch) assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+            // Line serials (CRM-390/391): checked when the edit sends the lines or the Sales Stage.
+            if (lines || 'salesStage' in patch) await assertLineSerials(tx, { opportunityId: id, organizationId: links.organization.id }, input.lineItems, input.salesStage);
             // The GST split follows the organization's and the company's state at every save.
             const gstType = await opportunityGstType(tx, links.organization.id);
             const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
@@ -437,6 +437,7 @@ export const opportunityService = {
             });
             if (lines) await replaceLineItems(tx, id, computed, lines.knownProductIds);
             await syncOpportunityDocument(tx, id, input, user);
+            await syncOpportunityTallySerials(tx, [id], user.username);
 
             const saved = await tx.opportunity.findUniqueOrThrow({ where: { id }, include });
             const after = toOpportunityDto(saved);
@@ -477,6 +478,8 @@ export const opportunityService = {
             assertRecordAccess(user, existing, 'opportunities', 'delete');
             await tx.opportunity.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'DELETE', changedBy: user.username });
+            // Its serials leave the organization (unless another Closed Won opportunity carries them).
+            await syncOpportunityTallySerials(tx, [id], user.username);
             // A deleted opportunity's open follow-up activity is cancelled (a restore re-creates one).
             return cancelRecordFollowUps(tx, 'opportunities', [id], user.username, new Date(), { context, notify: true });
         });
@@ -496,6 +499,7 @@ export const opportunityService = {
                 assertDeletedRow(await tx.opportunity.findUnique({ where: { id }, select: { isDeleted: true } }), 'Opportunity');
                 const restored = await tx.opportunity.update({ where: { id }, data: restoreData(user), select: OPPORTUNITY_FOLLOW_UP_SELECT });
                 await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+                await syncOpportunityTallySerials(tx, [id], user.username);
                 // Re-creates the follow-up activity when the opportunity is open with a slot (the cancelled one stays as history).
                 return reconcileRecordFollowUp(tx, opportunityFollowUpTarget(restored), NO_OUTCOME, user.username, new Date(), { context, notify: true });
             }),
@@ -513,6 +517,7 @@ export const opportunityService = {
             const liveIds = live.map((row) => row.id);
             if (liveIds.length > 0) {
                 await tx.opportunity.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });
+                await syncOpportunityTallySerials(tx, liveIds, user.username);
                 await auditService.recordMany(
                     tx,
                     liveIds.map((entityId) => ({ entityType: 'Opportunity' as const, entityId, action: 'DELETE' as const, changedBy: user.username })),

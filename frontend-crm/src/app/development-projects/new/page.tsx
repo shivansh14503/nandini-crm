@@ -12,6 +12,7 @@ import { PendingPage } from '@/components/layout/PendingPage';
 import DevelopmentProjectForm, { type OpportunityFilledField } from '@/components/development-projects/DevelopmentProjectForm';
 import type { DevelopmentProjectFormData } from '@/types/developmentProject.types';
 import type { Opportunity } from '@/types/opportunity.types';
+import { opportunityTallySerial } from '@/utils/tallySerial';
 
 /**
  * What a project takes from the won opportunity it starts from (owner's answer Q2, CRM-315). The values it fills in
@@ -25,7 +26,7 @@ function fromOpportunity(opp: Opportunity): Partial<DevelopmentProjectFormData> 
         contactId: opp.contactId,
         contactNumber: opp.contactNumber ?? '',
         contactEmail: opp.contactEmail ?? '',
-        tallySerialNo: opp.tallySerialNo ?? '',
+        tallySerialNo: opportunityTallySerial(opp),
         projectAmount: Number(opp.grandTotal) > 0 ? Number(opp.grandTotal).toFixed(2) : '',
     };
 }

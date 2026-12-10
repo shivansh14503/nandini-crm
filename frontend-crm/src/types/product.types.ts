@@ -49,6 +49,8 @@ export interface ProductFormData {
     mrp: string;
     msp: string;
     contractCreate: string;
+    /** Yes / No (CRM-391): an opportunity line item with this product needs a Tally Serial No at Closed Won. */
+    tallySerialRequired: string;
     description: string;
     termsAndConditions: string;
     /** Active / Inactive. Admin only; Inactive needs `inactivityReason`. */

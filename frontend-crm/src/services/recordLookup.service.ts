@@ -66,6 +66,18 @@ export interface ProductLookupItem {
     taxRate: string;
     description: string;
     status: string;
+    /** Yes / No: an opportunity line item with it needs a Tally Serial No at Closed Won (CRM-391). */
+    tallySerialRequired?: string;
+}
+
+/** One of an organization's stored Tally serials (`GET /api/lookups/tally-serials`, CRM-392/393). */
+export interface TallySerialLookupItem {
+    serialNo: string;
+    productId: string;
+    productName: string;
+    /** The Closed Won opportunity it was stored from ('' when none). */
+    opportunityId: string;
+    opportunityCode: string;
 }
 
 export interface OrganizationLookupParams {
@@ -175,4 +187,6 @@ export const recordLookupService = {
         );
         return pages.flat();
     },
+    /** The organization's stored Tally serials, each once, oldest first (never cached on the server). */
+    tallySerials: (organizationId: string, signal?: AbortSignal) => get<TallySerialLookupItem[]>('tally-serials', { organizationId }, signal),
 };

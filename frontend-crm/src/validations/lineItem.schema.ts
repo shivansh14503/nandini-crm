@@ -21,6 +21,9 @@ const lineItemShape = z.object({
     taxableAmount: zodAmount.default(0),
     description: optionalLongText,
     note: optionalLongText,
+    // Opportunity lines only (CRM-390). The API checks it: 9 digits starting with 7 (a serial saved before the rule
+    // keeps saving), and required at Closed Won for a product with Tally Serial Required = Yes (CRM-391).
+    tallySerialNo: optionalString,
 });
 
 export type LineItemSchemaType = z.infer<typeof lineItemShape>;

@@ -35,6 +35,8 @@ export const LINE_ITEM_LABELS = {
     taxableAmount: 'Taxable Amount',
     description: 'Description',
     note: 'Note',
+    /** Opportunity lines only (CRM-390). */
+    tallySerialNo: 'Tally Serial No',
 } as const satisfies Partial<Record<keyof LineItem, string>>;
 
 /** The Discount type dropdown: a percentage of the Gross Amount, or an amount off the line. */

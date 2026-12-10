@@ -162,6 +162,7 @@ export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'quote_company',
     'shared_left_job',
     'product_contract_create',
+    'product_tally_serial_required',
     'opportunity_add_document',
     'opportunity_commission',
     'opportunity_commission_type',
@@ -697,6 +698,13 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 
     // ── Products ──
     { key: 'product_contract_create', label: 'Contract Create', module: 'products', description: 'Fixed options: Yes / No.', options: yesNo('Yes') },
+    {
+        key: 'product_tally_serial_required',
+        label: 'Tally Serial Required',
+        module: 'products',
+        description: "Fixed options: Yes / No. Yes: an opportunity line item with the product needs a Tally Serial No when the opportunity is Closed Won.",
+        options: yesNo('Yes'),
+    },
     { key: 'product_type', label: 'Product Type', module: 'products', options: ['Product', 'Software', 'Service', 'Bundle', 'Subscription', 'License', 'Other'] },
     {
         key: 'product_manufacturer',
@@ -854,6 +862,7 @@ export const DEFAULT_SELECTED_OPTIONS: Readonly<Record<string, readonly string[]
     contact_communication_type: ['Call', 'Email'],
     shared_left_job: ['No'],
     product_contract_create: ['No'],
+    product_tally_serial_required: ['No'],
     opportunity_add_document: ['No'],
     org_account_status: ['Active'],
     opportunity_type: ['New Business'],
@@ -1073,8 +1082,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         { key: 'productCategory', label: 'Product Category', type: 'multiselect', cat: 'shared_product_category', soft: true },
         t('remarks', 'Remarks', { type: 'textarea', soft: true }),
     ]),
+    // Tally Serial No is on each line item since CRM-390 (not a Form Builder field of the opportunity).
     ...section('opportunities', 'basic', 'Billing Details', [
-        t('tallySerialNo', 'Tally Serial No'),
         t('invoiceNo', 'Invoice No'),
         t('invoiceDate', 'Invoice Date', { type: 'date' }),
     ]),
@@ -1151,6 +1160,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('taxRate', 'Tax Rate', 'product_tax_rate'),
         t('discount', 'Discount (%)', { type: 'percentage' }),
         sel('contractCreate', 'Contract Create', 'product_contract_create'),
+        // CRM-391: Yes makes the opportunity line item's Tally Serial No required at Closed Won.
+        sel('tallySerialRequired', 'Tally Serial Required', 'product_tally_serial_required'),
     ]),
     ...section('products', 'overview', 'Description & Terms', [
         t('description', 'Description', { type: 'textarea' }),

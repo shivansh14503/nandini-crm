@@ -436,7 +436,9 @@ required field for leads (closed leads have none).
 `Opportunity`: `opportunityCode` (UNIQUE), `opportunityName`, `productCategoryJson`, `contact`/`contactId`,
 `organizationName`/`organizationId`, `contactNumber` (optional), `contactEmail`, `referredBy` + `referredById` / `partnerCompany` (as on leads: required for Lead Source CA / Reference and Partner), `type`, `salesStage`, `leadSource`,
 `leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
-billing (`tallySerialNo` — 9 digits starting with 7, checked by the API, `invoiceNo`, `invoiceDate`), `commission` (fixed `Yes` / `No`, default `No`) with
+billing (`invoiceNo`, `invoiceDate`; `tallySerialNo` is legacy since CRM-390: the serial is on each line item, the
+column keeps only the value of an opportunity that had no line item when migration
+`20270223090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`, default `No`) with
 `commissionAmount` (DECIMAL(18,2), required above 0 when `Yes`, NULL when `No`), `commissionType` (fixed `Self` /
 `Other` while `Yes`; not editable: always `Self` up to 1,000 and `Other` above, set by the API from the amount), the commission payee's bank details kept only
 while `Other` (`accountName`, `accountNo`, `bankName`, `ifscCode`, `panNumber`: the Organization columns' sizes and
@@ -456,7 +458,9 @@ product without one), `grossAmount` (= quantity × rate), `discount` (as entered
 the line up to the gross amount), `discountType` (NVARCHAR(20), `percentage` (default) or `amount`; migration
 `20261222090000_line_item_discount_type`, existing lines `percentage`), `discountAmount` (= gross × discount %, or the
 amount), `taxRate` (GST, a `product_tax_rate` option such as `18%`; the product's Tax Rate when it has one),
-`taxableAmount` (= gross − discount amount), `description`, `note`, `sortOrder`. The three amounts are DECIMAL(18,2)
+`taxableAmount` (= gross − discount amount), `description`, `note`, `tallySerialNo` (NVARCHAR(30), CRM-390: 9 digits
+starting with 7, checked by the API except a value already saved; required at Closed Won when the product's
+`tallySerialRequired` is `Yes`, CRM-391; `QuotationLineItem` has none), `sortOrder`. The three amounts are DECIMAL(18,2)
 (default 0) and always computed by the API (`modules/shared/lineItemMath.ts`, mirrored by the frontend's
 `lib/line-items`). Only `discount`, `description` and `note` may be empty. Totals: Gross Amount = Σ gross, Discount = Σ
 discount amount, Taxable Amount = Σ taxable, GST = Σ taxable × rate, Grand Total = max(0, taxable + GST − lump sum
@@ -621,12 +625,24 @@ Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assigned
 Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`, scoped composites
 (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 
+**`OrganizationTallySerial`** (CRM-392, `opportunities/opportunity.tallySerials.ts`): an organization's Tally serials,
+stored from the line items of its Closed Won opportunities. `organizationId` → `Organization`, `serialNo`
+NVARCHAR(30), `productId` / `productName` (the line's product), `opportunityId` (the opportunity it was stored from),
+`createdBy`, `createdAt`, `updatedAt`. Kept in step by `syncOpportunityTallySerials` after every opportunity create,
+edit, delete and restore: a Closed Won opportunity stores each serial its organization doesn't hold yet; leaving
+Closed Won, being deleted or moving to another organization takes back the serials stored from it (one that another
+Closed Won opportunity of the organization still carries is stored again from that one). No unique key, so an
+organization merge moves the rows as they are (`RELATIONS.organizations`); readers show each serial once. Indexes
+`(organizationId, serialNo)`, `(opportunityId)`, `(serialNo)`. The migration filled it from the Closed Won
+opportunities on file.
+
 ### 4.8 `Product`
 
 `productCode` (UNIQUE), `productName`, `hsnCode`, `productCategory` (one option of the shared Product Category dropdown;
 `category` until `20261219100000_product_catalog_fields`), `type`, `manufacturer`, `taxRate` (Tax Type was dropped in
 that migration: products with Tax Type None got Tax Rate `0%`), `discount` DECIMAL(5,2), `cost`/`mrp`/`msp` DECIMAL(18,2) (returned as strings by the API),
-`contractCreate`, `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
+`contractCreate`, `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
+`product_tally_serial_required`, CRM-391), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
 `Active`; fixed dropdown `product_status`), `inactivityReason` NVARCHAR(500), `inactiveSince` DATETIME2 (the exact moment, shown as date + time) and
 `inactivatedBy` NVARCHAR(50) (username), `customDataJson`, audit/soft-delete. Only roles with the admin panel (`isAdminUser`) change
 `status`; making a product Inactive needs a reason and stamps `inactiveSince` / `inactivatedBy` (kept while it stays

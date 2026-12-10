@@ -6,6 +6,15 @@
 export const TALLY_SERIAL_LENGTH = 9;
 export const TALLY_SERIAL_REGEX = /^7\d{8}$/;
 
+/**
+ * The Tally Serial No an opportunity hands to a contract or development project made from it (CRM-390): its first
+ * line item's serial. Mirrors backend opportunity.tallySerials.ts `opportunityTallySerial` (the API's opportunity
+ * lookup sends it as `tallySerialNo`).
+ */
+export function opportunityTallySerial(opportunity: { lineItems?: readonly { tallySerialNo?: string }[] }): string {
+    return (opportunity.lineItems ?? []).map((line) => (line.tallySerialNo ?? '').trim()).find(Boolean) ?? '';
+}
+
 /** The reason `value` isn't a valid Tally Serial No, or `null` when it is (or is blank). */
 export function tallySerialIssue(value: string | null | undefined, field = 'Tally Serial No'): string | null {
     const text = (value ?? '').trim();
