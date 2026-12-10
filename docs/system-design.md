@@ -2980,6 +2980,13 @@ flowchart LR
   `widthMm` (and `heightMm` with it when a height is set, keeping the shape), never wider than the block's room; a
   centred image grows on both sides. Column resize bars move in steps of 5% (`WIDTH_SNAP`; Alt for any whole
   percent) and show both widths while dragging. All of them are marked `OWN_DRAG_ATTR`, so they never drag the block.
+- **PDF pane (CRM-413):** the toolbar's **PDF** button opens `builder/PdfPane.tsx` in place of the old preview dialog:
+  the real PDF of the document as it stands (unsaved changes included, sample data or the picked record) from
+  `POST /api/pdf-templates/preview`, shown beside the page from `lg` up and as a full-screen sheet below. It marks
+  itself **Out of date** as soon as the document or the record changes and keeps the last PDF until **Refresh**; with
+  **Refresh as I edit** on it asks again 3 s after the last change (under the endpoint's 20 a minute; a refused or
+  failed request shows its reason above the last PDF). A newer request aborts the one before it, and object URLs are
+  released when replaced or when the pane closes.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
@@ -2998,7 +3005,7 @@ flowchart LR
   layout, so the seed writes no new version, and all golden renders stayed byte-identical.
 - **Admin › PDF Templates list (CRM-324):** clicking a row opens `PdfTemplatePreviewDrawer` (right drawer, full width
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
-  Preview PDF), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
+  PDF pane), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
   to the builder. Only editable (custom) templates show the Edit (pencil) action; system templates are read-only and
   show none (the drawer's "View in builder" opens them read-only).
   Each row's History (info) action opens `PdfTemplateHistoryDrawer`: the template's audit trail

@@ -1505,7 +1505,8 @@ Phase 3, builder experience:
 - [x] Padding / margin handles on the selected section, column or block (Shift = all four sides), image resize by its
       corners, column widths snapping to 5% (Alt = any width), each with its number shown while dragging
       (CRM-412, 2026-12-10; system design §6).
-- [ ] Live PDF pane beside the canvas.
+- [x] Live PDF pane beside the canvas: the real PDF of the document being edited, with an out-of-date mark, Refresh and
+      "Refresh as I edit"; a full-screen sheet below `lg` (CRM-413, 2026-12-10; system design §6). Phase 3 complete.
 
 Phase 4, design system: fonts for headings and body; brand palette; named text styles; the issuing company's logo,
 colours and seal. Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;

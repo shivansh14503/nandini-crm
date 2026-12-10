@@ -33,7 +33,6 @@ import ZoomOutRoundedIcon from '@mui/icons-material/ZoomOutRounded';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import { ROUTES } from '@/config/constants';
 import { AppToast } from '@/components/common/AppToast';
-import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { UnsavedChangesModal } from '@/components/common/UnsavedChangesModal';
 import { useFormDraftGuard } from '@/hooks/useFormDraftGuard';
@@ -63,9 +62,9 @@ import { LeftPanel } from './panel/LeftPanel';
 import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
 import { isTyping } from './state/keyboard';
+import { PdfPane } from './PdfPane';
 import { useMoveKeys } from './state/useMoveKeys';
 import { useSelectionKeys } from './state/useSelectionKeys';
-import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 
 type Severity = 'success' | 'error' | 'info' | 'warning';
@@ -298,7 +297,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
     const [discardOpen, setDiscardOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const lastAction = useRef<SaveAction>({ kind: 'save' });
-    const [preview, setPreview] = useState<{ open: boolean; url?: string; loading: boolean; error?: string }>({ open: false, loading: false });
+    const [pdfOpen, setPdfOpen] = useState(false);
     const [baseline, setBaseline] = useState(() => JSON.stringify({ doc, meta: initialMeta }));
 
     const create = useCreatePdfTemplate();
@@ -387,20 +386,6 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
         },
         [applySaved, create, discard, doc, isNew, meta, metaDirty, module, notify, publish, readOnly, router, select, status.version, template, update],
     );
-
-    const openPreview = async () => {
-        setPreview({ open: true, loading: true });
-        try {
-            const blob = await pdfTemplateService.previewPdf(module, doc, record?.id);
-            setPreview({ open: true, loading: false, url: URL.createObjectURL(blob) });
-        } catch (err) {
-            setPreview({ open: true, loading: false, error: errorMessage(err, 'The PDF could not be generated.') });
-        }
-    };
-    const closePreview = () => {
-        if (preview.url) URL.revokeObjectURL(preview.url);
-        setPreview({ open: false, loading: false });
-    };
 
     // Keyboard shortcuts (not while typing in an input or editing text on the page).
     useMoveKeys();
@@ -546,9 +531,18 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                         </Button>
                     </Tooltip>
                 )}
-                <Button variant="outlined" size="small" startIcon={<PictureAsPdfOutlinedIcon sx={{ fontSize: 18 }} />} onClick={() => void openPreview()} sx={{ ...secondaryButtonSx, height: 34 }}>
-                    Preview PDF
-                </Button>
+                <Tooltip title={pdfOpen ? 'Close the PDF pane' : 'The real PDF beside the page, unsaved changes included'} arrow>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        aria-pressed={pdfOpen}
+                        startIcon={<PictureAsPdfOutlinedIcon sx={{ fontSize: 18 }} />}
+                        onClick={() => setPdfOpen((open) => !open)}
+                        sx={{ ...secondaryButtonSx, height: 34, ...(pdfOpen ? { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' } : {}) }}
+                    >
+                        PDF
+                    </Button>
+                </Tooltip>
                 {readOnly ? (
                     <Button variant="contained" startIcon={duplicate.isPending ? <CircularProgress size={14} sx={{ color: '#fff' }} /> : <ContentCopyOutlinedIcon />} disabled={duplicate.isPending} onClick={() => void duplicateToEdit()} sx={{ ...primaryButtonSx, height: 34 }}>
                         Duplicate to edit
@@ -630,35 +624,8 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
             >
                 <LeftPanel meta={meta} onMetaChange={(patch) => setMeta((m) => ({ ...m, ...patch }))} isNew={isNew} isCurrentDefault={Boolean(template?.isDefault)} />
                 <Canvas zoom={zoom} />
+                {pdfOpen && <PdfPane module={module} recordId={record?.id} recordLabel={record ? record.label : 'Sample data'} onClose={() => setPdfOpen(false)} />}
             </Box>
-
-            {/* Preview */}
-            <Dialog open={preview.open} onClose={closePreview} maxWidth="lg" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px', height: '90vh' } } }}>
-                <DialogTitle sx={{ fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
-                    PDF preview
-                    <Typography component="span" sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', fontWeight: 500 }}>
-                        {record ? record.label : 'Sample data'} · unsaved changes included
-                    </Typography>
-                </DialogTitle>
-                <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column' }}>
-                    {preview.loading && (
-                        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.5, color: 'var(--mui-palette-text-secondary)' }}>
-                            <CircularProgress size={22} /> Generating PDF…
-                        </Box>
-                    )}
-                    {preview.error && (
-                        <Box sx={{ p: 3 }}>
-                            <ErrorAlert error={preview.error} />
-                        </Box>
-                    )}
-                    {preview.url && <Box component="iframe" title="PDF preview" src={pdfViewerUrl(preview.url)} sx={{ flex: 1, border: 0, width: '100%' }} />}
-                </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
-                    <Button variant="outlined" onClick={closePreview} sx={secondaryButtonSx}>
-                        Close
-                    </Button>
-                </DialogActions>
-            </Dialog>
 
             {/* Publish */}
             <Dialog open={publishOpen} onClose={() => !publish.isPending && setPublishOpen(false)} maxWidth="sm" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
