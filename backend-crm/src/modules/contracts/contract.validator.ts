@@ -39,7 +39,7 @@ export const contractInputSchema = z
         contactId: optionalText('Contact', 50),
         opportunity: optionalText('Opportunity', L.organizationName),
         opportunityId: optionalText('Opportunity', 50),
-        tallySerialNo: optionalTallySerialNo('Tally Serial Number'),
+        tallySerialNo: optionalTallySerialNo('Tally Serial No'),
 
         startDate: optionalDate('Contract Start Date'),
         endDate: optionalDate('Contract End Date'),

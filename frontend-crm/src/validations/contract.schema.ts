@@ -42,7 +42,7 @@ export const contractFormSchema = z
         contactId: optionalString,
         opportunity: optionalText('Opportunity', L.organizationName),
         opportunityId: optionalString,
-        tallySerialNo: tallySerialNoOptional('Tally Serial Number'),
+        tallySerialNo: tallySerialNoOptional('Tally Serial No'),
 
         // Term & Renewal
         startDate: optionalDate('Contract Start Date'),

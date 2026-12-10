@@ -130,7 +130,7 @@ Fields not listed are ○ Free today and stay ○ Free.
 ### Contracts
 
 New module (2026-11-25), shipped with these tiers (no "Current" column). Fields not listed are ○ Free: Opportunity,
-Tally Serial Number, Contract Start / End Date, Renewal Reminder Date, Description.
+Tally Serial No, Contract Start / End Date, Renewal Reminder Date, Description.
 
 | Field | Tier | Why |
 |---|---|---|

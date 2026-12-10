@@ -144,7 +144,7 @@ export function developmentProjectCsvColumns(): CsvColumn<DevelopmentProject>[] 
         { header: 'Created By', value: (p) => exportUser(p.createdBy) },
         { header: 'Contact Number', value: (p) => p.contactNumber },
         { header: 'Contact Email', value: (p) => p.contactEmail },
-        { header: 'Tally Serial Number', value: (p) => p.tallySerialNo },
+        { header: 'Tally Serial No', value: (p) => p.tallySerialNo },
         { header: 'Advance Received', value: (p) => p.advanceReceived },
         { header: 'Advance Amount', value: (p) => exportMoney(p.advanceAmount) },
         { header: 'Balance Due', value: (p) => exportMoney(p.balanceDue) },

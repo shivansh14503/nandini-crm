@@ -1209,7 +1209,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('organizationName', 'Organization Name', { type: 'lookup', req: true }),
         t('contact', 'Contact Person', { type: 'lookup', req: true }),
         t('opportunity', 'Opportunity', { type: 'lookup' }),
-        t('tallySerialNo', 'Tally Serial Number'),
+        t('tallySerialNo', 'Tally Serial No'),
     ]),
     ...section('contracts', 'overview', 'Term & Renewal', [
         t('startDate', 'Contract Start Date', { type: 'date' }),
@@ -1234,7 +1234,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('assignedTo', 'Developer', { type: 'lookup', req: true }),
         t('expectedCloseDate', 'Expected Close Date', { type: 'date', soft: true }),
         sel('tallyRelease', 'Tally Release', 'dev_project_tally_release', { soft: true }),
-        t('tallySerialNo', 'Tally Serial Number'),
+        t('tallySerialNo', 'Tally Serial No'),
     ]),
     ...section('development-projects', 'overview', 'Amount', [
         t('projectAmount', 'Project Amount', { type: 'amount', soft: true }),

@@ -119,7 +119,7 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
                     </Field>
                     <Field label="Expected Close Date">{fmtDayOrRaw(p.expectedCloseDate)}</Field>
                     <Field label="Tally Release">{p.tallyRelease}</Field>
-                    <Field label="Tally Serial Number">{p.tallySerialNo}</Field>
+                    <Field label="Tally Serial No">{p.tallySerialNo}</Field>
                 </Box>
             </DrawerSectionCard>
             <DrawerSectionCard title="Amount" icon={<CurrencyRupeeOutlinedIcon sx={iconSx} />}>
