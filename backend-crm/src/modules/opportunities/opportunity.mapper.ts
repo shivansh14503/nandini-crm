@@ -1,6 +1,5 @@
 import type { Opportunity, OpportunityLineItem, Prisma } from '../../generated/prisma/client.js';
 import { decimalToNumber, fromDateOnly, fromOptionalDateOnly, nullable, parseCustomFields, parseStringArray, serializeCustomFields, stringifyStringArray, text, toDateOnly, toIso } from '../../utils/mappers.js';
-import { partnerCompanyFor } from '../shared/leadSource.js';
 import { toGstType, toLineItemDtos, toLineItemProducts, type GstType, type LineItemDto, type LineItemProductDto, type LineItemTotals } from '../shared/lineItems.js';
 import { toRecordFileDto, type RecordFileDto } from '../files/recordFile.service.js';
 import type { OpportunityDocumentRow } from '../documents/document.sync.js';
@@ -162,17 +161,18 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
     };
 }
 
-/** Commission Type (always set by the amount; the form can't edit it) and, for Other, the payee's bank details; all cleared without a commission. */
+/**
+ * Commission Type (always set by the amount; the form can't edit it) and the payee's bank details. Which of them a
+ * record keeps without a commission or below Other is the form's field rules' job (they clear them, CRM-410).
+ */
 function commissionColumns(input: OpportunityInput) {
-    const type = hasCommission(input) ? defaultCommissionType(input.commissionAmount) : null;
-    const bank = (value: string | undefined) => (type === 'Other' ? nullable(value) : null);
     return {
-        commissionType: type,
-        accountName: bank(input.accountName),
-        accountNo: bank(input.accountNo),
-        bankName: bank(input.bankName),
-        ifscCode: bank(input.ifscCode),
-        panNumber: bank(input.panNumber),
+        commissionType: hasCommission(input) ? defaultCommissionType(input.commissionAmount) : null,
+        accountName: nullable(input.accountName),
+        accountNo: nullable(input.accountNo),
+        bankName: nullable(input.bankName),
+        ifscCode: nullable(input.ifscCode),
+        panNumber: nullable(input.panNumber),
     };
 }
 
@@ -195,8 +195,8 @@ export function toOpportunityData(
         contactEmail: input.contactEmail ?? null,
         referredBy: nullable(input.referredBy),
         referredById: nullable(input.referredById),
-        // Kept only for Lead Source Partner (the form shows the field only then).
-        partnerCompany: partnerCompanyFor(input),
+        // Emptied by the field rules when Lead Source isn't Partner (CRM-410).
+        partnerCompany: nullable(input.partnerCompany),
         type: nullable(input.type),
         salesStage: input.salesStage,
         advanceAmount: input.advanceAmount ?? null,
@@ -212,7 +212,7 @@ export function toOpportunityData(
         invoiceNo: nullable(input.invoiceNo),
         invoiceDate: input.invoiceDate ? fromDateOnly(input.invoiceDate) : null,
         commission: input.commission,
-        commissionAmount: input.commission === 'Yes' ? (input.commissionAmount ?? null) : null,
+        commissionAmount: input.commissionAmount ?? null,
         ...commissionColumns(input),
         // The document itself is written to the Document table (syncOpportunityDocument).
         addDocument: input.addDocument,

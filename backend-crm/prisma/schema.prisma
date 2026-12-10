@@ -765,7 +765,7 @@ model Lead {
   referredBy          String?   @db.NVarChar(200)
   /// The Referral (Referred By) record; shown for Lead Source CA / Reference. See shared/referredBy.ts.
   referredById        String?   @db.NVarChar(50)
-  /// Lead Source Partner only: the partner organization (Customer Type Partner) the record came through. See shared/leadSource.ts.
+  /// Lead Source Partner only: the partner organization (Customer Type Partner) the record came through. Shown for Lead Source Partner by a starting Field Rule (CRM-410).
   partnerCompany      String?   @db.NVarChar(200)
 
   // Primary address
@@ -911,7 +911,7 @@ model Opportunity {
   referredBy          String?   @db.NVarChar(200)
   /// The Referral (Referred By) record; shown for Lead Source CA / Reference. See shared/referredBy.ts.
   referredById        String?   @db.NVarChar(50)
-  /// Lead Source Partner only: the partner organization (Customer Type Partner) the record came through. See shared/leadSource.ts.
+  /// Lead Source Partner only: the partner organization (Customer Type Partner) the record came through. Shown for Lead Source Partner by a starting Field Rule (CRM-410).
   partnerCompany      String?   @db.NVarChar(200)
   type                String?   @db.NVarChar(50)
   salesStage          String    @db.NVarChar(50)

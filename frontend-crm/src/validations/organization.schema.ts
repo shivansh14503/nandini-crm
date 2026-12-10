@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
-import { isGstRegistrationType, isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '../config/constants';
 import { GST_REGEX, configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredText, zodGstOptional, zodIfscOptional, zodPanOptional, zodPostalCodeOptional } from './common';
 import { corporateEmailSchema } from './contact.schema';
 
@@ -80,27 +79,15 @@ export const organizationFormSchema = organizationFieldsSchema
         refinePostalCodeForCountry(ctx, 'billingPostalCode', data.billingPostalCode, data.billingCountry);
         refinePostalCodeForCountry(ctx, 'shippingPostalCode', data.shippingPostalCode, data.shippingCountry);
 
-        // Partner organizations give their Nature of Partner (the field shows beside Customer Type only for them).
-        if (isPartnerCustomerType(data.customerType) && !data.natureOfPartner?.trim()) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: NATURE_OF_PARTNER_REQUIRED_MESSAGE, path: ['natureOfPartner'] });
-        }
-
-        // GSTIN is only collected (and then required) for 'Registered' / SEZ organizations.
-        if (isGstRegistrationType(data.registrationType)) {
-            const gst = (data.gstNumber || data.gstNumber)?.trim();
-            if (!gst || gst.length < 1) {
-                ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
-                    message: `GST Number is required when Registration Type is ${data.registrationType}.`,
-                    path: ['gstNumber'],
-                });
-            } else if (!GST_REGEX.test(gst.toUpperCase())) {
-                ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
-                    message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
-                    path: ['gstNumber'],
-                });
-            }
+        // A GSTIN, when given, must be valid. When it is shown and required (Registered / SEZ), and a partner's Nature of
+        // Partner, come from the form's Field Rules (CRM-410).
+        const gst = data.gstNumber?.trim();
+        if (gst && !GST_REGEX.test(gst.toUpperCase())) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
+                path: ['gstNumber'],
+            });
         }
     });
 

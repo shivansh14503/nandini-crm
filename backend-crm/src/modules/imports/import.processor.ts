@@ -17,12 +17,10 @@ import { assertStatusTransition, createLeadRecord } from '../leads/lead.service.
 import { loadRatingConfig, newLeadRatingColumns, type RatingConfig } from '../leads/lead.followUp.js';
 import { leadInputSchema } from '../leads/lead.validator.js';
 import { AUTO_ASSIGN, loadAutoAssignment } from '../auto-assignment/autoAssign.setting.js';
-import { assertLeadSourceDetails } from '../shared/leadSource.js';
 import { createOrganizationRecord } from '../organizations/organization.service.js';
 import { organizationInputSchema } from '../organizations/organization.validator.js';
-import { assertNatureOfPartner } from '../shared/customerType.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
-import { applyFollowUpPlan, assertDocumentation, assertPayeeBank, createNotRequiredKeys, createOpportunityRecord } from '../opportunities/opportunity.service.js';
+import { applyFollowUpPlan, createNotRequiredKeys, createOpportunityRecord, ruleDerivedValues } from '../opportunities/opportunity.service.js';
 import { loadResponseRules, planOpportunityFollowUp, type ResponseRules } from '../opportunities/opportunity.followUp.js';
 import { buildImportPayload, splitDateTime } from './importValues.js';
 import { newMatchFileState, resolveMatches, type ImportMatchBy, type MatchedRecord } from './importMatch.js';
@@ -43,7 +41,7 @@ import { buildContractImportRow, loadContractDropdownDefaults } from './builders
 import type { ContractDropdownDefaults } from './builders/contracts.values.js';
 import { buildReferralImportRow } from './builders/referrals.js';
 import { buildActivityImportRow } from './builders/activities.js';
-import { opportunityInputSchema, opportunityNotApplicableKeys } from '../opportunities/opportunity.validator.js';
+import { opportunityInputSchema } from '../opportunities/opportunity.validator.js';
 import { afterManufacturersAdded } from '../products/product.manufacturer.js';
 import { createProductRecord } from '../products/product.service.js';
 import { productInputSchema } from '../products/product.validator.js';
@@ -316,8 +314,9 @@ function checkRow(
     customFields: Record<string, unknown>,
     notRequired?: ReadonlySet<string>,
     notApplicableKeys?: ReadonlySet<string>,
+    clearInto?: Record<string, unknown>,
 ): Record<string, unknown> {
-    return checkModulePayload(ctx.fieldConfig, raw, customFields, { allowPastDates: true, notRequired, notApplicableKeys });
+    return checkModulePayload(ctx.fieldConfig, raw, customFields, { allowPastDates: true, notRequired, notApplicableKeys, clearInto });
 }
 
 /**
@@ -336,8 +335,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             customFields,
         };
         const input = organizationInputSchema.parse(raw);
-        assertNatureOfPartner(input);
-        input.customFields = checkRow(ctx, raw, customFields);
+        input.customFields = checkRow(ctx, raw, customFields, undefined, undefined, input);
         return withBulkInput((tx) => createOrganizationRecord(tx, input, user, ctx.lookups), input);
     },
     contacts: (v, user, ctx) => {
@@ -371,9 +369,8 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             customFields,
         };
         const input = leadInputSchema.parse(raw);
-        assertLeadSourceDetails(input);
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
-        input.customFields = checkRow(ctx, raw, customFields, NOT_REQUIRED_ON_CREATE.leads);
+        input.customFields = checkRow(ctx, raw, customFields, NOT_REQUIRED_ON_CREATE.leads, undefined, input);
         // Rated like any new lead: by the new-lead rule, from today to its follow-up.
         if (!ctx.ratingConfig) throw new Error('Lead import context has no Rating rules.');
         const rating = newLeadRatingColumns(ctx.ratingConfig, businessToday(), input.nextFollowupDate);
@@ -407,15 +404,12 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             customFields,
         };
         const input = opportunityInputSchema.parse(raw);
-        assertDocumentation(input);
-        assertPayeeBank(input);
-        assertLeadSourceDetails(input);
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
         // Sales Stage → Customer Response → follow-up, as on the form; imports may carry a follow-up already past.
         if (!ctx.responseRules) throw new Error('Opportunity import context has no Response rules.');
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), ctx.responseRules, '');
         applyFollowUpPlan(input, plan);
-        input.customFields = checkRow(ctx, { ...raw, ...plan }, customFields, createNotRequiredKeys(plan, input.salesStage), opportunityNotApplicableKeys(input));
+        input.customFields = checkRow(ctx, { ...raw, ...plan, ...ruleDerivedValues(input) }, customFields, createNotRequiredKeys(plan, input.salesStage), undefined, input);
         const context = ctx.followUp;
         if (!context) throw new Error('Opportunity import context has no follow-up context.');
         return async (tx): Promise<FollowUpRows> => {

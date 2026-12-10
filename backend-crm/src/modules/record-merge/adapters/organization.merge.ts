@@ -6,7 +6,6 @@ import { assertOrganizationEditable } from '../../organizations/organization.loc
 import { organizationListInclude, resolveParentId, resolveVerification, ruleValues, toOrganizationData } from '../../organizations/organization.service.js';
 import { organizationInputSchema } from '../../organizations/organization.validator.js';
 import { assertAssigneeValid } from '../../shared/accessControl.js';
-import { assertNatureOfPartner } from '../../shared/customerType.js';
 import type { MergeIssue } from '../recordMerge.fields.js';
 import { emailRowsOf, type MergeAdapter, type MergeRow } from './types.js';
 
@@ -41,10 +40,10 @@ export const organizationMergeAdapter: MergeAdapter = {
     code: (row) => String(row.accountCode ?? ''),
     async survivorData(tx, { merged, groupSides, survivor, loser, user, fieldConfig, submitted }) {
         const input = organizationInputSchema.parse(merged);
-        if (groupSides.partnerType === 'loser') assertNatureOfPartner(input);
         input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
             submittedKeys: submitted,
             previousCustomFields: (toOrganizationDto(survivor as unknown as OrganizationRow).customFields ?? {}) as Record<string, unknown>,
+            clearInto: input,
         });
         // Verification keeps the picked record's stamp (who verified it, when).
         const verifiedSource = (groupSides.verification === 'loser' ? loser : survivor) as unknown as { accountVerified: boolean; verifiedAt: Date | null; verifiedBy: string | null };

@@ -10,7 +10,6 @@ import {
     RhfDateTimeField,
     RhfSelect,
     RhfTextField,
-    useLeadSourceDetails,
     PartnerCompanyLookup,
     ReferredByLookup,
 } from '@/components/forms';
@@ -38,12 +37,6 @@ export function ConvertOpportunitySection() {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, resetField } = useFormContext<F>();
     const createOpportunity = useWatch({ control, name: 'createOpportunity' });
-    // The opportunity's Lead Source asks for Referred By (CA, Reference) or a Partner Company (Partner), as on its form.
-    const { needsReferredBy, showReferredBy, showPartnerCompany } = useLeadSourceDetails<F>({
-        leadSource: 'opportunityLeadSource',
-        referredBy: 'referredBy',
-        partnerCompany: 'opportunityPartnerCompany',
-    });
 
     // Skipped: back to the values taken from the lead, so a hidden field (e.g. a past follow-up date) can't block saving.
     useEffect(() => {
@@ -66,12 +59,10 @@ export function ConvertOpportunitySection() {
                 module="opportunities"
                 fields={{
                     organizationName: <RhfTextField<F> name="organizationName" label="Organization name" required disabled hint="Taken from the organization section above" />,
-                    // Lead Source CA / Reference only, and then required.
-                    referredBy: showReferredBy ? (
-                        <ReferredByLookup<F> name="referredBy" idName="referredById" required={needsReferredBy} />
-                    ) : null,
-                    // Lead Source Partner only, and then required: a partner organization (picker opens on Customer Type = Partner).
-                    partnerCompany: showPartnerCompany ? <PartnerCompanyLookup<F> name="opportunityPartnerCompany" /> : null,
+                    // Shown and required for Lead Source CA / Reference by the Opportunity form's Field Rules.
+                    referredBy: <ReferredByLookup<F> name="referredBy" idName="referredById" />,
+                    // Shown and required for Lead Source Partner by the Field Rules: a partner organization (picker opens on Customer Type = Partner).
+                    partnerCompany: <PartnerCompanyLookup<F> name="opportunityPartnerCompany" />,
                     type: (
                         <RhfSelect<F> name="type" label="Type" required hint="Nature of deal" options={getOptions('opportunity_type', OPPORTUNITY_TYPES)} placeholder="Select Type" />
                     ),

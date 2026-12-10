@@ -150,15 +150,13 @@ export const OPPORTUNITY_TYPES: string[] = [
     'Customization & Training',
 ];
 
-/** Fixed options (the API accepts only these); Yes asks for the Commission Amount. */
+/** Fixed options (the API accepts only these); Yes shows the Commission Amount (a starting Field Rule). */
 export const OPPORTUNITY_COMMISSIONS: string[] = ['No', 'Yes'];
 
-/** Fixed Commission Type options (the API accepts only these); Other asks for the payee's bank details. */
+/** Fixed Commission Type options (the API accepts only these); Other shows the payee's bank details (a Field Rule). */
 export const OPPORTUNITY_COMMISSION_TYPES: string[] = ['Self', 'Other'];
 /** Commission Amounts up to this default to Commission Type Self; larger ones to Other. */
 export const SMALL_COMMISSION_LIMIT = 1000;
-/** Sales Stage that needs a document: Add Document Yes, with the file (Upload Doc). */
-export const PO_SALES_STAGE = 'PO';
 /**
  * Sales Stages at which an opportunity offers "Create Development Project" (owner's answer Q2, CRM-315). System options
  * of `opportunity_sales_stage`, so an admin can rename but not remove them.

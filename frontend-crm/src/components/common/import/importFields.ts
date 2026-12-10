@@ -1,7 +1,5 @@
-import { isGstRegistrationType, isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '@/config/constants';
 import type { CrmModuleKey, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { activeOptionValues, CUSTOM_FIELDS_KEY, distinctFieldLabels, findCategory, moduleFields, optionsForModule } from '@/utils/formConfig';
-import { leadSourceDetailIssues } from '@/utils/leadSource';
 import { normalizeToE164, isValidE164 } from '@/utils/phone';
 import { IMPORT_CONFIGS } from './importConfigs';
 import type { ImportEntityConfig, ImportEntityType, ImportFieldDef } from './types';
@@ -436,19 +434,10 @@ function activityRowIssues(values: Record<string, string>): string[] {
     return errors;
 }
 
-/** The row's conditional rules, as the creation form applies them (only for fields the form has). */
-function rowRulesFor(entity: ImportEntityType, keys: ReadonlySet<string>): ImportEntityConfig['rowRules'] {
+/** The row's own checks (the server also checks each row against the form's Field Rules). */
+function rowRulesFor(entity: ImportEntityType): ImportEntityConfig['rowRules'] {
     return (values) => {
         const errors: string[] = [];
-        if ((entity === 'leads' || entity === 'opportunities') && keys.has('leadSource')) {
-            errors.push(...leadSourceDetailIssues(values).map((issue) => issue.message.replace(/\.$/, '')));
-        }
-        if ((entity === 'leads' || entity === 'organizations') && keys.has('registrationType') && isGstRegistrationType(values.registrationType) && !values.gstNumber) {
-            errors.push(`GST Number is required when Registration Type is ${values.registrationType}`);
-        }
-        if (entity === 'organizations' && keys.has('customerType') && isPartnerCustomerType(values.customerType) && !values.natureOfPartner) {
-            errors.push(NATURE_OF_PARTNER_REQUIRED_MESSAGE.replace(/\.$/, ''));
-        }
         if (entity === 'quotations') {
             const lineKeys = ['lineQuantity', 'lineRate', 'lineDiscount', 'lineDiscountType', 'lineTaxRate', 'lineDescription', 'lineNote'];
             if (!values.lineProduct && lineKeys.some((key) => values[key])) errors.push('Product is required when the row has line item values');
@@ -462,7 +451,6 @@ function rowRulesFor(entity: ImportEntityType, keys: ReadonlySet<string>): Impor
         }
         if (entity === 'activities') errors.push(...activityRowIssues(values));
         if (entity === 'opportunities') {
-            if (sameText(values.commission, 'Yes') && !values.commissionAmount) errors.push('Commission Amount is required when Commission is Yes');
             if (sameText(values.addDocument, 'Yes')) errors.push('Add Document Yes needs an uploaded document: import it as No and attach the document on the record');
         }
         return errors;
@@ -522,5 +510,5 @@ export function buildImportConfig(entity: ImportEntityType, configs: FormConfigs
     });
     // Columns the import reads beyond the form (a quotation's line item), after the form's fields.
     const importOnly = base.fields.filter((f) => f.importOnly && !fields.some((field) => field.key === f.key));
-    return { ...base, fields: [...fields, ...importOnly], rowRules: rowRulesFor(entity, new Set(ordered.filter((f) => f.isSystem).map((f) => f.fieldKey))) };
+    return { ...base, fields: [...fields, ...importOnly], rowRules: rowRulesFor(entity) };
 }

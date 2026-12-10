@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { buildModuleFieldConfig, checkModulePayload, configuredRequiredIssues, runWithChangedCustomFieldsRequired, type ModuleFieldConfig } from './customFieldValidator.js';
-import { opportunityNotApplicableKeys } from '../opportunities/opportunity.validator.js';
 import { NOT_REQUIRED_ON_CREATE } from './formConfig.defaults.js';
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.service.js';
 
@@ -332,19 +331,61 @@ describe('checkModulePayload: custom field keys', () => {
     });
 });
 
-describe('opportunity Document No made required in the Form Builder', () => {
-    const config = configWith([field({ fieldKey: 'documentNo', label: 'Document No', isSystem: true, isRequired: true, module: 'opportunities' })]);
-    const check = (payload: Record<string, unknown>) =>
-        checkModulePayload(config, payload, undefined, { notApplicableKeys: opportunityNotApplicableKeys(payload) });
+describe('built-in rules seeded as Field Rules (CRM-410)', () => {
+    const option = (categoryId: string, value: string, sortOrder: number) => ({ id: `${categoryId}-${value}`, categoryId, value, label: value, meta: null, sortOrder, isActive: true, isSystem: false, isDefault: false });
+    const yesNo: DropdownCategoryDto = { ...regionCategory, id: 'cat-yes-no', key: 'yes_no', label: 'Yes / No', options: [option('cat-yes-no', 'Yes', 1), option('cat-yes-no', 'No', 2)] };
+    const stages: DropdownCategoryDto = { ...regionCategory, id: 'cat-stage', key: 'stage', label: 'Stage', options: [option('cat-stage', 'Demo', 1), option('cat-stage', 'PO', 2)] };
+    const addDocument = field({ fieldKey: 'addDocument', label: 'Add Document', fieldType: 'select', isSystem: true, dropdownCategoryId: 'cat-yes-no', dropdownCategoryKey: 'yes_no' });
+    const salesStage = field({ fieldKey: 'salesStage', label: 'Sales Stage', fieldType: 'select', isSystem: true, dropdownCategoryId: 'cat-stage', dropdownCategoryKey: 'stage' });
+    const documentNo = field({ fieldKey: 'documentNo', label: 'Document No', isSystem: true, isRequired: true });
+    const referredBy = field({ fieldKey: 'referredBy', label: 'Referred By', fieldType: 'lookup', isSystem: true, recordLink: { idKey: 'referredById', module: 'referrals' } } as Partial<FormFieldDefinitionDto> & { fieldKey: string });
+    const rules = [
+        {
+            id: 'document-details',
+            name: 'Document details',
+            enabled: true,
+            when: { match: 'all', conditions: [{ field: 'addDocument', op: 'in', values: ['Yes'] }] },
+            actions: [{ type: 'show', fields: ['documentNo', 'referredBy'], clear: true }],
+        },
+        {
+            id: 'document-at-po',
+            name: 'Document at PO',
+            enabled: true,
+            when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['PO'] }] },
+            actions: [{ type: 'set_value', fields: ['addDocument'], value: 'Yes', lock: true, message: 'Add Document must be Yes when Sales Stage is PO.' }],
+        },
+    ];
+    const config = buildModuleFieldConfig(
+        {
+            categories: [regionCategory, yesNo, stages],
+            fieldsByModule: { contacts: [addDocument, salesStage, documentNo, referredBy] },
+            moduleTabs: {},
+            moduleSettings: { contacts: { fieldRules: rules } },
+        } as unknown as FormConfigsPayload,
+        'contacts'
+    );
 
-    it('is not asked for while Add Document is No or unset', () => {
-        assert.doesNotThrow(() => check({ addDocument: 'No' }));
-        assert.doesNotThrow(() => check({}));
+    it('a field shown only by a rule is not asked for while hidden, even when Required', () => {
+        assert.doesNotThrow(() => checkModulePayload(config, { addDocument: 'No' }, {}));
+        assert.doesNotThrow(() => checkModulePayload(config, {}, {}));
     });
 
-    it('is asked for once Add Document is Yes', () => {
-        assert.throws(() => check({ addDocument: 'Yes' }), HttpError);
-        assert.doesNotThrow(() => check({ addDocument: 'Yes', documentNo: 'PO-1' }));
+    it('is asked for once the rule shows it', () => {
+        assert.throws(() => checkModulePayload(config, { addDocument: 'Yes' }, {}), HttpError);
+        assert.doesNotThrow(() => checkModulePayload(config, { addDocument: 'Yes', documentNo: 'PO-1' }, {}));
+    });
+
+    it('empties the values a clearing rule hides, with the linked record id', () => {
+        const input: Record<string, unknown> = { addDocument: 'No', documentNo: 'PO-1', referredBy: 'Asha', referredById: 'r1' };
+        checkModulePayload(config, input, {}, { clearInto: input });
+        assert.deepEqual(input, { addDocument: 'No', documentNo: null, referredBy: null, referredById: null });
+    });
+
+    it('refuses any other value for a locked filled-in value, with its own message', () => {
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { salesStage: 'PO', addDocument: 'No' }, {})), [
+            { path: ['addDocument'], message: 'Add Document must be Yes when Sales Stage is PO.' },
+        ]);
+        assert.doesNotThrow(() => checkModulePayload(config, { salesStage: 'PO', addDocument: 'Yes', documentNo: 'D-1' }, {}));
     });
 });
 

@@ -25,7 +25,6 @@ import {
     textWithDefault,
 } from '../../validators/common.js';
 import { corporateEmailListSchema } from '../shared/entityEmails.js';
-import { isGstRegistrationType } from '../shared/registrationType.js';
 
 /** LEAD_STATUSES from frontend-crm/src/types/lead.types.ts. */
 export const LEAD_STATUSES = [
@@ -78,7 +77,7 @@ const leadFields = z.object({
     nextFollowupTime: optionalText('Next Followup Time', 20),
     description: optionalLongText(),
     noOfEmployee: optionalText('No of Employee', 30),
-    // Required for Lead Source CA / Reference; Partner Company for Lead Source Partner (shared/leadSource.ts).
+    // Shown and required for Lead Source CA / Reference, Partner Company for Partner: starting Field Rules (CRM-410).
     // Referred By is a Referral: its id, and its name (resolved by shared/referredBy.ts).
     referredBy: optionalText('Referred By', L.organizationName),
     referredById: optionalText('Referred By', 50),
@@ -111,13 +110,13 @@ function refineLeadPostalCodes(
     }
 }
 
-/** A 'Registered' / SEZ lead must carry a valid GSTIN (other registration types store none). */
-function refineLeadGst(lead: { registrationType?: string; gstNumber?: string }, ctx: z.RefinementCtx): void {
-    if (!isGstRegistrationType(lead.registrationType)) return;
+/**
+ * A GSTIN, when given, must be valid. Whether it is shown and required (Registration Type Registered / SEZ) is a
+ * starting Field Rule (CRM-410), which also empties it for other types.
+ */
+function refineLeadGst(lead: { gstNumber?: string }, ctx: z.RefinementCtx): void {
     const gst = lead.gstNumber?.trim();
-    if (!gst) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `GST Number is required when Registration Type is ${lead.registrationType}.`, path: ['gstNumber'] });
-    } else if (!GST_REGEX.test(gst.toUpperCase())) {
+    if (gst && !GST_REGEX.test(gst.toUpperCase())) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).', path: ['gstNumber'] });
     }
 }

@@ -41,20 +41,34 @@ import {
     type FieldRuleActionType,
     type RuleTargetField,
 } from '@/lib/conditions/fieldRules';
-import { inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
+import { LabeledSwitch, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
 
 const labelSx = { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.75 } as const;
 const hintSx = { fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' } as const;
 
 /** What each action does, under its picker. */
-const ACTION_HINTS: Record<FieldRuleActionType, string> = {
-    show: 'The fields are hidden until a rule that shows them holds. Their values are kept while hidden.',
-    hide: 'The fields are hidden while this rule holds (hiding wins over showing). Their values are kept.',
-    require: 'The fields must be filled in while this rule holds (only while they are shown).',
-    set_value: 'Filled in when the rule starts to hold on the form. The user can still change it.',
-    limit_options: 'The dropdown offers only these options while this rule holds.',
-    check: 'Saving is refused while the check fails (an empty field is left to Require).',
-};
+function actionHint(action: FieldRuleAction): string {
+    switch (action.type) {
+        case 'show':
+            return action.clear
+                ? 'The fields are hidden until a rule that shows them holds. Their values are emptied while hidden.'
+                : 'The fields are hidden until a rule that shows them holds. Their values are kept while hidden.';
+        case 'hide':
+            return action.clear
+                ? 'The fields are hidden while this rule holds (hiding wins over showing), and their values emptied.'
+                : 'The fields are hidden while this rule holds (hiding wins over showing). Their values are kept.';
+        case 'require':
+            return 'The fields must be filled in while this rule holds (only while they are shown).';
+        case 'set_value':
+            return action.lock
+                ? 'Filled in and locked while the rule holds: the user can\'t change it, and a save with another value is refused.'
+                : 'Filled in when the rule starts to hold on the form. The user can still change it.';
+        case 'limit_options':
+            return 'The dropdown offers only these options while this rule holds.';
+        case 'check':
+            return 'Saving is refused while the check fails (an empty field is left to Require).';
+    }
+}
 
 const isMulti = (type: FieldRuleActionType) => type === 'show' || type === 'hide' || type === 'require';
 
@@ -212,8 +226,34 @@ function ActionEditor({ action, onChange, onRemove, targets, problem, index }: A
                 </Tooltip>
             </Box>
 
+            {(action.type === 'show' || action.type === 'hide') && (
+                <LabeledSwitch
+                    checked={Boolean(action.clear)}
+                    onChange={(clear) => set({ clear: clear || undefined })}
+                    label={action.type === 'show' ? 'Empty the values while the fields are hidden' : 'Empty the values when this rule hides them'}
+                />
+            )}
+
             {action.type === 'set_value' && target && (
-                <ValueInput target={target} label="Value to fill in" value={action.value ?? ''} onChange={(value) => set({ value })} />
+                <>
+                    <ValueInput target={target} label="Value to fill in" value={action.value ?? ''} onChange={(value) => set({ value })} />
+                    <LabeledSwitch
+                        checked={Boolean(action.lock)}
+                        onChange={(lock) => set({ lock: lock || undefined, message: lock ? action.message : undefined })}
+                        label="Lock the value while the rule holds"
+                    />
+                    {action.lock && (
+                        <TextField
+                            size="small"
+                            label="Message when another value is saved (optional)"
+                            value={action.message ?? ''}
+                            placeholder={`${target.label} must be ${action.value || '…'} here.`}
+                            onChange={(e) => set({ message: e.target.value || undefined })}
+                            slotProps={{ htmlInput: { maxLength: MAX_RULE_MESSAGE }, inputLabel: { shrink: true } }}
+                            sx={inputSx}
+                        />
+                    )}
+                </>
             )}
 
             {action.type === 'limit_options' && target && (
@@ -281,7 +321,7 @@ function ActionEditor({ action, onChange, onRemove, targets, problem, index }: A
                 </Box>
             )}
 
-            <Typography sx={hintSx}>{ACTION_HINTS[action.type]}</Typography>
+            <Typography sx={hintSx}>{actionHint(action)}</Typography>
             {problem && (
                 <Typography role="alert" sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)' }}>
                     {problem}

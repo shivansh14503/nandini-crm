@@ -2,11 +2,9 @@ import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { loadModuleFieldConfig, missingRequiredFields, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
-import { leadSourceDetailIssues } from '../shared/leadSource.js';
+import { fieldRuleProblems, loadModuleFieldConfig, missingRequiredFields, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { toOpportunityDto, type OpportunityDto } from './opportunity.mapper.js';
 import { opportunityInclude, opportunityService } from './opportunity.service.js';
-import { documentationIssues, opportunityNotApplicableKeys, payeeBankIssues } from './opportunity.validator.js';
 
 /**
  * Create Quote prerequisites of an opportunity (CRM-279): what it still needs before a quotation can be made from it.
@@ -15,9 +13,10 @@ import { documentationIssues, opportunityNotApplicableKeys, payeeBankIssues } fr
  *
  *  • The linked organization's complete billing address (Street, City, State, PIN code): the quotation's address.
  *  • At least one line item (an opportunity made by Convert Lead or an import can have none).
- *  • Every field the opportunity's form requires (Form Builder `isRequired`, built-in and custom), plus the
- *    conditional rules its saves enforce (Lead Source details, payee bank details, Documentation). The follow-up
- *    fields are left out: each edit records them afresh (Customer Response, Remarks, Next Followup).
+ *  • Every field the opportunity's form requires (Form Builder `isRequired`, built-in and custom, and what its field
+ *    rules require, e.g. Referred By, the payee bank details, Upload Doc), and every other field rule it breaks (Add
+ *    Document must be Yes at PO, …). The follow-up fields are left out: each edit records them afresh (Customer
+ *    Response, Remarks, Next Followup).
  */
 
 export const QUOTE_NEEDS_ADDRESS = "Add the organization's complete billing address (Street, City, State, PIN code)";
@@ -50,24 +49,14 @@ export function hasCompleteBillingAddress(org: OrganizationBillingAddress | null
 /** The Create Quote prerequisites `opportunity` doesn't meet (pure; see the module comment). */
 export function quoteReadiness(opportunity: OpportunityDto, organization: OrganizationBillingAddress | null, config: ModuleFieldConfig): QuoteReadiness {
     const record = opportunity as unknown as Record<string, unknown>;
-    const labelOf = (key: string) => config.fields.find((f) => f.isSystem && f.fieldKey === key)?.label;
     const missing: string[] = [];
     if (!hasCompleteBillingAddress(organization)) missing.push(QUOTE_NEEDS_ADDRESS);
     if (opportunity.lineItems.length === 0) missing.push(QUOTE_NEEDS_LINE_ITEM);
 
-    const required = missingRequiredFields(config, record, opportunity.customFields, {
-        notRequired: FOLLOW_UP_KEYS,
-        notApplicableKeys: opportunityNotApplicableKeys(record),
-    });
+    const required = missingRequiredFields(config, record, opportunity.customFields, { notRequired: FOLLOW_UP_KEYS });
     const fields = required.map((f) => `Fill ${f.label}`);
-    // The conditional rules name their field; Documentation's need a value, not just any (Add Document must be Yes).
-    for (const issue of [...leadSourceDetailIssues(opportunity), ...payeeBankIssues({ ...opportunity, commissionAmount: opportunity.commissionAmount ?? undefined })]) {
-        const label = labelOf(String(issue.path[0]));
-        fields.push(label ? `Fill ${label}` : issue.message);
-    }
-    for (const issue of documentationIssues({ ...opportunity, documentFile: opportunity.documentFile?.id ?? null })) {
-        fields.push(issue.message.replace(/\.$/, ''));
-    }
+    // Field rules that want a particular value (Add Document Yes at PO) or a check passed say what to do themselves.
+    for (const issue of fieldRuleProblems(config, record, opportunity.customFields)) fields.push(issue.message.replace(/\.$/, ''));
     missing.push(...new Set(fields));
     return { ready: missing.length === 0, missing };
 }

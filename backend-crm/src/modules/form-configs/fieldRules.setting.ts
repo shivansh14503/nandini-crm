@@ -37,6 +37,8 @@ const actionSchema = z
         type: z.enum(FIELD_RULE_ACTION_TYPES, { error: 'Unknown action.' }),
         fields: z.array(fieldKey).max(100),
         value: z.string().max(500).optional(),
+        lock: z.boolean().optional(),
+        clear: z.boolean().optional(),
         options: z.array(z.string().max(200)).max(200).optional(),
         op: z.enum(FIELD_RULE_COMPARE_OPS).optional(),
         compareField: fieldKey.optional(),
@@ -81,34 +83,141 @@ export function assertValidFieldRules(configs: FormConfigsPayload, module: CrmMo
 }
 
 /**
- * The rules a form starts with (seeded once on a database without the setting; an admin may change or delete them).
  * Opportunities: Advance Amount (CRM-387, CRM-388) shows from Sales Stage Advance Received (and stays shown at Closed
- * Won), is required at Advance Received, and can't be more than the opportunity's Actual (Before Tax).
+ * Won), is required at Advance Received, and can't be more than the opportunity's Actual (Before Tax). Seeded by
+ * migration `20270225090000_field_rules_advance_amount`.
  */
-export const DEFAULT_FIELD_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
+export const ADVANCE_AMOUNT_RULES: FieldRule[] = [
+    {
+        id: 'advance-amount-shown',
+        name: 'Advance Amount from Advance Received',
+        enabled: true,
+        when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['Advance Received', 'Closed Won'] }] },
+        actions: [{ type: 'show', fields: ['advanceAmount'] }],
+    },
+    {
+        id: 'advance-amount-required',
+        name: 'Advance Amount needed at Advance Received',
+        enabled: true,
+        when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['Advance Received'] }] },
+        actions: [{ type: 'require', fields: ['advanceAmount'] }],
+    },
+    {
+        id: 'advance-amount-within-value',
+        name: 'Advance Amount within the before-tax value',
+        enabled: true,
+        when: { match: 'all', conditions: [] },
+        actions: [{ type: 'check', fields: ['advanceAmount'], op: 'lte', compareField: 'actualBeforeTax' }],
+    },
+];
+
+const when = (field: string, values: string[]): FieldRule['when'] => ({ match: 'all', conditions: [{ field, op: 'in', values }] });
+
+/** Lead Source CA / Reference asks who referred the record; Partner names the Partner Company (leads, opportunities). */
+const LEAD_SOURCE_RULES: FieldRule[] = [
+    {
+        id: 'referred-by-for-ca-reference',
+        name: 'Referred By for CA and Reference',
+        enabled: true,
+        when: when('leadSource', ['CA', 'Reference']),
+        actions: [
+            { type: 'show', fields: ['referredBy'], clear: true },
+            { type: 'require', fields: ['referredBy'] },
+        ],
+    },
+    {
+        id: 'partner-company-for-partner',
+        name: 'Partner Company for Partner',
+        enabled: true,
+        when: when('leadSource', ['Partner']),
+        actions: [
+            { type: 'show', fields: ['partnerCompany'], clear: true },
+            { type: 'require', fields: ['partnerCompany'] },
+        ],
+    },
+];
+
+/** Registration Type Registered or SEZ needs the GSTIN; other types store none (leads, organizations). */
+const GST_RULE: FieldRule = {
+    id: 'gst-number-when-registered',
+    name: 'GST Number when registered',
+    enabled: true,
+    when: when('registrationType', ['Registered', 'Special Economic Zone (SEZ)']),
+    actions: [
+        { type: 'show', fields: ['gstNumber'], clear: true },
+        { type: 'require', fields: ['gstNumber'] },
+    ],
+};
+
+/**
+ * The conditional fields that were coded into the forms until CRM-410, as editable rules. Seeded by migration
+ * `20270226090000_field_rules_built_in`. The rules don't calculate anything: Commission Type still follows the
+ * Commission Amount (Self up to 1,000, Other above) in the form and the API, and Add Document Yes still keeps the
+ * opportunity's document.
+ */
+export const BUILT_IN_FORM_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
+    leads: [...LEAD_SOURCE_RULES, GST_RULE],
+    organizations: [
+        {
+            id: 'nature-of-partner-for-partner',
+            name: 'Nature of Partner for partners',
+            enabled: true,
+            when: when('customerType', ['Partner']),
+            actions: [
+                { type: 'show', fields: ['natureOfPartner'], clear: true },
+                { type: 'require', fields: ['natureOfPartner'] },
+            ],
+        },
+        GST_RULE,
+    ],
     opportunities: [
+        ...LEAD_SOURCE_RULES,
         {
-            id: 'advance-amount-shown',
-            name: 'Advance Amount from Advance Received',
+            id: 'commission-details',
+            name: 'Commission Amount when Commission is Yes',
             enabled: true,
-            when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['Advance Received', 'Closed Won'] }] },
-            actions: [{ type: 'show', fields: ['advanceAmount'] }],
+            when: when('commission', ['Yes']),
+            actions: [
+                { type: 'show', fields: ['commissionAmount', 'commissionType'], clear: true },
+                { type: 'require', fields: ['commissionAmount'] },
+                { type: 'check', fields: ['commissionAmount'], op: 'gt', compareValue: '0', message: 'Enter a Commission Amount above 0.' },
+            ],
         },
         {
-            id: 'advance-amount-required',
-            name: 'Advance Amount needed at Advance Received',
+            id: 'payee-bank-for-other',
+            name: 'Payee bank details for Commission Type Other',
             enabled: true,
-            when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['Advance Received'] }] },
-            actions: [{ type: 'require', fields: ['advanceAmount'] }],
+            when: when('commissionType', ['Other']),
+            actions: [
+                { type: 'show', fields: ['accountName', 'accountNo', 'bankName', 'ifscCode', 'panNumber'], clear: true },
+                { type: 'require', fields: ['accountName', 'accountNo', 'bankName', 'ifscCode', 'panNumber'] },
+            ],
         },
         {
-            id: 'advance-amount-within-value',
-            name: 'Advance Amount within the before-tax value',
+            id: 'document-at-po',
+            name: 'Add Document at Sales Stage PO',
             enabled: true,
-            when: { match: 'all', conditions: [] },
-            actions: [{ type: 'check', fields: ['advanceAmount'], op: 'lte', compareField: 'actualBeforeTax' }],
+            when: when('salesStage', ['PO']),
+            actions: [{ type: 'set_value', fields: ['addDocument'], value: 'Yes', lock: true, message: 'Add Document must be Yes when Sales Stage is PO.' }],
+        },
+        {
+            id: 'document-details',
+            name: 'Document details when Add Document is Yes',
+            enabled: true,
+            when: when('addDocument', ['Yes']),
+            actions: [
+                { type: 'show', fields: ['documentNo', 'documentDate', 'documentFile'], clear: true },
+                { type: 'require', fields: ['documentFile'] },
+            ],
         },
     ],
+};
+
+/** Every rule a new database starts with, per form (an admin may change or delete them). */
+export const DEFAULT_FIELD_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
+    leads: BUILT_IN_FORM_RULES.leads,
+    organizations: BUILT_IN_FORM_RULES.organizations,
+    opportunities: [...ADVANCE_AMOUNT_RULES, ...(BUILT_IN_FORM_RULES.opportunities ?? [])],
 };
 
 /**

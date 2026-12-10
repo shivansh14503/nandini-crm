@@ -1,7 +1,5 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
-import { isGstRegistrationType } from '../config/constants';
-import { leadSourceDetailIssues } from '../utils/leadSource';
 import { GST_REGEX, customFieldsSchema, optionalDescription, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodGstOptional, zodPhoneOptional, zodPostalCodeOptional } from './common';
 import { corporateEmailSchema } from './contact.schema';
 
@@ -68,27 +66,15 @@ function refineLead(data: Omit<z.infer<z.ZodObject<typeof leadFormShape>>, 'assi
     refinePostalCodeForCountry(ctx, 'primaryPostalCode', data.primaryPostalCode, data.primaryCountry);
     refinePostalCodeForCountry(ctx, 'otherPostalCode', data.otherPostalCode, data.otherCountry);
 
-    // The Lead Source's follow-up field: Referred By (CA, Reference) or Partner Company (Partner).
-    for (const issue of leadSourceDetailIssues(data)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message, path: [issue.path] });
-    }
-
-    // GSTIN is only collected (and then required) for 'Registered' / SEZ leads; matches organization.schema.ts.
-    if (isGstRegistrationType(data.registrationType)) {
-        const gst = data.gstNumber?.trim();
-        if (!gst) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: `GST Number is required when Registration Type is ${data.registrationType}.`,
-                path: ['gstNumber'],
-            });
-        } else if (!GST_REGEX.test(gst.toUpperCase())) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
-                path: ['gstNumber'],
-            });
-        }
+    // A GSTIN, when given, must be valid. When it is shown and required (Registered / SEZ), and the Lead Source's
+    // Referred By / Partner Company, come from the form's Field Rules (CRM-410); matches organization.schema.ts.
+    const gst = data.gstNumber?.trim();
+    if (gst && !GST_REGEX.test(gst.toUpperCase())) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
+            path: ['gstNumber'],
+        });
     }
 }
 

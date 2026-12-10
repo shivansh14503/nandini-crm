@@ -5,13 +5,14 @@ import { get, useFormContext, useWatch, type FieldValues } from 'react-hook-form
 import { useFormMode } from '@/context/FormModeContext';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useCodedFieldDefaults } from '@/context/CodedFieldDefaultsContext';
-import { useFieldRuleState } from '@/context/FormConfigContext';
+import { useFieldRuleState, useRuleLockedValue } from '@/context/FormConfigContext';
 import { limitOptions } from '@/utils/fieldRules';
 import { recordLinkTargetOf, type FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { activeOptionValues, defaultOptionValues, fieldFormName, findCategory, optionLabelMap, optionsForModule, parseDefaultValue } from '@/utils/formConfig';
 import type { RecordFileModule } from '@/types/recordFile.types';
 import type { FieldSize } from './fieldSizing';
 import { FieldAutoSizeProvider } from './FormField';
+import { LockedInputs } from './LockedInputs';
 import {
     RhfAmountField,
     RhfCheckbox,
@@ -123,6 +124,8 @@ export function DynamicFormField({ field, required, applyDefault = true, name: n
 
     // The form's field rules (CRM-407): a field they hide isn't drawn (its value is kept), one they require is required.
     const ruled = useFieldRuleState(field.fieldKey);
+    // A locked fill-in puts its value in and shows the field locked.
+    useRuleLockedValue(name, ruled.lockedValue, mode !== 'view');
     if (ruled.hidden) return null;
     const common = {
         name,
@@ -205,6 +208,10 @@ export function DynamicFormField({ field, required, applyDefault = true, name: n
     })();
 
     // Lets the control size itself to its content when the admin left Width on "Auto".
-    return <FieldAutoSizeProvider auto={!field.fieldSize}>{control}</FieldAutoSizeProvider>;
+    return (
+        <FieldAutoSizeProvider auto={!field.fieldSize}>
+            <LockedInputs locked={ruled.lockedValue !== undefined}>{control}</LockedInputs>
+        </FieldAutoSizeProvider>
+    );
 }
 

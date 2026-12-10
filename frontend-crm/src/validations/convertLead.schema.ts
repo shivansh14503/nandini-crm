@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { optionalString } from './common';
-import { leadSourceDetailIssues } from '../utils/leadSource';
 import { activityOnlyTypeIssues } from '../utils/followupTypes';
 import { contactFormSchema } from './contact.schema';
 import { organizationFieldsSchema } from './organization.schema';
@@ -86,18 +85,13 @@ export const convertLeadFormSchema = z.object({
     }),
 }).superRefine(
     (values, ctx) => {
-        // A new partner organization's Nature of Partner is checked with the required fields (convertRequiredIssues),
-        // which also know when the server links an organization the user can't open.
+        // Field Rules (Referred By for CA / Reference, a new partner organization's Nature of Partner, …) are checked with the
+        // required fields (convertRequiredIssues), which also know when the server links an organization the user can't open.
         if (!values.createOpportunity) return;
         const parsed = opportunityRules.safeParse(values);
         for (const issue of parsed.error?.issues ?? []) ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path });
         // Task / Note are Activities-only Followup Types; the new opportunity can't take one (the lead's may be one).
         for (const issue of activityOnlyTypeIssues(values.followupType)) ctx.addIssue({ code: 'custom', message: issue.message, path: [issue.path] });
-        const sourceIssues = leadSourceDetailIssues(
-            { leadSource: values.opportunityLeadSource, referredBy: values.referredBy, partnerCompany: values.opportunityPartnerCompany },
-            { partnerCompany: 'opportunityPartnerCompany' },
-        );
-        for (const issue of sourceIssues) ctx.addIssue({ code: 'custom', message: issue.message, path: [issue.path] });
     },
     // Checked alongside the other sections' errors, not only once those are fixed.
     { when: () => true },

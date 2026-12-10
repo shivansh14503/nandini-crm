@@ -6,7 +6,6 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import { FIELD_RULES_SETTING_KEY, MAX_FIELD_RULES, describeAction, describeWhen, validateFieldRules, type FieldRule } from '@/lib/conditions/fieldRules';
 import { moduleNavLabel, type CrmModuleKey, type FormConfigsPayload } from '@/types/formConfig.types';
@@ -15,24 +14,6 @@ import { Badge, ConfirmDeleteDialog, DragHandle, EmptyState, LabeledSwitch, erro
 import { FieldRuleEditorDialog } from './FieldRuleEditorDialog';
 import { useConfigDraftActions } from './useConfigDraft';
 import { useDragReorder } from './useDragReorder';
-
-/**
- * Show / hide / require behaviour coded into a form (not admin rules): listed read-only so the admin sees everything
- * that changes the form, and doesn't add a rule that fights it.
- */
-const BUILT_IN_RULES: Partial<Record<CrmModuleKey, readonly string[]>> = {
-    leads: [
-        'Lead Source CA or Reference shows and requires Referred By; Partner shows and requires Partner Company.',
-        'GST Registration Type Registered or SEZ shows GST Number (cleared for the other types).',
-    ],
-    opportunities: [
-        'Lead Source CA or Reference shows and requires Referred By; Partner shows and requires Partner Company.',
-        'Commission Yes shows and requires Commission Amount; Commission Type is set from the amount, and Other asks for the payee bank details.',
-        'Sales Stage PO turns Add Document to Yes (locked), which shows the document fields.',
-        'Closed Won and Closed Lost take no Customer Response or next follow-up (Response Rules decide the responses of the other stages).',
-    ],
-    organizations: ['Customer Type Partner shows and requires Nature of Partner (cleared when the type changes).'],
-};
 
 const iconButtonSx = {
     width: 36,
@@ -67,7 +48,6 @@ export function FieldRulesPanel({ module, configs, canEdit, notify }: FieldRules
     const problems = useMemo(() => validateFieldRules(rules, conditionFields, targets), [rules, conditionFields, targets]);
     const [editing, setEditing] = useState<{ rule: FieldRule; isNew: boolean } | null>(null);
     const [deleting, setDeleting] = useState<FieldRule | null>(null);
-    const builtIn = BUILT_IN_RULES[module] ?? [];
 
     const save = (next: FieldRule[], summary: string) => {
         try {
@@ -104,9 +84,9 @@ export function FieldRulesPanel({ module, configs, canEdit, notify }: FieldRules
                 <InfoOutlinedIcon sx={{ fontSize: 18, mt: 0.15, color: 'var(--mui-palette-text-muted)' }} />
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     Field rules change the {moduleNavLabel(module).toLowerCase()} form while it is filled in: when its values match a rule, the rule
-                    shows, hides or requires fields, fills one in, limits a dropdown&apos;s options or checks a value. A field that a rule shows stays
-                    hidden until the rule holds; hidden fields keep their values. The same rules are checked on the server on every save, import and
-                    mass update, and the record drawer hides the same fields.
+                    shows, hides or requires fields, fills one in (locked if you like), limits a dropdown&apos;s options or checks a value. A field that a
+                    rule shows stays hidden until the rule holds; hidden fields keep their values unless the rule clears them. The same rules are
+                    checked on the server on every save, import and mass update, and the record drawer hides the same fields.
                 </Typography>
             </Box>
 
@@ -235,29 +215,6 @@ export function FieldRulesPanel({ module, configs, canEdit, notify }: FieldRules
                     </Box>
                 )}
             </Box>
-
-            {builtIn.length > 0 && (
-                <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
-                    <Box sx={panelHeaderSx}>
-                        <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Built into the form</Typography>
-                        <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
-                            These work like rules but are part of the form itself, so they can&apos;t be changed here.
-                        </Typography>
-                    </Box>
-                    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                        {builtIn.map((text, index) => (
-                            <Box
-                                component="li"
-                                key={text}
-                                sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, px: 2, py: 1, borderTop: index ? '1px solid var(--mui-palette-border-light)' : 'none' }}
-                            >
-                                <LockOutlinedIcon sx={{ fontSize: 16, mt: 0.2, color: 'var(--mui-palette-text-muted)' }} />
-                                <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)', overflowWrap: 'anywhere' }}>{text}</Typography>
-                            </Box>
-                        ))}
-                    </Box>
-                </Box>
-            )}
 
             {editing && (
                 <FieldRuleEditorDialog

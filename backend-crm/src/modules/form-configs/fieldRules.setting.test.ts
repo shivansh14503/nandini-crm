@@ -6,26 +6,40 @@ import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { fieldRuleConditionFields, fieldRuleTargets, validateFieldRules } from '../conditions/core/fieldRules.js';
 import { DEFAULT_CATEGORIES, DEFAULT_FIELDS } from './formConfig.defaults.js';
-import { assertValidFieldRules, DEFAULT_FIELD_RULES, fieldRulesSchema } from './fieldRules.setting.js';
+import { ADVANCE_AMOUNT_RULES, assertValidFieldRules, BUILT_IN_FORM_RULES, DEFAULT_FIELD_RULES, fieldRulesSchema } from './fieldRules.setting.js';
 import type { FormConfigsPayload } from './formConfig.service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATION = path.resolve(here, '../../../prisma/migrations/20270225090000_field_rules_advance_amount/migration.sql');
+const BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270226090000_field_rules_built_in/migration.sql');
 
 const dropdowns = DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value })) }));
-const opportunityFields = DEFAULT_FIELDS.filter((f) => f.module === 'opportunities').map((f) => ({ ...f, isActive: true, isVisibleInForm: true }));
+const formFields = (module: string) => DEFAULT_FIELDS.filter((f) => f.module === module).map((f) => ({ ...f, isActive: true, isVisibleInForm: true }));
+const opportunityFields = formFields('opportunities');
 
 describe('field rules setting', () => {
-    it('the starting opportunity rules are valid for the built-in opportunity form', () => {
-        const rules = fieldRulesSchema.parse(DEFAULT_FIELD_RULES.opportunities);
-        assert.deepEqual(validateFieldRules(rules, fieldRuleConditionFields(opportunityFields, dropdowns), fieldRuleTargets(opportunityFields, dropdowns)), []);
-    });
+    for (const [module, defaults] of Object.entries(DEFAULT_FIELD_RULES)) {
+        it(`the starting ${module} rules are valid for the built-in ${module} form`, () => {
+            const rules = fieldRulesSchema.parse(defaults);
+            const fields = formFields(module);
+            assert.deepEqual(validateFieldRules(rules, fieldRuleConditionFields(fields, dropdowns), fieldRuleTargets(fields, dropdowns)), []);
+        });
+    }
 
-    it('the migration seeds exactly the starting opportunity rules', () => {
+    it('the Advance Amount migration seeds exactly the Advance Amount rules', () => {
         const sql = readFileSync(MIGRATION, 'utf8');
         const json = /N'opportunities', N'fieldRules', N'(.*?)', 1,/.exec(sql)?.[1];
         assert.ok(json, 'the migration inserts the opportunity rules');
-        assert.deepEqual(JSON.parse(json.replace(/''/g, "'")), DEFAULT_FIELD_RULES.opportunities);
+        assert.deepEqual(JSON.parse(json.replace(/''/g, "'")), ADVANCE_AMOUNT_RULES);
+    });
+
+    it('the built-in rules migration appends exactly the built-in rules of each form (CRM-410)', () => {
+        const sql = readFileSync(BUILT_IN_MIGRATION, 'utf8');
+        const appended: Record<string, unknown[]> = {};
+        for (const [, json, module] of sql.matchAll(/JSON_QUERY\(N'(.*?)'\)\), \[version\][^\n]*\n\s*WHERE \[module\] = N'([a-z-]+)'/g)) {
+            (appended[module] ??= []).push(JSON.parse(json.replace(/''/g, "'")));
+        }
+        assert.deepEqual(appended, BUILT_IN_FORM_RULES);
     });
 
     it('a save naming a field the form lacks is refused with the rule and its place', () => {

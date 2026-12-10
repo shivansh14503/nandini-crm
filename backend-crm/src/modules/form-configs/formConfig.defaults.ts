@@ -269,7 +269,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
             'Direct Walk-in',
             'Google Search / Ad',
             'Other',
-            // System: CA / Reference ask for Referred By and Partner for a Partner Company (shared/leadSource.ts).
+            // System: the starting Field Rules show Referred By for CA / Reference and Partner Company for Partner (CRM-410).
             { value: 'CA', isSystem: true },
             { value: 'Reference', isSystem: true },
             { value: 'Partner', isSystem: true },
@@ -976,9 +976,9 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('leadSource', 'Lead Source', 'shared_lead_source', { soft: true }),
         sel('leadType', 'Lead Type', 'lead_type', { soft: true }),
         sel('status', 'Status', 'lead_status'),
-        // Conditional (locked): Referred By is shown, and required, for Lead Source CA / Reference; Partner Company (an
-        // organization whose Customer Type is Partner, picked from the organization picker) for Lead Source Partner.
-        // See shared/leadSource.ts.
+        // Referred By is shown, and required, for Lead Source CA / Reference; Partner Company (an organization whose
+        // Customer Type is Partner, picked from the organization picker) for Lead Source Partner: starting Field Rules
+        // (fieldRules.setting.ts, CRM-410) the admin can edit.
         t('referredBy', 'Referred By', { type: 'lookup', lock: true }),
         t('partnerCompany', 'Partner Company', { type: 'lookup', lock: true }),
         sel('followupType', 'Followup Type', 'shared_followup_type'),
@@ -1027,7 +1027,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('natureOfBusiness', 'Nature of Business', 'org_nature_of_business', { soft: true }),
         sel('typeOfEntity', 'Type of Entity', 'org_type_of_entity', { soft: true }),
         sel('customerType', 'Customer Type', 'org_customer_type', { soft: true }),
-        // Conditional (locked): shown, and required, only when Customer Type is Partner.
+        // Shown, and required, when Customer Type is Partner: a starting Field Rule (CRM-410).
         sel('natureOfPartner', 'Nature of Partner', 'partner_nature', { lock: true }),
         sel('accountStatus', 'Account Status', 'org_account_status'),
         t('sapCodeTallyId', 'SAP Code / Tally ID'),
@@ -1065,7 +1065,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('contact', 'Contact', { type: 'lookup', req: true }),
         t('contactNumber', 'Contact Number', { type: 'phone' }),
         t('contactEmail', 'Contact Email', { type: 'email' }),
-        // Conditional (locked), as on leads: Referred By for Lead Source CA / Reference, Partner Company for Partner.
+        // As on leads: Referred By for Lead Source CA / Reference, Partner Company for Partner (starting Field Rules).
         t('referredBy', 'Referred By', { type: 'lookup', lock: true }),
         t('partnerCompany', 'Partner Company', { type: 'lookup', lock: true }),
         t('leadGivenBy', 'Lead Given By', { type: 'lookup', soft: true }),
@@ -1092,24 +1092,24 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
     ]),
     ...section('opportunities', 'basic', 'Commission', [
         sel('commission', 'Commission', 'opportunity_commission', { soft: true }),
-        // Shown and required only when Commission is Yes (the form and the API enforce it).
+        // Shown and required while Commission is Yes, above 0: starting Field Rules (fieldRules.setting.ts, CRM-410).
         t('commissionAmount', 'Commission Amount', { type: 'amount', lock: true }),
-        // Shown when Commission is Yes: Self up to 1,000, Other above (the form and the API enforce it).
+        // Shown while Commission is Yes (Field Rule); always worked out from the amount: Self up to 1,000, Other above.
         sel('commissionType', 'Commission Type', 'opportunity_commission_type', { lock: true }),
-        // The payee's bank details, shown and required while Commission Type is Other (as on the Organization form).
+        // The payee's bank details, shown and required while Commission Type is Other (a starting Field Rule).
         t('accountName', 'Account Name', { lock: true }),
         t('accountNo', 'Account No', { lock: true }),
         t('bankName', 'Bank Name', { lock: true }),
         t('ifscCode', 'IFSC Code', { type: 'uppercase', lock: true }),
         t('panNumber', 'PAN Number', { type: 'uppercase', lock: true }),
     ]),
-    // Last section of the Basic tab. Add Document must be Yes at Sales Stage PO (the form and the API enforce it).
+    // Last section of the Basic tab. Add Document is set to Yes and locked at Sales Stage PO (a starting Field Rule).
     ...section('opportunities', 'basic', 'Documentation', [
         sel('addDocument', 'Add Document', 'opportunity_add_document', { lock: true }),
-        // Shown while Add Document is Yes. Required here means required while it is Yes (opportunityNotApplicableKeys).
+        // Shown while Add Document is Yes (a starting Field Rule); a field hidden by a rule is never required.
         t('documentNo', 'Document No'),
         t('documentDate', 'Document Date', { type: 'date' }),
-        // Required while Add Document is Yes (the form and the API enforce it).
+        // Required while Add Document is Yes (a starting Field Rule).
         t('documentFile', 'Upload Doc', { type: 'file', lock: true }),
     ]),
 

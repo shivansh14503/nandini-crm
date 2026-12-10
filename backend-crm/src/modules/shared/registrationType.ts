@@ -1,7 +1,6 @@
 /**
- * Registration types that carry a GSTIN: 'Registered' and 'Special Economic Zone (SEZ)'. Leads and organizations
- * of these types must have a valid GSTIN; every other type stores none. Mirrors `isGstRegistrationType` in
- * frontend-crm/src/config/constants.ts.
+ * Registration types that carry a GSTIN: 'Registered' and 'Special Economic Zone (SEZ)'. Only these count in a GSTIN
+ * duplicate check. Whether a form shows and requires the GST Number for them is a starting Field Rule (CRM-410).
  */
 
 /** Trimmed, lower-cased registration types that carry a GSTIN. */

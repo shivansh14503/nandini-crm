@@ -21,20 +21,18 @@ const PARTNER_COPY: LookupCopy = {
 
 export interface PartnerCompanyLookupProps<T extends FieldValues> {
     name: FieldPath<T>;
-    required?: boolean;
 }
 
 /**
- * Partner Company of a lead or opportunity whose Lead Source is Partner: an organization picked from the organization
+ * Partner Company of a lead or opportunity (shown and required for Lead Source Partner by the form's Field Rules): an organization picked from the organization
  * picker, worded as a Partner Company Search and with Customer Type locked to Partner, as the Organization form's Partner Company field did. Typing suggests partner organizations only (RhfLookup asks the server with the locked Customer Type, names containing the text then similar legal names); the name is stored (uppercase).
  */
-export function PartnerCompanyLookup<T extends FieldValues>({ name, required = true }: PartnerCompanyLookupProps<T>) {
+export function PartnerCompanyLookup<T extends FieldValues>({ name }: PartnerCompanyLookupProps<T>) {
     return (
         <RhfLookup<T, 'organization'>
             name={name}
             label="Partner Company"
             lookupType="organization"
-            required={required}
             hint="Organization with Customer Type Partner"
             placeholder="Search or select partner company..."
             lockedLookupFilters={PARTNER_FILTERS}

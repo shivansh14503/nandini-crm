@@ -5398,10 +5398,10 @@ refused because a form has no previous value) and one or more **actions**:
 
 | Action | What it does while the rule holds |
 | :--- | :--- |
-| Show | The fields are hidden unless some show rule holds (a field named by any show rule starts hidden). |
-| Hide | The fields are hidden (hide wins over show). |
+| Show | The fields are hidden unless some show rule holds (a field named by any show rule starts hidden). With **Empty the values** (`clear`) their values are emptied while hidden. |
+| Hide | The fields are hidden (hide wins over show). With `clear`, their values are emptied too. |
 | Require | The fields must be filled in (never while hidden). |
-| Fill in | Sets a value when the rule starts to hold on the form (a user change, not a record load); form only. |
+| Fill in | Sets a value when the rule starts to hold on the form (a user change, not a record load); form only. With **Lock** (`lock`) the value is held while the rule holds: the form shows the field locked and puts the value in (also on a record that opens with another), and the server refuses any other value (the action's `message`, else "<Field> must be <value> here."). |
 | Limit options | The dropdown offers only these options (several rules: the options all of them allow). |
 | Check | The field compares with another field of the same kind or a fixed value (`≤ < ≥ > = ≠` for numbers and dates, `= ≠` for text); an empty field passes. Optional own message. |
 
@@ -5410,12 +5410,15 @@ refused because a form has no previous value) and one or more **actions**:
   against the form's fields (`validateFieldRules`): unknown fields, show / hide on core-locked fields, acting on a
   field the rule's own conditions test, values that aren't options of the field, compare fields of another kind.
 - One pure engine, `conditions/core/fieldRules.ts`, copied to `frontend-crm/src/lib/conditions` by
-  `npm run sync:conditions` (contract test): `fieldRuleEffects` (hidden / required / allowed options),
+  `npm run sync:conditions` (contract test): `fieldRuleEffects` (hidden / required / allowed options / cleared / locked),
   `fieldRuleIssues` (checks and limits), `fieldRuleFills`.
 - Frontend: `FormConfigProvider` watches the form's values (`useFieldRuleEffects`) and `useFieldOverride` /
   `useFieldRuleState` hide, require and limit built-in and custom fields; `validateConfiguredFields` adds the rule
   errors to the form's validation; the drawer (`useLayoutCtx`) hides the fields the rules hide for the record. Hidden
-  fields keep their values (nothing is cleared).
+  fields keep their values unless a clearing rule hides them: then a user change empties them on the form (with the
+  linked record's id, e.g. `referredById`) and the server stores them empty (`checkModulePayload` `clearInto`). Locked
+  fill-ins: `useRuleLockedValue` in `FormField` / `RhfCheckbox` / `DynamicFormField` (create and edit only) with the
+  `LockedInputs` look. Convert Lead's `convertRequiredIssues` applies each record's rules to the fields it shows.
 - Server: `checkModulePayload` (`customFieldValidator.ts`, used by every module's create / update, imports, mass
   update, merges and Convert Lead) applies the same effects. On an update only the fields the request sends (or a
   changed custom value) are checked, so an unrelated edit of an older record isn't refused; a changed condition field
@@ -5423,8 +5426,17 @@ refused because a form has no previous value) and one or more **actions**:
   from the request's line items, so a check against it uses the new value.
 - Field key renames (custom field label changes) and dropdown option renames rewrite the stored rules
   (`fieldKeyRename.ts`, `optionValueRename.ts`).
-- Built-in conditional fields coded into forms (Lead Source → Referred By / Partner Company, Commission, Add Document at
-  PO, Customer Type Partner → Nature of Partner, GST Number) are listed read-only on the tab.
+- Since CRM-410 nothing of this is coded into the forms any more: the conditional fields the forms and the API used to
+  hard-code are ordinary, editable rules (`BUILT_IN_FORM_RULES` in `form-configs/fieldRules.setting.ts`, seeded by
+  migration `20270226090000_field_rules_built_in` into every database that lacks them, by id): leads and
+  opportunities Lead Source CA / Reference → Referred By, Partner → Partner Company; leads and organizations GST
+  Registration Type Registered / SEZ → GST Number; organizations Customer Type Partner → Nature of Partner;
+  opportunities Commission Yes → Commission Amount (above 0) and Commission Type, Commission Type Other → the payee
+  bank details, Sales Stage PO → Add Document Yes (locked), Add Document Yes → Document No / Date / Upload Doc (the
+  file required). All show + require + clear, as the coded behaviour did. Still coded: Commission Type worked out
+  from the amount (Self up to 1,000, Other above), GSTIN duplicate checks only for GST registration types, Closed
+  Won / Lost taking no Customer Response (Response Rules tab). Imports, Convert Lead, merges and quote readiness
+  (`fieldRuleProblems`) apply the rules like the forms.
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Web forms and IndiaMART intake don't apply field rules: channel intake never refuses an enquiry.

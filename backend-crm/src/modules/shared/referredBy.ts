@@ -3,7 +3,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { ACTIVE_REFERRAL_STATUS, isActiveReferralStatus } from '../referrals/referral.validator.js';
 
 /**
- * Referred By of a lead or opportunity (shown, and required, for Lead Source CA / Reference; see leadSource.ts) is a
+ * Referred By of a lead or opportunity (shown, and required, for Lead Source CA / Reference by a starting Field Rule) is a
  * Referral: `referredById` links it and `referredBy` keeps the referral's name, written through when the referral is
  * renamed (nameSync.ts). The form picks it from the active referrals.
  *

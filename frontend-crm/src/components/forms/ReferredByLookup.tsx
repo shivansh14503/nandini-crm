@@ -10,7 +10,6 @@ export interface ReferredByLookupProps<T extends FieldValues> {
     name: FieldPath<T>;
     /** The sibling field holding the referral's id (`referredById`). */
     idName: FieldPath<T>;
-    required?: boolean;
 }
 
 /**
@@ -18,8 +17,9 @@ export interface ReferredByLookupProps<T extends FieldValues> {
  * module, picked from the Referral Search popup (or typed until it matches one). The name is shown and stored as
  * `name`, the referral's id as `idName`; typing anything else drops the id, and the server then accepts only the
  * value the record already had (a Referred By typed before the Referrals module existed) or an active referral's name.
+ * When it is shown and required is up to the form's Field Rules (Lead Source CA / Reference to start with).
  */
-export function ReferredByLookup<T extends FieldValues>({ name, idName, required }: ReferredByLookupProps<T>) {
+export function ReferredByLookup<T extends FieldValues>({ name, idName }: ReferredByLookupProps<T>) {
     const { control, setValue } = useFormContext<T>();
     const value = (useWatch({ control, name }) as string | undefined) ?? '';
     const id = (useWatch({ control, name: idName }) as string | undefined) ?? '';
@@ -46,7 +46,6 @@ export function ReferredByLookup<T extends FieldValues>({ name, idName, required
             name={name}
             label="Referred By"
             lookupType="referral"
-            required={required}
             hint="Active referral (Referrals module)"
             placeholder="Search or select referral..."
             nameCase={false}
