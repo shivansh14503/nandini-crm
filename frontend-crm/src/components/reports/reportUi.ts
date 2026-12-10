@@ -28,16 +28,16 @@ export const CHART_OTHER = 'var(--crm-chart-other)';
 
 export const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
 
-/** Columns a new table report starts with: the record number and the first few form fields. */
+/** Columns a new table report starts with: the record number and the first few form fields of the module itself. */
 const DEFAULT_TABLE_COLUMNS = 6;
 
 export function defaultDefinition(kind: ReportKind, catalog: ReportCatalog): ReportDefinition {
     if (kind === 'table') {
         const number = catalog.columns.find((c) => c.key === 'record.number');
-        const fields = catalog.columns.filter((c) => c.group !== 'Record').slice(0, number ? DEFAULT_TABLE_COLUMNS - 1 : DEFAULT_TABLE_COLUMNS);
+        const fields = catalog.columns.filter((c) => c.group !== 'Record' && !c.link).slice(0, number ? DEFAULT_TABLE_COLUMNS - 1 : DEFAULT_TABLE_COLUMNS);
         return { kind: 'table', columns: [...(number ? [number.key] : []), ...fields.map((c) => c.key)], conditions: null, sortBy: null, sortOrder: 'desc' };
     }
-    const firstDropdown = catalog.groupBy.find((g) => g.type === 'select');
+    const firstDropdown = catalog.groupBy.find((g) => g.type === 'select' && !g.link);
     return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], conditions: null, chart: 'bar' };
 }
 

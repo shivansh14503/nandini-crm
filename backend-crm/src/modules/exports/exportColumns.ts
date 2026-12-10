@@ -50,7 +50,19 @@ export interface ExportColumn {
     group: string;
     field?: FormFieldDefinitionDto;
     record?: RecordColumn;
+    /**
+     * A column of the record a field of the row links to (a report's related fields, RPT-06): `column` of `module`,
+     * read from the linked record kept on the row under `LINKED_RECORDS[link]`.
+     */
+    related?: { link: string; module: CrmModuleKey; column: ExportColumn };
 }
+
+/** Where a row carries the records its fields link to, by link key (set by the report that asked for their columns). */
+export const LINKED_RECORDS = Symbol('linkedRecords');
+export type LinkedRecords = Record<string, Record<string, unknown> | undefined>;
+
+/** The column whose value and type a column shows: the linked module's own column for a related one. */
+export const valueColumn = (column: ExportColumn): ExportColumn => column.related?.column ?? column;
 
 /** A form field's export column key. */
 export const fieldColumnKey = (field: Pick<FormFieldDefinitionDto, 'fieldKey' | 'isSystem'>) =>
@@ -208,6 +220,10 @@ function objectText(value: Record<string, unknown>): string {
 
 /** The raw value of `column` on a list row. */
 export function readColumnValue(row: Record<string, unknown>, column: ExportColumn, module: CrmModuleKey): unknown {
+    if (column.related) {
+        const linked = (row as { [LINKED_RECORDS]?: LinkedRecords })[LINKED_RECORDS]?.[column.related.link];
+        return linked ? readColumnValue(linked, column.related.column, column.related.module) : undefined;
+    }
     if (column.record === 'number') {
         const key = RECORD_NUMBER_KEYS[module]?.key;
         return key ? row[key] : undefined;
@@ -222,6 +238,7 @@ export function readColumnValue(row: Record<string, unknown>, column: ExportColu
 
 /** One cell's text ('' when empty). */
 export function formatExportCell(column: ExportColumn, value: unknown, ctx: ExportCellContext): string {
+    if (column.related) return formatExportCell(column.related.column, value, ctx);
     if (value === undefined || value === null || value === '') return '';
     if (column.record === 'createdAt' || column.record === 'updatedAt') return exportInstant(value, ctx.timeZone);
     if (column.record === 'createdBy' || column.record === 'updatedBy') return typeof value === 'string' ? userName(value, ctx) : String(value);
@@ -278,4 +295,4 @@ export function formatExportCell(column: ExportColumn, value: unknown, ctx: Expo
 
 /** Column width in characters for the Excel sheet. */
 export const columnWidth = (column: ExportColumn) =>
-    column.field?.fieldType === 'textarea' ? 50 : Math.min(40, Math.max(12, column.label.length + 4));
+    valueColumn(column).field?.fieldType === 'textarea' ? 50 : Math.min(40, Math.max(12, column.label.length + 4));

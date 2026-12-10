@@ -82,12 +82,17 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(25);
 
-    // ── Records (condition groups over the module's Filter dialog fields) ────────────
+    // ── Records (condition groups over the module's Filter dialog fields and its linked records' fields) ──
     const [conditions, setConditions] = useState<ReportConditions>(report?.definition?.conditions ?? null);
-    const conditionFields = useReportConditionFields(module, conditions);
+    const related = catalog.data?.related;
+    const conditionFields = useReportConditionFields(module, conditions, related);
     const conditionCount = conditions ? countConditions(conditions) : 0;
-    // A condition on a field the form no longer has (or one left incomplete) keeps no record: say so.
-    const brokenConditions = useMemo(() => (conditions && conditionFields.length > 0 ? validateConditions(conditions, conditionFields).length : 0), [conditions, conditionFields]);
+    // A condition on a field the form no longer has (or one left incomplete) keeps no record: say so. Not before the
+    // catalog has said which linked records' fields there are.
+    const brokenConditions = useMemo(
+        () => (conditions && conditionFields.length > 0 && !catalog.isLoading ? validateConditions(conditions, conditionFields).length : 0),
+        [conditions, conditionFields, catalog.isLoading],
+    );
 
     // ── Setup: both kinds are kept, so switching between them loses nothing ──────────
     const [kind, setKind] = useState<ReportKind>(report?.definition?.kind ?? 'table');
@@ -307,8 +312,8 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
                                 {brokenConditions > 0 && (
                                     <Alert severity="warning">
-                                        {brokenConditions === 1 ? 'One condition can no longer be tested' : `${brokenConditions} conditions can no longer be tested`} (its field may have left the form), so it keeps no
-                                        record. Open Conditions to fix or remove it.
+                                        {brokenConditions === 1 ? 'One condition can no longer be tested' : `${brokenConditions} conditions can no longer be tested`} (its field may have left the form, or it
+                                        reads a linked record your role can&apos;t view), so it keeps no record. Open Conditions to fix or remove it.
                                     </Alert>
                                 )}
                                 <ConditionSummary group={conditions} fields={conditionFields} />
@@ -323,6 +328,12 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                         {catalog.isError && <Alert severity="error">{errorMessage(catalog.error, 'Could not load the fields of this module.')}</Alert>}
                         {catalog.data && kind === 'table' && table && <TableSetup catalog={catalog.data} definition={table} onChange={setTableDef} />}
                         {catalog.data && kind === 'summary' && summary && <SummarySetup catalog={catalog.data} definition={summary} onChange={setSummaryDef} />}
+                        {related && related.length > 0 && (
+                            <Typography sx={{ ...hintSx, mt: 1.25 }}>
+                                Fields of linked records come after this module&apos;s own in every list, {kind === 'table' ? 'as columns' : 'to group by'} and in Conditions:{' '}
+                                {related.map((l) => l.label).join(', ')}.
+                            </Typography>
+                        )}
                     </SectionCard>
                 </Box>
 

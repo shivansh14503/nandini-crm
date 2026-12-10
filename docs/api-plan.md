@@ -1662,9 +1662,23 @@ field may be tested more than once). Operators by field kind: options `in`, `not
 matches no record; saving one is a 400. A definition sent or saved with the older `criteria` (the Filter dialog's
 model) is read as one `match: 'all'` group, and every answer carries `conditions` only.
 
+**Fields from related modules** (RPT-06, Jira CRM-399). A report also reads the records its module's records link to,
+one link away. A link is a live form field that holds another record's id: a built-in one (`RECORD_LINK_FIELDS`:
+Organization and Contact on most modules, Referred By, a contract's Opportunity) or an admin-created "Record link"
+field; not an activity's Related To (its module varies) and not a link to Documents. A linked record's field is
+`rel.<link>.<key>`: `link` is the linking field's key and `key` the linked module's own key of that place, so
+`rel.organizationName.billingCity` as a column, `rel.organizationName.customFields.region` as a column of an
+admin-created field, `rel.organizationName.customerType` as a grouping, `rel.contact.mobile` in a condition. They work
+as `columns`, `sortBy`, `groups[].fieldKey` and a rule's `field`; `measures` total only the module's own numbers. A
+reader gets a link only with View on the linked module, and reads only the linked records their role lets them view:
+any other linked record is as if there were none (a blank cell, the `(Empty)` group, no match). In a condition, a
+negation (`not_in`, `not_contains`, `not_equals`, `empty`) also keeps the records that link to nothing. A key of a
+link the reader can't follow is treated like a key no longer on the form: skipped as a column or grouping, matching
+no record as a condition, and refused by a save.
+
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/reports/catalog/:module` | → `{ columns: [{ key, label, group, type }], groupBy: [{ key, label, group, type }], measures: [{ key, label, group, type, money }] }`. Groups: single-value fields (dropdowns, lookups, checkboxes, dates, text) plus Date Created / Last Modified / Created By; totals: number / amount / percentage fields, and on opportunities and quotations the line item totals `builtin.totalAmount` … `builtin.grandTotal` (quotations in rupees at each quotation's saved rate) |
+| GET | `/api/reports/catalog/:module` | → `{ related: [{ key, label, module }], columns: [{ key, label, group, type, link? }], groupBy: [{ key, label, group, type, link? }], measures: [{ key, label, group, type, money }] }`. `related` are the links the reader can follow (RPT-06); their columns and groupings follow the module's own, keyed `rel.<link>.<key>`, labelled `Organization › Billing City`, grouped `Organization › <form tab>`, with `link` = the link's key. Groups: single-value fields (dropdowns, lookups, checkboxes, dates, text) plus Date Created / Last Modified / Created By; totals: number / amount / percentage fields, and on opportunities and quotations the line item totals `builtin.totalAmount` … `builtin.grandTotal` (quotations in rupees at each quotation's saved rate) |
 | POST | `/api/reports/run` | `{ module, definition, page?, limit? (≤ 100) }` → table: `{ kind: 'table', columns: [{ key, label, type }], rows: [{ id, cells: [text] }], total, page, limit }` (cells in the export format: `28-Nov-2026`, option labels, user names); summary: `{ kind: 'summary', groups: [{ fieldKey, label, type, bucket? }], measures: [{ key: '<fn>:<fieldKey>', fn, fieldKey, label ('Sum of Grand Total'), money }], rows: [{ keys: [{ value, label }], count, values }], subtotals (two groups: the first group's own totals, same shape; else []), total: { count, values }, truncated }` (at most 1,000 group rows, largest kept; rows ordered dates by time, dropdowns by option order, else largest first; empty value label `(Empty)`). 400 on an unknown group / total, or a table with none of its columns left |
 | POST | `/api/reports/export` | `{ module, definition, format: 'csv' \| 'xlsx' \| 'pdf' (default xlsx), name? }` → the file `<name>-<day>.<ext>`: a table report's matching records (role export limit and 100,000 rows; `X-Export-Rows`, `X-Export-Total`, `X-Export-Limited-By`), or a summary's rows (each first-level value's `<value> total` line after its rows when there are two groups) and a Total row. `pdf` (CRM-336): `application/pdf`, a table report's first 2,000 records (`X-Export-Limited-By: system` when the PDF cut it), a summary with its chart as bars; numbers in the company formats. Audited as EXPORT on `ListExport` with `report` (and `format`) |
 | GET | `/api/reports/share-roles` | → `[{ id, name }]` (every role) |

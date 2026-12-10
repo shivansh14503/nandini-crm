@@ -2,46 +2,73 @@
 
 import React, { useMemo, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
-import { optionLabel, useResolveOptionLabels, useTableFilterFields, type FilterCondition, type FilterFieldDef } from '@/components/common/TableFilter';
+import { moduleFilterFields, optionLabel, useResolveOptionLabels, useTableFilterFields, type FilterCondition, type FilterFieldDef } from '@/components/common/TableFilter';
 import { ConditionBuilder, conditionIssues, type ConditionBuilderField } from '@/components/settings/conditions/ConditionBuilder';
 import { primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useMassFilterColumns } from '@/components/settings/mass-update/useMassFilterColumns';
 import { describeRule, isConditionGroup, MAX_RULES, validateConditions, type ConditionGroup, type ConditionNode, type ConditionRule } from '@/lib/conditions/conditions';
-import { MAX_REPORT_CONDITION_DEPTH, type ReportConditions, type ReportModule } from '@/types/report.types';
+import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
+import { useMasterData } from '@/hooks/queries/useMasterData';
+import { moduleNavLabel } from '@/types/formConfig.types';
+import { MAX_REPORT_CONDITION_DEPTH, relatedKey, type ReportConditions, type ReportModule, type ReportRelatedLink } from '@/types/report.types';
 import { hintSx } from './reportUi';
 
 /**
  * A report's condition groups (RPT-05, Jira CRM-398): which records it reads. The fields are the module's Filter
  * dialog fields (form fields, the list's other columns, the record fields), tested with the condition engine's
  * operators and grouped with AND / OR up to three levels. The server compiles the tree to SQL.
+ *
+ * The fields of the records the module links to (RPT-06, Jira CRM-399) follow the module's own, one group per link:
+ * the linked module's form and record fields, keyed `rel.<link>.<key>` and read "Organization › Billing City".
  */
 
 const EMPTY: ConditionGroup = { match: 'all', conditions: [] };
 
-const asBuilderField = (f: FilterFieldDef): ConditionBuilderField => ({
+const asBuilderField = (f: FilterFieldDef, group?: string): ConditionBuilderField => ({
     key: f.key,
     label: f.label,
     kind: f.kind,
     ...(f.digitsOnly ? { digitsOnly: true } : {}),
     ...(f.options ? { options: f.options } : {}),
     ...(f.searchOptions ? { searchOptions: f.searchOptions } : {}),
+    ...(group ? { group } : {}),
     labelOf: (value) => optionLabel(f, value),
 });
+
+const NO_LINKS: readonly ReportRelatedLink[] = [];
 
 /** Every condition of a tree, groups flattened. */
 const rulesOf = (group: ConditionGroup): ConditionRule[] => group.conditions.flatMap((node) => (isConditionGroup(node) ? rulesOf(node) : [node]));
 
-/** The fields a module's report can test, as the condition builder takes them (the Filter dialog's fields). */
-export function useReportConditionFields(module: ReportModule, conditions: ReportConditions): ConditionBuilderField[] {
+/**
+ * The fields a module's report can test, as the condition builder takes them: the Filter dialog's fields, then the
+ * fields of each linked record (`related`, from the report catalog) under the link's name.
+ */
+export function useReportConditionFields(module: ReportModule, conditions: ReportConditions, related: readonly ReportRelatedLink[] = NO_LINKS): ConditionBuilderField[] {
     const columns = useMassFilterColumns(module);
-    const { fields, byKey } = useTableFilterFields(module, columns);
+    const own = useTableFilterFields(module, columns);
+    const configs = useFormConfigs();
+    const { users } = useMasterData();
+    // A linked record's fields are its module's form and record fields (not its list's extra columns).
+    const linked = useMemo(
+        () =>
+            related.map((link) => ({
+                link,
+                fields: moduleFilterFields(configs, users, link.module).fields.map((f): FilterFieldDef => ({ ...f, key: relatedKey(link.key, f.key), label: `${link.label} › ${f.label}` })),
+            })),
+        [related, configs, users],
+    );
+    const byKey = useMemo(() => new Map([...own.byKey, ...linked.flatMap((l) => l.fields.map((f): [string, FilterFieldDef] => [f.key, f]))]), [own.byKey, linked]);
     // Names of chosen values the server looks up (a product picked by id), so the summary and the pickers read by name.
     const picked = useMemo(
         () => (conditions ? rulesOf(conditions) : []).filter((r) => r.values?.length).map((r): Record<string, FilterCondition> => ({ [r.field]: { op: 'in', values: r.values } })),
         [conditions],
     );
     useResolveOptionLabels(byKey, picked);
-    return useMemo(() => fields.map(asBuilderField), [fields]);
+    return useMemo(() => {
+        if (linked.length === 0) return own.fields.map((f) => asBuilderField(f));
+        return [...own.fields.map((f) => asBuilderField(f, moduleNavLabel(module))), ...linked.flatMap((l) => l.fields.map((f) => asBuilderField(f, `${l.link.label} (linked record)`)))];
+    }, [own.fields, linked, module]);
 }
 
 /** The tree as it is run and saved: values trimmed, empty groups dropped (an empty group would hold for every record). */

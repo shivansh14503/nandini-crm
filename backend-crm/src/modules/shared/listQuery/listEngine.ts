@@ -18,6 +18,7 @@ import { exportRowLimitOf } from '../accessControl.js';
 import { distinctFieldLabels, type ConditionGroup, type ConditionProblem } from '../../conditions/core/conditions.js';
 import { compileConditionTree, conditionTreeProblems } from './conditionSql.js';
 import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
+import { bindLink, linkedScalar, relatedFilterField, relatedKey, splitRelatedKey, type BoundLink, type RelatedLink, type RelatedSource } from './relatedSql.js';
 import { dayTextSql, measureSql, periodSql, utcOffsetMinutes, type DateBucket, type MeasureFn } from './reportSql.js';
 import {
     accessScopeSql,
@@ -29,6 +30,7 @@ import {
     MAX_EXPORT_ROWS,
     moduleFilterFields,
     orderBySql,
+    sortScalar,
     type ListQueryContext,
     type ModuleTableShape,
 } from './listQuery.js';
@@ -62,6 +64,8 @@ export interface ListParts<X = unknown> {
     ctx: ListQueryContext;
     fields: Map<string, SqlFilterField>;
     extra: X;
+    /** The links a report follows (RPT-06), by link key: their fields are in `fields` as `rel.<link>.<key>`. */
+    related?: ReadonlyMap<string, BoundLink>;
 }
 
 export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
@@ -209,8 +213,13 @@ export interface AggregateMeasure {
 /** A report's condition groups (RPT-05): a condition engine tree over the module's filter fields; null = every record. */
 export type ListConditions = ConditionGroup | null | undefined;
 
-export interface AggregateInput {
+/** Which records a report reads: its condition groups, and the links whose fields it names (`rel.<link>.<key>`, RPT-06). */
+export interface ReportScope {
     conditions: ListConditions;
+    links?: readonly RelatedLink[];
+}
+
+export interface AggregateInput extends ReportScope {
     groups: readonly AggregateGroup[];
     measures: readonly AggregateMeasure[];
     /** Most group rows returned (the largest groups first). */
@@ -293,22 +302,33 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     type ListBody = z.infer<typeof listBodySchema>;
 
     const formFields = (configs: FormConfigsPayload) => (def.formModule ? (configs.fieldsByModule[def.formModule] ?? []) : []);
+    /** Form field key → label (repeated labels with their section), for messages. */
+    const fieldLabels = (parts: ListParts<X>) => distinctFieldLabels(formFields(parts.configs).filter((f) => !f.isDeleted));
 
-    async function loadParts(user: AuthUser): Promise<ListParts<X>> {
+    async function loadParts(user: AuthUser, links: readonly RelatedLink[] = []): Promise<ListParts<X>> {
         const [configs, ctx, extra] = await Promise.all([
             formConfigService.getAllConfigs(true),
             loadListQueryContext(),
             def.loadExtra ? def.loadExtra(user) : Promise.resolve(undefined as X),
         ]);
         const fields = def.formModule ? moduleFilterFields(def.formModule, shape, configs, ctx) : new Map<string, SqlFilterField>();
-        const parts: ListParts<X> = { user, configs, ctx, fields, extra };
+        const related = new Map<string, BoundLink>();
+        const parts: ListParts<X> = { user, configs, ctx, fields, extra, related };
         def.extendFields?.(fields, parts);
+        // A linked module's filter fields, as fields of this one (RPT-06).
+        for (const link of links) {
+            const bound = bindLink(shape, link);
+            if (!bound) continue;
+            related.set(link.key, bound);
+            for (const [key, field] of link.source.fields) fields.set(relatedKey(link.key, key), relatedFilterField(relatedKey(link.key, key), bound, field));
+        }
         return parts;
     }
 
     const live = def.liveSql ?? Prisma.sql`${col(A, 'isDeleted')} = 0`;
-    const access = (user: AuthUser, action: PermissionAction = 'view') =>
-        def.accessSql ? def.accessSql(user, action) : accessScopeSql(user, def.permissionModule, A, action);
+    /** `repeated`: the predicate is written once per condition of another module's query, so its owner list stays one parameter. */
+    const access = (user: AuthUser, action: PermissionAction = 'view', repeated = false) =>
+        def.accessSql ? def.accessSql(user, action) : accessScopeSql(user, def.permissionModule, A, action, repeated ? 0 : undefined);
 
     /** Live, visible to the user, and kept by the Filter dialog: what the pills count. */
     const baseWhere = (user: AuthUser, parts: ListParts<X>, criteria: ListCriteria) =>
@@ -340,6 +360,13 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
 
     /** A report group as SQL text: a date field's period key, else the field's value (as `groupExpr`). */
     function reportGroupExpr(parts: ListParts<X>, group: AggregateGroup, offsetMinutes: number): Prisma.Sql | null {
+        const rel = splitRelatedKey(group.fieldKey);
+        if (rel) {
+            // A linked record's field: grouped as its own module groups it; no linked record = the empty group.
+            const link = parts.related?.get(rel.link);
+            const expr = link?.source.groupExpr({ ...group, fieldKey: rel.key }, offsetMinutes);
+            return link && expr ? Prisma.sql`ISNULL(${linkedScalar(link, expr)}, '')` : null;
+        }
         const field = formFields(parts.configs).find((f) => f.fieldKey === group.fieldKey && !f.isDeleted);
         let day: Prisma.Sql | null = null;
         if (field && DATE_TYPES.has(field.fieldType)) {
@@ -373,8 +400,14 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         );
     }
 
+    /** What a sort key sorts by: the module's own expression, a form field or a column; null for an unknown key. */
+    const sortExpr = (parts: ListParts<X>, sortBy: string): Prisma.Sql | null => def.sortExprFor?.(sortBy, parts) ?? sortScalar(shape, parts.configs, def.formModule, sortBy);
+
     function order(parts: ListParts<X>, body: Pick<ListBody, 'sortBy' | 'sortOrder'>): Prisma.Sql {
-        const custom = body.sortBy ? def.sortExprFor?.(body.sortBy, parts) : null;
+        const rel = body.sortBy ? splitRelatedKey(body.sortBy) : null;
+        const link = rel ? parts.related?.get(rel.link) : undefined;
+        const linked = rel && link ? link.source.sortExpr(rel.key) : null;
+        const custom = link && linked ? linkedScalar(link, linked) : body.sortBy ? def.sortExprFor?.(body.sortBy, parts) : null;
         if (custom) return Prisma.sql`${custom} ${Prisma.raw(body.sortOrder === 'asc' ? 'ASC' : 'DESC')}, ${col(A, 'id')} ASC`;
         return orderBySql(shape, parts.configs, def.formModule, body.sortBy, body.sortOrder, def.defaultSort);
     }
@@ -405,8 +438,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
      * user's role export limit (Admin › Roles, DAT-05) and `systemLimit`. `limitedBy` says which cap cut it (null when
      * everything fit).
      */
-    async function exportIdList(input: ListBody & { ids?: string[] }, user: AuthUser, systemLimit: number, conditions?: ListConditions) {
-        const parts = await loadParts(user);
+    async function exportIdList(input: ListBody & { ids?: string[] }, user: AuthUser, systemLimit: number, report?: ReportScope) {
+        const parts = await loadParts(user, report?.links);
         const orderBy = order(parts, input);
         const { limit, roleLimited } = exportLimitFor(user, systemLimit);
         const done = (ids: string[], total: number) => ({ ids, total, limit, limitedBy: total > ids.length ? (roleLimited ? ('role' as const) : ('system' as const)) : null });
@@ -421,7 +454,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
                 rows.length,
             );
         }
-        const where = conditions ? conditionsWhere(user, parts, conditions) : rowsWhere(user, parts, input);
+        const where = report ? conditionsWhere(user, parts, report.conditions) : rowsWhere(user, parts, input);
         const { total, ids } = await idWindow(where, orderBy, 0, limit);
         return done(ids, total);
     }
@@ -496,11 +529,12 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         /**
          * A server-built export file (DAT-05 PR B): the ids to write (at most the role's export limit and
          * MAX_FILE_EXPORT_ROWS), and how to read their full rows in batches. Null for a module without a form.
+         * With `report`, the records are the ones a report reads (its condition groups) instead of the list view's.
          */
-        async prepareExportFile(body: unknown, user: AuthUser, conditions?: ListConditions): Promise<PreparedListExport | null> {
+        async prepareExportFile(body: unknown, user: AuthUser, report?: ReportScope): Promise<PreparedListExport | null> {
             if (!def.formModule) return null;
             const input = exportBodySchema.merge(exportFileOptionsSchema).parse(body ?? {});
-            const { ids, total, limitedBy } = await exportIdList(input, user, MAX_FILE_EXPORT_ROWS, conditions);
+            const { ids, total, limitedBy } = await exportIdList(input, user, MAX_FILE_EXPORT_ROWS, report);
             return {
                 formModule: def.formModule,
                 ids,
@@ -614,8 +648,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * One page of full rows (`fullRowsByIds`) of the records the condition groups keep, sorted: the report
          * builder's table reports (RPT-02).
          */
-        async fullPage(input: { conditions: ListConditions; sortBy?: string; sortOrder: 'asc' | 'desc'; page: number; limit: number }, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
-            const parts = await loadParts(user);
+        async fullPage(input: ReportScope & { sortBy?: string; sortOrder: 'asc' | 'desc'; page: number; limit: number }, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
+            const parts = await loadParts(user, input.links);
             const { total, ids } = await idWindow(conditionsWhere(user, parts, input.conditions), order(parts, input), (input.page - 1) * input.limit, input.limit);
             return { data: await fullRowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
@@ -624,9 +658,28 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * What keeps a report's condition groups from running as written (unknown fields, missing values, operators a
          * field can't test in SQL), with the form's field labels; empty = fine. A report save refuses them (RPT-05).
          */
-        async conditionProblems(conditions: ListConditions, user: AuthUser): Promise<ConditionProblem[]> {
+        async conditionProblems({ conditions, links = [] }: ReportScope, user: AuthUser): Promise<ConditionProblem[]> {
+            const parts = await loadParts(user, links);
+            const labels = fieldLabels(parts);
+            for (const link of links) for (const [key, label] of link.source.labels) labels.set(relatedKey(link.key, key), `${link.label} › ${label}`);
+            return conditionTreeProblems(conditions, parts.fields, parts.ctx, labels);
+        },
+
+        /**
+         * This module as the far side of a link (RPT-06): its table, its live records the user may view, its filter
+         * fields, and how its fields group and sort, for a report on a module that links to it.
+         */
+        async relatedSource(user: AuthUser): Promise<RelatedSource> {
             const parts = await loadParts(user);
-            return conditionTreeProblems(conditions, parts.fields, parts.ctx, distinctFieldLabels(formFields(parts.configs).filter((f) => !f.isDeleted)));
+            return {
+                from: FROM,
+                alias: A,
+                scope: andAll([live, access(user, 'view', true)]),
+                fields: parts.fields,
+                labels: fieldLabels(parts),
+                groupExpr: (group, offsetMinutes) => reportGroupExpr(parts, group, offsetMinutes),
+                sortExpr: (sortBy) => sortExpr(parts, sortBy),
+            };
         },
 
         /**
@@ -635,7 +688,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * An unknown group or measure field is a 400.
          */
         async aggregate(input: AggregateInput, user: AuthUser): Promise<AggregateResult> {
-            const parts = await loadParts(user);
+            const parts = await loadParts(user, input.links);
             const where = conditionsWhere(user, parts, input.conditions);
             const offset = utcOffsetMinutes(parts.ctx.timeZone);
             const groups = input.groups.map((g) => {

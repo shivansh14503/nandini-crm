@@ -1,11 +1,15 @@
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
-import { exportColumnCatalog, RECORD_NUMBER_KEYS, type ExportColumn } from '../exports/exportColumns.js';
+import { exportColumnCatalog, RECORD_NUMBER_KEYS, valueColumn, type ExportColumn } from '../exports/exportColumns.js';
+import { relatedKey } from '../shared/listQuery/relatedSql.js';
 import type { ReportModule } from './report.definition.js';
+import { relatedColumn, type ReportLink } from './report.related.js';
 
 /**
  * What a module's reports can show (RPT-02, Jira CRM-314): the columns of a table report (the export columns: Form
  * Builder fields plus record number, created / modified by and at), the fields a summary can group by and the values it
- * can total. Pure over the form configs; unit tested in report.catalog.test.ts.
+ * can total. With links (RPT-06, report.related.ts), the columns and groupings of the linked modules follow the
+ * module's own, keyed `rel.<link>.<key>`; totals stay the module's own. Pure over the form configs; unit tested in
+ * report.catalog.test.ts.
  */
 
 /** A column, group or total the builder offers. */
@@ -16,9 +20,13 @@ export interface ReportFieldOption {
     group: string;
     /** The field's type (`text`, `select`, `date`, `amount`, …; `user` for the record's created / modified by). */
     type: string;
+    /** A linked record's field: the link's key (`related[].key`). */
+    link?: string;
 }
 
 export interface ReportCatalog {
+    /** The links whose fields the reader can use: other modules this module's records point to. */
+    related: { key: string; label: string; module: ReportModule }[];
     columns: ReportFieldOption[];
     /** Summary groupings; date ones (`type` date / datetime) group by period. */
     groupBy: ReportFieldOption[];
@@ -49,29 +57,35 @@ const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
 
 const RECORD_TYPES: Record<string, string> = { number: 'text', createdAt: 'datetime', updatedAt: 'datetime', createdBy: 'user', updatedBy: 'user' };
 
-const columnType = (c: ExportColumn) => c.field?.fieldType ?? RECORD_TYPES[c.record ?? ''] ?? 'text';
+/** A column's value type (a related column's is its linked column's). */
+export function columnType(column: ExportColumn): string {
+    const c = valueColumn(column);
+    return c.field?.fieldType ?? RECORD_TYPES[c.record ?? ''] ?? 'text';
+}
 
-const toOption = (c: ExportColumn): ReportFieldOption => ({ key: c.key, label: c.label, group: c.group, type: columnType(c) });
+const toOption = (c: ExportColumn): ReportFieldOption => ({ key: c.key, label: c.label, group: c.group, type: columnType(c), ...(c.related ? { link: c.related.link } : {}) });
 
 /** Whether a field holds one value a summary can group by (multi-selects and lists can't). */
 const groupable = (f: FormFieldDefinitionDto) => GROUPABLE_TYPES.has(f.fieldType);
 
-export function reportCatalog(configs: FormConfigsPayload, module: ReportModule): ReportCatalog {
-    const columns = exportColumnCatalog(configs, module);
+/** The groupings a module's own columns give: one-value form fields, and the record's created / modified at and created by. */
+function groupOptions(columns: readonly ExportColumn[]): ReportFieldOption[] {
+    return columns.flatMap((c): ReportFieldOption[] => {
+        if (c.field) return groupable(c.field) ? [{ key: c.field.fieldKey, label: c.label, group: c.group, type: c.field.fieldType }] : [];
+        return c.record === 'createdAt' || c.record === 'updatedAt' || c.record === 'createdBy' ? [{ key: c.record, label: c.label, group: c.group, type: columnType(c) }] : [];
+    });
+}
+
+export function reportCatalog(configs: FormConfigsPayload, module: ReportModule, links: readonly ReportLink[] = []): ReportCatalog {
+    const own = exportColumnCatalog(configs, module);
     const lineTotals = LINE_TOTAL_MODULES.has(module);
 
-    const groupBy: ReportFieldOption[] = [];
     const measures: ReportCatalog['measures'] = [];
-    for (const c of columns) {
-        if (c.field) {
-            const f = c.field;
-            if (groupable(f)) groupBy.push({ key: f.fieldKey, label: c.label, group: c.group, type: f.fieldType });
-            // A line item total is taken as the built-in one below (quotations: in rupees).
-            if (NUMBER_TYPES.has(f.fieldType) && !(lineTotals && f.isSystem && f.fieldKey in LINE_TOTAL_LABELS)) {
-                measures.push({ key: f.fieldKey, label: c.label, group: c.group, type: f.fieldType, money: f.fieldType === 'amount' });
-            }
-        } else if (c.record === 'createdAt' || c.record === 'updatedAt' || c.record === 'createdBy') {
-            groupBy.push({ key: c.record, label: c.label, group: c.group, type: columnType(c) });
+    for (const c of own) {
+        const f = c.field;
+        // A line item total is taken as the built-in one below (quotations: in rupees).
+        if (f && NUMBER_TYPES.has(f.fieldType) && !(lineTotals && f.isSystem && f.fieldKey in LINE_TOTAL_LABELS)) {
+            measures.push({ key: f.fieldKey, label: c.label, group: c.group, type: f.fieldType, money: f.fieldType === 'amount' });
         }
     }
     if (lineTotals) {
@@ -79,14 +93,27 @@ export function reportCatalog(configs: FormConfigsPayload, module: ReportModule)
             measures.push({ key: `builtin.${key}`, label, group: LINE_TOTALS_GROUP, type: 'amount', money: true });
         }
     }
-    return { columns: columns.map(toOption), groupBy, measures };
+
+    const columns = own.map(toOption);
+    const groupBy = groupOptions(own);
+    for (const link of links) {
+        const linked = exportColumnCatalog(configs, link.module);
+        columns.push(...linked.map((c) => toOption(relatedColumn(link, c))));
+        groupBy.push(...groupOptions(linked).map((g) => ({ ...g, key: relatedKey(link.key, g.key), label: `${link.label} › ${g.label}`, group: `${link.label} › ${g.group}`, link: link.key })));
+    }
+    return { related: links.map(({ key, label, module: linked }) => ({ key, label, module: linked })), columns, groupBy, measures };
 }
 
 /**
  * The list engine's sort key of a column: a built-in field's key, an admin-created field's key (without
- * `customFields.`), the record number's column, or the record column. Null when the column can't sort.
+ * `customFields.`), the record number's column, or the record column; a linked record's column sorts by that record's
+ * key (`rel.<link>.<key>`). Null when the column can't sort.
  */
 export function sortKeyOf(column: ExportColumn, module: ReportModule): string | null {
+    if (column.related) {
+        const key = sortKeyOf(column.related.column, column.related.module);
+        return key ? relatedKey(column.related.link, key) : null;
+    }
     if (column.record === 'number') return RECORD_NUMBER_KEYS[module]?.key ?? null;
     if (column.record) return column.record;
     return column.field?.fieldKey ?? null;

@@ -4848,10 +4848,39 @@ and the role's export limit apply exactly as on the list screen.
   that still holds the Filter dialog's `criteria` is read as one Match all group (`criteriaToConditions`, at parse; no
   data migration). A condition whose field left the form keeps no record, and the builder says so; a save refuses it.
 
+- **Fields from related modules** (RPT-06, CRM-399). A report reads the records its own records link to, one link
+  away: an opportunity's organization (its Billing City), contact or referral. The links are the module's live form
+  fields with a `recordLink` to a fixed module that has a form (`report.related.ts` `reportLinks`: the
+  `RECORD_LINK_FIELDS` entries and admin-created "Record link" fields, §8.40), offered only when the reader's role has
+  View on the linked module. A linked field is named `rel.<link field key>.<the linked module's own key>` and works
+  as a column, the sort, a grouping and a condition; totals stay the module's own.
+  - *In SQL* (`shared/listQuery/relatedSql.ts`). The linked module is read through its own list engine
+    (`relatedSource`: its table, its live records the reader may view, its filter fields, its grouping and sort
+    expressions), so nothing about a module is described twice and a linked record the reader can't view counts as no
+    linked record. Two modules may share a table alias (opportunities and organizations are both `[o]`) and a module
+    may link to itself, so the linked table is never joined by name: a condition is a semi-join,
+    `<outer id> IN (SELECT id FROM <linked> WHERE <live, visible> AND <the field's own test>)`, with the outer id
+    outside the subquery; a grouping or sort value is `(SELECT [rel].[v] FROM (SELECT id, <expr> AS [v] FROM <linked>
+    WHERE <live, visible>) AS [rel] WHERE [rel].[id] = <outer id>)`, whose inner alias the outer id can't be mistaken
+    for. A negation is the opposite of its positive semi-join, so "is not X" keeps records that link to nothing. The
+    linked module's access scope is written with its owner list as one JSON parameter (`accessScopeSql`
+    `plainListLimit` 0), since it repeats once per condition and SQL Server takes 2,100 parameters. A custom Record
+    link's id is read from its `{ id, label }` JSON and compared in the database's collation.
+  - *Cells.* A table page or export batch loads the linked records of its rows once per link through the linked
+    module's `fullRows` (which drops the ones the reader can't view) and keeps them on the row under the
+    `LINKED_RECORDS` symbol; a related export column (`ExportColumn.related`) reads and formats its value with the
+    linked module's own column, so "Organization › Customer Type" reads exactly as Customer Type does in an
+    organization export.
+  - *Builder.* The catalog lists the links (`related`) and appends their columns and groupings to the module's own
+    (`Organization › Billing City`, grouped `Organization › <tab>`); the Conditions dialog lists each link's fields
+    under "<Link> (linked record)" (`useReportConditionFields`, the linked module's form and record fields through
+    the pure `moduleFilterFields`). A shared report opened by a role without View on a linked module drops those
+    columns and groupings, and its conditions on them keep no record (the builder says so).
+
 - **Table reports** use the engine's `fullPage` (one page of full rows, sorted by any column) and the export columns
   (`exports/exportColumns.ts`: Form Builder fields plus record number and created / modified by and at), so a cell
-  reads exactly as in a list export. Their export is the list export file (`sendListExportFile` with the report's
-  `columnKeys` and name).
+  reads exactly as in a list export. Their export is the list export file (`listExportTabular` with the report's
+  `columns` and name).
 - **Summary reports** use the engine's `aggregate`: up to two groups (a field's value as text, or a date field's
   period: day, Monday week, month, quarter, year, or due (overdue / today / next 7 days / later), on the business clock by one fixed offset: exact for IST), COUNT and
   up to six SUM / AVG / MIN / MAX of number fields or line item totals (`builtin.*`; quotations in rupees through the

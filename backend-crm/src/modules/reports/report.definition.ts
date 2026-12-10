@@ -15,6 +15,10 @@ import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSq
  *            Every summary counts records; a measure adds the sum / average / lowest / highest of a number field or a
  *            built-in total (`builtin.grandTotal`). A date field groups by `bucket` (day … year, default month).
  *
+ * A column, the sort, a group and a condition may also name a field of a record the module's records link to
+ * (RPT-06, Jira CRM-399, report.related.ts): `rel.<link field key>.<the linked module's own key>`, e.g.
+ * `rel.organizationName.billingCity`. Totals stay the module's own.
+ *
  * `conditions` are the report's condition groups (RPT-05, Jira CRM-398): a condition engine tree (F-02) over the
  * module's filter fields, Match all / any groups nested up to 3 levels; null = every record. A report saved before
  * condition groups holds the Filter dialog's `criteria` instead: it reads as one Match all group with the same tests.

@@ -12,8 +12,11 @@ import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import type { ListQueries } from '../shared/listQuery/listEngine.js';
 import type { ReportModule } from './report.definition.js';
 
-/** What reports use of a module's list engine: its row access, table pages, summaries, export files and condition check. */
-export type ReportQueries = Pick<ListQueries, 'permissionModule' | 'fullPage' | 'aggregate' | 'prepareExportFile' | 'conditionProblems'>;
+/**
+ * What reports use of a module's list engine: its row access, table pages, summaries, export files and condition
+ * check; and, as the far side of a link (RPT-06), its table and fields (`relatedSource`) and rows by id (`fullRows`).
+ */
+export type ReportQueries = Pick<ListQueries, 'permissionModule' | 'fullPage' | 'aggregate' | 'prepareExportFile' | 'conditionProblems' | 'relatedSource' | 'fullRows'>;
 
 /** Each report module's list engine (RPT-02). */
 export const REPORT_QUERIES: Readonly<Record<ReportModule, ReportQueries>> = {
