@@ -2944,6 +2944,18 @@ flowchart LR
   (`panel/ColumnsLayoutFields.tsx`). A press or key inside a block being typed in never drags a block around it
   (`ownAreaOnly`), and drop targets follow the real pointer, so they stay right after the page or the outline has
   scrolled during a drag. Golden fixture `synthetic-nested-columns`.
+- **Column reorder, keyboard moves and touch drags (CRM-405):** a column is dragged along its own row by the handle
+  of its toolbar on the page or by its row's grip in Layers (`DragSource` `canvas-column`; only column zones with the
+  same `ownerId` take it; `DropTarget` `column` draws a bar at the column's side; `docOps.moveColumn`), and its width
+  travels with it. **Alt + arrow keys** (`state/useMoveKeys.ts`, `docOps.moveSelectedByKey`) are the non-drag way:
+  ↑ / ↓ move a block one place in document order (past its neighbour, into / out of a Columns block, on to the
+  next section of the band), ← / → move it to the neighbouring column, ↑ / ↓ move a section (into the header or
+  footer too when its blocks may print there; otherwise a note says why not) and any arrow moves a column along its
+  row. They are off while typing and while a table cell or line-items heading is picked (there they move that row or
+  column). Sensors (`BuilderDnd.tsx`): mouse and pen drag after 6 px (`MouseDragSensor`); a finger drags at once from
+  a grip (`DRAG_GRIP_ATTR`: toolbar handles, Layers grips, which have `touch-action: none`) and after a 250 ms press
+  anywhere else (`TouchDragSensor`), so a swipe over the page, the outline or the palette scrolls it. Handles with a
+  drag of their own inside a block (resize bars, table grips: `OWN_DRAG_ATTR`) never start the block's drag.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

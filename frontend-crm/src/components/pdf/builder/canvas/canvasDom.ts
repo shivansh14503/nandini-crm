@@ -10,6 +10,9 @@ export const CANVAS_SCROLL_ATTR = 'data-pdf-canvas';
 /** Set on the element a Layers row points at (Canvas.tsx outlines it). */
 export const LAYER_HOVER_ATTR = 'data-layer-hover';
 
+/** Marks a handle inside a block that is dragged by itself (a resize bar, a table's row / column grip): a press on it doesn't drag the block. */
+export const OWN_DRAG_ATTR = 'data-own-drag';
+
 const ID_ATTR: Record<Selection['kind'], string> = { section: 'data-section-id', column: 'data-column-id', block: 'data-block-id' };
 
 function canvasElement(selection: Selection): HTMLElement | null {

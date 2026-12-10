@@ -20,6 +20,9 @@ const ACCENT = '#2563eb';
 /** Pointer travel before a press becomes a drag (px), as the builder's other drags. */
 const DRAG_DISTANCE = 6;
 
+/** What is dragged by itself on a selected table: a column's heading, a field in a cell. */
+const HANDLES = 'th[data-col], td > div, td > span';
+
 /** Styles of the marks lineItemsDom puts on the table's cells, plus grab handles on a selected table. */
 export function lineItemsMarkSx(handles: boolean): Record<string, object> {
     const line = (side: 'left' | 'right') => `inset ${side === 'left' ? 3 : -3}px 0 0 ${ACCENT}`;
@@ -29,7 +32,7 @@ export function lineItemsMarkSx(handles: boolean): Record<string, object> {
         [`& .${MARK.after}`]: { boxShadow: line('right') },
         [`& .${MARK.into}`]: { boxShadow: `inset 0 0 0 2px ${ACCENT}, inset 0 0 0 9999px rgba(37, 99, 235, 0.14)` },
         [`& .${MARK.source}`]: { opacity: 0.4 },
-        ...(handles ? { '& th[data-col], & td > div, & td > span': { cursor: 'grab', touchAction: 'none' } } : {}),
+        ...(handles ? { [HANDLES.split(', ').map((handle) => `& ${handle}`).join(', ')]: { cursor: 'grab', touchAction: 'none' } } : {}),
     };
 }
 
@@ -184,5 +187,10 @@ export function useLineItemsCanvas({ block, selected, disabled, contentRef, html
         </Portal>
     ) : null;
 
-    return { onPointerDownCapture, clickedColumn, ghostView };
+    /** A finger on a heading or a cell's field drags that (above), so its long press must not drag the block as well. */
+    const onTouchStartCapture = (e: React.TouchEvent) => {
+        if (isTable && selected && !disabled && (e.target as Element).closest(HANDLES)) e.stopPropagation();
+    };
+
+    return { onPointerDownCapture, onTouchStartCapture, clickedColumn, ghostView };
 }

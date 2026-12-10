@@ -7,6 +7,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CropFreeRoundedIcon from '@mui/icons-material/CropFreeRounded';
+import { DRAG_GRIP_ATTR } from '../dnd/BuilderDnd';
 
 /** Floating action bar shown on the selected section / column / block (drag, select what it sits in, duplicate, save to library, delete). */
 
@@ -39,6 +40,7 @@ function Action({ title, onClick, children, danger }: { title: string; onClick?:
                     onClick();
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 sx={danger ? { ...btnSx, color: '#dc2626', '&:hover': { backgroundColor: '#fee2e2' } } : btnSx}
             >
                 {children}
@@ -71,11 +73,12 @@ export function ElementToolbar({ label, handleRef, handleListeners, handleAttrib
             }}
         >
             {handleListeners && (
-                <Tooltip title="Drag to move" arrow>
+                <Tooltip title="Drag to move (or Alt + arrow keys)" arrow>
                     <Box
                         ref={handleRef}
                         {...handleAttributes}
                         {...handleListeners}
+                        {...{ [DRAG_GRIP_ATTR]: '' }}
                         aria-label={`Drag ${label}`}
                         sx={{ ...btnSx, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'grab', touchAction: 'none' }}
                     >
