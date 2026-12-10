@@ -49,7 +49,7 @@ export const pdfSavedItemService = {
     async create(body: unknown, user: AuthUser): Promise<PdfSavedItemDto> {
         const input = savedItemCreateSchema.parse(body);
         const refs = registryRefs(await getFieldRegistry(input.module));
-        const issues = input.content.kind === 'section' ? validateSectionRefs(input.content.section, null, refs) : validateBlockRefs(input.content.block, null, refs);
+        const issues = input.content.kind === 'section' ? validateSectionRefs(input.content.section, null, refs) : validateBlockRefs(input.content.block, null, refs, [], true);
         if (issues.length) throw HttpError.badRequest(issues[0].message, issues.map((i) => ({ message: i.message, path: ['content', ...i.path.map(String)] })));
         const row = await runInTransaction(async (tx) => {
             const count = await tx.pdfSavedItem.count({ where: { module: input.module, isDeleted: false } });

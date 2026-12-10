@@ -1470,7 +1470,10 @@ Phase 3, builder experience:
 - [x] Layers panel: the page as an outline in the left panel (select, drag to move sections and blocks, rename,
       duplicate, delete, hidden-when-empty marks); names for sections and blocks; the drag label follows the pointer
       (CRM-403, 2026-12-10; system design §6).
-- [ ] Columns inside columns (a Columns block, up to 3 levels).
+- [x] Columns inside columns: a Columns block (one to four columns, each with its own blocks, style and width) that
+      nests 3 levels deep, with the same drag, resize and drop rules at every level, a "select what it sits in" button,
+      the full path in the breadcrumb and Layers, and Hide when empty for the whole group
+      (CRM-404, 2026-12-10; system design §6).
 - [ ] Drag to reorder a section's columns; Alt + arrow moves the selection; touch drags after a short press.
 - [ ] Multi-select (Shift + click) to move, style or delete together; copy and paste between templates.
 - [ ] Padding / margin handles, image resize by its corners, widths snapping to 5%.

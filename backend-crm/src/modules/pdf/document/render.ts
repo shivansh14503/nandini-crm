@@ -1,6 +1,6 @@
 import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
 import { firstPageTopMm } from './bandFit.js';
-import { columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema.js';
+import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema.js';
 
 /**
  * PdfDocument + record context → HTML. The server feeds the result to Chromium; the builder canvas renders each
@@ -720,6 +720,10 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             return bankDetailsHtml(block, ctx, theme, opts);
         case 'table':
             return tableHtml(block, ctx, theme, opts);
+        case 'columns': {
+            const columns = block.props.columns;
+            return { html: columnsRow(columns, ctx, theme, opts), empty: !columns.some((column) => column.blocks.some((inner) => blockPrints(inner, ctx, theme, opts))) };
+        }
         case 'pageNumber': {
             const parts = block.props.format.split(/(\{page\}|\{total\})/);
             const html = parts
@@ -746,6 +750,15 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
     }
 }
 
+/**
+ * Whether a block prints anything for this record. The editor draws a placeholder for every hidden block, so the PDF
+ * render is asked. A Columns block always draws its row of columns: it prints something when a block inside it does.
+ */
+function blockPrints(block: Block, ctx: RenderContext, theme: Theme, opts: RenderOptions): boolean {
+    const { html, empty } = renderBlockContent(block, ctx, theme, opts.mode === 'pdf' ? opts : { ...opts, mode: 'pdf' });
+    return block.type === 'columns' ? !empty : html !== '' && !(empty && block.hideIfEmpty);
+}
+
 /** A block with its wrapper; '' in the PDF when it is hidden for this record. */
 export function renderBlock(block: Block, ctx: RenderContext, theme: Theme, opts: RenderOptions): string {
     const { html, empty } = renderBlockContent(block, ctx, theme, opts);
@@ -753,11 +766,14 @@ export function renderBlock(block: Block, ctx: RenderContext, theme: Theme, opts
     return `<div style="${blockCss(block, theme)}">${html}</div>`;
 }
 
+/** Columns side by side as one table row, each with its blocks: a section's, or a Columns block's. */
+function columnsRow(columns: readonly Column[], ctx: RenderContext, theme: Theme, opts: RenderOptions): string {
+    const cells = columns.map((column) => `<td style="${columnCss(column, theme)}">${column.blocks.map((b) => renderBlock(b, ctx, theme, opts)).join('')}</td>`).join('');
+    return `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>${cells}</tr></table>`;
+}
+
 export function renderSection(section: Section, ctx: RenderContext, theme: Theme, opts: RenderOptions): string {
-    const cells = section.columns
-        .map((column) => `<td style="${columnCss(column, theme)}">${column.blocks.map((b) => renderBlock(b, ctx, theme, opts)).join('')}</td>`)
-        .join('');
-    return `<div style="${sectionCss(section, theme)}"><table style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>${cells}</tr></table></div>`;
+    return `<div style="${sectionCss(section, theme)}">${columnsRow(section.columns, ctx, theme, opts)}</div>`;
 }
 
 export function renderBand(doc: PdfDocument, band: Band, ctx: RenderContext, opts: RenderOptions): string {
@@ -792,11 +808,9 @@ export function collectDocumentAssetKeys(doc: PdfDocument): string[] {
     if (doc.theme.logoAssetKey) keys.add(doc.theme.logoAssetKey);
     for (const band of ['header', 'body', 'footer'] as const) {
         for (const section of doc[band]) {
-            for (const column of section.columns) {
-                for (const block of column.blocks) {
-                    if (block.type === 'image' && block.props.source === 'asset' && block.props.assetKey) keys.add(block.props.assetKey);
-                    if (block.type === 'signature' && block.props.assetKey) keys.add(block.props.assetKey);
-                }
+            for (const block of blocksIn(section.columns)) {
+                if (block.type === 'image' && block.props.source === 'asset' && block.props.assetKey) keys.add(block.props.assetKey);
+                if (block.type === 'signature' && block.props.assetKey) keys.add(block.props.assetKey);
             }
         }
     }

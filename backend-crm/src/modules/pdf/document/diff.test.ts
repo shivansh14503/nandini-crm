@@ -75,7 +75,7 @@ describe('diffDocuments (version compare, CRM-367)', () => {
         const doc = baseDoc();
         const next = clone(doc);
         next.body.splice(1, 1);
-        next.footer.push(createSection([50, 50]));
+        next.footer.push(createSection([50, 50], [[title('Thank you')]]));
         assert.deepEqual(brief(doc, next), ['Body removed Section 2 (1 column)', 'Footer added Section 2 (2 columns)']);
     });
 
@@ -97,5 +97,36 @@ describe('diffDocuments (version compare, CRM-367)', () => {
         const moved = clone(next);
         moved.body.reverse();
         assert.deepEqual(brief(next, moved), ['Body moved Parties (section 2, 2 columns) (was section 1)']);
+    });
+
+    it('compares the blocks inside a Columns block one by one, and the block itself by its columns (CRM-404)', () => {
+        const plain = baseDoc();
+        const doc = clone(plain);
+        const group = createBlock('columns', QUOTATION_FACTORY);
+        group.props.columns[0].blocks = [title('Bank'), createBlock('bankDetails', QUOTATION_FACTORY)];
+        doc.body[1].columns[0].blocks.push(group);
+        assert.deepEqual(brief(plain, doc), ['Body added Columns (in body section 2)'], 'a new Columns block is listed once, with its blocks');
+
+        const next = clone(doc);
+        const columns = (next.body[1].columns[0].blocks[1] as BlockOf<'columns'>).props.columns;
+        columns[0].widthPct = 70;
+        columns[1].widthPct = 30;
+        columns[1].style = { background: '#f1f5f9' };
+        columns[0].blocks.reverse();
+        columns[1].blocks.push(next.body[0].columns[0].blocks.pop() as BlockOf<'field'>, createBlock('signature', QUOTATION_FACTORY));
+        (columns[0].blocks[1] as BlockOf<'title'>).props.level = 2;
+        assert.deepEqual(brief(doc, next), [
+            'Body changed Columns (columns, column style)',
+            'Body moved Title: Bank (within its column)',
+            'Body changed Title: Bank (level)',
+            'Body moved Field (from body section 1, column 1 to body section 2 › Columns, column 2)',
+            'Body added Signature (in body section 2 › Columns, column 2)',
+        ]);
+
+        const emptied = clone(next);
+        (emptied.body[1].columns[0].blocks[1] as BlockOf<'columns'>).props.columns[1].blocks.pop();
+        assert.deepEqual(brief(next, emptied), ['Body removed Signature (from body section 2 › Columns, column 2)']);
+        emptied.body[1].columns[0].blocks.pop();
+        assert.deepEqual(brief(next, emptied), ['Body removed Columns (from body section 2)'], 'a deleted Columns block is listed once, with its blocks');
     });
 });

@@ -28,7 +28,8 @@ import { RenameInput } from './RenameInput';
 /**
  * "Layers" tab (CRM-403): the page as an outline of header / body / footer → sections → columns → blocks. A row
  * selects its item on the page, drags to move it (the same drag and drop as on the page: sections between bands,
- * blocks between columns), and renames it. A section with one column lists its blocks directly.
+ * blocks between columns), and renames it. A section with one column lists its blocks directly, and so does a
+ * Columns block (CRM-404), whose columns and blocks are listed under it.
  */
 
 interface TreeApi {
@@ -267,27 +268,33 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
     // Only a block that hides when empty is rendered here, to tell whether this record leaves it empty.
     const emptyNow = useMemo(() => Boolean(block.hideIfEmpty) && renderBlockContent(block, context, doc.theme, renderOptions).empty, [block, context, doc.theme, renderOptions]);
     const Icon = BLOCK_ICONS[block.type];
+    const inner = block.type === 'columns' ? block.props.columns : null;
+    const kind = block.name ? BLOCK_LABELS[block.type] : undefined;
 
     return (
-        <Box ref={setDropRef}>
-            {showLine && <InsertLine depth={depth} />}
-            <Row
-                depth={depth}
-                label={blockName(block)}
-                detail={block.name ? BLOCK_LABELS[block.type] : undefined}
-                icon={<Icon />}
-                selection={{ kind: 'block', id: block.id }}
-                name={block.name ?? ''}
-                canDuplicate
-                drag={{ setNodeRef: setDragRef, onPointerDown: listeners?.onPointerDown as React.PointerEventHandler | undefined, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
-                marks={
-                    block.hideIfEmpty ? (
-                        <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
-                            <VisibilityOffOutlinedIcon aria-label="Hides when empty" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: emptyNow ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-muted)' }} />
-                        </Tooltip>
-                    ) : undefined
-                }
-            />
+        <Box role={inner ? 'group' : undefined}>
+            <Box ref={setDropRef}>
+                {showLine && <InsertLine depth={depth} />}
+                <Row
+                    depth={depth}
+                    label={blockName(block)}
+                    detail={inner && inner.length > 1 ? [kind, `${inner.length} columns`].filter(Boolean).join(' · ') : kind}
+                    icon={<Icon />}
+                    selection={{ kind: 'block', id: block.id }}
+                    openKey={inner ? block.id : undefined}
+                    name={block.name ?? ''}
+                    canDuplicate
+                    drag={{ setNodeRef: setDragRef, onPointerDown: listeners?.onPointerDown as React.PointerEventHandler | undefined, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
+                    marks={
+                        block.hideIfEmpty ? (
+                            <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
+                                <VisibilityOffOutlinedIcon aria-label="Hides when empty" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: emptyNow ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-muted)' }} />
+                            </Tooltip>
+                        ) : undefined
+                    }
+                />
+            </Box>
+            {inner && <ColumnNodes columns={inner} ownerId={block.id} depth={depth + 1} />}
         </Box>
     );
 }
@@ -328,6 +335,24 @@ function ColumnNode({ column, index, depth }: { column: Column; index: number; d
             {open && <BlockList column={column} depth={depth + 1} />}
         </Box>
     );
+}
+
+/** The only column of a section or Columns block: its blocks are listed directly, and the whole list takes dropped blocks. */
+function OnlyColumn({ column, ownerId, depth }: { column: Column; ownerId: string; depth: number }) {
+    const { setNodeRef } = useDroppable({ id: `layer-drop-only-column:${ownerId}`, data: { target: 'column', columnId: column.id } satisfies DropZone });
+    return (
+        <Box ref={setNodeRef}>
+            <BlockList column={column} depth={depth} />
+        </Box>
+    );
+}
+
+/** What is listed under an open section or Columns block (`ownerId`): its columns, or with one column that column's blocks. */
+function ColumnNodes({ columns, ownerId, depth }: { columns: readonly Column[]; ownerId: string; depth: number }) {
+    const { collapsed } = useTree();
+    if (collapsed.has(ownerId)) return null;
+    if (columns.length === 1) return <OnlyColumn column={columns[0]} ownerId={ownerId} depth={depth} />;
+    return columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} depth={depth} />);
 }
 
 // ─── Sections ───────────────────────────────────────────────────────────────────
@@ -403,8 +428,14 @@ function ancestorKeys(doc: ReturnType<typeof useBuilder>['doc'], selection: Sele
     }
     const at = selection.kind === 'column' ? findColumn(doc, selection.id) : findBlock(doc, selection.id);
     if (!at) return [];
-    return selection.kind === 'block' ? [bandKey(at.band), at.section.id, at.column.id] : [bandKey(at.band), at.section.id];
+    // Each Columns block it is inside, after the column that block sits in.
+    const around = at.ancestors.flatMap((block) => [findBlock(doc, block.id)?.column.id ?? '', block.id]);
+    return [bandKey(at.band), at.section.id, ...around, ...(selection.kind === 'block' ? [at.column.id] : [])];
 }
+
+/** The keys of every row under these columns that can be closed: the columns, and the Columns blocks in them with theirs. */
+const closableKeys = (columns: readonly Column[]): string[] =>
+    columns.flatMap((column) => [column.id, ...column.blocks.flatMap((block) => (block.type === 'columns' ? [block.id, ...closableKeys(block.props.columns)] : []))]);
 
 export function LayersTab() {
     const { doc, selection } = useBuilder();
@@ -439,7 +470,7 @@ export function LayersTab() {
 
     useEffect(() => () => markOnCanvas(null), []);
 
-    const collapseAll = () => setCollapsed(new Set(BANDS.flatMap((band) => doc[band].flatMap((section) => [section.id, ...section.columns.map((c) => c.id)]))));
+    const collapseAll = () => setCollapsed(new Set(BANDS.flatMap((band) => doc[band].flatMap((section) => [section.id, ...closableKeys(section.columns)]))));
 
     /** Arrow keys walk the rows, → / ← open and close, Enter selects, F2 renames. */
     const onKeyDown = (e: React.KeyboardEvent) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Box, Tooltip, Typography } from '@mui/material';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
@@ -26,7 +26,7 @@ import {
 } from '@/lib/pdf-document';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
-import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';
+import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, holdsSelection, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';
 import { InlineTextEditor } from '../richtext/InlineTextEditor';
 import { CANVAS_SCROLL_ATTR, LAYER_HOVER_ATTR } from './canvasDom';
 import { cssToStyle, useMergedRef } from './cssToStyle';
@@ -37,7 +37,7 @@ import { tableMarkSx, useTableCanvas } from './useTableCanvas';
 /**
  * The live page: header / body / footer bands of sections → columns → blocks, each block drawn with the same
  * renderer the PDF uses (editor mode: empty values show as placeholders). Click selects, drag moves, the bars
- * between columns resize them.
+ * between columns resize them. A Columns block (CRM-404) is drawn as live columns of blocks, like a section's.
  */
 
 const ACCENT = '#2563eb';
@@ -56,6 +56,30 @@ const InsertBar = ({ position = 'top' }: { position?: 'top' | 'static' }) => (
 
 // ─── Block ──────────────────────────────────────────────────────────────────────
 
+/** Marks a block whose text is being typed in on the page. */
+const TYPING_ATTR = 'data-typing';
+
+type DragListeners = ReturnType<typeof useDraggable>['listeners'];
+
+/**
+ * Blocks sit inside Columns blocks, so a press or a key in a block also reaches the blocks around it. A block is
+ * dragged from its own area only: not from a block inside it that is being typed in (selecting text there would move
+ * the block around it), and by keyboard only while the block itself has focus.
+ */
+function ownAreaOnly(listeners: DragListeners): DragListeners {
+    if (!listeners) return listeners;
+    return {
+        ...listeners,
+        onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+            const target = e.target as Element;
+            if (e.currentTarget.contains(target) && !target.closest(`[${TYPING_ATTR}]`)) listeners.onPointerDown?.(e);
+        },
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+            if (e.target === e.currentTarget) listeners.onKeyDown?.(e);
+        },
+    };
+}
+
 const BlockView = memo(function BlockView({ block, column, index, band, theme }: { block: Block; column: Column; index: number; band: Band; theme: Theme }) {
     const { selection, select, edit, editingBlockId, setEditingBlock, focusItem } = useBuilder();
     const { context, renderOptions, readOnly, saveToLibrary, notify } = useBuilderEnv();
@@ -65,7 +89,10 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     const [editingLabel, setEditingLabel] = useState(false);
 
     const contentRef = useRef<HTMLDivElement>(null);
-    const { html, empty } = renderBlockContent(block, context, theme, renderOptions);
+    // A Columns block is drawn as live columns (below), not from the renderer's HTML: only "empty" is asked of it.
+    const { html, empty } =
+        block.type === 'columns' ? { html: '', empty: Boolean(block.hideIfEmpty) && renderBlockContent(block, context, theme, renderOptions).empty } : renderBlockContent(block, context, theme, renderOptions);
+    const childSelected = block.type === 'columns' && holdsSelection(block.props.columns, selection);
     const gridTools = useTableCanvas({ block, selected, disabled: readOnly || editing, contentRef, html });
     const typing = editing || editingLabel || gridTools.editing;
 
@@ -74,6 +101,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
         data: { source: 'canvas-block', blockId: block.id, blockType: block.type } satisfies DragSource,
         disabled: readOnly || typing,
     });
+    const dragListeners = useMemo(() => ownAreaOnly(listeners), [listeners]);
 
     /**
      * Line-items column headings and totals row labels are edited in place: the cell becomes editable, Enter / click
@@ -157,8 +185,8 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     return (
         <Box
             ref={nodeRef}
-            {...(typing ? {} : attributes)}
-            {...(typing ? {} : listeners)}
+            {...(typing ? { [TYPING_ATTR]: true } : attributes)}
+            {...(typing ? {} : dragListeners)}
             role="button"
             tabIndex={-1}
             aria-label={blockName(block)}
@@ -206,6 +234,8 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     label={BLOCK_LABELS[block.type]}
                     handleListeners={listeners}
                     handleAttributes={attributes}
+                    onSelectParent={() => select({ kind: 'column', id: column.id })}
+                    parentLabel="Select column"
                     onDuplicate={() => {
                         let id: string | null = null;
                         edit((d) => {
@@ -227,6 +257,10 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                 <Box style={cssToStyle(blockCss(block, theme))}>
                     <InlineTextEditor block={block as Extract<Block, { type: 'title' | 'text' }>} theme={theme} />
                 </Box>
+            ) : block.type === 'columns' ? (
+                <div ref={contentRef} style={cssToStyle(blockCss(block, theme))}>
+                    <ColumnsRow ownerKind="block" ownerId={block.id} columns={block.props.columns} band={band} theme={theme} resizable={selected || childSelected} />
+                </div>
             ) : (
                 // The renderer escapes every value and builds styles only from validated numbers / enums / colours.
                 <div ref={contentRef} style={cssToStyle(blockCss(block, theme))} dangerouslySetInnerHTML={{ __html: html }} />
@@ -237,7 +271,14 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
 
 // ─── Column ─────────────────────────────────────────────────────────────────────
 
-const ColumnView = memo(function ColumnView({ column, band, theme, onlyColumn }: { column: Column; band: Band; theme: Theme; onlyColumn: boolean }) {
+/** What a column belongs to: a section, or a Columns block. */
+interface ColumnOwner {
+    ownerKind: 'section' | 'block';
+    ownerId: string;
+}
+
+const ColumnView = memo(function ColumnView({ column, band, theme, onlyColumn, ownerKind, ownerId }: { column: Column; band: Band; theme: Theme; onlyColumn: boolean } & ColumnOwner) {
+    const ownerLabel = ownerKind === 'section' ? 'section' : 'Columns block';
     const { selection, select, edit } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const target = useDropTarget();
@@ -260,7 +301,9 @@ const ColumnView = memo(function ColumnView({ column, band, theme, onlyColumn }:
             {selected && <ElementTag label="Column" selected />}
             {selected && !readOnly && (
                 <ElementToolbar
-                    label={onlyColumn ? 'Column (deletes the section)' : 'Column'}
+                    label={onlyColumn ? `Column (deletes the ${ownerLabel})` : 'Column'}
+                    onSelectParent={() => select({ kind: ownerKind, id: ownerId })}
+                    parentLabel={`Select ${ownerLabel}`}
                     onDelete={() => edit((d) => removeColumn(d, column.id), { select: null })}
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
@@ -280,7 +323,8 @@ const ColumnView = memo(function ColumnView({ column, band, theme, onlyColumn }:
 
 // ─── Section ────────────────────────────────────────────────────────────────────
 
-function ColumnResizer({ section, index, leftPct }: { section: Section; index: number; leftPct: number }) {
+/** The bar between column `index` and the next of a section or Columns block (`ownerId`). */
+function ColumnResizer({ ownerId, columns, index, leftPct }: { ownerId: string; columns: readonly Column[]; index: number; leftPct: number }) {
     const { edit } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const start = useRef<{ x: number; width: number; left: number } | null>(null);
@@ -291,22 +335,22 @@ function ColumnResizer({ section, index, leftPct }: { section: Section; index: n
         e.stopPropagation();
         const table = (e.currentTarget.parentElement as HTMLElement).querySelector('table');
         if (!table) return;
-        start.current = { x: e.clientX, width: table.getBoundingClientRect().width, left: section.columns[index].widthPct };
+        start.current = { x: e.clientX, width: table.getBoundingClientRect().width, left: columns[index].widthPct };
         e.currentTarget.setPointerCapture(e.pointerId);
     };
     const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
         const s = start.current;
         if (!s || !s.width) return;
         const next = Math.round(s.left + ((e.clientX - s.x) / s.width) * 100);
-        edit((d) => resizeColumnPair(d, section.id, index, next), { coalesceKey: `resize:${section.id}:${index}` });
+        edit((d) => resizeColumnPair(d, ownerId, index, next), { coalesceKey: `resize:${ownerId}:${index}` });
     };
     const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
         start.current = null;
         if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     };
 
-    const a = section.columns[index];
-    const b = section.columns[index + 1];
+    const a = columns[index];
+    const b = columns[index + 1];
     return (
         <Tooltip title={`${Math.round(a.widthPct)}% / ${Math.round(b.widthPct)}% — drag to resize`} arrow placement="top">
             <Box
@@ -337,12 +381,32 @@ function ColumnResizer({ section, index, leftPct }: { section: Section; index: n
     );
 }
 
+/** Columns side by side with their blocks, and the bars that resize them: a section's, or a Columns block's. */
+function ColumnsRow({ ownerKind, ownerId, columns, band, theme, resizable }: { columns: readonly Column[]; band: Band; theme: Theme; resizable: boolean } & ColumnOwner) {
+    let cumulative = 0;
+    const boundaries = columns.slice(0, -1).map((c) => (cumulative += c.widthPct));
+    return (
+        <Box sx={{ position: 'relative' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                <tbody>
+                    <tr>
+                        {columns.map((column) => (
+                            <ColumnView key={column.id} column={column} band={band} theme={theme} onlyColumn={columns.length === 1} ownerKind={ownerKind} ownerId={ownerId} />
+                        ))}
+                    </tr>
+                </tbody>
+            </table>
+            {resizable && boundaries.map((left, i) => <ColumnResizer key={columns[i].id} ownerId={ownerId} columns={columns} index={i} leftPct={left} />)}
+        </Box>
+    );
+}
+
 const SectionView = memo(function SectionView({ section, band, index, theme }: { section: Section; band: Band; index: number; theme: Theme }) {
     const { selection, select, edit } = useBuilder();
     const { readOnly, saveToLibrary } = useBuilderEnv();
     const target = useDropTarget();
     const selected = selection?.kind === 'section' && selection.id === section.id;
-    const childSelected = Boolean(selection && selection.kind !== 'section' && section.columns.some((c) => c.id === selection.id || c.blocks.some((b) => b.id === selection.id)));
+    const childSelected = holdsSelection(section.columns, selection);
     const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
         id: `section:${section.id}`,
         data: { source: 'canvas-section', sectionId: section.id, label: sectionName(section, index) } satisfies DragSource,
@@ -351,9 +415,6 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
     const { setNodeRef: setDropRef } = useDroppable({ id: `drop-section:${section.id}`, data: { target: 'section', sectionId: section.id, band } satisfies DropZone });
     const nodeRef = useMergedRef(setDragRef, setDropRef);
     const showBar = (target?.kind === 'section' || target?.kind === 'newSection') && target.band === band && target.index === index;
-
-    let cumulative = 0;
-    const boundaries = section.columns.slice(0, -1).map((c) => (cumulative += c.widthPct));
 
     return (
         <Box
@@ -395,18 +456,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                 />
             )}
             <div style={cssToStyle(sectionCss(section, theme))}>
-                <Box sx={{ position: 'relative' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-                        <tbody>
-                            <tr>
-                                {section.columns.map((column) => (
-                                    <ColumnView key={column.id} column={column} band={band} theme={theme} onlyColumn={section.columns.length === 1} />
-                                ))}
-                            </tr>
-                        </tbody>
-                    </table>
-                    {(selected || childSelected) && boundaries.map((left, i) => <ColumnResizer key={section.columns[i].id} section={section} index={i} leftPct={left} />)}
-                </Box>
+                <ColumnsRow ownerKind="section" ownerId={section.id} columns={section.columns} band={band} theme={theme} resizable={selected || childSelected} />
             </div>
         </Box>
     );

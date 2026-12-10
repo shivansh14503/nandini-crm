@@ -12,8 +12,11 @@ import { QUOTATION_FACTORY } from '../systemTemplates/types.js';
 import {
     blankDocument,
     blockName,
+    blocksIn,
     cellPartPrints,
+    cloneBlock,
     cloneSection,
+    COLUMNS_LIMITS,
     collectDocumentAssetKeys,
     createBlock,
     createSection,
@@ -554,6 +557,95 @@ describe('cell part separators and fallback text (CRM-370)', () => {
         assert.equal(documentSchema.safeParse(docWith([items])).success, false);
         items.props.columns[0].parts = [part('hsnCode', { separator: ' / ', fallback: 'n/a' })];
         assert.equal(documentSchema.safeParse(docWith([items])).success, true);
+    });
+});
+
+describe('Columns block: columns inside columns (CRM-404)', () => {
+    const text = (content: string): BlockOf<'text'> => ({ ...createBlock('text', QUOTATION_FACTORY), props: { content: rich([content]) } });
+    /** A Columns block with these blocks in its columns (two 50 / 50 columns when it has two). */
+    const columnsOf = (...blocks: Block[][]): BlockOf<'columns'> => {
+        const block = createBlock('columns', QUOTATION_FACTORY);
+        block.props.columns = blocks.map((inner, i) => ({ ...block.props.columns[i % 2], id: `c_${i}_${block.id}`, widthPct: 100 / blocks.length, blocks: inner }));
+        return block;
+    };
+
+    it('starts as two equal columns and takes one to four', () => {
+        const block = createBlock('columns', QUOTATION_FACTORY);
+        assert.deepEqual(block.props.columns.map((c) => [c.widthPct, c.blocks.length]), [[50, 0], [50, 0]]);
+        assert.equal(documentSchema.safeParse(docWith([block])).success, true);
+        assert.equal(documentSchema.safeParse(docWith([columnsOf([text('A box')])])).success, true, 'one column is a box');
+        assert.equal(documentSchema.safeParse(docWith([columnsOf([], [], [], [], [])])).success, false);
+        assert.equal(documentSchema.safeParse(docWith([columnsOf()])).success, false);
+    });
+
+    it(`nests ${COLUMNS_LIMITS.depth} levels deep (a section's columns are the first), in documents and saved blocks`, () => {
+        const twoDeep = columnsOf([columnsOf([text('Deepest')])]);
+        const threeDeep = columnsOf([twoDeep]);
+        assert.equal(documentSchema.safeParse(docWith([twoDeep])).success, true);
+        const refused = documentSchema.safeParse(docWith([threeDeep]));
+        assert.equal(refused.success, false);
+        assert.deepEqual(refused.error?.issues.map((i) => [i.path.join('.'), i.message]), [['body.0.columns.0.blocks.0', 'Columns can sit inside columns 3 levels deep at most.']]);
+        assert.equal(savedItemContentSchema.safeParse({ kind: 'block', block: twoDeep }).success, true);
+        assert.equal(savedItemContentSchema.safeParse({ kind: 'block', block: threeDeep }).success, false);
+        assert.equal(savedItemContentSchema.safeParse({ kind: 'section', section: createSection([100], [[threeDeep]]) }).success, false);
+    });
+
+    it('prints its columns side by side with their own widths and styles, blocks inside in order', () => {
+        const block = columnsOf([text('Left one'), text('Left two')], [columnsOf([text('Inner')])]);
+        block.props.columns[0].widthPct = 30;
+        block.props.columns[1].widthPct = 70;
+        block.props.columns[1].style = { background: '#f1f5f9', verticalAlign: 'bottom' };
+        const html = renderBlock(block, ctx, DEFAULT_THEME, pdf);
+        assert.match(html, /<td style="width:30%;vertical-align:top;">.*Left one.*Left two.*<\/td><td style="width:70%;vertical-align:bottom;background:#f1f5f9;">/);
+        assert.match(html, /<td style="width:70%[^>]*><div[^>]*><table[^>]*><tr><td style="width:100%;vertical-align:top;">.*Inner/);
+        assert.equal(html.match(/<table/g)?.length, 2);
+    });
+
+    it('counts as empty when nothing inside prints, so "Hide when empty" drops the whole group', () => {
+        const field = createBlock('field', QUOTATION_FACTORY);
+        field.props.path = 'quotation.otherRef';
+        const address = createBlock('address', QUOTATION_FACTORY);
+        const block = columnsOf([field], [columnsOf([address])]);
+        const blank = { quotation: { otherRef: '' } };
+        assert.match(renderBlock(block, blank, DEFAULT_THEME, pdf), /^<div style=""><table/, 'still a (blank) row of columns without the switch');
+        block.hideIfEmpty = true;
+        assert.equal(renderBlock(block, blank, DEFAULT_THEME, pdf), '');
+        assert.match(renderBlock(block, blank, DEFAULT_THEME, editor), /Other Reference/, 'the editor keeps its placeholders');
+        assert.match(renderBlock(block, { quotation: { otherRef: 'PO-7' } }, DEFAULT_THEME, pdf), /PO-7/);
+    });
+
+    it('checks the blocks inside against the registry and the band, and its own widths', () => {
+        const field = createBlock('field', QUOTATION_FACTORY);
+        field.props.path = 'quotation.nope';
+        const inner = columnsOf([createBlock('pageNumber', QUOTATION_FACTORY)], []);
+        inner.props.columns[0].widthPct = 80;
+        const doc = docWith([columnsOf([field], [inner])]);
+        assert.deepEqual(
+            validateDocumentRefs(doc, refs).map((i) => [i.path.join('.'), i.message]),
+            [
+                ['body.0.columns.0.blocks.0.props.columns.0.blocks.0.props.path', 'Unknown field "quotation.nope".'],
+                ['body.0.columns.0.blocks.0.props.columns.1.blocks.0', 'Column widths must add up to 100%.'],
+                ['body.0.columns.0.blocks.0.props.columns.1.blocks.0.props.columns.0.blocks.0', 'A pageNumber block can only be placed in the header or footer.'],
+            ],
+        );
+        const header = docWith([columnsOf([createBlock('pageNumber', QUOTATION_FACTORY)])], 'header');
+        assert.deepEqual(validateDocumentRefs(header, refs), []);
+        header.page.headerOn = 'firstPage';
+        assert.deepEqual(validateDocumentRefs(header, refs).map((i) => i.path.join('.')), ['header.0.columns.0.blocks.0.props.columns.0.blocks.0']);
+    });
+
+    it('is walked for images, and copied with new ids all the way down', () => {
+        const image = createBlock('image', QUOTATION_FACTORY);
+        image.props = { ...image.props, source: 'asset', assetKey: 'stamp-1' };
+        const block = columnsOf([text('Seal')], [columnsOf([image])]);
+        const doc = docWith([block]);
+        assert.deepEqual(collectDocumentAssetKeys(doc), ['stamp-1']);
+        assert.deepEqual(blocksIn(doc.body[0].columns).map((b) => b.type), ['columns', 'text', 'columns', 'image']);
+        const copy = cloneBlock(block) as BlockOf<'columns'>;
+        const ids = (b: Block): string[] => [b.id, ...(b.type === 'columns' ? b.props.columns.flatMap((c) => [c.id, ...c.blocks.flatMap(ids)]) : [])];
+        assert.equal(ids(copy).length, 7);
+        assert.equal(ids(copy).filter((id) => ids(block).includes(id)).length, 0);
+        assert.equal(renderBlock(copy, ctx, DEFAULT_THEME, pdf), renderBlock(block, ctx, DEFAULT_THEME, pdf));
     });
 });
 

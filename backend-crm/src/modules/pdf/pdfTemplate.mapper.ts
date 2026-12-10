@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PdfTemplate, PdfTemplateVersion } from '../../generated/prisma/client.js';
 import { text, toIso } from '../../utils/mappers.js';
-import { documentSchema, type PdfDocument } from './document/index.js';
+import { blocksIn, documentSchema, type PdfDocument } from './document/index.js';
 import type { Orientation, PageSize, PdfModule } from './pdf.types.js';
 import { ORIENTATIONS, PAGE_SIZES, PDF_MODULES } from './pdf.types.js';
 
@@ -113,7 +113,7 @@ export function documentSummary(json: string): string {
     const doc = parseStoredDocument(json);
     const digest = `sha256:${createHash('sha256').update(json).digest('hex').slice(0, 12)}`;
     if (!doc) return digest;
-    const blocks = (band: 'header' | 'body' | 'footer') => doc[band].reduce((n, s) => n + s.columns.reduce((m, c) => m + c.blocks.length, 0), 0);
+    const blocks = (band: 'header' | 'body' | 'footer') => doc[band].reduce((n, s) => n + blocksIn(s.columns).length, 0);
     const m = doc.page.margins;
     return `${digest} · ${doc.body.length} sections / ${blocks('body')} blocks (header ${blocks('header')}, footer ${blocks('footer')}) · margins ${m.top}/${m.right}/${m.bottom}/${m.left} mm`;
 }
