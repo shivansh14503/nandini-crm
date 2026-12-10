@@ -7,7 +7,7 @@
 --    here from the Closed Won opportunities already on file (their line serials, else the legacy one).
 --  • Form Builder: the built-in opportunity Tally Serial No row goes (start-up seeding no longer creates it).
 --
--- Must sort after every earlier migration (latest on main: 20270222090000_field_opens_record_in_new_tab).
+-- Must sort after every earlier migration (latest on main: 20270223100000_exchange_rate_two_decimals).
 BEGIN TRY
 
 BEGIN TRAN;

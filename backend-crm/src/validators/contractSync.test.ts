@@ -100,7 +100,7 @@ import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/syste
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
 import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySettings } from '../modules/currencies/currencies.setting.js';
-import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE } from '../modules/currencies/currency.catalog.js';
+import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate, SMALL_RATE_DECIMALS } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
 import * as WF from '../modules/workflows/workflow.constants.js';
 import * as RS from '../modules/report-schedules/schedule.core.js';
@@ -1029,6 +1029,8 @@ describe('backend ↔ frontend contract', { skip }, () => {
             CURRENCY_CATALOG: readonly { code: string; name: string; symbol: string }[];
             MAX_EXCHANGE_RATE: number;
             EXCHANGE_RATE_DECIMALS: number;
+            SMALL_RATE_DECIMALS: number;
+            roundRate: (value: number) => number;
         }>('lib/currencies.ts');
         assert.equal(frontend.BASE_CURRENCY, BASE_CURRENCY);
         assert.deepEqual(
@@ -1037,6 +1039,8 @@ describe('backend ↔ frontend contract', { skip }, () => {
         );
         assert.equal(frontend.MAX_EXCHANGE_RATE, MAX_EXCHANGE_RATE);
         assert.equal(frontend.EXCHANGE_RATE_DECIMALS, EXCHANGE_RATE_DECIMALS);
+        assert.equal(frontend.SMALL_RATE_DECIMALS, SMALL_RATE_DECIMALS);
+        for (const rate of [84.251234, 1, 0.999999, 0.0053219, 0.56789123, 1234.567]) assert.equal(frontend.roundRate(rate), roundRate(rate));
     });
     it('frontend types/autoAssignment.types.ts matches the auto-assignment setting and methods (AUT-02)', async () => {
         const frontend = await loadFrontend<{

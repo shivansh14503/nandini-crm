@@ -3,6 +3,7 @@ import { isValidPhoneNumber } from 'libphonenumber-js';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits.js';
 import { formatPersonName } from '../utils/personName.js';
 import { tallySerialIssue } from './tallySerial.js';
+import { normalizeFormattedText } from '../modules/pdf/document/formattedText.js';
 
 /**
  * Zod primitives ported from frontend-crm/src/validations/common.ts so the API enforces exactly what the forms
@@ -54,6 +55,18 @@ export const optionalLongText = () =>
         (value) => (value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value),
         z.string().trim().optional(),
     );
+
+/**
+ * Optional formatted long text (CRM-383: quotation Payment Terms / Terms & Condition descriptions): no character limit,
+ * the editor's HTML subset sanitized (anything else stripped), plain text as sent; empty → undefined.
+ */
+export const optionalFormattedText = () =>
+    z.preprocess((value) => {
+        if (value === null || value === undefined) return undefined;
+        if (typeof value !== 'string') return value;
+        const clean = normalizeFormattedText(value.trim());
+        return clean === '' ? undefined : clean;
+    }, z.string().optional());
 
 /** Required long text (e.g. a ticket's Problem Reported): no character limit. */
 export const requiredLongText = (field: string) =>

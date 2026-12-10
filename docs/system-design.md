@@ -1513,7 +1513,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `cache:lookups:nature-of-calls` | JSON | 1 h | lookups (plain read) | Seeded master list; TTL only |
 | `cache:lookups:form-configs:{all\|active}` | JSON, guarded ¹ | 1 h | `formConfig.service` | Whole form/dropdown configuration |
 | `cache:lookups:company-settings` | JSON (the `CompanySettings` row, or `null` = not set), guarded ¹ | 1 h | `companySettings.service` (opportunity / quotation saves, Admin › Company Details) | Company State for the GST split of line items; dropped after a save commits |
-| `cache:lookups:companies` | JSON (every `Company` row), guarded ¹ | 1 h | `company.service` (Admin › Company Details, quotation PDFs) | Principal and branch companies (CRM-195); dropped after a company write commits, together with the form configuration (the Issuing Company options) |
+| `cache:lookups:companies` | JSON (every `Company` row), guarded ¹ | 1 h | `company.service` (Admin › Company Details, quotation PDFs, the quotation form's Company field) | Principal and branch companies (CRM-195); dropped after a company write commits, together with the form configuration (the Issuing Company options). The quotation form's Company field offers the active companies read afresh each time the form opens (`useIssuingCompanyOptions`, CRM-381), in the Issuing Company dropdown's order, so a new branch shows at once for every user |
 | `cache:lookups:company-formats` | JSON (the `CompanyFormatSettings` row, or `null` = not customized), guarded ¹ | 1 h | `companyFormats.service` (API, PDF render, BullMQ workers) | Company display formats; dropped after a save or reset commits. Read through Redis rather than memoised in process, so a worker in another process sees a change on its next job |
 | `cache:lookups:settings:{key}` | JSON (the `ModuleSetting (company, key)` row with its version, or `null` = default), guarded ¹ | 1 h | `settings.service` (API and workers) | One company setting of the settings registry (§3.8); dropped after a save or reset commits |
 | `cache:address-master` / `cache:address-master:{country}` | JSON | 24 h | lookups (plain read) | Countries and states (seeded ISO data); TTL only |
@@ -3776,6 +3776,18 @@ descriptions, the follow-up history and the activity drawer use it too. PDFs pri
 and `overflow-wrap: break-word` on the page (and on the PDF builder canvas). New long text fields follow
 `.claude/rules/long-text-fields.md`.
 
+**Formatted long text (CRM-383).** The quotation's Payment Terms Description and Terms & Condition Description, and
+the dropdown templates that fill them (`meta.description` of `quote_payment_terms` / `quote_terms_template` options,
+Form Builder › Dropdowns), keep bold, italic, underline, strikethrough and bulleted / numbered lists. They are edited
+with `FormattedTextInput` (TipTap, `components/forms/FormattedTextInput.tsx`; `RhfFormattedTextField` in the quotation
+form): toolbar plus the usual shortcuts, 3 to 10 lines then scrolls, no limit. The value is a small HTML subset
+(`<p> <br> <strong> <em> <u> <s> <ul> <ol> <li>`, no attributes) defined in `pdf/document/formattedText.ts` (synced to
+`lib/pdf-document`): the API sanitizes it on save (`optionalFormattedText`, the option meta transform), anything else is
+stripped. Plain text (older values, imports, built-in templates) stays plain and still reads with its line breaks.
+`ClampedText` / `ReadOnlyField` show formatted text styled (clamped by height, 3 lines); the PDF Terms block prints it
+styled; everywhere text is expected (PDF field values, list exports, merge fields, the audit log, Copy) it reads as
+plain text with "•" / "1." list items.
+
 ### 8.12 Line items follow the Product Category (CRM-173)
 
 On a record with both a Product Category (`productCategory`, the shared `shared_product_category` dropdown the
@@ -4746,7 +4758,7 @@ contract-tested), `types/currency.types.ts`, `hooks/queries/useCurrencies.ts`.
   the rate quotations start with. INR is always offered. The fields are admin settings, not Form Builder fields.
 - **Rate sources** (`rateSources.ts`, 10 s timeout, no API key): Frankfurter v2 (`api.frankfurter.dev/v2/rates?base=INR`,
   central bank reference rates, free for any use) first; ExchangeRate-API's open endpoint (`open.er-api.com/v6/latest/INR`)
-  only for currencies the first didn't quote. Both give units per rupee; the CRM stores rupees per unit (6 decimals).
+  only for currencies the first didn't quote. Both give units per rupee; the CRM stores rupees per unit to 2 decimals (CRM-382; 6 for a currency worth less than ₹1, so its rate isn't rounded away). Fixed rates and rates fetched before CRM-382 read rounded the same way; the migration `20270223100000_exchange_rate_two_decimals` rounded saved quotations' rates.
   ExchangeRate-API's terms ask for the credit "Rates By Exchange Rate API" wherever its rates are shown: the admin page
   and the quotation's Exchange Rate hint link to it. It rate-limits heavy use (429 for 20 minutes); the CRM asks at most
   once per interval.
@@ -5348,4 +5360,4 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   opportunities (no longer its quotations'), one row per product and Tally Serial No, with a Tally Serial No column.
 - Contracts and Development Projects made from an opportunity take its first line item's serial (opportunity lookup
   `tallySerialNo`, `opportunityTallySerial`). The old opportunity value moved to the first line item (migration
-  `20270223090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.
+  `20270224090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.

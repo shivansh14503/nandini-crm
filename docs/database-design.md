@@ -438,7 +438,7 @@ required field for leads (closed leads have none).
 `leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
 billing (`invoiceNo`, `invoiceDate`; `tallySerialNo` is legacy since CRM-390: the serial is on each line item, the
 column keeps only the value of an opportunity that had no line item when migration
-`20270223090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`, default `No`) with
+`20270224090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`, default `No`) with
 `commissionAmount` (DECIMAL(18,2), required above 0 when `Yes`, NULL when `No`), `commissionType` (fixed `Self` /
 `Other` while `Yes`; not editable: always `Self` up to 1,000 and `Other` above, set by the API from the amount), the commission payee's bank details kept only
 while `Other` (`accountName`, `accountNo`, `bankName`, `ifscCode`, `panNumber`: the Organization columns' sizes and
@@ -493,7 +493,7 @@ quotation forms, the line items following it, Jira CRM-253; imports, and saves t
 opportunity's on create or relink; migration `20270105090000_quotation_product_category` added it and filled existing
 quotations from their opportunity, Jira CRM-190; `20270119090000_quotation_product_category_required` made its Form
 Builder field required by default, like the opportunity's),
-`currency` (ISO code, e.g. `INR`, `USD`; migration `20270204090000_quotation_exchange_rate` turned the old labels such as `US Dollar: $` into codes, CRM-291), `exchangeRate` (DECIMAL(18,6) NULL: rupees for one unit, 1 for INR; NULL on an older non-INR quotation; a quotation outside INR has no GST: lines at `0%`, `gstType` NULL), totals
+`currency` (ISO code, e.g. `INR`, `USD`; migration `20270204090000_quotation_exchange_rate` turned the old labels such as `US Dollar: $` into codes, CRM-291), `exchangeRate` (DECIMAL(18,6) NULL: rupees for one unit, 1 for INR; kept to 2 decimals, 6 below ₹1, since CRM-382 (migration `20270223100000_exchange_rate_two_decimals` rounded older ones); NULL on an older non-INR quotation; a quotation outside INR has no GST: lines at `0%`, `gstType` NULL), totals
 (same set as Opportunity), customer snapshot (`organizationName`/`Id`, `contact`/`Id`,
 `contactNumber`, `contactEmail`, `mailingName`, `gstNumber`), billing address (required) and shipping address (with city
 FKs), legacy alias columns (`status`, `quotationSubject`, `notes`, `termsAndConditions`), `customDataJson`,

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { LongTextInput } from '@/components/forms/LongTextInput';
+import { FormattedTextInput } from '@/components/forms/FormattedTextInput';
 import { ClampedText } from '@/components/common/ClampedText';
 import {
     Box,
@@ -782,9 +783,9 @@ function OptionRow({
                     sx={{ gridColumn: canEdit ? '2 / -1' : '1 / -1', minWidth: 0, pb: 0.5 }}
                 >
                     {canEdit ? (
-                        <LongTextInput
+                        // Keeps bold, italic, underline and lists (CRM-383): the quotation's description starts as written.
+                        <FormattedTextInput
                             label={`${descriptionField} for ${option.label}`}
-                            inputLabel="Description"
                             value={description}
                             onChange={(text) => {
                                 descriptionRef.current = text;
@@ -792,9 +793,6 @@ function OptionRow({
                             }}
                             onBlur={commitDescription}
                             disabled={busy}
-                            crmFieldStyle={false}
-                            size="small"
-                            sx={inputSx}
                             placeholder={`Text filled in the ${descriptionField} when ${option.label} is picked…`}
                         />
                     ) : savedDescription ? (

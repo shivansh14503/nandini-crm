@@ -22,6 +22,7 @@ export function expectedMergeFieldsFiles(): Record<string, string> {
         if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue;
         const source = readFileSync(path.join(MERGE_FIELDS_SRC, name), 'utf8')
             .replace(/from '\.\.\/\.\.\/company-formats\/core\/displayFormats\.js'/g, "from '../display-formats/displayFormats'")
+            .replace(/from '\.\.\/\.\.\/pdf\/document\/formattedText\.js'/g, "from '../pdf-document/formattedText'")
             .replace(/(from\s+'\.\/[\w-]+)\.js'/g, "$1'");
         files[name] = HEADER + source;
     }

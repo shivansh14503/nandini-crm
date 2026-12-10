@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import {
+    optionalFormattedText,
     optionalLongText,
     booleanQuery,
     createdWithinDaysQuery,
@@ -58,13 +59,13 @@ export const quotationInputSchema = z.preprocess(
             remarks: optionalLongText(),
             // Terms, payment terms and validation period are admin-relaxable (form configuration enforces them).
             termsAndCondition: optionalText('Terms & Condition', L.option),
-            termsAndConditionDescription: optionalLongText(),
+            termsAndConditionDescription: optionalFormattedText(),
             assignedTo: requiredText('Assigned Representative', L.username),
             company: requiredText('Company', L.option),
             validationPeriod: optionalText('Validation Period', 30),
             otherRef: optionalText('Other Ref.', L.shortText),
             paymentTerms: optionalText('Payment Terms', L.option),
-            paymentTermsDescription: optionalLongText(),
+            paymentTermsDescription: optionalFormattedText(),
             preparedFor: requiredText('Prepared For', L.organizationName),
             // Same field as the opportunity's (CRM-253): editable on every quotation form, and the lines follow it.
             // Not sent (imports, older API clients): a new quotation copies its opportunity's.

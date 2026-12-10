@@ -97,12 +97,20 @@ export const chargesGst = (currency: string | null | undefined): boolean => curr
 export const rupeeFactor = (currency: string | null | undefined, exchangeRate: number | null | undefined): number =>
     chargesGst(currency) ? 1 : typeof exchangeRate === 'number' && exchangeRate > 0 ? exchangeRate : 0;
 
-/** Rupees for one unit of a currency: more than 0, at most this, 6 decimals. Same limits as the API. */
+/** Rupees for one unit of a currency: more than 0, at most this, 2 decimals (6 below ₹1, CRM-382). Same limits as the API. */
 export const MAX_EXCHANGE_RATE = 1_000_000;
-export const EXCHANGE_RATE_DECIMALS = 6;
+export const EXCHANGE_RATE_DECIMALS = 2;
+/** A currency worth less than ₹1 (JPY, KRW, IDR…) keeps up to this many, so 2 decimals don't round its rate away. */
+export const SMALL_RATE_DECIMALS = 6;
 
-/** A rate rounded to the 6 decimals a quotation stores. */
-export const roundRate = (value: number): number => Math.round(value * 1e6) / 1e6;
+/** The decimals a rate is kept and shown to (CRM-382): 2, or 6 below ₹1. */
+export const rateDecimals = (rate: number): number => (Math.abs(rate) >= 1 ? EXCHANGE_RATE_DECIMALS : SMALL_RATE_DECIMALS);
+
+/** A rate rounded to the decimals a quotation keeps (`rateDecimals`). */
+export const roundRate = (value: number): number => {
+    const factor = 10 ** rateDecimals(value);
+    return Math.round(value * factor) / factor;
+};
 
 /** The GST a line of a quotation in another currency than INR is saved with (the API's NO_GST_RATE). */
 export const NO_GST_RATE = '0%';

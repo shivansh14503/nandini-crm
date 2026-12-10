@@ -928,7 +928,7 @@ model Opportunity {
 
   // Billing
   /// Legacy (CRM-390): the Tally Serial No moved to the line items. Kept, never written any more, for opportunities
-  /// saved before (see opportunity.tallySerials.ts and migration 20270223090000_line_item_tally_serials).
+  /// saved before (see opportunity.tallySerials.ts and migration 20270224090000_line_item_tally_serials).
   tallySerialNo String?   @db.NVarChar(30)
   invoiceNo     String?   @db.NVarChar(30)
   invoiceDate   DateTime? @db.Date

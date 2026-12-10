@@ -15,5 +15,9 @@ existing or new:
    Long unbroken text must wrap (`overflow-wrap`); PDFs print it in full.
 5. **Register it in the Form Builder** as a `textarea` field, like any new form field.
 
+Formatted long text (CRM-383: the quotation's Payment Terms / Terms & Condition descriptions and their dropdown
+templates) keeps bold, italic, underline and lists: edit it with `RhfFormattedTextField` / `FormattedTextInput`, store the
+sanitized HTML subset of `pdf/document/formattedText.ts`, and show it through `ClampedText` / `ReadOnlyField` as above.
+
 Short multi-line values that are not long text keep their limit and counter: street addresses, the public booking
 page's visitor message, the Out of office message. See `docs/system-design.md` §8.11.

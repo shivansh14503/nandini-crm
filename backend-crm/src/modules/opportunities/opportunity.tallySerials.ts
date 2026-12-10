@@ -7,7 +7,7 @@ import { tallySerialIssue } from '../../validators/tallySerial.js';
  *
  * - Each line item has its own Tally Serial No (9 digits starting with 7), picked from the organization's serials or
  *   typed (CRM-393). The opportunity-level field is gone; its old value moved to the first line item (migration
- *   20270223090000_line_item_tally_serials), or stays in `Opportunity.tallySerialNo` when there was no line.
+ *   20270224090000_line_item_tally_serials), or stays in `Opportunity.tallySerialNo` when there was no line.
  * - A line whose product has Tally Serial Required = Yes (Product Catalog, CRM-391) needs one when the opportunity is
  *   saved as Closed Won.
  * - While an opportunity is Closed Won, its line serials are stored on its organization (`OrganizationTallySerial`,
