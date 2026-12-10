@@ -16,6 +16,7 @@ import {
     PAGE_DIMENSIONS_MM,
     renderBlockContent,
     sectionCss,
+    sectionName,
     type Band,
     type Block,
     type Column,
@@ -27,6 +28,7 @@ import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '..
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';
 import { InlineTextEditor } from '../richtext/InlineTextEditor';
+import { CANVAS_SCROLL_ATTR, LAYER_HOVER_ATTR } from './canvasDom';
 import { cssToStyle, useMergedRef } from './cssToStyle';
 import { ElementTag, ElementToolbar } from './ElementToolbar';
 import { lineItemsMarkSx, useLineItemsCanvas } from './useLineItemsCanvas';
@@ -198,7 +200,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             {tableTools.ghostView}
             {gridTools.overlay}
             {gridTools.toolbar}
-            {selected && <ElementTag label={BLOCK_LABELS[block.type]} selected />}
+            {selected && <ElementTag label={block.name ?? BLOCK_LABELS[block.type]} selected />}
             {selected && !readOnly && !editing && (
                 <ElementToolbar
                     label={BLOCK_LABELS[block.type]}
@@ -248,6 +250,7 @@ const ColumnView = memo(function ColumnView({ column, band, theme, onlyColumn }:
     return (
         <td
             ref={setNodeRef}
+            data-column-id={column.id}
             style={{ ...style, position: 'relative', outline: selected ? `2px solid ${ACCENT}` : isOver && active ? '1px dashed #60a5fa' : undefined, outlineOffset: -2 }}
             onClick={(e) => {
                 e.stopPropagation();
@@ -342,7 +345,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
     const childSelected = Boolean(selection && selection.kind !== 'section' && section.columns.some((c) => c.id === selection.id || c.blocks.some((b) => b.id === selection.id)));
     const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
         id: `section:${section.id}`,
-        data: { source: 'canvas-section', sectionId: section.id, label: `Section ${index + 1}` } satisfies DragSource,
+        data: { source: 'canvas-section', sectionId: section.id, label: sectionName(section, index) } satisfies DragSource,
         disabled: readOnly,
     });
     const { setNodeRef: setDropRef } = useDroppable({ id: `drop-section:${section.id}`, data: { target: 'section', sectionId: section.id, band } satisfies DropZone });
@@ -355,6 +358,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
     return (
         <Box
             ref={nodeRef}
+            data-section-id={section.id}
             onClick={(e) => {
                 e.stopPropagation();
                 select({ kind: 'section', id: section.id });
@@ -370,11 +374,11 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
         >
             {showBar && <InsertBar />}
             <Box className="section-tag" sx={{ display: selected ? 'block' : 'none' }}>
-                <ElementTag label={`Section ${index + 1}`} selected={selected} />
+                <ElementTag label={sectionName(section, index)} selected={selected} />
             </Box>
             {selected && !readOnly && (
                 <ElementToolbar
-                    label={`Section ${index + 1}`}
+                    label={sectionName(section, index)}
                     handleRef={setActivatorNodeRef}
                     handleListeners={listeners}
                     handleAttributes={attributes}
@@ -385,7 +389,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                         });
                         if (id) select({ kind: 'section', id });
                     }}
-                    onSave={() => saveToLibrary({ kind: 'section', section }, `Section (${section.columns.length} column${section.columns.length > 1 ? 's' : ''})`)}
+                    onSave={() => saveToLibrary({ kind: 'section', section }, section.name ?? `Section (${section.columns.length} column${section.columns.length > 1 ? 's' : ''})`)}
                     onDelete={() => edit((d) => removeSection(d, section.id), { select: null })}
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
@@ -548,7 +552,7 @@ export function Canvas({ zoom }: { zoom: number }) {
 
     return (
         // `light` class: the canvas previews a printed page, so it keeps light-scheme colors in dark mode.
-        <Box onClick={onBackgroundClick} className="light" sx={{ colorScheme: 'light', color: 'text.primary', flex: 1, minWidth: 0, minHeight: { xs: '75vh', md: 0 }, overflow: 'auto', backgroundColor: '#e8edf3', backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '16px 16px', p: { xs: 2, md: 4 } }}>
+        <Box onClick={onBackgroundClick} className="light" {...{ [CANVAS_SCROLL_ATTR]: '' }} sx={{ colorScheme: 'light', color: 'text.primary', flex: 1, minWidth: 0, minHeight: { xs: '75vh', md: 0 }, overflow: 'auto', backgroundColor: '#e8edf3', backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '16px 16px', p: { xs: 2, md: 4 } }}>
             <Box
                 data-testid="pdf-canvas-page"
                 style={{ ...cssToStyle(bandBaseCss(doc.theme)), zoom }}
@@ -568,6 +572,8 @@ export function Canvas({ zoom }: { zoom: number }) {
                     '& table': { borderCollapse: 'collapse', width: '100%' },
                     '& p': { m: 0 },
                     '& img': { maxWidth: '100%' },
+                    // The item a Layers row points at.
+                    [`& [${LAYER_HOVER_ATTR}]`]: { outline: '2px solid #f59e0b !important', outlineOffset: '1px' },
                 }}
             >
                 {!headerInFlow && <BandView doc={doc} band="header" pageWidthMm={width} />}

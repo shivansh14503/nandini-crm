@@ -2906,6 +2906,21 @@ flowchart LR
   without GST have none). `convert.test.ts` checks the printed text matches the block for GST split / IGST / unknown /
   another currency, one or no bank account; the golden fixture `synthetic-turned-into-tables` is
   `synthetic-summary-blocks` converted.
+- **Layers panel and names (CRM-403):** the builder's left panel has a third tab, **Layers** (`panel/LayersTab.tsx`):
+  the page as an outline of Header / Body / Footer → sections → columns → blocks (a section with one column lists its
+  blocks directly). A row click selects the item and scrolls the page to it (`canvas/canvasDom.ts`; only the canvas
+  scrolls, so a phone stays on the panel), hovering a row outlines the item on the page, and the row of the item
+  selected on the page is highlighted and scrolled into view. Selecting never leaves the Layers tab
+  (`builderState` `tabAfter`); the row's Settings button opens Styling. Rows are draggables and droppables of the
+  builder's one `DndContext` with the same `DragSource` / `DropZone` data as the page, so a row drag moves sections
+  (also to another band) and blocks (also to another column or section) under the same band rules, and the insertion
+  line shows in the outline and on the page at once; the drag label now follows the pointer. Arrow keys walk the
+  rows (← / → close and open), Enter selects, F2 renames; the selected row has Settings, Rename, Duplicate and Delete.
+  Sections and blocks take an optional `name` (60 characters; `sectionName` / `blockName` in `document/defaults.ts`),
+  typed in a Layers row (double-click, F2 or the pencil) or in the Styling header; it shows in the outline, on the
+  page tag, in the breadcrumb and in version compare (a rename is a "name" change), follows copies, and is never
+  printed. A pre-built layout or a saved library item placed on the page is called by its own name. Blocks set to
+  hide when empty carry an eye mark, amber when the sample record leaves them empty.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

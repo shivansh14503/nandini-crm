@@ -11,6 +11,7 @@ import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 import { QUOTATION_FACTORY } from '../systemTemplates/types.js';
 import {
     blankDocument,
+    blockName,
     cellPartPrints,
     cloneSection,
     collectDocumentAssetKeys,
@@ -23,6 +24,7 @@ import {
     renderDocument,
     DOCUMENT_VERSION,
     savedItemContentSchema,
+    sectionName,
     upgradeBlock,
     upgradeDocument,
     upgradeLineItemColumns,
@@ -569,5 +571,23 @@ describe('helpers', () => {
         assert.notEqual(copy.columns[0].id, section.columns[0].id);
         assert.notEqual(copy.columns[0].blocks[0].id, section.columns[0].blocks[0].id);
         assert.equal(JSON.stringify(copy.columns[0].blocks[0].props), JSON.stringify(section.columns[0].blocks[0].props));
+    });
+
+    it('sections and blocks take a name that follows their copies; it is never printed (CRM-403)', () => {
+        const doc = blankDocument(QUOTATION_FACTORY);
+        const note = { ...createBlock('text', QUOTATION_FACTORY), name: 'Thank-you note', props: { content: rich(['Thank you']) } };
+        doc.body = [{ ...createSection([100], [[note]]), name: 'Closing' }];
+        const parsed = documentSchema.parse(doc);
+        assert.equal(parsed.body[0].name, 'Closing');
+        assert.equal(blockName(parsed.body[0].columns[0].blocks[0]), 'Thank-you note');
+        assert.equal(blockName({ ...note, name: undefined }), 'Text: Thank you');
+        assert.equal(sectionName(parsed.body[0], 0), 'Closing');
+        assert.equal(sectionName(createSection([100]), 2), 'Section 3');
+        const copy = cloneSection(parsed.body[0]);
+        assert.equal(copy.name, 'Closing');
+        assert.equal(copy.columns[0].blocks[0].name, 'Thank-you note');
+        const html = renderDocument(parsed, {}, { mode: 'pdf', assetSrc: () => null }).body;
+        assert.ok(html.includes('Thank you') && !html.includes('Closing') && !html.includes('Thank-you note'));
+        assert.equal(documentSchema.safeParse({ ...doc, body: [{ ...doc.body[0], name: 'x'.repeat(61) }] }).success, false);
     });
 });

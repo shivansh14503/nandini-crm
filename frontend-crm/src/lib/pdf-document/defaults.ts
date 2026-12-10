@@ -99,14 +99,18 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     table: 'Table',
 };
 
-/** Short human name of a block for layer labels, breadcrumbs and version comparisons ("Title: Quotation"). */
+/** Short human name of a block for layer labels, breadcrumbs and version comparisons: the name an admin gave it, else its type and text ("Title: Quotation"). */
 export function blockName(block: Block): string {
+    if (block.name) return block.name;
     if (block.type === 'title' || block.type === 'text') {
         const text = richTextPlain(block.props.content);
         return text ? `${BLOCK_LABELS[block.type]}: ${text.length > 28 ? `${text.slice(0, 28)}…` : text}` : BLOCK_LABELS[block.type];
     }
     return BLOCK_LABELS[block.type];
 }
+
+/** What a section is called in the Layers panel and in version comparisons: its name, else its place in the band ("Section 2"). */
+export const sectionName = (section: Pick<Section, 'name'>, index: number): string => section.name || `Section ${index + 1}`;
 
 const style = (s: Style = {}): Style => s;
 
@@ -363,6 +367,7 @@ export function cloneBlock(block: Block): Block {
 export function cloneSection(section: Section): Section {
     return {
         id: newId('s'),
+        ...(section.name ? { name: section.name } : {}),
         style: JSON.parse(JSON.stringify(section.style)) as Style,
         columns: section.columns.map((c) => ({ id: newId('c'), widthPct: c.widthPct, style: JSON.parse(JSON.stringify(c.style)) as Style, blocks: c.blocks.map(cloneBlock) })),
     };

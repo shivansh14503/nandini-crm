@@ -14,14 +14,16 @@ import {
     type DragEndEvent,
     type DragMoveEvent,
     type DragStartEvent,
+    type Modifier,
     type Over,
 } from '@dnd-kit/core';
 import { Box, Typography } from '@mui/material';
-import { BLOCK_LABELS, cloneBlock, cloneSection, createBlock, createSection, type Band, type Block, type BlockFactoryInput, type BlockType, type LineItemsDrop, type Section } from '@/lib/pdf-document';
+import { BLOCK_LABELS, createBlock, createSection, type Band, type Block, type BlockFactoryInput, type BlockType, type LineItemsDrop, type Section } from '@/lib/pdf-document';
 import type { PdfSavedItem } from '@/types/pdfTemplate.types';
 import { BLOCK_ICONS } from '../blockMeta';
 import { dropAt, lineItemsTable } from '../canvas/lineItemsDom';
-import { PREBUILT_LAYOUTS } from '../layouts';
+import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
+import { savedItemCopy } from '../savedItems';
 import { BAND_LABELS, blockAllowedIn, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlock, moveSection } from '../state/docOps';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { useLineItemsDrop } from '../state/useLineItemsDrop';
@@ -108,6 +110,13 @@ function pointerAt(active: Active, delta: { x: number; y: number }, activatorEve
 }
 
 const below = (rect: ClientRect, y: number) => y > rect.top + rect.height / 2;
+
+/** Keeps the drag label beside the pointer; it would otherwise sit at the top-left corner of the dragged item, far from the pointer on a wide block or row. */
+const labelAtPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+    if (!draggingNodeRect || !activatorEvent || !('clientX' in activatorEvent)) return transform;
+    const e = activatorEvent as PointerEvent;
+    return { ...transform, x: transform.x + e.clientX - draggingNodeRect.left + 12, y: transform.y + e.clientY - draggingNodeRect.top + 12 };
+};
 
 export function BuilderDnd({ children }: { children: React.ReactNode }) {
     const { doc, edit } = useBuilder();
@@ -207,7 +216,8 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
                 }
                 return;
             }
-            const block: Block = source.source === 'saved' && source.item.content.kind === 'block' ? cloneBlock(source.item.content.block) : createBlock(type, factory);
+            const saved = source.source === 'saved' ? savedItemCopy(source.item) : null;
+            const block: Block = saved?.kind === 'block' ? saved.block : createBlock(type, factory);
             if (drop.kind === 'block') edit((d) => void insertBlock(d, drop.columnId, drop.index, block), { select: { kind: 'block', id: block.id } });
             else edit((d) => insertSection(d, drop.band, drop.index, createSection([100], [[block]])), { select: { kind: 'block', id: block.id } });
             return;
@@ -231,8 +241,13 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         }
         let section: Section | null = null;
         if (source.source === 'palette-section') section = createSection(source.widths);
-        else if (source.source === 'layout') section = PREBUILT_LAYOUTS.find((l) => l.key === source.layoutKey)?.build(factory) ?? null;
-        else if (source.source === 'saved' && source.item.content.kind === 'section') section = cloneSection(source.item.content.section);
+        else if (source.source === 'layout') {
+            const layout = PREBUILT_LAYOUTS.find((l) => l.key === source.layoutKey);
+            section = layout ? buildLayout(layout, factory) : null;
+        } else if (source.source === 'saved') {
+            const saved = savedItemCopy(source.item);
+            section = saved.kind === 'section' ? saved.section : null;
+        }
         if (!section) return;
         const blocked = section.columns.flatMap((c) => c.blocks).find((b) => !blockAllowedIn(b.type, band));
         if (blocked) {
@@ -250,7 +265,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
             <DraggingContext.Provider value={active}>
                 <DropTargetContext.Provider value={target}>{children}</DropTargetContext.Provider>
             </DraggingContext.Provider>
-            <DragOverlay dropAnimation={null}>
+            <DragOverlay dropAnimation={null} modifiers={[labelAtPointer]}>
                 {overlay && (
                     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.6, borderRadius: '8px', backgroundColor: 'var(--crm-fill-blue-700)', color: '#fff', boxShadow: '0 6px 18px rgba(15,23,42,0.25)', pointerEvents: 'none' }}>
                         {overlay.icon}

@@ -87,4 +87,15 @@ describe('diffDocuments (version compare, CRM-367)', () => {
         next.body[0].style = { background: '#f1f5f9' };
         assert.deepEqual(brief(doc, next), ['Body changed Section 1 (2 columns) (columns, style)']);
     });
+
+    it('calls sections and blocks by the names an admin gave them, and reports a rename (CRM-403)', () => {
+        const doc = baseDoc();
+        const next = clone(doc);
+        next.body[0].name = 'Parties';
+        next.body[0].columns[1].blocks[0].name = 'Bill to';
+        assert.deepEqual(brief(doc, next), ['Body changed Parties (section 1, 2 columns) (name)', 'Body changed Bill to (name)']);
+        const moved = clone(next);
+        moved.body.reverse();
+        assert.deepEqual(brief(next, moved), ['Body moved Parties (section 2, 2 columns) (was section 1)']);
+    });
 });

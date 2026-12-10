@@ -11,7 +11,11 @@ import { selectionExists, type Selection } from './docOps';
  * immer, so untouched sections / blocks keep their identity and memoised canvas views don't re-render.
  */
 
-export type PanelTab = 'contents' | 'styling';
+/** Left panel tabs. Layers stays open while items are selected (on the page or in its outline); the other two follow the selection. */
+export type PanelTab = 'contents' | 'layers' | 'styling';
+
+/** The tab after a selection change that would open `wanted`: the Layers outline is never closed by selecting. */
+const tabAfter = (current: PanelTab, wanted: PanelTab): PanelTab => (current === 'layers' ? 'layers' : wanted);
 
 /**
  * The part of the selected block being worked on: a Line items column (`key` = column key, CRM-370) or a Table cell
@@ -63,7 +67,7 @@ function reducer(state: State, action: Action): State {
         case 'edit': {
             const next = produce(state.doc, action.recipe);
             const selection = action.select !== undefined ? action.select : keepSelection(next, state.selection);
-            if (next === state.doc) return action.select !== undefined ? { ...state, selection, focusedItem: keepFocus(state.focusedItem, selection), panelTab: selection ? 'styling' : state.panelTab } : state;
+            if (next === state.doc) return action.select !== undefined ? { ...state, selection, focusedItem: keepFocus(state.focusedItem, selection), panelTab: selection ? tabAfter(state.panelTab, 'styling') : state.panelTab } : state;
             const now = Date.now();
             const coalesce = Boolean(action.coalesceKey && state.lastEdit && state.lastEdit.key === action.coalesceKey && now - state.lastEdit.at < COALESCE_MS);
             return {
@@ -73,7 +77,7 @@ function reducer(state: State, action: Action): State {
                 focusedItem: keepFocus(state.focusedItem, selection),
                 // Back to Contents only when this edit removed the selected item. A document-level edit (page margins,
                 // theme, company details) has no selection and must leave the Styling tab open (CRM-332).
-                panelTab: action.select ? 'styling' : state.selection && !selection ? 'contents' : state.panelTab,
+                panelTab: action.select ? tabAfter(state.panelTab, 'styling') : state.selection && !selection ? tabAfter(state.panelTab, 'contents') : state.panelTab,
                 past: coalesce ? state.past : [...state.past, state.doc].slice(-HISTORY_LIMIT),
                 future: [],
                 lastEdit: action.coalesceKey ? { key: action.coalesceKey, at: now } : null,
@@ -86,10 +90,10 @@ function reducer(state: State, action: Action): State {
                 selection: action.selection,
                 focusedItem: keepFocus(state.focusedItem, action.selection),
                 editingBlockId: action.selection?.kind === 'block' && action.selection.id === state.editingBlockId ? state.editingBlockId : null,
-                panelTab: action.selection ? 'styling' : 'contents',
+                panelTab: tabAfter(state.panelTab, action.selection ? 'styling' : 'contents'),
             };
         case 'editText':
-            return { ...state, editingBlockId: action.blockId, ...(action.blockId ? { selection: { kind: 'block', id: action.blockId } as Selection, panelTab: 'styling' as PanelTab } : {}) };
+            return { ...state, editingBlockId: action.blockId, ...(action.blockId ? { selection: { kind: 'block', id: action.blockId } as Selection, panelTab: tabAfter(state.panelTab, 'styling') } : {}) };
         case 'focusItem': {
             const selection: Selection = { kind: 'block', id: action.blockId };
             const sameBlock = state.selection?.kind === 'block' && state.selection.id === action.blockId;
@@ -98,7 +102,7 @@ function reducer(state: State, action: Action): State {
                 selection: sameBlock ? state.selection : selection,
                 editingBlockId: sameBlock ? state.editingBlockId : null,
                 focusedItem: action.key ? { blockId: action.blockId, key: action.key } : null,
-                panelTab: 'styling',
+                panelTab: tabAfter(state.panelTab, 'styling'),
             };
         }
         case 'panelTab':

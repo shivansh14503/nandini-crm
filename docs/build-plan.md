@@ -1457,6 +1457,28 @@ plus per-line GST that adds up to the totals; old blocks kept with "Turn into ta
       when their fields are empty or zero; labels with their own colour and weight; the totals' GST lines as a list
       (CRM-374, 2026-12-09; system design §6). Phase 2 done.
 
+The owner approved **Phases 3 to 7** on 2026-12-10 (epic CRM-402), on the plan's default answers (Contracts as the
+next module, English with a fixed set of fonts, footer variants in Phase 6, everyone with the permission edits and
+locks come in Phase 7, phones get preview, settings and the Layers panel while full drag and drop starts at tablets).
+
+Phase 3, builder experience:
+
+- [x] Layers panel: the page as an outline in the left panel (select, drag to move sections and blocks, rename,
+      duplicate, delete, hidden-when-empty marks); names for sections and blocks; the drag label follows the pointer
+      (CRM-403, 2026-12-10; system design §6).
+- [ ] Columns inside columns (a Columns block, up to 3 levels).
+- [ ] Drag to reorder a section's columns; Alt + arrow moves the selection; touch drags after a short press.
+- [ ] Multi-select (Shift + click) to move, style or delete together; copy and paste between templates.
+- [ ] Padding / margin handles, image resize by its corners, widths snapping to 5%.
+- [ ] Live PDF pane beside the canvas.
+
+Phase 4, design system: fonts for headings and body; brand palette; named text styles; the issuing company's logo,
+colours and seal. Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
+preflight panel. Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break
+controls; first / last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import /
+export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
+Contracts; bookmarks, title and author in the PDF.
+
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)
 
 Tickets under the Opportunities epic (CRM-25), raised by the sales team.

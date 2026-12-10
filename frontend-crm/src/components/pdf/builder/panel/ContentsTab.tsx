@@ -10,8 +10,6 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import {
     BLOCK_LABELS,
-    cloneBlock,
-    cloneSection,
     createBlock,
     createSection,
     SECTION_PRESETS,
@@ -26,7 +24,8 @@ import type { PdfSavedItem } from '@/types/pdfTemplate.types';
 import { ConfirmDeleteDialog, EmptyState, errorMessage } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_DESCRIPTIONS, BLOCK_GROUPS, BLOCK_ICONS } from '../blockMeta';
 import type { DragSource } from '../dnd/BuilderDnd';
-import { PREBUILT_LAYOUTS } from '../layouts';
+import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
+import { savedItemCopy } from '../savedItems';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, blockAllowedIn, findBlock, findColumn, findSection, insertBlock, insertSection } from '../state/docOps';
 
@@ -175,7 +174,7 @@ function SectionsPanel({ factory, disabled }: { factory: BlockFactoryInput; disa
                             data={{ source: 'layout', layoutKey: layout.key, label: layout.label }}
                             title={`Goes in the ${BAND_LABELS[layout.band].toLowerCase()}`}
                             disabled={disabled}
-                            onActivate={() => appendSection(layout.build(factory), layout.band)}
+                            onActivate={() => appendSection(buildLayout(layout, factory), layout.band)}
                             sx={{ height: 'auto', flexDirection: 'row', justifyContent: 'flex-start', p: 1.25, gap: 1.25 }}
                         >
                             <ViewWeekOutlinedIcon sx={{ color: 'var(--crm-text-blue-700)', fontSize: 22 }} />
@@ -212,7 +211,11 @@ function SavedPanel({ disabled }: { disabled: boolean }) {
         return <EmptyState icon={<BookmarksOutlinedIcon />} title="No saved items yet" description="Select a section or block on the page and click the bookmark icon to save it here. Saved items are shared by all quotation templates." />;
     }
 
-    const insert = (item: PdfSavedItem) => (item.content.kind === 'section' ? appendSection(cloneSection(item.content.section)) : appendBlock(cloneBlock(item.content.block)));
+    const insert = (item: PdfSavedItem) => {
+        const copy = savedItemCopy(item);
+        if (copy.kind === 'section') appendSection(copy.section);
+        else appendBlock(copy.block);
+    };
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>

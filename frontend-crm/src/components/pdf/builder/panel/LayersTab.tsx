@@ -1,0 +1,504 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
+import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import UnfoldLessRoundedIcon from '@mui/icons-material/UnfoldLessRounded';
+import UnfoldMoreRoundedIcon from '@mui/icons-material/UnfoldMoreRounded';
+import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
+import WebAssetOutlinedIcon from '@mui/icons-material/WebAssetOutlined';
+import { BANDS, BLOCK_LABELS, blockName, renderBlockContent, sectionName, type Band, type Block, type Column, type Section } from '@/lib/pdf-document';
+import { DragHandle } from '@/components/settings/form-customization/builderUi';
+import { BLOCK_ICONS } from '../blockMeta';
+import { markOnCanvas, scrollCanvasTo, scrollInside } from '../canvas/canvasDom';
+import { useMergedRef } from '../canvas/cssToStyle';
+import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
+import { useBuilder, useBuilderEnv } from '../state/builderState';
+import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, findColumn, removeSelected, type Selection } from '../state/docOps';
+import { isTyping } from '../state/keyboard';
+import { RenameInput } from './RenameInput';
+
+/**
+ * "Layers" tab (CRM-403): the page as an outline of header / body / footer → sections → columns → blocks. A row
+ * selects its item on the page, drags to move it (the same drag and drop as on the page: sections between bands,
+ * blocks between columns), and renames it. A section with one column lists its blocks directly.
+ */
+
+interface TreeApi {
+    collapsed: ReadonlySet<string>;
+    toggle: (key: string) => void;
+    /** Id of the section / block whose name is being typed. */
+    renaming: string | null;
+    setRenaming: (id: string | null) => void;
+}
+
+const TreeContext = createContext<TreeApi | null>(null);
+const useTree = (): TreeApi => useContext(TreeContext) as TreeApi;
+
+const bandKey = (band: Band): string => `band:${band}`;
+const INDENT = 14;
+const indentOf = (depth: number): number => 6 + depth * INDENT;
+
+/** Where a dragged item would land, drawn between rows. */
+function InsertLine({ depth }: { depth: number }) {
+    return (
+        <Box aria-hidden sx={{ position: 'relative', height: 0 }}>
+            <Box sx={{ position: 'absolute', left: indentOf(depth) + 20, right: 8, top: -1.5, height: 3, borderRadius: 2, backgroundColor: 'var(--mui-palette-primary-main)', pointerEvents: 'none', zIndex: 2 }} />
+        </Box>
+    );
+}
+
+function EmptyRow({ depth, text }: { depth: number; text: string }) {
+    return <Typography sx={{ pl: `${indentOf(depth) + 46}px`, pr: 1, py: 0.5, fontSize: '0.72rem', fontStyle: 'italic', color: 'var(--mui-palette-text-muted)' }}>{text}</Typography>;
+}
+
+function RowAction({ title, onClick, danger, children }: { title: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+    return (
+        <Tooltip title={title} arrow>
+            <IconButton
+                size="small"
+                aria-label={title}
+                tabIndex={-1}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onClick();
+                }}
+                sx={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: '6px',
+                    color: 'var(--crm-text-blue-700)',
+                    '&:hover': danger ? { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' } : { backgroundColor: 'var(--mui-palette-background-paper)' },
+                }}
+            >
+                {children}
+            </IconButton>
+        </Tooltip>
+    );
+}
+
+interface RowProps {
+    depth: number;
+    label: string;
+    /** Quieter text after the label ("2 columns", "55%"). */
+    detail?: string;
+    icon: React.ReactNode;
+    /** What the row selects on the page; a band selects nothing. */
+    selection?: Selection;
+    /** The row's key in the collapsed set; a row without one has nothing under it. */
+    openKey?: string;
+    /** The name an admin gave the item ('' when none): set on rows that can be renamed. */
+    name?: string;
+    canDuplicate?: boolean;
+    /** Drag wiring of a row that can be moved. */
+    drag?: { setNodeRef: (node: HTMLElement | null) => void; onPointerDown?: React.PointerEventHandler; dragging: boolean };
+    /** Something is being dragged onto the row. */
+    dropHere?: boolean;
+    marks?: React.ReactNode;
+}
+
+function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicate, drag, dropHere, marks }: RowProps) {
+    const { selection: current, select, edit, setPanelTab } = useBuilder();
+    const { readOnly } = useBuilderEnv();
+    const { collapsed, toggle, renaming, setRenaming } = useTree();
+    const active = useActiveDrag();
+    const ref = useRef<HTMLDivElement | null>(null);
+    const selected = Boolean(selection && current?.kind === selection.kind && current.id === selection.id);
+    const open = openKey ? !collapsed.has(openKey) : undefined;
+    const renameable = name !== undefined && !readOnly;
+    const typing = Boolean(selection && renaming === selection.id && renameable);
+
+    // The row of the item selected on the page comes into view (only the outline scrolls, never the window).
+    useEffect(() => {
+        if (selected && ref.current) scrollInside(ref.current, ref.current.closest<HTMLElement>('[role="tree"]'), 8);
+    }, [selected]);
+
+    const setRef = useCallback(
+        (node: HTMLDivElement | null) => {
+            ref.current = node;
+            drag?.setNodeRef(node);
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- dnd-kit's setNodeRef is stable
+        [drag?.setNodeRef],
+    );
+
+    const duplicate = () => {
+        if (!selection) return;
+        let id: string | null = null;
+        edit((d) => {
+            id = selection.kind === 'section' ? duplicateSection(d, selection.id) : selection.kind === 'block' ? duplicateBlock(d, selection.id) : null;
+        });
+        if (id) select({ kind: selection.kind, id });
+    };
+
+    return (
+        <Box
+            ref={setRef}
+            role="treeitem"
+            aria-level={depth + 1}
+            aria-selected={selection ? selected : undefined}
+            aria-expanded={open}
+            aria-label={label}
+            tabIndex={selected || (!current && depth === 0 && openKey === bandKey('header')) ? 0 : -1}
+            data-open-key={openKey}
+            data-rename-id={renameable && selection ? selection.id : undefined}
+            onPointerDown={typing ? undefined : drag?.onPointerDown}
+            onClick={() => {
+                if (!selection) {
+                    if (openKey) toggle(openKey);
+                    return;
+                }
+                select(selection);
+                scrollCanvasTo(selection);
+            }}
+            onDoubleClick={() => renameable && selection && setRenaming(selection.id)}
+            onMouseEnter={() => selection && !active && markOnCanvas(selection)}
+            onMouseLeave={() => markOnCanvas(null)}
+            sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.25,
+                minHeight: 34,
+                pl: `${indentOf(depth)}px`,
+                pr: 0.5,
+                mx: 0.5,
+                borderRadius: '6px',
+                cursor: 'pointer',
+                userSelect: 'none',
+                opacity: drag?.dragging ? 0.4 : 1,
+                color: selected ? 'var(--crm-text-blue-900)' : 'var(--crm-slate-700)',
+                backgroundColor: selected ? 'var(--mui-palette-primary-soft)' : dropHere ? 'var(--mui-palette-background-hover)' : 'transparent',
+                outline: dropHere ? '1px dashed var(--crm-blue-300)' : 'none',
+                outlineOffset: -1,
+                '&:hover': selected ? {} : { backgroundColor: 'var(--mui-palette-background-hover)' },
+                '&:focus-visible': { outline: '2px solid var(--mui-palette-primary-main)', outlineOffset: -2 },
+            }}
+        >
+            {openKey ? (
+                <IconButton
+                    size="small"
+                    aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+                    tabIndex={-1}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        toggle(openKey);
+                    }}
+                    sx={{ width: 22, height: 22, flexShrink: 0, color: 'inherit' }}
+                >
+                    <ChevronRightRoundedIcon sx={{ fontSize: 18, transition: 'transform 120ms', transform: open ? 'rotate(90deg)' : 'none' }} />
+                </IconButton>
+            ) : (
+                <Box sx={{ width: 22, flexShrink: 0 }} />
+            )}
+            {drag ? <DragHandle disabled={readOnly} title={readOnly ? undefined : 'Drag to move'} /> : <Box sx={{ width: 22, flexShrink: 0 }} />}
+            <Box sx={{ display: 'flex', flexShrink: 0, color: selected ? 'var(--crm-text-blue-700)' : 'var(--mui-palette-text-secondary)', '& svg': { fontSize: 16 } }}>{icon}</Box>
+            {typing && selection ? (
+                <RenameInput
+                    selection={selection}
+                    name={name ?? ''}
+                    placeholder={label}
+                    onDone={() => {
+                        setRenaming(null);
+                        // Back to the row, so the arrow keys and F2 keep working.
+                        ref.current?.focus();
+                    }}
+                />
+            ) : (
+                <Typography noWrap title={label} sx={{ flex: 1, minWidth: 0, pl: 0.5, fontSize: '0.8rem', fontWeight: selected || depth === 0 ? 700 : 500 }}>
+                    {label}
+                    {detail && (
+                        <Box component="span" sx={{ ml: 0.75, fontSize: '0.7rem', fontWeight: 500, color: 'var(--mui-palette-text-muted)' }}>
+                            {detail}
+                        </Box>
+                    )}
+                </Typography>
+            )}
+            {!typing && marks}
+            {selected && !typing && selection && (
+                <Box sx={{ display: 'flex', flexShrink: 0 }}>
+                    <RowAction title="Settings" onClick={() => setPanelTab('styling')}>
+                        <TuneRoundedIcon sx={{ fontSize: 16 }} />
+                    </RowAction>
+                    {renameable && (
+                        <RowAction title="Rename (F2)" onClick={() => setRenaming(selection.id)}>
+                            <EditOutlinedIcon sx={{ fontSize: 15 }} />
+                        </RowAction>
+                    )}
+                    {canDuplicate && !readOnly && (
+                        <RowAction title="Duplicate (Ctrl+D)" onClick={duplicate}>
+                            <ContentCopyOutlinedIcon sx={{ fontSize: 14 }} />
+                        </RowAction>
+                    )}
+                    {!readOnly && (
+                        <RowAction title="Delete" danger onClick={() => edit((d) => removeSelected(d, selection), { select: null })}>
+                            <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
+                        </RowAction>
+                    )}
+                </Box>
+            )}
+        </Box>
+    );
+}
+
+// ─── Blocks ─────────────────────────────────────────────────────────────────────
+
+function BlockNode({ block, column, index, depth }: { block: Block; column: Column; index: number; depth: number }) {
+    const { doc } = useBuilder();
+    const { context, renderOptions, readOnly } = useBuilderEnv();
+    const { renaming } = useTree();
+    const target = useDropTarget();
+    const active = useActiveDrag();
+    const { listeners, setNodeRef: setDragRef } = useDraggable({
+        id: `layer-block:${block.id}`,
+        data: { source: 'canvas-block', blockId: block.id, blockType: block.type } satisfies DragSource,
+        disabled: readOnly || renaming === block.id,
+    });
+    const { setNodeRef: setDropRef } = useDroppable({ id: `layer-drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id, blockType: block.type } satisfies DropZone });
+    const showLine = target?.kind === 'block' && target.columnId === column.id && target.index === index;
+    // Only a block that hides when empty is rendered here, to tell whether this record leaves it empty.
+    const emptyNow = useMemo(() => Boolean(block.hideIfEmpty) && renderBlockContent(block, context, doc.theme, renderOptions).empty, [block, context, doc.theme, renderOptions]);
+    const Icon = BLOCK_ICONS[block.type];
+
+    return (
+        <Box ref={setDropRef}>
+            {showLine && <InsertLine depth={depth} />}
+            <Row
+                depth={depth}
+                label={blockName(block)}
+                detail={block.name ? BLOCK_LABELS[block.type] : undefined}
+                icon={<Icon />}
+                selection={{ kind: 'block', id: block.id }}
+                name={block.name ?? ''}
+                canDuplicate
+                drag={{ setNodeRef: setDragRef, onPointerDown: listeners?.onPointerDown as React.PointerEventHandler | undefined, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
+                marks={
+                    block.hideIfEmpty ? (
+                        <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
+                            <VisibilityOffOutlinedIcon aria-label="Hides when empty" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: emptyNow ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-muted)' }} />
+                        </Tooltip>
+                    ) : undefined
+                }
+            />
+        </Box>
+    );
+}
+
+/** The blocks of a column, with the line where a dragged block would land. */
+function BlockList({ column, depth }: { column: Column; depth: number }) {
+    const target = useDropTarget();
+    const endLine = target?.kind === 'block' && target.columnId === column.id && target.index === column.blocks.length;
+    return (
+        <>
+            {column.blocks.map((block, i) => (
+                <BlockNode key={block.id} block={block} column={column} index={i} depth={depth} />
+            ))}
+            {column.blocks.length === 0 && <EmptyRow depth={depth} text="No blocks" />}
+            {endLine && <InsertLine depth={depth} />}
+        </>
+    );
+}
+
+// ─── Columns ────────────────────────────────────────────────────────────────────
+
+function ColumnNode({ column, index, depth }: { column: Column; index: number; depth: number }) {
+    const { collapsed } = useTree();
+    const active = useActiveDrag();
+    const { setNodeRef, isOver } = useDroppable({ id: `layer-drop-column:${column.id}`, data: { target: 'column', columnId: column.id } satisfies DropZone });
+    const open = !collapsed.has(column.id);
+    return (
+        <Box ref={setNodeRef} role="group">
+            <Row
+                depth={depth}
+                label={`Column ${index + 1}`}
+                detail={`${Math.round(column.widthPct)}%`}
+                icon={<CropPortraitOutlinedIcon />}
+                selection={{ kind: 'column', id: column.id }}
+                openKey={column.id}
+                dropHere={isOver && Boolean(active) && !open}
+            />
+            {open && <BlockList column={column} depth={depth + 1} />}
+        </Box>
+    );
+}
+
+// ─── Sections ───────────────────────────────────────────────────────────────────
+
+function SectionNode({ section, band, index }: { section: Section; band: Band; index: number }) {
+    const { readOnly } = useBuilderEnv();
+    const { collapsed, renaming } = useTree();
+    const target = useDropTarget();
+    const active = useActiveDrag();
+    const single = section.columns.length === 1;
+    const { listeners, setNodeRef: setDragRef } = useDraggable({
+        id: `layer-section:${section.id}`,
+        data: { source: 'canvas-section', sectionId: section.id, label: sectionName(section, index) } satisfies DragSource,
+        disabled: readOnly || renaming === section.id,
+    });
+    const { setNodeRef: setSectionDrop } = useDroppable({ id: `layer-drop-section:${section.id}`, data: { target: 'section', sectionId: section.id, band } satisfies DropZone });
+    // With one column its blocks are listed directly under the section, so the whole section takes dropped blocks.
+    const { setNodeRef: setColumnDrop, isOver: overColumn } = useDroppable({ id: `layer-drop-only-column:${section.id}`, data: { target: 'column', columnId: section.columns[0].id } satisfies DropZone, disabled: !single });
+    const dropRef = useMergedRef(setSectionDrop, setColumnDrop);
+    const open = !collapsed.has(section.id);
+    const showLine = (target?.kind === 'section' || target?.kind === 'newSection') && target.band === band && target.index === index;
+
+    return (
+        <Box ref={dropRef} role="group">
+            {showLine && <InsertLine depth={1} />}
+            <Row
+                depth={1}
+                label={sectionName(section, index)}
+                detail={single ? undefined : `${section.columns.length} columns`}
+                icon={<ViewWeekOutlinedIcon />}
+                selection={{ kind: 'section', id: section.id }}
+                openKey={section.id}
+                name={section.name ?? ''}
+                canDuplicate
+                drag={{ setNodeRef: setDragRef, onPointerDown: listeners?.onPointerDown as React.PointerEventHandler | undefined, dragging: active?.source === 'canvas-section' && active.sectionId === section.id }}
+                dropHere={single && overColumn && Boolean(active) && !open}
+            />
+            {open && (single ? <BlockList column={section.columns[0]} depth={2} /> : section.columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} depth={2} />))}
+        </Box>
+    );
+}
+
+// ─── Bands ──────────────────────────────────────────────────────────────────────
+
+function BandNode({ band }: { band: Band }) {
+    const { doc } = useBuilder();
+    const { collapsed } = useTree();
+    const target = useDropTarget();
+    const active = useActiveDrag();
+    const { setNodeRef, isOver } = useDroppable({ id: `layer-drop-band:${band}`, data: { target: 'band', band } satisfies DropZone });
+    const sections = doc[band];
+    const open = !collapsed.has(bandKey(band));
+    const endLine = (target?.kind === 'section' || target?.kind === 'newSection') && target.band === band && target.index === sections.length;
+    const pages = band === 'body' ? undefined : band === 'header' && doc.page.headerOn === 'firstPage' ? 'first page only' : 'every page';
+
+    return (
+        <Box ref={setNodeRef} role="group" sx={{ pb: 0.5 }}>
+            <Row depth={0} label={BAND_LABELS[band]} detail={pages} icon={<WebAssetOutlinedIcon />} openKey={bandKey(band)} dropHere={isOver && Boolean(active) && (!open || sections.length === 0)} />
+            {open && sections.map((section, i) => <SectionNode key={section.id} section={section} band={band} index={i} />)}
+            {open && sections.length === 0 && <EmptyRow depth={1} text="No sections" />}
+            {open && endLine && sections.length > 0 && <InsertLine depth={1} />}
+        </Box>
+    );
+}
+
+// ─── Tab ────────────────────────────────────────────────────────────────────────
+
+/** The rows above an item that must be open for it to show. */
+function ancestorKeys(doc: ReturnType<typeof useBuilder>['doc'], selection: Selection): string[] {
+    if (selection.kind === 'section') {
+        const band = BANDS.find((b) => doc[b].some((s) => s.id === selection.id));
+        return band ? [bandKey(band)] : [];
+    }
+    const at = selection.kind === 'column' ? findColumn(doc, selection.id) : findBlock(doc, selection.id);
+    if (!at) return [];
+    return selection.kind === 'block' ? [bandKey(at.band), at.section.id, at.column.id] : [bandKey(at.band), at.section.id];
+}
+
+export function LayersTab() {
+    const { doc, selection } = useBuilder();
+    const { readOnly } = useBuilderEnv();
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+    const [renaming, setRenaming] = useState<string | null>(null);
+    const treeRef = useRef<HTMLDivElement>(null);
+
+    const toggle = useCallback((key: string) => {
+        // A row that closes under the pointer gets no mouse-leave, so its outline on the page is cleared here.
+        markOnCanvas(null);
+        setCollapsed((prev) => {
+            const next = new Set(prev);
+            if (!next.delete(key)) next.add(key);
+            return next;
+        });
+    }, []);
+    const tree = useMemo<TreeApi>(() => ({ collapsed, toggle, renaming, setRenaming }), [collapsed, toggle, renaming]);
+
+    // Selecting an item (on the page too) opens the rows above it. Keyed on the selection alone, so a row above the
+    // selected item can still be collapsed afterwards.
+    const docRef = useRef(doc);
+    useEffect(() => {
+        docRef.current = doc;
+    });
+    useEffect(() => {
+        if (!selection) return;
+        const keys = ancestorKeys(docRef.current, selection);
+        setCollapsed((prev) => (keys.some((key) => prev.has(key)) ? new Set([...prev].filter((key) => !keys.includes(key))) : prev));
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection's kind and id say when it changed
+    }, [selection?.kind, selection?.id]);
+
+    useEffect(() => () => markOnCanvas(null), []);
+
+    const collapseAll = () => setCollapsed(new Set(BANDS.flatMap((band) => doc[band].flatMap((section) => [section.id, ...section.columns.map((c) => c.id)]))));
+
+    /** Arrow keys walk the rows, → / ← open and close, Enter selects, F2 renames. */
+    const onKeyDown = (e: React.KeyboardEvent) => {
+        if (isTyping(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
+        const row = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+        if (!row || !treeRef.current) return;
+        const rows = [...treeRef.current.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+        const i = rows.indexOf(row);
+        const expanded = row.getAttribute('aria-expanded');
+        const openKey = row.dataset.openKey;
+        if (e.key === 'ArrowDown') rows[i + 1]?.focus();
+        else if (e.key === 'ArrowUp') rows[i - 1]?.focus();
+        else if (e.key === 'Home') rows[0]?.focus();
+        else if (e.key === 'End') rows[rows.length - 1]?.focus();
+        else if (e.key === 'ArrowRight') {
+            if (expanded === 'false' && openKey) toggle(openKey);
+            else rows[i + 1]?.focus();
+        } else if (e.key === 'ArrowLeft') {
+            if (expanded === 'true' && openKey) toggle(openKey);
+            else {
+                const level = Number(row.getAttribute('aria-level'));
+                rows
+                    .slice(0, i)
+                    .reverse()
+                    .find((r) => Number(r.getAttribute('aria-level')) < level)
+                    ?.focus();
+            }
+        } else if (e.key === 'Enter' || e.key === ' ') row.click();
+        else if (e.key === 'F2' && row.dataset.renameId) setRenaming(row.dataset.renameId);
+        else return;
+        e.preventDefault();
+    };
+
+    const toolBtn = { width: 28, height: 28, borderRadius: '7px', color: 'var(--mui-palette-text-secondary)', '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } } as const;
+
+    return (
+        <TreeContext.Provider value={tree}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pl: 2, pr: 1, py: 0.75, borderBottom: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                    <Typography sx={{ flex: 1, minWidth: 0, fontSize: '0.74rem', color: 'var(--crm-slate-600)' }}>
+                        {readOnly ? 'Click a row to find it on the page.' : 'Click a row to select it on the page. Drag rows to move them; double-click to rename.'}
+                    </Typography>
+                    <Tooltip title="Expand all" arrow>
+                        <IconButton size="small" aria-label="Expand all" onClick={() => setCollapsed(new Set())} sx={toolBtn}>
+                            <UnfoldMoreRoundedIcon sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Collapse all sections" arrow>
+                        <IconButton size="small" aria-label="Collapse all sections" onClick={collapseAll} sx={toolBtn}>
+                            <UnfoldLessRoundedIcon sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </Tooltip>
+                </Box>
+                <Box ref={treeRef} role="tree" aria-label="Layers" onKeyDown={onKeyDown} sx={{ position: 'relative', flex: 1, minHeight: 0, overflowY: 'auto', py: 1 }}>
+                    {BANDS.map((band) => (
+                        <BandNode key={band} band={band} />
+                    ))}
+                </Box>
+            </Box>
+        </TreeContext.Provider>
+    );
+}
