@@ -73,13 +73,17 @@ export const listCardSchema = z.object({ fieldKey: z.string().min(1).max(100), v
 
 // ── Row-level access ─────────────────────────────────────────────────────────
 
-/** SQL twin of `buildAccessScopeWhere`: owned (`assignedTo`) or created by the user / their teammates. */
-export function accessScopeSql(user: AuthUser, module: PermissionModule, alias: string, action: PermissionAction = 'view'): Prisma.Sql {
+/**
+ * SQL twin of `buildAccessScopeWhere`: owned (`assignedTo`) or created by the user / their teammates. A list of up to
+ * `plainListLimit` owners is a plain IN; pass 0 where the predicate repeats within one query (a linked module's scope,
+ * once per condition), so the owners never add up to SQL Server's 2,100 parameters.
+ */
+export function accessScopeSql(user: AuthUser, module: PermissionModule, alias: string, action: PermissionAction = 'view', plainListLimit = 100): Prisma.Sql {
     const owners = ownersFor(user, accessLevel(user, module, action));
     if (owners === null) return Prisma.sql`1 = 1`;
     if (owners.length === 0) return Prisma.sql`1 = 0`;
     // A short owner list stays a plain IN (index seeks); a large group goes as one JSON parameter.
-    if (owners.length <= 100) {
+    if (owners.length <= plainListLimit) {
         const list = Prisma.join(owners);
         return Prisma.sql`(${col(alias, 'assignedTo')} IN (${list}) OR ${col(alias, 'createdBy')} IN (${list}))`;
     }
@@ -273,19 +277,20 @@ export function orderBySql(
     defaultColumn = 'createdAt',
 ): Prisma.Sql {
     const dir = Prisma.raw(sortOrder === 'asc' ? 'ASC' : 'DESC');
-    let expr: Prisma.Sql | null = null;
-    if (sortBy) {
-        const field = module ? (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
-        if (field) {
-            expr = fieldScalar(shape, field);
-            // Custom number fields are JSON text: sort them as numbers (1,090 after 110), like the built-in decimals.
-            if (expr && !field.isSystem && NUMBER_TYPES.has(field.fieldType)) expr = numberOf(expr);
-        }
-        else if (shape.columns.has(sortBy)) expr = col(shape.alias, sortBy);
-    }
-    expr ??= col(shape.alias, defaultColumn);
+    const expr = (sortBy ? sortScalar(shape, configs, module, sortBy) : null) ?? col(shape.alias, defaultColumn);
     // Ties broken by id so pages never repeat or skip a row.
     return Prisma.sql`${expr} ${dir}, ${col(shape.alias, 'id')} ASC`;
+}
+
+/** What a sort key sorts by: a form field's value (custom ones through the JSON), else the column of that name; null when neither. */
+export function sortScalar(shape: ModuleTableShape, configs: FormConfigsPayload, module: CrmModuleKey | undefined, sortBy: string): Prisma.Sql | null {
+    const field = module ? (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
+    if (field) {
+        const expr = fieldScalar(shape, field);
+        // Custom number fields are JSON text: sort them as numbers (1,090 after 110), like the built-in decimals.
+        return expr && !field.isSystem && NUMBER_TYPES.has(field.fieldType) ? numberOf(expr) : expr;
+    }
+    return shape.columns.has(sortBy) ? col(shape.alias, sortBy) : null;
 }
 
 // ── Search helpers ───────────────────────────────────────────────────────────

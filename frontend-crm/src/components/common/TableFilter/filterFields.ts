@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { findCrmUser, isListedUser } from '@/services/masterData.store';
-import type { CrmModuleKey, FormFieldDefinitionDto } from '@/types/formConfig.types';
+import type { CrmModuleKey, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
 import type { CrmUser } from '@/types/user.types';
 import { COUNTRY_OPTIONS } from '@/data/addressMaster';
 import type { DataTableColumn } from '../DataTable/types';
@@ -215,37 +215,39 @@ export interface ModuleFilterFields {
 
 /**
  * Filterable fields of a module: its configured form (labels, dropdown options), the list's other columns (their
- * `filter` spec) and the record audit fields. Pass the list's columns so every column is a filter too.
+ * `filter` spec) and the record audit fields. Pure over the form configs and the user directory.
  */
+export function moduleFilterFields<T = unknown>(configs: FormConfigsPayload | null, users: CrmUser[], module: CrmModuleKey, columns?: DataTableColumn<T>[]): ModuleFilterFields {
+    const people = userOptions(users);
+    const all: FilterFieldDef[] = [];
+    const seen = new Set<string>();
+    const add = (f: FilterFieldDef | null) => {
+        if (!f || seen.has(f.key)) return;
+        seen.add(f.key);
+        all.push(f);
+    };
+    const liveFields = moduleFields(configs, module).filter((f) => f.isActive && f.isVisibleInForm);
+    const pseudo = [...anyOfFields(liveFields), ...pseudoFields(module, people)];
+    // Repeated form labels get their section prefix (Billing City / Shipping City), so no two fields share a name.
+    const labels = distinctFieldLabels(liveFields, { reserved: pseudo.map((f) => f.label) });
+    for (const field of liveFields) add(formField(field, labels.get(field.fieldKey) ?? field.label, configs, people));
+    // Columns of form fields the admin hid stay out (as in the column manager); audit columns use the pseudo fields.
+    const formKeys = new Set(moduleFields(configs, module).map((f) => f.fieldKey));
+    const known = new Set([...formKeys, ...pseudo.map((f) => f.key)]);
+    const taken = new Set([...all.map((f) => f.label), ...pseudo.map((f) => f.label)]);
+    for (const f of columnFields(module, columns ?? [], known)) add(taken.has(f.label) ? { ...f, label: `${f.label} (List)` } : f);
+    for (const f of pseudo) add(f);
+
+    const byKey = new Map(all.map((f) => [f.key, f]));
+    const defaultKeys = DEFAULT_FILTER_KEYS[module].filter((k) => byKey.has(k));
+    const rank = new Map(defaultKeys.map((k, i) => [k, i]));
+    const fields = [...all].sort((a, b) => (rank.get(a.key) ?? all.length) - (rank.get(b.key) ?? all.length));
+    return { fields, byKey, defaultKeys };
+}
+
+/** `moduleFilterFields` of the live form configs and users. Pass the list's columns so every column is a filter too. */
 export function useTableFilterFields<T = unknown>(module: CrmModuleKey, columns?: DataTableColumn<T>[]): ModuleFilterFields {
     const configs = useFormConfigs();
     const { users } = useMasterData();
-
-    return useMemo(() => {
-        const people = userOptions(users);
-        const all: FilterFieldDef[] = [];
-        const seen = new Set<string>();
-        const add = (f: FilterFieldDef | null) => {
-            if (!f || seen.has(f.key)) return;
-            seen.add(f.key);
-            all.push(f);
-        };
-        const liveFields = moduleFields(configs, module).filter((f) => f.isActive && f.isVisibleInForm);
-        const pseudo = [...anyOfFields(liveFields), ...pseudoFields(module, people)];
-        // Repeated form labels get their section prefix (Billing City / Shipping City), so no two fields share a name.
-        const labels = distinctFieldLabels(liveFields, { reserved: pseudo.map((f) => f.label) });
-        for (const field of liveFields) add(formField(field, labels.get(field.fieldKey) ?? field.label, configs, people));
-        // Columns of form fields the admin hid stay out (as in the column manager); audit columns use the pseudo fields.
-        const formKeys = new Set(moduleFields(configs, module).map((f) => f.fieldKey));
-        const known = new Set([...formKeys, ...pseudo.map((f) => f.key)]);
-        const taken = new Set([...all.map((f) => f.label), ...pseudo.map((f) => f.label)]);
-        for (const f of columnFields(module, columns ?? [], known)) add(taken.has(f.label) ? { ...f, label: `${f.label} (List)` } : f);
-        for (const f of pseudo) add(f);
-
-        const byKey = new Map(all.map((f) => [f.key, f]));
-        const defaultKeys = DEFAULT_FILTER_KEYS[module].filter((k) => byKey.has(k));
-        const rank = new Map(defaultKeys.map((k, i) => [k, i]));
-        const fields = [...all].sort((a, b) => (rank.get(a.key) ?? all.length) - (rank.get(b.key) ?? all.length));
-        return { fields, byKey, defaultKeys };
-    }, [configs, users, module, columns]);
+    return useMemo(() => moduleFilterFields(configs, users, module, columns), [configs, users, module, columns]);
 }

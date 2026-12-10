@@ -51,9 +51,16 @@ export const MAX_REPORT_MEASURES = 6;
 export type ReportConditions = ConditionGroup | null;
 export const MAX_REPORT_CONDITION_DEPTH = 3;
 
+/**
+ * A field of a record the module's records link to (RPT-06, Jira CRM-399): `rel.<link>.<key>`, where `link` is the
+ * linking field's key (`organizationName`) and `key` the linked module's own key. Usable as a column, a grouping, the
+ * sort and in conditions; the catalog lists them only for linked modules the reader's role can view.
+ */
+export const relatedKey = (link: string, key: string): string => `rel.${link}.${key}`;
+
 export interface TableDefinition {
     kind: 'table';
-    /** Export column keys: a built-in field's key, `customFields.<key>` or `record.<name>`. */
+    /** Export column keys: a built-in field's key, `customFields.<key>` or `record.<name>`; `rel.<link>.<key>` for a linked record's. */
     columns: string[];
     conditions: ReportConditions;
     /** A column key; empty = newest first. */
@@ -89,9 +96,21 @@ export interface ReportFieldOption {
     group: string;
     /** Field type (`text`, `select`, `date`, `datetime`, `amount`, …; `user` for created / modified by). */
     type: string;
+    /** A linked record's field: the link's key (`ReportCatalog.related[].key`). */
+    link?: string;
+}
+
+/** A link whose fields a report can use: another module the module's records point to. */
+export interface ReportRelatedLink {
+    /** The linking field's key. */
+    key: string;
+    /** "Organization". */
+    label: string;
+    module: ReportModule;
 }
 
 export interface ReportCatalog {
+    related: ReportRelatedLink[];
     columns: ReportFieldOption[];
     groupBy: ReportFieldOption[];
     measures: (ReportFieldOption & { money: boolean })[];

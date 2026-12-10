@@ -53,9 +53,10 @@ const addButtonSx = {
 /**
  * A field the builder offers: the engine's field, plus what a picker of its values may need. `labelOf` names a chosen
  * value the options no longer list; `searchOptions` finds options on the server as the user types (values from a
- * large table, as in the Filter dialog).
+ * large table, as in the Filter dialog). `group` is the heading the field picker lists it under (fields of one group
+ * must follow each other); without any, the picker is one plain list.
  */
-export type ConditionBuilderField = ConditionField & Pick<AsyncFilterOptions, 'searchOptions'> & { labelOf?: (value: string) => string | undefined };
+export type ConditionBuilderField = ConditionField & Pick<AsyncFilterOptions, 'searchOptions'> & { labelOf?: (value: string) => string | undefined; group?: string };
 
 /** A condition's place in the tree as the key of `issues`: its index, or the indexes down to it joined by "." (`1.0`). */
 export const conditionPathKey = (path: readonly number[]) => path.join('.');
@@ -311,6 +312,7 @@ function ConditionRow({
                     options={fields as ConditionBuilderField[]}
                     value={field ?? null}
                     disabled={disabled}
+                    groupBy={fields.some((f) => f.group) ? (f) => f.group ?? '' : undefined}
                     getOptionLabel={(f) => f.label}
                     isOptionEqualToValue={(a, b) => a.key === b.key}
                     renderOption={(props, f) => keyedOption(props, f.key, f.label)}

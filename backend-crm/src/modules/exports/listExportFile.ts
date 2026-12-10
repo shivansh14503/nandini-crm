@@ -67,8 +67,8 @@ export interface PreparedListExport {
     limitedBy: 'role' | 'system' | null;
     selection: 'ids' | 'view';
     options: z.infer<typeof exportFileOptionsSchema>;
-    /** These columns in this order (a table report's, RPT-02) instead of a field set; keys no longer on the form are skipped. */
-    columnKeys?: readonly string[];
+    /** These columns in this order (a table report's, RPT-02) instead of a field set. */
+    columns?: readonly ExportColumn[];
     /** File name before the day (default: the module key), e.g. a report's name. */
     fileStem?: string;
     /** Full list rows for a batch of ids, in that order. */
@@ -199,12 +199,10 @@ export async function tabularFileBuffer(file: Omit<TabularFile, 'headers'>): Pro
     });
 }
 
-/** A list export's columns and cell batches (the report's `columnKeys`, else the field set). */
+/** A list export's columns and cell batches (the report's `columns`, else the field set). */
 export async function listExportTabular(prepared: PreparedListExport): Promise<{ file: Omit<TabularFile, 'headers'>; fieldSet: string | null }> {
     const configs = await formConfigService.getAllConfigs(true);
-    const pickColumns = prepared.columnKeys
-        ? Promise.resolve({ columns: resolveExportColumns(exportColumnCatalog(configs, prepared.formModule), prepared.columnKeys), fieldSet: null })
-        : exportColumnsFor(prepared.formModule, prepared.options, configs);
+    const pickColumns = prepared.columns ? Promise.resolve({ columns: [...prepared.columns], fieldSet: null }) : exportColumnsFor(prepared.formModule, prepared.options, configs);
     const [{ columns, fieldSet }, ctx] = await Promise.all([pickColumns, loadCellContext(configs)]);
     return {
         file: {

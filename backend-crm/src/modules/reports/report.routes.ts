@@ -10,7 +10,8 @@ import { reportIdParamSchema, reportModuleParamSchema, reportService } from './r
  * /api/reports (the Reports page, admin plan RPT-02, Jira CRM-314). Every signed-in user; each call checks the role's
  * View (run, catalog, saved reports) or Export (export) on the report's module, and runs see only the records the role
  * lets the user view.
- *   GET    /catalog/:module   → { columns, groupBy, measures }                         403 (no View)
+ *   GET    /catalog/:module   → { related, columns, groupBy, measures }  (with the fields of the linked modules the
+ *                             role can view, RPT-06)                                   403 (no View)
  *   POST   /run               { module, definition, page?, limit? } → TableReportResult | SummaryReportResult   400 · 403
  *   POST   /export            { module, definition, format: csv | xlsx, name? } → the file (X-Export-Rows / -Total /
  *                             -Limited-By headers)                                     400 · 403 (no Export)

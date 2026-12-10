@@ -7,7 +7,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { optionalLongText } from '../../validators/common.js';
 import { businessToday } from '../../validators/notInPast.js';
-import { exportColumnCatalog, formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
+import { formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
 import {
     cellBatches,
     EXPORT_FILE_FORMATS,
@@ -18,6 +18,7 @@ import {
     sendTabularFile,
     tabularFileBuffer,
     type ExportFileFormat,
+    type PreparedListExport,
     type TabularFile,
 } from '../exports/listExportFile.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
@@ -28,8 +29,10 @@ import { ENV } from '../../config/env.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
 import { canDo, permissionDeniedMessage, type PermissionAction } from '../shared/accessControl.js';
+import type { ReportScope } from '../shared/listQuery/listEngine.js';
+import { splitRelatedKey, type RelatedSource } from '../shared/listQuery/relatedSql.js';
 import { MAX_PAGE_SIZE } from '../../utils/pagination.js';
-import { reportCatalog, sortKeyOf, type ReportCatalog } from './report.catalog.js';
+import { columnType, reportCatalog, sortKeyOf, type ReportCatalog } from './report.catalog.js';
 import {
     parseDefinition,
     reportDefinitionSchema,
@@ -40,6 +43,7 @@ import {
     type TableDefinition,
 } from './report.definition.js';
 import { REPORT_QUERIES } from './report.queries.js';
+import { asRelatedLink, attachLinkedRecords, linksUsed, reportColumns, reportLinks, type ReportLink } from './report.related.js';
 import { MAX_PDF_ROWS, renderReportPdf, type ReportPdfChart, type ReportPdfRow, type ReportPdfSection } from './report.pdf.js';
 import { standardReports, type StandardReport } from './report.standard.js';
 import {
@@ -59,6 +63,8 @@ import {
  * Reports (admin plan RPT-02, Jira CRM-314): run a table or summary report on one module, export it, and keep saved
  * reports. Every run goes through the module's list engine, so the reader only ever sees records their role lets them
  * view; running needs View on the module, exporting needs Export (and is audited and capped like a list export).
+ * A report can also read the records its module links to (RPT-06, report.related.ts): only for a reader with View on
+ * the linked module, and only the linked records their role lets them view.
  *
  * A saved report belongs to the user who saved it: only they change or delete it. The roles it is shared with may
  * open and run it (read only); a reader without View on its module doesn't see it.
@@ -206,7 +212,44 @@ function tableColumns(definition: TableDefinition, catalog: ExportColumn[]): Exp
     return definition.columns.flatMap((key) => byKey.get(key) ?? []);
 }
 
-const typeOf = (c: ExportColumn) => c.field?.fieldType ?? (c.record === 'createdAt' || c.record === 'updatedAt' ? 'datetime' : c.record === 'createdBy' || c.record === 'updatedBy' ? 'user' : 'text');
+/** The links of a module the user can follow: those to modules their role can view. */
+const linksOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportLink[] =>
+    reportLinks(configs, module, (linked) => canDo(user, REPORT_QUERIES[linked].permissionModule, 'view'));
+
+/** How one run of a definition reads linked records: the links the user can follow, and what the list engine needs of those the definition names. */
+interface ReportRun {
+    links: ReportLink[];
+    scope: ReportScope;
+}
+
+async function reportRun(module: ReportModule, definition: ReportDefinition, configs: FormConfigsPayload, user: AuthUser): Promise<ReportRun> {
+    const links = linksOf(configs, module, user);
+    const used = linksUsed(definition);
+    const followed = links.filter((link) => used.has(link.key));
+    // One read of a linked module serves every link to it (an opportunity's Organization and a custom link to another).
+    const sources = new Map<ReportModule, Promise<RelatedSource>>();
+    for (const link of followed) if (!sources.has(link.module)) sources.set(link.module, REPORT_QUERIES[link.module].relatedSource(user));
+    const related = await Promise.all(followed.map(async (link) => asRelatedLink(link, await sources.get(link.module)!)));
+    return { links, scope: { conditions: definition.conditions, links: related } };
+}
+
+/** The rows with the linked records `columns` read (those the user may view). */
+const withLinkedRecords = <Row>(rows: Row[], columns: readonly ExportColumn[], links: readonly ReportLink[], user: AuthUser): Promise<Row[]> =>
+    attachLinkedRecords(rows, columns, links, (linked, ids) => REPORT_QUERIES[linked].fullRows({ ids }, user));
+
+/** A prepared export whose rows carry the linked records `columns` read. */
+const withLinkedRows = (prepared: PreparedListExport, columns: readonly ExportColumn[], links: readonly ReportLink[], user: AuthUser): PreparedListExport => ({
+    ...prepared,
+    rowsFor: async (ids) => withLinkedRecords(await prepared.rowsFor(ids), columns, links, user),
+});
+
+/** A grouping's form field and its key on that field's module: the linked module's for a related grouping. */
+function groupField(configs: FormConfigsPayload, module: ReportModule, links: readonly ReportLink[], fieldKey: string) {
+    const rel = splitRelatedKey(fieldKey);
+    if (!rel) return { field: fieldOf(configs, module, fieldKey), fieldKey };
+    const link = links.find((l) => l.key === rel.link);
+    return { field: link ? fieldOf(configs, link.module, rel.key) : undefined, fieldKey: rel.key };
+}
 
 function sortOf(definition: TableDefinition, catalog: ExportColumn[], module: ReportModule): { sortBy?: string; sortOrder: 'asc' | 'desc' } {
     const column = definition.sortBy ? catalog.find((c) => c.key === definition.sortBy) : undefined;
@@ -215,16 +258,18 @@ function sortOf(definition: TableDefinition, catalog: ExportColumn[], module: Re
 }
 
 async function runSummary(module: ReportModule, definition: SummaryDefinition, configs: FormConfigsPayload, user: AuthUser): Promise<SummaryReportResult> {
-    const { groups, measures } = summaryColumns(definition, reportCatalog(configs, module));
+    const { links, scope } = await reportRun(module, definition, configs, user);
+    const { groups, measures } = summaryColumns(definition, reportCatalog(configs, module, links));
     const queries = REPORT_QUERIES[module];
     const [result, firstLevel, ctx] = await Promise.all([
-        queries.aggregate({ conditions: definition.conditions, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
+        queries.aggregate({ ...scope, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
         // Averages, lowest and highest don't add up from the rows, so the first level's totals are a query of their own.
-        groups.length > 1 ? queries.aggregate({ conditions: definition.conditions, groups: groups.slice(0, 1), measures, maxRows: MAX_SUMMARY_ROWS }, user) : null,
+        groups.length > 1 ? queries.aggregate({ ...scope, groups: groups.slice(0, 1), measures, maxRows: MAX_SUMMARY_ROWS }, user) : null,
         loadCellContext(configs),
     ]);
-    const fields = groups.map((g) => fieldOf(configs, module, g.fieldKey));
-    const labelers = groups.map((g, i) => groupLabeler(g, fields[i], ctx));
+    const own = groups.map((g) => groupField(configs, module, links, g.fieldKey));
+    const fields = own.map((o) => o.field);
+    const labelers = groups.map((g, i) => groupLabeler({ ...g, fieldKey: own[i].fieldKey }, fields[i], ctx));
     return {
         kind: 'summary',
         groups,
@@ -279,13 +324,9 @@ export async function reportPdfSection(
         value === null || !Number.isFinite(value) ? '' : money ? formatCurrency(value, 'INR', formats) : formatNumber(value, 2, formats);
 
     if (definition.kind === 'table') {
-        const catalog = exportColumnCatalog(configs, module);
-        const columns = tableColumns(definition, catalog);
-        if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
-        const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format: 'xlsx', allFields: true }, user, definition.conditions);
-        if (!prepared) throw HttpError.badRequest('This module has no form to export.');
+        const { columns, prepared } = await tableExport(module, definition, configs, user, 'xlsx');
         const cut = prepared.ids.length > maxRows;
-        const numeric = columns.map((c) => NUMERIC_TYPES.has(typeOf(c)));
+        const numeric = columns.map((c) => NUMERIC_TYPES.has(columnType(c)));
         const rows: ReportPdfRow[] = [];
         if (opts.table !== false) {
             for await (const batch of cellBatches({ ...prepared, ids: prepared.ids.slice(0, maxRows) }, columns, ctx)) {
@@ -294,7 +335,7 @@ export async function reportPdfSection(
                         cells: cells.map((cell, i) => {
                             if (!numeric[i] || cell === '') return cell;
                             const n = Number(cell);
-                            return Number.isFinite(n) ? formatNumber(n, typeOf(columns[i]) === 'amount' ? 2 : 4, formats) : cell;
+                            return Number.isFinite(n) ? formatNumber(n, columnType(columns[i]) === 'amount' ? 2 : 4, formats) : cell;
                         }),
                     });
                 }
@@ -403,6 +444,19 @@ export async function buildReportFile(module: ReportModule, definition: ReportDe
     };
 }
 
+const noColumns = () => HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
+
+/** A table report's columns and the records an export file of it writes, their rows carrying the linked records the columns read. */
+async function tableExport(module: ReportModule, definition: TableDefinition, configs: FormConfigsPayload, user: AuthUser, format: ExportFileFormat) {
+    const { links, scope } = await reportRun(module, definition, configs, user);
+    const catalog = reportColumns(configs, module, links);
+    const columns = tableColumns(definition, catalog);
+    if (columns.length === 0) throw noColumns();
+    const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format, allFields: true }, user, scope);
+    if (!prepared) throw HttpError.badRequest('This module has no form to export.');
+    return { columns, prepared: withLinkedRows(prepared, columns, links, user) };
+}
+
 /** A report's CSV / Excel columns and rows: a table report through the list export, a summary's lines and Total. */
 async function reportTabular(
     module: ReportModule,
@@ -413,12 +467,8 @@ async function reportTabular(
     stem: string,
 ): Promise<{ file: Omit<TabularFile, 'headers'>; total: number | null; limitedBy: 'role' | 'system' | null; truncated: boolean; empty: boolean }> {
     if (definition.kind === 'table') {
-        const catalog = exportColumnCatalog(configs, module);
-        const columns = tableColumns(definition, catalog);
-        if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
-        const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format, allFields: true }, user, definition.conditions);
-        if (!prepared) throw HttpError.badRequest('This module has no form to export.');
-        const { file } = await listExportTabular({ ...prepared, columnKeys: columns.map((c) => c.key), fileStem: stem });
+        const { columns, prepared } = await tableExport(module, definition, configs, user, format);
+        const { file } = await listExportTabular({ ...prepared, columns, fileStem: stem });
         return { file, total: prepared.total, limitedBy: prepared.limitedBy, truncated: prepared.total > prepared.ids.length, empty: prepared.total === 0 };
     }
     const summary = await runSummary(module, definition, configs, user);
@@ -448,7 +498,8 @@ export const reportService = {
     /** What a module's reports can show (the builder's pickers). */
     async catalog(module: ReportModule, user: AuthUser): Promise<ReportCatalog> {
         assertCan(user, module, 'view');
-        return reportCatalog(await formConfigService.getAllConfigs(true), module);
+        const configs = await formConfigService.getAllConfigs(true);
+        return reportCatalog(configs, module, linksOf(configs, module, user));
     },
 
     /** Runs a definition: a page of a table report, or a whole summary report. */
@@ -459,17 +510,19 @@ export const reportService = {
         const { definition, module } = input;
         if (definition.kind === 'summary') return runSummary(module, definition, configs, user);
 
-        const catalog = exportColumnCatalog(configs, module);
+        const { links, scope } = await reportRun(module, definition, configs, user);
+        const catalog = reportColumns(configs, module, links);
         const columns = tableColumns(definition, catalog);
-        if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
+        if (columns.length === 0) throw noColumns();
         const [page, ctx] = await Promise.all([
-            REPORT_QUERIES[module].fullPage({ conditions: definition.conditions, ...sortOf(definition, catalog, module), page: input.page, limit: input.limit }, user),
+            REPORT_QUERIES[module].fullPage({ ...scope, ...sortOf(definition, catalog, module), page: input.page, limit: input.limit }, user),
             loadCellContext(configs),
         ]);
+        const records = await withLinkedRecords(page.data, columns, links, user);
         return {
             kind: 'table',
-            columns: columns.map((c) => ({ key: c.key, label: c.label, type: typeOf(c) })),
-            rows: page.data.map((record) => {
+            columns: columns.map((c) => ({ key: c.key, label: c.label, type: columnType(c) })),
+            rows: records.map((record) => {
                 const row = (record ?? {}) as Record<string, unknown>;
                 return { id: String(row.id ?? ''), cells: columns.map((c) => formatExportCell(c, readColumnValue(row, c, module), ctx)) };
             }),
@@ -641,14 +694,16 @@ async function ownReport(id: string, user: AuthUser): Promise<ReportRow> {
 
 /** A save names fields that exist, and its condition groups can run as written (each problem with its path in the tree). */
 async function assertKnown(module: ReportModule, definition: ReportDefinition, user: AuthUser): Promise<void> {
-    const bad = unknownDefinitionKeys(definition, reportCatalog(await formConfigService.getAllConfigs(true), module));
+    const configs = await formConfigService.getAllConfigs(true);
+    const { links, scope } = await reportRun(module, definition, configs, user);
+    const bad = unknownDefinitionKeys(definition, reportCatalog(configs, module, links));
     if (bad.length) {
         throw new HttpError(`These fields are not on the form: ${bad.slice(0, 5).join(', ')}.`, StatusCodes.BAD_REQUEST, {
             code: 'VALIDATION_ERROR',
             errors: [{ path: ['definition'], message: 'Some fields are no longer on the form. Pick them again.' }],
         });
     }
-    const problems = await REPORT_QUERIES[module].conditionProblems(definition.conditions, user);
+    const problems = await REPORT_QUERIES[module].conditionProblems(scope, user);
     if (problems.length) {
         throw new HttpError(problems[0].message, StatusCodes.BAD_REQUEST, {
             code: 'VALIDATION_ERROR',
