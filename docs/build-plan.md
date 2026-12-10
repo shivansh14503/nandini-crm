@@ -1496,7 +1496,9 @@ Phase 3, builder experience:
 - [x] Multi-select (Shift / Ctrl + click on the page or in Layers) to drag, style, duplicate or delete several sections
       or blocks together; Ctrl + C / X / V copy, cut and paste them, also into another template
       (CRM-411, 2026-12-10; system design §6).
-- [ ] Padding / margin handles, image resize by its corners, widths snapping to 5%.
+- [x] Padding / margin handles on the selected section, column or block (Shift = all four sides), image resize by its
+      corners, column widths snapping to 5% (Alt = any width), each with its number shown while dragging
+      (CRM-412, 2026-12-10; system design §6).
 - [ ] Live PDF pane beside the canvas.
 
 Phase 4, design system: fonts for headings and body; brand palette; named text styles; the issuing company's logo,

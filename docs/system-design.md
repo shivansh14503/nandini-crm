@@ -2971,6 +2971,15 @@ flowchart LR
   pasted after the selected block (or at the end of the selected column / section's first column / last body
   section), sections after the selected item's section (or at the end of the body). Copying also works on a
   read-only (built-in) template.
+- **Handles on the page (CRM-412):** the selected section, column or block carries a strip along each edge that is
+  dragged to set the padding of that side, and one outside each edge for the margin (`canvas/SpacingHandles.tsx`;
+  columns are table cells and have padding only). Values move in 0.5 mm steps up to the schema's 100 mm, Shift sets
+  all four sides, the value shows while dragging and one drag is one undo step (`docOps.setSpacing`). The strips are
+  placed in percent of the host element and their thickness in `mm`, and the drag is scaled by a 10 mm ruler measured
+  on the page, so they hold at every zoom. An Image block has corner handles (`canvas/ImageResizer.tsx`) that set
+  `widthMm` (and `heightMm` with it when a height is set, keeping the shape), never wider than the block's room; a
+  centred image grows on both sides. Column resize bars move in steps of 5% (`WIDTH_SNAP`; Alt for any whole
+  percent) and show both widths while dragging. All of them are marked `OWN_DRAG_ATTR`, so they never drag the block.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
