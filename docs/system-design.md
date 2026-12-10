@@ -2999,6 +2999,15 @@ flowchart LR
   (`canvas/canvasFonts.ts`); Document settings › Theme has **Body font** and **Heading font** (Same as body).
   To add a font: add its key to `fonts.ts`, install its `@fontsource` package in both apps, import its CSS in
   `canvasFonts.ts` and run `npm run sync:pdf-document`.
+- **Brand palette (CRM-415):** `theme.palette` holds up to 12 named colours (`{ id, name, color }`,
+  `document/palette.ts`). Any colour in the document (`colorSchema`) can be `palette:<id>` instead of a hex value;
+  `resolveColor` looks it up at render time, so changing the palette colour changes every place that names it. A
+  colour whose palette entry is gone resolves to no colour (a border falls back to the default grey). Content that
+  leaves its template has palette colours written out as hex by `withPaletteColors`: removing a palette colour
+  (the document keeps looking the same), Save to library, and a paste into a template that doesn't have that colour
+  (the clipboard carries the source palette). In the builder every `ColorInput` that offers Accent also shows the
+  brand colours as swatches, as does the text toolbar; Document settings › **Brand colours** adds, names, recolours
+  and removes them. Version compare lists added, renamed, recoloured and removed colours.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

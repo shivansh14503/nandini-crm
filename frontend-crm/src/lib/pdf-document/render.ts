@@ -2,6 +2,7 @@
 import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema';
 import { firstPageTopMm } from './bandFit';
 import { bodyFontCss, headingFontCss } from './fonts';
+import { paletteColorOf, paletteIdOf } from './palette';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema';
 import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText';
 
@@ -40,6 +41,8 @@ export const BORDER = '#cbd5e1';
 export function resolveColor(color: string | null | undefined, theme: Theme): string | undefined {
     if (!color) return undefined;
     if (color === 'accent') return theme.accentColor;
+    // A palette colour that was removed from the template (or came in with pasted content) counts as no colour.
+    if (paletteIdOf(color) !== undefined) return paletteColorOf(color, theme.palette)?.color;
     return color;
 }
 
@@ -78,7 +81,7 @@ export function styleToCss(style: Style | undefined, theme: Theme): string {
     if (bg) css += `background:${bg};`;
     if (style.border && style.border.width > 0) {
         const b = style.border;
-        const line = `${num(b.width)}px ${b.style} ${resolveColor(b.color, theme)}`;
+        const line = `${num(b.width)}px ${b.style} ${resolveColor(b.color, theme) ?? BORDER}`;
         const { top, right, bottom, left } = b.sides;
         if (top && right && bottom && left) css += `border:${line};`;
         else {

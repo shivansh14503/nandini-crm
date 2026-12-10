@@ -56,9 +56,15 @@ export function chosenFonts(fonts: ThemeFonts | undefined): PdfFontKey[] {
     return [...new Set(keys)];
 }
 
+/** The heading font's stack, or undefined when headings follow the body font. */
+export function headingFontStack(fonts: ThemeFonts | undefined): string | undefined {
+    return fonts?.heading && fonts.heading !== (fonts.body ?? DEFAULT_PDF_FONT) ? fontStack(fonts.heading) : undefined;
+}
+
 /** `font-family:…;` for headings, or nothing when headings follow the body font. */
 export function headingFontCss(fonts: ThemeFonts | undefined): string {
-    return fonts?.heading && fonts.heading !== (fonts.body ?? DEFAULT_PDF_FONT) ? `font-family:${fontStack(fonts.heading)};` : '';
+    const stack = headingFontStack(fonts);
+    return stack ? `font-family:${stack};` : '';
 }
 
 /** `font-family:…;` for a band's text, or nothing when the body font is the default (the page's own font). */

@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import { current } from 'immer';
 import { Box, Breadcrumbs, Button, IconButton, Link, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
@@ -10,7 +12,7 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
-import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, PAGE_SIZES, PDF_FONT_KEYS, PDF_FONTS, sectionName, type PdfFontKey, type Style } from '@/lib/pdf-document';
+import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, sectionName, withPaletteColors, type PdfFontKey, type Style } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
@@ -52,6 +54,18 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
     const setMargin = (key: keyof typeof m, v: number | undefined) => edit((d) => void (d.page.margins[key] = v ?? 0), { coalesceKey: `margin:${key}` });
     const headerHasPageNumber = doc.header.some((section) => blocksIn(section.columns).some((block) => block.type === 'pageNumber'));
     const setTheme = <K extends keyof typeof t>(key: K, v: (typeof t)[K], coalesce = true) => edit((d) => void (d.theme[key] = v), coalesce ? { coalesceKey: `theme:${String(key)}` } : undefined);
+    const palette = t.palette ?? [];
+    /** Removing a brand colour writes its hex wherever it was used, so nothing on the page changes. */
+    const removePaletteColor = (id: string) =>
+        edit((d) => {
+            const baked = withPaletteColors(current(d), d.theme.palette, (other) => other !== id);
+            d.header = baked.header;
+            d.body = baked.body;
+            d.footer = baked.footer;
+            const rest = (d.theme.palette ?? []).filter((c) => c.id !== id);
+            if (rest.length > 0) d.theme.palette = rest;
+            else delete d.theme.palette;
+        });
     /** A font left on its default is not stored, so a template without font choices stays as it was. */
     const setFont = (role: 'body' | 'heading', font: PdfFontKey | undefined) =>
         edit((d) => {
@@ -168,6 +182,48 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                 <Field label="Heading font" hint="Titles, section titles and address headings">
                     <SelectInput value={t.fonts?.heading ?? SAME_AS_BODY} onChange={(v) => setFont('heading', v === SAME_AS_BODY ? undefined : v)} options={HEADING_FONT_OPTIONS} disabled={disabled} ariaLabel="Heading font" />
                 </Field>
+            </PanelSection>
+            <PanelSection title="Brand colours">
+                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.4 }}>
+                    Name the colours of your brand once. Every colour setting offers them, and changing one here changes it everywhere it is used.
+                </Typography>
+                {palette.map((c, index) => (
+                    <Box key={c.id} data-palette-color={c.id} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, p: 1, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <TextInput value={c.name} onChange={(v) => edit((d) => void ((d.theme.palette ?? [])[index].name = v), { coalesceKey: `palette-name:${c.id}` })} disabled={disabled} ariaLabel={`Brand colour ${index + 1} name`} maxLength={40} placeholder="Name" />
+                            </Box>
+                            {!disabled && (
+                                <Tooltip title="Remove. Places that use it keep the colour." arrow>
+                                    <IconButton size="small" aria-label={`Remove brand colour ${c.name}`} onClick={() => removePaletteColor(c.id)} sx={{ width: 32, height: 32, color: 'var(--mui-palette-text-secondary)', '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' } }}>
+                                        <DeleteOutlineRoundedIcon sx={{ fontSize: 18 }} />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
+                        </Box>
+                        <ColorInput
+                            value={c.color}
+                            onChange={(v) => v && edit((d) => void ((d.theme.palette ?? [])[index].color = v), { coalesceKey: `palette-color:${c.id}` })}
+                            accent={t.accentColor}
+                            allowAccent={false}
+                            allowNone={false}
+                            disabled={disabled}
+                            ariaLabel={`Brand colour ${c.name}`}
+                        />
+                    </Box>
+                ))}
+                {!disabled && (
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<AddRoundedIcon />}
+                        disabled={palette.length >= PALETTE_LIMIT}
+                        onClick={() => edit((d) => void (d.theme.palette = [...(d.theme.palette ?? []), { id: newPaletteId(), name: `Colour ${(d.theme.palette?.length ?? 0) + 1}`, color: d.theme.accentColor }]))}
+                        sx={{ alignSelf: 'flex-start', textTransform: 'none', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 600 }}
+                    >
+                        {palette.length >= PALETTE_LIMIT ? `${PALETTE_LIMIT} colours at most` : 'Add colour'}
+                    </Button>
+                )}
             </PanelSection>
             <PanelSection title="Company">
                 <Field label="Logo">

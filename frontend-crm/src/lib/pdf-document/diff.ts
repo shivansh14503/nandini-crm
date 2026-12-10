@@ -167,6 +167,14 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
         }
         setting('Theme', label, before.theme[key], after.theme[key], unit ? ` ${unit}` : '');
     }
+    const oldPalette = new Map((before.theme.palette ?? []).map((c) => [c.id, c]));
+    const newPalette = new Map((after.theme.palette ?? []).map((c) => [c.id, c]));
+    for (const [id, color] of newPalette) {
+        const was = oldPalette.get(id);
+        if (!was) changes.push({ area: 'Theme', kind: 'added', label: `Brand colour “${color.name}”`, detail: color.color });
+        else if (was.name !== color.name || was.color !== color.color) changes.push({ area: 'Theme', kind: 'changed', label: `Brand colour “${was.name}”`, detail: [was.name !== color.name ? `renamed “${color.name}”` : '', was.color !== color.color ? `${was.color} → ${color.color}` : ''].filter(Boolean).join(', ') });
+    }
+    for (const [id, color] of oldPalette) if (!newPalette.has(id)) changes.push({ area: 'Theme', kind: 'removed', label: `Brand colour “${color.name}”` });
     const bodyFont = (theme: Theme) => PDF_FONTS[theme.fonts?.body ?? DEFAULT_PDF_FONT].label;
     const headingFont = (theme: Theme) => (theme.fonts?.heading ? PDF_FONTS[theme.fonts.heading].label : 'Same as body');
     setting('Theme', 'Body font', bodyFont(before.theme), bodyFont(after.theme));
