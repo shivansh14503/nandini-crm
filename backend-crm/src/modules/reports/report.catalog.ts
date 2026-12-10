@@ -3,13 +3,14 @@ import { exportColumnCatalog, RECORD_NUMBER_KEYS, valueColumn, type ExportColumn
 import { relatedKey } from '../shared/listQuery/relatedSql.js';
 import type { ReportChild, ReportTotal } from './report.children.js';
 import type { ReportModule } from './report.definition.js';
-import { relatedColumn, type ReportLink } from './report.related.js';
+import type { ReportPath } from './report.paths.js';
+import { relatedColumn } from './report.related.js';
 
 /**
  * What a module's reports can show (RPT-02, Jira CRM-314): the columns of a table report (the export columns: Form
  * Builder fields plus record number, created / modified by and at), the fields a summary can group by and the values it
- * can total. With links (RPT-06, report.related.ts), the columns and groupings of the linked modules follow the
- * module's own, keyed `rel.<link>.<key>`; totals stay the module's own. With child modules (RPT-08,
+ * can total. With paths of related modules (RPT-06 and CRM-406, report.paths.ts), the columns, groupings and totals of
+ * the modules at their ends follow the module's own, keyed `rel.<path token>.<key>`. With child modules (RPT-08,
  * report.children.ts), the catalog names the modules whose records link to this one and what each can total, and a
  * definition's own totals of child records (`child.<id>`) follow as columns and totals. Pure over the form configs;
  * unit tested in report.catalog.test.ts.
@@ -31,8 +32,8 @@ export interface ReportFieldOption {
 export type ReportMeasureOption = ReportFieldOption & { money: boolean };
 
 export interface ReportCatalog {
-    /** The links whose fields the reader can use: other modules this module's records point to. */
-    related: { key: string; label: string; module: ReportModule }[];
+    /** The paths of related modules whose fields follow the module's own (report.paths.ts): the ones asked for, with those they hang from. */
+    related: { key: string; parent: string | null; label: string; module: ReportModule; many: boolean }[];
     /**
      * The modules whose records point to this module's (RPT-08), one entry per linking field: what a total of child
      * records can count, and the child's values it can total instead (`measures`, keyed as the child's own).
@@ -116,7 +117,7 @@ export interface ReportCatalogChildren {
     totals?: readonly ReportTotal[];
 }
 
-export function reportCatalog(configs: FormConfigsPayload, module: ReportModule, links: readonly ReportLink[] = [], { children = [], totals = [] }: ReportCatalogChildren = {}): ReportCatalog {
+export function reportCatalog(configs: FormConfigsPayload, module: ReportModule, links: readonly ReportPath[] = [], { children = [], totals = [] }: ReportCatalogChildren = {}): ReportCatalog {
     const own = exportColumnCatalog(configs, module);
     const measures = moduleMeasures(configs, module, own);
     const columns = own.map(toOption);
@@ -124,7 +125,9 @@ export function reportCatalog(configs: FormConfigsPayload, module: ReportModule,
     for (const link of links) {
         const linked = exportColumnCatalog(configs, link.module);
         columns.push(...linked.map((c) => toOption(relatedColumn(link, c))));
-        groupBy.push(...groupOptions(linked).map((g) => ({ ...g, key: relatedKey(link.key, g.key), label: `${link.label} › ${g.label}`, group: `${link.label} › ${g.group}`, link: link.key })));
+        const far = (o: ReportFieldOption) => ({ key: relatedKey(link.key, o.key), label: `${link.label} › ${o.label}`, group: `${link.label} › ${o.group}`, link: link.key });
+        groupBy.push(...groupOptions(linked).map((g) => ({ ...g, ...far(g) })));
+        measures.push(...moduleMeasures(configs, link.module, linked).map((m) => ({ ...m, ...far(m) })));
     }
     for (const total of totals) {
         const option = { key: total.key, label: total.label, group: CHILD_TOTALS_GROUP, type: total.money ? 'amount' : 'number' };
@@ -135,7 +138,7 @@ export function reportCatalog(configs: FormConfigsPayload, module: ReportModule,
     const childMeasures = new Map<ReportModule, ReportMeasureOption[]>();
     const measuresOf = (child: ReportModule) => childMeasures.get(child) ?? childMeasures.set(child, moduleMeasures(configs, child)).get(child)!;
     return {
-        related: links.map(({ key, label, module: linked }) => ({ key, label, module: linked })),
+        related: links.map(({ key, parent, label, module: linked, many }) => ({ key, parent, label, module: linked, many })),
         children: children.map((c) => ({ module: c.module, link: c.link, label: c.label, measures: measuresOf(c.module) })),
         columns,
         groupBy,

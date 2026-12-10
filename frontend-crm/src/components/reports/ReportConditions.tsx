@@ -77,7 +77,7 @@ export function useReportConditionFields(
         if (linked.length === 0 && extra.length === 0) return own.fields.map((f) => asBuilderField(f));
         return [
             ...own.fields.map((f) => asBuilderField(f, moduleNavLabel(module))),
-            ...linked.flatMap((l) => l.fields.map((f) => asBuilderField(f, `${l.link.label} (linked record)`))),
+            ...linked.flatMap((l) => l.fields.map((f) => asBuilderField(f, `${l.link.label} (${l.link.many ? 'related records' : 'linked record'})`))),
             ...extra,
         ];
     }, [own.fields, linked, extra, module]);

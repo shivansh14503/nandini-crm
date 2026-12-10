@@ -1,5 +1,6 @@
 import type { ApiResponse } from '../types/api.types';
 import type {
+    ReportLinkGraph,
     ReportCatalog,
     ReportCreateInput,
     ReportDefinition,
@@ -23,7 +24,13 @@ const BASE = '/api/reports';
 const EXPORT_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const reportService = {
-    catalog: async (module: ReportModule): Promise<ReportCatalog> => (await apiClient.get<ApiResponse<ReportCatalog>>(`${BASE}/catalog/${encodeURIComponent(module)}`)).data,
+    /** A module's fields, then those of the related modules at the end of `paths` (path tokens). */
+    catalog: async (module: ReportModule, paths: readonly string[] = []): Promise<ReportCatalog> => {
+        const query = paths.map((path) => `path=${encodeURIComponent(path)}`).join('&');
+        return (await apiClient.get<ApiResponse<ReportCatalog>>(`${BASE}/catalog/${encodeURIComponent(module)}${query ? `?${query}` : ''}`)).data;
+    },
+    /** Every module's links to other modules the user can view (the builder's module tree). */
+    links: async (): Promise<ReportLinkGraph> => (await apiClient.get<ApiResponse<ReportLinkGraph>>(`${BASE}/links`)).data,
     /** Runs a definition; with `drill`, a table report lists only the records behind those marks of a chart. */
     run: async (body: { module: ReportModule; definition: ReportDefinition; page?: number; limit?: number; drill?: ReportDrillMark[] }, signal?: AbortSignal): Promise<ReportResult> =>
         (await apiClient.post<ApiResponse<ReportResult>>(`${BASE}/run`, body, { signal })).data,

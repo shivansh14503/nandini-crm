@@ -2,7 +2,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import type { ConditionGroup } from '../../conditions/core/conditions.js';
 import { compileConditionTree } from './conditionSql.js';
 import { numberOf, type CriteriaContext } from './criteriaSql.js';
-import type { LinkId, RelatedSource } from './relatedSql.js';
+import type { ChildLink, RelatedSource } from './relatedSql.js';
 import { measureSql, type MeasureFn } from './reportSql.js';
 
 /**
@@ -29,16 +29,6 @@ export const splitChildKey = (key: string): string | null => (key.startsWith(CHI
 
 export const CHILD_FNS = ['count', 'sum', 'avg', 'min', 'max'] as const;
 export type ChildFn = 'count' | MeasureFn;
-
-/** How a child module's records point to the outer record: a link field of theirs. */
-export interface ChildLink extends LinkId {
-    /**
-     * The child's column naming the module its link points to (an activity's Related To can point to several): only
-     * the records whose column holds `module` are this module's.
-     */
-    moduleKey?: string;
-    module?: string;
-}
 
 /** One total of child records a query works out per outer record. */
 export interface ChildTotal {

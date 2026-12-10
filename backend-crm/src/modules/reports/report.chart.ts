@@ -1,5 +1,6 @@
 import type { MeasureFn } from '../shared/listQuery/reportSql.js';
 import type { ReportChart, ReportDefinition, SummaryDefinition } from './report.definition.js';
+import { pathsShown } from './report.paths.js';
 
 /**
  * What a report's chart draws (RPT-07, Jira CRM-400). Pure; the page has the same rules in its own reportChart.ts, and
@@ -32,6 +33,8 @@ export function chartSummary(definition: ReportDefinition): SummaryDefinition | 
         measures: definition.chartMeasure ? [definition.chartMeasure] : [],
         conditions: definition.conditions,
         childTotals: definition.childTotals,
+        // The chart counts the rows the table lists: one per related record its columns show.
+        rowPaths: [...pathsShown(definition)],
         view: 'chart',
         chart: definition.chart,
     };

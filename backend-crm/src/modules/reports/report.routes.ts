@@ -4,14 +4,17 @@ import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import type { ReportModule } from './report.definition.js';
-import { reportIdParamSchema, reportModuleParamSchema, reportService } from './report.service.js';
+import { reportCatalogQuerySchema, reportIdParamSchema, reportModuleParamSchema, reportService } from './report.service.js';
 
 /**
  * /api/reports (the Reports page, admin plan RPT-02, Jira CRM-314). Every signed-in user; each call checks the role's
  * View (run, catalog, saved reports) or Export (export) on the report's module, and runs see only the records the role
  * lets the user view.
- *   GET    /catalog/:module   → { related, columns, groupBy, measures }  (with the fields of the linked modules the
- *                             role can view, RPT-06)                                   403 (no View)
+ *   GET    /catalog/:module   ?path=<token>… → { related, children, columns, groupBy, measures }  (the module's fields,
+ *                             then those of the related modules at the end of each path the role can follow,
+ *                             RPT-06 / CRM-406)                                        403 (no View)
+ *   GET    /links             → { <module>: [{ hop, label, module, many }] }  (each viewable module's links to other
+ *                             viewable modules, either way: the builder's module tree)
  *   POST   /run               { module, definition, page?, limit?, drill? } → TableReportResult | SummaryReportResult   400 · 403
  *                             (`drill`, RPT-07: a table report's records behind one mark of a chart)
  *   POST   /export            { module, definition, format: csv | xlsx | pdf, name? } → the file (X-Export-Rows / -Total /
@@ -31,7 +34,12 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/catalog/:module', validateRequest({ params: reportModuleParamSchema }), async (req: Request, res: Response) => {
-    sendSuccess(res, await reportService.catalog(String(req.params.module) as ReportModule, requireUser(req)));
+    const { path } = reportCatalogQuerySchema.parse(req.query);
+    sendSuccess(res, await reportService.catalog(String(req.params.module) as ReportModule, path, requireUser(req)));
+});
+
+router.get('/links', async (req: Request, res: Response) => {
+    sendSuccess(res, await reportService.links(requireUser(req)));
 });
 
 router.post('/run', async (req: Request, res: Response) => {

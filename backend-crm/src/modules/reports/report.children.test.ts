@@ -65,8 +65,11 @@ const total = (over: Partial<ChildTotalDefinition> = {}): ChildTotalDefinition =
 describe('reportChildren', () => {
     it('are the modules with a live field that links here, one entry per field', () => {
         assert.deepEqual(children, [
+            // A link kept in a column with no form field reads by its own name (CRM-406).
+            { module: 'leads', link: 'convertedOrganizationId', label: 'Converted Leads', idKey: 'convertedOrganizationId' },
             { module: 'opportunities', link: 'organizationName', label: 'Opportunities (Organization)', idKey: 'organizationId' },
             { module: 'opportunities', link: 'reseller', label: 'Opportunities (Reseller)', idKey: 'id', inValue: true },
+            { module: 'organizations', link: 'parentOrganizationId', label: 'Child Organizations', idKey: 'parentOrganizationId' },
             { module: 'tickets', link: 'organizationName', label: 'Tickets', idKey: 'organizationId' },
             { module: 'activities', link: 'organizationName', label: 'Activities (Organization)', idKey: 'organizationId' },
             { module: 'activities', link: 'relatedTo', label: 'Activities (Related To)', idKey: 'relatedId', moduleKey: 'relatedModule' },
@@ -162,8 +165,10 @@ describe('reportCatalog with child modules and totals', () => {
         assert.deepEqual(
             catalog.children.map((c) => [c.module, c.link, c.label, c.measures.map((m) => m.key)]),
             [
+                ['leads', 'convertedOrganizationId', 'Converted Leads', []],
                 ['opportunities', 'organizationName', 'Opportunities (Organization)', ['expectedRevenue', 'probability', ...Object.keys(BUILT_INS)]],
                 ['opportunities', 'reseller', 'Opportunities (Reseller)', ['expectedRevenue', 'probability', ...Object.keys(BUILT_INS)]],
+                ['organizations', 'parentOrganizationId', 'Child Organizations', []],
                 ['tickets', 'organizationName', 'Tickets', []],
                 ['activities', 'organizationName', 'Activities (Organization)', []],
                 ['activities', 'relatedTo', 'Activities (Related To)', []],

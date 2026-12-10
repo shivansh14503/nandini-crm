@@ -46,6 +46,7 @@ describe('report views and chart types (RPT-07)', () => {
             measures: [{ fn: 'sum', fieldKey: 'budget' }],
             conditions,
             childTotals: [],
+            rowPaths: [],
             view: 'chart',
             chart: 'column',
         });

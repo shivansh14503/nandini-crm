@@ -2,10 +2,10 @@ import { ACTIVITY_RELATED_MODULES } from '../activities/activity.schedule.js';
 import { CHILD_TOTALS, type ChildTotalValues, type ExportColumn } from '../exports/exportColumns.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { childKey, type ChildTotal } from '../shared/listQuery/childSql.js';
-import { liveFormFields } from '../shared/listQuery/listQuery.js';
 import type { RelatedSource } from '../shared/listQuery/relatedSql.js';
 import { CHILD_TOTALS_GROUP, moduleMeasures, type ReportMeasureOption } from './report.catalog.js';
 import { moduleTitle, REPORT_MODULES, type ChildTotalDefinition, type ReportModule } from './report.definition.js';
+import { moduleLinks, shortLinkLabel } from './report.related.js';
 import { MEASURE_FN_LABELS } from './report.run.js';
 
 /**
@@ -13,8 +13,9 @@ import { MEASURE_FN_LABELS } from './report.run.js';
  * records of another module that link to it, or the sum / average / lowest / highest of a number field of theirs:
  * each organization's open opportunities and their value, the leads with no follow-up planned.
  *
- * A child module is one with a live form field that links to the report's module: the links of RPT-06
- * (report.related.ts) read the other way round, plus an activity's Related To, which can point to several modules. A
+ * A child module is one whose records link to the report's module: the links of RPT-06 (report.related.ts, form
+ * fields and the columns with no field) read the other way round, plus an activity's Related To, which can point to
+ * several modules. A
  * reader counts child records only with View on the child module, and only those their role lets them view.
  *
  * A total is kept in the definition (`childTotals`) and named `child.<id>`: a table report's column and sort, a
@@ -41,27 +42,26 @@ export interface ReportChild {
 
 /** The child modules of `module` that `canView` allows, in module then form order. Pure. */
 export function reportChildren(configs: FormConfigsPayload, module: ReportModule, canView: (module: ReportModule) => boolean): ReportChild[] {
-    const found: (Omit<ReportChild, 'label'> & { field: string })[] = [];
+    const found: (Omit<ReportChild, 'label'> & { field: string; named?: string })[] = [];
     for (const child of REPORT_MODULES) {
         if (!canView(child)) continue;
-        for (const field of liveFormFields(configs, child)) {
-            const spec = field.recordLink;
-            if (!spec) continue;
+        for (const { key, label, spec, childLabel } of moduleLinks(configs, child)) {
             const varying = Boolean(spec.moduleKey && VARYING_LINK_MODULES[child]?.includes(module));
             if (spec.module !== module && !varying) continue;
             found.push({
                 module: child,
-                link: field.fieldKey,
-                field: (field.label.trim() || field.fieldKey).replace(/\s+name$/i, ''),
+                link: key,
+                field: shortLinkLabel(label),
+                ...(childLabel ? { named: childLabel } : {}),
                 idKey: spec.idKey,
                 ...(spec.inValue ? { inValue: true } : {}),
                 ...(varying && spec.moduleKey ? { moduleKey: spec.moduleKey } : {}),
             });
         }
     }
-    return found.map(({ field, ...child }) => ({
+    return found.map(({ field, named, ...child }) => ({
         ...child,
-        label: found.filter((other) => other.module === child.module).length > 1 ? `${moduleTitle(child.module)} (${field})` : moduleTitle(child.module),
+        label: named ?? (found.filter((other) => other.module === child.module && !other.named).length > 1 ? `${moduleTitle(child.module)} (${field})` : moduleTitle(child.module)),
     }));
 }
 

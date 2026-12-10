@@ -20,9 +20,10 @@ import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSq
  * A summary's chart plots its groupings; a table report's counts its records per value of `chartBy` (a grouping, as a
  * summary's), or totals `chartMeasure` per value. report.chart.ts works out what is drawn.
  *
- * A column, the sort, a group and a condition may also name a field of a record the module's records link to
- * (RPT-06, Jira CRM-399, report.related.ts): `rel.<link field key>.<the linked module's own key>`, e.g.
- * `rel.organizationName.billingCity`. Totals stay the module's own.
+ * A column, the sort, a group, a total and a condition may also name a field of a related record (RPT-06, Jira
+ * CRM-399; any number of links away, either way, since CRM-406, report.paths.ts): `rel.<path token>.<the far module's
+ * own key>`, e.g. `rel.organizationName.billingCity` or `rel.quotations:opportunityId.grandTotal`. The paths the
+ * columns, sort, groupings and totals name are listed one row per related record.
  *
  * `conditions` are the report's condition groups (RPT-05, Jira CRM-398): a condition engine tree (F-02) over the
  * module's filter fields, Match all / any groups nested up to 3 levels; null = every record. A report saved before
@@ -116,6 +117,11 @@ const filterShape = {
         .max(MAX_CHILD_TOTALS, { message: `A report can have at most ${MAX_CHILD_TOTALS} totals of related records.` })
         .refine((totals) => new Set(totals.map((t) => t.id)).size === totals.length, { message: 'Two totals share an id.' })
         .default([]),
+    /**
+     * Paths of related modules whose records the rows list besides those the columns, groupings and totals name
+     * (CRM-406): a table report's chart counts the rows its table lists, and a chart's mark opens them. Not saved.
+     */
+    rowPaths: z.array(fieldKey).max(MAX_REPORT_COLUMNS).optional(),
 };
 
 /** A parsed definition keeps only `conditions` (an empty tree is "no conditions"). */
