@@ -118,7 +118,7 @@ export interface DevelopmentProjectFormProps {
 }
 
 /** Values a new project can take from its opportunity (`/development-projects/new?opportunityId=`). */
-export type OpportunityFilledField = 'organizationName' | 'contact' | 'contactNumber' | 'contactEmail' | 'tallySerialNo' | 'projectAmount';
+export type OpportunityFilledField = 'organizationName' | 'contact' | 'contactNumber' | 'contactEmail' | 'tallySerialNo' | 'projectAmount' | 'advanceAmount';
 
 const FROM_OPPORTUNITY_HINT = 'From the opportunity';
 
@@ -373,10 +373,18 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                                     hint={fromOpportunity('projectAmount') ? FROM_OPPORTUNITY_HINT : 'In rupees (₹)'}
                                 />
                             </LockedInputs>
-                            <RhfSelect<DevelopmentProjectFormData> name="advanceReceived" label="Advance Received" options={ADVANCE_RECEIVED_OPTIONS} />
-                            {advanceReceived === 'Yes' && (
-                                <RhfAmountField<DevelopmentProjectFormData> name="advanceAmount" label="Advance Amount" required hint="Not more than the Project Amount" />
-                            )}
+                            {/* An advance taken from the opportunity locks Advance Received (Yes) with it (CRM-409). */}
+                            <LockedInputs locked={fromOpportunity('advanceAmount')}>
+                                <RhfSelect<DevelopmentProjectFormData> name="advanceReceived" label="Advance Received" options={ADVANCE_RECEIVED_OPTIONS} />
+                                {advanceReceived === 'Yes' && (
+                                    <RhfAmountField<DevelopmentProjectFormData>
+                                        name="advanceAmount"
+                                        label="Advance Amount"
+                                        required
+                                        hint={fromOpportunity('advanceAmount') ? FROM_OPPORTUNITY_HINT : 'Not more than the Project Amount'}
+                                    />
+                                )}
+                            </LockedInputs>
                             {due && <LockedField name="balanceDue" label="Balance Due" value={`₹ ${fmtMoney(Number(due))}`} hint="Project Amount less the Advance" />}
                         </FormGrid>
                     </FormSection>

@@ -4867,7 +4867,8 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
   Closed Won (`DEV_PROJECT_SALES_STAGES`, system options) shows "Create Development Project" (`CreateDevProjectButton`)
   in its drawer footer and on its record page, to roles that may create projects. It opens
   `/development-projects/new?opportunityId=<id>`, which fills in Organization, Contact Person, Contact Number / Email,
-  Tally Serial No and Project Amount (the opportunity's Grand Total). Those filled-in values are locked (CRM-319,
+  Tally Serial No, Project Amount (the opportunity's Grand Total) and, when the opportunity has an Advance Amount
+  (CRM-387), Advance Received Yes with that amount (CRM-409). Those filled-in values are locked (CRM-319,
   like a quotation's values from its opportunity); a field the opportunity left empty stays editable. Projects can still be created
   directly. The project keeps no link to the opportunity.
 - **Timeline tab** (step 5, CRM-311): `GET /:id/timeline` (`devProject.timeline.ts`, pure `buildDevProjectTimeline`)

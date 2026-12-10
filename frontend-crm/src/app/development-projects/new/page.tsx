@@ -28,10 +28,12 @@ function fromOpportunity(opp: Opportunity): Partial<DevelopmentProjectFormData> 
         contactEmail: opp.contactEmail ?? '',
         tallySerialNo: opportunityTallySerial(opp),
         projectAmount: Number(opp.grandTotal) > 0 ? Number(opp.grandTotal).toFixed(2) : '',
+        // The advance the deal recorded (CRM-387) is the project's advance (CRM-409); none leaves both editable.
+        ...(Number(opp.advanceAmount) > 0 ? { advanceReceived: 'Yes', advanceAmount: Number(opp.advanceAmount).toFixed(2) } : {}),
     };
 }
 
-const OPPORTUNITY_FIELDS: readonly OpportunityFilledField[] = ['organizationName', 'contact', 'contactNumber', 'contactEmail', 'tallySerialNo', 'projectAmount'];
+const OPPORTUNITY_FIELDS: readonly OpportunityFilledField[] = ['organizationName', 'contact', 'contactNumber', 'contactEmail', 'tallySerialNo', 'projectAmount', 'advanceAmount'];
 
 /**
  * `/development-projects/new?opportunityId=` (the opportunity's "Create Development Project" button) fills the form in
