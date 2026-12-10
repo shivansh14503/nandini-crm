@@ -8,3 +8,4 @@ export * from './upgrades';
 export * from './lineItemEdits';
 export * from './tableEdits';
 export * from './convert';
+export * from './formattedText';

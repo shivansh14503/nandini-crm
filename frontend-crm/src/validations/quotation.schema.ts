@@ -3,7 +3,7 @@ import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
 import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodAmount, zodEmailOptional, zodGstOptional, zodPhoneOptional, zodPostalCode, zodPostalCodeOptional } from './common';
 import { lineItemListSchema } from './lineItem.schema';
 import { GST_TYPES } from '@/lib/line-items/lineItemMath';
-import { BASE_CURRENCY, chargesGst, currencyCodeOf, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate } from '@/lib/currencies';
+import { BASE_CURRENCY, chargesGst, currencyCodeOf, MAX_EXCHANGE_RATE, rateDecimals, roundRate } from '@/lib/currencies';
 
 /** Same line items as opportunities (Jira CRM-111): see lineItem.schema.ts. A quotation needs at least one. */
 export const quotationLineItemsSchema = lineItemListSchema({ required: true, record: 'quotation' });
@@ -97,7 +97,7 @@ export const quotationFormSchema = z.object({
 export function exchangeRateIssue(rate: number | null | undefined, code: string): string | null {
     if (rate === null || rate === undefined || !Number.isFinite(rate) || rate <= 0) return `Enter the exchange rate: rupees for 1 ${code}.`;
     if (rate > MAX_EXCHANGE_RATE) return 'Exchange Rate is too large.';
-    if (roundRate(rate) !== rate) return `Exchange Rate can have at most ${EXCHANGE_RATE_DECIMALS} decimals.`;
+    if (roundRate(rate) !== rate) return `Exchange Rate can have at most ${rateDecimals(rate)} decimals.`;
     return null;
 }
 

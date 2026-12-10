@@ -2,7 +2,7 @@
 /**
  * Field rules (Form Builder › Field Rules, Jira CRM-407): "when these conditions hold on the form, then show, hide,
  * require, fill in, limit the options of or check these fields". One list of rules per module form, stored as the
- * module setting `fieldRules` (docs/system-design.md §8.41).
+ * module setting `fieldRules` (docs/system-design.md §8.42).
  *
  * The conditions are the shared condition engine's (./conditions.ts), tested on the form's own fields. This file is
  * pure and dependency-free like the engine: the frontend gets an exact copy (frontend-crm/src/lib/conditions, written

@@ -15,7 +15,7 @@ export type RelatedModuleKey = 'contacts' | 'opportunities' | 'quotations' | 'le
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
     organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'products', 'quotations'],
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
-    lead: [],
+    lead: ['organizations', 'contacts', 'opportunities'],
     opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],

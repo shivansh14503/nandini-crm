@@ -16,6 +16,7 @@ import { OUT_OF_OFFICE_SELECT, outOfOfficeOf, type OutOfOfficeColumns, type OutO
 import { ACTIVE_PRODUCT_STATUS } from '../products/product.validator.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
 import { isListed, loadAssignScope, mayAssign } from '../assignment/assignmentPolicy.js';
+import { opportunityTallySerial } from '../opportunities/opportunity.tallySerials.js';
 
 /**
  * Data for the frontend's lookup modals and pickers (`LookupRecordMap`): compact projections of the big
@@ -155,6 +156,8 @@ export interface ProductLookupDto {
     taxRate: string;
     description: string;
     status: string;
+    /** Yes / No: an opportunity line item with it needs a Tally Serial No at Closed Won (CRM-391). */
+    tallySerialRequired: string;
 }
 
 export interface OpportunityLookupDto {
@@ -454,7 +457,9 @@ export const lookupService = {
                 organizationId: true,
                 contact: true,
                 contactId: true,
+                // Its Tally Serial No: the first line item's (CRM-390), else the value saved on it before.
                 tallySerialNo: true,
+                lineItems: { select: { tallySerialNo: true }, where: { tallySerialNo: { not: null } }, orderBy: { sortOrder: 'asc' }, take: 1 },
                 salesStage: true,
                 assignedTo: true,
             },
@@ -475,7 +480,7 @@ export const lookupService = {
                 organizationId: o.organizationId ?? '',
                 contact: o.contact ?? '',
                 contactId: o.contactId ?? '',
-                tallySerialNo: o.tallySerialNo ?? '',
+                tallySerialNo: opportunityTallySerial(o),
                 salesStage: o.salesStage ?? '',
                 assignedTo: o.assignedTo ?? '',
             };
@@ -524,6 +529,7 @@ export const lookupService = {
                 taxRate: p.taxRate ?? '',
                 description: p.description ?? '',
                 status: p.status,
+                tallySerialRequired: p.tallySerialRequired,
             }));
         };
         return search || productCategory || productCategories?.length || byKey ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);

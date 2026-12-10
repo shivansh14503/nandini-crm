@@ -413,8 +413,10 @@ export function summaryTaxLines(taxes: readonly LineItemTaxRow[], gstType: GstTy
     return [{ key: 'igst', label: `Add: ${gstType === 'IGST' ? 'IGST' : 'GST'}`, amount: sumTax(taxes, 'igst') }];
 }
 
-/** A line nothing was entered on (no product, rate, discount, description or note): it is not saved. */
-export function isBlankLineItem(item: { productName?: unknown; productId?: unknown; rate?: unknown; discount?: unknown; description?: unknown; note?: unknown }): boolean {
+/** A line nothing was entered on (no product, rate, discount, description, note or Tally Serial No): it is not saved. */
+export function isBlankLineItem(item: { productName?: unknown; productId?: unknown; rate?: unknown; discount?: unknown; description?: unknown; note?: unknown; tallySerialNo?: unknown }): boolean {
     const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-    return !text(item.productName) && !text(item.productId) && !finite(item.rate) && !finite(item.discount) && !text(item.description) && !text(item.note);
+    return (
+        !text(item.productName) && !text(item.productId) && !finite(item.rate) && !finite(item.discount) && !text(item.description) && !text(item.note) && !text(item.tallySerialNo)
+    );
 }

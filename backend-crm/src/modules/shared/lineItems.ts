@@ -107,6 +107,9 @@ export const lineItemInputSchema = z.preprocess(
             .refine((value) => /\d\s*%/.test(value), { message: 'GST must be a rate such as 18%.' }),
         description: optionalLongText(),
         note: optionalLongText(),
+        // Opportunity lines only (CRM-390): its format is checked by opportunity.tallySerials.ts, which lets a line keep
+        // a serial saved before the 9-digit rule; quotations ignore it.
+        tallySerialNo: optionalText('Tally Serial No', 30),
         // grossAmount / discountAmount / taxableAmount are derived; client values are ignored.
     }).superRefine((item, ctx) => {
         if (item.discountType === 'percentage' && item.discount > 100) {
@@ -360,6 +363,8 @@ export function toLineItemData(item: ComputedLineItem, index: number, knownProdu
 
 /** `LineItem` DTO (frontend-crm/src/types/lineItem.types.ts), the same on opportunities and quotations. */
 export interface LineItemDto {
+    /** Opportunity lines only (CRM-390). */
+    tallySerialNo?: string;
     id: string;
     productId: string;
     productName: string;
@@ -392,6 +397,7 @@ export function toLineItemDtos(rows: readonly (OpportunityLineItem | QuotationLi
             taxableAmount: decimalToNumber(row.taxableAmount),
             description: row.description ?? '',
             note: row.note ?? '',
+            ...('tallySerialNo' in row ? { tallySerialNo: row.tallySerialNo ?? '' } : {}),
         }));
 }
 

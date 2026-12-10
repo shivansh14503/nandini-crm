@@ -27,6 +27,7 @@ import {
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
+import { opportunityTallySerial } from '@/utils/tallySerial';
 import { contactService, contractService, opportunityService } from '@/services';
 import { useContract } from '@/hooks/queries/useContracts';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
@@ -310,7 +311,9 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
             setValue('organizationId', opportunity.organizationId ?? '', dirty);
             dropRecordsOutside({ id: opportunity.organizationId, name: opportunity.organizationName });
         }
-        if (!getValues('tallySerialNo')?.trim() && opportunity.tallySerialNo) setValue('tallySerialNo', opportunity.tallySerialNo, touch);
+        // Its first line item's Tally Serial No (CRM-390): the lookup sends it as `tallySerialNo`, a full record has its lines.
+        const serial = (opportunity as Opportunity & { tallySerialNo?: string }).tallySerialNo?.trim() || opportunityTallySerial(opportunity);
+        if (!getValues('tallySerialNo')?.trim() && serial) setValue('tallySerialNo', serial, touch);
     };
 
     const submit = createSubmitHandler(async (values) => {

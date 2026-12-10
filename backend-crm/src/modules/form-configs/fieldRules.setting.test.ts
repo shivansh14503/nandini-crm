@@ -10,7 +10,7 @@ import { assertValidFieldRules, DEFAULT_FIELD_RULES, fieldRulesSchema } from './
 import type { FormConfigsPayload } from './formConfig.service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const MIGRATION = path.resolve(here, '../../../prisma/migrations/20270223090000_field_rules_advance_amount/migration.sql');
+const MIGRATION = path.resolve(here, '../../../prisma/migrations/20270225090000_field_rules_advance_amount/migration.sql');
 
 const dropdowns = DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value })) }));
 const opportunityFields = DEFAULT_FIELDS.filter((f) => f.module === 'opportunities').map((f) => ({ ...f, isActive: true, isVisibleInForm: true }));

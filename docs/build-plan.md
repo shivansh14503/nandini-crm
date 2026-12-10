@@ -1093,7 +1093,7 @@ navigation switches, search settings, drawer footer builder or custom modules. C
       fields keep their values. First use: Opportunities Advance Amount (new column), shown at Sales Stage Advance
       Received and Closed Won, required at Advance Received, never above Actual (Before Tax). Stage order /
       "required to enter a stage" were not brought back. Web forms and IndiaMART intake don't apply the rules (they
-      never refuse an enquiry). system-design §8.41, api-plan §2 form-configs.
+      never refuse an enquiry). system-design §8.42, api-plan §2 form-configs.
 
 **Partner Companies module removed** (2026-12-08, Jira CRM-304): its pages, API (`/partner-companies`,
 `/lookups/partner-companies`, `/lookups/partner-contacts`), Form Builder form, drawer layout, roles, import / export,

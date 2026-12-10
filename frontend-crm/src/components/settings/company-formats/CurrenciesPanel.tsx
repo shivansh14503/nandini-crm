@@ -38,7 +38,7 @@ import {
 } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { currencyKeys, useCurrencyOverview, useCurrencySettings, useRefreshRates, useTestRateSource } from '@/hooks/queries/useCurrencies';
-import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate } from '@/lib/currencies';
+import { BASE_CURRENCY, CURRENCY_CATALOG, MAX_EXCHANGE_RATE, rateDecimals, roundRate } from '@/lib/currencies';
 import {
     RATE_SOURCE_INFO,
     RATE_SOURCE_LABELS,
@@ -89,11 +89,11 @@ function fixedRateIssue(text: string | undefined): string | null {
     if (!Number.isFinite(n)) return 'Enter a number.';
     if (n <= 0) return 'Must be more than 0.';
     if (n > MAX_EXCHANGE_RATE) return 'Too large.';
-    if (roundRate(n) !== n) return `At most ${EXCHANGE_RATE_DECIMALS} decimals.`;
+    if (roundRate(n) !== n) return `At most ${rateDecimals(n)} decimals.`;
     return null;
 }
 
-const rupees = (rate: number) => fmtMoney(rate, { minDecimals: 2, maxDecimals: EXCHANGE_RATE_DECIMALS, currencyCode: BASE_CURRENCY });
+const rupees = (rate: number) => fmtMoney(rate, { minDecimals: 2, maxDecimals: rateDecimals(rate), currencyCode: BASE_CURRENCY });
 
 const linkSx = { color: 'var(--crm-text-blue-700)', '&:hover': { color: 'var(--crm-text-blue-600)' } } as const;
 const headCellSx = {

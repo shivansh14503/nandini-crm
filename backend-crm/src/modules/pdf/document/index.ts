@@ -7,3 +7,4 @@ export * from './upgrades.js';
 export * from './lineItemEdits.js';
 export * from './tableEdits.js';
 export * from './convert.js';
+export * from './formattedText.js';

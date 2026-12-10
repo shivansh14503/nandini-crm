@@ -44,6 +44,8 @@ export const productInputSchema = z
         mrp: optionalAmountString('MRP'),
         msp: optionalAmountString('MSP'),
         contractCreate: enumWithDefault('Contract Create', ['Yes', 'No'], 'No'),
+        // CRM-391: Yes makes an opportunity line item's Tally Serial No required at Closed Won.
+        tallySerialRequired: enumWithDefault('Tally Serial Required', ['Yes', 'No'], 'No'),
         description: optionalLongText(),
         termsAndConditions: optionalLongText(),
         status: enumWithDefault('Status', PRODUCT_STATUSES, ACTIVE_PRODUCT_STATUS),

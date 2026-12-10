@@ -5,7 +5,7 @@ import { CrmLineItemsSection, type CrmLineItemsSectionProps } from '@/components
 export * from '@/components/forms/rhf/CrmLineItemsSection';
 export type { CrmLineItemsSectionProps as OpportunityLineItemsSectionProps } from '@/components/forms/rhf/CrmLineItemsSection';
 
-/** The shared line items editor, following the opportunity's Product Category (CRM-173). */
+/** The shared line items editor, following the opportunity's Product Category (CRM-173), with a Tally Serial No per line (CRM-390). */
 export function OpportunityLineItemsSection(props: CrmLineItemsSectionProps = {}) {
-    return <CrmLineItemsSection followProductCategory {...props} />;
+    return <CrmLineItemsSection followProductCategory withTallySerial {...props} />;
 }

@@ -324,6 +324,8 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                     sortable: true,
                     render: (r) => (r.taxableAmount !== undefined ? formatCurrency(r.taxableAmount) : formatCurrency(r.mrp)),
                 },
+                // Opportunity lines, and an organization's Closed Won opportunity lines (CRM-390 / CRM-394).
+                { id: 'tallySerialNo', label: LINE_ITEM_LABELS.tallySerialNo, minWidth: 140, sortable: true, render: (r) => String(r.tallySerialNo || '-') },
             ];
 
         case 'security_groups':
@@ -399,7 +401,9 @@ export function RelatedRecordsTableView({
         const own = getColumnsForModule(moduleKey);
         if (listPageColumns) {
             // Products here are quote / deal line items: keep their quantity and amount next to the catalogue columns.
-            const lineItemColumns = moduleKey === 'products' ? own.filter((c) => c.id === 'quantity' || c.id === 'taxableAmount') : [];
+            // Tally Serial No: opportunity lines only (quotation lines have none).
+            const lineItemKeys = ['quantity', 'taxableAmount', ...(entityType === 'quotation' ? [] : ['tallySerialNo'])];
+            const lineItemColumns = moduleKey === 'products' ? own.filter((c) => lineItemKeys.includes(c.id)) : [];
             return [...listPageColumns, ...lineItemColumns];
         }
         return (
@@ -408,7 +412,7 @@ export function RelatedRecordsTableView({
                 // The first column identifies the record (its number or name link), so it can't be hidden.
                 .map((c, i) => (i === 0 ? { ...c, locked: true } : c))
         );
-    }, [moduleKey, showNumber, listPageColumns]);
+    }, [moduleKey, showNumber, listPageColumns, entityType]);
 
     // Same field list as the module's main table: every built-in and custom form field (hidden until switched on in
     // Modify Columns, grouped by form tab), plus the scorecard colors when the admin enabled them.

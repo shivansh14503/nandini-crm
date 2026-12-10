@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { Box, ButtonBase, type SxProps, type Theme } from '@mui/material';
+import { isFormattedText } from '@/lib/pdf-document/formattedText';
+import { FormattedText } from './FormattedText';
 
 /** Lines of long text shown before "Show more" in record views, drawers and table cells. */
 export const CLAMPED_TEXT_LINES = 3;
@@ -21,7 +23,7 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? React.useLayou
 /**
  * Long text (descriptions, remarks, terms…) shown as its first few lines with a "Show more" toggle. The toggle only
  * appears when the text really runs past `lines` (measured, so it follows the container's width as it resizes); short
- * values look exactly like plain text. Clicks on the toggle don't reach the row or card around it (tables open a
+ * values look exactly like plain text. Formatted text (CRM-383) keeps its bold, lists… Clicks on the toggle don't reach the row or card around it (tables open a
  * drawer on row click).
  */
 export function ClampedText({ children, lines = CLAMPED_TEXT_LINES, sx, toggleFontSize = '0.76rem' }: ClampedTextProps) {
@@ -45,22 +47,28 @@ export function ClampedText({ children, lines = CLAMPED_TEXT_LINES, sx, toggleFo
         setExpanded((v) => !v);
     };
 
+    // Formatted text (CRM-383: paragraphs, lists) is cut by height: a line clamp only counts inline text.
+    const formatted = typeof children === 'string' && isFormattedText(children);
+
     return (
         <Box sx={{ minWidth: 0, maxWidth: '100%' }}>
             <Box
                 ref={textRef}
                 sx={[
                     { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' },
-                    !expanded && {
-                        display: '-webkit-box',
-                        WebkitBoxOrient: 'vertical',
-                        WebkitLineClamp: lines,
-                        overflow: 'hidden',
-                    },
+                    !expanded &&
+                        (formatted
+                            ? { maxHeight: `${lines}lh`, overflow: 'hidden' }
+                            : {
+                                  display: '-webkit-box',
+                                  WebkitBoxOrient: 'vertical',
+                                  WebkitLineClamp: lines,
+                                  overflow: 'hidden',
+                              }),
                     ...(Array.isArray(sx) ? sx : [sx]),
                 ]}
             >
-                {children}
+                {formatted ? <FormattedText value={children as string} /> : children}
             </Box>
             {(overflows || expanded) && (
                 <ButtonBase

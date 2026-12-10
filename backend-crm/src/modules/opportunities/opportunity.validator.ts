@@ -13,7 +13,6 @@ import {
     optionalIfsc,
     optionalPan,
     optionalPhone,
-    optionalTallySerialNo,
     optionalText,
     requiredPersonName,
     requiredText,
@@ -139,7 +138,7 @@ export const opportunityInputSchema = z.object({
     description: optionalLongText(),
     assignedTo: requiredText('Assigned Representative', L.username),
 
-    tallySerialNo: optionalTallySerialNo('Tally Serial No'),
+    // Tally Serial No is on each line item since CRM-390 (opportunity.tallySerials.ts); a sent `tallySerialNo` is ignored.
     invoiceNo: optionalText('Invoice No', L.shortCode),
     invoiceDate: optionalDate('Invoice Date'),
     commission: enumWithDefault('Commission', ['Yes', 'No'], 'No'),

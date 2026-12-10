@@ -14,6 +14,7 @@ import { ACTIVE_PRODUCT_STATUS, INACTIVE_PRODUCT_STATUS, isActiveProductStatus }
 import type { ProductDto } from '../products/product.mapper.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
+import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
 import { canDo, type PermissionModule } from '../shared/accessControl.js';
 import { col, inJsonList } from '../shared/listQuery/criteriaSql.js';
 import { accessScopeSql } from '../shared/listQuery/listQuery.js';
@@ -43,7 +44,8 @@ export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
     organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'products', 'quotations'],
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
-    lead: [],
+    // A lead lists what Convert Lead created or linked for it (CRM-386).
+    lead: ['organizations', 'contacts', 'opportunities'],
     opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
@@ -112,6 +114,24 @@ const lower = (v: unknown) => str(v).trim().toLowerCase();
 /** Server twin of the drawer's `extractEntityContext` (entity type known, no parent title override). Pure. */
 export function relatedContextOf(entityType: RelatedEntityType, record: Record<string, unknown>): RelatedContext {
     const recordId = str(record.id).trim();
+    // A lead links only to the organization, contact and opportunity its conversion created or picked (CRM-386):
+    // by id, never by a name it shares with other records.
+    if (entityType === 'lead') {
+        return {
+            entityType,
+            recordId,
+            title: str(record.organizationName || record.name).trim(),
+            orgId: str(record.convertedOrganizationId).trim(),
+            orgName: '',
+            contactId: str(record.convertedContactId).trim(),
+            contactName: '',
+            oppId: str(record.convertedOpportunityId).trim(),
+            oppCode: '',
+            productId: '',
+            productName: '',
+            lineItems: [],
+        };
+    }
     const title = str(record.organizationName || record.name || record.productName || record.quotationCode || record.opportunityCode).trim();
     const isOrg = entityType === 'organization';
     const isContact = entityType === 'contact';
@@ -156,6 +176,11 @@ const hasLineItemProduct = (a: string, table: 'OpportunityLineItem' | 'Quotation
 export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx: RelatedContext, user: AuthUser): Prisma.Sql | null {
     const e = ctx.entityType;
     if (!RELATED_MODULES_OF[e].includes(module)) return null;
+    if (e === 'lead') {
+        // The converted lead's own records (CRM-386); nothing before it is converted.
+        const id = module === 'organizations' ? ctx.orgId : module === 'contacts' ? ctx.contactId : ctx.oppId;
+        return sameId(module === 'contacts' ? 'c' : 'o', 'id', id) ?? NONE;
+    }
     switch (module) {
         case 'contacts': {
             const a = 'c';
@@ -247,18 +272,22 @@ export function composeProductRow(li: LineItemRef, product: ProductDto | undefin
     };
 }
 
-/** The line items the Products tab lists: the record's own, or (an organization) those of its quotations, one per product. */
+/**
+ * The line items the Products tab lists: the record's own, or (an organization) those of its Closed Won opportunities
+ * (CRM-394), one per product and Tally Serial No.
+ */
 async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<{ items: LineItemRef[]; distinct: boolean }> {
     if (ctx.lineItems.length > 0) return { items: ctx.lineItems, distinct: false };
-    if (ctx.entityType !== 'organization' || !ctx.orgId || !canDo(user, 'quotations', 'view')) return { items: [], distinct: true };
-    // The organization's quotations the user may see (the drawer loaded them by organizationId), newest first.
+    if (ctx.entityType !== 'organization' || !ctx.orgId || !canDo(user, 'opportunities', 'view')) return { items: [], distinct: true };
+    // The organization's Closed Won opportunities the user may see, newest first.
     const found = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-        SELECT TOP (${MAX_ROWS_BY_IDS}) [q].[id] FROM [dbo].[Quotation] AS [q]
-        WHERE [q].[isDeleted] = 0 AND [q].[organizationId] = ${ctx.orgId} AND ${accessScopeSql(user, 'quotations', 'q')}
-        ORDER BY [q].[createdAt] DESC, [q].[id] ASC`);
+        SELECT TOP (${MAX_ROWS_BY_IDS}) [o].[id] FROM [dbo].[Opportunity] AS [o]
+        WHERE [o].[isDeleted] = 0 AND [o].[organizationId] = ${ctx.orgId} AND LTRIM(RTRIM([o].[salesStage])) = ${CLOSED_WON_STAGE}
+          AND ${accessScopeSql(user, 'opportunities', 'o')}
+        ORDER BY [o].[createdAt] DESC, [o].[id] ASC`);
     // Full rows: list rows leave the line items out (CRM-159).
-    const quotes = await quotationListQueries.fullRows({ ids: found.map((r) => r.id) }, user);
-    const items = quotes.flatMap((q) => (q.lineItems ?? []) as unknown as LineItemRef[]);
+    const won = await opportunityListQueries.fullRows({ ids: found.map((r) => r.id) }, user);
+    const items = won.flatMap((o) => (o.lineItems ?? []) as unknown as LineItemRef[]);
     return { items, distinct: true };
 }
 
@@ -294,10 +323,13 @@ async function productRows(ctx: RelatedContext, user: AuthUser): Promise<Related
     }
     const seen = new Map<string, RelatedProductRow>();
     items.forEach((li, idx) => {
-        const key = str(li.productId || li.productName || idx);
+        // One row per product and Tally Serial No (CRM-394): the same product bought again under its serial shows once.
+        const key = `${str(li.productId || lower(li.productName) || idx)}|${str(li.tallySerialNo).trim()}`;
         if (seen.has(key) || seen.size >= MAX_PRODUCT_ROWS) return;
         const product = productFor(li);
-        seen.set(key, composeProductRow(li, product, str(product?.id || li.id || key)));
+        const serial = str(li.tallySerialNo).trim();
+        const id = str(product?.id || li.id || key);
+        seen.set(key, composeProductRow(li, product, serial ? `${id}:${serial}` : id));
     });
     return [...seen.values()];
 }

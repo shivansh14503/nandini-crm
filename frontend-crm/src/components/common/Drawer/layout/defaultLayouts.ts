@@ -86,6 +86,9 @@ function leadsLayout(): DrawerLayoutDocument {
                     blocks: [
                         f('b-org', 'organizationName', 'emphasis', { showLabel: false, hideEmpty: false, emptyText: 'Individual Prospect / Non-Entity', copy: true }),
                         f('b-mailing', 'mailingName', 'standard'),
+                        // GSTIN of a Registered / SEZ lead (CRM-385); hidden when empty.
+                        f('b-reg', 'registrationType', 'standard'),
+                        f('b-gst', 'gstNumber', 'standard', { copy: true }),
                     ],
                 },
                 {
@@ -377,7 +380,6 @@ function opportunitiesLayout(): DrawerLayoutDocument {
                     f('b-owner', 'assignedTo', 'standard'),
                 ]),
                 sec('s-billing', 'BILLING & COMMISSION', 'subtle', 2, [
-                    f('b-tally', 'tallySerialNo', 'standard'),
                     f('b-invoice', 'invoiceNo', 'standard'),
                     f('b-invdate', 'invoiceDate', 'standard'),
                     // Shown by the Field Rules at Advance Received and Closed Won (CRM-387).
@@ -499,6 +501,7 @@ function productsLayout(): DrawerLayoutDocument {
                     f('b-discount', 'discount', 'standard'),
                     f('b-taxrate', 'taxRate', 'standard'),
                     f('b-contract', 'contractCreate', 'chip'),
+                    f('b-tally-required', 'tallySerialRequired', 'chip'),
                 ]),
                 // Inactive Since, the reason and who set it are empty while Active, so they hide.
                 sec('s-status', 'STATUS', 'card', 2, [

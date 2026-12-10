@@ -6,7 +6,9 @@ import { useResetTab } from '@/hooks/useResetTab';
 import { followUpEditIssues } from '../forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { useRouter } from 'next/navigation';
-import { FormProvider, useWatch } from 'react-hook-form';
+import { FormProvider, useWatch, type Path } from 'react-hook-form';
+import { ApiClientError } from '@/services/apiClient';
+import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 import { OpportunityQuoteButton } from './OpportunityQuoteAction';
 
@@ -93,7 +95,6 @@ const DEFAULT_OPPORTUNITY_FORM: OpportunityFormData = {
     assignedTo: '',
 
     // Billing Details
-    tallySerialNo: '',
     invoiceNo: '',
     invoiceDate: '',
 
@@ -277,10 +278,20 @@ export default function OpportunityForm({
             }
             router.push(ROUTES.OPPORTUNITIES);
         } catch (err: unknown) {
-            showToast(
-                err instanceof Error ? err.message : 'An error occurred while saving the opportunity.',
-                'error'
-            );
+            let message = err instanceof Error ? err.message : 'An error occurred while saving the opportunity.';
+            // 400 responses that name a line item's field (e.g. a Tally Serial No required at Closed Won, CRM-391): shown
+            // under that field, on the Line Items tab.
+            if (err instanceof ApiClientError) {
+                const lineErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0] === 'lineItems' && e.path.length >= 3);
+                lineErrors.forEach((fieldErr) => {
+                    methods.setError(fieldErr.path.join('.') as Path<OpportunityFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
+                });
+                if (lineErrors.length > 0) {
+                    message = lineErrors[0].message || message;
+                    setActiveTab('line_items');
+                }
+            }
+            showToast(message, 'error');
         }
     });
 

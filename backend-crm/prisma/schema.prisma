@@ -518,6 +518,7 @@ model Organization {
   tickets            Ticket[]
   contracts          Contract[]
   developmentProjects DevelopmentProject[]
+  tallySerials        OrganizationTallySerial[]
   activities         Activity[]
   convertedLeads     Lead[]         @relation("LeadConvertedOrganization")
   billingCityRef     City?          @relation("OrganizationBillingCity", fields: [billingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -543,6 +544,28 @@ model Organization {
   @@index([mergedIntoId])
   @@index([nameKey])
   @@index([tradeNameKey])
+}
+
+/// The organization's Tally serial numbers (CRM-392): stored from the line items of its Closed Won opportunities
+/// (opportunities/opportunity.tallySerials.ts) and offered when an opportunity line item picks a serial (CRM-393). No
+/// unique key, so a record merge moves the rows as they are (DAT-02); readers show a serial once.
+model OrganizationTallySerial {
+  id             String   @id @default(uuid()) @db.NVarChar(50)
+  organizationId String   @db.NVarChar(50)
+  serialNo       String   @db.NVarChar(30)
+  productId      String?  @db.NVarChar(50)
+  productName    String?  @db.NVarChar(200)
+  /// The Closed Won opportunity it was stored from.
+  opportunityId  String?  @db.NVarChar(50)
+  createdBy      String   @db.NVarChar(50)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organizationId, serialNo])
+  @@index([opportunityId])
+  @@index([serialNo])
 }
 
 /// Emails owned by exactly one Organization, Contact, Lead or Referral (one FK set per row).
@@ -836,6 +859,9 @@ model Product {
   mrp                Decimal? @db.Decimal(18, 2)
   msp                Decimal? @db.Decimal(18, 2)
   contractCreate     String   @default("No") @db.NVarChar(3)
+  /// Yes / No (fixed options, CRM-391): an opportunity line item with this product needs a Tally Serial No when the
+  /// opportunity is saved as Closed Won.
+  tallySerialRequired String  @default("No") @db.NVarChar(3)
   description        String?  @db.NVarChar(Max)
   termsAndConditions String?  @db.NVarChar(Max)
   /// Option of the fixed `product_status` dropdown: Active / Inactive. Only Admins change it; only Active products are
@@ -904,6 +930,8 @@ model Opportunity {
   assignedTo          String    @db.NVarChar(50)
 
   // Billing
+  /// Legacy (CRM-390): the Tally Serial No moved to the line items. Kept, never written any more, for opportunities
+  /// saved before (see opportunity.tallySerials.ts and migration 20270224090000_line_item_tally_serials).
   tallySerialNo String?   @db.NVarChar(30)
   invoiceNo     String?   @db.NVarChar(30)
   invoiceDate   DateTime? @db.Date
@@ -993,6 +1021,9 @@ model OpportunityLineItem {
   taxableAmount  Decimal @default(0) @db.Decimal(18, 2)
   description    String? @db.NVarChar(Max)
   note           String? @db.NVarChar(Max)
+  /// The line's Tally Serial No (CRM-390, 9 digits starting with 7): picked from the organization's serials or typed.
+  /// Required at Closed Won when the product's Tally Serial Required is Yes (CRM-391).
+  tallySerialNo  String? @db.NVarChar(30)
   sortOrder      Int     @default(0)
 
   opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade, onUpdate: NoAction)

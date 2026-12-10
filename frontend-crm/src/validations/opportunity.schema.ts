@@ -4,7 +4,7 @@ import type { ConfigValidationIssue } from '../utils/formConfig';
 import { PO_SALES_STAGE, SMALL_COMMISSION_LIMIT } from '../types/opportunity.types';
 import { isRecordFile } from '../types/recordFile.types';
 import { fmtMoney } from '../utils/formats';
-import { customFieldsSchema, optionalDescription, optionalLongText, optionalString, optionalText, requiredString, requiredText, tallySerialNoOptional, zodAmount, zodEmailOptional, zodIfscOptional, zodPanOptional, zodPhoneOptional } from './common';
+import { customFieldsSchema, optionalDescription, optionalLongText, optionalString, optionalText, requiredString, requiredText, zodAmount, zodEmailOptional, zodIfscOptional, zodPanOptional, zodPhoneOptional } from './common';
 import { lineItemListSchema } from './lineItem.schema';
 import { GST_TYPES } from '@/lib/line-items/lineItemMath';
 
@@ -45,7 +45,6 @@ export const opportunityFormSchema = z.object({
     assignedTo: requiredString('Assigned Representative'),
 
     // Billing Details
-    tallySerialNo: tallySerialNoOptional('Tally Serial No'),
     invoiceNo: optionalText('Invoice No', L.shortCode),
     invoiceDate: optionalString,
 
