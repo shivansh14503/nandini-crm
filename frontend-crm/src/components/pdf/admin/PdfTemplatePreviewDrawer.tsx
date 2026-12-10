@@ -17,7 +17,7 @@ import { StatusChip } from './PdfTemplateChips';
 
 /**
  * Right-side drawer of the PDF Templates list: the saved template rendered as a PDF with sample data, through the
- * same API renderer as the builder's Preview PDF. Shows the published version (what prints), with a switch to its
+ * same API renderer as the builder's PDF pane. Shows the published version (what prints), with a switch to its
  * unpublished draft when there is one (CRM-366). Full width on phones, where "Open PDF" opens it in a new tab
  * for browsers that don't show PDFs inline.
  */
