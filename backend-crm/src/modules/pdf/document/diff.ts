@@ -1,4 +1,4 @@
-import { blockName } from './defaults.js';
+import { blockName, sectionName } from './defaults.js';
 import type { Band, Block, PdfDocument, Section, Theme } from './schema.js';
 import { BANDS } from './schema.js';
 
@@ -111,7 +111,7 @@ function blocksOf(doc: PdfDocument): Map<string, BlockAt> {
     return map;
 }
 
-const sectionLabel = (at: SectionAt): string => `Section ${at.index + 1} (${at.section.columns.length} column${at.section.columns.length === 1 ? '' : 's'})`;
+const sectionLabel = (at: SectionAt): string => `${sectionName(at.section, at.index)} (${at.section.name ? `section ${at.index + 1}, ` : ''}${at.section.columns.length} column${at.section.columns.length === 1 ? '' : 's'})`;
 const placeOf = (at: BlockAt, doc: PdfDocument): string => {
     const columns = doc[at.band][at.sectionNo - 1]?.columns.length ?? 1;
     return `${BAND_AREA[at.band].toLowerCase()} section ${at.sectionNo}${columns > 1 ? `, column ${at.columnNo}` : ''}`;
@@ -127,6 +127,7 @@ function blockChanges(before: Block, after: Block): string[] {
     }
     if (!same(before.style, after.style)) parts.push('style');
     if (!same(before.hideIfEmpty, after.hideIfEmpty)) parts.push('hide if empty');
+    if (!same(before.name, after.name)) parts.push('name');
     return parts;
 }
 
@@ -183,6 +184,7 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
                 if (!same(was.section.columns.map((c) => c.widthPct), section.columns.map((c) => c.widthPct))) parts.push('columns');
                 if (!same(was.section.style, section.style)) parts.push('style');
                 if (!same(was.section.columns.map((c) => c.style), section.columns.map((c) => c.style))) parts.push('column style');
+                if (!same(was.section.name, section.name)) parts.push('name');
                 if (parts.length) changes.push({ area, kind: 'changed', label: sectionLabel(at), detail: parts.join(', ') });
             }
             // Blocks of this section, column by column.

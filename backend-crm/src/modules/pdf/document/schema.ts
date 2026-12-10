@@ -107,7 +107,10 @@ export type RichMark = z.infer<typeof markSchema>;
 
 // ─── Blocks ─────────────────────────────────────────────────────────────────────
 
-const blockBase = { id, style: styleSchema, hideIfEmpty: z.boolean().optional() };
+/** What an admin calls a section or block (CRM-403): shown in the Layers panel and in version comparisons, never printed. */
+const layerName = shortText(60).optional();
+
+const blockBase = { id, name: layerName, style: styleSchema, hideIfEmpty: z.boolean().optional() };
 
 const detailRowSchema = z.object({ id, path: fieldPath, label: shortText(80), hideIfEmpty: z.boolean() });
 
@@ -597,7 +600,7 @@ export const BLOCK_BANDS: Partial<Record<BlockType, readonly Band[]>> = {
 export const columnSchema = z.object({ id, widthPct: z.number().min(5).max(100), style: styleSchema, blocks: z.array(blockSchema).max(60) });
 export type Column = z.infer<typeof columnSchema>;
 
-export const sectionSchema = z.object({ id, columns: z.array(columnSchema).min(1).max(4), style: styleSchema });
+export const sectionSchema = z.object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema });
 export type Section = z.infer<typeof sectionSchema>;
 
 const marginsSchema = z.object({ top: mm(120), right: mm(80), bottom: mm(120), left: mm(80), header: mm(60), footer: mm(60) });

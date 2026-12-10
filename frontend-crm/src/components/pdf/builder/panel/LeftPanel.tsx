@@ -5,14 +5,19 @@ import { Alert, Box } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useBuilder, useBuilderEnv, type PanelTab } from '../state/builderState';
 import { ContentsTab } from './ContentsTab';
+import { LayersTab } from './LayersTab';
 import { StylingTab, type TemplateMeta } from './StylingTab';
 
-/** Left sidebar: "Contents" (what to add) and "Styling" (settings of the selection; switches here on select). */
+/**
+ * Left sidebar: "Contents" (what to add), "Layers" (the page as an outline) and "Styling" (settings of the selection).
+ * Selecting an item opens Styling, unless Layers is open: the outline stays while items are picked from it.
+ */
 export function LeftPanel(props: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
     const { panelTab, setPanelTab } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const tabs: { key: PanelTab; label: string }[] = [
         { key: 'contents', label: 'Contents' },
+        { key: 'layers', label: 'Layers' },
         { key: 'styling', label: 'Styling' },
     ];
     return (
@@ -32,7 +37,7 @@ export function LeftPanel(props: { meta: TemplateMeta; onMetaChange: (patch: Par
                 backgroundColor: 'var(--mui-palette-background-paper)',
             }}
         >
-            <Box role="tablist" aria-label="Panel" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
+            <Box role="tablist" aria-label="Panel" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
                 {tabs.map((t) => {
                     const active = panelTab === t.key;
                     return (
@@ -70,7 +75,7 @@ export function LeftPanel(props: { meta: TemplateMeta; onMetaChange: (patch: Par
                     Built-in template: settings are read-only. Click <strong>Duplicate to edit</strong> (top right) to change it.
                 </Alert>
             )}
-            {panelTab === 'contents' ? <ContentsTab /> : <StylingTab {...props} />}
+            {panelTab === 'contents' ? <ContentsTab /> : panelTab === 'layers' ? <LayersTab /> : <StylingTab {...props} />}
         </Box>
     );
 }

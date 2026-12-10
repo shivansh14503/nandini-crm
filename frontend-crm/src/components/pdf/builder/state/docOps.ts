@@ -174,6 +174,18 @@ export function duplicateBlock(doc: PdfDocument, id: string): string | null {
     return copy.id;
 }
 
+/** Longest name of a section or block (the schema's limit). */
+export const LAYER_NAME_MAX = 60;
+
+/** Names a section or block (Layers panel); an empty name goes back to the default one. Columns have no name. */
+export function renameSelected(doc: PdfDocument, selection: Selection, name: string): void {
+    const target = selection.kind === 'section' ? findSection(doc, selection.id)?.section : selection.kind === 'block' ? findBlock(doc, selection.id)?.block : null;
+    if (!target) return;
+    const text = name.replace(/\s+/g, ' ').trim().slice(0, LAYER_NAME_MAX);
+    if (text) target.name = text;
+    else delete target.name;
+}
+
 export function removeSelected(doc: PdfDocument, selection: Selection): void {
     if (selection.kind === 'section') removeSection(doc, selection.id);
     else if (selection.kind === 'block') removeBlock(doc, selection.id);

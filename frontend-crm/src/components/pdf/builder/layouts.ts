@@ -11,6 +11,9 @@ export interface PrebuiltLayout {
     build: (input: BlockFactoryInput) => Section;
 }
 
+/** A fresh copy of a pre-built layout, called by the layout's name in the Layers panel. */
+export const buildLayout = (layout: PrebuiltLayout, input: BlockFactoryInput): Section => ({ ...layout.build(input), name: layout.label });
+
 const box = (top: number, right = top, bottom = top, left = right) => ({ top, right, bottom, left });
 const caption = (input: BlockFactoryInput, label: string): BlockOf<'text'> => ({
     ...createBlock('text', input),

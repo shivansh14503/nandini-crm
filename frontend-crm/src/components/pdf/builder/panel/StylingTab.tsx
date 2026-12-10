@@ -1,13 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Box, Breadcrumbs, Button, IconButton, Link, Tooltip, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
-import { BLOCK_LABELS, blockName, PAGE_SIZES, SECTION_PRESETS, type Style } from '@/lib/pdf-document';
+import { BLOCK_LABELS, blockName, PAGE_SIZES, SECTION_PRESETS, sectionName, type Style } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
@@ -15,6 +16,7 @@ import { BAND_LABELS, findBlock, findColumn, findSection, removeColumn, setColum
 import { BlockSettings } from './BlockSettings';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
+import { RenameInput } from './RenameInput';
 
 /** Template-level fields that live outside the document (not part of undo history). */
 export interface TemplateMeta {
@@ -332,16 +334,22 @@ interface Crumb {
 
 export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
     const { doc, selection, select } = useBuilder();
+    const { readOnly } = useBuilderEnv();
+    /** Id of the section / block whose name is being typed in the header. */
+    const [renaming, setRenaming] = useState<string | null>(null);
 
     const crumbs: Crumb[] = [{ label: 'Document', selection: null }];
     let title = 'Document settings';
+    /** The name an admin gave the selected section / block ('' when none); undefined for what can't be named. */
+    let name: string | undefined;
     let icon: React.ReactNode = <DescriptionOutlinedIcon sx={{ fontSize: 20 }} />;
     if (selection) {
         const sectionId = selection.kind === 'section' ? selection.id : selection.kind === 'column' ? findColumn(doc, selection.id)?.section.id : findBlock(doc, selection.id)?.section.id;
         const sec = sectionId ? findSection(doc, sectionId) : null;
-        if (sec) crumbs.push({ label: `${BAND_LABELS[sec.band]} · Section ${sec.index + 1}`, selection: { kind: 'section', id: sec.section.id } });
+        if (sec) crumbs.push({ label: `${BAND_LABELS[sec.band]} · ${sectionName(sec.section, sec.index)}`, selection: { kind: 'section', id: sec.section.id } });
         if (selection.kind === 'section') {
-            title = 'Section';
+            title = sec?.section.name ?? 'Section';
+            name = sec?.section.name ?? '';
             icon = <ViewWeekOutlinedIcon sx={{ fontSize: 20 }} />;
         }
         if (selection.kind === 'column' || selection.kind === 'block') {
@@ -357,6 +365,7 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
             if (b) {
                 crumbs.push({ label: BLOCK_LABELS[b.block.type], selection });
                 title = blockName(b.block);
+                name = b.block.name ?? '';
                 const Icon = BLOCK_ICONS[b.block.type];
                 icon = <Icon sx={{ fontSize: 20 }} />;
             }
@@ -382,9 +391,20 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 2, py: 1.5, borderBottom: '1px solid var(--mui-palette-border-main)' }}>
                 <Box sx={{ width: 36, height: 36, borderRadius: '8px', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{icon}</Box>
-                <Typography sx={{ fontSize: '1rem', fontWeight: 700, color: 'var(--crm-slate-900)', flex: 1, minWidth: 0 }} noWrap title={title}>
-                    {title}
-                </Typography>
+                {selection && renaming === selection.id && name !== undefined ? (
+                    <RenameInput selection={selection} name={name} placeholder={title} onDone={() => setRenaming(null)} fontSize="0.95rem" />
+                ) : (
+                    <Typography sx={{ fontSize: '1rem', fontWeight: 700, color: 'var(--crm-slate-900)', flex: 1, minWidth: 0 }} noWrap title={title}>
+                        {title}
+                    </Typography>
+                )}
+                {selection && name !== undefined && !readOnly && renaming !== selection.id && (
+                    <Tooltip title="Rename: the name shows in Layers and in version comparisons, never in the PDF" arrow>
+                        <IconButton aria-label="Rename" size="small" onClick={() => setRenaming(selection.id)}>
+                            <EditOutlinedIcon sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </Tooltip>
+                )}
                 {selection && (
                     <Tooltip title="Close (Esc)" arrow>
                         <IconButton aria-label="Close settings" size="small" onClick={() => select(null)}>
