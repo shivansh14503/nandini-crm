@@ -52,9 +52,13 @@ describe('currency settings', () => {
         assert.equal(currencySettingsSchema.safeParse({ ...base, quotationCurrencies: ['USD', 'USD'] }).success, false);
         assert.equal(currencySettingsSchema.safeParse({ ...base, refreshHours: 5 }).success, false);
         assert.equal(currencySettingsSchema.safeParse({ ...base, fixedRates: { USD: 0 } }).success, false);
-        assert.equal(currencySettingsSchema.safeParse({ ...base, fixedRates: { USD: 84.1234567 } }).success, false);
+        assert.equal(currencySettingsSchema.safeParse({ ...base, fixedRates: { USD: 0.0000004 } }).success, false);
         assert.equal(currencySettingsSchema.safeParse({ ...base, fixedRates: { INR: 1 } }).success, false);
-        assert.ok(currencySettingsSchema.safeParse({ ...base, fixedRates: { USD: 84.123456 } }).success);
+    });
+
+    it('keeps fixed rates to 2 decimals, 6 below ₹1 (CRM-382; older rates read rounded)', () => {
+        const parsed = currencySettingsSchema.parse({ ...defaultCurrencySettings(), fixedRates: { USD: 84.123456, JPY: 0.5612345, IDR: 0.0053219 } });
+        assert.deepEqual(parsed.fixedRates, { USD: 84.12, JPY: 0.561235, IDR: 0.005322 });
     });
 });
 
@@ -79,7 +83,7 @@ describe('rate sources', () => {
             ['USD', 'EUR', 'GBP'],
         );
         assert.ok(result.ok);
-        assert.deepEqual(result.rates, { USD: 84.745763, EUR: 99.009901 });
+        assert.deepEqual(result.rates, { USD: 84.75, EUR: 99.01 });
         assert.equal(result.rateDate, '2026-12-07');
     });
 
@@ -91,7 +95,7 @@ describe('rate sources', () => {
     it('reads ExchangeRate-API', () => {
         const result = parseOpenErApi({ result: 'success', time_last_update_unix: 1_796_601_600, rates: { INR: 1, USD: 0.0125, AED: 0.0459 } }, ['USD', 'AED', 'EUR']);
         assert.ok(result.ok);
-        assert.deepEqual(result.rates, { USD: 80, AED: 21.786492 });
+        assert.deepEqual(result.rates, { USD: 80, AED: 21.79 });
         assert.equal(result.rateDate, new Date(1_796_601_600_000).toISOString().slice(0, 10));
         const refused = parseOpenErApi({ result: 'error', 'error-type': 'unsupported-code' }, ['USD']);
         assert.equal(refused.ok, false);

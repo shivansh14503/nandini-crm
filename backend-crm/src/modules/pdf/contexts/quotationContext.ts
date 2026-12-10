@@ -10,7 +10,7 @@ import { groupingLocale, type DisplayFormats } from '../../company-formats/core/
 import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
-import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, EXCHANGE_RATE_DECIMALS } from '../../currencies/currency.catalog.js';
+import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, rateDecimals } from '../../currencies/currency.catalog.js';
 import type { PdfAddress, PdfContext, PdfGstRate, PdfLineItem } from '../pdf.types.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
 
@@ -280,7 +280,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         currency: currencyLabel(currency),
         currencyCode: currency,
         // `1 USD = ₹84.25`; blank for INR and for a rate that wasn't recorded (`hideIfEmpty` fields drop out).
-        exchangeRate: gst || !source.exchangeRate ? '' : `1 ${currency} = ${formatCurrency(source.exchangeRate, BASE_CURRENCY, formats, EXCHANGE_RATE_DECIMALS)}`,
+        exchangeRate: gst || !source.exchangeRate ? '' : `1 ${currency} = ${formatCurrency(source.exchangeRate, BASE_CURRENCY, formats, rateDecimals(source.exchangeRate))}`,
         remarks: source.remarks,
     };
 

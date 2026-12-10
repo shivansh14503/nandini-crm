@@ -1,5 +1,6 @@
 import { DEFAULT_DISPLAY_FORMATS, formatCount, formatDay, formatNumber, formatWallClock, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { displayTime, isDiff, parseChanges } from './audit.format.js';
+import { formattedTextToPlain, isFormattedText } from '../pdf/document/formattedText.js';
 
 /**
  * How the admin Audit Log shows an entry: the list row (with a one-line summary) and the detail's labelled
@@ -303,6 +304,8 @@ export function cellValue(value: unknown, format: ValueFormat = {}): string {
         if (isDiff(value)) return `${cellValue(value.from, format)} → ${cellValue(value.to, format)}`;
         return Object.keys(value).length === 0 ? '—' : clip(JSON.stringify(value));
     }
+    // Formatted long text (CRM-383) reads as plain text.
+    if (typeof value === 'string' && isFormattedText(value)) return clip(formattedTextToPlain(value));
     return clip(scalarText(value, format));
 }
 

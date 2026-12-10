@@ -4,7 +4,7 @@ import { prisma } from '../../config/prisma.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { settingsService } from '../settings/settings.service.js';
-import { BASE_CURRENCY, CURRENCY_CATALOG, findCurrency, FOREIGN_CURRENCY_CODES } from './currency.catalog.js';
+import { BASE_CURRENCY, CURRENCY_CATALOG, findCurrency, FOREIGN_CURRENCY_CODES, roundRate } from './currency.catalog.js';
 import { CURRENCIES_SETTING, defaultCurrencySettings, RATE_SOURCES, type CurrencySettings, type RateSource } from './currencies.setting.js';
 import { fetchRates, RATE_SOURCE_LABELS } from './rateSources.js';
 
@@ -143,7 +143,8 @@ export function parseRateState(json: string | null | undefined): ExchangeRateSta
     if (isRecord(raw.rates)) {
         for (const [code, entry] of Object.entries(raw.rates)) {
             if (!FOREIGN_CURRENCY_CODES.includes(code) || !isRecord(entry)) continue;
-            const rate = typeof entry.rate === 'number' && entry.rate > 0 ? entry.rate : null;
+            // Rates fetched before CRM-382 were kept to 6 decimals: read them to the 2 a quotation takes.
+            const rate = typeof entry.rate === 'number' && roundRate(entry.rate) > 0 ? roundRate(entry.rate) : null;
             const source = (RATE_SOURCES as readonly unknown[]).includes(entry.source) ? (entry.source as RateSource) : null;
             if (rate !== null && source) state.rates[code] = { rate, source, rateDate: text(entry.rateDate) ?? '' };
         }

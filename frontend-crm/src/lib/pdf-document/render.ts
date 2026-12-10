@@ -2,6 +2,7 @@
 import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema';
 import { firstPageTopMm } from './bandFit';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema';
+import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText';
 
 /**
  * PdfDocument + record context → HTML. The server feeds the result to Chromium; the builder canvas renders each
@@ -49,9 +50,20 @@ export function getValue(ctx: RenderContext, path: string): string {
         current = current[part];
     }
     if (current === null || current === undefined) return '';
-    if (typeof current === 'string') return current;
+    // Formatted text (CRM-383) prints as plain text wherever a value is printed as text; the Terms block keeps its styling.
+    if (typeof current === 'string') return formattedTextToPlain(current);
     if (typeof current === 'number' || typeof current === 'boolean') return String(current);
     return '';
+}
+
+/** A value as it is stored, formatted text (CRM-383) included: for the blocks that print it styled. */
+function getStoredValue(ctx: RenderContext, path: string): string {
+    let current: unknown = ctx;
+    for (const part of path.split('.')) {
+        if (!isRecord(current) || !Object.prototype.hasOwnProperty.call(current, part)) return '';
+        current = current[part];
+    }
+    return typeof current === 'string' ? current : getValue(ctx, path);
 }
 
 const boxCss = (prop: 'padding' | 'margin', box: Box | undefined): string =>
@@ -335,8 +347,10 @@ function termsHtml(block: BlockOf<'terms'>, ctx: RenderContext, theme: Theme, op
             // "In title" needs a title to sit in; with titles off the name falls back to the sub-heading line.
             const nameInTitle = display === 'inTitle' && p.showTitles && !!s.title;
             const nameLine = name && (display === 'subheading' || (display === 'inTitle' && !nameInTitle));
-            const detail = getValue(ctx, TERMS_DETAIL_PATHS[s.key]);
-            const body = (nameLine ? `<div style="font-weight:700">${escapeHtml(name)}</div>` : '') + (detail ? `<div>${multiline(detail)}</div>` : '');
+            // Payment Terms / Terms & Condition descriptions keep their bold, lists… (CRM-383).
+            const detail = getStoredValue(ctx, TERMS_DETAIL_PATHS[s.key]);
+            const detailHtml = isFormattedText(detail) ? formattedTextHtml(detail) : multiline(detail);
+            const body = (nameLine ? `<div style="font-weight:700">${escapeHtml(name)}</div>` : '') + (formattedTextToPlain(detail).trim() ? `<div>${detailHtml}</div>` : '');
             if (!body && opts.mode === 'pdf') return '';
             const content = body || placeholder(`${s.title} (empty for this record)`);
             const title = p.showTitles && s.title ? sectionTitle(nameInTitle && name ? `${s.title} – ${name}` : s.title, p, theme) : '';

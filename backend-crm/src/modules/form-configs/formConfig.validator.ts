@@ -11,6 +11,7 @@ import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/boo
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
 import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchema } from './submodules.setting.js';
 import { isRecordLinkTarget } from './recordLinkFields.js';
+import { normalizeFormattedText } from '../pdf/document/formattedText.js';
 
 /**
  * Request schemas for /api/form-configs. Rules that depend on the stored row (system options can't be renamed or
@@ -85,7 +86,13 @@ const metaSchema = z
         if (OPTION_DESCRIPTION_META_KEY in meta && typeof meta[OPTION_DESCRIPTION_META_KEY] !== 'string') {
             ctx.addIssue({ code: 'custom', path: [OPTION_DESCRIPTION_META_KEY], message: 'The option description must be text.' });
         }
-    });
+    })
+    // A template's description keeps its formatting (CRM-383): the editor's HTML subset, sanitized.
+    .transform((meta) =>
+        meta && typeof meta[OPTION_DESCRIPTION_META_KEY] === 'string'
+            ? { ...meta, [OPTION_DESCRIPTION_META_KEY]: normalizeFormattedText(meta[OPTION_DESCRIPTION_META_KEY] as string) }
+            : meta,
+    );
 
 /** Key of a Convert Lead section: a record's form section key, or `convert_…` for one made on Convert Lead. */
 const CONVERT_SECTION_KEY = /^[a-z][a-z0-9_]{0,79}$/;

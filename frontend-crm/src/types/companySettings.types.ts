@@ -105,3 +105,17 @@ export function companyQuotationPdfTemplates(companies: readonly Company[] | nul
     if (!name) return [];
     return companies?.find((c) => c.companyName.trim().toLowerCase() === name)?.quotationPdfTemplateIds ?? [];
 }
+
+/**
+ * The quotation's Issuing Company options (CRM-381): every active company of Admin › Company Details, in the
+ * Issuing Company dropdown's order (`dropdownOrder`, the admin may reorder it in the Form Builder), companies not in
+ * it yet (a branch just added) after them in Company Details order. Pure.
+ */
+export function issuingCompanyNames(companies: readonly Company[], dropdownOrder: readonly string[]): string[] {
+    const rank = new Map(dropdownOrder.map((value, i) => [value, i]));
+    return companies
+        .filter((c) => c.isActive)
+        .map((c, i) => ({ name: c.companyName, at: rank.get(c.companyName) ?? dropdownOrder.length + i }))
+        .sort((a, b) => a.at - b.at)
+        .map((c) => c.name);
+}

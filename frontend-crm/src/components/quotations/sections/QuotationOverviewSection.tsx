@@ -11,6 +11,7 @@ import {
     FormGridItem,
     FormSection,
     RhfTextField,
+    RhfFormattedTextField,
     RhfSelect,
     RhfLookup,
     LockedField,
@@ -31,6 +32,7 @@ import {
     type QuotationFormData,
 } from '@/types/quotation.types';
 import { useDropdownOptionMeta } from '@/hooks/queries/useFormConfigs';
+import { useIssuingCompanyOptions } from '@/hooks/queries/useCompanySettings';
 
 /** Select + its description stacked in one grid cell. */
 const termsColumnSx = { display: 'flex', flexDirection: 'column', gap: 2.5 } as const;
@@ -109,6 +111,15 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
     useTemplateDescription('termsAndCondition', 'termsAndConditionDescription', 'quote_terms_template', TERMS_TEMPLATE_DESCRIPTIONS, isNew);
     useTemplateDescription('paymentTerms', 'paymentTermsDescription', 'quote_payment_terms', PAYMENT_TERMS_DESCRIPTIONS, isNew);
 
+    // ── Issuing Company: the active companies of Admin › Company Details, read afresh (CRM-381) ──
+    const companies = useIssuingCompanyOptions(QUOTE_COMPANIES);
+    const company = useWatch({ control, name: 'company' });
+    useEffect(() => {
+        // A new quotation starting on a name that isn't one of our active companies takes the principal company.
+        if (!isNew || !companies.principal || companies.options.includes(company)) return;
+        setValue('company', companies.principal, { shouldValidate: true });
+    }, [isNew, company, companies, setValue]);
+
     // ── Auto-calculate validUntil from quotationDate + validationPeriod ──────────
     useEffect(() => {
         if (!quotationDate) return;
@@ -154,9 +165,10 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
                         name="company"
                         label="Company"
                         required
-                        options={QUOTE_COMPANIES}
+                        options={companies.options}
+                        keepOptions
                         placeholder="Select Issuing Company"
-                        hint="Default: Nandini Infosystems"
+                        hint="Companies of Admin › Company Details"
                     />
 
                     {/* ── Validity: date + period → valid until ── */}
@@ -228,10 +240,10 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
                             placeholder="Select Terms Template"
                             hint="Fills the description below"
                         />
-                        <RhfTextField<QuotationFormData>
+                        {/* Keeps bold, italic, underline and lists (CRM-383), printed as written in the PDF Terms block. */}
+                        <RhfFormattedTextField<QuotationFormData>
                             name="termsAndConditionDescription"
                             label="Terms & Condition Description"
-                            multiline
                             placeholder="Detailed terms, commercial conditions, and delivery clauses..."
                         />
                     </FormGridItem>
@@ -244,10 +256,10 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
                             placeholder="Select Payment Terms"
                             hint="Fills the description below"
                         />
-                        <RhfTextField<QuotationFormData>
+                        {/* Keeps bold, italic, underline and lists (CRM-383), printed as written in the PDF Terms block. */}
+                        <RhfFormattedTextField<QuotationFormData>
                             name="paymentTermsDescription"
                             label="Payment Terms Description"
-                            multiline
                             placeholder="Milestone schedule, advance % and delivery breakdown..."
                         />
                     </FormGridItem>
