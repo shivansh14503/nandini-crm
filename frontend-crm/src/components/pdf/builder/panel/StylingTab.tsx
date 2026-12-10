@@ -8,11 +8,14 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
+import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import { BLOCK_LABELS, blockName, blocksIn, PAGE_SIZES, sectionName, type Style } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, columnParent, findBlock, findColumn, findSection, removeColumn, type ColumnLocation, type Selection } from '../state/docOps';
+import { useSelectionActions } from '../state/useSelectionActions';
 import { BlockSettings } from './BlockSettings';
 import { ColumnsLayoutFields } from './ColumnsLayoutFields';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, TextInput } from './controls';
@@ -280,6 +283,57 @@ function BlockStyling({ id }: { id: string }) {
     );
 }
 
+/** Several sections or blocks selected (CRM-411): what can be done to all of them, and the style they share. */
+function ManySettings() {
+    const { doc, selection, edit } = useBuilder();
+    const { readOnly } = useBuilderEnv();
+    const actions = useSelectionActions();
+    if (!selection || selection.kind === 'column') return null;
+    const kind = selection.kind;
+    const first = kind === 'block' ? findBlock(doc, selection.id)?.block : findSection(doc, selection.id)?.section;
+    if (!first) return null;
+    const ids = actions.items.map((item) => item.id);
+    const actionSx = { textTransform: 'none', fontSize: '0.76rem' } as const;
+    return (
+        <>
+            <PanelSection title={`${actions.label} selected`} defaultExpanded>
+                <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-slate-600)' }}>
+                    Drag one of them to move them all. A style set below is given to each of them; the values shown are those of the one clicked last. Shift or Ctrl + click takes one out.
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                    <Button size="small" variant="outlined" startIcon={<ContentCopyOutlinedIcon sx={{ fontSize: 15 }} />} onClick={() => actions.copy()} sx={actionSx}>
+                        Copy
+                    </Button>
+                    <Button size="small" variant="outlined" disabled={readOnly} onClick={actions.duplicate} sx={actionSx}>
+                        Duplicate
+                    </Button>
+                    <Button size="small" variant="outlined" color="error" disabled={readOnly} startIcon={<DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />} onClick={actions.remove} sx={actionSx}>
+                        Delete
+                    </Button>
+                </Box>
+            </PanelSection>
+            <StyleEditor
+                kind={kind}
+                style={first.style}
+                accent={doc.theme.accentColor}
+                disabled={readOnly}
+                groups={kind === 'block' ? ['typography', 'background', 'spacing', 'border', 'layout'] : ['background', 'spacing', 'border', 'typography', 'layout']}
+                onChange={(patch) =>
+                    edit(
+                        (d) => {
+                            for (const id of ids) {
+                                const target = kind === 'block' ? findBlock(d, id)?.block : findSection(d, id)?.section;
+                                if (target) applyStylePatch(target.style, patch);
+                            }
+                        },
+                        { coalesceKey: `style:${ids.join('+')}:${Object.keys(patch).join(',')}` },
+                    )
+                }
+            />
+        </>
+    );
+}
+
 // ─── Panel ──────────────────────────────────────────────────────────────────────
 
 interface Crumb {
@@ -288,8 +342,9 @@ interface Crumb {
 }
 
 export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
-    const { doc, selection, select } = useBuilder();
+    const { doc, selection, also, select } = useBuilder();
     const { readOnly } = useBuilderEnv();
+    const several = selection !== null && also.length > 0;
     /** Id of the section / block whose name is being typed in the header. */
     const [renaming, setRenaming] = useState<string | null>(null);
 
@@ -298,7 +353,11 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
     /** The name an admin gave the selected section / block ('' when none); undefined for what can't be named. */
     let name: string | undefined;
     let icon: React.ReactNode = <DescriptionOutlinedIcon sx={{ fontSize: 20 }} />;
-    if (selection) {
+    if (selection && several) {
+        title = `${also.length + 1} ${selection.kind}s`;
+        crumbs.push({ label: title, selection });
+        icon = <LayersOutlinedIcon sx={{ fontSize: 20 }} />;
+    } else if (selection) {
         const sectionId = selection.kind === 'section' ? selection.id : selection.kind === 'column' ? findColumn(doc, selection.id)?.section.id : findBlock(doc, selection.id)?.section.id;
         const sec = sectionId ? findSection(doc, sectionId) : null;
         if (sec) crumbs.push({ label: `${BAND_LABELS[sec.band]} · ${sectionName(sec.section, sec.index)}`, selection: { kind: 'section', id: sec.section.id } });
@@ -376,9 +435,10 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                 {!selection && <DocumentSettings meta={meta} onMetaChange={onMetaChange} isNew={isNew} isCurrentDefault={isCurrentDefault} />}
-                {selection?.kind === 'section' && <SectionSettings key={selection.id} id={selection.id} />}
-                {selection?.kind === 'column' && <ColumnSettings key={selection.id} id={selection.id} />}
-                {selection?.kind === 'block' && <BlockStyling key={selection.id} id={selection.id} />}
+                {several && <ManySettings />}
+                {!several && selection?.kind === 'section' && <SectionSettings key={selection.id} id={selection.id} />}
+                {!several && selection?.kind === 'column' && <ColumnSettings key={selection.id} id={selection.id} />}
+                {!several && selection?.kind === 'block' && <BlockStyling key={selection.id} id={selection.id} />}
             </Box>
         </Box>
     );

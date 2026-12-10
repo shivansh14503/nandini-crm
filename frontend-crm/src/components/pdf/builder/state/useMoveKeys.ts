@@ -12,11 +12,11 @@ const MOVE_KEYS: Record<string, MoveKey> = { ArrowUp: 'up', ArrowDown: 'down', A
  * typing, and not with a table cell or line-items heading picked (there the keys move that row or column).
  */
 export function useMoveKeys(): void {
-    const { doc, selection, focusedItem, edit } = useBuilder();
+    const { doc, selection, also, focusedItem, edit } = useBuilder();
     const { readOnly, notify } = useBuilderEnv();
-    const state = useRef({ doc, selection, focusedItem, edit, readOnly, notify });
+    const state = useRef({ doc, selection, also, focusedItem, edit, readOnly, notify });
     useEffect(() => {
-        state.current = { doc, selection, focusedItem, edit, readOnly, notify };
+        state.current = { doc, selection, also, focusedItem, edit, readOnly, notify };
     });
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -25,6 +25,10 @@ export function useMoveKeys(): void {
             const selected = s.selection;
             if (!key || !e.altKey || e.ctrlKey || e.metaKey || !selected || s.focusedItem || s.readOnly || isTyping(e.target)) return;
             e.preventDefault();
+            if (s.also.length > 0) {
+                s.notify('The arrow keys move one item at a time. Drag to move everything selected together.', 'info');
+                return;
+            }
             // Tried on a copy first: what the move did (or why it couldn't) is told now, the edit itself is applied later.
             let move: KeyMove = { moved: false };
             produce(s.doc, (d) => {

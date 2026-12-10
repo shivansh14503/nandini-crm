@@ -25,7 +25,7 @@ import { BLOCK_ICONS } from '../blockMeta';
 import { dropAt, lineItemsTable } from '../canvas/lineItemsDom';
 import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
 import { savedItemCopy } from '../savedItems';
-import { BAND_LABELS, bandProblem, blockedIn, columnInside, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlock, moveColumn, moveSection, placeProblem, type ColumnLocation } from '../state/docOps';
+import { BAND_LABELS, bandProblem, blockedIn, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlocks, moveColumn, moveSections, placeProblemOf, selectedItems, type ColumnLocation } from '../state/docOps';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { useLineItemsDrop } from '../state/useLineItemsDrop';
 
@@ -35,7 +35,8 @@ import { useLineItemsDrop } from '../state/useLineItemsDrop';
  * sections / bands. The insertion point comes from the pointer: above or below the middle of the hovered item.
  * A line-item field from the panel targets a Line items table: next to a heading or on a column's cells (CRM-370).
  * A Columns block (CRM-404) is covered by its own columns and blocks, so its top and bottom edges are kept for
- * dropping before / after it. A column (CRM-405) is dragged along its own row only.
+ * dropping before / after it. A column (CRM-405) is dragged along its own row only. Dragging one of several selected
+ * sections or blocks (CRM-411) carries them all, and they land side by side in document order.
  *
  * A mouse drags after a few pixels. A finger drags from a grip (`DRAG_GRIP_ATTR`) at once, and from anywhere else
  * after a short press, so that a swipe over the page or a panel still scrolls it.
@@ -69,7 +70,8 @@ export type DropTarget =
 const isBlockDrag = (s: DragSource): boolean =>
     s.source === 'palette-block' || s.source === 'canvas-block' || (s.source === 'saved' && s.item.content.kind === 'block');
 
-function dragLabel(s: DragSource): { label: string; icon: React.ReactNode } {
+function dragLabel(s: DragSource, carried: number): { label: string; icon: React.ReactNode } {
+    if (carried > 1) return { label: `${carried} ${s.source === 'canvas-section' ? 'sections' : 'blocks'}`, icon: null };
     switch (s.source) {
         case 'palette-block':
         case 'canvas-block': {
@@ -181,7 +183,7 @@ class TouchDragSensor extends TouchSensor {
 }
 
 export function BuilderDnd({ children }: { children: React.ReactNode }) {
-    const { doc, edit } = useBuilder();
+    const { doc, selection, also, edit } = useBuilder();
     const dropOnTable = useLineItemsDrop();
     const { registry, notify, readOnly } = useBuilderEnv();
     const factory: BlockFactoryInput = useMemo(() => ({ lineItemColumns: registry.lineItemColumns }), [registry]);
@@ -199,6 +201,12 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         pointer.current = args.pointerCoordinates;
         return collide(args);
     }, []);
+
+    /** The blocks a block-like drag carries: the ones on the page, the saved one, or a new one from the palette. */
+    const dragged = useRef<Block[]>([]);
+    /** Ids of the sections or blocks on the page a drag carries: the dragged one, or everything selected with it. */
+    const carried = useRef<string[]>([]);
+    const [carriedCount, setCarriedCount] = useState(0);
 
     const computeTarget = useCallback(
         (over: Over | null, at: Point | null, source: DragSource): DropTarget | null => {
@@ -224,7 +232,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
             }
             const blockDrag = isBlockDrag(source);
             // A Columns block being dragged has nowhere to go inside itself.
-            const inDragged = (to: ColumnLocation) => source.source === 'canvas-block' && columnInside(to, source.blockId);
+            const inDragged = (to: ColumnLocation) => source.source === 'canvas-block' && to.ancestors.some((a) => carried.current.includes(a.id));
             if (zone.target === 'block') {
                 const at = findBlock(doc, zone.blockId);
                 return at && !inDragged(at) ? { kind: 'block', columnId: at.column.id, index: at.blockIndex + (below(over.rect, y) ? 1 : 0) } : null;
@@ -242,32 +250,34 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         [doc],
     );
 
-    /** The block a block-like drag carries: the one on the page, the saved one, or a new one from the palette. */
-    const dragged = useRef<Block | null>(null);
-
-    /** Why the dragged block can't land there (its band, or columns nested too deep); null when it can. */
+    /** Why the dragged blocks can't land there (a band, or columns nested too deep); null when they can. */
     const dropProblem = (drop: DropTarget): string | null => {
-        const block = dragged.current;
-        if (!block) return null;
+        const blocks = dragged.current;
+        if (blocks.length === 0) return null;
         if (drop.kind === 'block') {
             const to = findColumn(doc, drop.columnId);
-            return to ? placeProblem(block, to) : null;
+            return to ? placeProblemOf(blocks, to) : null;
         }
         if (drop.kind !== 'newSection') return null;
-        const blocked = blockedIn([block], drop.band);
+        const blocked = blockedIn(blocks, drop.band);
         return blocked ? bandProblem(blocked, drop.band) : null;
     };
 
     const onDragStart = (e: DragStartEvent) => {
         const source = (e.active.data.current as DragSource) ?? null;
+        const id = source?.source === 'canvas-block' ? source.blockId : source?.source === 'canvas-section' ? source.sectionId : null;
+        // One of several selected items carries them all; any other item goes alone.
+        const chosen = selectedItems(doc, selection, also).map((item) => item.id);
+        carried.current = id === null ? [] : chosen.length > 1 && chosen.includes(id) ? chosen : [id];
         dragged.current =
             source?.source === 'canvas-block'
-                ? (findBlock(doc, source.blockId)?.block ?? null)
+                ? carried.current.flatMap((blockId) => findBlock(doc, blockId)?.block ?? [])
                 : source?.source === 'palette-block'
-                  ? createBlock(source.blockType, factory)
+                  ? [createBlock(source.blockType, factory)]
                   : source?.source === 'saved' && source.item.content.kind === 'block'
-                    ? source.item.content.block
-                    : null;
+                    ? [source.item.content.block]
+                    : [];
+        setCarriedCount(carried.current.length);
         setActive(source);
         setTarget(null);
     };
@@ -317,26 +327,21 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
                 return;
             }
             if (source.source === 'canvas-block') {
-                const from = findBlock(doc, source.blockId);
-                if (!from) return;
-                if (drop.kind === 'block') {
-                    const index = from.column.id === drop.columnId && from.blockIndex < drop.index ? drop.index - 1 : drop.index;
-                    if (from.column.id === drop.columnId && index === from.blockIndex) return;
-                    edit((d) => void moveBlock(d, source.blockId, drop.columnId, index), { select: { kind: 'block', id: source.blockId } });
-                } else {
-                    edit(
-                        (d) => {
-                            const section = createSection([100]);
-                            insertSection(d, drop.band, drop.index, section);
-                            moveBlock(d, source.blockId, section.columns[0].id, 0);
-                        },
-                        { select: { kind: 'block', id: source.blockId } },
-                    );
+                const ids = carried.current;
+                // Several keep their selection; one alone becomes the selection.
+                const after = ids.length > 1 ? {} : { select: { kind: 'block', id: source.blockId } as const };
+                if (drop.kind === 'block') edit((d) => void moveBlocks(d, ids, drop.columnId, drop.index), after);
+                else {
+                    edit((d) => {
+                        const section = createSection([100]);
+                        insertSection(d, drop.band, drop.index, section);
+                        moveBlocks(d, ids, section.columns[0].id, 0);
+                    }, after);
                 }
                 return;
             }
             const saved = source.source === 'saved' ? savedItemCopy(source.item) : null;
-            const block = saved?.kind === 'block' ? saved.block : dragged.current;
+            const block = saved?.kind === 'block' ? saved.block : dragged.current[0];
             if (!block) return;
             if (drop.kind === 'block') edit((d) => void insertBlock(d, drop.columnId, drop.index, block), { select: { kind: 'block', id: block.id } });
             else edit((d) => insertSection(d, drop.band, drop.index, createSection([100], [[block]])), { select: { kind: 'block', id: block.id } });
@@ -347,16 +352,13 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         if (drop.kind === 'block') return;
         const band = drop.band;
         if (source.source === 'canvas-section') {
-            const from = findSection(doc, source.sectionId);
-            if (!from) return;
-            const blocked = blockedIn(from.section.columns.flatMap((c) => c.blocks), band);
+            const ids = carried.current;
+            const blocked = blockedIn(ids.flatMap((id) => findSection(doc, id)?.section.columns.flatMap((c) => c.blocks) ?? []), band);
             if (blocked) {
-                notify(`This section has a ${BLOCK_LABELS[blocked.type]} block, which can't be placed in the ${BAND_LABELS[band].toLowerCase()}.`, 'warning');
+                notify(`${ids.length > 1 ? 'One of these sections' : 'This section'} has a ${BLOCK_LABELS[blocked.type]} block, which can't be placed in the ${BAND_LABELS[band].toLowerCase()}.`, 'warning');
                 return;
             }
-            const index = from.band === band && from.index < drop.index ? drop.index - 1 : drop.index;
-            if (from.band === band && index === from.index) return;
-            edit((d) => moveSection(d, source.sectionId, band, index), { select: { kind: 'section', id: source.sectionId } });
+            edit((d) => void moveSections(d, ids, band, drop.index), ids.length > 1 ? {} : { select: { kind: 'section', id: source.sectionId } });
             return;
         }
         let section: Section | null = null;
@@ -378,7 +380,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         edit((d) => insertSection(d, band, drop.index, inserted), { select: { kind: 'section', id: inserted.id } });
     };
 
-    const overlay = active ? dragLabel(active) : null;
+    const overlay = active ? dragLabel(active, carriedCount) : null;
 
     return (
         <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={finish}>

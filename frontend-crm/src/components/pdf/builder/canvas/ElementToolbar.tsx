@@ -8,6 +8,7 @@ import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CropFreeRoundedIcon from '@mui/icons-material/CropFreeRounded';
 import { DRAG_GRIP_ATTR } from '../dnd/BuilderDnd';
+import { useSelectionActions } from '../state/useSelectionActions';
 
 /** Floating action bar shown on the selected section / column / block (drag, select what it sits in, duplicate, save to library, delete). */
 
@@ -99,6 +100,25 @@ export function ElementToolbar({ label, handleRef, handleListeners, handleAttrib
                 <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
             </Action>
         </Box>
+    );
+}
+
+/**
+ * The toolbar of the selected section or block. With several selected (CRM-411) it stands for all of them: the handle
+ * drags them together, Duplicate and Delete act on each, and the actions for one item alone are left out.
+ */
+export function SelectionToolbar({ label, onSelectParent, onSave, ...rest }: Omit<Props, 'onDuplicate' | 'onDelete'>) {
+    const actions = useSelectionActions();
+    const several = actions.count > 1;
+    return (
+        <ElementToolbar
+            {...rest}
+            label={several ? actions.label : label}
+            onSelectParent={several ? undefined : onSelectParent}
+            onSave={several ? undefined : onSave}
+            onDuplicate={actions.duplicate}
+            onDelete={actions.remove}
+        />
     );
 }
 

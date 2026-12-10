@@ -1493,7 +1493,9 @@ Phase 3, builder experience:
 - [x] Drag to reorder the columns of a section or Columns block (toolbar handle on the page, grip in Layers);
       Alt + arrow keys move the selected section, column or block; on touch screens a grip drags at once and anything
       else after a short press, so a swipe still scrolls (CRM-405, 2026-12-10; system design §6).
-- [ ] Multi-select (Shift + click) to move, style or delete together; copy and paste between templates.
+- [x] Multi-select (Shift / Ctrl + click on the page or in Layers) to drag, style, duplicate or delete several sections
+      or blocks together; Ctrl + C / X / V copy, cut and paste them, also into another template
+      (CRM-411, 2026-12-10; system design §6).
 - [ ] Padding / margin handles, image resize by its corners, widths snapping to 5%.
 - [ ] Live PDF pane beside the canvas.
 
