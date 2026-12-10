@@ -1,19 +1,19 @@
 import { FONT_STACK, getFontFaceCss, wrapHeaderFooter } from '../pdf/document.js';
+import { escapeHtml } from '../pdf/document/render.js';
 import { getPdfRenderer } from '../pdf/renderer/puppeteerRenderer.js';
 import type { Orientation, PdfMargins } from '../pdf/pdf.types.js';
+import { chartSvg, clip, type ReportPdfChart } from './report.chartSvg.js';
 
 /**
  * A report as a PDF (Jira CRM-336; a dashboard for RPT-04 scheduled reports): the company logo, the title and what it
- * covers, then one section per report: a summary's chart as horizontal bars, then the table (a summary's subtotal and
- * Total lines in bold), or a dashboard number widget's figure. A4,
+ * covers, then one section per report: its chart in the type the report shows (report.chartSvg.ts), then the table (a
+ * summary's subtotal and Total lines in bold), or a dashboard number widget's figure. A4,
  * landscape once there are more than six columns; page numbers in the footer. The HTML is built here from plain
  * text (every value escaped), so no template or user HTML reaches the renderer.
  */
 
 /** Most rows a table report's PDF holds (a file export holds up to the role's limit; a PDF is for reading). */
 export const MAX_PDF_ROWS = 2000;
-/** Most bars the chart draws (the frontend chart's MAX_BARS); the table holds every row. */
-export const MAX_PDF_BARS = 25;
 /** More columns than this turn the page sideways. */
 export const PORTRAIT_MAX_COLUMNS = 6;
 
@@ -27,12 +27,6 @@ export interface ReportPdfRow {
     cells: string[];
     /** Summary lines: a first-level subtotal or the grand Total. */
     kind?: 'subtotal' | 'total';
-}
-
-export interface ReportPdfChart {
-    /** "Records by Lead Source". */
-    title: string;
-    bars: { label: string; value: number; display: string }[];
 }
 
 /** One report in the document: a dashboard (RPT-04) holds one per widget, a report export just one. */
@@ -57,40 +51,7 @@ export interface ReportPdfInput {
     logoDataUri: string;
 }
 
-const escapeHtml = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
 export const orientationFor = (columns: number): Orientation => (columns > PORTRAIT_MAX_COLUMNS ? 'landscape' : 'portrait');
-
-/** The chart as inline SVG: one bar per group, longest = the largest value; negative values draw no bar. */
-export function chartSvg(chart: ReportPdfChart): string {
-    const bars = chart.bars.slice(0, MAX_PDF_BARS);
-    if (bars.length === 0) return '';
-    const width = 700;
-    const labelWidth = 190;
-    const valueWidth = 110;
-    const rowHeight = 20;
-    const plot = width - labelWidth - valueWidth;
-    const max = Math.max(...bars.map((b) => b.value), 0);
-    const height = bars.length * rowHeight + 4;
-    const rows = bars
-        .map((bar, i) => {
-            const y = i * rowHeight + 2;
-            const length = max > 0 && bar.value > 0 ? Math.max(2, (bar.value / max) * plot) : 0;
-            return [
-                `<text x="${labelWidth - 8}" y="${y + 13}" text-anchor="end" class="axis">${escapeHtml(clip(bar.label || '(blank)', 30))}</text>`,
-                length ? `<rect x="${labelWidth}" y="${y + 3}" width="${length.toFixed(1)}" height="${rowHeight - 6}" rx="3" class="bar"/>` : '',
-                `<text x="${(labelWidth + length + 6).toFixed(1)}" y="${y + 13}" class="value">${escapeHtml(bar.display)}</text>`,
-            ].join('');
-        })
-        .join('');
-    const more = chart.bars.length > bars.length ? `<p class="muted small">The chart shows the first ${bars.length} of ${chart.bars.length} groups; the table has them all.</p>` : '';
-    return (
-        `<figure class="chart avoid-break"><figcaption>${escapeHtml(chart.title)}</figcaption>` +
-        `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${escapeHtml(chart.title)}">${rows}</svg>${more}</figure>`
-    );
-}
 
 const CSS = `
 @page{size:A4}
@@ -106,7 +67,9 @@ h1{margin:0;font-size:15pt;line-height:1.25;color:#0f172a}
 .chart figcaption{font-weight:700;font-size:9.5pt;color:#0f172a;margin-bottom:6px}
 .chart .axis{font-size:9px;fill:#475569}
 .chart .value{font-size:9px;fill:#0f172a}
-.chart .bar{fill:#2563eb}
+.legend{margin:6px 0 0;font-size:8.5pt;color:#334155}
+.key{display:inline-block;margin-right:14px;white-space:nowrap}
+.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 .muted{color:#64748b}.small{font-size:8pt;margin:4px 0 0}
 table{border-collapse:collapse;width:100%}
 thead{display:table-header-group}

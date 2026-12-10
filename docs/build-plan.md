@@ -967,7 +967,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was removed, brought back on 2026-12-09 (CRM-335), then cut down the same day to each company's quotation PDF template (CRM-355); COM-01 moved to P8 | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
 | P8 Automation (M2) | SYS-01, SYS-03, COM-02, COM-01, AUT-01, RPT-04 | **Done** 2026-12-09 (also report PDF export, CRM-336). An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
-| P8b Report depth (M2) | RPT-05, RPT-06, RPT-07 (RPT-08 later) | Planned 2026-12-09 at the owner's request (Jira CRM-396); RPT-05 done 2026-12-10 (CRM-398), RPT-06 done 2026-12-10 (CRM-399). A report filters with nested AND / OR groups, shows an opportunity's organization city, and switches between table and chart | 12 PRs |
+| P8b Report depth (M2) | RPT-05, RPT-06, RPT-07 (RPT-08 later) | Planned 2026-12-09 at the owner's request (Jira CRM-396); RPT-05 done 2026-12-10 (CRM-398), RPT-06 done 2026-12-10 (CRM-399), RPT-07 done 2026-12-10 (CRM-400). A report filters with nested AND / OR groups, shows an opportunity's organization city, and switches between table and chart | 12 PRs |
 | P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
 | P10 Service desk (M2) | SVC-01, AUT-02 (tickets), AUT-04, SVC-02 | An email to support opens a ticket, assigned to a team, with an SLA timer that escalates on breach | 18 PRs |
 | P11 Security depth (M2) | SEC-06, SEC-09, SEC-08 | A role can't see commission anywhere: screens, exports, search, PDFs or reports | 16 PRs |
@@ -1383,9 +1383,12 @@ stays. Earlier entries below that mention partner companies are history.
       fields); a role needs View on the linked module and reads only the linked records it may view; no totals of
       related numbers. In SQL through the linked module's own list engine (`shared/listQuery/relatedSql.ts`,
       `reports/report.related.ts`; system-design §8.32, api-plan §2.20).
-- [ ] RPT-07 Chart views — M, Should, P8b. Table / Chart / Both on every report; Bar, Column, Stacked column, Line,
-      Area, Pie, Donut, Funnel and Number; "Chart by" for table reports; click a bar or slice to see its records; PDF,
-      dashboards and scheduled emails follow the chosen view.
+- [x] RPT-07 Chart views — M, Should, P8b. Jira CRM-400, done 2026-12-10: Table / Chart / Both on every report
+      (`view`, saved with it); Bar, Column, Stacked column, Line, Area, Pie, Donut, Funnel and Number, the types the
+      data doesn't fit greyed out with the reason; "Chart By" (and a total) for table reports; click a bar or slice to
+      see its records (`drill` on `POST /api/reports/run`); the PDF, dashboard chart widgets and scheduled emails draw
+      the report's chart type and follow its view (`reports/report.chart.ts`, `report.chartSvg.ts`; system-design
+      §8.32, api-plan §2.20).
 - [ ] RPT-08 Child-record totals — M, Later, P8b. Counts and sums of related child records (e.g. an organization's open
       opportunities) as report columns and conditions. Built after RPT-05 to RPT-07 if still wanted.
 

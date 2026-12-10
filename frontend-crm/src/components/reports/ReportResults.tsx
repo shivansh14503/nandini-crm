@@ -7,8 +7,19 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { ClampedText } from '@/components/common/ClampedText';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { bucketSuffix, MAX_SUMMARY_ROWS, type ReportChart as ReportChartType, type ReportModule, type SummaryReportResult, type SummaryRow, type TableReportResult } from '@/types/report.types';
-import { ReportChart, type ChartPoint } from './ReportChart';
+import {
+    bucketSuffix,
+    MAX_SUMMARY_ROWS,
+    type ReportChart as ReportChartType,
+    type ReportDrillMark,
+    type ReportModule,
+    type SummaryGroupColumn,
+    type SummaryReportResult,
+    type SummaryRow,
+    type TableReportResult,
+} from '@/types/report.types';
+import { ReportChart, type ChartPoint, type ChartSelect } from './ReportChart';
+import { chartDrawn, stackedSeries } from './reportChart';
 import { formatMeasure, hintSx } from './reportUi';
 
 /** The Reports page's results (RPT-02): a table report's page of records, or a summary's groups with totals. */
@@ -128,28 +139,55 @@ export function summaryChartPoints(result: SummaryReportResult): ChartPoint[] {
     }));
 }
 
-/** A summary's chart with its caption: the first grouping by the first total (or the record count). Nothing without a grouping. */
-export function SummaryChart({ result, chart, caption = true }: { result: SummaryReportResult; chart: ReportChartType; caption?: boolean }) {
+/** One mark of a chart, to list its records: the marks a table run takes, and how the mark reads ("Lead Source: Web"). */
+export interface ChartDrill {
+    marks: ReportDrillMark[];
+    title: string;
+}
+
+const drillMark = (group: SummaryGroupColumn, value: string): ReportDrillMark => ({ fieldKey: group.fieldKey, ...(group.bucket ? { bucket: group.bucket } : {}), value });
+
+/**
+ * A summary's chart with its caption: the first grouping by the first total (or the record count), in the chart type
+ * when the data fits it (bars, or the one figure, when it doesn't). With `onDrill`, a mark opens its records.
+ */
+export function SummaryChart({ result, chart, caption = true, onDrill }: { result: SummaryReportResult; chart: ReportChartType; caption?: boolean; onDrill?: (drill: ChartDrill) => void }) {
     useDisplayFormats();
-    if (chart === 'none' || result.groups.length === 0) return null;
+    const { groups } = result;
     const measure = result.measures[0];
     const valueLabel = measure ? measure.label : 'Records';
+    const format = (v: number) => (measure ? formatMeasure(v, measure) : fmtCount(v));
+    const drawn = chartDrawn(chart, { groups: groups.length, fn: measure?.fn ?? null });
+    if (drawn === 'number') {
+        const value = measure ? (result.total.values[0] ?? null) : result.total.count;
+        const point = { key: 'total', label: valueLabel, value: value ?? 0, display: measure ? formatMeasure(value, measure) : fmtCount(result.total.count) };
+        return <ReportChart chart="number" points={[point]} valueLabel={valueLabel} formatValue={format} />;
+    }
+    const points = summaryChartPoints(result);
+    const stack =
+        drawn === 'stacked'
+            ? stackedSeries(
+                  result.rows.map((row) => ({ first: row.keys[0].value, second: row.keys[1].value, label: row.keys[1].label, value: measure ? (row.values[0] ?? 0) : row.count })),
+                  points.map((p) => p.key),
+              )
+            : null;
+    const select: ChartSelect | undefined = onDrill
+        ? (point, series) =>
+              onDrill({
+                  marks: [drillMark(groups[0], point.key), ...(series ? [drillMark(groups[1], series.key)] : [])],
+                  title: `${groups[0].label}: ${point.label}${series ? ` · ${groups[1].label}: ${series.label}` : ''}`,
+              })
+        : undefined;
     return (
         <Box component="figure" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
             <Typography
                 component="figcaption"
                 sx={caption ? { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' } : { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}
             >
-                {valueLabel} by {result.groups[0].label}
+                {valueLabel} by {groups[0].label}
+                {stack ? ` and ${groups[1].label}` : ''}
             </Typography>
-            <ReportChart
-                chart={chart}
-                points={summaryChartPoints(result)}
-                valueLabel={valueLabel}
-                byPeriod={Boolean(result.groups[0].bucket)}
-                additive={!measure || measure.fn === 'sum'}
-                formatValue={(v) => (measure ? formatMeasure(v, measure) : fmtCount(v))}
-            />
+            <ReportChart chart={drawn} points={points} valueLabel={valueLabel} formatValue={format} stack={stack} onSelect={select} />
         </Box>
     );
 }

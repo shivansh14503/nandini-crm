@@ -4877,6 +4877,34 @@ and the role's export limit apply exactly as on the list screen.
     the pure `moduleFilterFields`). A shared report opened by a role without View on a linked module drops those
     columns and groupings, and its conditions on them keep no record (the builder says so).
 
+- **Views and chart types** (RPT-07, CRM-400). Every definition carries `view` (Table / Chart / Both) and `chart`
+  (Bar, Column, Stacked column, Line, Area, Pie, Donut, Funnel, Number); a table report also `chartBy` and
+  `chartMeasure`. What is drawn is worked out by a few pure rules, the same on the server (`reports/report.chart.ts`)
+  and the page (`components/reports/reportChart.ts`):
+  - `chartSummary(definition)` is the summary a chart plots: a summary report itself, or for a table report its
+    records counted (or `chartMeasure` totalled) per value of `chartBy` under the same conditions, so a table
+    report's chart is an ordinary `aggregate` run and the table stays one line per record. No `chartBy` = no chart
+    (a Number needs none). `reportParts` adds the view: a report that opens as its chart but has nothing to plot
+    shows its table.
+  - `chartProblem(type, { groups, fn })` says why a type doesn't fit (Stacked column needs two groupings; Stacked,
+    Pie, Donut and Funnel need a count or a sum; all but Number need a grouping), and `chartDrawn` falls back to
+    bars, or the one figure. The builder greys those types out with the reason under each.
+  - `stackedSeries` splits each column by the second grouping: at most six series, the smallest added up as Other.
+  - *Old reports.* A summary saved before RPT-07 has no `view`: `withView` (at parse, no data migration) reads
+    `chart: 'none'` as Table, and keeps the look of the others (Bar on a date grouping stood upright = Column; Pie
+    was a ring = Donut).
+  - *Drill-down.* A table run takes `drill`: the groupings of a chart mark and the value its records have. The
+    service resolves them against the reader's catalog (`drillMarks`: unknown or unviewable grouping = 400, a date's
+    period as a summary keys it) and the engine's `conditionsWhere` adds `<the grouping's own expression> = <value>`
+    per mark (`ReportScope.drill`), the exact expression `aggregate` grouped by, so the list always holds the
+    records the mark counted (the empty group is `''`). Drill-down is on the report page only, not on dashboard
+    widgets, and Other (several groups) opens nothing.
+  - *Everywhere else.* `reportPdfSection` follows the view unless told otherwise and draws the report's chart type
+    (`report.chartSvg.ts`: inline SVG for print in the light steps of the chart tokens, values written out, a legend
+    for stacked parts, a pie's parts named with value and share); a dashboard chart widget runs `chartSummary` of its
+    report, so a table report with "Chart By" can be a chart widget and each widget draws its report's type; a
+    scheduled report's PDF and a scheduled dashboard go through the same two paths. CSV / Excel always hold the rows.
+
 - **Table reports** use the engine's `fullPage` (one page of full rows, sorted by any column) and the export columns
   (`exports/exportColumns.ts`: Form Builder fields plus record number and created / modified by and at), so a cell
   reads exactly as in a list export. Their export is the list export file (`listExportTabular` with the report's
@@ -4895,9 +4923,10 @@ and the role's export limit apply exactly as on the list screen.
 - With two groups a summary also returns `subtotals`: the first group's own totals from a second `aggregate` (averages,
   lowest and highest don't add up from the rows); the page and the export put each one after its value's rows.
 - **PDF export** (CRM-336, `reports/report.pdf.ts`): the same rows as a PDF through the PDF renderer (§ PDF, Puppeteer):
-  the company logo, the report's name, module and kind, who made it and when ("only records <name> can see"), a
-  summary's chart as horizontal bars (the first grouping by the first total, at most 25 bars; none when the chart is
-  None), then the table with subtotal and Total lines in bold. Numbers and amounts in the company formats (summary
+  the company logo, the report's name, module and kind, who made it and when ("only records <name> can see"), the
+  report's chart in its chart type when its view shows one (RPT-07; the first grouping by the first total, at most
+  25 bars, 40 columns or 120 line points), then the table (when its view shows it) with subtotal and Total lines in
+  bold. Numbers and amounts in the company formats (summary
   money totals in rupees). A4, landscape past six columns, "Page x of y" footer. A table report's PDF holds its first
   2,000 records (`MAX_PDF_ROWS`, within the role's export limit); the HTML is built from escaped text only.
 
@@ -4906,13 +4935,19 @@ Shared with me, search), and the builder: module (fixed once saved), Table / Sum
 the shared `ConditionBuilder` at `maxDepth` 3: "Add condition" and "Add group" at every level, each group with its own
 all (AND) / any (OR); the fields are the Filter dialog's, `useTableFilterFields` with the mass update screen's column
 filters; Apply needs every condition complete; the Records card then reads the tree in words), table columns dragged into order
-and a sort, or up to two groupings (dates by period) and six totals. The result reruns 400 ms after each change:
-a page of records (the record number links to the record) or the summary table with subtotals and a Total line. A
-summary's chart plots the first grouping by the first total (or the record count): sideways bars for named groups
-(first 25), columns for periods (first 60), a line (first 120 points), or a donut of the six largest parts and Other
-(counts and sums only). Charts are plain SVG / boxes, no chart library; series colours are the `--crm-chart-series-*`
-tokens (validated for colour-blind separation in both modes), a single series uses the brand accent, and every mark
-has a tooltip. Shared readers may change and run a report but only save a copy.
+and a sort, or up to two groupings (dates by period) and six totals; and a **Chart** card: the chart type (types the
+data doesn't fit greyed out with the reason) and, for a table report, Chart By and Chart Total. The result reruns
+400 ms after each change: a page of records (the record number links to the record) or the summary table with
+subtotals and a Total line. **Show** above the result switches Table / Chart / Both at once (`dataDefinition` strips
+the view and chart type from what is run, so switching asks the server nothing; the choice is saved with the report
+by Save). The chart plots the first grouping by the first total (or the record count): sideways bars (first 25),
+columns or stacked columns with a legend (first 60), a line or an area (first 120 points), a pie or a donut of the
+six largest parts and Other, a funnel (each band with its share of the first), or one figure. A click on a bar,
+column, part, slice or point opens the records behind it in a dialog (`ReportDrillDialog`: a table report's own
+columns, the module's usual ones for a summary; on touch a line's first tap shows the value and the second opens).
+Charts are plain SVG / boxes, no chart library; series colours are the `--crm-chart-series-*` tokens (validated for
+colour-blind separation in both modes), a single series uses the brand accent, and every mark has a tooltip. Shared
+readers may change and run a report but only save a copy.
 
 **Standard reports** (RPT-03, CRM-321; `report.standard.ts`): ready-made definitions in code, listed above the saved
 reports and opened at `/reports/standard/<id>` in the same builder, read only ("Save a copy"). They name only built-in
@@ -4927,7 +4962,7 @@ builds it for Monitoring admins from the Audit Log's users summary.
 
 The Dashboard page opens on a **dashboard** (`Dashboard` table, `modules/dashboards`, api-plan §2.21): widgets, each
 showing one saved report (§8.32) or standard report as a **number** (the record count, or a summary's first total), a
-**chart** (the summary's chart) or a **list** (a table report's first 10 records, or the summary rows), a third, half
+**chart** (the report's chart in its chart type, §8.32: a summary's, or a table report's "Chart By") or a **list** (a table report's first 10 records, or the summary rows), a third, half
 or the whole row wide on a large screen (one column on phones).
 
 - **Who sees what.** A personal dashboard is its owner's. A role dashboard is shown to the roles it names and is made

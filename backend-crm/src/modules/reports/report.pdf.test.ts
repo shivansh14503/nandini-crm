@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { chartSvg, MAX_PDF_BARS, orientationFor, reportPdfHtml, type ReportPdfInput, type ReportPdfSection } from './report.pdf.js';
+import { orientationFor, reportPdfHtml, type ReportPdfInput, type ReportPdfSection } from './report.pdf.js';
 
 const section = (over: Partial<ReportPdfSection> = {}): ReportPdfSection => ({
     columns: [
@@ -51,11 +51,9 @@ describe('report PDF (CRM-336)', () => {
         assert.ok(!reportPdfHtml(input({ logoDataUri: 'https://evil.example/x.png' })).includes('<img'));
     });
 
-    it('draws at most MAX_PDF_BARS bars, none for negative values, and says the rest are in the table', () => {
-        const bars = Array.from({ length: MAX_PDF_BARS + 5 }, (_, i) => ({ label: `G${i}`, value: i === 0 ? -5 : i, display: String(i) }));
-        const svg = chartSvg({ title: 'Records by Group', bars });
-        assert.equal((svg.match(/<rect /g) ?? []).length, MAX_PDF_BARS - 1);
-        assert.ok(svg.includes(`first ${MAX_PDF_BARS} of ${MAX_PDF_BARS + 5} groups`));
-        assert.equal(chartSvg({ title: 'x', bars: [] }), '');
+    it('puts the chart above the table', () => {
+        const html = reportPdfHtml(input({}, { chart: { type: 'bar', title: 'Records by <Source>', points: [{ label: 'Web', value: 3, display: '3' }] } }));
+        assert.ok(html.includes('<figcaption>Records by &lt;Source&gt;</figcaption>'));
+        assert.ok(html.indexOf('<figure') < html.indexOf('<table>'));
     });
 });

@@ -67,10 +67,12 @@ export function reportColumns(configs: FormConfigsPayload, module: ReportModule,
 
 const rulesOf = (group: ConditionGroup): string[] => group.conditions.flatMap((node) => (isConditionGroup(node) ? rulesOf(node) : [node.field]));
 
-/** The link keys a definition names, in its columns, sort, groupings or conditions. */
+/** The link keys a definition names, in its columns, sort, groupings (a table report's "Chart by" too) or conditions. */
 export function linksUsed(definition: ReportDefinition): Set<string> {
     const keys = [
-        ...(definition.kind === 'table' ? [...definition.columns, ...(definition.sortBy ? [definition.sortBy] : [])] : definition.groups.map((g) => g.fieldKey)),
+        ...(definition.kind === 'table'
+            ? [...definition.columns, ...(definition.sortBy ? [definition.sortBy] : []), ...(definition.chartBy ? [definition.chartBy.fieldKey] : [])]
+            : definition.groups.map((g) => g.fieldKey)),
         ...(definition.conditions ? rulesOf(definition.conditions) : []),
     ];
     return new Set(keys.flatMap((key) => splitRelatedKey(key)?.link ?? []));

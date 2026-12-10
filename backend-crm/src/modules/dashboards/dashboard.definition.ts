@@ -6,7 +6,8 @@ import { z } from 'zod';
  *   { id, source: { kind: 'saved' | 'standard', reportId }, view: 'number' | 'chart' | 'list', title?, size }
  *
  * A widget shows one report (a saved report or a standard one, RPT-02 / RPT-03): a number tile (the record count, or a
- * summary's first total), a chart (a summary's chart) or a list (a table report's first rows, or a summary's rows).
+ * summary's first total), a chart (the report's chart, in its chart type: a summary's, or a table report's "Chart by")
+ * or a list (a table report's first rows, or a summary's rows).
  * `size` is its width on a wide screen: a third, half or the whole row.
  */
 

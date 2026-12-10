@@ -30,13 +30,18 @@ import { formConfigService, type FormConfigsPayload } from '../form-configs/form
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
 import { canDo, permissionDeniedMessage, type PermissionAction } from '../shared/accessControl.js';
 import type { ReportScope } from '../shared/listQuery/listEngine.js';
+import { DATE_BUCKETS } from '../shared/listQuery/reportSql.js';
 import { splitRelatedKey, type RelatedSource } from '../shared/listQuery/relatedSql.js';
 import { MAX_PAGE_SIZE } from '../../utils/pagination.js';
 import { columnType, reportCatalog, sortKeyOf, type ReportCatalog } from './report.catalog.js';
+import { chartDrawn, chartSummary, OTHER_SERIES_KEY, stackedSeries } from './report.chart.js';
+import type { ReportPdfChart } from './report.chartSvg.js';
 import {
+    MAX_REPORT_GROUPS,
     parseDefinition,
     reportDefinitionSchema,
     reportModuleSchema,
+    type ReportChart,
     type ReportDefinition,
     type ReportModule,
     type SummaryDefinition,
@@ -44,9 +49,10 @@ import {
 } from './report.definition.js';
 import { REPORT_QUERIES } from './report.queries.js';
 import { asRelatedLink, attachLinkedRecords, linksUsed, reportColumns, reportLinks, type ReportLink } from './report.related.js';
-import { MAX_PDF_ROWS, renderReportPdf, type ReportPdfChart, type ReportPdfRow, type ReportPdfSection } from './report.pdf.js';
+import { MAX_PDF_ROWS, renderReportPdf, type ReportPdfRow, type ReportPdfSection } from './report.pdf.js';
 import { standardReports, type StandardReport } from './report.standard.js';
 import {
+    drillMarks,
     fieldOf,
     groupLabeler,
     MAX_SUMMARY_ROWS,
@@ -66,6 +72,9 @@ import {
  * A report can also read the records its module links to (RPT-06, report.related.ts): only for a reader with View on
  * the linked module, and only the linked records their role lets them view.
  *
+ * A report opens as its table, its chart or both (RPT-07, report.chart.ts); a run with `drill` lists the records behind
+ * one mark of the chart.
+ *
  * A saved report belongs to the user who saved it: only they change or delete it. The roles it is shared with may
  * open and run it (read only); a reader without View on its module doesn't see it.
  */
@@ -79,7 +88,16 @@ export const reportRunSchema = z.object({
     /** Table reports: the page. */
     page: z.coerce.number().int().min(1).catch(1).default(1),
     limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(25).default(25),
+    /**
+     * Table reports: only the records behind one mark of a chart (RPT-07): those whose grouping has `value`, as a
+     * summary's row keys it ('' = the empty group). One entry per grouping of the chart.
+     */
+    drill: z
+        .array(z.object({ fieldKey: z.string().trim().min(1).max(200), bucket: z.enum(DATE_BUCKETS).optional(), value: z.string().max(400) }))
+        .max(MAX_REPORT_GROUPS)
+        .default([]),
 });
+type DrillInput = z.infer<typeof reportRunSchema>['drill'][number];
 
 /** CSV / Excel like a list export, or a PDF (CRM-336). */
 export const REPORT_FILE_FORMATS = [...EXPORT_FILE_FORMATS, 'pdf'] as const;
@@ -197,12 +215,16 @@ const nameTaken = (name: string) =>
 
 /** Keys a definition names that the module doesn't offer (pure; for saving, which must name fields that exist). */
 export function unknownDefinitionKeys(definition: ReportDefinition, catalog: ReportCatalog): string[] {
-    if (definition.kind === 'table') {
-        const columns = new Set(catalog.columns.map((c) => c.key));
-        return [...definition.columns, ...(definition.sortBy ? [definition.sortBy] : [])].filter((k) => !columns.has(k));
-    }
     const groups = new Set(catalog.groupBy.map((g) => g.key));
     const measures = new Set(catalog.measures.map((m) => m.key));
+    if (definition.kind === 'table') {
+        const columns = new Set(catalog.columns.map((c) => c.key));
+        return [
+            ...[...definition.columns, ...(definition.sortBy ? [definition.sortBy] : [])].filter((k) => !columns.has(k)),
+            ...(definition.chartBy && !groups.has(definition.chartBy.fieldKey) ? [definition.chartBy.fieldKey] : []),
+            ...(definition.chartMeasure && !measures.has(definition.chartMeasure.fieldKey) ? [definition.chartMeasure.fieldKey] : []),
+        ];
+    }
     return [...definition.groups.map((g) => g.fieldKey).filter((k) => !groups.has(k)), ...definition.measures.map((m) => m.fieldKey).filter((k) => !measures.has(k))];
 }
 
@@ -222,15 +244,25 @@ interface ReportRun {
     scope: ReportScope;
 }
 
-async function reportRun(module: ReportModule, definition: ReportDefinition, configs: FormConfigsPayload, user: AuthUser): Promise<ReportRun> {
+const noDrill = () => HttpError.badRequest('The records of this part of the chart can’t be listed: its grouping is no longer on the form.');
+
+async function reportRun(module: ReportModule, definition: ReportDefinition, configs: FormConfigsPayload, user: AuthUser, drill: readonly DrillInput[] = []): Promise<ReportRun> {
     const links = linksOf(configs, module, user);
     const used = linksUsed(definition);
+    for (const mark of drill) {
+        const rel = splitRelatedKey(mark.fieldKey);
+        if (rel) used.add(rel.link);
+    }
     const followed = links.filter((link) => used.has(link.key));
     // One read of a linked module serves every link to it (an opportunity's Organization and a custom link to another).
     const sources = new Map<ReportModule, Promise<RelatedSource>>();
     for (const link of followed) if (!sources.has(link.module)) sources.set(link.module, REPORT_QUERIES[link.module].relatedSource(user));
     const related = await Promise.all(followed.map(async (link) => asRelatedLink(link, await sources.get(link.module)!)));
-    return { links, scope: { conditions: definition.conditions, links: related } };
+    const scope: ReportScope = { conditions: definition.conditions, links: related };
+    if (drill.length === 0) return { links, scope };
+    const marks = drillMarks(drill, reportCatalog(configs, module, links));
+    if (!marks) throw noDrill();
+    return { links, scope: { ...scope, drill: marks } };
 }
 
 /** The rows with the linked records `columns` read (those the user may view). */
@@ -306,11 +338,39 @@ export function reportPdfSubtitle(kit: ReportPdfKit, what: string): string[] {
     return [what, `Made for ${name} on ${formatDateTime(new Date(), ENV.BUSINESS_TIMEZONE, kit.formats)}. Only records ${name} can see are included.`];
 }
 
+/** A summary's chart for the PDF, in the type its data lets it draw (bars, or the one figure, when the chosen type doesn't fit). */
+function pdfChart(summary: SummaryReportResult, chart: ReportChart, display: (value: number, money: boolean) => string, count: (value: number) => string): ReportPdfChart {
+    const { groups, measures } = summary;
+    const measure = measures[0];
+    const what = measure ? measure.label : 'Records';
+    const shown = (value: number) => (measure ? display(value, measure.money) : count(value));
+    const type = chartDrawn(chart, { groups: groups.length, fn: measure?.fn ?? null });
+    if (type === 'number') {
+        const value = measure ? summary.total.values[0] : summary.total.count;
+        return { type, title: what, points: [{ label: what, value: value ?? 0, display: value === null ? '–' : shown(value) }] };
+    }
+    const first = groups.length > 1 ? summary.subtotals : summary.rows;
+    const valueOf = (row: SummaryRow) => (measure ? (row.values[0] ?? 0) : row.count);
+    const stack =
+        type === 'stacked'
+            ? stackedSeries(
+                  summary.rows.map((row) => ({ first: row.keys[0].value, second: row.keys[1].value, label: row.keys[1].label, value: valueOf(row) })),
+                  first.map((row) => row.keys[0].value),
+              )
+            : null;
+    return {
+        type,
+        title: `${what} by ${groups[0].label}${stack ? ` and ${groups[1].label}` : ''}`,
+        points: first.map((row) => ({ label: row.keys[0]?.label ?? '', value: valueOf(row), display: shown(valueOf(row)) })),
+        series: stack ? { labels: stack.series.map((s) => s.label), values: stack.values, other: stack.series.at(-1)?.key === OTHER_SERIES_KEY } : null,
+    };
+}
+
 /**
- * One report as a PDF section (CRM-336): a table report's first `maxRows` records (within the role's export limit)
- * with numbers in the company formats, or a summary's rows, subtotals and Total with its chart as bars (`chart: false`
- * leaves it out). `rows` / `total` count records for a table report and lines for a summary, as the CSV / Excel export
- * does.
+ * One report as a PDF section (CRM-336), showing what the report's view shows (RPT-07) unless `chart` / `table` say
+ * otherwise: its chart in the report's chart type, and its table: a table report's first `maxRows` records (within the
+ * role's export limit) with numbers in the company formats, or a summary's rows, subtotals and Total. `rows` / `total`
+ * count records for a table report and lines for a summary, as the CSV / Excel export does.
  */
 export async function reportPdfSection(
     module: ReportModule,
@@ -322,13 +382,20 @@ export async function reportPdfSection(
     const maxRows = opts.maxRows ?? MAX_PDF_ROWS;
     const number = (value: number | null, money: boolean) =>
         value === null || !Number.isFinite(value) ? '' : money ? formatCurrency(value, 'INR', formats) : formatNumber(value, 2, formats);
+    const count = (value: number) => formatNumber(value, 0, formats);
+    const plotted = (opts.chart ?? definition.view !== 'table') ? chartSummary(definition) : null;
+    // A report that opens as its chart but has nothing to plot shows its table.
+    const table = opts.table ?? (definition.view !== 'chart' || !plotted);
 
     if (definition.kind === 'table') {
+        const charted = plotted ? await runSummary(module, plotted, configs, user) : null;
+        const chart = charted && plotted ? pdfChart(charted, plotted.chart, number, count) : null;
+        if (charted && !table) return { section: { chart, columns: [], rows: [] }, rows: charted.total.count, total: charted.total.count, limitedBy: null, summary: null };
         const { columns, prepared } = await tableExport(module, definition, configs, user, 'xlsx');
         const cut = prepared.ids.length > maxRows;
         const numeric = columns.map((c) => NUMERIC_TYPES.has(columnType(c)));
         const rows: ReportPdfRow[] = [];
-        if (opts.table !== false) {
+        if (table) {
             for await (const batch of cellBatches({ ...prepared, ids: prepared.ids.slice(0, maxRows) }, columns, ctx)) {
                 for (const cells of batch) {
                     rows.push({
@@ -343,13 +410,13 @@ export async function reportPdfSection(
         }
         const limitedBy = cut ? 'system' : prepared.limitedBy;
         const note =
-            opts.table !== false && rows.length < prepared.total
-                ? `Only the first ${formatNumber(rows.length, 0, formats)} of ${formatNumber(prepared.total, 0, formats)} matching records are here${
+            table && rows.length < prepared.total
+                ? `Only the first ${count(rows.length)} of ${count(prepared.total)} matching records are here${
                       limitedBy === 'role' && !cut ? ': the role can export at most that many at a time.' : '. Open the report in the CRM for all of them.'
                   }`
                 : null;
         return {
-            section: { note, columns: opts.table === false ? [] : columns.map((c, i) => ({ header: c.label, numeric: numeric[i] })), rows },
+            section: { note, chart, columns: table ? columns.map((c, i) => ({ header: c.label, numeric: numeric[i] })) : [], rows },
             rows: rows.length,
             total: prepared.total,
             limitedBy,
@@ -359,30 +426,18 @@ export async function reportPdfSection(
 
     const summary = await runSummary(module, definition, configs, user);
     const { groups, measures } = summary;
-    const line = (labels: string[], count: number, values: (number | null)[], kind?: ReportPdfRow['kind']): ReportPdfRow => ({
-        cells: [...labels, formatNumber(count, 0, formats), ...values.map((v, i) => number(v, measures[i].money))],
+    const line = (labels: string[], records: number, values: (number | null)[], kind?: ReportPdfRow['kind']): ReportPdfRow => ({
+        cells: [...labels, count(records), ...values.map((v, i) => number(v, measures[i].money))],
         ...(kind ? { kind } : {}),
     });
     const rows = [
         ...summaryFileRows(summary).map((row) => line(row.labels, row.count, row.values, row.subtotal ? 'subtotal' : undefined)),
         line(groups.length ? ['Total', ...groups.slice(1).map(() => '')] : [], summary.total.count, summary.total.values, 'total'),
     ];
-    const measure = measures[0];
-    const chart: ReportPdfChart | null =
-        opts.chart !== false && definition.chart !== 'none' && groups.length > 0
-            ? {
-                  title: `${measure ? measure.label : 'Records'} by ${groups[0].label}`,
-                  bars: (groups.length > 1 ? summary.subtotals : summary.rows).map((row) => {
-                      const value = measure ? (row.values[0] ?? 0) : row.count;
-                      return { label: row.keys[0]?.label ?? '', value, display: measure ? number(value, measure.money) : formatNumber(value, 0, formats) };
-                  }),
-              }
-            : null;
-    const table = opts.table !== false;
     return {
         section: {
-            note: summary.truncated ? `The report has more groups than fit; only the first ${formatNumber(MAX_SUMMARY_ROWS, 0, formats)} are shown. Narrow the filter.` : null,
-            chart,
+            note: summary.truncated ? `The report has more groups than fit; only the first ${count(MAX_SUMMARY_ROWS)} are shown. Narrow the filter.` : null,
+            chart: plotted ? pdfChart(summary, definition.chart, number, count) : null,
             columns: table ? [...groups.map((g) => ({ header: g.label, numeric: false })), { header: 'Records', numeric: true }, ...measures.map((m) => ({ header: m.label, numeric: true }))] : [],
             rows: table ? rows : [],
         },
@@ -508,9 +563,12 @@ export const reportService = {
         assertCan(user, input.module, 'view');
         const configs = await formConfigService.getAllConfigs(true);
         const { definition, module } = input;
-        if (definition.kind === 'summary') return runSummary(module, definition, configs, user);
+        if (definition.kind === 'summary') {
+            if (input.drill.length) throw HttpError.badRequest('Only a table report can list the records of a chart’s part.');
+            return runSummary(module, definition, configs, user);
+        }
 
-        const { links, scope } = await reportRun(module, definition, configs, user);
+        const { links, scope } = await reportRun(module, definition, configs, user, input.drill);
         const catalog = reportColumns(configs, module, links);
         const columns = tableColumns(definition, catalog);
         if (columns.length === 0) throw noColumns();

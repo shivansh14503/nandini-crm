@@ -106,7 +106,7 @@ export function SignInsReport() {
                             <Typography component="figcaption" sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
                                 Sign-ins by user
                             </Typography>
-                            <ReportChart chart="bar" points={points} valueLabel="Sign-ins" byPeriod={false} additive formatValue={fmtCount} />
+                            <ReportChart chart="bar" points={points} valueLabel="Sign-ins" formatValue={fmtCount} />
                         </Box>
                         <TableContainer sx={{ overflowX: 'auto', border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px' }}>
                             <Table size="small" aria-label="Sign-ins by user">

@@ -6,7 +6,8 @@ import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { optionalLongText } from '../../validators/common.js';
-import type { ReportDefinition, ReportModule, SummaryDefinition } from '../reports/report.definition.js';
+import { chartSummary } from '../reports/report.chart.js';
+import type { ReportChart, ReportDefinition, ReportModule } from '../reports/report.definition.js';
 import { reportService, roleIdOf, type ReportResult } from '../reports/report.service.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import {
@@ -81,8 +82,8 @@ export interface WidgetReport {
     name: string;
     module: ReportModule;
     kind: ReportDefinition['kind'];
-    /** A summary's chart ('none' when it has none); null for a table report. */
-    chart: SummaryDefinition['chart'] | null;
+    /** The type of the report's chart; null when it has nothing to plot (a table report without "Chart by"). */
+    chart: ReportChart | null;
 }
 
 export interface WidgetDto extends Widget {
@@ -251,7 +252,7 @@ async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto
                           name: report.name,
                           module: report.module,
                           kind: report.definition.kind,
-                          chart: report.definition.kind === 'summary' ? report.definition.chart : null,
+                          chart: chartSummary(report.definition)?.chart ?? null,
                       }
                     : null,
             };
@@ -402,14 +403,16 @@ export const dashboardService = {
     },
 
     /**
-     * Runs one widget's report as the user: a table report's first rows (one for a number), or a whole summary. 404
-     * when the report was deleted or isn't open to the user.
+     * Runs one widget's report as the user: a table report's first rows (one for a number), or a whole summary; a
+     * chart widget of a table report runs what its chart plots (its "Chart by", RPT-07). 404 when the report was
+     * deleted or isn't open to the user.
      */
     async runWidget(body: unknown, user: AuthUser): Promise<WidgetRunDto> {
         const { source, view } = widgetRunSchema.parse(body);
         const report = (await resolveSources([source], user)).get(sourceKey(source));
         if (!report) throw HttpError.notFound('This report was deleted or is not shared with you.');
-        const { module, definition } = report;
+        const { module } = report;
+        const definition = (view === 'chart' ? chartSummary(report.definition) : null) ?? report.definition;
         const result = await cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view), WIDGET_CACHE_SECONDS, () =>
             reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user),
         );
