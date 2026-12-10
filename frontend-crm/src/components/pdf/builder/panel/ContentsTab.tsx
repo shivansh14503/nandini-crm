@@ -46,7 +46,7 @@ const tileSx = {
     color: 'var(--crm-slate-700)',
     cursor: 'grab',
     userSelect: 'none',
-    touchAction: 'none',
+    WebkitTouchCallout: 'none',
     transition: 'border-color 120ms, box-shadow 120ms',
     '&:hover': { borderColor: 'var(--crm-blue-300)', boxShadow: '0 2px 8px rgb(var(--crm-accent-rgb) / 0.12)' },
     '&:focus-visible': { outline: '2px solid var(--mui-palette-primary-main)', outlineOffset: 2 },

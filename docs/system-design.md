@@ -2944,6 +2944,33 @@ flowchart LR
   (`panel/ColumnsLayoutFields.tsx`). A press or key inside a block being typed in never drags a block around it
   (`ownAreaOnly`), and drop targets follow the real pointer, so they stay right after the page or the outline has
   scrolled during a drag. Golden fixture `synthetic-nested-columns`.
+- **Column reorder, keyboard moves and touch drags (CRM-405):** a column is dragged along its own row by the handle
+  of its toolbar on the page or by its row's grip in Layers (`DragSource` `canvas-column`; only column zones with the
+  same `ownerId` take it; `DropTarget` `column` draws a bar at the column's side; `docOps.moveColumn`), and its width
+  travels with it. **Alt + arrow keys** (`state/useMoveKeys.ts`, `docOps.moveSelectedByKey`) are the non-drag way:
+  ↑ / ↓ move a block one place in document order (past its neighbour, into / out of a Columns block, on to the
+  next section of the band), ← / → move it to the neighbouring column, ↑ / ↓ move a section (into the header or
+  footer too when its blocks may print there; otherwise a note says why not) and any arrow moves a column along its
+  row. They are off while typing and while a table cell or line-items heading is picked (there they move that row or
+  column). Sensors (`BuilderDnd.tsx`): mouse and pen drag after 6 px (`MouseDragSensor`); a finger drags at once from
+  a grip (`DRAG_GRIP_ATTR`: toolbar handles, Layers grips, which have `touch-action: none`) and after a 250 ms press
+  anywhere else (`TouchDragSensor`), so a swipe over the page, the outline or the palette scrolls it. Handles with a
+  drag of their own inside a block (resize bars, table grips: `OWN_DRAG_ATTR`) never start the block's drag.
+- **Several items at once, copy and paste (CRM-411):** Shift / Ctrl + click (page or Layers row) adds a section or
+  block to the selection or takes it out: builder state keeps `selection` (the item clicked last, which carries the
+  toolbar) plus `also`, always of the same kind (sections with sections, blocks with blocks; columns never), and a
+  Columns block is never selected together with a block inside it (`docOps.toggledSelection`). Dragging one of them
+  carries all, landing side by side in document order (`moveBlocks` / `moveSections`, checked together by
+  `placeProblemOf` / `blockedIn`); Delete, Ctrl + D and the toolbar / Layers buttons act on each
+  (`state/useSelectionActions.ts`, keys in `state/useSelectionKeys.ts`); the Styling tab shows the style groups once
+  and writes a change to every selected item (`ManySettings`). Alt + arrow keys stay one item at a time.
+  **Ctrl + C / X / V** copy, cut and paste the selected sections or blocks through `state/clipboard.ts`: the browser's
+  local storage (`crm.pdfBuilder.clipboard`), so a copy can be pasted into another template, in another tab too.
+  What is read back is parsed with the document schema, gets new ids (`cloneBlock` / `cloneSection`), and goes
+  through the same band and nesting checks as a drop; a copy from another module's template is refused. Blocks are
+  pasted after the selected block (or at the end of the selected column / section's first column / last body
+  section), sections after the selected item's section (or at the end of the body). Copying also works on a
+  read-only (built-in) template.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
