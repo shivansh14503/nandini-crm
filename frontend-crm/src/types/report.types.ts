@@ -1,4 +1,4 @@
-import type { FilterCriteria } from '@/components/common/TableFilter/types';
+import type { ConditionGroup } from '@/lib/conditions/conditions';
 import type { CrmModuleKey } from './formConfig.types';
 
 /**
@@ -43,14 +43,19 @@ export const MAX_REPORT_COLUMNS = 50;
 export const MAX_REPORT_GROUPS = 2;
 export const MAX_REPORT_MEASURES = 6;
 
-/** The criteria a report keeps: the Filter dialog's conditions (no Order by; a table report has its own sort). */
-export type ReportCriteria = Pick<FilterCriteria, 'conditions'>;
+/**
+ * A report's condition groups (RPT-05, Jira CRM-398): a condition engine tree over the module's filter fields, Match
+ * all / any groups nested up to `MAX_REPORT_CONDITION_DEPTH`; null = every record. The server reads a report saved
+ * with the Filter dialog's criteria as one Match all group.
+ */
+export type ReportConditions = ConditionGroup | null;
+export const MAX_REPORT_CONDITION_DEPTH = 3;
 
 export interface TableDefinition {
     kind: 'table';
     /** Export column keys: a built-in field's key, `customFields.<key>` or `record.<name>`. */
     columns: string[];
-    criteria?: ReportCriteria | null;
+    conditions: ReportConditions;
     /** A column key; empty = newest first. */
     sortBy?: string | null;
     sortOrder: 'asc' | 'desc';
@@ -71,7 +76,7 @@ export interface SummaryDefinition {
     kind: 'summary';
     groups: SummaryGroup[];
     measures: SummaryMeasure[];
-    criteria?: ReportCriteria | null;
+    conditions: ReportConditions;
     chart: ReportChart;
 }
 

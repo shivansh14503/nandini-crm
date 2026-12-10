@@ -13,8 +13,11 @@ export function rememberOptionLabels(fieldKey: string, options: readonly FilterO
     for (const o of options) labelCache.set(cacheKey(fieldKey, o.value), o.label);
 }
 
+/** What naming a value takes of a field (a Filter dialog field, or a condition builder field). */
+export type OptionLabelField = Pick<FilterFieldDef, 'key' | 'labelOf'> & { options?: readonly FilterOption[] };
+
 /** The label of one value: the field's fixed options, else its own `labelOf`, else a label the server gave, else the value itself. */
-export function optionLabel(field: FilterFieldDef, value: string): string {
+export function optionLabel(field: OptionLabelField, value: string): string {
     return field.options?.find((o) => o.value === value)?.label ?? field.labelOf?.(value) ?? labelCache.get(cacheKey(field.key, value)) ?? value;
 }
 

@@ -128,7 +128,7 @@ describe('reportDefinitionSchema', () => {
 
     it('reads a summary report with defaults and refuses too many groups', () => {
         const def = reportDefinitionSchema.parse({ kind: 'summary' });
-        assert.deepEqual(def, { kind: 'summary', groups: [], measures: [], chart: 'bar' });
+        assert.deepEqual(def, { kind: 'summary', groups: [], measures: [], chart: 'bar', conditions: null });
         assert.throws(() =>
             reportDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: 'a' }, { fieldKey: 'b' }, { fieldKey: 'c' }] }),
         );
@@ -136,11 +136,34 @@ describe('reportDefinitionSchema', () => {
         assert.throws(() => reportDefinitionSchema.parse({ kind: 'summary', measures: [{ fn: 'median', fieldKey: 'x' }] }));
     });
 
+    it('keeps condition groups, and reads the criteria of an older report as one Match all group', () => {
+        const tree = { match: 'any', conditions: [{ field: 'quoteStage', op: 'in', values: ['Draft'] }, { match: 'all', conditions: [{ field: 'grandTotal', op: 'gt', value: '50000' }] }] };
+        assert.deepEqual(reportDefinitionSchema.parse({ kind: 'summary', conditions: tree }).conditions, tree);
+        const old = reportDefinitionSchema.parse({
+            kind: 'table',
+            columns: ['quoteStage'],
+            criteria: { conditions: { quoteStage: { op: 'in', values: ['Draft'] }, validTill: { op: 'between', value: '2026-12-01' }, quotationDate: { op: 'between', value2: '2026-12-31' } } },
+        });
+        assert.deepEqual(old.conditions, {
+            match: 'all',
+            conditions: [
+                { field: 'quoteStage', op: 'in', values: ['Draft'] },
+                // An open-ended Between is "on or after" / "on or before".
+                { field: 'validTill', op: 'after', value: '2026-11-30' },
+                { field: 'quotationDate', op: 'before', value: '2027-01-01' },
+            ],
+        });
+        assert.equal('criteria' in old, false);
+        assert.equal(reportDefinitionSchema.parse({ kind: 'summary', criteria: { conditions: {} } }).conditions, null);
+        assert.equal(reportDefinitionSchema.parse({ kind: 'summary', conditions: { match: 'all', conditions: [] } }).conditions, null);
+        assert.throws(() => reportDefinitionSchema.parse({ kind: 'summary', conditions: { match: 'some', conditions: [] } }));
+    });
+
     it('names the keys a module no longer has', () => {
         const catalog = reportCatalog(configs, 'quotations');
-        assert.deepEqual(unknownDefinitionKeys({ kind: 'table', columns: ['quoteStage', 'gone'], sortBy: 'old', sortOrder: 'asc' }, catalog), ['gone', 'old']);
+        assert.deepEqual(unknownDefinitionKeys({ kind: 'table', columns: ['quoteStage', 'gone'], sortBy: 'old', sortOrder: 'asc', conditions: null }, catalog), ['gone', 'old']);
         assert.deepEqual(
-            unknownDefinitionKeys({ kind: 'summary', groups: [{ fieldKey: 'productCategory' }], measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }], chart: 'bar' }, catalog),
+            unknownDefinitionKeys({ kind: 'summary', groups: [{ fieldKey: 'productCategory' }], measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }], chart: 'bar', conditions: null }, catalog),
             ['productCategory'],
         );
     });
@@ -157,6 +180,7 @@ describe('summaryColumns', () => {
                 { fn: 'avg', fieldKey: 'budget' },
             ],
             chart: 'bar',
+            conditions: null,
         };
         const { groups, measures } = summaryColumns(def, reportCatalog(configs, 'quotations'));
         assert.deepEqual(

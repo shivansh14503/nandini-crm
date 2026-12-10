@@ -218,9 +218,9 @@ async function runSummary(module: ReportModule, definition: SummaryDefinition, c
     const { groups, measures } = summaryColumns(definition, reportCatalog(configs, module));
     const queries = REPORT_QUERIES[module];
     const [result, firstLevel, ctx] = await Promise.all([
-        queries.aggregate({ criteria: definition.criteria, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
+        queries.aggregate({ conditions: definition.conditions, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
         // Averages, lowest and highest don't add up from the rows, so the first level's totals are a query of their own.
-        groups.length > 1 ? queries.aggregate({ criteria: definition.criteria, groups: groups.slice(0, 1), measures, maxRows: MAX_SUMMARY_ROWS }, user) : null,
+        groups.length > 1 ? queries.aggregate({ conditions: definition.conditions, groups: groups.slice(0, 1), measures, maxRows: MAX_SUMMARY_ROWS }, user) : null,
         loadCellContext(configs),
     ]);
     const fields = groups.map((g) => fieldOf(configs, module, g.fieldKey));
@@ -282,7 +282,7 @@ export async function reportPdfSection(
         const catalog = exportColumnCatalog(configs, module);
         const columns = tableColumns(definition, catalog);
         if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
-        const prepared = await REPORT_QUERIES[module].prepareExportFile({ criteria: definition.criteria, ...sortOf(definition, catalog, module), format: 'xlsx', allFields: true }, user);
+        const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format: 'xlsx', allFields: true }, user, definition.conditions);
         if (!prepared) throw HttpError.badRequest('This module has no form to export.');
         const cut = prepared.ids.length > maxRows;
         const numeric = columns.map((c) => NUMERIC_TYPES.has(typeOf(c)));
@@ -416,7 +416,7 @@ async function reportTabular(
         const catalog = exportColumnCatalog(configs, module);
         const columns = tableColumns(definition, catalog);
         if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
-        const prepared = await REPORT_QUERIES[module].prepareExportFile({ criteria: definition.criteria, ...sortOf(definition, catalog, module), format, allFields: true }, user);
+        const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format, allFields: true }, user, definition.conditions);
         if (!prepared) throw HttpError.badRequest('This module has no form to export.');
         const { file } = await listExportTabular({ ...prepared, columnKeys: columns.map((c) => c.key), fileStem: stem });
         return { file, total: prepared.total, limitedBy: prepared.limitedBy, truncated: prepared.total > prepared.ids.length, empty: prepared.total === 0 };
@@ -463,7 +463,7 @@ export const reportService = {
         const columns = tableColumns(definition, catalog);
         if (columns.length === 0) throw HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
         const [page, ctx] = await Promise.all([
-            REPORT_QUERIES[module].fullPage({ criteria: definition.criteria, ...sortOf(definition, catalog, module), page: input.page, limit: input.limit }, user),
+            REPORT_QUERIES[module].fullPage({ conditions: definition.conditions, ...sortOf(definition, catalog, module), page: input.page, limit: input.limit }, user),
             loadCellContext(configs),
         ]);
         return {
@@ -552,7 +552,7 @@ export const reportService = {
     async create(body: unknown, user: AuthUser): Promise<ReportDto> {
         const input = reportCreateSchema.parse(body);
         assertCan(user, input.module, 'view');
-        await assertKnown(input.module, input.definition);
+        await assertKnown(input.module, input.definition, user);
         await assertRoles(input.sharedRoleIds);
         try {
             const row = await prisma.report.create({
@@ -577,7 +577,7 @@ export const reportService = {
         const before = await ownReport(id, user);
         if (before.updatedAt.toISOString() !== new Date(input.updatedAt).toISOString()) throw stale();
         const module = before.module as ReportModule;
-        if (input.definition) await assertKnown(module, input.definition);
+        if (input.definition) await assertKnown(module, input.definition, user);
         if (input.sharedRoleIds) await assertRoles(input.sharedRoleIds);
         try {
             const result = await prisma.report.updateMany({
@@ -639,12 +639,20 @@ async function ownReport(id: string, user: AuthUser): Promise<ReportRow> {
     return row;
 }
 
-async function assertKnown(module: ReportModule, definition: ReportDefinition): Promise<void> {
+/** A save names fields that exist, and its condition groups can run as written (each problem with its path in the tree). */
+async function assertKnown(module: ReportModule, definition: ReportDefinition, user: AuthUser): Promise<void> {
     const bad = unknownDefinitionKeys(definition, reportCatalog(await formConfigService.getAllConfigs(true), module));
     if (bad.length) {
         throw new HttpError(`These fields are not on the form: ${bad.slice(0, 5).join(', ')}.`, StatusCodes.BAD_REQUEST, {
             code: 'VALIDATION_ERROR',
             errors: [{ path: ['definition'], message: 'Some fields are no longer on the form. Pick them again.' }],
+        });
+    }
+    const problems = await REPORT_QUERIES[module].conditionProblems(definition.conditions, user);
+    if (problems.length) {
+        throw new HttpError(problems[0].message, StatusCodes.BAD_REQUEST, {
+            code: 'VALIDATION_ERROR',
+            errors: problems.map((p) => ({ path: ['definition', 'conditions', ...p.path.flatMap((i) => ['conditions', String(i)])], message: p.message })),
         });
     }
 }

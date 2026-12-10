@@ -1122,7 +1122,8 @@ so a rule gives the same answer in the app as on the server.
 - **Model.** A tree of `{ match: 'all' | 'any', conditions: [...] }` groups, nested up to 3 levels, with at most 50
   rules. Each rule is `{ field, op, values? | value?, value2? }`, the Filter dialog's condition with a field key. The
   first 17 operators are the Filter dialog's (`FILTER_OPERATORS`, same order, checked by a test). Rules add negations
-  (`not_in`, `not_contains`, `not_equals`), `empty` / `not_empty`, day counts (`within_next_days`, `within_last_days`,
+  (`not_in`, `not_contains`, `not_equals`), `empty` / `not_empty`, `gt` / `lt` for numbers and day counts (more / less
+  than; `gte` / `lte` include the value), day counts (`within_next_days`, `within_last_days`,
   `older_than_days`), and the update-only `changed`, `changed_to` and `changed_from`, which compare with the previous
   version of the record. `OPERATORS_BY_KIND` lists which operators each field kind (options, text, number, days, date,
   boolean) takes.
@@ -1141,8 +1142,14 @@ so a rule gives the same answer in the app as on the server.
   `assertValidConditions` turns them into a 400 `VALIDATION_ERROR` with a path per condition, and
   `conditionGroupSchema` is the stored shape. An unknown field or an incomplete rule never matches. An empty group
   matches every record.
-- **Not yet.** "N business days" waits for Business hours (ORG-02). Nothing uses the engine yet: each rule engine
-  stores its tree as JSON next to its own rule row.
+- **In SQL** (RPT-05, CRM-398). Report condition groups run in the database:
+  `shared/listQuery/conditionSql.ts` compiles a tree over the list engine's filter fields (`SqlFilterField`, whose
+  `match` tests every operator but the `changed` ones) into one predicate, AND / OR by group, each node bracketed. It
+  keeps the engine's answers: a rule that can't be tested is `1 = 0`, an empty group holds for every record, and a
+  negation holds for a record without a value (`notSql`: `CASE WHEN … THEN 1 ELSE 0 END = 0`, never a bare `NOT`,
+  which SQL leaves undecided on NULL). `conditionTreeProblems` lists what can't run, for a save to refuse.
+- **Not yet.** "N business days" waits for Business hours (ORG-02). Each rule engine stores its tree as JSON next to
+  its own rule row.
 
 ### 3.10 Merge fields (admin plan F-04, CRM-214)
 
@@ -4829,8 +4836,17 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
 
 The Reports page saves **reports** (`Report` table, `modules/reports`, api-plan §2.20): a table or summary report on one
 module (every module with a form). Nothing new is queried directly: every run goes through the module's server-side
-list engine (`createListQueries`, §8 list engine), so the Filter dialog criteria, row-level access (own / group / all)
+list engine (`createListQueries`, §8 list engine), so the module's filter fields, row-level access (own / group / all)
 and the role's export limit apply exactly as on the list screen.
+
+- **Condition groups** (RPT-05, CRM-398). A report narrows its records with a condition engine tree (§3.9): Match all
+  (AND) / Match any (OR) groups nested up to three levels, at most 50 conditions, the same field as often as needed,
+  with the engine's operators (is none of, does not contain, is / is not, more / less than, between, empty / not
+  empty, within the next / last N days, more than N days ago) on the module's Filter dialog fields. The engine's
+  `fullPage`, `aggregate` and `prepareExportFile` take the tree and compile it to SQL (`conditionSql.ts`), so table
+  pages, summaries, exports, PDFs, dashboard widgets and scheduled reports all filter the same way. A saved report
+  that still holds the Filter dialog's `criteria` is read as one Match all group (`criteriaToConditions`, at parse; no
+  data migration). A condition whose field left the form keeps no record, and the builder says so; a save refuses it.
 
 - **Table reports** use the engine's `fullPage` (one page of full rows, sorted by any column) and the export columns
   (`exports/exportColumns.ts`: Form Builder fields plus record number and created / modified by and at), so a cell
@@ -4857,8 +4873,10 @@ and the role's export limit apply exactly as on the list screen.
   2,000 records (`MAX_PDF_ROWS`, within the role's export limit); the HTML is built from escaped text only.
 
 **The page** (`/reports`, `/reports/new`, `/reports/<id>`; `components/reports`): saved reports as cards (All / Mine /
-Shared with me, search), and the builder: module (fixed once saved), Table / Summary, the module's own Filter dialog
-(`useTableFilter` with `persist: false`, the mass update screen's column filters), table columns dragged into order
+Shared with me, search), and the builder: module (fixed once saved), Table / Summary, **Conditions** (a dialog with
+the shared `ConditionBuilder` at `maxDepth` 3: "Add condition" and "Add group" at every level, each group with its own
+all (AND) / any (OR); the fields are the Filter dialog's, `useTableFilterFields` with the mass update screen's column
+filters; Apply needs every condition complete; the Records card then reads the tree in words), table columns dragged into order
 and a sort, or up to two groupings (dates by period) and six totals. The result reruns 400 ms after each change:
 a page of records (the record number links to the record) or the summary table with subtotals and a Total line. A
 summary's chart plots the first grouping by the first total (or the record count): sideways bars for named groups

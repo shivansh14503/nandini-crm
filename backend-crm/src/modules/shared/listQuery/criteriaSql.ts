@@ -1,5 +1,6 @@
 import { Prisma } from '../../../generated/prisma/client.js';
 import { addDays, zonedStartOfDay } from '../../../utils/zonedTime.js';
+import type { ConditionOperator } from '../../conditions/core/conditions.js';
 import type { TableFilterCriteria } from '../../table-filters/tableFilter.validator.js';
 
 /**
@@ -13,9 +14,15 @@ import type { TableFilterCriteria } from '../../table-filters/tableFilter.valida
  * - `number` / `days`: at least / at most / exactly.
  * - `boolean`: yes / no.
  * - `date`: calendar days on the business timezone's clock (timestamps are converted; DATE columns compared as is).
+ *
+ * The same fields test the condition engine's operators (F-02: is none of, does not contain, is / is not, more / less
+ * than, between, empty / not empty, within the next / last N days, more than N days ago), which report condition
+ * groups use (RPT-05, `conditionSql.ts`). A negation holds for a record without a value, as in the engine.
  */
 
 export type FilterCondition = TableFilterCriteria['conditions'][string];
+/** One test of a field: a Filter dialog condition, or a condition engine rule's operator and values. */
+export type SqlCondition = Omit<FilterCondition, 'op'> & { op: ConditionOperator };
 export type FilterKind = 'options' | 'text' | 'number' | 'days' | 'boolean' | 'date';
 
 /** Per-request facts the predicates need (today, aliases preloaded from the database). */
@@ -28,8 +35,8 @@ export interface CriteriaContext {
 export interface SqlFilterField {
     key: string;
     kind: FilterKind;
-    /** The predicate for one complete condition, or null to ignore it. */
-    match: (c: FilterCondition, ctx: CriteriaContext) => Prisma.Sql | null;
+    /** The predicate for one complete condition; null when it lacks a value or the field can't test its operator. */
+    match: (c: SqlCondition, ctx: CriteriaContext) => Prisma.Sql | null;
 }
 
 /** A bracket-quoted column of the list's main table alias (`[l].[status]`). Names come from code, never input. */
@@ -76,6 +83,22 @@ export function numberOf(expr: Prisma.Sql): Prisma.Sql {
 }
 
 const digits = (s: string) => s.replace(/\D/g, '');
+
+/** `NOT predicate`, true for a record the predicate can't decide (a NULL value): "is none of" keeps empty records. */
+export const notSql = (predicate: Prisma.Sql): Prisma.Sql => Prisma.sql`(CASE WHEN ${predicate} THEN 1 ELSE 0 END = 0)`;
+
+/** The value is there: not NULL and not blank text. */
+const hasText = (value: Prisma.Sql): Prisma.Sql => Prisma.sql`NULLIF(LTRIM(RTRIM(CAST(${value} AS NVARCHAR(MAX)))), N'') IS NOT NULL`;
+
+/** `empty` / `not_empty` of a field whose "has a value" test is `filled`; undefined for any other operator. */
+function emptinessSql(op: ConditionOperator, filled: () => Prisma.Sql): Prisma.Sql | undefined {
+    if (op === 'not_empty') return filled();
+    if (op === 'empty') return notSql(filled());
+    return undefined;
+}
+
+/** A day count of the "within the next / last N days" operators (the engine's limits: a whole number, 0 to 3650). */
+const isWholeDays = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 3650;
 const or = (parts: Prisma.Sql[]): Prisma.Sql | null => (parts.length === 0 ? null : parts.length === 1 ? parts[0] : Prisma.sql`(${Prisma.join(parts, ' OR ')})`);
 
 // ── Dates ────────────────────────────────────────────────────────────────────
@@ -94,7 +117,7 @@ const lastDayOfMonth = (day: string) => {
 const isDay = (v: string | undefined): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /** Inclusive [from, to] days of a date operator ('' = open end); undefined when its inputs are missing. Mirrors `dateRange`. */
-export function dateRange(c: FilterCondition, today: string): [string, string] | undefined {
+export function dateRange(c: Pick<SqlCondition, 'op' | 'value' | 'value2'>, today: string): [string, string] | undefined {
     switch (c.op) {
         case 'equals':
             return isDay(c.value) ? [c.value, c.value] : undefined;
@@ -126,6 +149,12 @@ export function dateRange(c: FilterCondition, today: string): [string, string] |
             return [addDays(today, -29), today];
         case 'next_7_days':
             return [today, addDays(today, 6)];
+        case 'within_next_days':
+            return isWholeDays(c.value) ? [today, addDays(today, Number(c.value))] : undefined;
+        case 'within_last_days':
+            return isWholeDays(c.value) ? [addDays(today, -Number(c.value)), today] : undefined;
+        case 'older_than_days':
+            return isWholeDays(c.value) ? ['', addDays(today, -Number(c.value) - 1)] : undefined;
         default:
             return undefined;
     }
@@ -178,6 +207,14 @@ export function anyValue(source: ValueSource, predicate: (value: Prisma.Sql) => 
     return source.exists(predicate);
 }
 
+/** The field has a value: any of the source's values is there (not NULL, not blank). */
+function filledSql(source: ValueSource): Prisma.Sql {
+    if (!('jsonObjectArray' in source)) return anyValue(source, hasText);
+    // A custom multi-select: its array has a value (`[]` is empty), or the key holds one scalar (OPENJSON types 1–3).
+    const value = Prisma.raw('[cf].[value]');
+    return Prisma.sql`EXISTS (SELECT 1 FROM OPENJSON(${safeJson(source.jsonObjectArray)}) AS [cf] WHERE [cf].[key] = ${source.key} AND (([cf].[type] IN (1, 2, 3) AND ${hasText(value)}) OR ([cf].[type] = 4 AND EXISTS (SELECT 1 FROM OPENJSON(${value}) AS [j] WHERE ${hasText(Prisma.raw('[j].[value]'))}))))`;
+}
+
 export interface OptionsFieldOptions {
     /** Extra stored spellings for a picked value (a username's full name, a country code's name). */
     aliases?: (value: string) => string[];
@@ -189,6 +226,9 @@ export function optionsField(key: string, source: ValueSource, opts: OptionsFiel
         key,
         kind: 'options',
         match: (c) => {
+            const emptiness = emptinessSql(c.op, () => filledSql(source));
+            if (emptiness) return emptiness;
+            if (c.op !== 'in' && c.op !== 'not_in') return null;
             const wanted = new Set<string>();
             for (const v of c.values ?? []) {
                 const trimmed = v.trim();
@@ -198,37 +238,69 @@ export function optionsField(key: string, source: ValueSource, opts: OptionsFiel
             }
             if (wanted.size === 0) return null;
             const list = [...wanted];
-            return anyValue(source, (value) => inJsonList(Prisma.sql`LTRIM(RTRIM(${value}))`, list));
+            const any = anyValue(source, (value) => inJsonList(Prisma.sql`LTRIM(RTRIM(${value}))`, list));
+            return c.op === 'not_in' ? notSql(any) : any;
         },
     };
 }
 
-/** Free text: contains (phone fields compare digits only, as the dialog does). */
+/** Free text: contains, or the whole value (phone fields compare digits only, as the dialog does). */
 export function textField(key: string, source: ValueSource, opts: { digitsOnly?: boolean } = {}): SqlFilterField {
     return {
         key,
         kind: 'text',
         match: (c) => {
+            const emptiness = emptinessSql(c.op, () => filledSql(source));
+            if (emptiness) return emptiness;
             const q = (c.value ?? '').trim();
             if (!q) return null;
-            if (opts.digitsOnly && digits(q)) return anyValue(source, (value) => Prisma.sql`${digitsOf(value)} LIKE ${likeContains(digits(q))}`);
-            return anyValue(source, (value) => Prisma.sql`${value} LIKE ${likeContains(q)}`);
+            const byDigits = Boolean(opts.digitsOnly && digits(q));
+            const whole = c.op === 'equals' || c.op === 'not_equals';
+            if (!whole && c.op !== 'contains' && c.op !== 'not_contains') return null;
+            const found = anyValue(source, (value) => {
+                if (whole) return byDigits ? Prisma.sql`${digitsOf(value)} = ${digits(q)}` : Prisma.sql`LTRIM(RTRIM(${value})) = ${q}`;
+                return byDigits ? Prisma.sql`${digitsOf(value)} LIKE ${likeContains(digits(q))}` : Prisma.sql`${value} LIKE ${likeContains(q)}`;
+            });
+            return c.op === 'not_equals' || c.op === 'not_contains' ? notSql(found) : found;
         },
     };
 }
 
-/** Numbers (amounts, percentages): at least / at most / exactly. */
+/** `value <op> n` for the number operators; `between` takes both ends in either order. Null for any other operator. */
+function compareNumber(value: Prisma.Sql, c: SqlCondition): Prisma.Sql | null {
+    const n = Number(c.value);
+    if (!c.value?.trim() || !Number.isFinite(n)) return null;
+    switch (c.op) {
+        case 'gt':
+            return Prisma.sql`${value} > ${n}`;
+        case 'gte':
+            return Prisma.sql`${value} >= ${n}`;
+        case 'lt':
+            return Prisma.sql`${value} < ${n}`;
+        case 'lte':
+            return Prisma.sql`${value} <= ${n}`;
+        case 'equals':
+            return Prisma.sql`${value} = ${n}`;
+        case 'not_equals':
+            return notSql(Prisma.sql`${value} = ${n}`);
+        case 'between': {
+            const m = Number(c.value2);
+            if (!c.value2?.trim() || !Number.isFinite(m)) return null;
+            return Prisma.sql`${value} >= ${Math.min(n, m)} AND ${value} <= ${Math.max(n, m)}`;
+        }
+        default:
+            return null;
+    }
+}
+
+/** Numbers (amounts, percentages): at least / at most / exactly, more / less than, between. */
 export function numberField(key: string, expr: Prisma.Sql): SqlFilterField {
     return {
         key,
         kind: 'number',
         match: (c) => {
-            const n = Number(c.value);
-            if (!Number.isFinite(n)) return null;
             const value = numberOf(expr);
-            if (c.op === 'gte') return Prisma.sql`${value} >= ${n}`;
-            if (c.op === 'lte') return Prisma.sql`${value} <= ${n}`;
-            return Prisma.sql`${value} = ${n}`;
+            return emptinessSql(c.op, () => Prisma.sql`${value} IS NOT NULL`) ?? compareNumber(value, c);
         },
     };
 }
@@ -238,7 +310,7 @@ export function booleanField(key: string, truthy: Prisma.Sql): SqlFilterField {
     return {
         key,
         kind: 'boolean',
-        match: (c) => (c.value === 'yes' ? truthy : Prisma.sql`NOT (${truthy})`),
+        match: (c) => (c.op !== 'is' ? null : c.value === 'yes' ? truthy : Prisma.sql`NOT (${truthy})`),
     };
 }
 
@@ -255,6 +327,8 @@ export function dateField(key: string, expr: Prisma.Sql, storage: 'timestamp' | 
         key,
         kind: 'date',
         match: (c, ctx) => {
+            const emptiness = emptinessSql(c.op, () => (storage === 'text' ? hasText(expr) : Prisma.sql`${expr} IS NOT NULL`));
+            if (emptiness) return emptiness;
             const range = dateRange(c, ctx.today);
             if (!range) return null;
             const [from, to] = range;
@@ -285,18 +359,35 @@ export function daysSinceField(key: string, expr: Prisma.Sql): SqlFilterField {
         key,
         kind: 'days',
         match: (c, ctx) => {
+            const emptiness = emptinessSql(c.op, () => Prisma.sql`${expr} IS NOT NULL`);
+            if (emptiness) return emptiness;
             const raw = Number(c.value);
-            if (!Number.isFinite(raw)) return null;
-            // Ages are whole days: "at least 2.5" is 3+, "at most 2.5" is 2 or less, "exactly 2.5" is none.
-            if (c.op === 'equals' && !Number.isInteger(raw)) return Prisma.sql`1 = 0`;
-            const n = c.op === 'gte' ? Math.ceil(raw) : c.op === 'lte' ? Math.floor(raw) : raw;
+            if (!c.value?.trim() || !Number.isFinite(raw)) return null;
             const startOf = (day: string) => zonedStartOfDay(day, ctx.timeZone);
-            const notAfterDay = (day: string) => Prisma.sql`${expr} < ${startOf(addDays(day, 1))}`;
-            const notBeforeDay = (day: string) => Prisma.sql`${expr} >= ${startOf(day)}`;
-            const target = addDays(ctx.today, -n);
-            if (c.op === 'gte') return notAfterDay(target);
-            if (c.op === 'lte') return notBeforeDay(target);
-            return Prisma.sql`${notBeforeDay(target)} AND ${notAfterDay(target)}`;
+            // Ages are whole days: "at least 2.5" is 3+, "at most 2.5" is 2 or less, "exactly 2.5" is none.
+            /** `days >= n`: on or before day today − n. */
+            const atLeast = (n: number) => Prisma.sql`${expr} < ${startOf(addDays(ctx.today, 1 - Math.ceil(n)))}`;
+            /** `days <= n`: on or after day today − n. */
+            const atMost = (n: number) => Prisma.sql`${expr} >= ${startOf(addDays(ctx.today, -Math.floor(n)))}`;
+            switch (c.op) {
+                case 'gte':
+                    return atLeast(raw);
+                case 'gt':
+                    return atLeast(Math.floor(raw) + 1);
+                case 'lte':
+                    return atMost(raw);
+                case 'lt':
+                    return atMost(Math.ceil(raw) - 1);
+                case 'equals':
+                    return Number.isInteger(raw) ? Prisma.sql`${atMost(raw)} AND ${atLeast(raw)}` : Prisma.sql`1 = 0`;
+                case 'between': {
+                    const other = Number(c.value2);
+                    if (!c.value2?.trim() || !Number.isFinite(other)) return null;
+                    return Prisma.sql`${atLeast(Math.min(raw, other))} AND ${atMost(Math.max(raw, other))}`;
+                }
+                default:
+                    return null;
+            }
         },
     };
 }
