@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatExportCell, LINKED_RECORDS, readColumnValue, type ExportCellContext } from '../exports/exportColumns.js';
+import { exportColumnCatalog, formatExportCell, LINKED_RECORDS, readColumnValue, type ExportCellContext } from '../exports/exportColumns.js';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { columnType, reportCatalog, sortKeyOf } from './report.catalog.js';
+import { chartSummary } from './report.chart.js';
 import { reportDefinitionSchema } from './report.definition.js';
-import { attachLinkedRecords, linkedIdOf, linksUsed, reportColumns, reportLinks } from './report.related.js';
+import { LINKED_IDS } from '../shared/listQuery/relatedSql.js';
+import { pathsShown, pathsUsed, reportHops, reportLinkGraph, resolvePaths } from './report.paths.js';
+import { attachLinkedRecords, relatedColumn, reportLinks } from './report.related.js';
 import { summaryColumns } from './report.run.js';
 import { unknownDefinitionKeys } from './report.service.js';
 
-/** RPT-06 (Jira CRM-399): the links a module's reports follow, and the linked records' fields as report fields. */
+/** RPT-06 (Jira CRM-399) and CRM-406: the links a module's reports follow, the paths they make, and the related records' fields as report fields. */
 
 const field = (module: string, fieldKey: string, label: string, extra: Partial<FormFieldDefinitionDto> = {}): FormFieldDefinitionDto =>
     ({
@@ -53,7 +56,8 @@ const configs = {
             field('organizations', 'region', 'Region', { isSystem: false }),
             field('organizations', 'firstOrder', 'First Order', { fieldType: 'date' }),
         ],
-        contacts: [field('contacts', 'firstName', 'First Name'), field('contacts', 'mobile', 'Mobile', { fieldType: 'phone' })],
+        contacts: [field('contacts', 'firstName', 'First Name'), field('contacts', 'mobile', 'Mobile', { fieldType: 'phone' }), field('contacts', 'organizationName', 'Organization Name', { recordLink: ORGANIZATION })],
+        quotations: [field('quotations', 'subject', 'Subject'), field('quotations', 'grandTotal', 'Grand Total', { fieldType: 'amount' })],
         activities: [field('activities', 'relatedTo', 'Related To', { recordLink: { idKey: 'relatedId', moduleKey: 'relatedModule' } })],
     },
     moduleTabs: {
@@ -63,12 +67,17 @@ const configs = {
             { key: 'address', label: 'Address' },
         ],
         contacts: [{ key: 'overview', label: 'Overview' }],
+        quotations: [{ key: 'overview', label: 'Overview' }],
     },
     moduleSettings: {},
 } as unknown as FormConfigsPayload;
 
 const everyone = () => true;
 const links = reportLinks(configs, 'opportunities', everyone);
+const QUOTATIONS = 'quotations:opportunityId';
+const ORG_CONTACTS = 'organizationName>contacts:organizationName';
+const paths = resolvePaths(configs, 'opportunities', ['organizationName', 'contact', 'reseller'], everyone);
+const reportColumns = (list = paths) => [...exportColumnCatalog(configs, 'opportunities'), ...list.flatMap((path) => exportColumnCatalog(configs, path.module).map((c) => relatedColumn(path, c)))];
 
 describe('reportLinks', () => {
     it('are the live fields that hold another record’s id, built-in or admin-created', () => {
@@ -88,7 +97,16 @@ describe('reportLinks', () => {
 
     it('leave out links without a fixed module, and modules without any', () => {
         assert.deepEqual(reportLinks(configs, 'activities', everyone), []);
-        assert.deepEqual(reportLinks(configs, 'organizations', everyone), []);
+        assert.deepEqual(reportLinks(configs, 'products', everyone), []);
+    });
+
+    it('include the links a record keeps in a column with no form field', () => {
+        assert.deepEqual(reportLinks(configs, 'quotations', everyone), [{ key: 'opportunityId', label: 'Opportunity', module: 'opportunities', idKey: 'opportunityId' }]);
+        assert.deepEqual(
+            reportLinks(configs, 'leads', everyone).map((l) => l.label),
+            ['Converted Organization', 'Converted Contact', 'Converted Opportunity'],
+        );
+        assert.deepEqual(reportLinks(configs, 'organizations', everyone), [{ key: 'parentOrganizationId', label: 'Parent Organization', module: 'organizations', idKey: 'parentOrganizationId' }]);
     });
 
     it('never share a label', () => {
@@ -104,15 +122,83 @@ describe('reportLinks', () => {
     });
 });
 
-describe('reportCatalog with links', () => {
-    const catalog = reportCatalog(configs, 'opportunities', links);
+describe('reportHops', () => {
+    const hops = reportHops(configs, 'opportunities', everyone);
 
-    it('lists the links', () => {
-        assert.deepEqual(catalog.related, [
-            { key: 'organizationName', label: 'Organization', module: 'organizations' },
-            { key: 'contact', label: 'Contact', module: 'contacts' },
-            { key: 'reseller', label: 'Reseller', module: 'organizations' },
+    it('lead to the records a module points to, then to the modules whose records point to it', () => {
+        assert.deepEqual(
+            hops.map((h) => [h.hop, h.label, h.module, h.many]),
+            [
+                ['organizationName', 'Organization', 'organizations', false],
+                ['contact', 'Contact', 'contacts', false],
+                ['reseller', 'Reseller', 'organizations', false],
+                ['leads:convertedOpportunityId', 'Converted Leads', 'leads', true],
+                [QUOTATIONS, 'Quotations', 'quotations', true],
+                ['activities:relatedTo', 'Activities', 'activities', true],
+            ],
+        );
+    });
+
+    it('a link that may point to several modules is followed back only from records of this module', () => {
+        assert.deepEqual(hops.find((h) => h.module === 'activities')?.link, { key: 'relatedTo', idKey: 'relatedId', moduleKey: 'relatedModule', module: 'opportunities' });
+        assert.deepEqual(hops.find((h) => h.hop === QUOTATIONS)?.link, { key: 'opportunityId', idKey: 'opportunityId' });
+    });
+
+    it('the graph lists every viewable module’s links to viewable modules', () => {
+        const graph = reportLinkGraph(configs, (module) => module !== 'organizations');
+        assert.equal(graph.organizations, undefined);
+        assert.deepEqual(graph.quotations, [
+            { hop: 'opportunityId', label: 'Opportunity', module: 'opportunities', many: false },
+            { hop: 'activities:relatedTo', label: 'Activities', module: 'activities', many: true },
         ]);
+        assert.ok(!graph.opportunities?.some((h) => h.module === 'organizations'));
+    });
+});
+
+describe('resolvePaths', () => {
+    it('follows links either way, any number of steps, parents first', () => {
+        const found = resolvePaths(configs, 'opportunities', [`${ORG_CONTACTS}`, QUOTATIONS], everyone);
+        assert.deepEqual(
+            found.map((p) => [p.key, p.parent, p.label, p.module, p.many]),
+            [
+                ['organizationName', null, 'Organization', 'organizations', false],
+                [QUOTATIONS, null, 'Quotations', 'quotations', true],
+                [ORG_CONTACTS, 'organizationName', 'Organization › Contacts', 'contacts', true],
+            ],
+        );
+    });
+
+    it('drops a path that leads nowhere, is too long, or passes a module the reader can’t view', () => {
+        assert.deepEqual(resolvePaths(configs, 'opportunities', ['nothing', 'organizationName>nothing', 'quotations:subject'], everyone).map((p) => p.key), ['organizationName']);
+        const loop = ['organizationName', 'opportunities:organizationName', 'organizationName', 'opportunities:organizationName', 'organizationName'].join('>');
+        assert.deepEqual(resolvePaths(configs, 'opportunities', [loop], everyone), []);
+        assert.equal(resolvePaths(configs, 'opportunities', [loop.slice(0, loop.lastIndexOf('>'))], everyone).length, 4);
+        assert.deepEqual(resolvePaths(configs, 'opportunities', [ORG_CONTACTS, 'contact'], (module) => module !== 'organizations').map((p) => p.key), ['contact']);
+    });
+});
+
+describe('reportCatalog with paths', () => {
+    const catalog = reportCatalog(configs, 'opportunities', paths);
+
+    it('lists the paths', () => {
+        assert.deepEqual(catalog.related, [
+            { key: 'organizationName', parent: null, label: 'Organization', module: 'organizations', many: false },
+            { key: 'contact', parent: null, label: 'Contact', module: 'contacts', many: false },
+            { key: 'reseller', parent: null, label: 'Reseller', module: 'organizations', many: false },
+        ]);
+    });
+
+    it('offers the fields of a module several links away under the whole path', () => {
+        const nested = reportCatalog(configs, 'opportunities', resolvePaths(configs, 'opportunities', [ORG_CONTACTS, QUOTATIONS], everyone));
+        assert.deepEqual(nested.columns.find((c) => c.key === `rel.${ORG_CONTACTS}.mobile`), {
+            key: `rel.${ORG_CONTACTS}.mobile`,
+            label: 'Organization › Contacts › Mobile',
+            group: 'Organization › Contacts › Overview',
+            type: 'phone',
+            link: ORG_CONTACTS,
+        });
+        assert.equal(nested.columns.find((c) => c.key === `rel.${QUOTATIONS}.subject`)?.label, 'Quotations › Subject');
+        assert.equal(nested.related.find((p) => p.key === ORG_CONTACTS)?.parent, 'organizationName');
     });
 
     it('offers the linked modules’ columns after the module’s own', () => {
@@ -133,8 +219,17 @@ describe('reportCatalog with links', () => {
         assert.ok(!keys.includes('rel.contact.mobile'));
     });
 
-    it('totals only the module’s own numbers', () => {
-        assert.ok(!catalog.measures.some((m) => m.key.startsWith('rel.')));
+    it('totals a related record’s numbers, and a quotation’s line item totals', () => {
+        assert.deepEqual(catalog.measures.find((m) => m.key === 'rel.organizationName.annualRevenue'), {
+            key: 'rel.organizationName.annualRevenue',
+            label: 'Organization › Annual Revenue',
+            group: 'Organization › Overview',
+            type: 'amount',
+            money: true,
+            link: 'organizationName',
+        });
+        const quoted = reportCatalog(configs, 'opportunities', resolvePaths(configs, 'opportunities', [QUOTATIONS], everyone));
+        assert.equal(quoted.measures.find((m) => m.key === `rel.${QUOTATIONS}.builtin.grandTotal`)?.label, 'Quotations › Grand Total');
     });
 
     it('without links, offers none of it', () => {
@@ -146,7 +241,7 @@ describe('reportCatalog with links', () => {
     it('a definition naming a link the reader can’t follow names unknown fields', () => {
         const definition = reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName', 'rel.organizationName.billingCity'], sortBy: 'rel.contact.mobile' });
         assert.deepEqual(unknownDefinitionKeys(definition, catalog), []);
-        assert.deepEqual(unknownDefinitionKeys(definition, reportCatalog(configs, 'opportunities', links.slice(1))), ['rel.organizationName.billingCity']);
+        assert.deepEqual(unknownDefinitionKeys(definition, reportCatalog(configs, 'opportunities', paths.slice(1))), ['rel.organizationName.billingCity']);
     });
 
     it('a summary keeps a related grouping with its label, and a date one by period', () => {
@@ -161,7 +256,7 @@ describe('reportCatalog with links', () => {
 });
 
 describe('related columns', () => {
-    const columns = reportColumns(configs, 'opportunities', links);
+    const columns = reportColumns();
     const column = (key: string) => columns.find((c) => c.key === key)!;
     const ctx: ExportCellContext = { optionLabels: new Map([['customer_type', new Map([['P', 'Partner']])]]), userNames: new Map(), countryNames: new Map(), timeZone: 'Asia/Kolkata' };
 
@@ -191,28 +286,40 @@ describe('related columns', () => {
     });
 });
 
-describe('linksUsed', () => {
-    it('finds the links in columns, the sort, groupings and conditions at any depth', () => {
+describe('pathsUsed and pathsShown', () => {
+    it('find the paths in columns, the sort, groupings, totals and conditions at any depth, each with its parents', () => {
         const table = reportDefinitionSchema.parse({
             kind: 'table',
-            columns: ['opportunityName', 'rel.organizationName.billingCity'],
+            columns: ['opportunityName', `rel.${ORG_CONTACTS}.mobile`],
             sortBy: 'rel.contact.firstName',
             conditions: { match: 'any', conditions: [{ field: 'salesStage', op: 'in', values: ['Won'] }, { match: 'all', conditions: [{ field: 'rel.reseller.billingCity', op: 'contains', value: 'Pune' }] }] },
         });
-        assert.deepEqual([...linksUsed(table)].sort(), ['contact', 'organizationName', 'reseller']);
-        const summary = reportDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: 'rel.organizationName.customerType' }, { fieldKey: 'salesStage' }] });
-        assert.deepEqual([...linksUsed(summary)], ['organizationName']);
-        assert.equal(linksUsed(reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName'] })).size, 0);
+        assert.deepEqual([...pathsUsed(table)].sort(), ['contact', 'organizationName', ORG_CONTACTS, 'reseller']);
+        // Only what the rows list multiplies them: a path the conditions alone name doesn't.
+        assert.deepEqual([...pathsShown(table)].sort(), ['contact', 'organizationName', ORG_CONTACTS]);
+        const summary = reportDefinitionSchema.parse({
+            kind: 'summary',
+            groups: [{ fieldKey: 'rel.organizationName.customerType' }, { fieldKey: 'salesStage' }],
+            measures: [{ fn: 'sum', fieldKey: `rel.${QUOTATIONS}.builtin.grandTotal` }],
+        });
+        assert.deepEqual([...pathsShown(summary)].sort(), ['organizationName', QUOTATIONS]);
+        assert.equal(pathsUsed(reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName'] })).size, 0);
+    });
+
+    it('a table report’s chart counts the rows its table lists', () => {
+        const table = reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName', `rel.${QUOTATIONS}.subject`], chartBy: { fieldKey: 'salesStage' }, view: 'both' });
+        assert.deepEqual(chartSummary(table)?.rowPaths, [QUOTATIONS]);
+        assert.deepEqual([...pathsShown(chartSummary(table)!)], [QUOTATIONS]);
     });
 });
 
 describe('attachLinkedRecords', () => {
-    const columns = reportColumns(configs, 'opportunities', links);
+    const columns = reportColumns();
     const pick = (...keys: string[]) => columns.filter((c) => keys.includes(c.key));
     const rows = [
-        { id: 'op1', organizationId: 'org1', contactId: 'c1', customFields: { reseller: { id: 'ORG2', label: 'Beta' } } },
-        { id: 'op2', organizationId: 'org1', contactId: null, customFields: {} },
-        { id: 'op3', organizationId: 'hidden', contactId: 'c1' },
+        { id: 'op1', [LINKED_IDS]: { organizationName: 'org1', contact: 'c1', reseller: 'ORG2' } },
+        { id: 'op2', [LINKED_IDS]: { organizationName: 'org1', contact: null, reseller: null } },
+        { id: 'op3', [LINKED_IDS]: { organizationName: 'hidden', contact: 'c1', reseller: null } },
     ];
     const store: Record<string, Record<string, unknown>[]> = {
         organizations: [
@@ -222,13 +329,13 @@ describe('attachLinkedRecords', () => {
         contacts: [{ id: 'c1', mobile: '98200' }],
     };
 
-    it('loads each linked module once, only for the links the columns read', async () => {
+    it('loads each path’s records once, only for the paths the columns read, by the ids the rows carry', async () => {
         const calls: [string, string[]][] = [];
         const load = async (module: string, ids: string[]) => {
             calls.push([module, ids]);
             return store[module].filter((r) => ids.some((id) => id.toLowerCase() === r.id));
         };
-        const out = await attachLinkedRecords(rows, pick('opportunityName', 'rel.organizationName.billingCity', 'rel.reseller.billingCity'), links, load);
+        const out = await attachLinkedRecords(rows, pick('opportunityName', 'rel.organizationName.billingCity', 'rel.reseller.billingCity'), load);
         assert.deepEqual(calls, [
             ['organizations', ['org1', 'hidden']],
             ['organizations', ['ORG2']],
@@ -238,7 +345,7 @@ describe('attachLinkedRecords', () => {
         // Ids compare without case (SQL Server's collation).
         assert.equal(linked(0).reseller?.billingCity, 'Nashik');
         assert.equal(linked(1).reseller, undefined);
-        // A linked record the loader left out (the reader can't view it) stays blank.
+        // A related record the loader left out (the reader can't view it) stays blank.
         assert.equal(linked(2).organizationName, undefined);
         assert.equal(linked(0).contact, undefined);
         // The rows themselves are untouched.
@@ -247,14 +354,7 @@ describe('attachLinkedRecords', () => {
     });
 
     it('does nothing without related columns', async () => {
-        const out = await attachLinkedRecords(rows, pick('opportunityName'), links, async () => assert.fail('no load expected'));
+        const out = await attachLinkedRecords(rows, pick('opportunityName'), async () => assert.fail('no load expected'));
         assert.equal(out, rows);
-    });
-
-    it('reads the linked id from the column or from the custom value', () => {
-        assert.equal(linkedIdOf(rows[0], links[0]), 'org1');
-        assert.equal(linkedIdOf(rows[0], links[2]), 'ORG2');
-        assert.equal(linkedIdOf(rows[1], links[1]), '');
-        assert.equal(linkedIdOf(rows[2], links[2]), '');
     });
 });

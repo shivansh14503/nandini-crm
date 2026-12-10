@@ -80,10 +80,11 @@ export function TableResultView({
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {result.rows.map((row) => {
+                        {result.rows.map((row, index) => {
                             const href = recordHref(module, row.id);
+                            // A record is listed once per related record the report shows, so its id may repeat.
                             return (
-                                <TableRow key={row.id} hover>
+                                <TableRow key={`${row.id}:${index}`} hover>
                                     {result.columns.map((c, i) => {
                                         const text = row.cells[i] ?? '';
                                         const number = NUMBER_TYPES.has(c.type);

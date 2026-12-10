@@ -25,9 +25,17 @@ export function useStandardReport(id: string | null) {
     return useQuery({ queryKey: ['reports-standard', id], queryFn: () => reportService.standardOne(id!), enabled: Boolean(id), staleTime: 5 * 60_000 });
 }
 
-/** What a module's reports can show (columns, groupings, totals). */
-export function useReportCatalog(module: ReportModule) {
-    return useQuery({ queryKey: ['report-catalog', module], queryFn: () => reportService.catalog(module), staleTime: 60_000 });
+/**
+ * What a module's reports can show (columns, groupings, totals): its own fields, then those of the related modules at
+ * the end of `paths`. While another path's fields load, the fields already there stay.
+ */
+export function useReportCatalog(module: ReportModule, paths: readonly string[] = []) {
+    return useQuery({ queryKey: ['report-catalog', module, paths], queryFn: () => reportService.catalog(module, paths), staleTime: 60_000, placeholderData: keepPreviousData });
+}
+
+/** Every module's links to other modules the user can view: the builder's module tree. */
+export function useReportLinks() {
+    return useQuery({ queryKey: ['report-links'], queryFn: () => reportService.links(), staleTime: 5 * 60_000 });
 }
 
 /** Roles a report can be shared with. */

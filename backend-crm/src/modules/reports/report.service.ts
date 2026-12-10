@@ -7,7 +7,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { optionalLongText } from '../../validators/common.js';
 import { businessToday } from '../../validators/notInPast.js';
-import { formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
+import { exportColumnCatalog, formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
 import {
     cellBatches,
     EXPORT_FILE_FORMATS,
@@ -32,13 +32,14 @@ import { canDo, permissionDeniedMessage, type PermissionAction } from '../shared
 import { conditionTreeProblems } from '../shared/listQuery/conditionSql.js';
 import type { ReportScope } from '../shared/listQuery/listEngine.js';
 import { DATE_BUCKETS } from '../shared/listQuery/reportSql.js';
-import { splitRelatedKey, type RelatedSource } from '../shared/listQuery/relatedSql.js';
+import { MAX_PATH_LINKS, pathAndAncestors, PATH_SEPARATOR, splitRelatedKey, type RelatedSource } from '../shared/listQuery/relatedSql.js';
 import { MAX_PAGE_SIZE } from '../../utils/pagination.js';
 import { columnType, reportCatalog, sortKeyOf, type ReportCatalog } from './report.catalog.js';
 import { chartDrawn, chartSummary, OTHER_SERIES_KEY, stackedSeries } from './report.chart.js';
 import { asChildTotal, attachChildTotals, reportChildren, reportTotals, totalColumn, type ReportChild, type ReportTotal } from './report.children.js';
 import type { ReportPdfChart } from './report.chartSvg.js';
 import {
+    MAX_REPORT_COLUMNS,
     MAX_REPORT_GROUPS,
     moduleTitle,
     parseDefinition,
@@ -51,7 +52,8 @@ import {
     type TableDefinition,
 } from './report.definition.js';
 import { REPORT_QUERIES } from './report.queries.js';
-import { asRelatedLink, attachLinkedRecords, linksUsed, reportColumns, reportLinks, type ReportLink } from './report.related.js';
+import { asRelatedLink, pathsShown, pathsUsed, reportLinkGraph, resolvePaths, type ReportPath } from './report.paths.js';
+import { attachLinkedRecords, relatedColumn } from './report.related.js';
 import { MAX_PDF_ROWS, renderReportPdf, type ReportPdfRow, type ReportPdfSection } from './report.pdf.js';
 import { standardReports, type StandardReport } from './report.standard.js';
 import {
@@ -72,9 +74,10 @@ import {
  * Reports (admin plan RPT-02, Jira CRM-314): run a table or summary report on one module, export it, and keep saved
  * reports. Every run goes through the module's list engine, so the reader only ever sees records their role lets them
  * view; running needs View on the module, exporting needs Export (and is audited and capped like a list export).
- * A report can also read the records its module links to (RPT-06, report.related.ts): only for a reader with View on
- * the linked module, and only the linked records their role lets them view. The same goes for the records that link to
- * its module, which a report can count and total per record (RPT-08, report.children.ts).
+ * A report can also read the records around its module's, any number of links away and either way (RPT-06 and CRM-406,
+ * report.paths.ts): only for a reader with View on every module on the way, and only the records their role lets them
+ * view. The same goes for the records that link to its module, which a report can count and total per record (RPT-08,
+ * report.children.ts).
  *
  * A report opens as its table, its chart or both (RPT-07, report.chart.ts); a run with `drill` lists the records behind
  * one mark of the chart.
@@ -138,6 +141,14 @@ export const reportUpdateSchema = z.object({
 
 export const reportIdParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
 export const reportModuleParamSchema = z.object({ module: reportModuleSchema });
+/** `?path=<token>` once per related module whose fields the builder lists. */
+export const reportCatalogQuerySchema = z.object({
+    path: z
+        .union([z.string(), z.array(z.string())])
+        .optional()
+        .transform((v) => (v === undefined ? [] : [v].flat()))
+        .pipe(z.array(z.string().trim().min(1).max(200).refine((token) => token.split(PATH_SEPARATOR).length <= MAX_PATH_LINKS, { message: `A path follows at most ${MAX_PATH_LINKS} links.` })).max(MAX_REPORT_COLUMNS)),
+});
 
 export interface ReportDto {
     id: string;
@@ -238,53 +249,55 @@ function tableColumns(definition: TableDefinition, catalog: ExportColumn[]): Exp
     return definition.columns.flatMap((key) => byKey.get(key) ?? []);
 }
 
-/** The links of a module the user can follow: those to modules their role can view. */
-const linksOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportLink[] =>
-    reportLinks(configs, module, (linked) => canDo(user, REPORT_QUERIES[linked].permissionModule, 'view'));
+/** Whether the user's role can view a module's records. */
+const viewer = (user: AuthUser) => (module: ReportModule) => canDo(user, REPORT_QUERIES[module].permissionModule, 'view');
 
 /** The modules whose records link to a module's, for the user: those their role can view. */
-const childrenOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportChild[] =>
-    reportChildren(configs, module, (child) => canDo(user, REPORT_QUERIES[child].permissionModule, 'view'));
+const childrenOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportChild[] => reportChildren(configs, module, viewer(user));
 
 /**
- * How one run of a definition reads other modules' records: the links the user can follow, the definition's totals of
- * child records they can work out, and what the list engine needs of the links the definition names and of the totals.
+ * How one run of a definition reads other modules' records: the paths of related modules it names that the user can
+ * follow, the definition's totals of child records they can work out, and what the list engine needs of both.
  */
 interface ReportRun {
-    links: ReportLink[];
+    links: ReportPath[];
     totals: ReportTotal[];
     scope: ReportScope;
 }
 
-/** What the module offers this run: its catalog with the linked records' fields and the definition's totals. */
+/** What the module offers this run: its catalog with the related modules' fields and the definition's totals. */
 const runCatalog = (configs: FormConfigsPayload, module: ReportModule, run: Pick<ReportRun, 'links' | 'totals'>): ReportCatalog => reportCatalog(configs, module, run.links, { totals: run.totals });
 
-/** Every column a table report of this run can show: the module's and its linked records', then the definition's totals. */
+/** Every column a table report of this run can show: the module's and its related modules', then the definition's totals. */
 const runColumns = (configs: FormConfigsPayload, module: ReportModule, run: Pick<ReportRun, 'links' | 'totals'>): ExportColumn[] => [
-    ...reportColumns(configs, module, run.links),
+    ...exportColumnCatalog(configs, module),
+    ...run.links.flatMap((path) => exportColumnCatalog(configs, path.module).map((c) => relatedColumn(path, c))),
     ...run.totals.map(totalColumn),
 ];
 
 const noDrill = () => HttpError.badRequest('The records of this part of the chart can’t be listed: its grouping is no longer on the form.');
 
 async function reportRun(module: ReportModule, definition: ReportDefinition, configs: FormConfigsPayload, user: AuthUser, drill: readonly DrillInput[] = []): Promise<ReportRun> {
-    const links = linksOf(configs, module, user);
-    const used = linksUsed(definition);
+    const used = pathsUsed(definition);
+    const shown = pathsShown(definition);
+    // The rows behind a chart's mark are the rows the chart counted: one per record of the mark's own path too.
     for (const mark of drill) {
-        const rel = splitRelatedKey(mark.fieldKey);
-        if (rel) used.add(rel.link);
+        for (const path of pathAndAncestors(splitRelatedKey(mark.fieldKey)?.link ?? '').filter(Boolean)) {
+            used.add(path);
+            shown.add(path);
+        }
     }
-    const followed = links.filter((link) => used.has(link.key));
+    const links = resolvePaths(configs, module, used, viewer(user));
     const totals = reportTotals(configs, definition.childTotals, childrenOf(configs, module, user));
-    // One read of another module serves every link to it (an opportunity's Organization and a custom link to another)
+    // One read of another module serves every path that ends at it (an opportunity's Organization and its contact's)
     // and every total of its records.
     const sources = new Map<ReportModule, Promise<RelatedSource>>();
     const sourceOf = (other: ReportModule) => sources.get(other) ?? sources.set(other, REPORT_QUERIES[other].relatedSource(user)).get(other)!;
     const [related, childTotals] = await Promise.all([
-        Promise.all(followed.map(async (link) => asRelatedLink(link, await sourceOf(link.module)))),
+        Promise.all(links.map(async (path) => asRelatedLink(path, await sourceOf(path.module)))),
         Promise.all(totals.map(async (total) => asChildTotal(total, module, await sourceOf(total.child.module)))),
     ]);
-    const scope: ReportScope = { conditions: definition.conditions, links: related, totals: childTotals };
+    const scope: ReportScope = { conditions: definition.conditions, links: related, shown: links.filter((path) => shown.has(path.key)).map((path) => path.key), totals: childTotals };
     if (drill.length === 0) return { links, totals, scope };
     const marks = drillMarks(drill, runCatalog(configs, module, { links, totals }));
     if (!marks) throw noDrill();
@@ -293,7 +306,7 @@ async function reportRun(module: ReportModule, definition: ReportDefinition, con
 
 /** The rows with what `columns` read besides the record itself: the linked records the user may view, and the totals of child records. */
 async function withOtherRecords<Row>(rows: Row[], columns: readonly ExportColumn[], module: ReportModule, run: ReportRun, user: AuthUser): Promise<Row[]> {
-    const linked = await attachLinkedRecords(rows, columns, run.links, (other, ids) => REPORT_QUERIES[other].fullRows({ ids }, user));
+    const linked = await attachLinkedRecords(rows, columns, (other, ids) => REPORT_QUERIES[other].fullRows({ ids }, user));
     return attachChildTotals(linked, columns, (ids, wanted) =>
         REPORT_QUERIES[module].childTotalValues({ ids, totals: (run.scope.totals ?? []).filter((total) => wanted.has(total.id)) }, user),
     );
@@ -306,7 +319,7 @@ const withOtherRows = (prepared: PreparedListExport, columns: readonly ExportCol
 });
 
 /** A grouping's form field and its key on that field's module: the linked module's for a related grouping. */
-function groupField(configs: FormConfigsPayload, module: ReportModule, links: readonly ReportLink[], fieldKey: string) {
+function groupField(configs: FormConfigsPayload, module: ReportModule, links: readonly ReportPath[], fieldKey: string) {
     const rel = splitRelatedKey(fieldKey);
     if (!rel) return { field: fieldOf(configs, module, fieldKey), fieldKey };
     const link = links.find((l) => l.key === rel.link);
@@ -578,11 +591,19 @@ async function reportTabular(
 }
 
 export const reportService = {
-    /** What a module's reports can show (the builder's pickers). */
-    async catalog(module: ReportModule, user: AuthUser): Promise<ReportCatalog> {
+    /**
+     * What a module's reports can show (the builder's pickers): its own fields, then those of the related modules at
+     * the end of `paths` (tokens, report.paths.ts) the user can follow.
+     */
+    async catalog(module: ReportModule, paths: readonly string[], user: AuthUser): Promise<ReportCatalog> {
         assertCan(user, module, 'view');
         const configs = await formConfigService.getAllConfigs(true);
-        return reportCatalog(configs, module, linksOf(configs, module, user), { children: childrenOf(configs, module, user) });
+        return reportCatalog(configs, module, resolvePaths(configs, module, paths, viewer(user)), { children: childrenOf(configs, module, user) });
+    },
+
+    /** Every module's links to other modules the user can view: what the builder's module tree is drawn from. */
+    async links(user: AuthUser) {
+        return reportLinkGraph(await formConfigService.getAllConfigs(true), viewer(user));
     },
 
     /** Runs a definition: a page of a table report, or a whole summary report. */

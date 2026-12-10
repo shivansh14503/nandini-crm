@@ -4915,6 +4915,31 @@ and the role's export limit apply exactly as on the list screen.
     the pure `moduleFilterFields`). A shared report opened by a role without View on a linked module drops those
     columns and groupings, and its conditions on them keep no record (the builder says so).
 
+- **Nested related modules** (CRM-406) replaced the one-link reading above; what follows is how it works now.
+  - *Paths* (`reports/report.paths.ts`). From the report's module a link is followed either way (`reportHops`: the
+    records its fields point to, `reportLinks`; then the modules whose records point to it, `reportChildren`) and
+    again from there, up to `MAX_PATH_LINKS` (4). Links are form fields with a `recordLink` plus `COLUMN_LINKS`
+    (`report.related.ts`): id columns with no form field (quotation → opportunity, lead → converted records,
+    organization → parent). A path's token joins its links with `>`, a backward link being `<module>:<field key>`;
+    its fields are `rel.<token>.<key>`, so RPT-06's saved keys are one-link paths. `resolvePaths` drops a token whose
+    field left the form or that passes a module the reader can't view.
+  - *In SQL* (`shared/listQuery/relatedSql.ts` `linkPlan`). Each module on a path is still read through its own list
+    engine (`relatedSource`), now as a derived table with an alias of its own (`[j0]`, …) that hands out its id, the
+    id its link holds (`[k]`) and every value asked of it (`[v0]`, …: grouping, sort and number expressions, and a
+    condition as a `CASE WHEN … THEN 1 ELSE 0 END` bit), so inner aliases never meet the outer query. The paths a
+    report *shows* (`pathsShown`: columns, sort, groupings, totals, chart fields, `rowPaths`) are LEFT JOINed: one row
+    per related record, counted by `total` and by summaries. A path only conditions name is tested in an `EXISTS`
+    over the chain of derived tables from the nearest shown path, so it never multiplies rows; a negation is the
+    opposite of the positive test, so it keeps rows with no related record. Report rows are ordered by the sort, the
+    record id, then the joined ids, so pages don't overlap.
+  - *Cells.* `fullPage` and the export's `rowsFor` return one object per row carrying the joined ids (`LINKED_IDS`,
+    by path token); `attachLinkedRecords` loads each path's records once per page through that module's `fullRows`
+    and keeps them under `LINKED_RECORDS[token]`. An export names its rows by their place, since a record id repeats.
+  - *Builder.* `GET /api/reports/links` gives every module's links; `ReportModuleTree` draws the tree from it
+    (`reportPaths.ts` `childNodes`), lists the picked module's fields with a search, and adds a field as a column, a
+    grouping or a total. The catalog is asked for the paths the report names plus those opened in the tree
+    (`?path=`), so every other picker and the Conditions dialog offer the same fields.
+
 - **Totals of child records** (RPT-08, CRM-401). The same links read the other way round: for each record of the
   report's module, how many records of another module link to it, or the sum / average / lowest / highest of a number
   field of theirs (each organization's open opportunities and their value; organizations with no activity in the last

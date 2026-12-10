@@ -1,5 +1,6 @@
 import type { MeasureFn, ReportChart, ReportDefinition, SummaryDefinition } from '@/types/report.types';
 import { REPORT_CHARTS } from '@/types/report.types';
+import { pathsShown } from './reportPaths';
 
 /**
  * What a report's chart draws (RPT-07, Jira CRM-400). Pure, and the same rules as the server's
@@ -22,6 +23,8 @@ export function chartSummary(definition: ReportDefinition): SummaryDefinition | 
         measures: definition.chartMeasure ? [definition.chartMeasure] : [],
         conditions: definition.conditions,
         childTotals: definition.childTotals,
+        // The chart counts the rows the table lists: one per related record its columns show.
+        rowPaths: [...pathsShown(definition)],
         view: 'chart',
         chart: definition.chart,
     };

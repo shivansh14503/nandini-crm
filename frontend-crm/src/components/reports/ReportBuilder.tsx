@@ -10,13 +10,14 @@ import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
 import FunctionsRoundedIcon from '@mui/icons-material/FunctionsRounded';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
 import { SectionCard } from '@/components/forms';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, PillTabs, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { countConditions, type ConditionBuilderField } from '@/components/settings/conditions/ConditionBuilder';
 import { ROUTES } from '@/config/constants';
-import { useReportCatalog, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
+import { useReportCatalog, useReportLinks, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePermissions } from '@/hooks/usePermissions';
 import { exportCutNote } from '@/services/listQuery.service';
@@ -40,17 +41,20 @@ import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
 import { ConditionSummary, ReportConditionsDialog, useReportConditionFields } from './ReportConditions';
 import { ReportDrillDialog } from './ReportDrillDialog';
+import { ReportModuleTree } from './ReportModuleTree';
 import { SummaryChart, SummaryTableView, TableResultView, type ChartDrill } from './ReportResults';
 import { ChartSetup, SummarySetup, TableSetup } from './ReportSetupPanel';
 import { newTotal, ReportTotalDialog, TotalsSetup } from './ReportTotals';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
 import { ScheduleButton } from './schedules/ScheduleButton';
 import { chartSummary, dataDefinition, reportParts } from './reportChart';
+import { conditionPaths, pathsShown } from './reportPaths';
 import { catalogWithTotals, CHILD_TOTALS_GROUP, conditionsWithout, resolveTotals, setupWithout } from './reportTotals';
 import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withRecords } from './reportUi';
 
 /**
- * The report builder (RPT-02, Jira CRM-314): pick a module, a table (columns, sort) or a summary (groups, totals),
+ * The report builder (RPT-02, Jira CRM-314): pick a module, bring in the modules related to it from the module tree
+ * (CRM-406), pick a table (columns, sort) or a summary (groups, totals),
  * narrow the records with condition groups (AND / OR, RPT-05), count or add up the records linked to each record
  * (related totals, RPT-08), and see the result as you go: its table, its chart or both (RPT-07), where a mark of the
  * chart opens the records behind it. Save it (shared with
@@ -101,7 +105,6 @@ export function ReportBuilder({ report, initialModule }: { report?: ReportDto; i
 function ReportEditor({ module, modules, onModuleChange, report }: { module: ReportModule; modules: ReportModule[]; onModuleChange: (m: ReportModule) => void; report?: ReportDto }) {
     const router = useRouter();
     const { can } = usePermissions();
-    const catalog = useReportCatalog(module);
     const mutations = useReportMutations();
     const [toast, setToast] = useState<Toast | null>(null);
     const [dialog, setDialog] = useState<Dialog>(null);
@@ -110,8 +113,25 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(25);
 
-    // ── Related totals (counts and totals of the records that link to each record) ──────────
+    // ── What the report is made of. Both kinds of setup are kept, so switching between them loses nothing ──────────
     const [totals, setTotals] = useState<ChildTotal[]>(report?.definition?.childTotals ?? []);
+    const [conditions, setConditions] = useState<ReportConditions>(report?.definition?.conditions ?? null);
+    const [kind, setKind] = useState<ReportKind>(report?.definition?.kind ?? 'table');
+    const [tableDef, setTableDef] = useState<TableDefinition | null>(report?.definition?.kind === 'table' ? report.definition : null);
+    const [summaryDef, setSummaryDef] = useState<SummaryDefinition | null>(report?.definition?.kind === 'summary' ? report.definition : null);
+
+    // ── Related modules (the module tree): the fields of every module the report names or the tree has opened ──────────
+    const links = useReportLinks();
+    const [opened, setOpened] = useState<string[]>([]);
+    const usedPaths = useMemo(
+        () => new Set([...(tableDef ? pathsShown(tableDef) : []), ...(summaryDef ? pathsShown(summaryDef) : []), ...conditionPaths(conditions)]),
+        [tableDef, summaryDef, conditions],
+    );
+    const paths = useMemo(() => [...new Set([...usedPaths, ...opened])].sort(), [usedPaths, opened]);
+    const catalog = useReportCatalog(module, paths);
+    const settledCatalog = !catalog.isLoading && !catalog.isPlaceholderData;
+
+    // ── Related totals (counts and totals of the records that link to each record) ──────────
     // What the pickers offer: the module's own fields, its linked records', and the report's totals.
     const offered = useMemo(() => (catalog.data ? catalogWithTotals(catalog.data, totals) : undefined), [catalog.data, totals]);
     const totalFields = useMemo(
@@ -120,21 +140,17 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     );
 
     // ── Records (condition groups over the module's Filter dialog fields, its linked records' fields and its totals) ──
-    const [conditions, setConditions] = useState<ReportConditions>(report?.definition?.conditions ?? null);
     const related = catalog.data?.related;
     const conditionFields = useReportConditionFields(module, conditions, related, totalFields);
     const conditionCount = conditions ? countConditions(conditions) : 0;
     // A condition on a field the form no longer has (or one left incomplete) keeps no record: say so. Not before the
-    // catalog has said which linked records' fields there are.
+    // catalog has said which related records' fields there are.
     const brokenConditions = useMemo(
-        () => (conditions && conditionFields.length > 0 && !catalog.isLoading ? validateConditions(conditions, conditionFields).length : 0),
-        [conditions, conditionFields, catalog.isLoading],
+        () => (conditions && conditionFields.length > 0 && settledCatalog ? validateConditions(conditions, conditionFields).length : 0),
+        [conditions, conditionFields, settledCatalog],
     );
 
-    // ── Setup: both kinds are kept, so switching between them loses nothing ──────────
-    const [kind, setKind] = useState<ReportKind>(report?.definition?.kind ?? 'table');
-    const [tableDef, setTableDef] = useState<TableDefinition | null>(report?.definition?.kind === 'table' ? report.definition : null);
-    const [summaryDef, setSummaryDef] = useState<SummaryDefinition | null>(report?.definition?.kind === 'summary' ? report.definition : null);
+    // ── Setup ──────────
     const table = tableDef ?? (catalog.data ? (defaultDefinition('table', catalog.data) as TableDefinition) : null);
     const summary = summaryDef ?? (catalog.data ? (defaultDefinition('summary', catalog.data) as SummaryDefinition) : null);
 
@@ -172,7 +188,10 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const drillDefinition = useMemo((): TableDefinition | null => {
         if (!runnable) return null;
         if (runnable.kind === 'table') return dataDefinition(runnable);
-        return catalog.data ? { ...(defaultDefinition('table', catalog.data) as TableDefinition), conditions: runnable.conditions, childTotals: runnable.childTotals } : null;
+        // The rows behind a summary's mark are the rows it counted: one per related record its groupings and totals show.
+        return catalog.data
+            ? { ...(defaultDefinition('table', catalog.data) as TableDefinition), conditions: runnable.conditions, childTotals: runnable.childTotals, rowPaths: [...pathsShown(runnable)] }
+            : null;
     }, [runnable, catalog.data]);
 
     const applyTotal = (next: ChildTotal) => {
@@ -397,15 +416,34 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                         )}
                     </SectionCard>
 
+                    {catalog.data && links.data && table && summary && (
+                        <SectionCard label="Modules and Fields" icon={<AccountTreeOutlinedIcon />} noGap>
+                            <ReportModuleTree
+                                module={module}
+                                graph={links.data}
+                                catalog={catalog.data}
+                                loading={catalog.isFetching}
+                                definition={kind === 'table' ? table : summary}
+                                used={usedPaths}
+                                onOpen={(path) => setOpened((before) => (before.includes(path) ? before : [...before, path]))}
+                                onChange={changeDefinition}
+                            />
+                        </SectionCard>
+                    )}
+
                     <SectionCard label={kind === 'table' ? 'Columns' : 'Summary'} noGap>
                         {catalog.isLoading && <CircularProgress size={20} />}
                         {catalog.isError && <Alert severity="error">{errorMessage(catalog.error, 'Could not load the fields of this module.')}</Alert>}
                         {offered && kind === 'table' && table && <TableSetup catalog={offered} definition={table} onChange={setTableDef} />}
                         {offered && kind === 'summary' && summary && <SummarySetup catalog={offered} definition={summary} onChange={setSummaryDef} />}
-                        {related && related.length > 0 && (
+                        {related && related.some((l) => l.many && definition && pathsShown(definition).has(l.key)) && (
                             <Typography sx={{ ...hintSx, mt: 1.25 }}>
-                                Fields of linked records come after this module&apos;s own in every list, {kind === 'table' ? 'as columns' : 'to group by'} and in Conditions:{' '}
-                                {related.map((l) => l.label).join(', ')}.
+                                This report lists one line per related record of{' '}
+                                {related
+                                    .filter((l) => l.many && definition && pathsShown(definition).has(l.key))
+                                    .map((l) => l.label)
+                                    .join(', ')}
+                                : a record with several of them appears once for each, and one with none appears once with those fields blank.
                             </Typography>
                         )}
                     </SectionCard>

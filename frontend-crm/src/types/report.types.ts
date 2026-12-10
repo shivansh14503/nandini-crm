@@ -66,11 +66,32 @@ export type ReportConditions = ConditionGroup | null;
 export const MAX_REPORT_CONDITION_DEPTH = 3;
 
 /**
- * A field of a record the module's records link to (RPT-06, Jira CRM-399): `rel.<link>.<key>`, where `link` is the
- * linking field's key (`organizationName`) and `key` the linked module's own key. Usable as a column, a grouping, the
- * sort and in conditions; the catalog lists them only for linked modules the reader's role can view.
+ * A field of a related record (RPT-06, Jira CRM-399; any number of links away, either way, since CRM-406):
+ * `rel.<path>.<key>`, where `path` is the token of a path of links from the report's module and `key` the far module's
+ * own key. Usable as a column, a grouping, a total, the sort and in conditions; the catalog lists them only for paths
+ * through modules the reader's role can view.
+ *
+ * A path's token is its links joined by `>`: a field followed to the record it points to is its key
+ * (`organizationName`), a field followed back to the records that point here is `<module>:<field key>`
+ * (`quotations:opportunityId`). Same rules as the server's shared/listQuery/relatedSql.ts.
  */
 export const relatedKey = (link: string, key: string): string => `rel.${link}.${key}`;
+export const PATH_SEPARATOR = '>';
+/** The most links one path follows. */
+export const MAX_PATH_LINKS = 4;
+
+/** The path token of a related key; null for any other key. */
+export function pathOfKey(key: string | null | undefined): string | null {
+    if (!key?.startsWith('rel.')) return null;
+    const dot = key.indexOf('.', 4);
+    return dot > 4 && dot < key.length - 1 ? key.slice(4, dot) : null;
+}
+
+/** A path and every path it hangs from, the shortest first. */
+export function pathAndAncestors(path: string): string[] {
+    const links = path.split(PATH_SEPARATOR);
+    return links.map((_link, i) => links.slice(0, i + 1).join(PATH_SEPARATOR));
+}
 
 /** What a total of child records works out: how many there are, or a total of a number field of theirs. */
 export type ChildFn = 'count' | MeasureFn;
@@ -118,6 +139,8 @@ export interface TableDefinition {
     chartBy: SummaryGroup | null;
     /** What the chart totals per value; null = the number of records. */
     chartMeasure: SummaryMeasure | null;
+    /** Paths whose records the rows list besides those the columns name (a chart's mark opening its rows). Not saved. */
+    rowPaths?: string[];
 }
 
 export interface SummaryGroup {
@@ -139,6 +162,8 @@ export interface SummaryDefinition {
     childTotals: ChildTotal[];
     view: ReportView;
     chart: ReportChart;
+    /** Paths whose records the rows list besides those the groupings and totals name (a table report's chart). Not saved. */
+    rowPaths?: string[];
 }
 
 /**
@@ -162,14 +187,32 @@ export interface ReportFieldOption {
     link?: string;
 }
 
-/** A link whose fields a report can use: another module the module's records point to. */
+/** A path of related modules whose fields a report can use. */
 export interface ReportRelatedLink {
-    /** The linking field's key. */
+    /** The path's token. */
     key: string;
-    /** "Organization". */
+    /** The path it hangs from; null when it starts at the report's module. */
+    parent: string | null;
+    /** "Organization › Contacts". */
+    label: string;
+    /** The module at its end. */
+    module: ReportModule;
+    /** Its last link leads to many records: a report that shows them lists one row for each. */
+    many: boolean;
+}
+
+/** One link out of a module, as the builder's module tree offers it. */
+export interface ReportHop {
+    /** Its part of a path token. */
+    hop: string;
+    /** "Organization" (the linking field), or "Quotations" (the module whose records point here). */
     label: string;
     module: ReportModule;
+    many: boolean;
 }
+
+/** Every module's links to other modules the reader can view. */
+export type ReportLinkGraph = Partial<Record<ReportModule, ReportHop[]>>;
 
 export type ReportMeasureOption = ReportFieldOption & { money: boolean };
 
