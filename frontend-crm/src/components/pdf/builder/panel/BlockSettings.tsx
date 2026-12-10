@@ -481,7 +481,7 @@ const chipSx = {
     fontWeight: 600,
     cursor: 'grab',
     userSelect: 'none',
-    touchAction: 'none',
+    WebkitTouchCallout: 'none',
     transition: 'border-color 120ms, background-color 120ms, color 120ms',
     '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
     '&:focus-visible': { outline: '2px solid var(--mui-palette-primary-main)', outlineOffset: 2 },

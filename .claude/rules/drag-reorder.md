@@ -8,8 +8,8 @@ rule since 2026-12-09 (CRM-346).
    `DragHandle` grip (`builderUi`) at the start of each row. Spread `getRowDragProps(item)` on the row. It works with
    mouse and touch (the grip has `touch-action: none`), auto-scrolls, and can move rows between groups.
 2. **Keyboard** comes with the hook: Alt + ↑ / Alt + ↓ while focus is on any control in a row moves that row one
-   place. No per-list code needed. Canvas builders that use dnd-kit (PDF template builder) use its `KeyboardSensor`;
-   the Drawer Layout builder moves the selected item with Alt + arrow keys.
+   place. No per-list code needed. The PDF template builder and the Drawer Layout builder move the selected item
+   with Alt + arrow keys.
 3. Items that must stay put (e.g. Web form's Name, always first) pass `getRowDragProps(item, false)` and show a
    disabled grip.
 4. Number-input steppers (the up / down arrows inside a numeric field) are not reordering and stay.

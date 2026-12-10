@@ -1474,7 +1474,9 @@ Phase 3, builder experience:
       nests 3 levels deep, with the same drag, resize and drop rules at every level, a "select what it sits in" button,
       the full path in the breadcrumb and Layers, and Hide when empty for the whole group
       (CRM-404, 2026-12-10; system design §6).
-- [ ] Drag to reorder a section's columns; Alt + arrow moves the selection; touch drags after a short press.
+- [x] Drag to reorder the columns of a section or Columns block (toolbar handle on the page, grip in Layers);
+      Alt + arrow keys move the selected section, column or block; on touch screens a grip drags at once and anything
+      else after a short press, so a swipe still scrolls (CRM-405, 2026-12-10; system design §6).
 - [ ] Multi-select (Shift + click) to move, style or delete together; copy and paste between templates.
 - [ ] Padding / margin handles, image resize by its corners, widths snapping to 5%.
 - [ ] Live PDF pane beside the canvas.

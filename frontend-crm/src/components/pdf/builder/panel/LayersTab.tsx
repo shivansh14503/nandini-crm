@@ -19,7 +19,7 @@ import { DragHandle } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { markOnCanvas, scrollCanvasTo, scrollInside } from '../canvas/canvasDom';
 import { useMergedRef } from '../canvas/cssToStyle';
-import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
+import { DRAG_GRIP_ATTR, useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, findColumn, removeSelected, type Selection } from '../state/docOps';
 import { isTyping } from '../state/keyboard';
@@ -67,7 +67,7 @@ function RowAction({ title, onClick, danger, children }: { title: string; onClic
                 size="small"
                 aria-label={title}
                 tabIndex={-1}
-                onPointerDown={(e) => e.stopPropagation()}
+                {...noDrag}
                 onClick={(e) => {
                     e.stopPropagation();
                     onClick();
@@ -86,6 +86,14 @@ function RowAction({ title, onClick, danger, children }: { title: string; onClic
     );
 }
 
+type DragListeners = ReturnType<typeof useDraggable>['listeners'];
+
+/** A row is dragged by pointer and touch; its keys walk the outline, so dnd-kit's keyboard drag stays off (Alt + arrows move the item). */
+const pointerOnly = (listeners: DragListeners): object => ({ onPointerDown: listeners?.onPointerDown, onTouchStart: listeners?.onTouchStart });
+
+/** Keeps a press on a button in a row from dragging the row. */
+const noDrag = { onPointerDown: (e: React.SyntheticEvent) => e.stopPropagation(), onTouchStart: (e: React.SyntheticEvent) => e.stopPropagation() };
+
 interface RowProps {
     depth: number;
     label: string;
@@ -100,7 +108,7 @@ interface RowProps {
     name?: string;
     canDuplicate?: boolean;
     /** Drag wiring of a row that can be moved. */
-    drag?: { setNodeRef: (node: HTMLElement | null) => void; onPointerDown?: React.PointerEventHandler; dragging: boolean };
+    drag?: { setNodeRef: (node: HTMLElement | null) => void; listeners: DragListeners; dragging: boolean };
     /** Something is being dragged onto the row. */
     dropHere?: boolean;
     marks?: React.ReactNode;
@@ -151,7 +159,7 @@ function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicat
             tabIndex={selected || (!current && depth === 0 && openKey === bandKey('header')) ? 0 : -1}
             data-open-key={openKey}
             data-rename-id={renameable && selection ? selection.id : undefined}
-            onPointerDown={typing ? undefined : drag?.onPointerDown}
+            {...(typing || !drag ? {} : pointerOnly(drag.listeners))}
             onClick={() => {
                 if (!selection) {
                     if (openKey) toggle(openKey);
@@ -188,7 +196,7 @@ function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicat
                     size="small"
                     aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
                     tabIndex={-1}
-                    onPointerDown={(e) => e.stopPropagation()}
+                    {...noDrag}
                     onClick={(e) => {
                         e.stopPropagation();
                         toggle(openKey);
@@ -200,7 +208,13 @@ function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicat
             ) : (
                 <Box sx={{ width: 22, flexShrink: 0 }} />
             )}
-            {drag ? <DragHandle disabled={readOnly} title={readOnly ? undefined : 'Drag to move'} /> : <Box sx={{ width: 22, flexShrink: 0 }} />}
+            {drag ? (
+                <Box {...{ [DRAG_GRIP_ATTR]: '' }} sx={{ display: 'flex', flexShrink: 0 }}>
+                    <DragHandle disabled={readOnly} title={readOnly ? undefined : 'Drag to move'} />
+                </Box>
+            ) : (
+                <Box sx={{ width: 22, flexShrink: 0 }} />
+            )}
             <Box sx={{ display: 'flex', flexShrink: 0, color: selected ? 'var(--crm-text-blue-700)' : 'var(--mui-palette-text-secondary)', '& svg': { fontSize: 16 } }}>{icon}</Box>
             {typing && selection ? (
                 <RenameInput
@@ -284,7 +298,7 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
                     openKey={inner ? block.id : undefined}
                     name={block.name ?? ''}
                     canDuplicate
-                    drag={{ setNodeRef: setDragRef, onPointerDown: listeners?.onPointerDown as React.PointerEventHandler | undefined, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
+                    drag={{ setNodeRef: setDragRef, listeners, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
                     marks={
                         block.hideIfEmpty ? (
                             <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
@@ -316,13 +330,24 @@ function BlockList({ column, depth }: { column: Column; depth: number }) {
 
 // ─── Columns ────────────────────────────────────────────────────────────────────
 
-function ColumnNode({ column, index, depth }: { column: Column; index: number; depth: number }) {
+/** A column of a section or Columns block (`ownerId`) with several: dragged along its own row of columns. */
+function ColumnNode({ column, index, count, ownerId, depth }: { column: Column; index: number; count: number; ownerId: string; depth: number }) {
+    const { readOnly } = useBuilderEnv();
     const { collapsed } = useTree();
+    const target = useDropTarget();
     const active = useActiveDrag();
-    const { setNodeRef, isOver } = useDroppable({ id: `layer-drop-column:${column.id}`, data: { target: 'column', columnId: column.id } satisfies DropZone });
+    const { setNodeRef, isOver } = useDroppable({ id: `layer-drop-column:${column.id}`, data: { target: 'column', columnId: column.id, ownerId, stacked: true } satisfies DropZone });
+    const { listeners, setNodeRef: setDragRef } = useDraggable({
+        id: `layer-column:${column.id}`,
+        data: { source: 'canvas-column', columnId: column.id, ownerId, label: `Column ${index + 1}` } satisfies DragSource,
+        disabled: readOnly,
+    });
     const open = !collapsed.has(column.id);
+    const columnDrag = active?.source === 'canvas-column';
+    const lineAt = target?.kind === 'column' && target.ownerId === ownerId ? target.index : -1;
     return (
         <Box ref={setNodeRef} role="group">
+            {lineAt === index && <InsertLine depth={depth} />}
             <Row
                 depth={depth}
                 label={`Column ${index + 1}`}
@@ -330,16 +355,18 @@ function ColumnNode({ column, index, depth }: { column: Column; index: number; d
                 icon={<CropPortraitOutlinedIcon />}
                 selection={{ kind: 'column', id: column.id }}
                 openKey={column.id}
-                dropHere={isOver && Boolean(active) && !open}
+                drag={{ setNodeRef: setDragRef, listeners, dragging: columnDrag && active.columnId === column.id }}
+                dropHere={isOver && Boolean(active) && !columnDrag && !open}
             />
             {open && <BlockList column={column} depth={depth + 1} />}
+            {lineAt === count && index === count - 1 && <InsertLine depth={depth} />}
         </Box>
     );
 }
 
 /** The only column of a section or Columns block: its blocks are listed directly, and the whole list takes dropped blocks. */
 function OnlyColumn({ column, ownerId, depth }: { column: Column; ownerId: string; depth: number }) {
-    const { setNodeRef } = useDroppable({ id: `layer-drop-only-column:${ownerId}`, data: { target: 'column', columnId: column.id } satisfies DropZone });
+    const { setNodeRef } = useDroppable({ id: `layer-drop-only-column:${ownerId}`, data: { target: 'column', columnId: column.id, ownerId, stacked: true } satisfies DropZone });
     return (
         <Box ref={setNodeRef}>
             <BlockList column={column} depth={depth} />
@@ -352,7 +379,7 @@ function ColumnNodes({ columns, ownerId, depth }: { columns: readonly Column[]; 
     const { collapsed } = useTree();
     if (collapsed.has(ownerId)) return null;
     if (columns.length === 1) return <OnlyColumn column={columns[0]} ownerId={ownerId} depth={depth} />;
-    return columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} depth={depth} />);
+    return columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} count={columns.length} ownerId={ownerId} depth={depth} />);
 }
 
 // ─── Sections ───────────────────────────────────────────────────────────────────
@@ -370,7 +397,7 @@ function SectionNode({ section, band, index }: { section: Section; band: Band; i
     });
     const { setNodeRef: setSectionDrop } = useDroppable({ id: `layer-drop-section:${section.id}`, data: { target: 'section', sectionId: section.id, band } satisfies DropZone });
     // With one column its blocks are listed directly under the section, so the whole section takes dropped blocks.
-    const { setNodeRef: setColumnDrop, isOver: overColumn } = useDroppable({ id: `layer-drop-only-column:${section.id}`, data: { target: 'column', columnId: section.columns[0].id } satisfies DropZone, disabled: !single });
+    const { setNodeRef: setColumnDrop, isOver: overColumn } = useDroppable({ id: `layer-drop-only-column:${section.id}`, data: { target: 'column', columnId: section.columns[0].id, ownerId: section.id, stacked: true } satisfies DropZone, disabled: !single });
     const dropRef = useMergedRef(setSectionDrop, setColumnDrop);
     const open = !collapsed.has(section.id);
     const showLine = (target?.kind === 'section' || target?.kind === 'newSection') && target.band === band && target.index === index;
@@ -387,10 +414,10 @@ function SectionNode({ section, band, index }: { section: Section; band: Band; i
                 openKey={section.id}
                 name={section.name ?? ''}
                 canDuplicate
-                drag={{ setNodeRef: setDragRef, onPointerDown: listeners?.onPointerDown as React.PointerEventHandler | undefined, dragging: active?.source === 'canvas-section' && active.sectionId === section.id }}
+                drag={{ setNodeRef: setDragRef, listeners, dragging: active?.source === 'canvas-section' && active.sectionId === section.id }}
                 dropHere={single && overColumn && Boolean(active) && !open}
             />
-            {open && (single ? <BlockList column={section.columns[0]} depth={2} /> : section.columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} depth={2} />))}
+            {open && (single ? <BlockList column={section.columns[0]} depth={2} /> : section.columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} count={section.columns.length} ownerId={section.id} depth={2} />))}
         </Box>
     );
 }
@@ -511,7 +538,7 @@ export function LayersTab() {
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pl: 2, pr: 1, py: 0.75, borderBottom: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                     <Typography sx={{ flex: 1, minWidth: 0, fontSize: '0.74rem', color: 'var(--crm-slate-600)' }}>
-                        {readOnly ? 'Click a row to find it on the page.' : 'Click a row to select it on the page. Drag rows to move them; double-click to rename.'}
+                        {readOnly ? 'Click a row to find it on the page.' : 'Click a row to select it on the page. Drag rows to move them (or Alt + arrow keys); double-click to rename.'}
                     </Typography>
                     <Tooltip title="Expand all" arrow>
                         <IconButton size="small" aria-label="Expand all" onClick={() => setCollapsed(new Set())} sx={toolBtn}>

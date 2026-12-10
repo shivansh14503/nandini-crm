@@ -69,6 +69,7 @@ const toolButtonSx = {
 /** Keeps presses and clicks on the toolbar (and its menus, rendered elsewhere) from reaching the block under it. */
 const stop = {
     onPointerDown: (e: React.SyntheticEvent) => e.stopPropagation(),
+    onTouchStart: (e: React.SyntheticEvent) => e.stopPropagation(),
     onClick: (e: React.SyntheticEvent) => e.stopPropagation(),
     onDoubleClick: (e: React.SyntheticEvent) => e.stopPropagation(),
 };

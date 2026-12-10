@@ -7,6 +7,7 @@ import { tableCellIsText, tableCellNeighbour, tableCellPlaces, TABLE_ZONES, type
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { isTyping } from '../state/keyboard';
 import { useTableEdit } from '../state/useTableEdit';
+import { OWN_DRAG_ATTR } from './canvasDom';
 import { TableCellToolbar, type PopperHandle } from './tableActions';
 import { cellElements, cellIdAt, columnEdgeAt, markCell, measureTable, rowSlotAt, TABLE_MARK, tableElement, type TableLayout, type TableProps } from './tableDom';
 
@@ -303,7 +304,7 @@ export function useTableCanvas({ block, selected, disabled, contentRef, html }: 
 
     const overlay =
         active && layout && props ? (
-            <Box aria-hidden={false} sx={{ position: 'absolute', left: pct(layout.box.left), top: pct(layout.box.top), width: pct(layout.box.width), height: pct(layout.box.height), pointerEvents: 'none', zIndex: 12 }}>
+            <Box aria-hidden={false} {...{ [OWN_DRAG_ATTR]: '' }} sx={{ position: 'absolute', left: pct(layout.box.left), top: pct(layout.box.top), width: pct(layout.box.width), height: pct(layout.box.height), pointerEvents: 'none', zIndex: 12 }}>
                 {layout.edges.slice(1, -1).map((x, i) => (
                     <Box
                         key={props.columns[i + 1]?.id ?? i}

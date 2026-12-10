@@ -201,6 +201,17 @@ export function removeColumn(doc: PdfDocument, id: string): void {
     neighbour.widthPct = Math.round((neighbour.widthPct + removed.widthPct) * 100) / 100;
 }
 
+/** Moves a column to `index` among the columns it sits with (index counted in the row without the moved column). */
+export function moveColumn(doc: PdfDocument, id: string, index: number): boolean {
+    const at = findColumn(doc, id);
+    if (!at) return false;
+    const to = Math.max(0, Math.min(index, at.siblings.length - 1));
+    if (to === at.columnIndex) return false;
+    const [column] = at.siblings.splice(at.columnIndex, 1);
+    at.siblings.splice(to, 0, column);
+    return true;
+}
+
 /** Resizes the boundary between column `i` and `i + 1` of a section or Columns block; `leftPct` is column i's new width. */
 export function resizeColumnPair(doc: PdfDocument, ownerId: string, i: number, leftPct: number): void {
     const columns = columnsOf(doc, ownerId);
@@ -261,6 +272,86 @@ export function removeSelected(doc: PdfDocument, selection: Selection): void {
     if (selection.kind === 'section') removeSection(doc, selection.id);
     else if (selection.kind === 'block') removeBlock(doc, selection.id);
     else removeColumn(doc, selection.id);
+}
+
+// ─── Keyboard moves (Alt + arrow keys) ──────────────────────────────────────────
+
+export type MoveKey = 'up' | 'down' | 'left' | 'right';
+
+/** What a keyboard move did: `moved` is false at the end of the way; `note` tells the admin where it went, or why not. */
+export interface KeyMove {
+    moved: boolean;
+    note?: string;
+}
+
+const STAYED: KeyMove = { moved: false };
+const MOVED: KeyMove = { moved: true };
+
+/** A section one place up or down its band, then into the band above / below when its blocks may print there. */
+function stepSection(doc: PdfDocument, id: string, step: -1 | 1): KeyMove {
+    const at = findSection(doc, id);
+    if (!at) return STAYED;
+    const next = at.index + step;
+    if (next >= 0 && next < doc[at.band].length) {
+        moveSection(doc, id, at.band, next);
+        return MOVED;
+    }
+    const band = BANDS[BANDS.indexOf(at.band) + step] as Band | undefined;
+    if (!band) return STAYED;
+    const blocked = blockedIn(at.section.columns.flatMap((c) => c.blocks), band);
+    if (blocked) return { moved: false, note: `This section has a ${BLOCK_LABELS[blocked.type]} block, which can't be placed in the ${BAND_LABELS[band].toLowerCase()}.` };
+    moveSection(doc, id, band, step < 0 ? doc[band].length : 0);
+    return { moved: true, note: `Moved to the ${BAND_LABELS[band].toLowerCase()}.` };
+}
+
+/**
+ * A block one place up or down in document order: past the block next to it, or into a Columns block next to it (its
+ * first column going down, its last going up); from the end of its column out of the Columns block it is in, or into
+ * the next section of the band.
+ */
+function stepBlock(doc: PdfDocument, id: string, step: -1 | 1): KeyMove {
+    const at = findBlock(doc, id);
+    if (!at) return STAYED;
+    const neighbour = at.column.blocks[at.blockIndex + step];
+    if (neighbour) {
+        const columns = neighbour.type === 'columns' ? neighbour.props.columns : [];
+        const into = step > 0 ? columns[0] : columns[columns.length - 1];
+        const to = into ? findColumn(doc, into.id) : null;
+        if (to && !placeProblem(at.block, to)) return { moved: moveBlock(doc, id, to.column.id, step > 0 ? 0 : to.column.blocks.length) };
+        return { moved: moveBlock(doc, id, at.column.id, at.blockIndex + step) };
+    }
+    const parent = columnParent(at);
+    if (parent) {
+        const outer = findBlock(doc, parent.id);
+        return outer ? { moved: moveBlock(doc, id, outer.column.id, outer.blockIndex + (step > 0 ? 1 : 0)) } : STAYED;
+    }
+    const section = doc[at.band][at.index + step] as Section | undefined;
+    if (!section) return STAYED;
+    const into = step > 0 ? section.columns[0] : section.columns[section.columns.length - 1];
+    return { moved: moveBlock(doc, id, into.id, step > 0 ? 0 : into.blocks.length) };
+}
+
+/** A block into the column to the left or right of its own, at the same place from the top. */
+function shiftBlock(doc: PdfDocument, id: string, step: -1 | 1): KeyMove {
+    const at = findBlock(doc, id);
+    const to = at?.siblings[at.columnIndex + step];
+    if (!at || !to) return STAYED;
+    return { moved: moveBlock(doc, id, to.id, Math.min(at.blockIndex, to.blocks.length)) };
+}
+
+/**
+ * Alt + arrow keys, the keyboard way of dragging: ↑ / ↓ move a section or block one place in document order, ← / →
+ * move a block to the neighbouring column, and any of them moves a column one place along its row.
+ */
+export function moveSelectedByKey(doc: PdfDocument, selection: Selection, key: MoveKey): KeyMove {
+    const step = key === 'up' || key === 'left' ? -1 : 1;
+    if (selection.kind === 'column') {
+        const at = findColumn(doc, selection.id);
+        return at ? { moved: moveColumn(doc, selection.id, at.columnIndex + step) } : STAYED;
+    }
+    const vertical = key === 'up' || key === 'down';
+    if (selection.kind === 'section') return vertical ? stepSection(doc, selection.id, step) : STAYED;
+    return vertical ? stepBlock(doc, selection.id, step) : shiftBlock(doc, selection.id, step);
 }
 
 /** Whether the selected column or block is in these columns, at any depth. */

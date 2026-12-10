@@ -64,6 +64,7 @@ import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
 import { duplicateBlock, duplicateSection, removeSelected } from './state/docOps';
 import { isTyping } from './state/keyboard';
+import { useMoveKeys } from './state/useMoveKeys';
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 
@@ -402,6 +403,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
     };
 
     // Keyboard shortcuts (not while typing in an input or editing text on the page).
+    useMoveKeys();
     const keyState = useRef({ submit, selection, undo, redo, edit, select, readOnly });
     useEffect(() => {
         keyState.current = { submit, selection, undo, redo, edit, select, readOnly };
