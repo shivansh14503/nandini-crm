@@ -88,7 +88,7 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
     const activeUsers = users.filter((u) => u.status === 'Active');
 
     const conditionIssues = useMemo(() => {
-        const out: Record<number, string> = {};
+        const out: Record<string, string> = {};
         for (const p of validateConditions(draft.conditions, fields)) if (p.path.length > 0 && out[p.path[0]] === undefined) out[p.path[0]] = p.message;
         return out;
     }, [draft.conditions, fields]);

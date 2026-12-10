@@ -36,7 +36,7 @@ import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import { activeConditionCount, describeCriteria } from './applyFilter';
-import { optionLabel, rememberOptionLabels, useResolveOptionLabels } from './asyncOptions';
+import { optionLabel, rememberOptionLabels, useResolveOptionLabels, type OptionLabelField } from './asyncOptions';
 import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef, type FilterOption, type SavedTableFilter } from './types';
 import type { TableFilterController } from './useTableFilter';
 import { fmtCount, fmtInstantDay, useDisplayFormats } from '@/utils/formats';
@@ -739,16 +739,19 @@ function FieldControl({
 
 /**
  * An `options` field whose options the server finds as the user types (`searchOptions`), for values from a large
- * table: nothing is downloaded until the list opens, and each pause in typing asks for one page of matches.
+ * table: nothing is downloaded until the list opens, and each pause in typing asks for one page of matches. Also the
+ * value picker of such a field in the condition builder (report condition groups).
  */
-function AsyncOptionsControl({
+export function AsyncOptionsControl({
     field,
     condition,
     onChange,
+    disabled,
 }: {
-    field: FilterFieldDef;
+    field: OptionLabelField & Pick<FilterFieldDef, 'searchOptions'>;
     condition: FilterCondition | undefined;
     onChange: (c: FilterCondition | null) => void;
+    disabled?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [input, setInput] = useState('');
@@ -777,6 +780,7 @@ function AsyncOptionsControl({
             size="small"
             limitTags={2}
             open={open}
+            disabled={disabled}
             onOpen={() => setOpen(true)}
             onClose={() => setOpen(false)}
             options={options}

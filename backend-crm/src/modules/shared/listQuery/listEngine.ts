@@ -15,6 +15,8 @@ import { exportFieldSetsService } from '../../exports/exportFieldSets.service.js
 import { exportFileOptionsSchema, MAX_FILE_EXPORT_ROWS, sendListExportFile, type PreparedListExport } from '../../exports/listExportFile.js';
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
 import { exportRowLimitOf } from '../accessControl.js';
+import { distinctFieldLabels, type ConditionGroup, type ConditionProblem } from '../../conditions/core/conditions.js';
+import { compileConditionTree, conditionTreeProblems } from './conditionSql.js';
 import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
 import { dayTextSql, measureSql, periodSql, utcOffsetMinutes, type DateBucket, type MeasureFn } from './reportSql.js';
 import {
@@ -204,8 +206,11 @@ export interface AggregateMeasure {
     fieldKey: string;
 }
 
+/** A report's condition groups (RPT-05): a condition engine tree over the module's filter fields; null = every record. */
+export type ListConditions = ConditionGroup | null | undefined;
+
 export interface AggregateInput {
-    criteria: ListCriteria;
+    conditions: ListConditions;
     groups: readonly AggregateGroup[];
     measures: readonly AggregateMeasure[];
     /** Most group rows returned (the largest groups first). */
@@ -309,6 +314,12 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     const baseWhere = (user: AuthUser, parts: ListParts<X>, criteria: ListCriteria) =>
         andAll([live, access(user), ...compileCriteria(criteria, parts.fields, parts.ctx)]);
 
+    /** Live, visible to the user, and kept by a report's condition groups. */
+    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, conditions: ListConditions) => {
+        const tree = compileConditionTree(conditions, parts.fields, parts.ctx);
+        return andAll([live, access(user), ...(tree ? [Prisma.sql`(${tree})`] : [])]);
+    };
+
     const pillWhere = (pill: string, user: AuthUser, parts: ListParts<X>) =>
         pill === 'all' || !def.pillSql || !pillsOf(parts).includes(pill) ? null : def.pillSql(pill, user, parts);
 
@@ -394,7 +405,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
      * user's role export limit (Admin › Roles, DAT-05) and `systemLimit`. `limitedBy` says which cap cut it (null when
      * everything fit).
      */
-    async function exportIdList(input: ListBody & { ids?: string[] }, user: AuthUser, systemLimit: number) {
+    async function exportIdList(input: ListBody & { ids?: string[] }, user: AuthUser, systemLimit: number, conditions?: ListConditions) {
         const parts = await loadParts(user);
         const orderBy = order(parts, input);
         const { limit, roleLimited } = exportLimitFor(user, systemLimit);
@@ -410,7 +421,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
                 rows.length,
             );
         }
-        const { total, ids } = await idWindow(rowsWhere(user, parts, input), orderBy, 0, limit);
+        const where = conditions ? conditionsWhere(user, parts, conditions) : rowsWhere(user, parts, input);
+        const { total, ids } = await idWindow(where, orderBy, 0, limit);
         return done(ids, total);
     }
 
@@ -485,10 +497,10 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * A server-built export file (DAT-05 PR B): the ids to write (at most the role's export limit and
          * MAX_FILE_EXPORT_ROWS), and how to read their full rows in batches. Null for a module without a form.
          */
-        async prepareExportFile(body: unknown, user: AuthUser): Promise<PreparedListExport | null> {
+        async prepareExportFile(body: unknown, user: AuthUser, conditions?: ListConditions): Promise<PreparedListExport | null> {
             if (!def.formModule) return null;
             const input = exportBodySchema.merge(exportFileOptionsSchema).parse(body ?? {});
-            const { ids, total, limitedBy } = await exportIdList(input, user, MAX_FILE_EXPORT_ROWS);
+            const { ids, total, limitedBy } = await exportIdList(input, user, MAX_FILE_EXPORT_ROWS, conditions);
             return {
                 formModule: def.formModule,
                 ids,
@@ -599,24 +611,32 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         },
 
         /**
-         * One page of full rows (`fullRowsByIds`) of the records the Filter dialog `criteria` keep, sorted: the report
+         * One page of full rows (`fullRowsByIds`) of the records the condition groups keep, sorted: the report
          * builder's table reports (RPT-02).
          */
-        async fullPage(body: unknown, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
-            const input = listBodySchema.parse(body ?? {});
+        async fullPage(input: { conditions: ListConditions; sortBy?: string; sortOrder: 'asc' | 'desc'; page: number; limit: number }, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
             const parts = await loadParts(user);
-            const { total, ids } = await idWindow(baseWhere(user, parts, input.criteria), order(parts, input), (input.page - 1) * input.limit, input.limit);
+            const { total, ids } = await idWindow(conditionsWhere(user, parts, input.conditions), order(parts, input), (input.page - 1) * input.limit, input.limit);
             return { data: await fullRowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
         /**
-         * Summary reports (RPT-02): the live records the user may view that `criteria` keep, counted and totalled per
+         * What keeps a report's condition groups from running as written (unknown fields, missing values, operators a
+         * field can't test in SQL), with the form's field labels; empty = fine. A report save refuses them (RPT-05).
+         */
+        async conditionProblems(conditions: ListConditions, user: AuthUser): Promise<ConditionProblem[]> {
+            const parts = await loadParts(user);
+            return conditionTreeProblems(conditions, parts.fields, parts.ctx, distinctFieldLabels(formFields(parts.configs).filter((f) => !f.isDeleted)));
+        },
+
+        /**
+         * Summary reports (RPT-02): the live records the user may view that the condition groups keep, counted and totalled per
          * group (at most two groups; a date field by period), the largest groups first, plus the totals of them all.
          * An unknown group or measure field is a 400.
          */
         async aggregate(input: AggregateInput, user: AuthUser): Promise<AggregateResult> {
             const parts = await loadParts(user);
-            const where = baseWhere(user, parts, input.criteria);
+            const where = conditionsWhere(user, parts, input.conditions);
             const offset = utcOffsetMinutes(parts.ctx.timeZone);
             const groups = input.groups.map((g) => {
                 const expr = reportGroupExpr(parts, g, offset);

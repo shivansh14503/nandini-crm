@@ -967,7 +967,7 @@ pills from `useDropdownPillOptions`; long text unlimited; responsive; theme toke
 | P4 Sales setup (M1) | SAL-01, SAL-02, ORG-01, ORG-04 | **Done** 2026-12-08 (Jira CRM-305): closed by the owner. SAL-01 was removed, brought back on 2026-12-09 (CRM-335), then cut down the same day to each company's quotation PDF template (CRM-355); COM-01 moved to P8 | 20 PRs |
 | P5 Reports and dashboards (M1) | RPT-02, RPT-03, RPT-01 | Management's weekly reports run in the CRM; each role opens on its own dashboard | 16 PRs |
 | P8 Automation (M2) | SYS-01, SYS-03, COM-02, COM-01, AUT-01, RPT-04 | **Done** 2026-12-09 (also report PDF export, CRM-336). An admin builds "when X, then notify, assign, create a task, send an email" and sees each run | 18 PRs |
-| P8b Report depth (M2) | RPT-05, RPT-06, RPT-07 (RPT-08 later) | Planned 2026-12-09 at the owner's request (Jira CRM-396). A report filters with nested AND / OR groups, shows an opportunity's organization city, and switches between table and chart | 12 PRs |
+| P8b Report depth (M2) | RPT-05, RPT-06, RPT-07 (RPT-08 later) | Planned 2026-12-09 at the owner's request (Jira CRM-396); RPT-05 done 2026-12-10 (CRM-398). A report filters with nested AND / OR groups, shows an opportunity's organization city, and switches between table and chart | 12 PRs |
 | P9 Approvals and targets (M2) | AUT-03, SAL-03, SAL-04 | A quotation over the discount limit waits for the manager's approval; the forecast page shows each person against target | 13 PRs |
 | P10 Service desk (M2) | SVC-01, AUT-02 (tickets), AUT-04, SVC-02 | An email to support opens a ticket, assigned to a team, with an SLA timer that escalates on breach | 18 PRs |
 | P11 Security depth (M2) | SEC-06, SEC-09, SEC-08 | A role can't see commission anywhere: screens, exports, search, PDFs or reports | 16 PRs |
@@ -1369,11 +1369,14 @@ stays. Earlier entries below that mention partner companies are history.
       with their own access (`ReportSchedule`, the `crm-scheduled-reports` sweep, `/api/report-schedules`, email
       template `scheduled_report`); Reports › Scheduled with a run log, and Schedule on reports and dashboards
       (system-design §8.38).
-- [ ] RPT-05 Condition groups — M, Should, P8b. Report filters become AND / OR groups nested up to 3 levels (Match all /
-      Match any, 50 conditions, the same field more than once), with the extra operators (is not one of, does not
-      contain, not equal, empty, not empty, greater / less than, within the next / last N days, older than N days),
-      compiled to SQL. Same builder as Workflows; old reports open as one Match all group. Plan: Claude Doc "Reports:
-      AND/OR conditions, related fields and chart views (plan)" (Jira CRM-396).
+- [x] RPT-05 Condition groups — M, Should, P8b. Jira CRM-398, done 2026-12-10: report filters are AND / OR groups
+      nested up to 3 levels (Match all / Match any, 50 conditions, the same field more than once), with the extra
+      operators (is none of, does not contain, is / is not, empty, not empty, more / less than, between, within the
+      next / last N days, more than N days ago), compiled to SQL (`shared/listQuery/conditionSql.ts`; system-design
+      §3.9, §8.32, api-plan §2.20). The Conditions dialog uses the shared `ConditionBuilder` (`maxDepth` 3); reports
+      saved with the Filter dialog's criteria read as one Match all group. `gt` / `lt` joined the condition engine, so
+      Workflows and Auto-assignment offer "is more than" / "is less than" too. Plan: Claude Doc "Reports: AND/OR
+      conditions, related fields and chart views (plan)" (Jira CRM-396).
 - [ ] RPT-06 Fields from related modules — L, Should, P8b. Columns, conditions and groupings from records one link
       away (e.g. an opportunity's Organization › Billing City), joined on the stored ids, offered only to roles that
       can view the linked module; no totals of related numbers.

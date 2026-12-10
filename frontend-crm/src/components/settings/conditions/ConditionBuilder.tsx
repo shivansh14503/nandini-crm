@@ -4,15 +4,20 @@ import React from 'react';
 import { Autocomplete, Box, Button, IconButton, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { AsyncOptionsControl } from '@/components/common/TableFilter/TableFilterModal';
+import type { AsyncFilterOptions } from '@/components/common/TableFilter/types';
 import { inputSx } from '@/components/settings/form-customization/builderUi';
 import {
+    MAX_DEPTH,
     MAX_RULES,
     OPERATORS_BY_KIND,
     OPERATOR_LABELS,
     isConditionGroup,
     type ConditionField,
     type ConditionGroup,
+    type ConditionNode,
     type ConditionOperator,
+    type ConditionProblem,
     type ConditionRule,
 } from '@/lib/conditions/conditions';
 import { keyedOption } from '@/components/common/keyedOption';
@@ -36,59 +41,172 @@ export function newCondition(field: ConditionField, allowChanges = false): Condi
 }
 
 const selectSx = { fontSize: '0.84rem', borderRadius: '8px', backgroundColor: 'var(--mui-palette-background-paper)' } as const;
+const addButtonSx = {
+    textTransform: 'none',
+    fontWeight: 600,
+    fontSize: '0.8rem',
+    color: 'var(--crm-text-blue-700)',
+    minHeight: 32,
+    '&:hover': { backgroundColor: 'var(--mui-palette-primary-soft)' },
+} as const;
+
+/**
+ * A field the builder offers: the engine's field, plus what a picker of its values may need. `labelOf` names a chosen
+ * value the options no longer list; `searchOptions` finds options on the server as the user types (values from a
+ * large table, as in the Filter dialog).
+ */
+export type ConditionBuilderField = ConditionField & Pick<AsyncFilterOptions, 'searchOptions'> & { labelOf?: (value: string) => string | undefined };
+
+/** A condition's place in the tree as the key of `issues`: its index, or the indexes down to it joined by "." (`1.0`). */
+export const conditionPathKey = (path: readonly number[]) => path.join('.');
+
+/** `validateConditions` problems as the builder's `issues` (the first message of each condition). */
+export function conditionIssues(problems: readonly ConditionProblem[]): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const p of problems) if (p.path.length > 0 && out[conditionPathKey(p.path)] === undefined) out[conditionPathKey(p.path)] = p.message;
+    return out;
+}
+
+/** How many conditions a tree holds, groups not counted. */
+export const countConditions = (group: ConditionGroup): number => group.conditions.reduce((n, node) => n + (isConditionGroup(node) ? countConditions(node) : 1), 0);
 
 interface ConditionBuilderProps {
     value: ConditionGroup;
     onChange: (next: ConditionGroup) => void;
-    fields: readonly ConditionField[];
-    /** Messages by condition index (from `validateConditions`). */
-    issues?: Record<number, string>;
+    fields: readonly ConditionBuilderField[];
+    /** Messages by condition path (`conditionPathKey`; a top-level condition's is its index). From `validateConditions`. */
+    issues?: Record<string, string>;
     disabled?: boolean;
     /** Offer "changed", "changed to" and "changed from" (rules that run when a record is updated). */
     allowChanges?: boolean;
     /** Shown while there are no conditions. */
     emptyText?: string;
+    /**
+     * Levels of groups the builder makes: 1 (default) is one list, as the rule editors of auto-assignment and workflows
+     * need; up to the engine's 3, a group can hold groups ("Add group": AND inside OR, and the other way round).
+     */
+    maxDepth?: number;
+}
+
+/** What every level of the builder shares. */
+interface BuilderContext {
+    fields: readonly ConditionBuilderField[];
+    byKey: ReadonlyMap<string, ConditionBuilderField>;
+    issues: Record<string, string>;
+    disabled?: boolean;
+    allowChanges: boolean;
+    maxDepth: number;
+    /** No room for another condition (the engine's limit, counted over the whole tree). */
+    full: boolean;
 }
 
 /**
- * The condition list of a rule (F-02 conditions, one level: what the rule editors of auto-assignment and workflows need): match all / any, then field,
- * operator and value per condition, the value input following the field's kind. Nested groups made through the API are
- * kept and shown as one line.
+ * The conditions of a rule or a report (F-02): match all / any, then field, operator and value per condition, the
+ * value input following the field's kind. With `maxDepth` above 1 a group can hold groups, each with its own
+ * all / any; otherwise nested groups made through the API are kept and shown as one line.
  */
-export function ConditionBuilder({ value, onChange, fields, issues = {}, disabled, allowChanges = false, emptyText = 'No conditions: the rule takes every new record.' }: ConditionBuilderProps) {
-    const byKey = new Map(fields.map((f) => [f.key, f]));
-    const setAt = (i: number, rule: ConditionRule) => onChange({ ...value, conditions: value.conditions.map((c, j) => (j === i ? rule : c)) });
-    const remove = (i: number) => onChange({ ...value, conditions: value.conditions.filter((_, j) => j !== i) });
-    const add = () => fields[0] && onChange({ ...value, conditions: [...value.conditions, newCondition(fields[0], allowChanges)] });
+export function ConditionBuilder({
+    value,
+    onChange,
+    fields,
+    issues = {},
+    disabled,
+    allowChanges = false,
+    emptyText = 'No conditions: the rule takes every new record.',
+    maxDepth = 1,
+}: ConditionBuilderProps) {
+    const context: BuilderContext = {
+        fields,
+        byKey: new Map(fields.map((f) => [f.key, f])),
+        issues,
+        disabled,
+        allowChanges,
+        maxDepth: Math.min(Math.max(1, maxDepth), MAX_DEPTH),
+        full: countConditions(value) >= MAX_RULES,
+    };
+    return <GroupEditor group={value} onChange={onChange} path={[]} context={context} emptyText={emptyText} />;
+}
+
+/** One group: its all / any choice, its conditions and groups, and the buttons that add to it. */
+function GroupEditor({
+    group,
+    onChange,
+    onRemove,
+    path,
+    context,
+    emptyText,
+}: {
+    group: ConditionGroup;
+    onChange: (next: ConditionGroup) => void;
+    /** Nested groups only. */
+    onRemove?: () => void;
+    path: number[];
+    context: BuilderContext;
+    emptyText: string;
+}) {
+    const { fields, byKey, issues, disabled, allowChanges, maxDepth, full } = context;
+    const depth = path.length + 1;
+    const nested = depth > 1;
+    const setAt = (i: number, node: ConditionNode) => onChange({ ...group, conditions: group.conditions.map((c, j) => (j === i ? node : c)) });
+    const remove = (i: number) => onChange({ ...group, conditions: group.conditions.filter((_, j) => j !== i) });
+    const append = (node: ConditionNode) => onChange({ ...group, conditions: [...group.conditions, node] });
+    const matchSelect = (
+        <Select
+            size="small"
+            value={group.match}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...group, match: e.target.value as 'all' | 'any' })}
+            inputProps={{ 'aria-label': 'Match' }}
+            sx={{ ...selectSx, minWidth: 120 }}
+        >
+            <MenuItem value="all">{maxDepth > 1 ? 'all of these hold (AND)' : 'all of these hold'}</MenuItem>
+            <MenuItem value="any">{maxDepth > 1 ? 'any of these holds (OR)' : 'any of these holds'}</MenuItem>
+        </Select>
+    );
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-            {value.conditions.length === 0 ? (
+        <Box
+            sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1,
+                minWidth: 0,
+                ...(nested
+                    ? { p: 1, pl: 1.25, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', borderLeft: '3px solid var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-background-paper)' }
+                    : {}),
+            }}
+        >
+            {nested ? (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>Group where</Typography>
+                        {matchSelect}
+                    </Box>
+                    <RemoveButton label="Remove group" onClick={() => onRemove?.()} disabled={disabled} />
+                </Box>
+            ) : group.conditions.length === 0 ? (
                 <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>{emptyText}</Typography>
             ) : (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                     <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>Records where</Typography>
-                    <Select
-                        size="small"
-                        value={value.match}
-                        disabled={disabled}
-                        onChange={(e) => onChange({ ...value, match: e.target.value as 'all' | 'any' })}
-                        inputProps={{ 'aria-label': 'Match' }}
-                        sx={{ ...selectSx, minWidth: 120 }}
-                    >
-                        <MenuItem value="all">all of these hold</MenuItem>
-                        <MenuItem value="any">any of these holds</MenuItem>
-                    </Select>
+                    {matchSelect}
                 </Box>
             )}
-            {value.conditions.map((node, i) => {
+            {nested && group.conditions.length === 0 && (
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>This group is empty. Add a condition to it, or remove it.</Typography>
+            )}
+            {group.conditions.map((node, i) => {
+                const here = [...path, i];
                 if (isConditionGroup(node)) {
+                    if (depth < maxDepth) {
+                        return <GroupEditor key={i} group={node} onChange={(next) => setAt(i, next)} onRemove={() => remove(i)} path={here} context={context} emptyText={emptyText} />;
+                    }
                     return (
                         <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Typography sx={{ flex: 1, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                A group of {node.conditions.length} conditions (made outside this screen)
+                                A group of {countConditions(node)} conditions (made outside this screen)
                             </Typography>
-                            <RemoveButton onClick={() => remove(i)} disabled={disabled} />
+                            <RemoveButton label="Remove group" onClick={() => remove(i)} disabled={disabled} />
                         </Box>
                     );
                 }
@@ -98,7 +216,7 @@ export function ConditionBuilder({ value, onChange, fields, issues = {}, disable
                         rule={node}
                         field={byKey.get(node.field)}
                         fields={fields}
-                        issue={issues[i]}
+                        issue={issues[conditionPathKey(here)]}
                         disabled={disabled}
                         allowChanges={allowChanges}
                         onChange={(rule) => setAt(i, rule)}
@@ -106,28 +224,40 @@ export function ConditionBuilder({ value, onChange, fields, issues = {}, disable
                     />
                 );
             })}
-            <Box>
+            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                 <Button
                     size="small"
                     startIcon={<AddRoundedIcon fontSize="small" />}
-                    onClick={add}
-                    disabled={disabled || fields.length === 0 || value.conditions.length >= MAX_RULES}
-                    sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem', color: 'var(--crm-text-blue-700)', minHeight: 32, '&:hover': { backgroundColor: 'var(--mui-palette-primary-soft)' } }}
+                    onClick={() => fields[0] && append(newCondition(fields[0], allowChanges))}
+                    disabled={disabled || fields.length === 0 || full}
+                    sx={addButtonSx}
                 >
                     Add condition
                 </Button>
+                {depth < maxDepth && (
+                    <Button
+                        size="small"
+                        startIcon={<AddRoundedIcon fontSize="small" />}
+                        // A new group starts with the other choice: OR inside AND, AND inside OR.
+                        onClick={() => fields[0] && append({ match: group.match === 'all' ? 'any' : 'all', conditions: [newCondition(fields[0], allowChanges)] })}
+                        disabled={disabled || fields.length === 0 || full}
+                        sx={addButtonSx}
+                    >
+                        Add group
+                    </Button>
+                )}
             </Box>
         </Box>
     );
 }
 
-function RemoveButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+function RemoveButton({ onClick, disabled, label = 'Remove condition' }: { onClick: () => void; disabled?: boolean; label?: string }) {
     return (
-        <Tooltip title="Remove condition">
+        <Tooltip title={label}>
             <span>
                 <IconButton
                     size="small"
-                    aria-label="Remove condition"
+                    aria-label={label}
                     onClick={onClick}
                     disabled={disabled}
                     sx={{ width: 36, height: 36, color: 'var(--mui-palette-text-muted)', '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' } }}
@@ -150,8 +280,8 @@ function ConditionRow({
     onRemove,
 }: {
     rule: ConditionRule;
-    field: ConditionField | undefined;
-    fields: readonly ConditionField[];
+    field: ConditionBuilderField | undefined;
+    fields: readonly ConditionBuilderField[];
     issue?: string;
     disabled?: boolean;
     allowChanges: boolean;
@@ -178,7 +308,7 @@ function ConditionRow({
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto' }, gap: 1, alignItems: 'start' }}>
                 <Autocomplete
                     size="small"
-                    options={fields as ConditionField[]}
+                    options={fields as ConditionBuilderField[]}
                     value={field ?? null}
                     disabled={disabled}
                     getOptionLabel={(f) => f.label}
@@ -221,7 +351,7 @@ function ConditionRow({
     );
 }
 
-function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; field: ConditionField | undefined; disabled?: boolean; onChange: (rule: ConditionRule) => void }) {
+function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; field: ConditionBuilderField | undefined; disabled?: boolean; onChange: (rule: ConditionRule) => void }) {
     if (!field || NO_VALUE.has(rule.op)) return null;
     const text = (props: { value: string; onChange: (v: string) => void; label: string; type?: string; numeric?: boolean }) => (
         <TextField
@@ -238,8 +368,11 @@ function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; 
     );
 
     if (field.kind === 'options' && isListOp(rule.op, field)) {
+        if (field.searchOptions) {
+            return <AsyncOptionsControl field={field} condition={{ op: 'in', values: rule.values ?? [] }} disabled={disabled} onChange={(c) => onChange({ ...rule, values: c?.values ?? [] })} />;
+        }
         const options = field.options ?? [];
-        const picked = (rule.values ?? []).map((v) => options.find((o) => o.value.toLowerCase() === v.toLowerCase()) ?? { value: v, label: v });
+        const picked = (rule.values ?? []).map((v) => options.find((o) => o.value.toLowerCase() === v.toLowerCase()) ?? { value: v, label: field.labelOf?.(v) ?? v });
         return (
             <Autocomplete
                 multiple

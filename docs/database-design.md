@@ -1895,7 +1895,7 @@ work like a saved list filter, so not audited (exporting one is, as a list expor
 | `name` | NVARCHAR(120) | Unique per owner (unique key) |
 | `description` | NVARCHAR(MAX) | Long text, no limit |
 | `module` | NVARCHAR(30) | CrmModuleKey (`leads` … `development-projects`; not Documents, which have no form) |
-| `definitionJson` | NVARCHAR(MAX) | `reports/report.definition.ts`: `{ kind: 'table', columns, criteria, sortBy, sortOrder }` (column keys as `ExportFieldSet.fieldKeysJson`) or `{ kind: 'summary', groups: [{ fieldKey, bucket? }], measures: [{ fn, fieldKey }], criteria, chart }`. Keys whose field left the form are skipped when running; saving needs keys on the form (400) |
+| `definitionJson` | NVARCHAR(MAX) | `reports/report.definition.ts`: `{ kind: 'table', columns, conditions, sortBy, sortOrder }` (column keys as `ExportFieldSet.fieldKeysJson`) or `{ kind: 'summary', groups: [{ fieldKey, bucket? }], measures: [{ fn, fieldKey }], conditions, chart }`. `conditions` is a condition engine tree (RPT-05: `{ match, conditions: [rule | group] }`); a row saved before it holds the Filter dialog's `criteria` instead, read as one Match all group. Keys whose field left the form are skipped when running; saving needs keys on the form (400) |
 | `sharedRoleIdsJson` | NVARCHAR(MAX) NULL | `Roles.id` values (JSON array) whose users may open and run it, read only; NULL = only the owner |
 | `owner` | NVARCHAR(50) | Username of who saved it: the only one who may change or delete it |
 | `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |

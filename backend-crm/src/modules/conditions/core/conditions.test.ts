@@ -82,6 +82,10 @@ describe('condition engine: operators', () => {
         assert.equal(holds({ field: 'amount', op: 'gte', value: '12500' }), true);
         assert.equal(holds({ field: 'amount', op: 'lte', value: '12499.99' }), false);
         assert.equal(holds({ field: 'amount', op: 'between', value: '20000', value2: '10000' }), true);
+        assert.equal(holds({ field: 'amount', op: 'gt', value: '12500' }), false, 'more than leaves the value itself out');
+        assert.equal(holds({ field: 'amount', op: 'gt', value: '12499' }), true);
+        assert.equal(holds({ field: 'amount', op: 'lt', value: '12500' }), false);
+        assert.equal(holds({ field: 'ageDays', op: 'lt', value: '13' }), true);
         assert.equal(holds({ field: 'ageDays', op: 'equals', value: '12' }), true);
         assert.equal(holds({ field: 'amount', op: 'gte', value: '1' }, { ...lead, amount: '' }), false);
         assert.equal(holds({ field: 'amount', op: 'not_equals', value: '1' }, { ...lead, amount: null }), true);

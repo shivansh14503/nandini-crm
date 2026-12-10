@@ -48,6 +48,9 @@ export const CONDITION_OPERATORS = [
     'not_equals',
     'empty',
     'not_empty',
+    /** Number / days: more than, less than (`gte` / `lte` include the value itself). */
+    'gt',
+    'lt',
     /** Date: from today up to N days ahead (value = N). */
     'within_next_days',
     /** Date: from N days ago up to today (value = N). */
@@ -108,8 +111,8 @@ export const MAX_RULES = 50;
 export const OPERATORS_BY_KIND: Readonly<Record<ConditionFieldKind, readonly ConditionOperator[]>> = {
     options: ['in', 'not_in', 'empty', 'not_empty', 'changed', 'changed_to', 'changed_from'],
     text: ['contains', 'not_contains', 'equals', 'not_equals', 'empty', 'not_empty', 'changed', 'changed_to', 'changed_from'],
-    number: ['equals', 'not_equals', 'gte', 'lte', 'between', 'empty', 'not_empty', 'changed'],
-    days: ['equals', 'gte', 'lte', 'between', 'empty', 'not_empty'],
+    number: ['equals', 'not_equals', 'gt', 'gte', 'lt', 'lte', 'between', 'empty', 'not_empty', 'changed'],
+    days: ['equals', 'gt', 'gte', 'lt', 'lte', 'between', 'empty', 'not_empty'],
     date: [
         'equals',
         'before',
@@ -154,7 +157,9 @@ export const OPERATOR_LABELS: Readonly<Record<ConditionOperator, string>> = {
     within_next_days: 'is within the next … days',
     within_last_days: 'is within the last … days',
     older_than_days: 'is more than … days ago',
+    gt: 'is more than',
     gte: 'is at least',
+    lt: 'is less than',
     lte: 'is at most',
     is: 'is',
     empty: 'is empty',
@@ -298,7 +303,8 @@ const isDay = (v: string | undefined): v is string => typeof v === 'string' && /
 const isNumber = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v));
 const isWholeDays = (v: string | undefined): v is string => isNumber(v) && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 3650;
 
-function ruleProblem(rule: ConditionRule, field: ConditionField | undefined): string | undefined {
+/** What is wrong with one condition for its field (undefined = complete and valid). */
+export function ruleProblem(rule: ConditionRule, field: ConditionField | undefined): string | undefined {
     if (!field) return `"${rule.field}" is not a field rules can use.`;
     if (!OPERATORS_BY_KIND[field.kind].includes(rule.op)) return `${field.label} can't use "${OPERATOR_LABELS[rule.op] ?? rule.op}".`;
     if (NO_VALUE.has(rule.op)) return undefined;
@@ -531,8 +537,12 @@ function valueMatches(field: ConditionField, rule: ConditionRule, raw: unknown, 
             const n = Number(rule.value);
             if (value === undefined) return rule.op === 'not_equals';
             switch (rule.op) {
+                case 'gt':
+                    return value > n;
                 case 'gte':
                     return value >= n;
+                case 'lt':
+                    return value < n;
                 case 'lte':
                     return value <= n;
                 case 'between': {

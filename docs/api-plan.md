@@ -1644,12 +1644,23 @@ report's module (403 otherwise; **Export** for `/export`), and every run goes th
 reader only sees records their role lets them view. Modules: every module with a form (`leads` … `development-projects`;
 not Documents).
 
-Definition (`report.definition.ts`): `{ kind: 'table', columns: [column key] (1–50), criteria?, sortBy?: column key,
+Definition (`report.definition.ts`): `{ kind: 'table', columns: [column key] (1–50), conditions?, sortBy?: column key,
 sortOrder: 'asc' | 'desc' }` or `{ kind: 'summary', groups: [{ fieldKey, bucket?: 'day' | 'week' | 'month' | 'quarter'
-| 'year' | 'due' }] (0–2), measures: [{ fn: 'sum' | 'avg' | 'min' | 'max', fieldKey }] (0–6), criteria?, chart: 'none' | 'bar'
-| 'line' | 'pie' }`. Column keys are the export column keys (§2.12); `criteria` is the Filter dialog's model. A date
+| 'year' | 'due' }] (0–2), measures: [{ fn: 'sum' | 'avg' | 'min' | 'max', fieldKey }] (0–6), conditions?, chart: 'none' | 'bar'
+| 'line' | 'pie' }`. Column keys are the export column keys (§2.12). A date
 group defaults to `month`; dates are business days (IST). `due` sorts a date against today: Overdue, Today, Next 7
 days, Later (keys `1-overdue` … `4-later`). Keys no longer on the form are skipped when running.
+
+`conditions` (RPT-05, Jira CRM-398) are the report's **condition groups**: a condition engine tree (system-design §3.9)
+`{ match: 'all' | 'any', conditions: [rule | group] }`, nested up to 3 levels with at most 50 rules, a rule being
+`{ field, op, values? | value?, value2? }` on one of the module's filter fields (its Filter dialog fields; the same
+field may be tested more than once). Operators by field kind: options `in`, `not_in`, `empty`, `not_empty`; text
+`contains`, `not_contains`, `equals`, `not_equals`, `empty`, `not_empty`; number and days `equals`, `gt`, `gte`, `lt`,
+`lte`, `between` (number also `not_equals`), `empty`, `not_empty`; date the Filter dialog's operators plus
+`within_next_days`, `within_last_days`, `older_than_days`, `empty`, `not_empty`; boolean `is`. Null or an empty tree
+= every record. When running, a rule that can't be tested (unknown field, missing value, a `changed` operator)
+matches no record; saving one is a 400. A definition sent or saved with the older `criteria` (the Filter dialog's
+model) is read as one `match: 'all'` group, and every answer carries `conditions` only.
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -1661,7 +1672,7 @@ days, Later (keys `1-overdue` … `4-later`). Keys no longer on the form are ski
 | GET | `/api/reports/standard/:id` | → one standard report. 404 when unknown or its module isn't viewable |
 | GET | `/api/reports` | → `ReportDto[]` by name: the user's own and those shared with their role, on modules they may view. `ReportDto = { id, name, description, module, definition (null when it no longer reads), sharedRoleIds, owner, ownerName, isOwner, createdAt, updatedAt }` |
 | GET | `/api/reports/:id` | → `ReportDto`; 404 when the user may not open it |
-| POST | `/api/reports` | `{ name (≤ 120), description? (no limit), module, definition, sharedRoleIds? }` → 201 `ReportDto`. 400 `VALIDATION_ERROR` (fields not on the form, unknown roles) · 409 `DUPLICATE_RECORD` (the owner has one of that name) |
+| POST | `/api/reports` | `{ name (≤ 120), description? (no limit), module, definition, sharedRoleIds? }` → 201 `ReportDto`. 400 `VALIDATION_ERROR` (fields not on the form, unknown roles; a condition that can't run, each with its path `['definition', 'conditions', 'conditions', '<i>', …]`) · 409 `DUPLICATE_RECORD` (the owner has one of that name) |
 | PUT | `/api/reports/:id` | `{ name?, description? ('' / null clears), definition?, sharedRoleIds?, updatedAt }` → `ReportDto`. Owner only (404 for anyone else) · 409 `STALE_WRITE` · 409 `DUPLICATE_RECORD` |
 | DELETE | `/api/reports/:id` | → `{ id }`. Owner only (404) |
 

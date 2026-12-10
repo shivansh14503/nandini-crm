@@ -149,7 +149,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                 ? `Enter 0 to ${MAX_DATE_OFFSET_DAYS} days.`
                 : null;
     const conditionIssues = useMemo(() => {
-        const out: Record<number, string> = {};
+        const out: Record<string, string> = {};
         for (const p of validateConditions(draft.conditions, options.fields)) if (p.path.length > 0 && out[p.path[0]] === undefined) out[p.path[0]] = p.message;
         if (!allowChanges)
             draft.conditions.conditions.forEach((c, i) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Box, Button, CircularProgress, Menu, MenuItem, TextField, Typography } from '@mui/material';
 import FilterListIcon from '@mui/icons-material/FilterList';
@@ -10,38 +10,37 @@ import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
-import { ActiveFilterChips, TableFilterModal, useTableFilter } from '@/components/common/TableFilter';
 import { SectionCard } from '@/components/forms';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, PillTabs, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { useMassFilterColumns } from '@/components/settings/mass-update/useMassFilterColumns';
+import { countConditions } from '@/components/settings/conditions/ConditionBuilder';
 import { ROUTES } from '@/config/constants';
-import { listEngineApi } from '@/hooks/queries/listEngine';
-import { useFormConfigsQuery } from '@/hooks/queries/useFormConfigs';
 import { useReportCatalog, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePermissions } from '@/hooks/usePermissions';
 import { exportCutNote } from '@/services/listQuery.service';
 import { reportService, type ReportExportFormat } from '@/services/report.service';
 import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
-import type { ReportDefinition, ReportDto, ReportKind, ReportModule, SummaryDefinition, SummaryReportResult, TableDefinition } from '@/types/report.types';
+import { validateConditions } from '@/lib/conditions/conditions';
+import type { ReportConditions, ReportDefinition, ReportDto, ReportKind, ReportModule, SummaryDefinition, SummaryReportResult, TableDefinition } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
+import { ConditionSummary, ReportConditionsDialog, useReportConditionFields } from './ReportConditions';
 import { SummaryChart, SummaryTableView, TableResultView } from './ReportResults';
 import { SummarySetup, TableSetup } from './ReportSetupPanel';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
 import { ScheduleButton } from './schedules/ScheduleButton';
-import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withCriteria } from './reportUi';
+import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withConditions } from './reportUi';
 
 /**
  * The report builder (RPT-02, Jira CRM-314): pick a module, a table (columns, sort) or a summary (groups, totals,
- * chart), narrow the records with the module's own Filter dialog, and see the result as you go. Save it (shared with
+ * chart), narrow the records with condition groups (AND / OR, RPT-05), and see the result as you go. Save it (shared with
  * roles, read only for them), save a copy, export it to CSV / Excel, or delete it. Runs and exports go through the
  * server, so a reader only ever sees the records their role lets them view.
  */
 
 const RUN_DEBOUNCE_MS = 400;
 
-type Dialog = { kind: 'create' } | { kind: 'copy' } | { kind: 'details' } | { kind: 'delete' } | null;
+type Dialog = { kind: 'create' } | { kind: 'copy' } | { kind: 'details' } | { kind: 'delete' } | { kind: 'conditions' } | null;
 interface Toast {
     message: string;
     severity: 'success' | 'error' | 'warning';
@@ -83,18 +82,12 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(25);
 
-    // ── Records (the module's own Filter dialog; criteria only) ─────────────────────
-    const filterColumns = useMassFilterColumns(module);
-    const filter = useTableFilter<unknown>({ module, columns: filterColumns, serverCount: listEngineApi(module).count, persist: false });
-    const formConfigs = useFormConfigsQuery();
-    const appliedSaved = useRef(false);
-    useEffect(() => {
-        // The saved filter goes in once the form is known (applying cleans out conditions on unknown fields).
-        if (appliedSaved.current || !formConfigs.isSuccess) return;
-        appliedSaved.current = true;
-        const conditions = report?.definition?.criteria?.conditions;
-        if (conditions && Object.keys(conditions).length) filter.apply({ conditions }, { remember: false });
-    }, [formConfigs.isSuccess, report, filter]);
+    // ── Records (condition groups over the module's Filter dialog fields) ────────────
+    const [conditions, setConditions] = useState<ReportConditions>(report?.definition?.conditions ?? null);
+    const conditionFields = useReportConditionFields(module, conditions);
+    const conditionCount = conditions ? countConditions(conditions) : 0;
+    // A condition on a field the form no longer has (or one left incomplete) keeps no record: say so.
+    const brokenConditions = useMemo(() => (conditions && conditionFields.length > 0 ? validateConditions(conditions, conditionFields).length : 0), [conditions, conditionFields]);
 
     // ── Setup: both kinds are kept, so switching between them loses nothing ──────────
     const [kind, setKind] = useState<ReportKind>(report?.definition?.kind ?? 'table');
@@ -103,11 +96,10 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const table = tableDef ?? (catalog.data ? (defaultDefinition('table', catalog.data) as TableDefinition) : null);
     const summary = summaryDef ?? (catalog.data ? (defaultDefinition('summary', catalog.data) as SummaryDefinition) : null);
 
-    const criteria = filter.criteria;
     const definition: ReportDefinition | null = useMemo(() => {
         const base = kind === 'table' ? table : summary;
-        return base ? withCriteria(base, criteria) : null;
-    }, [kind, table, summary, criteria]);
+        return base ? withConditions(base, conditions) : null;
+    }, [kind, table, summary, conditions]);
     const key = definitionKey(definition);
     const runnable = definition && (definition.kind === 'summary' || definition.columns.length > 0) ? definition : null;
     const debounced = useDebouncedValue(runnable, RUN_DEBOUNCE_MS);
@@ -306,17 +298,23 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                         icon={<FilterListIcon />}
                         noGap
                         action={
-                            <Button size="small" variant="outlined" startIcon={<FilterListIcon />} onClick={filter.open} sx={{ ...secondaryButtonSx, minHeight: 32 }}>
-                                Filter{filter.activeCount ? ` (${filter.activeCount})` : ''}
+                            <Button size="small" variant="outlined" startIcon={<FilterListIcon />} onClick={() => setDialog({ kind: 'conditions' })} sx={{ ...secondaryButtonSx, minHeight: 32 }}>
+                                Conditions{conditionCount ? ` (${conditionCount})` : ''}
                             </Button>
                         }
                     >
-                        {filter.activeCount ? (
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                                <ActiveFilterChips controller={filter} />
+                        {conditions ? (
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+                                {brokenConditions > 0 && (
+                                    <Alert severity="warning">
+                                        {brokenConditions === 1 ? 'One condition can no longer be tested' : `${brokenConditions} conditions can no longer be tested`} (its field may have left the form), so it keeps no
+                                        record. Open Conditions to fix or remove it.
+                                    </Alert>
+                                )}
+                                <ConditionSummary group={conditions} fields={conditionFields} />
                             </Box>
                         ) : (
-                            <Typography sx={hintSx}>Every {moduleNavLabel(module).toLowerCase()} record your role can view. Use Filter to narrow it down.</Typography>
+                            <Typography sx={hintSx}>Every {moduleNavLabel(module).toLowerCase()} record your role can view. Use Conditions to narrow it down, with AND and OR.</Typography>
                         )}
                     </SectionCard>
 
@@ -364,7 +362,18 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                 </SectionCard>
             </Box>
 
-            <TableFilterModal controller={filter} sortOptions={[]} />
+            {dialog?.kind === 'conditions' && (
+                <ReportConditionsDialog
+                    value={conditions}
+                    fields={conditionFields}
+                    recordsLabel={moduleNavLabel(module).toLowerCase()}
+                    onApply={(next) => {
+                        setConditions(next);
+                        setDialog(null);
+                    }}
+                    onClose={() => setDialog(null)}
+                />
+            )}
             {dialog?.kind === 'create' && (
                 <SaveReportDialog title="Save report" confirmLabel="Save" initial={{ name: '', description: null, sharedRoleIds: [] }} onSave={create} onClose={() => setDialog(null)} />
             )}

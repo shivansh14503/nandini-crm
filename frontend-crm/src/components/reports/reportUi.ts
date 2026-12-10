@@ -1,7 +1,7 @@
 import { fmtMoney, fmtNumber } from '@/utils/formats';
 import type {
     ReportCatalog,
-    ReportCriteria,
+    ReportConditions,
     ReportDefinition,
     ReportKind,
     SummaryDefinition,
@@ -35,22 +35,22 @@ export function defaultDefinition(kind: ReportKind, catalog: ReportCatalog): Rep
     if (kind === 'table') {
         const number = catalog.columns.find((c) => c.key === 'record.number');
         const fields = catalog.columns.filter((c) => c.group !== 'Record').slice(0, number ? DEFAULT_TABLE_COLUMNS - 1 : DEFAULT_TABLE_COLUMNS);
-        return { kind: 'table', columns: [...(number ? [number.key] : []), ...fields.map((c) => c.key)], criteria: null, sortBy: null, sortOrder: 'desc' };
+        return { kind: 'table', columns: [...(number ? [number.key] : []), ...fields.map((c) => c.key)], conditions: null, sortBy: null, sortOrder: 'desc' };
     }
     const firstDropdown = catalog.groupBy.find((g) => g.type === 'select');
-    return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], criteria: null, chart: 'bar' };
+    return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], conditions: null, chart: 'bar' };
 }
 
-/** The definition with the filter's conditions (none = no criteria), as it is run and saved. */
-export function withCriteria<D extends ReportDefinition>(definition: D, criteria: ReportCriteria | null): D {
-    const conditions = criteria?.conditions ?? {};
-    return { ...definition, criteria: Object.keys(conditions).length ? { conditions } : null };
+/** The definition with the report's condition groups (an empty tree = every record), as it is run and saved. */
+export function withConditions<D extends ReportDefinition>(definition: D, conditions: ReportConditions): D {
+    return { ...definition, conditions: conditions && conditions.conditions.length > 0 ? conditions : null };
 }
 
 /** A stable text of a definition, to tell whether it changed since it was saved. */
 export function definitionKey(definition: ReportDefinition | null | undefined): string {
     if (!definition) return '';
-    const criteria = definition.criteria?.conditions && Object.keys(definition.criteria.conditions).length ? sortKeys(definition.criteria.conditions) : null;
+    // The order of conditions is part of the tree; the keys inside one are sorted so the same condition reads the same.
+    const criteria = definition.conditions?.conditions.length ? sortKeys(definition.conditions) : null;
     if (definition.kind === 'table') {
         const d: TableDefinition = definition;
         return JSON.stringify(['table', d.columns, criteria, d.sortBy ?? null, d.sortOrder]);
