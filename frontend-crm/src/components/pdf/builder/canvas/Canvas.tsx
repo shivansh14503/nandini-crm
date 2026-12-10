@@ -26,11 +26,11 @@ import {
 } from '@/lib/pdf-document';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
-import { BAND_LABELS, duplicateBlock, duplicateSection, findBlock, holdsSelection, removeBlock, removeColumn, removeSection, resizeColumnPair } from '../state/docOps';
+import { BAND_LABELS, findBlock, holdsSelection, removeColumn, resizeColumnPair } from '../state/docOps';
 import { InlineTextEditor } from '../richtext/InlineTextEditor';
 import { CANVAS_SCROLL_ATTR, LAYER_HOVER_ATTR, OWN_DRAG_ATTR } from './canvasDom';
 import { cssToStyle, useMergedRef } from './cssToStyle';
-import { ElementTag, ElementToolbar } from './ElementToolbar';
+import { ElementTag, ElementToolbar, SelectionToolbar } from './ElementToolbar';
 import { lineItemsMarkSx, useLineItemsCanvas } from './useLineItemsCanvas';
 import { tableMarkSx, useTableCanvas } from './useTableCanvas';
 
@@ -90,10 +90,14 @@ function ownAreaOnly(listeners: DragListeners): DragListeners {
 }
 
 const BlockView = memo(function BlockView({ block, column, index, band, theme }: { block: Block; column: Column; index: number; band: Band; theme: Theme }) {
-    const { selection, select, edit, editingBlockId, setEditingBlock, focusItem } = useBuilder();
+    const { selection, also, select, toggleSelect, edit, editingBlockId, setEditingBlock, focusItem } = useBuilder();
     const { context, renderOptions, readOnly, saveToLibrary, notify } = useBuilderEnv();
     const target = useDropTarget();
     const selected = selection?.kind === 'block' && selection.id === block.id;
+    /** Selected along with other blocks: outlined, but only the block clicked last carries the tools. */
+    const several = selection?.kind === 'block' && also.length > 0;
+    const alsoSelected = several && also.some((item) => item.id === block.id);
+    const alone = selected && !several;
     const editing = editingBlockId === block.id && (block.type === 'title' || block.type === 'text') && !readOnly;
     const [editingLabel, setEditingLabel] = useState(false);
 
@@ -102,7 +106,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     const { html, empty } =
         block.type === 'columns' ? { html: '', empty: Boolean(block.hideIfEmpty) && renderBlockContent(block, context, theme, renderOptions).empty } : renderBlockContent(block, context, theme, renderOptions);
     const childSelected = block.type === 'columns' && holdsSelection(block.props.columns, selection);
-    const gridTools = useTableCanvas({ block, selected, disabled: readOnly || editing, contentRef, html });
+    const gridTools = useTableCanvas({ block, selected: alone, disabled: readOnly || editing, contentRef, html });
     const typing = editing || editingLabel || gridTools.editing;
 
     const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
@@ -187,7 +191,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     const { setNodeRef: setDropRef } = useDroppable({ id: `drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id, blockType: block.type } satisfies DropZone });
     const nodeRef = useMergedRef(setDragRef, setDropRef);
 
-    const tableTools = useLineItemsCanvas({ block, selected, disabled: readOnly || editingLabel, contentRef, html });
+    const tableTools = useLineItemsCanvas({ block, selected: alone, disabled: readOnly || editingLabel, contentRef, html });
     const hiddenInPdf = empty && Boolean(block.hideIfEmpty);
     const showBar = target?.kind === 'block' && target.columnId === column.id && target.index === index;
 
@@ -205,6 +209,10 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             onTouchStartCapture={tableTools.onTouchStartCapture}
             onClick={(e) => {
                 e.stopPropagation();
+                if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                    toggleSelect({ kind: 'block', id: block.id });
+                    return;
+                }
                 const cellId = gridTools.clickedCell(e.target);
                 if (cellId === false) return;
                 if (cellId) {
@@ -229,10 +237,10 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                 // A long press drags the block on a touch screen: it must not select text or open the copy menu.
                 ...(readOnly || typing ? {} : { userSelect: 'none', WebkitTouchCallout: 'none' }),
                 opacity: isDragging ? 0.35 : hiddenInPdf ? 0.55 : 1,
-                outline: selected ? `2px solid ${ACCENT}` : 'none',
+                outline: selected || alsoSelected ? `2px solid ${ACCENT}` : 'none',
                 outlineOffset: 1,
-                '&:hover': selected ? {} : { outline: '1px dashed #60a5fa', outlineOffset: 1 },
-                ...(block.type === 'lineItems' ? lineItemsMarkSx(selected && !readOnly && !editingLabel) : {}),
+                '&:hover': selected || alsoSelected ? {} : { outline: '1px dashed #60a5fa', outlineOffset: 1 },
+                ...(block.type === 'lineItems' ? lineItemsMarkSx(alone && !readOnly && !editingLabel) : {}),
                 ...(block.type === 'table' ? tableMarkSx : {}),
             }}
         >
@@ -240,23 +248,15 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             {tableTools.ghostView}
             {gridTools.overlay}
             {gridTools.toolbar}
-            {selected && <ElementTag label={block.name ?? BLOCK_LABELS[block.type]} selected />}
+            {selected && <ElementTag label={several ? `${also.length + 1} blocks` : (block.name ?? BLOCK_LABELS[block.type])} selected />}
             {selected && !readOnly && !editing && (
-                <ElementToolbar
+                <SelectionToolbar
                     label={BLOCK_LABELS[block.type]}
                     handleListeners={listeners}
                     handleAttributes={attributes}
                     onSelectParent={() => select({ kind: 'column', id: column.id })}
                     parentLabel="Select column"
-                    onDuplicate={() => {
-                        let id: string | null = null;
-                        edit((d) => {
-                            id = duplicateBlock(d, block.id);
-                        });
-                        if (id) select({ kind: 'block', id });
-                    }}
                     onSave={() => saveToLibrary({ kind: 'block', block }, blockName(block))}
-                    onDelete={() => edit((d) => removeBlock(d, block.id), { select: null })}
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
@@ -426,10 +426,12 @@ function ColumnsRow({ ownerKind, ownerId, columns, band, theme, resizable }: { c
 }
 
 const SectionView = memo(function SectionView({ section, band, index, theme }: { section: Section; band: Band; index: number; theme: Theme }) {
-    const { selection, select, edit } = useBuilder();
+    const { selection, also, select, toggleSelect } = useBuilder();
     const { readOnly, saveToLibrary } = useBuilderEnv();
     const target = useDropTarget();
     const selected = selection?.kind === 'section' && selection.id === section.id;
+    const several = selection?.kind === 'section' && also.length > 0;
+    const alsoSelected = several && also.some((item) => item.id === section.id);
     const childSelected = holdsSelection(section.columns, selection);
     const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
         id: `section:${section.id}`,
@@ -446,36 +448,29 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
             data-section-id={section.id}
             onClick={(e) => {
                 e.stopPropagation();
-                select({ kind: 'section', id: section.id });
+                if (e.shiftKey || e.ctrlKey || e.metaKey) toggleSelect({ kind: 'section', id: section.id });
+                else select({ kind: 'section', id: section.id });
             }}
             sx={{
                 position: 'relative',
                 opacity: isDragging ? 0.35 : 1,
-                outline: selected ? `2px solid ${ACCENT}` : childSelected ? '1px dashed #93c5fd' : 'none',
+                outline: selected || alsoSelected ? `2px solid ${ACCENT}` : childSelected ? '1px dashed #93c5fd' : 'none',
                 outlineOffset: 2,
-                '&:hover': selected ? {} : { outline: '1px dashed #93c5fd', outlineOffset: 2 },
+                '&:hover': selected || alsoSelected ? {} : { outline: '1px dashed #93c5fd', outlineOffset: 2 },
                 '&:hover > .section-tag': { display: 'block' },
             }}
         >
             {showBar && <InsertBar />}
             <Box className="section-tag" sx={{ display: selected ? 'block' : 'none' }}>
-                <ElementTag label={sectionName(section, index)} selected={selected} />
+                <ElementTag label={selected && several ? `${also.length + 1} sections` : sectionName(section, index)} selected={selected} />
             </Box>
             {selected && !readOnly && (
-                <ElementToolbar
+                <SelectionToolbar
                     label={sectionName(section, index)}
                     handleRef={setActivatorNodeRef}
                     handleListeners={listeners}
                     handleAttributes={attributes}
-                    onDuplicate={() => {
-                        let id: string | null = null;
-                        edit((d) => {
-                            id = duplicateSection(d, section.id);
-                        });
-                        if (id) select({ kind: 'section', id });
-                    }}
                     onSave={() => saveToLibrary({ kind: 'section', section }, section.name ?? `Section (${section.columns.length} column${section.columns.length > 1 ? 's' : ''})`)}
-                    onDelete={() => edit((d) => removeSection(d, section.id), { select: null })}
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}

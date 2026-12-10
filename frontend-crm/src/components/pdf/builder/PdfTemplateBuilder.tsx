@@ -62,9 +62,9 @@ import { BuilderDnd } from './dnd/BuilderDnd';
 import { LeftPanel } from './panel/LeftPanel';
 import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
-import { duplicateBlock, duplicateSection, removeSelected } from './state/docOps';
 import { isTyping } from './state/keyboard';
 import { useMoveKeys } from './state/useMoveKeys';
+import { useSelectionKeys } from './state/useSelectionKeys';
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 
@@ -284,7 +284,7 @@ function BuilderShell(props: ShellProps) {
 function BuilderLayout({ module, template, initialMeta, contextLoading, record, onRecordChange, notify }: ShellProps & { notify: (m: string, s?: Severity) => void }) {
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { doc, selection, edit, select, undo, redo, canUndo, canRedo, reset } = useBuilder();
+    const { doc, select, undo, redo, canUndo, canRedo, reset } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const isNew = !template;
 
@@ -404,9 +404,10 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
 
     // Keyboard shortcuts (not while typing in an input or editing text on the page).
     useMoveKeys();
-    const keyState = useRef({ submit, selection, undo, redo, edit, select, readOnly });
+    useSelectionKeys();
+    const keyState = useRef({ submit, undo, redo, select, readOnly });
     useEffect(() => {
-        keyState.current = { submit, selection, undo, redo, edit, select, readOnly };
+        keyState.current = { submit, undo, redo, select, readOnly };
     });
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -427,18 +428,6 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                 s.redo();
             } else if (e.key === 'Escape') {
                 s.select(null);
-            } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection) {
-                e.preventDefault();
-                const sel = s.selection;
-                s.edit((d) => removeSelected(d, sel), { select: null });
-            } else if (mod && e.key.toLowerCase() === 'd' && s.selection) {
-                e.preventDefault();
-                const sel = s.selection;
-                let id: string | null = null;
-                s.edit((d) => {
-                    id = sel.kind === 'section' ? duplicateSection(d, sel.id) : sel.kind === 'block' ? duplicateBlock(d, sel.id) : null;
-                });
-                if (id) s.select({ kind: sel.kind, id });
             }
         };
         window.addEventListener('keydown', onKey);

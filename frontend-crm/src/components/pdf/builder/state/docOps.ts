@@ -3,8 +3,6 @@ import {
     BLOCK_BANDS,
     BLOCK_LABELS,
     blocksIn,
-    cloneBlock,
-    cloneSection,
     COLUMNS_LIMITS,
     fitsColumnLevel,
     newId,
@@ -153,14 +151,6 @@ export function removeSection(doc: PdfDocument, id: string): void {
     if (at) doc[at.band].splice(at.index, 1);
 }
 
-export function duplicateSection(doc: PdfDocument, id: string): string | null {
-    const at = findSection(doc, id);
-    if (!at) return null;
-    const copy = cloneSection(at.section);
-    doc[at.band].splice(at.index + 1, 0, copy);
-    return copy.id;
-}
-
 /**
  * Sets the column count of a section or Columns block (`ownerId`), keeping existing columns' blocks (blocks of removed
  * columns move to the last kept one).
@@ -248,14 +238,6 @@ export function removeBlock(doc: PdfDocument, id: string): void {
     if (at) at.column.blocks.splice(at.blockIndex, 1);
 }
 
-export function duplicateBlock(doc: PdfDocument, id: string): string | null {
-    const at = findBlock(doc, id);
-    if (!at) return null;
-    const copy = cloneBlock(at.block);
-    at.column.blocks.splice(at.blockIndex + 1, 0, copy);
-    return copy.id;
-}
-
 /** Longest name of a section or block (the schema's limit). */
 export const LAYER_NAME_MAX = 60;
 
@@ -272,6 +254,115 @@ export function removeSelected(doc: PdfDocument, selection: Selection): void {
     if (selection.kind === 'section') removeSection(doc, selection.id);
     else if (selection.kind === 'block') removeBlock(doc, selection.id);
     else removeColumn(doc, selection.id);
+}
+
+// ─── Several items at once (CRM-411) ────────────────────────────────────────────
+
+const sameItem = (a: Selection, b: Selection): boolean => a.kind === b.kind && a.id === b.id;
+
+/** Every section and block id in document order (a Columns block comes before what is inside it). */
+function documentOrder(doc: PdfDocument): Map<string, number> {
+    const order = new Map<string, number>();
+    const walk = (columns: readonly Column[]): void => {
+        for (const column of columns) {
+            for (const block of column.blocks) {
+                order.set(block.id, order.size);
+                if (block.type === 'columns') walk(block.props.columns);
+            }
+        }
+    };
+    for (const band of BANDS) {
+        for (const section of doc[band]) {
+            order.set(section.id, order.size);
+            walk(section.columns);
+        }
+    }
+    return order;
+}
+
+/** Everything selected (the selection and the items picked with it), in document order. */
+export function selectedItems(doc: PdfDocument, selection: Selection | null, also: readonly Selection[]): Selection[] {
+    if (!selection) return [];
+    if (also.length === 0) return [selection];
+    const order = documentOrder(doc);
+    return [selection, ...also].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+/** Whether block `id` sits inside the Columns block `outerId`. */
+const blockInside = (doc: PdfDocument, id: string, outerId: string): boolean => Boolean(findBlock(doc, id)?.ancestors.some((a) => a.id === outerId));
+
+/**
+ * The selection after a Shift / Ctrl click on `clicked`: sections go with sections and blocks with blocks (anything
+ * else starts a new selection), a click on a selected item takes it out, and a Columns block is never selected
+ * together with a block inside it (they would move or go twice).
+ */
+export function toggledSelection(doc: PdfDocument, selection: Selection | null, also: readonly Selection[], clicked: Selection): { selection: Selection | null; also: Selection[] } {
+    if (!selection || clicked.kind === 'column' || clicked.kind !== selection.kind) return { selection: clicked, also: [] };
+    if (sameItem(selection, clicked)) return { selection: also[also.length - 1] ?? null, also: also.slice(0, -1) };
+    if (also.some((item) => sameItem(item, clicked))) return { selection, also: also.filter((item) => !sameItem(item, clicked)) };
+    const apart = (item: Selection): boolean => clicked.kind !== 'block' || (!blockInside(doc, item.id, clicked.id) && !blockInside(doc, clicked.id, item.id));
+    return { selection: clicked, also: [selection, ...also].filter(apart) };
+}
+
+export function removeAll(doc: PdfDocument, items: readonly Selection[]): void {
+    for (const item of items) removeSelected(doc, item);
+}
+
+/** Puts a block right after block `id`, in the same column. */
+export function insertBlockAfter(doc: PdfDocument, id: string, block: Block): void {
+    const at = findBlock(doc, id);
+    if (at) at.column.blocks.splice(at.blockIndex + 1, 0, block);
+}
+
+/** Puts a section right after section `id`, in the same band. */
+export function insertSectionAfter(doc: PdfDocument, id: string, section: Section): void {
+    const at = findSection(doc, id);
+    if (at) doc[at.band].splice(at.index + 1, 0, section);
+}
+
+/** Why these blocks can't go into the column together (a band or depth rule, or one of them holds it); null when they can. */
+export function placeProblemOf(blocks: readonly Block[], to: ColumnLocation): string | null {
+    if (blocks.some((block) => columnInside(to, block.id))) return "A Columns block can't be moved into itself.";
+    return blocks.map((block) => placeProblem(block, to)).find(Boolean) ?? null;
+}
+
+/** Moves blocks (in the order given) to `index` of a column, side by side; `index` is counted in the column as it is now. */
+export function moveBlocks(doc: PdfDocument, ids: readonly string[], columnId: string, index: number): boolean {
+    const to = findColumn(doc, columnId);
+    const found = ids.map((id) => findBlock(doc, id)).filter((at): at is BlockLocation => at !== null);
+    if (!to || found.length === 0 || placeProblemOf(found.map((at) => at.block), to)) return false;
+    const before = found.filter((at) => at.column.id === columnId && at.blockIndex < index).length;
+    const blocks = found.map((at) => at.block);
+    for (const block of blocks) removeBlock(doc, block.id);
+    to.column.blocks.splice(Math.max(0, Math.min(index - before, to.column.blocks.length)), 0, ...blocks);
+    return true;
+}
+
+/** Moves sections (in the order given) to `index` of a band, one after the other; `index` is counted in the band as it is now. */
+export function moveSections(doc: PdfDocument, ids: readonly string[], band: Band, index: number): boolean {
+    const found = ids.map((id) => findSection(doc, id)).filter((at): at is SectionLocation => at !== null);
+    if (found.length === 0 || blockedIn(found.flatMap((at) => at.section.columns.flatMap((c) => c.blocks)), band)) return false;
+    const before = found.filter((at) => at.band === band && at.index < index).length;
+    const sections = found.map((at) => at.section);
+    for (const section of sections) removeSection(doc, section.id);
+    doc[band].splice(Math.max(0, Math.min(index - before, doc[band].length)), 0, ...sections);
+    return true;
+}
+
+/** Where pasted blocks go: after the selected block, at the end of the selected column (a section's first), else of the last body section. Null: the body is empty. */
+export function blockPastePlace(doc: PdfDocument, selection: Selection | null): { columnId: string; index: number } | null {
+    if (selection?.kind === 'block') {
+        const at = findBlock(doc, selection.id);
+        if (at) return { columnId: at.column.id, index: at.blockIndex + 1 };
+    }
+    const column = selection?.kind === 'column' ? findColumn(doc, selection.id)?.column : (selection?.kind === 'section' ? findSection(doc, selection.id)?.section : doc.body[doc.body.length - 1])?.columns[0];
+    return column ? { columnId: column.id, index: column.blocks.length } : null;
+}
+
+/** Where pasted sections go: after the section of the selection, else at the end of the body. */
+export function sectionPastePlace(doc: PdfDocument, selection: Selection | null): { band: Band; index: number } {
+    const at = !selection ? null : selection.kind === 'section' ? findSection(doc, selection.id) : selection.kind === 'column' ? findColumn(doc, selection.id) : findBlock(doc, selection.id);
+    return at ? { band: at.band, index: at.index + 1 } : { band: 'body', index: doc.body.length };
 }
 
 // ─── Keyboard moves (Alt + arrow keys) ──────────────────────────────────────────
