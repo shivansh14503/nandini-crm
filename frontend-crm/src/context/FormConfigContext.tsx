@@ -1,9 +1,12 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { get, useFormContext, type FieldValues, type UseFormReturn } from 'react-hook-form';
+import { NO_FIELD_RULE_EFFECTS, fieldRuleEffects, fieldRuleFills, type FieldRuleEffects } from '@/lib/conditions/fieldRules';
+import { fieldRuleContext, formFieldRules, limitOptions, ruleFillValue, sameRuleEffects } from '@/utils/fieldRules';
 import { useFormConfigs, resolveConfiguredFieldProps, type ConfiguredFieldDefaults, type ConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
 import { sectionKeyFromLabel, type CrmModuleKey, type FormConfigsPayload, type FormFieldDefinitionDto } from '@/types/formConfig.types';
-import { allModuleFieldsIncludingDeleted, moduleFields } from '@/utils/formConfig';
+import { allModuleFieldsIncludingDeleted, fieldFormName, moduleFields } from '@/utils/formConfig';
 import { convertOrderedFields, convertSettingsOf } from '@/utils/convertLeadFields';
 import type { ConvertModule } from '@/validations/convertLead.schema';
 import { useCodedDefaultsRecorder } from './CodedFieldDefaultsContext';
@@ -37,6 +40,11 @@ interface FormConfigContextValue {
     claimSection: (sectionId: string, gridId: string) => () => void;
     /** Elements of built-in fields an admin moved to another section, handed from their home grid to the new one. */
     movedFields: MovedFieldStore;
+    /**
+     * What the form's field rules (Form Builder › Field Rules, CRM-407) do for the values on the form right now:
+     * fields hidden, required, and dropdowns limited, by field key. Followed as the user types.
+     */
+    ruleEffects: FieldRuleEffects;
 }
 
 /** `tabKey::sectionKey` of a field's section. */
@@ -142,8 +150,59 @@ export interface FormConfigProviderProps {
     children: React.ReactNode;
 }
 
+/**
+ * Follows the form's field rules while it is filled in (inside a React Hook Form; none outside one): the effects for the
+ * current values, and the values rules fill in when they start to hold because a field changed (never when a record
+ * loads). `fieldNames` maps a module field key to the form's name for it (Convert Lead).
+ */
+function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModuleKey, fieldNames?: Readonly<Record<string, string>>): FieldRuleEffects {
+    // Null outside a React Hook Form (the type doesn't say so).
+    const form = useFormContext() as UseFormReturn<FieldValues> | null;
+    const ruled = useMemo(() => formFieldRules(configs, module), [configs, module]);
+    const reader = useMemo(() => {
+        if (!ruled) return null;
+        const fields = new Map((configs ? moduleFields(configs, module) : []).map((f) => [f.fieldKey, f]));
+        const nameOf = (key: string) => {
+            const field = fields.get(key);
+            return fieldNames?.[key] ?? (field ? fieldFormName(field) : key);
+        };
+        const keys = new Set([...ruled.conditionFields.map((f) => f.key), ...ruled.targets.map((t) => t.key)]);
+        // The record as the rules read it: the form's values, by module field key when the form names them otherwise.
+        const recordOf = (values: FieldValues) => (fieldNames ? Object.fromEntries([...keys].map((key) => [key, get(values, nameOf(key))])) : values);
+        const evaluate = (values: FieldValues) => fieldRuleEffects(ruled.rules, recordOf(values), ruled.conditionFields, fieldRuleContext());
+        return { fields, nameOf, evaluate };
+    }, [ruled, configs, module, fieldNames]);
+    // The values on the form when the rules (or the form) came: what shows until the user changes something.
+    const initial = useMemo(() => (form && reader ? reader.evaluate(form.getValues()) : NO_FIELD_RULE_EFFECTS), [form, reader]);
+    const [watched, setWatched] = useState<{ reader: unknown; effects: FieldRuleEffects } | null>(null);
+    useEffect(() => {
+        if (!form || !reader || !ruled) return;
+        let current = reader.evaluate(form.getValues());
+        const subscription = form.watch((values, info) => {
+            const next = reader.evaluate(values as FieldValues);
+            const previous = current;
+            current = next;
+            setWatched((shown) => (shown?.reader === reader && sameRuleEffects(shown.effects, next) ? shown : { reader, effects: next }));
+            // A user change (not a reset loading a record) that makes rules hold: their values are filled in.
+            if (!info.name) return;
+            const started = new Set([...next.matched].filter((id) => !previous.matched.has(id)));
+            if (started.size === 0) return;
+            for (const fill of fieldRuleFills(ruled.rules, started)) {
+                if (next.hidden.has(fill.field)) continue;
+                const value = ruleFillValue(reader.fields.get(fill.field), fill.value);
+                const name = reader.nameOf(fill.field);
+                if (JSON.stringify(form.getValues(name)) === JSON.stringify(value)) continue;
+                form.setValue(name, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+            }
+        });
+        return () => subscription.unsubscribe();
+    }, [form, reader, ruled]);
+    return watched?.reader === reader ? watched.effects : initial;
+}
+
 export function FormConfigProvider({ module, fieldNames, borrowed = false, children }: FormConfigProviderProps) {
     const configs = useFormConfigs();
+    const ruleEffects = useFieldRuleEffects(configs, module, fieldNames);
     const [movedFields] = useState(createMovedFieldStore);
     const [sectionClaims, setSectionClaims] = useState<Record<string, string[]>>({});
     const claimSection = useCallback((sectionId: string, gridId: string) => {
@@ -178,8 +237,9 @@ export function FormConfigProvider({ module, fieldNames, borrowed = false, child
             sectionClaims,
             claimSection,
             movedFields,
+            ruleEffects,
         };
-    }, [configs, module, fieldNames, borrowed, sectionClaims, claimSection, movedFields]);
+    }, [configs, module, fieldNames, borrowed, sectionClaims, claimSection, movedFields, ruleEffects]);
     return <FormConfigContext.Provider value={value}>{children}</FormConfigContext.Provider>;
 }
 
@@ -213,7 +273,29 @@ export function useFieldOverride(name: string | undefined, defaults: ConfiguredF
     if (!ctx || !name) return undefined;
     const field = ctx.systemFields.get(name);
     if (!field) return undefined;
-    return resolveConfiguredFieldProps(ctx.configs, field, defaults);
+    return withRuleEffects(resolveConfiguredFieldProps(ctx.configs, field, defaults), field.fieldKey, ctx.ruleEffects);
+}
+
+/** A field's configured props with the form's field rules applied: hidden, required and its dropdown's options. */
+function withRuleEffects(props: ConfiguredFieldProps, fieldKey: string, effects: FieldRuleEffects): ConfiguredFieldProps {
+    const hidden = props.hidden || effects.hidden.has(fieldKey);
+    const allowed = effects.allowedOptions.get(fieldKey);
+    if (hidden === props.hidden && !effects.required.has(fieldKey) && !allowed) return props;
+    return {
+        ...props,
+        hidden,
+        required: !hidden && (Boolean(props.required) || effects.required.has(fieldKey)),
+        options: limitOptions(props.options, allowed),
+    };
+}
+
+/**
+ * What the form's field rules do to the field `fieldKey` (custom fields, which have no built-in override): hidden,
+ * required, and the options its dropdown may offer (undefined: no limit). Nothing outside a FormConfigProvider.
+ */
+export function useFieldRuleState(fieldKey: string): { hidden: boolean; required: boolean; allowedOptions?: readonly string[] } {
+    const effects = useContext(FormConfigContext)?.ruleEffects ?? NO_FIELD_RULE_EFFECTS;
+    return { hidden: effects.hidden.has(fieldKey), required: effects.required.has(fieldKey), allowedOptions: effects.allowedOptions.get(fieldKey) };
 }
 
 /**

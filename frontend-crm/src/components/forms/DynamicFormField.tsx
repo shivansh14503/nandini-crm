@@ -5,6 +5,8 @@ import { get, useFormContext, useWatch, type FieldValues } from 'react-hook-form
 import { useFormMode } from '@/context/FormModeContext';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useCodedFieldDefaults } from '@/context/CodedFieldDefaultsContext';
+import { useFieldRuleState } from '@/context/FormConfigContext';
+import { limitOptions } from '@/utils/fieldRules';
 import { recordLinkTargetOf, type FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { activeOptionValues, defaultOptionValues, fieldFormName, findCategory, optionLabelMap, optionsForModule, parseDefaultValue } from '@/utils/formConfig';
 import type { RecordFileModule } from '@/types/recordFile.types';
@@ -119,10 +121,13 @@ export function DynamicFormField({ field, required, applyDefault = true, name: n
         }
     }, [field.fieldType, name, setValue, watched]);
 
+    // The form's field rules (CRM-407): a field they hide isn't drawn (its value is kept), one they require is required.
+    const ruled = useFieldRuleState(field.fieldKey);
+    if (ruled.hidden) return null;
     const common = {
         name,
         label: field.label,
-        required: required ?? field.isRequired,
+        required: (required ?? field.isRequired) || ruled.required,
         hint: field.hint ?? coded.hint,
     };
     const placeholder = field.placeholder ?? coded.placeholder;
@@ -161,7 +166,7 @@ export function DynamicFormField({ field, required, applyDefault = true, name: n
             case 'multiselect': {
                 const category = findCategory(configs, field.dropdownCategoryKey);
                 // The field's own module: the Form Builder's Live Preview renders this without a FormConfigProvider.
-                const options = optionsForModule(category?.key, activeOptionValues(category), field.module);
+                const options = limitOptions(optionsForModule(category?.key, activeOptionValues(category), field.module), ruled.allowedOptions) ?? [];
                 const optionLabels = optionLabelMap(category);
                 return field.fieldType === 'select' ? (
                     <RhfSelect {...common} options={options} optionLabels={optionLabels} placeholder={placeholder} fieldSize={fieldSize} />

@@ -30,6 +30,10 @@ export const opportunityFormSchema = z.object({
     partnerCompany: optionalString,
     type: optionalString,
     salesStage: requiredString('Sales Stage'),
+    // Typed as text; shown, required and capped at Actual (Before Tax) by the form's Field Rules (CRM-387/388).
+    advanceAmount: z.preprocess((v) => (v === null || v === undefined ? '' : String(v)), z.string().trim())
+        .refine((v) => v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0), { message: 'Enter an Advance Amount of 0 or more.' })
+        .optional(),
     leadSource: optionalString,
     leadGivenBy: optionalString,
     nextFollowupDate: optionalString,

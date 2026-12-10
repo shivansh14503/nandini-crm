@@ -7,6 +7,7 @@ import type {
 } from '@/types/formConfig.types';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
 import { fmtDay, fmtMoney } from '@/utils/formats';
+import { fieldRuleFormIssues, formRuleEffects } from './fieldRules';
 
 /**
  * Pure helpers over the admin form configuration, shared by hooks, the FormConfig context, form resolvers and
@@ -240,6 +241,8 @@ export interface ConfigValidationIssue {
 /**
  * Admin rules on top of a form's zod schema: required custom fields, required built-in fields the admin made
  * mandatory, and custom field formats. Hidden and archived fields are never required (stored values pass).
+ * The form's field rules (Form Builder › Field Rules, CRM-407) apply too: a field they hide is never required, a
+ * field they require is, and their checks and option limits must pass (the server runs the same engine on save).
  */
 export function validateConfiguredFields(
     configs: FormConfigsPayload | null | undefined,
@@ -247,11 +250,13 @@ export function validateConfiguredFields(
     values: unknown,
 ): ConfigValidationIssue[] {
     const issues: ConfigValidationIssue[] = [];
+    const effects = formRuleEffects(configs, module, values);
     for (const field of moduleFields(configs, module)) {
         if (!field.isActive || !field.isVisibleInForm) continue;
         const path = fieldFormName(field);
         const value = readPath(values, path);
-        if (field.isRequired) {
+        const required = (field.isRequired && !effects.hidden.has(field.fieldKey)) || effects.required.has(field.fieldKey);
+        if (required) {
             const isCheckbox = field.fieldType === 'checkbox';
             if (isCheckbox ? value !== true : isEmptyValue(value)) {
                 issues.push({ path, message: isCheckbox ? `${field.label} must be checked.` : `${field.label} is required.` });
@@ -263,6 +268,8 @@ export function validateConfiguredFields(
             if (message) issues.push({ path, message });
         }
     }
+    const flagged = new Set(issues.map((i) => i.path));
+    for (const issue of fieldRuleFormIssues(configs, module, values, effects)) if (!flagged.has(issue.path)) issues.push(issue);
     return issues;
 }
 

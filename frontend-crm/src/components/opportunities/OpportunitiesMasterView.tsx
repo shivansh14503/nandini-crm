@@ -304,6 +304,7 @@ export function OpportunitiesMasterView() {
             { header: 'Followup Type', value: (o) => o.followupType },
             { header: 'Sales Stage', value: (o) => o.salesStage },
             { header: 'Actual (Before Tax)', value: (o) => exportMoney(opportunityAmountBeforeTax(o)) },
+            { header: 'Advance Amount', value: (o) => exportMoney(o.advanceAmount) },
             { header: 'Latest Remarks', value: (o) => o.remarks },
             { header: 'Quote Sent', value: (o) => (opportunityQuoteSent(o) ? 'Yes' : 'No') },
             { header: 'Date Created', value: (o) => exportDateTime(o.createdAt) },

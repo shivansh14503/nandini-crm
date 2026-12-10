@@ -35,6 +35,8 @@ export interface OpportunityFormData {
     // Basic Details - Row 5
     type: string;
     salesStage: string;
+    /** Advance received on the deal (₹). Shown and required by the starting Field Rules at Advance Received (CRM-387). */
+    advanceAmount?: number | string | null;
 
     // Basic Details - Row 6
     leadSource: string;

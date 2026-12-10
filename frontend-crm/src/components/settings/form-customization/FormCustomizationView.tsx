@@ -10,6 +10,7 @@ import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { AppToast } from '@/components/common/AppToast';
@@ -33,6 +34,9 @@ import { FormFieldsBuilderPanel } from './FormFieldsBuilderPanel';
 import { FormLivePreviewPanel } from './FormLivePreviewPanel';
 import { RatingRulesPanel } from './RatingRulesPanel';
 import { SubmodulesPanel } from './SubmodulesPanel';
+import { FieldRulesPanel } from './FieldRulesPanel';
+import { FIELD_RULES_SETTING_KEY } from '@/lib/conditions/fieldRules';
+import { storedModuleFieldRules } from '@/utils/fieldRules';
 import { entityOfForm, orderedSubmodules, SUBMODULES_SETTING } from '@/config/relatedModules.config';
 import { ResponseRulesPanel } from './ResponseRulesPanel';
 import { opportunityResponseConfig } from '@/utils/opportunityResponseRules';
@@ -47,8 +51,8 @@ import { useLeaveGuard } from '../useLeaveGuard';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
-type BuilderView = 'dropdowns' | 'fields' | 'rules' | 'preview' | 'drawer' | 'submodules';
-const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'rules', 'preview', 'drawer', 'submodules'];
+type BuilderView = 'dropdowns' | 'fields' | 'fieldRules' | 'rules' | 'preview' | 'drawer' | 'submodules';
+const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'fieldRules', 'rules', 'preview', 'drawer', 'submodules'];
 
 /**
  * `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open
@@ -81,6 +85,8 @@ const LEAVE_DRAWER_MESSAGE = 'You have unsaved drawer layout changes. Leave with
 const VIEWS = [
     { key: 'dropdowns' as const, label: 'Dropdowns', icon: <ListAltOutlinedIcon sx={{ fontSize: 17 }} /> },
     { key: 'fields' as const, label: 'Form Fields & Sections', icon: <ViewQuiltOutlinedIcon sx={{ fontSize: 17 }} /> },
+    // When an option is picked, show / hide / require fields, fill one in, limit a dropdown or check a value (CRM-407).
+    { key: 'fieldRules' as const, label: 'Field Rules', icon: <RuleRoundedIcon sx={{ fontSize: 17 }} /> },
     // Leads: how a lead's Rating (Hot / Warm / Cold) is worked out ("Rating Rules"). Opportunities: which Customer
     // Responses each Sales Stage offers ("Response Rules").
     { key: 'rules' as const, label: 'Rating Rules', icon: <LocalFireDepartmentOutlinedIcon sx={{ fontSize: 17 }} /> },
@@ -224,20 +230,26 @@ export function FormCustomizationView() {
     /** The detail view whose sidebar the Submodules tab sets (forms without a detail view have no such tab). */
     const submodulesEntity = module && !convert ? entityOfForm(module) : null;
     const submodulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === SUBMODULES_SETTING);
+    const fieldRulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === FIELD_RULES_SETTING_KEY);
     const shownSubmodules = useMemo(
         () => (submodulesEntity && configs ? orderedSubmodules(submodulesEntity, configs).filter((s) => s.shown).length : undefined),
         [submodulesEntity, configs],
     );
     // Rating Rules, Drawer Layout and Submodules exist only on some forms: elsewhere the page shows Dropdowns instead.
     const view: BuilderView =
-        (selectedView === 'rules' && !showRules) || (selectedView === 'drawer' && !showDrawer) || (selectedView === 'submodules' && !submodulesEntity)
+        (selectedView === 'rules' && !showRules) ||
+        (selectedView === 'drawer' && !showDrawer) ||
+        (selectedView === 'submodules' && !submodulesEntity) ||
+        (selectedView === 'fieldRules' && convert)
             ? 'dropdowns'
             : selectedView;
     const changeView = (next: BuilderView) => {
         if (view === 'drawer' && next !== 'drawer' && !leaveDrawerOk()) return;
         setView(next);
     };
-    const viewItems = VIEWS.filter((v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity)).map((v) => ({
+    const viewItems = VIEWS.filter(
+        (v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity) && (v.key !== 'fieldRules' || !convert),
+    ).map((v) => ({
         ...v,
         label: v.key === 'rules' ? rulesLabel : v.label,
         count:
@@ -249,7 +261,9 @@ export function FormCustomizationView() {
                     ? fieldsCountOf(module)
                     : v.key === 'submodules'
                       ? shownSubmodules
-                      : undefined,
+                      : v.key === 'fieldRules'
+                        ? storedModuleFieldRules(configs, module).length
+                        : undefined,
         hasUnsaved:
             v.key === 'dropdowns'
                 ? viewsTouched.dropdowns
@@ -259,7 +273,9 @@ export function FormCustomizationView() {
                     ? rulesTouched
                     : v.key === 'submodules'
                       ? submodulesTouched
-                      : false,
+                      : v.key === 'fieldRules'
+                        ? fieldRulesTouched
+                        : false,
         unsavedTooltip:
             v.key === 'dropdowns'
                 ? 'Unsaved dropdown changes on this form'
@@ -267,7 +283,9 @@ export function FormCustomizationView() {
                   ? `Unsaved ${rulesLabel} changes`
                   : v.key === 'submodules'
                     ? 'Unsaved submodule changes on this form'
-                    : 'Unsaved field, section or tab changes on this form',
+                    : v.key === 'fieldRules'
+                      ? 'Unsaved field rule changes on this form'
+                      : 'Unsaved field, section or tab changes on this form',
     }));
 
     return (
@@ -497,6 +515,7 @@ export function FormCustomizationView() {
                                     <>
                                         {view === 'dropdowns' && <DropdownManagerPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />}
                                         {view === 'fields' && <FormFieldsBuilderPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} unsavedTabs={unsavedTabs} />}
+                                        {view === 'fieldRules' && <FieldRulesPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />}
                                         {view === 'rules' && showRules && module === 'opportunities' && (
                                             <ResponseRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
                                         )}

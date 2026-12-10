@@ -47,6 +47,8 @@ import { changesOnlyRuleMeta } from './formConfig.access.js';
 import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { recordLinkFor, recordLinkTargetOf, type RecordLinkSpec } from './recordLinkFields.js';
+import { assertValidFieldRules, FIELD_RULES_SETTING_KEY } from './fieldRules.setting.js';
+import type { FieldRule } from '../conditions/core/fieldRules.js';
 
 export { isFieldTombstoned };
 
@@ -677,6 +679,8 @@ export const formConfigService = {
         // Each setting belongs to the admin area of the page that edits it (the route only checks "any area"; SEC-10).
         if (!hasAdminArea(user, moduleSettingArea(module, settingKey))) throw HttpError.forbidden(ADMIN_AREA_DENIED_MESSAGE);
         const { value } = z.object({ value: schema }).parse(body);
+        // Field rules name the form's fields and options: checked against the current configuration.
+        if (settingKey === FIELD_RULES_SETTING_KEY) assertValidFieldRules(await formConfigService.getAllConfigs(true), module, value as FieldRule[]);
         const valueJson = JSON.stringify(value);
         await runInTransaction(async (tx) => {
             const where = { module_key: { module, key: settingKey } };

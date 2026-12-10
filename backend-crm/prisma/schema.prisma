@@ -915,6 +915,9 @@ model Opportunity {
   partnerCompany      String?   @db.NVarChar(200)
   type                String?   @db.NVarChar(50)
   salesStage          String    @db.NVarChar(50)
+  /// Advance received from the customer (CRM-387). Shown from Sales Stage Advance Received and checked against
+  /// Actual (Before Tax) through the opportunity form's field rules (ModuleSetting `fieldRules`, CRM-407).
+  advanceAmount       Decimal?  @db.Decimal(18, 2)
   leadSource          String?   @db.NVarChar(50)
   leadGivenBy         String?   @db.NVarChar(200)
   nextFollowupDate    DateTime? @db.Date

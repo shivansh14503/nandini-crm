@@ -1085,6 +1085,16 @@ built: no stage settings, layout or validation rules, dependent dropdowns, new f
 navigation switches, search settings, drawer footer builder or custom modules. CUS-01 Stage settings had been built
 (CRM-296, #278, #279) and was removed (CRM-301, #282); the dead menu links fix above (CRM-209) stays.
 
+- [x] Field Rules (2026-12-10, Jira CRM-407, with CRM-387 / CRM-388; the owner asked for "linkages" back): part of
+      CUS-02 Layout rules, CUS-03 Validation rules and CUS-04 Dependent dropdowns revived as one Form Builder tab on
+      every form. A rule's conditions (the shared condition engine, groups up to 3 levels) show, hide or require
+      fields, fill one in, limit a dropdown's options or check a value against another field or a fixed value. Forms,
+      the Live Preview and drawers follow them; the server checks them on every save, import and mass update. Hidden
+      fields keep their values. First use: Opportunities Advance Amount (new column), shown at Sales Stage Advance
+      Received and Closed Won, required at Advance Received, never above Actual (Before Tax). Stage order /
+      "required to enter a stage" were not brought back. Web forms and IndiaMART intake don't apply the rules (they
+      never refuse an enquiry). system-design §8.42, api-plan §2 form-configs.
+
 **Partner Companies module removed** (2026-12-08, Jira CRM-304): its pages, API (`/partner-companies`,
 `/lookups/partner-companies`, `/lookups/partner-contacts`), Form Builder form, drawer layout, roles, import / export,
 duplicate rules, mass update, leaver transfer, recycle bin, global search and seeds are gone, as is the Ticket form's

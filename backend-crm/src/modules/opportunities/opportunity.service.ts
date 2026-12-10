@@ -10,6 +10,7 @@ import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { assertHasLineItems, assertLineItemsInCategories, followsProductCategory, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, unusedProductCategories, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
+import { lineItemTotals } from '../shared/lineItemMath.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { NOT_REQUIRED_ON_CREATE } from '../form-configs/formConfig.defaults.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
@@ -197,6 +198,14 @@ export function assertPayeeBank(input: OpportunityInput): void {
     const issues = payeeBankIssues(input);
     if (issues.length) throw HttpError.badRequest(issues[0].message, issues);
 }
+/**
+ * Values the field rules read that the server works out rather than takes from the request: Actual (Before Tax) from
+ * the lines being saved, so a rule such as "Advance Amount at most Actual (Before Tax)" (CRM-388) checks the new total.
+ */
+function ruleDerivedValues(input: Pick<OpportunityInput, 'lineItems' | 'lumpSumDiscount'>): { actualBeforeTax: number } {
+    return { actualBeforeTax: lineItemTotals(input.lineItems ?? [], { lumpSumDiscount: input.lumpSumDiscount }).actualBeforeTax };
+}
+
 const PAYEE_BANK_TRIGGER_KEYS = ['commission', 'commissionAmount', 'commissionType', ...PAYEE_BANK_FIELDS.map((f) => f.key)];
 
 /**
@@ -348,7 +357,7 @@ export const opportunityService = {
         // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores neither.
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());
         applyFollowUpPlan(input, plan);
-        input.customFields = await validateModulePayload('opportunities', { ...asPayload(body), ...plan }, input.customFields, {
+        input.customFields = await validateModulePayload('opportunities', { ...asPayload(body), ...plan, ...ruleDerivedValues(input) }, input.customFields, {
             notRequired: createNotRequiredKeys(plan, input.salesStage),
             notApplicableKeys: opportunityNotApplicableKeys(input),
         });
@@ -401,7 +410,7 @@ export const opportunityService = {
             const responseRecorded = typeof patch.customerResponse === 'string' && patch.customerResponse.trim() !== '';
             const plan = planOpportunityFollowUp(input, responseRecorded, await loadResponseRules(tx), businessNow());
             applyFollowUpPlan(input, plan);
-            input.customFields = checkModulePayload(fieldConfig, { ...merged, ...plan }, input.customFields, {
+            input.customFields = checkModulePayload(fieldConfig, { ...merged, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 notRequired: clearedKeys(plan, input.salesStage),
                 notApplicableKeys: opportunityNotApplicableKeys(input),

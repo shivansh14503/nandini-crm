@@ -182,6 +182,8 @@ describe('option renames', () => {
                 update: async () => ({}),
             },
             tableFilter: { findMany: async () => [] },
+            // No stored field rules (CRM-407) to carry over.
+            moduleSetting: { findUnique: async () => null },
             async $queryRaw(query: unknown) {
                 const text = sqlText(query);
                 if (text.includes('sp_getapplock')) return [{ result: 0 }];

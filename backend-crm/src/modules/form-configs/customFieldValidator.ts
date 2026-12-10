@@ -1,7 +1,21 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { StatusCodes } from 'http-status-codes';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
+import { ENV } from '../../config/env.js';
 import { businessNow } from '../../validators/notInPast.js';
+import type { ConditionField } from '../conditions/core/conditions.js';
+import {
+    FIELD_RULES_SETTING_KEY,
+    NO_FIELD_RULE_EFFECTS,
+    conditionKeysOf,
+    fieldRuleConditionFields,
+    fieldRuleEffects,
+    fieldRuleIssues,
+    fieldRuleTargets,
+    storedFieldRules,
+    type FieldRule,
+    type RuleTargetField,
+} from '../conditions/core/fieldRules.js';
 import type { CrmModuleKey } from './formConfig.defaults.js';
 // Type-only: the service (and with it the Prisma client and env checks) is loaded on first use, so the pure checks
 // below import cleanly in unit tests.
@@ -20,6 +34,9 @@ import type { FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.se
  *    stored on the record stays valid after its option is archived, so old records remain editable.
  *  • `customFields` keys that aren't a custom field of the module are dropped. Values of archived custom fields
  *    are kept untouched (the configuration keeps archived fields so stored values still render).
+ *  • Field rules (Form Builder › Field Rules, CRM-407), the same shared engine as the form: a field a rule hides is
+ *    never required, a field a rule requires is, a limited dropdown takes only the options it offers, and a rule's
+ *    check (e.g. Advance Amount at most Actual (Before Tax)) must pass.
  *
  * Errors use the form's RHF paths (`['customFields', 'region']`, `['designation']`) so the field is highlighted.
  */
@@ -34,6 +51,8 @@ export interface ModuleFieldConfig {
     activeOptions: ReadonlyMap<string, ReadonlySet<string>>;
     /** Active options by dropdown category id: lower-cased value and label → stored value (imports match typed text). */
     optionLookup?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+    /** The form's field rules (CRM-407), with the fields their conditions test and their actions are on. */
+    fieldRules?: { rules: readonly FieldRule[]; conditionFields: readonly ConditionField[]; targets: readonly RuleTargetField[] };
 }
 
 export interface PayloadCheckOptions {
@@ -99,7 +118,12 @@ export function buildModuleFieldConfig(configs: FormConfigsPayload, module: CrmM
         for (const o of active) lookup.set(o.value.trim().toLowerCase(), o.value);
         optionLookup.set(category.id, lookup);
     }
-    return { module, fields, activeOptions, optionLookup };
+    const rules = storedFieldRules(configs.moduleSettings?.[module]?.[FIELD_RULES_SETTING_KEY]).filter((r) => r.enabled);
+    const dropdowns = configs.categories.map((c) => ({ key: c.key, options: c.options }));
+    const fieldRules = rules.length
+        ? { rules, conditionFields: fieldRuleConditionFields(fields, dropdowns), targets: fieldRuleTargets(fields, dropdowns) }
+        : undefined;
+    return { module, fields, activeOptions, optionLookup, fieldRules };
 }
 
 /**
@@ -303,6 +327,26 @@ export function checkModulePayload(
     const issues: ApiFieldError[] = [];
     const customDefs = new Map<string, FormFieldDefinitionDto>();
 
+    // Field rules see the record as the form does: built-in values at the top, custom ones under `customFields`.
+    const ruled = config.fieldRules;
+    const ruleRecord = { ...payload, customFields: input };
+    const ruleContext = { today, timeZone: ENV.BUSINESS_TIMEZONE };
+    const effects = ruleEffectsFor(config, ruleRecord, today);
+    const isCustomKey = (key: string) => config.fields.some((f) => !f.isSystem && f.fieldKey === key);
+    // What this write sets: everything on create; on updates the submitted built-in keys and the changed custom values.
+    const touches = (key: string) =>
+        !submittedKeys || (isCustomKey(key) ? submittedKeys.has(CUSTOM_FIELDS_KEY) && !sameValue(input[key], previousCustomFields?.[key]) : submittedKeys.has(key));
+    // A rule acts on a field when the write touches the field or anything the rule reads (its conditions, a compared
+    // field): a record saved before the rule existed still takes edits that leave all of them alone.
+    const touchedByRules = (key: string) =>
+        touches(key) ||
+        (ruled?.rules ?? []).some(
+            (rule) =>
+                effects.matched.has(rule.id) &&
+                rule.actions.some((a) => a.fields.includes(key)) &&
+                ([...conditionKeysOf(rule.when)].some(touches) || rule.actions.some((a) => a.fields.includes(key) && a.compareField !== undefined && touches(a.compareField))),
+        );
+
     for (const field of config.fields) {
         const isCustom = !field.isSystem;
         if (isCustom) customDefs.set(field.fieldKey, field);
@@ -315,8 +359,11 @@ export function checkModulePayload(
             (!submittedKeys || submittedKeys.has(isCustom ? CUSTOM_FIELDS_KEY : field.fieldKey)) &&
             !(!isCustom && notRequired?.has(field.fieldKey)) &&
             !(isCustom && changedCustomOnly && sameValue(value, previousCustomFields?.[field.fieldKey]));
+        // A field a rule hides is never required; one a rule requires is, when the write touches it or what the rule reads.
+        const ruleRequired = effects.required.has(field.fieldKey) && !(!isCustom && notRequired?.has(field.fieldKey)) && touchedByRules(field.fieldKey);
+        const required = (field.isRequired && requiredApplies && !effects.hidden.has(field.fieldKey)) || ruleRequired;
 
-        if (field.isRequired && requiredApplies && isMissingRequired(field, value)) {
+        if (required && isMissingRequired(field, value)) {
             issues.push({ path, message: field.fieldType === 'checkbox' ? `${field.label} must be checked.` : `${field.label} is required.` });
             continue;
         }
@@ -339,6 +386,15 @@ export function checkModulePayload(
         if (message) issues.push({ path, message });
     }
 
+    if (ruled) {
+        const flagged = new Set(issues.map((i) => i.path.join('.')));
+        const skip = (key: string) => notApplicableKeys?.has(key) === true || !touchedByRules(key);
+        for (const issue of fieldRuleIssues(ruled.rules, effects, ruleRecord, ruled.targets, ruleContext, skip)) {
+            const path = isCustomKey(issue.field) ? [CUSTOM_FIELDS_KEY, issue.field] : [issue.field];
+            if (!flagged.has(path.join('.'))) issues.push({ path, message: issue.message });
+        }
+    }
+
     throwFieldIssues(issues);
 
     const sanitized: Record<string, unknown> = {};
@@ -348,6 +404,13 @@ export function checkModulePayload(
         sanitized[key] = field.isActive ? normalizeValue(field, value) : value;
     }
     return sanitized;
+}
+
+/** What the configuration's field rules do for this record (form shape: custom values under `customFields`). */
+function ruleEffectsFor(config: ModuleFieldConfig, record: Record<string, unknown>, today = businessNow().slice(0, 10)) {
+    const ruled = config.fieldRules;
+    if (!ruled) return NO_FIELD_RULE_EFFECTS;
+    return fieldRuleEffects(ruled.rules, record, ruled.conditionFields, { today, timeZone: ENV.BUSINESS_TIMEZONE });
 }
 
 /** A required field left empty: blank, or an unchecked checkbox. */
@@ -367,8 +430,10 @@ export function missingRequiredFields(
     customFields: Record<string, unknown> | undefined,
     options: Pick<PayloadCheckOptions, 'notRequired' | 'notApplicableKeys'> = {},
 ): FormFieldDefinitionDto[] {
+    const effects = ruleEffectsFor(config, { ...payload, customFields: customFields ?? {} });
     return config.fields.filter((field) => {
-        if (!field.isRequired || !field.isActive || !field.isVisibleInForm) return false;
+        const required = (field.isRequired && !effects.hidden.has(field.fieldKey)) || effects.required.has(field.fieldKey);
+        if (!required || !field.isActive || !field.isVisibleInForm) return false;
         if (field.isSystem && (options.notRequired?.has(field.fieldKey) || options.notApplicableKeys?.has(field.fieldKey))) return false;
         return isMissingRequired(field, field.isSystem ? payload[field.fieldKey] : customFields?.[field.fieldKey]);
     });
@@ -385,9 +450,11 @@ export function configuredRequiredIssues(
     paths: Record<string, string>,
 ): ApiFieldError[] {
     const issues: ApiFieldError[] = [];
+    const effects = ruleEffectsFor(config, values);
     for (const [fieldKey, path] of Object.entries(paths)) {
         const field = config.fields.find((f) => f.isSystem && f.fieldKey === fieldKey);
-        if (!field || !field.isActive || !field.isVisibleInForm || !field.isRequired) continue;
+        const required = Boolean(field) && ((field!.isRequired && !effects.hidden.has(fieldKey)) || effects.required.has(fieldKey));
+        if (!field || !field.isActive || !field.isVisibleInForm || !required) continue;
         if (isEmptyValue(values[fieldKey])) issues.push({ path: [path], message: `${field.label} is required.` });
     }
     return issues;

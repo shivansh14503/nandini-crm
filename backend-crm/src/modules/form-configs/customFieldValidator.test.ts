@@ -365,3 +365,50 @@ describe('Customer Response on a new record (CRM-270)', () => {
         assert.throws(() => checkModulePayload(leadConfig, { customerResponse: '' }, undefined, { submittedKeys: new Set(['customerResponse']) }), HttpError);
     });
 });
+
+describe('field rules (CRM-407)', () => {
+    const stage = field({ fieldKey: 'salesStage', label: 'Sales Stage', fieldType: 'select', isSystem: true, dropdownCategoryId: 'cat-region', dropdownCategoryKey: 'region' });
+    const advance = field({ fieldKey: 'advanceAmount', label: 'Advance Amount', fieldType: 'amount', isSystem: true });
+    const before = field({ fieldKey: 'actualBeforeTax', label: 'Actual (Before Tax)', fieldType: 'amount', isSystem: true });
+    const note = field({ fieldKey: 'south_note', label: 'South Note', isRequired: true });
+    const rules = [
+        { id: 'show', name: 'Show', enabled: true, when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['South'] }] }, actions: [{ type: 'show', fields: ['advanceAmount', 'south_note'] }] },
+        { id: 'req', name: 'Require', enabled: true, when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['South'] }] }, actions: [{ type: 'require', fields: ['advanceAmount'] }] },
+        { id: 'chk', name: 'Check', enabled: true, when: { match: 'all', conditions: [] }, actions: [{ type: 'check', fields: ['advanceAmount'], op: 'lte', compareField: 'actualBeforeTax' }] },
+    ];
+    const config = (() => {
+        const payload = {
+            categories: [regionCategory],
+            fieldsByModule: { contacts: [stage, advance, before, note] },
+            moduleTabs: {},
+            moduleSettings: { contacts: { fieldRules: rules } },
+        } as unknown as FormConfigsPayload;
+        return buildModuleFieldConfig(payload, 'contacts');
+    })();
+
+    it('a hidden field is not required, even when the admin made it required', () => {
+        assert.doesNotThrow(() => checkModulePayload(config, { salesStage: 'North' }, {}));
+    });
+    it('requires the fields its rules require, and the hidden-by-default ones once shown', () => {
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { salesStage: 'South', actualBeforeTax: 500 }, {})), [
+            { path: ['advanceAmount'], message: 'Advance Amount is required.' },
+            { path: ['customFields', 'south_note'], message: 'South Note is required.' },
+        ]);
+    });
+    it('refuses a value its check fails, with the built-in value read from the record', () => {
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { salesStage: 'South', advanceAmount: '900', actualBeforeTax: 500 }, { south_note: 'x' })), [
+            { path: ['advanceAmount'], message: "Advance Amount can't be more than Actual (Before Tax)." },
+        ]);
+        assert.doesNotThrow(() => checkModulePayload(config, { salesStage: 'South', advanceAmount: '500', actualBeforeTax: 500 }, { south_note: 'x' }));
+    });
+    it('leaves updates that touch nothing the rules read alone', () => {
+        const stored = { salesStage: 'South', advanceAmount: '900', actualBeforeTax: 500, remarks: 'new' };
+        assert.doesNotThrow(() => checkModulePayload(config, stored, { south_note: 'x' }, { submittedKeys: new Set(['remarks']), previousCustomFields: { south_note: 'x' } }));
+        assert.throws(() => checkModulePayload(config, stored, { south_note: 'x' }, { submittedKeys: new Set(['salesStage']), previousCustomFields: { south_note: 'x' } }));
+    });
+    it('a stage change alone makes the rule-required field required', () => {
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { salesStage: 'South', actualBeforeTax: 500 }, { south_note: 'x' }, { submittedKeys: new Set(['salesStage']), previousCustomFields: { south_note: 'x' } })), [
+            { path: ['advanceAmount'], message: 'Advance Amount is required.' },
+        ]);
+    });
+});

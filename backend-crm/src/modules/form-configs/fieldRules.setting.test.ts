@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
+import { HttpError } from '../../utils/httpError.js';
+import { fieldRuleConditionFields, fieldRuleTargets, validateFieldRules } from '../conditions/core/fieldRules.js';
+import { DEFAULT_CATEGORIES, DEFAULT_FIELDS } from './formConfig.defaults.js';
+import { assertValidFieldRules, DEFAULT_FIELD_RULES, fieldRulesSchema } from './fieldRules.setting.js';
+import type { FormConfigsPayload } from './formConfig.service.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const MIGRATION = path.resolve(here, '../../../prisma/migrations/20270225090000_field_rules_advance_amount/migration.sql');
+
+const dropdowns = DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value })) }));
+const opportunityFields = DEFAULT_FIELDS.filter((f) => f.module === 'opportunities').map((f) => ({ ...f, isActive: true, isVisibleInForm: true }));
+
+describe('field rules setting', () => {
+    it('the starting opportunity rules are valid for the built-in opportunity form', () => {
+        const rules = fieldRulesSchema.parse(DEFAULT_FIELD_RULES.opportunities);
+        assert.deepEqual(validateFieldRules(rules, fieldRuleConditionFields(opportunityFields, dropdowns), fieldRuleTargets(opportunityFields, dropdowns)), []);
+    });
+
+    it('the migration seeds exactly the starting opportunity rules', () => {
+        const sql = readFileSync(MIGRATION, 'utf8');
+        const json = /N'opportunities', N'fieldRules', N'(.*?)', 1,/.exec(sql)?.[1];
+        assert.ok(json, 'the migration inserts the opportunity rules');
+        assert.deepEqual(JSON.parse(json.replace(/''/g, "'")), DEFAULT_FIELD_RULES.opportunities);
+    });
+
+    it('a save naming a field the form lacks is refused with the rule and its place', () => {
+        const configs = {
+            categories: DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value, label: typeof o === 'string' ? o : o.value })) })),
+            fieldsByModule: { opportunities: opportunityFields.map((f) => ({ ...f, isDeleted: false })) },
+            moduleSettings: {},
+        } as unknown as FormConfigsPayload;
+        const rules = [{ id: 'r1', name: 'Ghost', enabled: true, when: { match: 'all' as const, conditions: [] }, actions: [{ type: 'require' as const, fields: ['ghost'] }] }];
+        try {
+            assertValidFieldRules(configs, 'opportunities', rules);
+            assert.fail('expected a validation error');
+        } catch (err) {
+            assert.ok(err instanceof HttpError);
+            assert.equal(err.statusCode, 400);
+            assert.deepEqual(err.errors, [{ message: 'Ghost: "ghost" is not a field of this form.', path: ['value', '0', 'actions', '0'] }]);
+        }
+    });
+
+    it('the stored shape refuses unknown keys and actions', () => {
+        assert.equal(fieldRulesSchema.safeParse([{ id: 'a', name: 'a', enabled: true, when: { match: 'all', conditions: [] }, actions: [{ type: 'delete', fields: [] }] }]).success, false);
+        assert.equal(fieldRulesSchema.safeParse([{ id: 'a', name: 'a', enabled: true, when: { match: 'all', conditions: [] }, actions: [], extra: 1 }]).success, false);
+    });
+});

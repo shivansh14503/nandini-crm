@@ -144,6 +144,7 @@ const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
     // Referred By goes with Lead Source CA / Reference.
     leadSource: 'Reference',
     salesStage: 'Negotiation',
+    advanceAmount: 25000,
     followupType: 'Demo / Presentation',
     customerResponse: 'Interested',
     nextFollowupDate: '2026-11-28',
