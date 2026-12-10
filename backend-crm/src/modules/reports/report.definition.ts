@@ -8,12 +8,16 @@ import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSq
 /**
  * A report's definition (RPT-02, Jira CRM-314), saved as `Report.definitionJson` and sent by the builder to run:
  *
- *   table:   { kind: 'table', columns: [column key…], conditions, sortBy, sortOrder }
+ *   table:   { kind: 'table', columns: [column key…], conditions, sortBy, sortOrder, view, chart, chartBy, chartMeasure }
  *            Column keys are the export column keys (exports/exportColumns.ts): a built-in field's key,
  *            `customFields.<key>` for an admin-created field, `record.number` / `record.createdAt` / ….
- *   summary: { kind: 'summary', groups: [{ fieldKey, bucket? }] (0–2), measures: [{ fn, fieldKey }] (0–6), conditions, chart }
+ *   summary: { kind: 'summary', groups: [{ fieldKey, bucket? }] (0–2), measures: [{ fn, fieldKey }] (0–6), conditions, view, chart }
  *            Every summary counts records; a measure adds the sum / average / lowest / highest of a number field or a
  *            built-in total (`builtin.grandTotal`). A date field groups by `bucket` (day … year, default month).
+ *
+ * `view` is how the report opens (RPT-07, Jira CRM-400): its table, its chart, or both; `chart` is the chart's type.
+ * A summary's chart plots its groupings; a table report's counts its records per value of `chartBy` (a grouping, as a
+ * summary's), or totals `chartMeasure` per value. report.chart.ts works out what is drawn.
  *
  * A column, the sort, a group and a condition may also name a field of a record the module's records link to
  * (RPT-06, Jira CRM-399, report.related.ts): `rel.<link field key>.<the linked module's own key>`, e.g.
@@ -31,7 +35,11 @@ export type ReportModule = CrmModuleKey;
 export const MAX_REPORT_COLUMNS = 50;
 export const MAX_REPORT_GROUPS = 2;
 export const MAX_REPORT_MEASURES = 6;
-export const REPORT_CHARTS = ['none', 'bar', 'line', 'pie'] as const;
+export const REPORT_VIEWS = ['table', 'chart', 'both'] as const;
+export type ReportView = (typeof REPORT_VIEWS)[number];
+/** Bar lies sideways, Column stands; Stacked column splits each column by a second grouping; Number is one figure. */
+export const REPORT_CHARTS = ['bar', 'column', 'stacked', 'line', 'area', 'pie', 'donut', 'funnel', 'number'] as const;
+export type ReportChart = (typeof REPORT_CHARTS)[number];
 
 export const reportModuleSchema = z.enum(REPORT_MODULES, {
     error: `Module must be one of: ${REPORT_MODULES.join(', ')}.`,
@@ -68,6 +76,20 @@ function withConditions<T extends { conditions?: ConditionGroup | null; criteria
     return { ...rest, conditions: tree && tree.conditions.length > 0 ? tree : null };
 }
 
+/**
+ * A summary saved before chart views (RPT-07) has no `view`: its `chart: 'none'` was "table only", its Bar stood
+ * upright for a date grouping and its Pie was a ring. It opens looking as it did.
+ */
+function withView<T extends { view?: ReportView; chart: ReportChart | 'none'; groups: { bucket?: unknown }[] }>({
+    view,
+    chart,
+    ...rest
+}: T): Omit<T, 'view' | 'chart'> & { view: ReportView; chart: ReportChart } {
+    if (view) return { ...rest, view, chart: chart === 'none' ? 'bar' : chart };
+    if (chart === 'none') return { ...rest, view: 'table', chart: 'bar' };
+    return { ...rest, view: 'both', chart: chart === 'pie' ? 'donut' : chart === 'bar' && rest.groups[0]?.bucket ? 'column' : chart };
+}
+
 export const tableDefinitionSchema = z
     .object({
         kind: z.literal('table'),
@@ -80,6 +102,12 @@ export const tableDefinitionSchema = z
         /** A column key; empty = newest first. */
         sortBy: fieldKey.nullish(),
         sortOrder: z.enum(['asc', 'desc']).default('desc'),
+        view: z.enum(REPORT_VIEWS).default('table'),
+        chart: z.enum(REPORT_CHARTS).default('bar'),
+        /** What the chart counts the records by; none = no chart (but a Number). */
+        chartBy: groupSchema.nullish().transform((v) => v ?? null),
+        /** What the chart totals per value; none = the number of records. */
+        chartMeasure: measureSchema.nullish().transform((v) => v ?? null),
     })
     .transform(withConditions);
 
@@ -89,9 +117,11 @@ export const summaryDefinitionSchema = z
         groups: z.array(groupSchema).max(MAX_REPORT_GROUPS, { message: `Group by at most ${MAX_REPORT_GROUPS} fields.` }).default([]),
         measures: z.array(measureSchema).max(MAX_REPORT_MEASURES, { message: `A report can show at most ${MAX_REPORT_MEASURES} totals.` }).default([]),
         ...filterShape,
-        chart: z.enum(REPORT_CHARTS).default('bar'),
+        view: z.enum(REPORT_VIEWS).optional(),
+        chart: z.enum([...REPORT_CHARTS, 'none']).default('bar'),
     })
-    .transform(withConditions);
+    .transform(withConditions)
+    .transform(withView);
 
 export const reportDefinitionSchema = z.discriminatedUnion('kind', [tableDefinitionSchema, summaryDefinitionSchema]);
 export type ReportDefinition = z.infer<typeof reportDefinitionSchema>;

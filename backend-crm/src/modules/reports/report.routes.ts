@@ -12,8 +12,9 @@ import { reportIdParamSchema, reportModuleParamSchema, reportService } from './r
  * lets the user view.
  *   GET    /catalog/:module   → { related, columns, groupBy, measures }  (with the fields of the linked modules the
  *                             role can view, RPT-06)                                   403 (no View)
- *   POST   /run               { module, definition, page?, limit? } → TableReportResult | SummaryReportResult   400 · 403
- *   POST   /export            { module, definition, format: csv | xlsx, name? } → the file (X-Export-Rows / -Total /
+ *   POST   /run               { module, definition, page?, limit?, drill? } → TableReportResult | SummaryReportResult   400 · 403
+ *                             (`drill`, RPT-07: a table report's records behind one mark of a chart)
+ *   POST   /export            { module, definition, format: csv | xlsx | pdf, name? } → the file (X-Export-Rows / -Total /
  *                             -Limited-By headers)                                     400 · 403 (no Export)
  *   GET    /share-roles       → [{ id, name }]  (roles a report can be shared with)
  *   GET    /standard          → [{ id, name, description, module, definition }]  (RPT-03, modules the user can view)

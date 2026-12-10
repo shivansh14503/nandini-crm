@@ -10,7 +10,15 @@ export type ReportModule = CrmModuleKey;
 export type ReportKind = 'table' | 'summary';
 export type DateBucket = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'due';
 export type MeasureFn = 'sum' | 'avg' | 'min' | 'max';
-export type ReportChart = 'none' | 'bar' | 'line' | 'pie';
+/** How a report opens (RPT-07, Jira CRM-400): its table, its chart, or the chart above the table. */
+export type ReportView = 'table' | 'chart' | 'both';
+export type ReportChart = 'bar' | 'column' | 'stacked' | 'line' | 'area' | 'pie' | 'donut' | 'funnel' | 'number';
+
+export const REPORT_VIEWS: { value: ReportView; label: string }[] = [
+    { value: 'table', label: 'Table' },
+    { value: 'chart', label: 'Chart' },
+    { value: 'both', label: 'Both' },
+];
 
 export const DATE_BUCKETS: { value: DateBucket; label: string }[] = [
     { value: 'day', label: 'Day' },
@@ -31,11 +39,17 @@ export const MEASURE_FNS: { value: MeasureFn; label: string }[] = [
     { value: 'max', label: 'Highest' },
 ];
 
+/** The chart types, in the picker's order (backend REPORT_CHARTS / CHART_LABELS). */
 export const REPORT_CHARTS: { value: ReportChart; label: string }[] = [
     { value: 'bar', label: 'Bar' },
+    { value: 'column', label: 'Column' },
+    { value: 'stacked', label: 'Stacked column' },
     { value: 'line', label: 'Line' },
+    { value: 'area', label: 'Area' },
     { value: 'pie', label: 'Pie' },
-    { value: 'none', label: 'No chart' },
+    { value: 'donut', label: 'Donut' },
+    { value: 'funnel', label: 'Funnel' },
+    { value: 'number', label: 'Number' },
 ];
 
 /** Backend limits (report.definition.ts). */
@@ -66,6 +80,12 @@ export interface TableDefinition {
     /** A column key; empty = newest first. */
     sortBy?: string | null;
     sortOrder: 'asc' | 'desc';
+    view: ReportView;
+    chart: ReportChart;
+    /** What the chart counts the records by (a grouping, as a summary's); null = no chart, but a Number. */
+    chartBy: SummaryGroup | null;
+    /** What the chart totals per value; null = the number of records. */
+    chartMeasure: SummaryMeasure | null;
 }
 
 export interface SummaryGroup {
@@ -84,7 +104,16 @@ export interface SummaryDefinition {
     groups: SummaryGroup[];
     measures: SummaryMeasure[];
     conditions: ReportConditions;
+    view: ReportView;
     chart: ReportChart;
+}
+
+/**
+ * One mark of a chart to list the records of (RPT-07): a grouping and the value its records have, as a summary's row
+ * keys it ('' = the empty group). A table run takes one per grouping of the chart.
+ */
+export interface ReportDrillMark extends SummaryGroup {
+    value: string;
 }
 
 export type ReportDefinition = TableDefinition | SummaryDefinition;

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
 import { inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { chartSummary } from '@/components/reports/reportChart';
 import { fieldLabelSx, hintSx } from '@/components/reports/reportUi';
 import { useReports, useStandardReports } from '@/hooks/queries/useReports';
 import { moduleNavLabel } from '@/types/formConfig.types';
@@ -21,7 +22,7 @@ interface ReportOption {
     module: ReportModule;
     kind: ReportKind;
     chart: ReportChart | null;
-    /** A summary with a grouping can chart. */
+    /** The report has something to chart: a summary, or a table report with "Chart by". */
     chartable: boolean;
     group: string;
 }
@@ -60,8 +61,8 @@ export function WidgetDialog({
                 name: r.name,
                 module: r.module,
                 kind: r.definition.kind,
-                chart: r.definition.kind === 'summary' ? r.definition.chart : null,
-                chartable: r.definition.kind === 'summary' && r.definition.groups.length > 0,
+                chart: chartSummary(r.definition)?.chart ?? null,
+                chartable: chartSummary(r.definition) !== null,
                 group: 'Standard reports',
             })),
             ...(saved.data ?? []).flatMap((r) =>
@@ -73,8 +74,8 @@ export function WidgetDialog({
                               name: r.name,
                               module: r.module,
                               kind: r.definition.kind,
-                              chart: r.definition.kind === 'summary' ? r.definition.chart : null,
-                              chartable: r.definition.kind === 'summary' && r.definition.groups.length > 0,
+                              chart: chartSummary(r.definition)?.chart ?? null,
+                              chartable: chartSummary(r.definition) !== null,
                               group: 'Saved reports',
                           },
                       ]

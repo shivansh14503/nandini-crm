@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportService } from '@/services/report.service';
-import type { ReportDefinition, ReportDto, ReportModule, ReportUpdateInput } from '@/types/report.types';
+import type { ReportDefinition, ReportDrillMark, ReportDto, ReportModule, ReportUpdateInput } from '@/types/report.types';
 
 /** The Reports page (RPT-02, Jira CRM-314). */
 
@@ -35,11 +35,14 @@ export function useReportShareRoles(enabled: boolean) {
     return useQuery({ queryKey: ['report-share-roles'], queryFn: () => reportService.shareRoles(), enabled, staleTime: 5 * 60_000 });
 }
 
-/** Runs a definition (a page of a table report, or a whole summary); null definition = nothing to run yet. */
-export function useReportRun(module: ReportModule, definition: ReportDefinition | null, page: number, limit: number) {
+/**
+ * Runs a definition (a page of a table report, or a whole summary); null definition = nothing to run yet. `drill`
+ * narrows a table report to the records behind those marks of a chart (RPT-07).
+ */
+export function useReportRun(module: ReportModule, definition: ReportDefinition | null, page: number, limit: number, drill?: ReportDrillMark[]) {
     return useQuery({
-        queryKey: ['report-run', module, definition, definition?.kind === 'table' ? page : 1, limit],
-        queryFn: ({ signal }) => reportService.run({ module, definition: definition!, page, limit }, signal),
+        queryKey: ['report-run', module, definition, definition?.kind === 'table' ? page : 1, limit, drill ?? null],
+        queryFn: ({ signal }) => reportService.run({ module, definition: definition!, page, limit, ...(drill?.length ? { drill } : {}) }, signal),
         enabled: Boolean(definition),
         placeholderData: keepPreviousData,
         staleTime: 15_000,

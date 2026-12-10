@@ -41,7 +41,10 @@ export interface SummaryMeasureColumn {
 }
 
 /** The groups and totals of a definition the module still has (unknown ones are dropped, as missing columns are). */
-export function summaryColumns(definition: SummaryDefinition, catalog: ReportCatalog): { groups: SummaryGroupColumn[]; measures: SummaryMeasureColumn[] } {
+export function summaryColumns(
+    definition: { groups: readonly SummaryDefinition['groups'][number][]; measures: readonly SummaryDefinition['measures'][number][] },
+    catalog: Pick<ReportCatalog, 'groupBy' | 'measures'>,
+): { groups: SummaryGroupColumn[]; measures: SummaryMeasureColumn[] } {
     const groupOptions = new Map(catalog.groupBy.map((o) => [o.key, o]));
     const measureOptions = new Map(catalog.measures.map((o) => [o.key, o]));
     const groups: SummaryGroupColumn[] = [];
@@ -58,6 +61,20 @@ export function summaryColumns(definition: SummaryDefinition, catalog: ReportCat
         measures.push({ key, fn: m.fn, fieldKey: option.key, label: `${MEASURE_FN_LABELS[m.fn]} of ${option.label}`, money: option.money });
     }
     return { groups, measures };
+}
+
+/**
+ * The marks of a chart a run drills into (RPT-07), as the list engine matches them: each a grouping the reader's catalog
+ * offers (a date by the period a summary would key it by) and the value its records have. Null when a grouping isn't
+ * offered (any more), or is named twice.
+ */
+export function drillMarks(
+    drill: readonly { fieldKey: string; bucket?: DateBucket; value: string }[],
+    catalog: Pick<ReportCatalog, 'groupBy' | 'measures'>,
+): { group: { fieldKey: string; bucket?: DateBucket }; value: string }[] | null {
+    const { groups } = summaryColumns({ groups: drill, measures: [] }, catalog);
+    if (groups.length !== drill.length) return null;
+    return groups.map((g, i) => ({ group: { fieldKey: g.fieldKey, ...(g.bucket ? { bucket: g.bucket } : {}) }, value: drill[i].value }));
 }
 
 /** How a group's stored values read. */

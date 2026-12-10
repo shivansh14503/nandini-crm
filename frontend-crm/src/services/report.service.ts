@@ -1,5 +1,15 @@
 import type { ApiResponse } from '../types/api.types';
-import type { ReportCatalog, ReportCreateInput, ReportDefinition, ReportDto, ReportModule, ReportResult, ReportUpdateInput, StandardReportDto } from '../types/report.types';
+import type {
+    ReportCatalog,
+    ReportCreateInput,
+    ReportDefinition,
+    ReportDrillMark,
+    ReportDto,
+    ReportModule,
+    ReportResult,
+    ReportUpdateInput,
+    StandardReportDto,
+} from '../types/report.types';
 import { apiClient } from './apiClient';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import type { ExportFileFormat, ExportFileResult } from './listQuery.service';
@@ -14,7 +24,8 @@ const EXPORT_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const reportService = {
     catalog: async (module: ReportModule): Promise<ReportCatalog> => (await apiClient.get<ApiResponse<ReportCatalog>>(`${BASE}/catalog/${encodeURIComponent(module)}`)).data,
-    run: async (body: { module: ReportModule; definition: ReportDefinition; page?: number; limit?: number }, signal?: AbortSignal): Promise<ReportResult> =>
+    /** Runs a definition; with `drill`, a table report lists only the records behind those marks of a chart. */
+    run: async (body: { module: ReportModule; definition: ReportDefinition; page?: number; limit?: number; drill?: ReportDrillMark[] }, signal?: AbortSignal): Promise<ReportResult> =>
         (await apiClient.post<ApiResponse<ReportResult>>(`${BASE}/run`, body, { signal })).data,
     /** The report as a CSV / Excel / PDF file (needs Export on the module; capped like a list export, a PDF at 2,000 records). */
     export: async (body: { module: ReportModule; definition: ReportDefinition; format: ReportExportFormat; name?: string }): Promise<ExportFileResult> => {

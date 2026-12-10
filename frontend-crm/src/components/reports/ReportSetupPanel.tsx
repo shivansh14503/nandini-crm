@@ -17,13 +17,15 @@ import {
     type MeasureFn,
     type ReportCatalog,
     type ReportChart,
+    type ReportDefinition,
     type ReportFieldOption,
     type SummaryDefinition,
     type TableDefinition,
 } from '@/types/report.types';
+import { chartProblem, chartShape, chartSummary } from './reportChart';
 import { DATE_TYPES, fieldLabelSx, hintSx } from './reportUi';
 
-/** The setup of a table or summary report (RPT-02): columns and sort, or groups, totals and chart. */
+/** The setup of a table or summary report (RPT-02): columns and sort, or groups and totals; and its chart (RPT-07). */
 
 const removeButtonSx = {
     color: 'var(--mui-palette-text-muted)',
@@ -214,24 +216,15 @@ export function SummarySetup({ catalog, definition, onChange }: { catalog: Repor
                                     />
                                 </Box>
                                 {isDate && (
-                                    <TextField
-                                        select
-                                        size="small"
+                                    <BucketSelect
+                                        label="Group dates by"
                                         value={g.bucket ?? 'month'}
-                                        onChange={(e) => {
+                                        onChange={(bucket) => {
                                             const groups = [...definition.groups];
-                                            groups[i] = { ...g, bucket: e.target.value as DateBucket };
+                                            groups[i] = { ...g, bucket };
                                             onChange({ ...definition, groups });
                                         }}
-                                        sx={{ ...inputSx, flex: '0 0 132px', minWidth: 0 }}
-                                        slotProps={{ htmlInput: { 'aria-label': 'Group dates by' }, select: { renderValue: (v) => (v === 'due' ? 'Due' : `By ${String(v)}`) } }}
-                                    >
-                                        {DATE_BUCKETS.map((b) => (
-                                            <MenuItem key={b.value} value={b.value}>
-                                                {b.value === 'due' ? b.label : `By ${b.label.toLowerCase()}`}
-                                            </MenuItem>
-                                        ))}
-                                    </TextField>
+                                    />
                                 )}
                                 <Tooltip title="Remove grouping">
                                     <IconButton size="small" aria-label="Remove grouping" onClick={() => setGroup(i, null)} sx={removeButtonSx}>
@@ -311,8 +304,52 @@ export function SummarySetup({ catalog, definition, onChange }: { catalog: Repor
                 </Box>
             </Box>
 
+        </Box>
+    );
+}
+
+/** How a date grouping's period reads in its picker. */
+function BucketSelect({ value, onChange, label }: { value: DateBucket; onChange: (bucket: DateBucket) => void; label: string }) {
+    return (
+        <TextField
+            select
+            size="small"
+            value={value}
+            onChange={(e) => onChange(e.target.value as DateBucket)}
+            sx={{ ...inputSx, flex: '0 0 132px', minWidth: 0 }}
+            slotProps={{ htmlInput: { 'aria-label': label }, select: { renderValue: (v) => (v === 'due' ? 'Due' : `By ${String(v)}`) } }}
+        >
+            {DATE_BUCKETS.map((b) => (
+                <MenuItem key={b.value} value={b.value}>
+                    {b.value === 'due' ? b.label : `By ${b.label.toLowerCase()}`}
+                </MenuItem>
+            ))}
+        </TextField>
+    );
+}
+
+/**
+ * A report's chart (RPT-07): its type, with the types the data doesn't fit greyed out and the reason under each; and
+ * for a table report what the chart counts its records by ("Chart By") and what it totals.
+ */
+export function ChartSetup({ catalog, definition, onChange }: { catalog: ReportCatalog; definition: ReportDefinition; onChange: (definition: ReportDefinition) => void }) {
+    const table = definition.kind === 'table' ? definition : null;
+    const shape = chartShape(table ? { groups: table.chartBy ? [table.chartBy] : [], measures: table.chartMeasure ? [table.chartMeasure] : [] } : chartSummary(definition));
+    const problemOf = (chart: ReportChart): string | null => {
+        const problem = chartProblem(chart, shape);
+        if (!problem || !table) return problem;
+        const label = REPORT_CHARTS.find((c) => c.value === chart)?.label ?? chart;
+        if (chart === 'stacked') return `${label} needs a summary report with two groupings.`;
+        return shape.groups < 1 ? `${label} needs a Chart By field.` : problem;
+    };
+    const problem = problemOf(definition.chart);
+    const byType = table?.chartBy ? (catalog.groupBy.find((g) => g.key === table.chartBy?.fieldKey)?.type ?? '') : '';
+    const firstMeasure = catalog.measures[0];
+
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <Box>
-                <Typography sx={fieldLabelSx}>Chart</Typography>
+                <Typography sx={fieldLabelSx}>Chart Type</Typography>
                 <TextField
                     select
                     fullWidth
@@ -320,16 +357,98 @@ export function SummarySetup({ catalog, definition, onChange }: { catalog: Repor
                     value={definition.chart}
                     onChange={(e) => onChange({ ...definition, chart: e.target.value as ReportChart })}
                     sx={inputSx}
-                    slotProps={{ htmlInput: { 'aria-label': 'Chart' } }}
+                    slotProps={{ htmlInput: { 'aria-label': 'Chart type' }, select: { renderValue: (v) => REPORT_CHARTS.find((c) => c.value === v)?.label ?? String(v) } }}
                 >
-                    {REPORT_CHARTS.map((c) => (
-                        <MenuItem key={c.value} value={c.value}>
-                            {c.label}
-                        </MenuItem>
-                    ))}
+                    {REPORT_CHARTS.map((c) => {
+                        const why = problemOf(c.value);
+                        return (
+                            <MenuItem
+                                key={c.value}
+                                value={c.value}
+                                disabled={Boolean(why) && c.value !== definition.chart}
+                                // A type that doesn't fit stays readable: its name greys out and the reason sits under it.
+                                sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', whiteSpace: 'normal', '&.Mui-disabled': { opacity: 1 } }}
+                            >
+                                <Box component="span" sx={why ? { color: 'var(--mui-palette-text-muted)' } : undefined}>
+                                    {c.label}
+                                </Box>
+                                {why && (
+                                    <Box component="span" sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                        {why}
+                                    </Box>
+                                )}
+                            </MenuItem>
+                        );
+                    })}
                 </TextField>
-                <Typography sx={{ ...hintSx, mt: 0.5 }}>The chart plots the first grouping, by the first total (or the number of records when there is none).</Typography>
+                {problem && (
+                    <Typography sx={{ ...hintSx, mt: 0.5 }}>
+                        {problem} {shape.groups > 0 ? 'Until then the chart is drawn as bars.' : table ? 'Until then the report shows its table.' : 'Until then the report shows one figure.'}
+                    </Typography>
+                )}
             </Box>
+
+            {table ? (
+                <>
+                    <Box>
+                        <Typography sx={fieldLabelSx}>Chart By</Typography>
+                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', minWidth: 0, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
+                            <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
+                                <FieldPicker
+                                    label="Chart by"
+                                    placeholder="Pick a field…"
+                                    options={catalog.groupBy}
+                                    value={table.chartBy?.fieldKey ?? null}
+                                    onChange={(key) => {
+                                        const type = catalog.groupBy.find((g) => g.key === key)?.type ?? '';
+                                        onChange({ ...table, chartBy: key ? { fieldKey: key, ...(DATE_TYPES.has(type) ? { bucket: table.chartBy?.bucket ?? 'month' } : {}) } : null });
+                                    }}
+                                />
+                            </Box>
+                            {table.chartBy && DATE_TYPES.has(byType) && (
+                                <BucketSelect label="Chart dates by" value={table.chartBy.bucket ?? 'month'} onChange={(bucket) => onChange({ ...table, chartBy: { ...table.chartBy!, bucket } })} />
+                            )}
+                        </Box>
+                        <Typography sx={{ ...hintSx, mt: 0.5 }}>The chart counts the report&apos;s records for each value of this field. The table stays one line per record.</Typography>
+                    </Box>
+                    <Box>
+                        <Typography sx={fieldLabelSx}>Chart Total</Typography>
+                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', minWidth: 0, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
+                            <TextField
+                                select
+                                size="small"
+                                value={table.chartMeasure?.fn ?? ''}
+                                onChange={(e) => {
+                                    const fn = e.target.value as MeasureFn | '';
+                                    onChange({ ...table, chartMeasure: fn && firstMeasure ? { fn, fieldKey: table.chartMeasure?.fieldKey ?? firstMeasure.key } : null });
+                                }}
+                                sx={{ ...inputSx, flex: table.chartMeasure ? '0 0 116px' : '1 1 180px', minWidth: 0 }}
+                                slotProps={{ select: { displayEmpty: true }, htmlInput: { 'aria-label': 'Chart total' } }}
+                            >
+                                <MenuItem value="">Number of records</MenuItem>
+                                {firstMeasure &&
+                                    MEASURE_FNS.map((f) => (
+                                        <MenuItem key={f.value} value={f.value}>
+                                            {f.label} of
+                                        </MenuItem>
+                                    ))}
+                            </TextField>
+                            {table.chartMeasure && (
+                                <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
+                                    <FieldPicker
+                                        label="Chart total of"
+                                        options={catalog.measures}
+                                        value={table.chartMeasure.fieldKey}
+                                        onChange={(key) => key && onChange({ ...table, chartMeasure: { ...table.chartMeasure!, fieldKey: key } })}
+                                    />
+                                </Box>
+                            )}
+                        </Box>
+                    </Box>
+                </>
+            ) : (
+                <Typography sx={hintSx}>The chart plots the first grouping, by the first total (or the number of records when there is none). A stacked column splits each column by the second grouping.</Typography>
+            )}
         </Box>
     );
 }

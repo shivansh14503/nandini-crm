@@ -6,6 +6,7 @@ import { Alert, Box, CircularProgress, IconButton, Tooltip, Typography } from '@
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { errorMessage, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { SummaryChart, SummaryTableView, TableResultView } from '@/components/reports/ReportResults';
+import { chartDrawn, chartShape } from '@/components/reports/reportChart';
 import { formatMeasure, hintSx } from '@/components/reports/reportUi';
 import { ROUTES } from '@/config/constants';
 import { useWidgetRun } from '@/hooks/queries/useDashboards';
@@ -16,8 +17,9 @@ import type { ReportResult } from '@/types/report.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 
 /**
- * One dashboard widget (RPT-01): runs its report as the viewer and shows it as a number, a chart or a list. A chart
- * of a report with nothing to chart (a table, or a summary without a grouping) falls back to its list or number.
+ * One dashboard widget (RPT-01): runs its report as the viewer and shows it as a number, a chart (the report's own
+ * chart type, RPT-07) or a list. A chart of a report with nothing to chart (a table report without "Chart by", or a
+ * summary without a grouping) falls back to its list or number.
  */
 
 /** Grid columns (of 12) a widget spans: one column on phones, two on tablets, its own width on a laptop. */
@@ -65,8 +67,8 @@ function WidgetBody({ widget, result }: { widget: WidgetDto; result: ReportResul
         );
     }
     if (widget.view === 'chart') {
-        if (result.groups.length === 0) return <NumberView result={result} />;
-        const chart = widget.report?.chart && widget.report.chart !== 'none' ? widget.report.chart : 'bar';
+        const chart = widget.report?.chart ?? 'bar';
+        if (chartDrawn(chart, chartShape(result)) === 'number') return <NumberView result={result} />;
         return <SummaryChart result={result} chart={chart} caption={false} />;
     }
     return (

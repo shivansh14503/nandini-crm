@@ -42,7 +42,7 @@ export interface WidgetReport {
     name: string;
     module: ReportModule;
     kind: ReportKind;
-    /** A summary's chart ('none' when it has none); null for a table report. */
+    /** The type of the report's chart; null when it has nothing to plot (a table report without "Chart by"). */
     chart: ReportChart | null;
 }
 

@@ -3,8 +3,8 @@ import { describe, it } from 'node:test';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { reportCatalog, sortKeyOf } from './report.catalog.js';
 import { reportDefinitionSchema, type SummaryDefinition } from './report.definition.js';
-import { EMPTY_GROUP_LABEL, groupLabeler, measureCell, orderSummaryRows, summaryColumns, summaryFileRows } from './report.run.js';
-import { unknownDefinitionKeys } from './report.service.js';
+import { drillMarks, EMPTY_GROUP_LABEL, groupLabeler, measureCell, orderSummaryRows, summaryColumns, summaryFileRows } from './report.run.js';
+import { reportRunSchema, unknownDefinitionKeys } from './report.service.js';
 
 /** RPT-02 (Jira CRM-314): what reports offer, how definitions parse, and how summary rows read. */
 
@@ -128,7 +128,7 @@ describe('reportDefinitionSchema', () => {
 
     it('reads a summary report with defaults and refuses too many groups', () => {
         const def = reportDefinitionSchema.parse({ kind: 'summary' });
-        assert.deepEqual(def, { kind: 'summary', groups: [], measures: [], chart: 'bar', conditions: null });
+        assert.deepEqual(def, { kind: 'summary', groups: [], measures: [], view: 'both', chart: 'bar', conditions: null });
         assert.throws(() =>
             reportDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: 'a' }, { fieldKey: 'b' }, { fieldKey: 'c' }] }),
         );
@@ -161,11 +161,51 @@ describe('reportDefinitionSchema', () => {
 
     it('names the keys a module no longer has', () => {
         const catalog = reportCatalog(configs, 'quotations');
-        assert.deepEqual(unknownDefinitionKeys({ kind: 'table', columns: ['quoteStage', 'gone'], sortBy: 'old', sortOrder: 'asc', conditions: null }, catalog), ['gone', 'old']);
+        const table = reportDefinitionSchema.parse({ kind: 'table', columns: ['quoteStage', 'gone'], sortBy: 'old', sortOrder: 'asc' });
+        assert.deepEqual(unknownDefinitionKeys(table, catalog), ['gone', 'old']);
+        const summary = reportDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: 'productCategory' }], measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }] });
+        assert.deepEqual(unknownDefinitionKeys(summary, catalog), ['productCategory']);
+        // A table report's "Chart by" and its total are checked like a summary's grouping and total.
+        const charted = (by: string, total: string) =>
+            reportDefinitionSchema.parse({ kind: 'table', columns: ['quoteStage'], chartBy: { fieldKey: by }, chartMeasure: { fn: 'sum', fieldKey: total } });
+        assert.deepEqual(unknownDefinitionKeys(charted('nope', 'builtin.nothing'), catalog), ['nope', 'builtin.nothing']);
+        assert.deepEqual(unknownDefinitionKeys(charted('quoteStage', 'builtin.grandTotal'), catalog), []);
+    });
+});
+
+describe('chart drill-down (RPT-07)', () => {
+    const definition = { kind: 'table', columns: ['quoteStage'] };
+
+    it('takes at most one mark per grouping', () => {
+        assert.deepEqual(reportRunSchema.parse({ module: 'quotations', definition }).drill, []);
+        const marks = [
+            { fieldKey: 'quoteStage', value: 'Draft' },
+            { fieldKey: 'validTill', bucket: 'quarter', value: '' },
+        ];
+        assert.deepEqual(reportRunSchema.parse({ module: 'quotations', definition, drill: marks }).drill, marks);
+        assert.throws(() => reportRunSchema.parse({ module: 'quotations', definition, drill: [...marks, { fieldKey: 'x', value: '' }] }));
+        assert.throws(() => reportRunSchema.parse({ module: 'quotations', definition, drill: [{ fieldKey: 'validTill', bucket: 'decade', value: '' }] }));
+        assert.throws(() => reportRunSchema.parse({ module: 'quotations', definition, drill: [{ fieldKey: 'quoteStage' }] }));
+    });
+
+    it('keys each mark as a summary keys its grouping, and refuses a grouping the module does not offer', () => {
+        const catalog = reportCatalog(configs, 'quotations');
         assert.deepEqual(
-            unknownDefinitionKeys({ kind: 'summary', groups: [{ fieldKey: 'productCategory' }], measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }], chart: 'bar', conditions: null }, catalog),
-            ['productCategory'],
+            drillMarks(
+                [
+                    { fieldKey: 'quoteStage', bucket: 'year', value: 'Draft' },
+                    { fieldKey: 'validTill', value: '2026-12' },
+                ],
+                catalog,
+            ),
+            [
+                // A dropdown has no period; a date without one is by month.
+                { group: { fieldKey: 'quoteStage' }, value: 'Draft' },
+                { group: { fieldKey: 'validTill', bucket: 'month' }, value: '2026-12' },
+            ],
         );
+        assert.equal(drillMarks([{ fieldKey: 'gone', value: 'x' }], catalog), null);
+        assert.equal(drillMarks([{ fieldKey: 'quoteStage', value: 'a' }, { fieldKey: 'quoteStage', value: 'b' }], catalog), null);
     });
 });
 
@@ -179,6 +219,7 @@ describe('summaryColumns', () => {
                 { fn: 'sum', fieldKey: 'builtin.grandTotal' },
                 { fn: 'avg', fieldKey: 'budget' },
             ],
+            view: 'both',
             chart: 'bar',
             conditions: null,
         };

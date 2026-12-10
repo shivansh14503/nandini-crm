@@ -35,10 +35,20 @@ export function defaultDefinition(kind: ReportKind, catalog: ReportCatalog): Rep
     if (kind === 'table') {
         const number = catalog.columns.find((c) => c.key === 'record.number');
         const fields = catalog.columns.filter((c) => c.group !== 'Record' && !c.link).slice(0, number ? DEFAULT_TABLE_COLUMNS - 1 : DEFAULT_TABLE_COLUMNS);
-        return { kind: 'table', columns: [...(number ? [number.key] : []), ...fields.map((c) => c.key)], conditions: null, sortBy: null, sortOrder: 'desc' };
+        return {
+            kind: 'table',
+            columns: [...(number ? [number.key] : []), ...fields.map((c) => c.key)],
+            conditions: null,
+            sortBy: null,
+            sortOrder: 'desc',
+            view: 'table',
+            chart: 'bar',
+            chartBy: null,
+            chartMeasure: null,
+        };
     }
     const firstDropdown = catalog.groupBy.find((g) => g.type === 'select' && !g.link);
-    return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], conditions: null, chart: 'bar' };
+    return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], conditions: null, view: 'both', chart: 'bar' };
 }
 
 /** The definition with the report's condition groups (an empty tree = every record), as it is run and saved. */
@@ -53,10 +63,12 @@ export function definitionKey(definition: ReportDefinition | null | undefined): 
     const criteria = definition.conditions?.conditions.length ? sortKeys(definition.conditions) : null;
     if (definition.kind === 'table') {
         const d: TableDefinition = definition;
-        return JSON.stringify(['table', d.columns, criteria, d.sortBy ?? null, d.sortOrder]);
+        const chartBy = d.chartBy ? [d.chartBy.fieldKey, d.chartBy.bucket ?? null] : null;
+        const chartMeasure = d.chartMeasure ? [d.chartMeasure.fn, d.chartMeasure.fieldKey] : null;
+        return JSON.stringify(['table', d.columns, criteria, d.sortBy ?? null, d.sortOrder, d.view, d.chart, chartBy, chartMeasure]);
     }
     const d: SummaryDefinition = definition;
-    return JSON.stringify(['summary', d.groups.map((g) => [g.fieldKey, g.bucket ?? null]), d.measures.map((m) => [m.fn, m.fieldKey]), criteria, d.chart]);
+    return JSON.stringify(['summary', d.groups.map((g) => [g.fieldKey, g.bucket ?? null]), d.measures.map((m) => [m.fn, m.fieldKey]), criteria, d.view, d.chart]);
 }
 
 function sortKeys(value: unknown): unknown {

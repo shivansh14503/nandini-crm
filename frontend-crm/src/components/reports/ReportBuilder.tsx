@@ -8,6 +8,7 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
+import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
 import { SectionCard } from '@/components/forms';
@@ -21,26 +22,29 @@ import { exportCutNote } from '@/services/listQuery.service';
 import { reportService, type ReportExportFormat } from '@/services/report.service';
 import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import { validateConditions } from '@/lib/conditions/conditions';
-import type { ReportConditions, ReportDefinition, ReportDto, ReportKind, ReportModule, SummaryDefinition, SummaryReportResult, TableDefinition } from '@/types/report.types';
+import { REPORT_VIEWS, type ReportConditions, type ReportDefinition, type ReportDto, type ReportKind, type ReportModule, type SummaryDefinition, type TableDefinition } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
 import { ConditionSummary, ReportConditionsDialog, useReportConditionFields } from './ReportConditions';
-import { SummaryChart, SummaryTableView, TableResultView } from './ReportResults';
-import { SummarySetup, TableSetup } from './ReportSetupPanel';
+import { ReportDrillDialog } from './ReportDrillDialog';
+import { SummaryChart, SummaryTableView, TableResultView, type ChartDrill } from './ReportResults';
+import { ChartSetup, SummarySetup, TableSetup } from './ReportSetupPanel';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
 import { ScheduleButton } from './schedules/ScheduleButton';
+import { chartSummary, dataDefinition, reportParts } from './reportChart';
 import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withConditions } from './reportUi';
 
 /**
- * The report builder (RPT-02, Jira CRM-314): pick a module, a table (columns, sort) or a summary (groups, totals,
- * chart), narrow the records with condition groups (AND / OR, RPT-05), and see the result as you go. Save it (shared with
+ * The report builder (RPT-02, Jira CRM-314): pick a module, a table (columns, sort) or a summary (groups, totals),
+ * narrow the records with condition groups (AND / OR, RPT-05), and see the result as you go: its table, its chart or
+ * both (RPT-07), where a mark of the chart opens the records behind it. Save it (shared with
  * roles, read only for them), save a copy, export it to CSV / Excel, or delete it. Runs and exports go through the
  * server, so a reader only ever sees the records their role lets them view.
  */
 
 const RUN_DEBOUNCE_MS = 400;
 
-type Dialog = { kind: 'create' } | { kind: 'copy' } | { kind: 'details' } | { kind: 'delete' } | { kind: 'conditions' } | null;
+type Dialog = { kind: 'create' } | { kind: 'copy' } | { kind: 'details' } | { kind: 'delete' } | { kind: 'conditions' } | { kind: 'drill'; drill: ChartDrill } | null;
 interface Toast {
     message: string;
     severity: 'success' | 'error' | 'warning';
@@ -114,8 +118,29 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
         setRunKey(key);
         setPage(1);
     }
-    const run = useReportRun(module, debounced, page, limit);
-    const result = run.data && run.data.kind === debounced?.kind ? run.data : undefined;
+    // How the report is shown (its view and chart type) changes at once; what it reads is run after a pause, and
+    // without the view, so switching it asks the server nothing new.
+    const parts = runnable ? reportParts(runnable) : null;
+    const settled = debounced && debounced.kind === runnable?.kind ? debounced : null;
+    const data = useMemo(() => (settled ? dataDefinition(settled) : null), [settled]);
+    const plotted = useMemo(() => {
+        const summary = settled ? chartSummary(settled) : null;
+        return summary ? dataDefinition(summary) : null;
+    }, [settled]);
+    // A summary's one run feeds its chart and its table; a table report runs its page and, for a chart, its "Chart by".
+    const run = useReportRun(module, data && (data.kind === 'summary' || parts?.table) ? data : null, page, limit);
+    const chartRun = useReportRun(module, data?.kind === 'table' && parts?.chart ? plotted : null, 1, limit);
+    const result = run.data && run.data.kind === data?.kind ? run.data : undefined;
+    const charted = result?.kind === 'summary' ? result : data?.kind === 'table' && chartRun.data?.kind === 'summary' ? chartRun.data : undefined;
+    const runError = run.error ?? chartRun.error;
+    const records = result?.kind === 'table' ? result.total : (result?.total.count ?? charted?.total.count);
+    const changeDefinition = (next: ReportDefinition) => (next.kind === 'table' ? setTableDef(next) : setSummaryDef(next));
+    // The records behind a chart's mark are listed with a table report's own columns, or the module's usual ones.
+    const drillDefinition = useMemo((): TableDefinition | null => {
+        if (!runnable) return null;
+        if (runnable.kind === 'table') return dataDefinition(runnable);
+        return catalog.data ? { ...(defaultDefinition('table', catalog.data) as TableDefinition), conditions: runnable.conditions } : null;
+    }, [runnable, catalog.data]);
 
     const isOwner = !report || report.isOwner;
     const dirty = Boolean(report) && key !== definitionKey(report?.definition);
@@ -292,7 +317,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                                     onChange={setKind}
                                 />
                                 <Typography sx={{ ...hintSx, mt: 0.75 }}>
-                                    {kind === 'table' ? 'One line per record, with the columns you pick.' : 'Records counted and totalled by up to two fields, with a chart.'}
+                                    {kind === 'table' ? 'One line per record, with the columns you pick.' : 'Records counted and totalled by up to two fields.'}
                                 </Typography>
                             </Box>
                         </Box>
@@ -335,43 +360,64 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                             </Typography>
                         )}
                     </SectionCard>
+
+                    {catalog.data && definition && (
+                        <SectionCard label="Chart" icon={<BarChartRoundedIcon />} noGap>
+                            <ChartSetup catalog={catalog.data} definition={definition} onChange={changeDefinition} />
+                        </SectionCard>
+                    )}
                 </Box>
 
                 <SectionCard
                     label="Result"
                     noGap
                     action={
-                        run.isFetching ? (
+                        run.isFetching || chartRun.isFetching ? (
                             <CircularProgress size={16} aria-label="Running the report" />
-                        ) : result?.kind === 'table' ? (
-                            <Typography sx={hintSx}>{fmtCount(result.total)} records</Typography>
-                        ) : result?.kind === 'summary' ? (
-                            <Typography sx={hintSx}>{fmtCount(result.total.count)} records</Typography>
+                        ) : records !== undefined ? (
+                            <Typography sx={hintSx}>{fmtCount(records)} records</Typography>
                         ) : null
                     }
                     contentSx={{ minWidth: 0 }}
                 >
                     {!runnable && <Typography sx={hintSx}>Pick at least one column.</Typography>}
-                    {runnable && run.isError && <Alert severity="error">{errorMessage(run.error, 'Could not run the report. Try again.')}</Alert>}
-                    {runnable && !result && run.isLoading && (
-                        <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
-                            <CircularProgress size={24} />
+                    {runnable && parts && (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', minWidth: 0 }}>
+                                <Typography sx={{ ...fieldLabelSx, mb: 0 }}>Show</Typography>
+                                <PillTabs items={REPORT_VIEWS.map((v) => ({ key: v.value, label: v.label }))} value={runnable.view} onChange={(view) => changeDefinition({ ...runnable, view })} />
+                                {runnable.view !== 'table' && !parts.chart && <Typography sx={hintSx}>Pick a Chart By field under Chart to draw a chart of these records.</Typography>}
+                            </Box>
+                            {runError && <Alert severity="error">{errorMessage(runError, 'Could not run the report. Try again.')}</Alert>}
+                            {((parts.table && !result && run.isLoading) || (parts.chart && !charted && (run.isLoading || chartRun.isLoading))) && (
+                                <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
+                                    <CircularProgress size={24} />
+                                </Box>
+                            )}
+                            {parts.chart && charted && (
+                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+                                    <SummaryChart result={charted} chart={runnable.chart} onDrill={drillDefinition ? (drill) => setDialog({ kind: 'drill', drill }) : undefined} />
+                                    {charted.groups.length > 0 && charted.total.count > 0 && <Typography sx={hintSx}>Click a part of the chart to see its records.</Typography>}
+                                </Box>
+                            )}
+                            {parts.table && result?.kind === 'table' && (
+                                <TableResultView
+                                    result={result}
+                                    module={module}
+                                    onPageChange={setPage}
+                                    onLimitChange={(next) => {
+                                        setLimit(next);
+                                        setPage(1);
+                                    }}
+                                />
+                            )}
+                            {parts.table && result?.kind === 'summary' && <SummaryTableView result={result} />}
                         </Box>
                     )}
-                    {runnable && result?.kind === 'table' && (
-                        <TableResultView
-                            result={result}
-                            module={module}
-                            onPageChange={setPage}
-                            onLimitChange={(next) => {
-                                setLimit(next);
-                                setPage(1);
-                            }}
-                        />
-                    )}
-                    {runnable && result?.kind === 'summary' && debounced?.kind === 'summary' && <SummaryResult result={result} chart={debounced.chart} />}
                 </SectionCard>
             </Box>
+
+            {dialog?.kind === 'drill' && drillDefinition && <ReportDrillDialog module={module} definition={drillDefinition} drill={dialog.drill} onClose={() => setDialog(null)} />}
 
             {dialog?.kind === 'conditions' && (
                 <ReportConditionsDialog
@@ -414,16 +460,6 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                 </ConfirmDeleteDialog>
             )}
             <AppToast open={Boolean(toast)} message={toast?.message ?? ''} severity={toast?.severity} onClose={() => setToast(null)} />
-        </Box>
-    );
-}
-
-/** A summary's chart (first grouping, by the first total or the record count) above its table. */
-function SummaryResult({ result, chart }: { result: SummaryReportResult; chart: SummaryDefinition['chart'] }) {
-    return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, minWidth: 0 }}>
-            <SummaryChart result={result} chart={chart} />
-            <SummaryTableView result={result} />
         </Box>
     );
 }

@@ -6,6 +6,7 @@ import type { WidgetView } from '../dashboards/dashboard.definition.js';
 import { exportFileName } from '../exports/listExportFile.js';
 import { formatCurrency, formatNumber } from '../pdf/format.js';
 import { renderReportPdf, type ReportPdfSection } from '../reports/report.pdf.js';
+import { chartSummary } from '../reports/report.chart.js';
 import type { ReportDefinition, ReportModule } from '../reports/report.definition.js';
 import { REPORT_QUERIES } from '../reports/report.queries.js';
 import { buildReportFile, moduleTitle, reportPdfKit, reportPdfSection, reportPdfSubtitle, reportService, type ReportPdfKit } from '../reports/report.service.js';
@@ -79,8 +80,8 @@ async function widgetSection(
     const { module, definition } = report;
     if (!canDo(kit.user, REPORT_QUERIES[module].permissionModule, 'view')) return noteOnly(`Not included: you can’t view ${moduleTitle(module)}.`);
 
-    // As on the dashboard: a chart of a table report shows its list, a chart of a summary without a grouping its number.
-    const view: WidgetView = widget.view !== 'chart' ? widget.view : definition.kind === 'table' ? 'list' : definition.groups.length === 0 ? 'number' : 'chart';
+    // As on the dashboard: a chart widget of a report with nothing to plot (a table report without "Chart by") shows its list.
+    const view: WidgetView = widget.view === 'chart' && !chartSummary(definition) ? 'list' : widget.view;
     try {
         if (view === 'number') {
             const part = await reportPdfSection(module, definition, kit, { table: false, chart: false });
@@ -96,9 +97,9 @@ async function widgetSection(
                 : formatNumber(records, 0, kit.formats);
             return { section: { heading, stat: { label: measure ? measure.label : records === 1 ? 'record' : 'records', value }, columns: [], rows: [] }, empty: records === 0 };
         }
-        if (view === 'chart' && definition.kind === 'summary') {
-            const part = await reportPdfSection(module, { ...definition, chart: definition.chart === 'none' ? 'bar' : definition.chart }, kit, { table: false });
-            return { section: { ...part.section, heading }, empty: (part.summary?.total.count ?? 0) === 0 };
+        if (view === 'chart') {
+            const part = await reportPdfSection(module, definition, kit, { chart: true, table: false });
+            return { section: { ...part.section, heading }, empty: (part.summary ? part.summary.total.count : part.total) === 0 };
         }
         const part = await reportPdfSection(module, definition, kit, { chart: false, maxRows: DASHBOARD_LIST_ROWS });
         return { section: { ...part.section, heading }, empty: part.summary ? part.summary.total.count === 0 : part.total === 0 };

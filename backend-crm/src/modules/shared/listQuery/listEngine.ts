@@ -213,10 +213,15 @@ export interface AggregateMeasure {
 /** A report's condition groups (RPT-05): a condition engine tree over the module's filter fields; null = every record. */
 export type ListConditions = ConditionGroup | null | undefined;
 
-/** Which records a report reads: its condition groups, and the links whose fields it names (`rel.<link>.<key>`, RPT-06). */
+/**
+ * Which records a report reads: its condition groups, and the links whose fields it names (`rel.<link>.<key>`, RPT-06).
+ * `drill` narrows them to one mark of the report's chart (RPT-07): the records whose grouping has that value, as
+ * `aggregate` keys it ('' = the empty group).
+ */
 export interface ReportScope {
     conditions: ListConditions;
     links?: readonly RelatedLink[];
+    drill?: readonly { group: AggregateGroup; value: string }[];
 }
 
 export interface AggregateInput extends ReportScope {
@@ -334,10 +339,16 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     const baseWhere = (user: AuthUser, parts: ListParts<X>, criteria: ListCriteria) =>
         andAll([live, access(user), ...compileCriteria(criteria, parts.fields, parts.ctx)]);
 
-    /** Live, visible to the user, and kept by a report's condition groups. */
-    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, conditions: ListConditions) => {
+    /** Live, visible to the user, and kept by a report's condition groups (and its chart mark, when drilled into). */
+    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, { conditions, drill = [] }: Pick<ReportScope, 'conditions' | 'drill'>) => {
         const tree = compileConditionTree(conditions, parts.fields, parts.ctx);
-        return andAll([live, access(user), ...(tree ? [Prisma.sql`(${tree})`] : [])]);
+        const offset = utcOffsetMinutes(parts.ctx.timeZone);
+        const marks = drill.map(({ group, value }) => {
+            const expr = reportGroupExpr(parts, group, offset);
+            // An unknown grouping matches nothing rather than everything.
+            return expr ? Prisma.sql`${expr} = ${value}` : Prisma.sql`1 = 0`;
+        });
+        return andAll([live, access(user), ...(tree ? [Prisma.sql`(${tree})`] : []), ...marks]);
     };
 
     const pillWhere = (pill: string, user: AuthUser, parts: ListParts<X>) =>
@@ -454,7 +465,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
                 rows.length,
             );
         }
-        const where = report ? conditionsWhere(user, parts, report.conditions) : rowsWhere(user, parts, input);
+        const where = report ? conditionsWhere(user, parts, report) : rowsWhere(user, parts, input);
         const { total, ids } = await idWindow(where, orderBy, 0, limit);
         return done(ids, total);
     }
@@ -650,7 +661,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          */
         async fullPage(input: ReportScope & { sortBy?: string; sortOrder: 'asc' | 'desc'; page: number; limit: number }, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
             const parts = await loadParts(user, input.links);
-            const { total, ids } = await idWindow(conditionsWhere(user, parts, input.conditions), order(parts, input), (input.page - 1) * input.limit, input.limit);
+            const { total, ids } = await idWindow(conditionsWhere(user, parts, input), order(parts, input), (input.page - 1) * input.limit, input.limit);
             return { data: await fullRowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
@@ -689,7 +700,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          */
         async aggregate(input: AggregateInput, user: AuthUser): Promise<AggregateResult> {
             const parts = await loadParts(user, input.links);
-            const where = conditionsWhere(user, parts, input.conditions);
+            const where = conditionsWhere(user, parts, input);
             const offset = utcOffsetMinutes(parts.ctx.timeZone);
             const groups = input.groups.map((g) => {
                 const expr = reportGroupExpr(parts, g, offset);

@@ -1645,9 +1645,9 @@ reader only sees records their role lets them view. Modules: every module with a
 not Documents).
 
 Definition (`report.definition.ts`): `{ kind: 'table', columns: [column key] (1–50), conditions?, sortBy?: column key,
-sortOrder: 'asc' | 'desc' }` or `{ kind: 'summary', groups: [{ fieldKey, bucket?: 'day' | 'week' | 'month' | 'quarter'
-| 'year' | 'due' }] (0–2), measures: [{ fn: 'sum' | 'avg' | 'min' | 'max', fieldKey }] (0–6), conditions?, chart: 'none' | 'bar'
-| 'line' | 'pie' }`. Column keys are the export column keys (§2.12). A date
+sortOrder: 'asc' | 'desc', view, chart, chartBy?, chartMeasure? }` or `{ kind: 'summary', groups: [{ fieldKey, bucket?:
+'day' | 'week' | 'month' | 'quarter' | 'year' | 'due' }] (0–2), measures: [{ fn: 'sum' | 'avg' | 'min' | 'max', fieldKey
+}] (0–6), conditions?, view, chart }`. Column keys are the export column keys (§2.12). A date
 group defaults to `month`; dates are business days (IST). `due` sorts a date against today: Overdue, Today, Next 7
 days, Later (keys `1-overdue` … `4-later`). Keys no longer on the form are skipped when running.
 
@@ -1661,6 +1661,19 @@ field may be tested more than once). Operators by field kind: options `in`, `not
 = every record. When running, a rule that can't be tested (unknown field, missing value, a `changed` operator)
 matches no record; saving one is a 400. A definition sent or saved with the older `criteria` (the Filter dialog's
 model) is read as one `match: 'all'` group, and every answer carries `conditions` only.
+
+**Views and charts** (RPT-07, Jira CRM-400). `view` is how the report opens: `'table'`, `'chart'` or `'both'` (default
+`both` for a summary, `table` for a table report). `chart` is the chart's type: `'bar'` (sideways), `'column'`,
+`'stacked'` (columns split by the second grouping), `'line'`, `'area'`, `'pie'`, `'donut'`, `'funnel'` or `'number'`
+(one figure); default `bar`. A summary's chart plots its first grouping by its first total (or the record count). A
+table report's chart counts its records per value of `chartBy: { fieldKey, bucket? }` (a `groupBy` key of the catalog,
+as a summary's grouping), or totals `chartMeasure: { fn, fieldKey }` per value; without `chartBy` it has no chart
+(but a `number`). A type the data doesn't fit is drawn as bars, or as the one figure when nothing is grouped:
+`stacked` needs two groupings; `stacked`, `pie`, `donut` and `funnel` need a count or a sum; every type but `number`
+needs a grouping. The server stores `view` and `chart` and uses them for the PDF, dashboard chart widgets and
+scheduled emails; a run returns the same data whatever they are. A summary saved before RPT-07 (no `view`; `chart`
+may be `'none'`) is answered as it looked: `none` → `view: 'table'`, else `view: 'both'` with Bar on a date grouping
+as `column` and Pie as `donut`.
 
 **Fields from related modules** (RPT-06, Jira CRM-399). A report also reads the records its module's records link to,
 one link away. A link is a live form field that holds another record's id: a built-in one (`RECORD_LINK_FIELDS`:
@@ -1679,8 +1692,8 @@ no record as a condition, and refused by a save.
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/reports/catalog/:module` | → `{ related: [{ key, label, module }], columns: [{ key, label, group, type, link? }], groupBy: [{ key, label, group, type, link? }], measures: [{ key, label, group, type, money }] }`. `related` are the links the reader can follow (RPT-06); their columns and groupings follow the module's own, keyed `rel.<link>.<key>`, labelled `Organization › Billing City`, grouped `Organization › <form tab>`, with `link` = the link's key. Groups: single-value fields (dropdowns, lookups, checkboxes, dates, text) plus Date Created / Last Modified / Created By; totals: number / amount / percentage fields, and on opportunities and quotations the line item totals `builtin.totalAmount` … `builtin.grandTotal` (quotations in rupees at each quotation's saved rate) |
-| POST | `/api/reports/run` | `{ module, definition, page?, limit? (≤ 100) }` → table: `{ kind: 'table', columns: [{ key, label, type }], rows: [{ id, cells: [text] }], total, page, limit }` (cells in the export format: `28-Nov-2026`, option labels, user names); summary: `{ kind: 'summary', groups: [{ fieldKey, label, type, bucket? }], measures: [{ key: '<fn>:<fieldKey>', fn, fieldKey, label ('Sum of Grand Total'), money }], rows: [{ keys: [{ value, label }], count, values }], subtotals (two groups: the first group's own totals, same shape; else []), total: { count, values }, truncated }` (at most 1,000 group rows, largest kept; rows ordered dates by time, dropdowns by option order, else largest first; empty value label `(Empty)`). 400 on an unknown group / total, or a table with none of its columns left |
-| POST | `/api/reports/export` | `{ module, definition, format: 'csv' \| 'xlsx' \| 'pdf' (default xlsx), name? }` → the file `<name>-<day>.<ext>`: a table report's matching records (role export limit and 100,000 rows; `X-Export-Rows`, `X-Export-Total`, `X-Export-Limited-By`), or a summary's rows (each first-level value's `<value> total` line after its rows when there are two groups) and a Total row. `pdf` (CRM-336): `application/pdf`, a table report's first 2,000 records (`X-Export-Limited-By: system` when the PDF cut it), a summary with its chart as bars; numbers in the company formats. Audited as EXPORT on `ListExport` with `report` (and `format`) |
+| POST | `/api/reports/run` | `{ module, definition, page?, limit? (≤ 100), drill? }` (`drill` (RPT-07), table definitions only: `[{ fieldKey, bucket?, value }]` (≤ 2) lists only the records behind one mark of a chart: those whose grouping `fieldKey` has `value`, a summary row's `keys[].value`, `''` for the empty group; 400 when the grouping isn't in the reader's catalog or the definition is a summary. A table report's chart data is a run of the summary `{ groups: [chartBy], measures: [chartMeasure], conditions }`) → table: `{ kind: 'table', columns: [{ key, label, type }], rows: [{ id, cells: [text] }], total, page, limit }` (cells in the export format: `28-Nov-2026`, option labels, user names); summary: `{ kind: 'summary', groups: [{ fieldKey, label, type, bucket? }], measures: [{ key: '<fn>:<fieldKey>', fn, fieldKey, label ('Sum of Grand Total'), money }], rows: [{ keys: [{ value, label }], count, values }], subtotals (two groups: the first group's own totals, same shape; else []), total: { count, values }, truncated }` (at most 1,000 group rows, largest kept; rows ordered dates by time, dropdowns by option order, else largest first; empty value label `(Empty)`). 400 on an unknown group / total, or a table with none of its columns left |
+| POST | `/api/reports/export` | `{ module, definition, format: 'csv' \| 'xlsx' \| 'pdf' (default xlsx), name? }` → the file `<name>-<day>.<ext>`: a table report's matching records (role export limit and 100,000 rows; `X-Export-Rows`, `X-Export-Total`, `X-Export-Limited-By`), or a summary's rows (each first-level value's `<value> total` line after its rows when there are two groups) and a Total row. `pdf` (CRM-336): `application/pdf`, a table report's first 2,000 records (`X-Export-Limited-By: system` when the PDF cut it), what the report's `view` shows (RPT-07): its chart in the report's chart type, its table, or both (a table report that opens as its chart only is the chart alone); numbers in the company formats. Audited as EXPORT on `ListExport` with `report` (and `format`) |
 | GET | `/api/reports/share-roles` | → `[{ id, name }]` (every role) |
 | GET | `/api/reports/standard` | → `[{ id, name, description, module, definition }]`: the standard reports (`report.standard.ts`) on modules the user can view, date windows worked out from today (contract renewals: the next 90 days; activities: the last 30). Run and export them like any definition. "Sign-ins by user" is not listed: the page builds it from `GET /api/admin/audit/users` (Monitoring) |
 | GET | `/api/reports/standard/:id` | → one standard report. 404 when unknown or its module isn't viewable |
@@ -1699,7 +1712,7 @@ Widget: `{ id, source: { kind: 'saved' | 'standard', reportId }, view: 'number' 
 'small' | 'medium' | 'large' }` (at most 24, unique ids).
 
 `DashboardDto = { id, name, scope: 'personal' | 'role' | 'starter', canEdit, isHome, description, roleIds, owner,
-ownerName, widgets: [widget + report: { name, module, kind: 'table' | 'summary', chart (a summary's chart, else null) } | null (deleted or not open to the
+ownerName, widgets: [widget + report: { name, module, kind: 'table' | 'summary', chart (the report's chart type; null when it has nothing to plot: a table report without `chartBy`) } | null (deleted or not open to the
 viewer)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
 
 | Method | Path | Notes |
@@ -1707,7 +1720,7 @@ viewer)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
 | GET | `/api/dashboards` | → `{ dashboards: [{ id, name, scope, canEdit, isHome }], homeId }`: the user's own and their role's (every role dashboard for Users & roles admins) by name, the starter last |
 | GET | `/api/dashboards/home` | → `DashboardDto`: the chosen home while still visible, else the first dashboard of the user's role, else the starter |
 | PUT | `/api/dashboards/home` | `{ dashboardId: id \| 'starter' \| null (the default) }` → `{ homeId }`. 404 for a dashboard the user can't open |
-| POST | `/api/dashboards/widget-run` | `{ source, view }` → `{ view, result }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list). Cached 120 s per user (§system-design 8.33). 404 when the report was deleted or isn't open to the user, 403 without View on its module |
+| POST | `/api/dashboards/widget-run` | `{ source, view }` → `{ view, result }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list; for a chart, the summary its chart plots, RPT-07). Cached 120 s per user (§system-design 8.33). 404 when the report was deleted or isn't open to the user, 403 without View on its module |
 | GET | `/api/dashboards/:id` | → `DashboardDto` (`starter` too). 404 when the user can't open it |
 | POST | `/api/dashboards` | `{ name (≤ 120), description? (no limit), scope?: 'personal' (default) \| 'role', roleIds?, widgets? }` → 201 `DashboardDto`. 403 for a role dashboard without Users & roles · 400 when a widget's report isn't open to the saver, or a role doesn't exist |
 | PUT | `/api/dashboards/:id` | `{ name?, description? ('' / null clears), roleIds? (role dashboards), widgets?, updatedAt }` → `DashboardDto`. Scope can't change. 404 (can't open) · 403 (can open, can't change) · 400 (an added widget's report isn't open to the saver) · 409 `STALE_WRITE` |
