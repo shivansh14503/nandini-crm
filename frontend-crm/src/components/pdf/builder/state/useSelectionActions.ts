@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { cloneBlock, cloneSection, createSection } from '@/lib/pdf-document';
+import { cloneBlock, cloneSection, createSection, withPaletteColors } from '@/lib/pdf-document';
 import { PDF_MODULE_LABELS } from '@/types/pdfTemplate.types';
 import { useBuilder, useBuilderEnv } from './builderState';
 import { readClip, writeClip } from './clipboard';
@@ -65,7 +65,8 @@ export function useSelectionActions() {
         const blocks = kind === 'block' ? items.flatMap((item) => findBlock(doc, item.id)?.block ?? []) : [];
         const sections = kind === 'section' ? items.flatMap((item) => findSection(doc, item.id)?.section ?? []) : [];
         if (blocks.length + sections.length === 0) return false;
-        const stored = blocks.length > 0 ? writeClip({ kind: 'blocks', module, items: blocks }) : writeClip({ kind: 'sections', module, items: sections });
+        const palette = doc.theme.palette;
+        const stored = blocks.length > 0 ? writeClip({ kind: 'blocks', module, palette, items: blocks }) : writeClip({ kind: 'sections', module, palette, items: sections });
         if (stored) notify(`Copied ${blocks.length > 0 ? counted(blocks.length, 'block') : counted(sections.length, 'section')}. Paste with Ctrl + V, here or in another template.`, 'info');
         else notify('Your browser did not allow copying.', 'error');
         return stored;
@@ -85,15 +86,18 @@ export function useSelectionActions() {
             return true;
         }
         const last = items[items.length - 1] ?? null;
+        // Brand colours this template doesn't have arrive as the plain colours they were.
+        const own = new Set((doc.theme.palette ?? []).map((c) => c.id));
+        const arriving = <T,>(copied: T): T => withPaletteColors(copied, clip.palette, (id) => own.has(id));
         if (clip.kind === 'sections') {
-            const sections = clip.items.map(cloneSection);
+            const sections = arriving(clip.items).map(cloneSection);
             const place = sectionPastePlace(doc, last);
             const blocked = blockedIn(sections.flatMap((section) => section.columns.flatMap((c) => c.blocks)), place.band);
             if (blocked) notify(bandProblem(blocked, place.band), 'warning');
             else edit((d) => sections.forEach((section, i) => insertSection(d, place.band, place.index + i, section)), selectAll(sections.map((s) => s.id), 'section'));
             return true;
         }
-        const blocks = clip.items.map(cloneBlock);
+        const blocks = arriving(clip.items).map(cloneBlock);
         const chosen = selectAll(blocks.map((b) => b.id), 'block');
         const place = blockPastePlace(doc, last);
         const to = place ? findColumn(doc, place.columnId) : null;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { blockSchema, sectionSchema, type Block, type Section } from '@/lib/pdf-document';
+import { blockSchema, sectionSchema, themeSchema, type Block, type PaletteColor, type Section } from '@/lib/pdf-document';
 import type { PdfModule } from '@/types/pdfTemplate.types';
 
 /**
@@ -10,12 +10,15 @@ import type { PdfModule } from '@/types/pdfTemplate.types';
 
 const KEY = 'crm.pdfBuilder.clipboard';
 
+/** The brand colours of the template copied from: a paste into another template writes them out as plain colours. */
+const from = { module: z.string(), palette: themeSchema.shape.palette };
+
 const clipSchema = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('blocks'), module: z.string(), items: z.array(blockSchema).min(1).max(60) }),
-    z.object({ kind: z.literal('sections'), module: z.string(), items: z.array(sectionSchema).min(1).max(60) }),
+    z.object({ kind: z.literal('blocks'), ...from, items: z.array(blockSchema).min(1).max(60) }),
+    z.object({ kind: z.literal('sections'), ...from, items: z.array(sectionSchema).min(1).max(60) }),
 ]);
 
-export type BuilderClip = { module: PdfModule } & ({ kind: 'blocks'; items: Block[] } | { kind: 'sections'; items: Section[] });
+export type BuilderClip = { module: PdfModule; palette?: PaletteColor[] } & ({ kind: 'blocks'; items: Block[] } | { kind: 'sections'; items: Section[] });
 
 /** False when the browser refuses (storage full or switched off). */
 export function writeClip(clip: BuilderClip): boolean {

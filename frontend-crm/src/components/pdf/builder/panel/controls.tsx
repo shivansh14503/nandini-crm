@@ -23,8 +23,9 @@ import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownR
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
-import type { Box as BoxSpacing, Style } from '@/lib/pdf-document';
+import { paletteColorOf, paletteIdOf, paletteRef, type Box as BoxSpacing, type Style } from '@/lib/pdf-document';
 import { LongTextInput } from '@/components/forms/LongTextInput';
+import { useBuilder } from '../state/builderState';
 
 /** Compact controls for the Styling panel. All are controlled; `disabled` mirrors read-only templates. */
 
@@ -305,15 +306,23 @@ export function Segmented<T extends string>({ value, onChange, options, disabled
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
-/** Hex colour with a native picker; optional "Accent" token and "None". */
+/**
+ * Hex colour with a native picker; optional "Accent" token and "None". Where the accent is offered, so are the
+ * template's brand colours (CRM-415): picking one stores a pointer to it, so the colour follows the palette.
+ */
 export function ColorInput({ value, onChange, accent, allowAccent = true, allowNone = true, disabled, ariaLabel }: { value: string | undefined; onChange: (v: string | undefined) => void; accent: string; allowAccent?: boolean; allowNone?: boolean; disabled?: boolean; ariaLabel: string }) {
-    const shown = value === 'accent' ? accent : value && value !== 'transparent' ? value : '';
-    const external = value === 'accent' ? 'accent' : (value ?? '');
+    const { doc } = useBuilder();
+    const palette = allowAccent ? (doc.theme.palette ?? []) : [];
+    const named = paletteColorOf(value, doc.theme.palette);
+    // A brand colour that was removed prints as no colour, so it shows as none.
+    const plain = paletteIdOf(value) === undefined ? value : undefined;
+    const shown = named ? named.color : plain === 'accent' ? accent : plain && plain !== 'transparent' ? plain : '';
+    const external = named ? named.name : (plain ?? '');
     const [draft, setDraft] = useState({ for: external, text: external });
     if (draft.for !== external) setDraft({ for: external, text: external });
     const text = draft.text;
     const setText = (next: string) => setDraft((d) => ({ ...d, text: next }));
-    return (
+    const picker = (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <Box
                 component="label"
@@ -356,6 +365,32 @@ export function ColorInput({ value, onChange, accent, allowAccent = true, allowN
                     </Box>
                 </Tooltip>
             )}
+        </Box>
+    );
+    if (palette.length === 0) return picker;
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+            {picker}
+            <Box role="group" aria-label={`${ariaLabel}: brand colours`} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.25 }}>
+                {palette.map((c) => {
+                    const on = named?.id === c.id;
+                    return (
+                        <Tooltip key={c.id} title={c.name} arrow>
+                            <Box
+                                component="button"
+                                type="button"
+                                disabled={disabled}
+                                aria-label={`Brand colour ${c.name}`}
+                                aria-pressed={on}
+                                onClick={() => onChange(paletteRef(c.id))}
+                                sx={{ width: 32, height: 32, p: 0, display: 'grid', placeItems: 'center', border: 0, borderRadius: '8px', backgroundColor: on ? 'var(--mui-palette-primary-soft)' : 'transparent', cursor: disabled ? 'default' : 'pointer', '&:hover': { backgroundColor: 'var(--mui-palette-background-hover)' } }}
+                            >
+                                <Box sx={{ width: 20, height: 20, borderRadius: '50%', backgroundColor: c.color, border: `2px solid ${on ? 'var(--mui-palette-primary-main)' : 'var(--mui-palette-border-strong)'}` }} />
+                            </Box>
+                        </Tooltip>
+                    );
+                })}
+            </Box>
         </Box>
     );
 }

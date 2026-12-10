@@ -13,7 +13,7 @@ import FormatAlignLeftRoundedIcon from '@mui/icons-material/FormatAlignLeftRound
 import FormatAlignCenterRoundedIcon from '@mui/icons-material/FormatAlignCenterRounded';
 import FormatAlignRightRoundedIcon from '@mui/icons-material/FormatAlignRightRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import { richTextSchema, type BlockOf, type RichMark, type RichText, type Theme } from '@/lib/pdf-document';
+import { headingFontStack, paletteRef, richTextSchema, type BlockOf, type RichMark, type RichText, type Theme } from '@/lib/pdf-document';
 import { FieldPickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
@@ -95,6 +95,14 @@ export function InlineTextEditor({ block, theme }: { block: BlockOf<'title'> | B
         const labels = new Map(registry.fields.map((f) => [f.path, f.label]));
         return (path: string) => labels.get(path) ?? path;
     }, [registry]);
+
+    const palette = theme.palette ?? [];
+    // The accent and the brand colours follow the theme; the rest are fixed colours.
+    const swatches = [
+        { value: 'accent', label: 'Accent colour', color: theme.accentColor },
+        ...palette.map((c) => ({ value: paletteRef(c.id), label: c.name, color: c.color })),
+        ...SWATCHES.map((c) => ({ value: c, label: `Colour ${c}`, color: c })),
+    ];
 
     const blockId = block.id;
     const titleSize = block.type === 'title' && !block.style.fontSize ? ({ 1: 20, 2: 15, 3: 12 } as const)[block.props.level] : null;
@@ -208,14 +216,14 @@ export function InlineTextEditor({ block, theme }: { block: BlockOf<'title'> | B
                     ))}
                     <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
                     <Box sx={{ display: 'flex', gap: '3px', px: 0.5 }}>
-                        {[theme.accentColor, ...SWATCHES].map((c, i) => (
-                            <Tooltip key={`${c}-${i}`} title={i === 0 ? 'Accent colour' : c} arrow>
+                        {swatches.map((swatch) => (
+                            <Tooltip key={swatch.value} title={swatch.label} arrow>
                                 <Box
                                     component="button"
                                     type="button"
-                                    aria-label={i === 0 ? 'Accent colour' : `Colour ${c}`}
-                                    onClick={() => editor.chain().focus().setColor(i === 0 ? 'accent' : c).run()}
-                                    sx={{ width: 14, height: 14, borderRadius: '50%', border: '1px solid rgba(15,23,42,0.2)', backgroundColor: c, cursor: 'pointer', p: 0 }}
+                                    aria-label={swatch.label}
+                                    onClick={() => editor.chain().focus().setColor(swatch.value).run()}
+                                    sx={{ width: 14, height: 14, borderRadius: '50%', border: '1px solid rgba(15,23,42,0.2)', backgroundColor: swatch.color, cursor: 'pointer', p: 0 }}
                                 />
                             </Tooltip>
                         ))}
@@ -239,9 +247,12 @@ export function InlineTextEditor({ block, theme }: { block: BlockOf<'title'> | B
             <Box
                 sx={{
                     ...(titleSize ? { fontSize: `${titleSize}pt`, fontWeight: block.style.fontWeight ? undefined : 700, lineHeight: 1.2 } : {}),
+                    ...(block.type === 'title' ? { fontFamily: headingFontStack(theme.fonts) } : {}),
                     '& .ProseMirror': { outline: 'none', minHeight: '1.2em', cursor: 'text' },
                     '& .ProseMirror p': { m: 0 },
                     '& .ProseMirror [style*="color: accent"]': { color: theme.accentColor },
+                    // A brand colour is stored by its id, which is no CSS colour: paint it while typing.
+                    ...Object.fromEntries(palette.map((c) => [`& .ProseMirror [style*="color: ${paletteRef(c.id)}"]`, { color: c.color }])),
                     boxShadow: '0 0 0 2px #93c5fd',
                     borderRadius: '2px',
                 }}

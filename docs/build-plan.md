@@ -1513,7 +1513,11 @@ Phase 4, design system:
 - [x] Fonts: a body font and a heading font per template from a set of eight that ships with the server (Noto Sans,
       Inter, Roboto, Open Sans, Poppins, Montserrat, Noto Serif, Merriweather), embedded in the PDF (header and footer
       too) and shown on the canvas (CRM-414, 2026-12-10; system design §6).
-- [ ] Brand palette of named colours; named text styles; the issuing company's logo, colours and seal.
+- [x] Brand palette: up to 12 named colours per template (Document settings › Brand colours) offered by every colour
+      setting and the text colour swatches; a place that uses one follows the palette, and removing a colour, saving
+      to the library or pasting into another template keeps the colour as a plain value
+      (CRM-415, 2026-12-10; system design §6).
+- [ ] Named text styles; the issuing company's logo, colours and seal.
 
 Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
 preflight panel. Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break

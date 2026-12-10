@@ -25,6 +25,7 @@ import {
     type PdfDocument,
     type Section,
     type Theme,
+    withPaletteColors,
 } from '@/lib/pdf-document';
 import './canvasFonts';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
@@ -261,7 +262,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     handleAttributes={attributes}
                     onSelectParent={() => select({ kind: 'column', id: column.id })}
                     parentLabel="Select column"
-                    onSave={() => saveToLibrary({ kind: 'block', block }, blockName(block))}
+                    onSave={() => saveToLibrary(withPaletteColors({ kind: 'block', block }, theme.palette), blockName(block))}
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
@@ -520,7 +521,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                     handleRef={setActivatorNodeRef}
                     handleListeners={listeners}
                     handleAttributes={attributes}
-                    onSave={() => saveToLibrary({ kind: 'section', section }, section.name ?? `Section (${section.columns.length} column${section.columns.length > 1 ? 's' : ''})`)}
+                    onSave={() => saveToLibrary(withPaletteColors({ kind: 'section', section }, theme.palette), section.name ?? `Section (${section.columns.length} column${section.columns.length > 1 ? 's' : ''})`)}
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
