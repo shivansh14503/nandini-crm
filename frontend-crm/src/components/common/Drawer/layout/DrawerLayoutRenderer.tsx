@@ -40,6 +40,7 @@ import { fmtMoney, fmtNumber, getDisplayFormats, useDisplayFormats } from '@/uti
 import type { DrawerBadgeItem } from '../types';
 import { avatarBackground, avatarContent } from './avatar';
 import { defaultLayoutFor } from './defaultLayouts';
+import { formRuleEffects } from '@/utils/fieldRules';
 import { drawerAddressesFor, drawerFieldsFor, fieldDisplayEntries, fieldDisplayValues, isOn, rawFieldValue, type AddressDef, type DrawerFieldDef, type FieldDisplayEntry } from './drawerFields';
 
 /**
@@ -95,7 +96,10 @@ export function useLayoutCtx(
     const fields = useMemo(() => new Map(drawerFieldsFor(configs, module).map((f) => [f.key, f])), [configs, module]);
     const addresses = useMemo(() => drawerAddressesFor(configs, module), [configs, module]);
     const placed = useMemo(() => placedFieldsOf(layout), [layout]);
-    return { module, record: (record as AnyRecord | null) ?? null, configs, fields, addresses, placed, hidden };
+    // Form Builder › Field Rules (CRM-407): a field the rules hide for this record is hidden here too.
+    const ruleHidden = useMemo(() => formRuleEffects(configs, module, record).hidden, [configs, module, record]);
+    const allHidden = useMemo(() => (ruleHidden.size ? new Set([...hidden, ...ruleHidden]) : hidden), [hidden, ruleHidden]);
+    return { module, record: (record as AnyRecord | null) ?? null, configs, fields, addresses, placed, hidden: allHidden };
 }
 
 const EMPTY_SET: ReadonlySet<string> = new Set();

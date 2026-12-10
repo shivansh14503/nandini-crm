@@ -80,6 +80,7 @@ const DEFAULT_OPPORTUNITY_FORM: OpportunityFormData = {
     partnerCompany: '',
     type: 'New Business',
     salesStage: 'Qualification',
+    advanceAmount: '',
     leadSource: 'Website Enquiry',
     // Empty until picked: nobody is credited with the lead on the user's behalf.
     leadGivenBy: '',

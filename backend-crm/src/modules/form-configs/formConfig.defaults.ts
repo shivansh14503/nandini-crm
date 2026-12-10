@@ -1065,6 +1065,9 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         // Shown in the detail view only (worked out from the line items, never typed in), just before Sales Stage.
         t('actualBeforeTax', 'Actual (Before Tax)', { type: 'amount', lock: true }),
         sel('salesStage', 'Sales Stage', 'opportunity_sales_stage', { req: true }),
+        // Shown from Sales Stage Advance Received, required there and at most Actual (Before Tax): the form's field rules
+        // (CRM-387, CRM-388; DEFAULT_FIELD_RULES in fieldRules.setting.ts), which an admin can change.
+        t('advanceAmount', 'Advance Amount', { type: 'amount' }),
         sel('followupType', 'Followup Type', 'shared_followup_type'),
         // Own list (Response Rules), not the Leads one: see CUSTOMER_RESPONSE_CATEGORY_KEYS.
         sel('customerResponse', 'Customer Response', CUSTOMER_RESPONSE_CATEGORY_KEYS.opportunities),

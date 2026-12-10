@@ -4,6 +4,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { HttpError } from '../../utils/httpError.js';
 import { lockRecords, type LockedEntity } from '../shared/transactions.js';
 import type { CrmModuleKey } from './formConfig.defaults.js';
+import { renameFieldInRules } from '../conditions/core/fieldRules.js';
+import { rewriteStoredFieldRules } from './fieldRules.setting.js';
 
 /**
  * A custom field's key (`fieldKey`, e.g. `po_number`) is the key its values are stored under in each record's
@@ -164,6 +166,8 @@ export interface FieldKeyMigration {
     filters: number;
     pdfTemplates: number;
     pdfSavedItems: number;
+    /** The form's field rules named the field and now name it by its new key. */
+    fieldRules?: boolean;
 }
 
 /**
@@ -171,7 +175,8 @@ export interface FieldKeyMigration {
  * like an edit, so a concurrent save can't write back the old data), saved / recent table filters, and the PDF
  * references to the field (PDF_REFERENCES) in templates (published document and draft, their version bumped so an
  * editor open on the old document gets a conflict instead of saving it back), their saved versions (so they can still
- * be restored and compared) and saved builder blocks. Other fields' aliases equal to `to` are dropped.
+ * be restored and compared), saved builder blocks and the form's field rules. Other fields' aliases equal to `to` are
+ * dropped.
  */
 export async function migrateFieldKey(tx: TransactionClient, module: CrmModuleKey, from: string, to: string): Promise<FieldKeyMigration> {
     const { table, lock } = MODULE_TABLES[module];
@@ -236,7 +241,10 @@ export async function migrateFieldKey(tx: TransactionClient, module: CrmModuleKe
         }
     }
 
-    return { records, filters, pdfTemplates, pdfSavedItems };
+    // The form's field rules (CRM-407) name the field in their conditions and actions.
+    const fieldRules = await rewriteStoredFieldRules(tx, module, (rules) => renameFieldInRules(rules, from, to));
+
+    return { records, filters, pdfTemplates, pdfSavedItems, fieldRules };
 }
 
 export function describeMigration(m: FieldKeyMigration): string {
@@ -245,5 +253,6 @@ export function describeMigration(m: FieldKeyMigration): string {
     if (m.filters) parts.push(part(m.filters, 'saved filter'));
     if (m.pdfTemplates) parts.push(part(m.pdfTemplates, 'PDF template'));
     if (m.pdfSavedItems) parts.push(part(m.pdfSavedItems, 'saved PDF block'));
+    if (m.fieldRules) parts.push('the field rules');
     return `Values carried over to the renamed field on ${parts.join(', ')}.`;
 }

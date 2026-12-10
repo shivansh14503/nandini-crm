@@ -380,6 +380,8 @@ function opportunitiesLayout(): DrawerLayoutDocument {
                     f('b-tally', 'tallySerialNo', 'standard'),
                     f('b-invoice', 'invoiceNo', 'standard'),
                     f('b-invdate', 'invoiceDate', 'standard'),
+                    // Shown by the Field Rules at Advance Received and Closed Won (CRM-387).
+                    f('b-advance-amount', 'advanceAmount', 'standard'),
                     f('b-commission', 'commission', 'standard'),
                     f('b-commission-amount', 'commissionAmount', 'standard'),
                     f('b-commission-type', 'commissionType', 'standard'),

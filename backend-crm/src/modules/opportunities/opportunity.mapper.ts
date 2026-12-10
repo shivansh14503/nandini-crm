@@ -47,6 +47,8 @@ export interface OpportunityDto {
     tallySerialNo: string;
     invoiceNo: string;
     invoiceDate: string;
+    /** Advance received from the customer (CRM-387); null when none was entered. */
+    advanceAmount: number | null;
     commission: string;
     /** Set only when Commission is Yes. */
     commissionAmount: number | null;
@@ -130,6 +132,7 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
         tallySerialNo: text(row.tallySerialNo),
         invoiceNo: text(row.invoiceNo),
         invoiceDate: toDateOnly(row.invoiceDate),
+        advanceAmount: row.advanceAmount === null ? null : decimalToNumber(row.advanceAmount),
         commission: text(row.commission),
         commissionAmount: row.commissionAmount === null ? null : decimalToNumber(row.commissionAmount),
         commissionType: text(row.commissionType),
@@ -198,6 +201,7 @@ export function toOpportunityData(
         partnerCompany: partnerCompanyFor(input),
         type: nullable(input.type),
         salesStage: input.salesStage,
+        advanceAmount: input.advanceAmount ?? null,
         leadSource: nullable(input.leadSource),
         leadGivenBy: nullable(input.leadGivenBy),
         nextFollowupDate: fromOptionalDateOnly(input.nextFollowupDate),

@@ -4,6 +4,8 @@ import { HttpError } from '../../utils/httpError.js';
 import { lockRecords } from '../shared/transactions.js';
 import { filterFingerprint, MODULE_TABLES } from './fieldKeyRename.js';
 import type { CrmModuleKey } from './formConfig.defaults.js';
+import { renameOptionInRules } from '../conditions/core/fieldRules.js';
+import { rewriteStoredFieldRules } from './fieldRules.setting.js';
 
 /**
  * When a dropdown option is renamed (its stored value is its name), records storing the old value follow it, so they keep
@@ -11,7 +13,8 @@ import type { CrmModuleKey } from './formConfig.defaults.js';
  *  - built-in select: the field's own column (`status`, `leadSource`, …) holds the value;
  *  - built-in multi-select: a JSON array column named `<fieldKey>Json` (`productCategoryJson`, …);
  *  - custom fields: the value (select) or array of values (multi-select) under the field's key in `customDataJson`;
- *  - saved / recent table filters on those fields.
+ *  - saved / recent table filters on those fields;
+ *  - the field rules (Form Builder › Field Rules) that name the option.
  * Values match case-insensitively, like the option values themselves (unique per dropdown ignoring case).
  */
 
@@ -227,6 +230,10 @@ export async function migrateOptionValue(tx: TransactionClient, fields: LinkedCh
             filters++;
         }
     }
+    // Field rules (CRM-407) naming the option in a condition, a filled-in value or a limited list follow the rename.
+    const keysByModule = new Map<string, Set<string>>();
+    for (const field of fields) keysByModule.set(field.module, (keysByModule.get(field.module) ?? new Set<string>()).add(field.fieldKey));
+    for (const [module, keys] of keysByModule) await rewriteStoredFieldRules(tx, module, (rules) => renameOptionInRules(rules, keys, from, to));
     return { records: records.size, filters, modules: [...modules] };
 }
 

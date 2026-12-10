@@ -124,6 +124,11 @@ export const opportunityInputSchema = z.object({
     partnerCompany: optionalUpperText('Partner Company', L.organizationName),
     type: optionalText('Type', L.option),
     salesStage: requiredText('Sales Stage', L.option),
+    /** Advance received (CRM-387): shown, required and checked by the form's field rules (Form Builder › Field Rules). */
+    advanceAmount: z.preprocess(
+        (v) => (v === '' || v === null || v === undefined ? undefined : v),
+        z.coerce.number({ error: 'Advance Amount must be a number.' }).min(0, { message: 'Advance Amount cannot be negative.' }).optional(),
+    ),
     leadSource: optionalText('Lead Source', L.option),
     leadGivenBy: optionalText('Lead Given By', L.organizationName),
     nextFollowupDate: optionalDate('Next Followup Date'),

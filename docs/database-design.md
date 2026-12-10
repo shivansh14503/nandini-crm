@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
-> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/` (160 migrations,
+> **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270223090000_field_rules_advance_amount` (Jira CRM-407 / CRM-387: `Opportunity.advanceAmount`, the Opportunities
+> `fieldRules` module setting), as of 2026-12-10. Earlier status (160 migrations,
 > latest `20270210100000_dashboards` (Jira CRM-322: `Dashboard`, §4.50, and `UserPreference.homeDashboardId`); before it
 > `20270210090000_reports` (Jira CRM-314: saved reports, `Report`, §4.49); before it
 > `20270209130000_advance_received_system_stage` (Jira CRM-315: Sales Stage Advance Received becomes a system
@@ -437,7 +439,7 @@ required field for leads (closed leads have none).
 `organizationName`/`organizationId`, `contactNumber` (optional), `contactEmail`, `referredBy` + `referredById` / `partnerCompany` (as on leads: required for Lead Source CA / Reference and Partner), `type`, `salesStage`, `leadSource`,
 `leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
 billing (`tallySerialNo` — 9 digits starting with 7, checked by the API, `invoiceNo`, `invoiceDate`), `commission` (fixed `Yes` / `No`, default `No`) with
-`commissionAmount` (DECIMAL(18,2), required above 0 when `Yes`, NULL when `No`), `commissionType` (fixed `Self` /
+`commissionAmount` (DECIMAL(18,2), required above 0 when `Yes`, NULL when `No`), `advanceAmount` (DECIMAL(18,2) NULL, Jira CRM-387 / migration `20270223090000_field_rules_advance_amount`: shown, required and capped at Actual (Before Tax) by the Field Rules, not by the column), `commissionType` (fixed `Self` /
 `Other` while `Yes`; not editable: always `Self` up to 1,000 and `Other` above, set by the API from the amount), the commission payee's bank details kept only
 while `Other` (`accountName`, `accountNo`, `bankName`, `ifscCode`, `panNumber`: the Organization columns' sizes and
 rules; all five required by the API while `Other`), documentation (`addDocument` fixed `Yes` / `No`, must be `Yes` at Sales Stage `PO`; while `Yes` the opportunity
@@ -716,7 +718,8 @@ already storing one keeps it), and neither can be the dropdown's default. Activi
 
 `ModuleSetting` — module-level settings edited in Form Builder outside the fields: PK `(module, key)`, `valueJson`,
 `version` (INT, default 1, bumped by every save; migration `20270107090000_module_setting_version`), `updatedBy`,
-timestamps. Module `company` holds the **settings registry** (admin plan F-01, `modules/settings`): one row per
+timestamps. Key `fieldRules` (any form) holds the form's Field Rules (`FieldRule[]`, system-design §8.41; migration
+`20270223090000_field_rules_advance_amount` seeds the Opportunities Advance Amount rules). Module `company` holds the **settings registry** (admin plan F-01, `modules/settings`): one row per
 registered company setting, key = the setting key (`security.passwordPolicy`), no row = the setting's default, and a
 save from a screen showing an older `version` is refused (409). Duplicate rules (DAT-01) are the row `(company,
 data.duplicateRules)`: `{ version: 1, modules: { leads | contacts | organizations | referrals |

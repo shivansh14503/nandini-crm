@@ -5323,3 +5323,42 @@ built-in linking field, on by default for a new Record Link field.
   shows after the field is saved again.
 - Not importable (a spreadsheet can't pick a record), not on public web forms, and not offered by mass updates,
   report grouping or workflow conditions.
+
+### 8.41 Field rules (Form Builder › Field Rules, CRM-407)
+
+Each form has a **Field Rules** tab (not on Convert Lead): a list of rules, top to bottom, each with a name, an on / off
+switch, **when** (a condition group from the shared engine, `conditions/core`, up to 3 levels; "changed" tests are
+refused because a form has no previous value) and one or more **actions**:
+
+| Action | What it does while the rule holds |
+| :--- | :--- |
+| Show | The fields are hidden unless some show rule holds (a field named by any show rule starts hidden). |
+| Hide | The fields are hidden (hide wins over show). |
+| Require | The fields must be filled in (never while hidden). |
+| Fill in | Sets a value when the rule starts to hold on the form (a user change, not a record load); form only. |
+| Limit options | The dropdown offers only these options (several rules: the options all of them allow). |
+| Check | The field compares with another field of the same kind or a fixed value (`≤ < ≥ > = ≠` for numbers and dates, `= ≠` for text); an empty field passes. Optional own message. |
+
+- Stored as the module setting `ModuleSetting (<form>, fieldRules)` (a `FieldRule[]`), saved through the Form Builder
+  draft (`PUT /form-configs/modules/:module/settings/fieldRules`, Customization area). The server validates the rules
+  against the form's fields (`validateFieldRules`): unknown fields, show / hide on core-locked fields, acting on a
+  field the rule's own conditions test, values that aren't options of the field, compare fields of another kind.
+- One pure engine, `conditions/core/fieldRules.ts`, copied to `frontend-crm/src/lib/conditions` by
+  `npm run sync:conditions` (contract test): `fieldRuleEffects` (hidden / required / allowed options),
+  `fieldRuleIssues` (checks and limits), `fieldRuleFills`.
+- Frontend: `FormConfigProvider` watches the form's values (`useFieldRuleEffects`) and `useFieldOverride` /
+  `useFieldRuleState` hide, require and limit built-in and custom fields; `validateConfiguredFields` adds the rule
+  errors to the form's validation; the drawer (`useLayoutCtx`) hides the fields the rules hide for the record. Hidden
+  fields keep their values (nothing is cleared).
+- Server: `checkModulePayload` (`customFieldValidator.ts`, used by every module's create / update, imports, mass
+  update, merges and Convert Lead) applies the same effects. On an update only the fields the request sends (or a
+  changed custom value) are checked, so an unrelated edit of an older record isn't refused; a changed condition field
+  (e.g. Sales Stage) makes the fields its rules require required. Opportunities also pass `actualBeforeTax` worked out
+  from the request's line items, so a check against it uses the new value.
+- Field key renames (custom field label changes) and dropdown option renames rewrite the stored rules
+  (`fieldKeyRename.ts`, `optionValueRename.ts`).
+- Built-in conditional fields coded into forms (Lead Source → Referred By / Partner Company, Commission, Add Document at
+  PO, Customer Type Partner → Nature of Partner, GST Number) are listed read-only on the tab.
+- Starting rules (migration `20270223090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
+  Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
+- Web forms and IndiaMART intake don't apply field rules: channel intake never refuses an enquiry.

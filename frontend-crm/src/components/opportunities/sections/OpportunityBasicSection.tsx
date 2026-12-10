@@ -383,6 +383,9 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         }}
                     />
 
+                    {/* Shown, required and capped at Actual (Before Tax) by the Field Rules (Form Builder, CRM-387/388). */}
+                    <RhfAmountField<F> name="advanceAmount" label="Advance Amount" hint="Advance received from the customer (₹)" />
+
                     {/* ── Follow-up & ownership ── */}
                     <RhfSelect<F>
                         name="followupType"

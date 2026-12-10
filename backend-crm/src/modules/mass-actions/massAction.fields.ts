@@ -128,6 +128,8 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         'leadSource',
         // Amounts worked out from the line items, the commission pair and the payee bank details checked together.
         'actualBeforeTax',
+        // Each deal's advance is checked against its own Actual (Before Tax) (Field Rules, CRM-388).
+        'advanceAmount',
         'commission',
         'commissionAmount',
         'commissionType',
