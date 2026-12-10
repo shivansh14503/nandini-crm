@@ -85,7 +85,8 @@ export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
         'security-groups',
     ],
     contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'history'],
-    lead: ['activities', 'notes', 'history', 'conversion-audit'],
+    // Organizations, Contacts and Opportunities list what Convert Lead created or linked (CRM-386).
+    lead: ['activities', 'notes', 'history', 'organizations', 'contacts', 'opportunities', 'conversion-audit'],
     opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'products', 'history'],
     quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history'],
     ticket: ['activities', 'organizations', 'contacts', 'history'],

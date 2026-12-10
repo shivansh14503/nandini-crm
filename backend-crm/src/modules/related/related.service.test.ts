@@ -33,9 +33,35 @@ describe('relatedContextOf (the drawer\'s extractEntityContext)', () => {
 
 describe('relatedWhere', () => {
     it('lists only the modules the entity\'s Related tab shows', () => {
-        const ctx = relatedContextOf('lead', { id: 'l1', organizationName: 'ACME' });
-        assert.equal(RELATED_MODULES_OF.lead.length, 0);
-        assert.equal(relatedWhere('contacts', ctx, admin), null);
+        const ctx = relatedContextOf('ticket', { id: 't1', organizationId: 'o1' });
+        assert.equal(relatedWhere('leads', ctx, admin), null);
+        assert.equal(relatedWhere('opportunities', ctx, admin), null);
+    });
+
+    it('a converted lead lists the organization, contact and opportunity of its conversion, by id only (CRM-386)', () => {
+        const ctx = relatedContextOf('lead', {
+            id: 'l1',
+            organizationName: 'ACME',
+            convertedOrganizationId: 'o1',
+            convertedContactId: 'c1',
+            convertedOpportunityId: 'p1',
+        });
+        assert.deepEqual(RELATED_MODULES_OF.lead, ['organizations', 'contacts', 'opportunities']);
+        const org = relatedWhere('organizations', ctx, admin)!;
+        assert.match(org.sql, /^\[o\]\.\[id\] = \?$/);
+        assert.deepEqual(org.values, ['o1']);
+        const contact = relatedWhere('contacts', ctx, admin)!;
+        assert.match(contact.sql, /^\[c\]\.\[id\] = \?$/);
+        assert.deepEqual(contact.values, ['c1']);
+        const opp = relatedWhere('opportunities', ctx, admin)!;
+        assert.match(opp.sql, /^\[o\]\.\[id\] = \?$/);
+        assert.deepEqual(opp.values, ['p1']);
+        assert.equal(relatedWhere('quotations', ctx, admin), null);
+    });
+
+    it('a lead not converted yet lists nothing, even when an organization shares its name', () => {
+        const ctx = relatedContextOf('lead', { id: 'l1', organizationName: 'ACME', name: 'Ravi' });
+        for (const m of ['organizations', 'contacts', 'opportunities'] as const) assert.equal(relatedWhere(m, ctx, admin)!.sql, '1 = 0');
     });
 
     it('links by organization id when the record has one (the GET list filter), else by the name fallbacks', () => {

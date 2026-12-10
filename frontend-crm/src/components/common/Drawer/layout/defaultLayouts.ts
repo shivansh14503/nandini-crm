@@ -86,6 +86,9 @@ function leadsLayout(): DrawerLayoutDocument {
                     blocks: [
                         f('b-org', 'organizationName', 'emphasis', { showLabel: false, hideEmpty: false, emptyText: 'Individual Prospect / Non-Entity', copy: true }),
                         f('b-mailing', 'mailingName', 'standard'),
+                        // GSTIN of a Registered / SEZ lead (CRM-385); hidden when empty.
+                        f('b-reg', 'registrationType', 'standard'),
+                        f('b-gst', 'gstNumber', 'standard', { copy: true }),
                     ],
                 },
                 {
