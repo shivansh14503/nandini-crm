@@ -45,7 +45,7 @@ const rowSx = {
 } as const;
 
 /** A field picker: the options grouped by form tab, filtered as the user types. */
-function FieldPicker({
+export function FieldPicker({
     options,
     value,
     onChange,

@@ -7,9 +7,9 @@ import { exportFileName } from '../exports/listExportFile.js';
 import { formatCurrency, formatNumber } from '../pdf/format.js';
 import { renderReportPdf, type ReportPdfSection } from '../reports/report.pdf.js';
 import { chartSummary } from '../reports/report.chart.js';
-import type { ReportDefinition, ReportModule } from '../reports/report.definition.js';
+import { moduleTitle, type ReportDefinition, type ReportModule } from '../reports/report.definition.js';
 import { REPORT_QUERIES } from '../reports/report.queries.js';
-import { buildReportFile, moduleTitle, reportPdfKit, reportPdfSection, reportPdfSubtitle, reportService, type ReportPdfKit } from '../reports/report.service.js';
+import { buildReportFile, reportPdfKit, reportPdfSection, reportPdfSubtitle, reportService, type ReportPdfKit } from '../reports/report.service.js';
 import { canDo } from '../shared/accessControl.js';
 import { DASHBOARD_LIST_ROWS, type ReportSource, type ScheduleFormat, type ScheduleTarget } from './schedule.core.js';
 

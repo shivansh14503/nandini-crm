@@ -45,17 +45,25 @@ export interface RelatedSource {
     groupExpr: (group: { fieldKey: string; bucket?: DateBucket }, offsetMinutes: number) => Prisma.Sql | null;
     /** A sort key's value, or null when it can't sort. */
     sortExpr: (sortBy: string) => Prisma.Sql | null;
+    /** A number field's value or a built-in total (`builtin.grandTotal`), or null when it has none of that key. */
+    amountExpr: (key: string) => Prisma.Sql | null;
+    /** The id its records hold of the record a link field of theirs points to (`linkIdSql`), or null. */
+    linkId: (link: LinkId) => Prisma.Sql | null;
+    /** A plain column of its table, or null when there is none of that name. */
+    column: (name: string) => Prisma.Sql | null;
 }
 
-/** A link of a module that a query follows. */
-export interface RelatedLink {
-    /** The linking field's key (`organizationName`): the `<link>` of the related keys. */
+/** Where a record keeps a linked record's id: the column `idKey`, or with `inValue` inside the custom field `key`'s `{ id, label }`. */
+export interface LinkId {
     key: string;
-    /** How the link reads in messages ("Organization"). */
-    label: string;
-    /** The record's column holding the linked id; with `inValue`, the id is inside the custom field's `{ id, label }`. */
     idKey: string;
     inValue?: boolean;
+}
+
+/** A link of a module that a query follows: `key` is the linking field's (`organizationName`), the `<link>` of the related keys. */
+export interface RelatedLink extends LinkId {
+    /** How the link reads in messages ("Organization"). */
+    label: string;
     source: RelatedSource;
 }
 
@@ -64,16 +72,29 @@ export interface BoundLink extends RelatedLink {
     id: Prisma.Sql;
 }
 
+/** A table as a link is read from it: its alias, its columns and the column holding the custom fields' JSON. */
+export interface LinkingTable {
+    alias: string;
+    columns: ReadonlySet<string>;
+    customDataColumn: string;
+}
+
 /**
- * The link against the outer table: its linked id is the column `idKey`, or the `id` of a custom "Record link" value.
- * Null when the table has no such column.
+ * The linked id a record of `table` holds: the column `idKey`, or the `id` of a custom "Record link" value. Null when
+ * the table has no such column.
  */
-export function bindLink(outer: { alias: string; columns: ReadonlySet<string>; customDataColumn: string }, link: RelatedLink): BoundLink | null {
+export function linkIdSql(table: LinkingTable, link: LinkId): Prisma.Sql | null {
     if (link.inValue) {
-        const value = jsonValue(col(outer.alias, outer.customDataColumn), link.key);
-        return { ...link, id: Prisma.sql`JSON_VALUE(CASE WHEN ISJSON(${value}) = 1 THEN ${value} END, '$.id')` };
+        const value = jsonValue(col(table.alias, table.customDataColumn), link.key);
+        return Prisma.sql`JSON_VALUE(CASE WHEN ISJSON(${value}) = 1 THEN ${value} END, '$.id')`;
     }
-    return outer.columns.has(link.idKey) ? { ...link, id: col(outer.alias, link.idKey) } : null;
+    return table.columns.has(link.idKey) ? col(table.alias, link.idKey) : null;
+}
+
+/** The link against the outer table (`linkIdSql`); null when the table has no such column. */
+export function bindLink(outer: LinkingTable, link: RelatedLink): BoundLink | null {
+    const id = linkIdSql(outer, link);
+    return id ? { ...link, id } : null;
 }
 
 /** An id read out of JSON carries the JSON text's collation: both sides are compared in the database's. */

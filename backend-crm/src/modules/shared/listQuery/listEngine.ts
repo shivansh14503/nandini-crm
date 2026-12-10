@@ -16,9 +16,10 @@ import { exportFileOptionsSchema, MAX_FILE_EXPORT_ROWS, sendListExportFile, type
 import type { PermissionAction, PermissionModule } from '../accessControl.js';
 import { exportRowLimitOf } from '../accessControl.js';
 import { distinctFieldLabels, type ConditionGroup, type ConditionProblem } from '../../conditions/core/conditions.js';
+import { childKey, childTotalSql, splitChildKey, type ChildTotal } from './childSql.js';
 import { compileConditionTree, conditionTreeProblems } from './conditionSql.js';
-import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
-import { bindLink, linkedScalar, relatedFilterField, relatedKey, splitRelatedKey, type BoundLink, type RelatedLink, type RelatedSource } from './relatedSql.js';
+import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberField, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
+import { bindLink, linkedScalar, linkIdSql, relatedFilterField, relatedKey, splitRelatedKey, type BoundLink, type RelatedLink, type RelatedSource } from './relatedSql.js';
 import { dayTextSql, measureSql, periodSql, utcOffsetMinutes, type DateBucket, type MeasureFn } from './reportSql.js';
 import {
     accessScopeSql,
@@ -66,6 +67,8 @@ export interface ListParts<X = unknown> {
     extra: X;
     /** The links a report follows (RPT-06), by link key: their fields are in `fields` as `rel.<link>.<key>`. */
     related?: ReadonlyMap<string, BoundLink>;
+    /** The totals of child records a report works out (RPT-08), by total id, each as one value per record: they are in `fields` as `child.<id>`. */
+    totals?: ReadonlyMap<string, Prisma.Sql>;
 }
 
 export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
@@ -214,13 +217,14 @@ export interface AggregateMeasure {
 export type ListConditions = ConditionGroup | null | undefined;
 
 /**
- * Which records a report reads: its condition groups, and the links whose fields it names (`rel.<link>.<key>`, RPT-06).
- * `drill` narrows them to one mark of the report's chart (RPT-07): the records whose grouping has that value, as
- * `aggregate` keys it ('' = the empty group).
+ * Which records a report reads: its condition groups, the links whose fields it names (`rel.<link>.<key>`, RPT-06) and
+ * its totals of child records (`child.<id>`, RPT-08). `drill` narrows them to one mark of the report's chart (RPT-07):
+ * the records whose grouping has that value, as `aggregate` keys it ('' = the empty group).
  */
 export interface ReportScope {
     conditions: ListConditions;
     links?: readonly RelatedLink[];
+    totals?: readonly ChildTotal[];
     drill?: readonly { group: AggregateGroup; value: string }[];
 }
 
@@ -310,7 +314,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     /** Form field key → label (repeated labels with their section), for messages. */
     const fieldLabels = (parts: ListParts<X>) => distinctFieldLabels(formFields(parts.configs).filter((f) => !f.isDeleted));
 
-    async function loadParts(user: AuthUser, links: readonly RelatedLink[] = []): Promise<ListParts<X>> {
+    async function loadParts(user: AuthUser, { links = [], totals: childTotals = [] }: Pick<ReportScope, 'links' | 'totals'> = {}): Promise<ListParts<X>> {
         const [configs, ctx, extra] = await Promise.all([
             formConfigService.getAllConfigs(true),
             loadListQueryContext(),
@@ -318,7 +322,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         ]);
         const fields = def.formModule ? moduleFilterFields(def.formModule, shape, configs, ctx) : new Map<string, SqlFilterField>();
         const related = new Map<string, BoundLink>();
-        const parts: ListParts<X> = { user, configs, ctx, fields, extra, related };
+        const totals = new Map<string, Prisma.Sql>();
+        const parts: ListParts<X> = { user, configs, ctx, fields, extra, related, totals };
         def.extendFields?.(fields, parts);
         // A linked module's filter fields, as fields of this one (RPT-06).
         for (const link of links) {
@@ -326,6 +331,13 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             if (!bound) continue;
             related.set(link.key, bound);
             for (const [key, field] of link.source.fields) fields.set(relatedKey(link.key, key), relatedFilterField(relatedKey(link.key, key), bound, field));
+        }
+        // A total of child records, as a number field of this module (RPT-08).
+        for (const total of childTotals) {
+            const value = childTotalSql(total, col(A, 'id'), ctx);
+            if (!value) continue;
+            totals.set(total.id, value);
+            fields.set(childKey(total.id), numberField(childKey(total.id), value));
         }
         return parts;
     }
@@ -364,6 +376,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
 
     /** A number field's value, or a built-in total (`builtin.grandTotal`, the module's `amountExprFor`); null when unknown. */
     function amountExpr(parts: ListParts<X>, key: string): Prisma.Sql | null {
+        const total = splitChildKey(key);
+        if (total) return parts.totals?.get(total) ?? null;
         const field = formFields(parts.configs).find((f) => f.fieldKey === key && !f.isDeleted);
         if (field) return fieldScalar(shape, field);
         return def.amountExprFor?.(key, parts) ?? builtInAmountExpr(shape, key);
@@ -418,7 +432,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         const rel = body.sortBy ? splitRelatedKey(body.sortBy) : null;
         const link = rel ? parts.related?.get(rel.link) : undefined;
         const linked = rel && link ? link.source.sortExpr(rel.key) : null;
-        const custom = link && linked ? linkedScalar(link, linked) : body.sortBy ? def.sortExprFor?.(body.sortBy, parts) : null;
+        const total = body.sortBy ? splitChildKey(body.sortBy) : null;
+        const custom = total ? parts.totals?.get(total) : link && linked ? linkedScalar(link, linked) : body.sortBy ? def.sortExprFor?.(body.sortBy, parts) : null;
         if (custom) return Prisma.sql`${custom} ${Prisma.raw(body.sortOrder === 'asc' ? 'ASC' : 'DESC')}, ${col(A, 'id')} ASC`;
         return orderBySql(shape, parts.configs, def.formModule, body.sortBy, body.sortOrder, def.defaultSort);
     }
@@ -450,7 +465,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
      * everything fit).
      */
     async function exportIdList(input: ListBody & { ids?: string[] }, user: AuthUser, systemLimit: number, report?: ReportScope) {
-        const parts = await loadParts(user, report?.links);
+        const parts = await loadParts(user, report);
         const orderBy = order(parts, input);
         const { limit, roleLimited } = exportLimitFor(user, systemLimit);
         const done = (ids: string[], total: number) => ({ ids, total, limit, limitedBy: total > ids.length ? (roleLimited ? ('role' as const) : ('system' as const)) : null });
@@ -660,7 +675,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * builder's table reports (RPT-02).
          */
         async fullPage(input: ReportScope & { sortBy?: string; sortOrder: 'asc' | 'desc'; page: number; limit: number }, user: AuthUser): Promise<PaginatedResult<ExportDto>> {
-            const parts = await loadParts(user, input.links);
+            const parts = await loadParts(user, input);
             const { total, ids } = await idWindow(conditionsWhere(user, parts, input), order(parts, input), (input.page - 1) * input.limit, input.limit);
             return { data: await fullRowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
@@ -669,10 +684,11 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * What keeps a report's condition groups from running as written (unknown fields, missing values, operators a
          * field can't test in SQL), with the form's field labels; empty = fine. A report save refuses them (RPT-05).
          */
-        async conditionProblems({ conditions, links = [] }: ReportScope, user: AuthUser): Promise<ConditionProblem[]> {
-            const parts = await loadParts(user, links);
+        async conditionProblems({ conditions, links = [], totals = [] }: ReportScope, user: AuthUser): Promise<ConditionProblem[]> {
+            const parts = await loadParts(user, { links, totals });
             const labels = fieldLabels(parts);
             for (const link of links) for (const [key, label] of link.source.labels) labels.set(relatedKey(link.key, key), `${link.label} › ${label}`);
+            for (const total of totals) labels.set(childKey(total.id), total.label);
             return conditionTreeProblems(conditions, parts.fields, parts.ctx, labels);
         },
 
@@ -690,7 +706,29 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
                 labels: fieldLabels(parts),
                 groupExpr: (group, offsetMinutes) => reportGroupExpr(parts, group, offsetMinutes),
                 sortExpr: (sortBy) => sortExpr(parts, sortBy),
+                amountExpr: (key) => amountExpr(parts, key),
+                linkId: (link) => linkIdSql(shape, link),
+                column: (name) => (shape.columns.has(name) ? col(A, name) : null),
             };
+        },
+
+        /**
+         * A report's totals of child records (RPT-08) for the records `ids`, by record id (lower-cased) then total id:
+         * what a table report's total columns show. A total that can't be worked out (its link or number field is
+         * gone) is left out.
+         */
+        async childTotalValues({ ids, totals }: { ids: readonly string[]; totals: readonly ChildTotal[] }, user: AuthUser): Promise<Map<string, Record<string, number | null>>> {
+            const out = new Map<string, Record<string, number | null>>();
+            if (ids.length === 0 || totals.length === 0) return out;
+            const parts = await loadParts(user, { totals });
+            const known = [...(parts.totals ?? [])];
+            if (known.length === 0) return out;
+            // Columns are aliased by position, so total ids never reach the SQL text.
+            const columns = known.map(([, value], i) => Prisma.sql`, ${value} AS ${Prisma.raw(`[c${i}]`)}`);
+            const where = andAll([live, access(user), inJsonList(col(A, 'id'), [...new Set(ids)])]);
+            const rows = await prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id]${Prisma.join(columns, '')} FROM ${FROM} WHERE ${where}`);
+            for (const row of rows) out.set(String(row.id).toLowerCase(), Object.fromEntries(known.map(([id], i) => [id, toNumberOrNull(row[`c${i}`])])));
+            return out;
         },
 
         /**
@@ -699,7 +737,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          * An unknown group or measure field is a 400.
          */
         async aggregate(input: AggregateInput, user: AuthUser): Promise<AggregateResult> {
-            const parts = await loadParts(user, input.links);
+            const parts = await loadParts(user, input);
             const where = conditionsWhere(user, parts, input);
             const offset = utcOffsetMinutes(parts.ctx.timeZone);
             const groups = input.groups.map((g) => {

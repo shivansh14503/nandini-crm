@@ -4877,6 +4877,39 @@ and the role's export limit apply exactly as on the list screen.
     the pure `moduleFilterFields`). A shared report opened by a role without View on a linked module drops those
     columns and groupings, and its conditions on them keep no record (the builder says so).
 
+- **Totals of child records** (RPT-08, CRM-401). The same links read the other way round: for each record of the
+  report's module, how many records of another module link to it, or the sum / average / lowest / highest of a number
+  field of theirs (each organization's open opportunities and their value; organizations with no activity in the last
+  30 days; leads with no follow-up planned). A definition keeps them in `childTotals` (`{ id, module, link, fn,
+  fieldKey?, conditions?, label? }`, at most 6) and names each `child.<id>`, which works as a table report's column
+  and sort, a summary's total (and a table report's Chart Total) and a number field of the report's conditions.
+  - *Child modules* (`reports/report.children.ts` `reportChildren`, pure). Every module with a live form field whose
+    `recordLink` points to the report's module, one entry per field, offered only with View on the child module.
+    An activity's Related To names its module on the record (`relatedModule`), so it counts as a link to each module
+    it can point to (`ACTIVITY_RELATED_MODULES`) and its total also tests that column. `reportTotals` resolves a
+    definition's totals against them (and the child's `moduleMeasures`); one that no longer resolves is dropped like
+    a missing column and refused by a save.
+  - *In SQL* (`shared/listQuery/childSql.ts`). The child module is read through its own list engine (the
+    `relatedSource` of RPT-06, which also answers its number expressions, link id and columns), so only child records
+    the reader may view count. A total is one scalar per outer record:
+    `(SELECT COUNT(*) | ISNULL(SUM([ch].[v]), 0) | AVG / MIN / MAX([ch].[v]) FROM (SELECT <child's link id> AS [k],
+    <number> AS [v] FROM <child> WHERE <live, visible> AND <the total's own conditions>) AS [ch] WHERE [ch].[k] =
+    <outer id>)`. As with `[rel]`, the derived table keeps the child's alias away from the outer id (opportunities and
+    organizations are both `[o]`; a module may link to itself). The engine (`ReportScope.totals`, `loadParts`) registers
+    each as a `numberField` named `child.<id>`, so conditions, `order` and `amountExpr` (a summary's measures, inside
+    `aggregate`'s derived table) take it like any number field. A count or a sum of none is 0; the others are NULL.
+  - *Cells.* A table page or export batch asks the engine once for the totals its columns show
+    (`childTotalValues`: `SELECT id, <scalar> AS [c0], … WHERE id IN (the page's ids)`) and keeps them on the row under
+    the `CHILD_TOTALS` symbol; a total column (`ExportColumn.total`) prints the number (rupee amounts with two
+    decimals, others with at most four).
+  - *Builder.* A "Related Totals" card lists the report's totals; its dialog (`ReportTotals.tsx`) picks the linked
+    records (the catalog's `children`), what to work out, a label, and "Only count records where" (the condition
+    builder over the child module's fields). The page adds the totals to the pickers itself
+    (`reportTotals.ts` `catalogWithTotals`, the server's rules again), as columns, totals and, in Conditions, number
+    fields under "Related totals". A new total becomes the table's last column; removing one also removes its column,
+    sort, totals and the conditions on it. A shared report opened by a role without View on the child module loses
+    that total's column, and its conditions on it keep no record (the builder says so).
+
 - **Views and chart types** (RPT-07, CRM-400). Every definition carries `view` (Table / Chart / Both) and `chart`
   (Bar, Column, Stacked column, Line, Area, Pie, Donut, Funnel, Number); a table report also `chartBy` and
   `chartMeasure`. What is drawn is worked out by a few pure rules, the same on the server (`reports/report.chart.ts`)

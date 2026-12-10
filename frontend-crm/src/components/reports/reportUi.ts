@@ -1,5 +1,6 @@
 import { fmtMoney, fmtNumber } from '@/utils/formats';
 import type {
+    ChildTotal,
     ReportCatalog,
     ReportConditions,
     ReportDefinition,
@@ -39,6 +40,7 @@ export function defaultDefinition(kind: ReportKind, catalog: ReportCatalog): Rep
             kind: 'table',
             columns: [...(number ? [number.key] : []), ...fields.map((c) => c.key)],
             conditions: null,
+            childTotals: [],
             sortBy: null,
             sortOrder: 'desc',
             view: 'table',
@@ -48,19 +50,19 @@ export function defaultDefinition(kind: ReportKind, catalog: ReportCatalog): Rep
         };
     }
     const firstDropdown = catalog.groupBy.find((g) => g.type === 'select' && !g.link);
-    return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], conditions: null, view: 'both', chart: 'bar' };
+    return { kind: 'summary', groups: firstDropdown ? [{ fieldKey: firstDropdown.key }] : [], measures: [], conditions: null, childTotals: [], view: 'both', chart: 'bar' };
 }
 
-/** The definition with the report's condition groups (an empty tree = every record), as it is run and saved. */
-export function withConditions<D extends ReportDefinition>(definition: D, conditions: ReportConditions): D {
-    return { ...definition, conditions: conditions && conditions.conditions.length > 0 ? conditions : null };
+/** The definition with the report's condition groups (an empty tree = every record) and its totals of child records, as it is run and saved. */
+export function withRecords<D extends ReportDefinition>(definition: D, conditions: ReportConditions, childTotals: ChildTotal[]): D {
+    return { ...definition, conditions: conditions && conditions.conditions.length > 0 ? conditions : null, childTotals };
 }
 
 /** A stable text of a definition, to tell whether it changed since it was saved. */
 export function definitionKey(definition: ReportDefinition | null | undefined): string {
     if (!definition) return '';
     // The order of conditions is part of the tree; the keys inside one are sorted so the same condition reads the same.
-    const criteria = definition.conditions?.conditions.length ? sortKeys(definition.conditions) : null;
+    const criteria = [definition.conditions?.conditions.length ? sortKeys(definition.conditions) : null, sortKeys(definition.childTotals)];
     if (definition.kind === 'table') {
         const d: TableDefinition = definition;
         const chartBy = d.chartBy ? [d.chartBy.fieldKey, d.chartBy.bucket ?? null] : null;

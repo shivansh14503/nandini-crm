@@ -2,16 +2,17 @@ import { z } from 'zod';
 import { conditionGroupSchema } from '../conditions/conditions.validator.js';
 import type { ConditionGroup, ConditionRule } from '../conditions/core/conditions.js';
 import { CRM_MODULES, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
+import { CHILD_FNS } from '../shared/listQuery/childSql.js';
 import { listCriteriaSchema } from '../shared/listQuery/listQuery.js';
 import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSql.js';
 
 /**
  * A report's definition (RPT-02, Jira CRM-314), saved as `Report.definitionJson` and sent by the builder to run:
  *
- *   table:   { kind: 'table', columns: [column key…], conditions, sortBy, sortOrder, view, chart, chartBy, chartMeasure }
+ *   table:   { kind: 'table', columns: [column key…], conditions, childTotals, sortBy, sortOrder, view, chart, chartBy, chartMeasure }
  *            Column keys are the export column keys (exports/exportColumns.ts): a built-in field's key,
  *            `customFields.<key>` for an admin-created field, `record.number` / `record.createdAt` / ….
- *   summary: { kind: 'summary', groups: [{ fieldKey, bucket? }] (0–2), measures: [{ fn, fieldKey }] (0–6), conditions, view, chart }
+ *   summary: { kind: 'summary', groups: [{ fieldKey, bucket? }] (0–2), measures: [{ fn, fieldKey }] (0–6), conditions, childTotals, view, chart }
  *            Every summary counts records; a measure adds the sum / average / lowest / highest of a number field or a
  *            built-in total (`builtin.grandTotal`). A date field groups by `bucket` (day … year, default month).
  *
@@ -26,6 +27,12 @@ import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSq
  * `conditions` are the report's condition groups (RPT-05, Jira CRM-398): a condition engine tree (F-02) over the
  * module's filter fields, Match all / any groups nested up to 3 levels; null = every record. A report saved before
  * condition groups holds the Filter dialog's `criteria` instead: it reads as one Match all group with the same tests.
+ *
+ * `childTotals` are the report's totals of child records (RPT-08, Jira CRM-401, report.children.ts): for each record,
+ * the number of records of another module that link to it, or the sum / average / lowest / highest of a number field
+ * of theirs, optionally only of those its own `conditions` keep:
+ *   { id, module (the child module), link (its field that points here), fn: count | sum | avg | min | max, fieldKey?, conditions?, label? }
+ * A total is named `child.<id>` as a table column, the sort, a summary's total and in the report's conditions.
  */
 
 /** Modules a report can read: every module with a form (and a list engine). Documents have no form. */
@@ -44,6 +51,9 @@ export type ReportChart = (typeof REPORT_CHARTS)[number];
 export const reportModuleSchema = z.enum(REPORT_MODULES, {
     error: `Module must be one of: ${REPORT_MODULES.join(', ')}.`,
 });
+
+/** "Development Projects" from `development-projects`. */
+export const moduleTitle = (module: ReportModule) => module.replace(/(^|-)(\w)/g, (_m, dash: string, c: string) => `${dash ? ' ' : ''}${c.toUpperCase()}`);
 
 const fieldKey = z.string().trim().min(1).max(200);
 
@@ -67,8 +77,46 @@ export function criteriaToConditions(criteria: FilterCriteria | null | undefined
     return { match: 'all', conditions };
 }
 
-/** What every definition filters with: `conditions`, or the `criteria` of a report saved before RPT-05. */
-const filterShape = { conditions: conditionGroupSchema.nullish(), criteria: listCriteriaSchema.nullish() };
+export const MAX_CHILD_TOTALS = 6;
+export const MAX_CHILD_TOTAL_LABEL = 80;
+
+const childTotalSchema = z
+    .object({
+        /** Its name inside the report (`child.<id>`): short, so it never clashes with a field key. */
+        id: z.string().regex(/^[a-z0-9]{1,12}$/, { message: 'A total’s id is 1 to 12 lowercase letters and digits.' }),
+        /** The child module, and its field that links to the report's module. */
+        module: reportModuleSchema,
+        link: fieldKey,
+        fn: z.enum(CHILD_FNS),
+        /** The child's number field or built-in total (`builtin.grandTotal`); not for a count. */
+        fieldKey: fieldKey.nullish().transform((v) => v ?? null),
+        /** Which child records count (a tree over the child's own filter fields); none = all the reader may view. */
+        conditions: conditionGroupSchema.nullish().transform((tree) => (tree && tree.conditions.length > 0 ? tree : null)),
+        /** The reader's own name for it; none = "Number of Opportunities". */
+        label: z
+            .string()
+            .trim()
+            .max(MAX_CHILD_TOTAL_LABEL, { message: `A total’s label cannot exceed ${MAX_CHILD_TOTAL_LABEL} characters.` })
+            .nullish()
+            .transform((v) => v || null),
+    })
+    .refine((t) => t.fn === 'count' || Boolean(t.fieldKey), { message: 'Pick the field to total.', path: ['fieldKey'] })
+    .transform((t) => (t.fn === 'count' ? { ...t, fieldKey: null } : t));
+export type ChildTotalDefinition = z.infer<typeof childTotalSchema>;
+
+/**
+ * What every definition filters with: `conditions`, or the `criteria` of a report saved before RPT-05; and its totals
+ * of child records, which the conditions may test.
+ */
+const filterShape = {
+    conditions: conditionGroupSchema.nullish(),
+    criteria: listCriteriaSchema.nullish(),
+    childTotals: z
+        .array(childTotalSchema)
+        .max(MAX_CHILD_TOTALS, { message: `A report can have at most ${MAX_CHILD_TOTALS} totals of related records.` })
+        .refine((totals) => new Set(totals.map((t) => t.id)).size === totals.length, { message: 'Two totals share an id.' })
+        .default([]),
+};
 
 /** A parsed definition keeps only `conditions` (an empty tree is "no conditions"). */
 function withConditions<T extends { conditions?: ConditionGroup | null; criteria?: FilterCriteria | null }>({ criteria, conditions, ...rest }: T) {

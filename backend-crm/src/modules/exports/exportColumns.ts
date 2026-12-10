@@ -55,11 +55,20 @@ export interface ExportColumn {
      * read from the linked record kept on the row under `LINKED_RECORDS[link]`.
      */
     related?: { link: string; module: CrmModuleKey; column: ExportColumn };
+    /**
+     * A total of the records that link to the row's record (a report's child-record totals, RPT-08): the number kept
+     * on the row under `CHILD_TOTALS[id]`; `money` ones are rupee amounts.
+     */
+    total?: { id: string; money: boolean };
 }
 
 /** Where a row carries the records its fields link to, by link key (set by the report that asked for their columns). */
 export const LINKED_RECORDS = Symbol('linkedRecords');
 export type LinkedRecords = Record<string, Record<string, unknown> | undefined>;
+
+/** Where a row carries its totals of child records, by total id (set by the report that asked for their columns). */
+export const CHILD_TOTALS = Symbol('childTotals');
+export type ChildTotalValues = Record<string, number | null | undefined>;
 
 /** The column whose value and type a column shows: the linked module's own column for a related one. */
 export const valueColumn = (column: ExportColumn): ExportColumn => column.related?.column ?? column;
@@ -224,6 +233,7 @@ export function readColumnValue(row: Record<string, unknown>, column: ExportColu
         const linked = (row as { [LINKED_RECORDS]?: LinkedRecords })[LINKED_RECORDS]?.[column.related.link];
         return linked ? readColumnValue(linked, column.related.column, column.related.module) : undefined;
     }
+    if (column.total) return (row as { [CHILD_TOTALS]?: ChildTotalValues })[CHILD_TOTALS]?.[column.total.id];
     if (column.record === 'number') {
         const key = RECORD_NUMBER_KEYS[module]?.key;
         return key ? row[key] : undefined;
@@ -240,6 +250,8 @@ export function readColumnValue(row: Record<string, unknown>, column: ExportColu
 export function formatExportCell(column: ExportColumn, value: unknown, ctx: ExportCellContext): string {
     if (column.related) return formatExportCell(column.related.column, value, ctx);
     if (value === undefined || value === null || value === '') return '';
+    // An average may carry more decimals than anyone reads: at most four, as a summary's totals.
+    if (column.total) return column.total.money ? plainNumber(value, 2) : plainNumber(Math.round(Number(value) * 10_000) / 10_000);
     if (column.record === 'createdAt' || column.record === 'updatedAt') return exportInstant(value, ctx.timeZone);
     if (column.record === 'createdBy' || column.record === 'updatedBy') return typeof value === 'string' ? userName(value, ctx) : String(value);
     if (column.record === 'number') return String(value);
