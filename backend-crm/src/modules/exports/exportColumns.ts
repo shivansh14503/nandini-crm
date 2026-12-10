@@ -1,6 +1,7 @@
 import type { CrmModuleKey } from '../form-configs/formConfig.defaults.js';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
+import { formattedTextToPlain } from '../pdf/document/formattedText.js';
 
 /**
  * The columns of a server-built list export (DAT-05 PR B, Jira CRM-262): the module's Form Builder fields (built-in and
@@ -292,7 +293,8 @@ export function formatExportCell(column: ExportColumn, value: unknown, ctx: Expo
         default:
             break;
     }
-    const text = String(value);
+    // Formatted long text (CRM-383) exports as plain text.
+    const text = field.fieldType === 'textarea' ? formattedTextToPlain(String(value)) : String(value);
     if (field.isSystem && !field.dropdownCategoryId && /Country$/.test(field.fieldKey)) return ctx.countryNames.get(text.toUpperCase()) || text;
     if (USER_FIELD_KEYS.has(field.fieldKey)) {
         return text

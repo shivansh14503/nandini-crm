@@ -13,7 +13,7 @@ import type { RateSource } from './currencies.setting.js';
  *   (429 for 20 minutes when overused), and pages that show its rates must credit it ("Rates By Exchange Rate API").
  *   `GET https://open.er-api.com/v6/latest/INR` → `{ result: 'success', time_last_update_unix, rates: { USD: 0.0118 } }`.
  *
- * Both quote foreign units per rupee: the CRM stores the inverse, rupees for one unit, to 6 decimals.
+ * Both quote foreign units per rupee: the CRM stores the inverse, rupees for one unit, to 2 decimals (CRM-382).
  */
 
 export const RATE_SOURCE_LABELS: Record<RateSource, string> = {

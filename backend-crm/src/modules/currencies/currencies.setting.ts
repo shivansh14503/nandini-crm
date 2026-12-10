@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineSetting } from '../settings/settings.registry.js';
-import { EXCHANGE_RATE_DECIMALS, FOREIGN_CURRENCY_CODES, MAX_EXCHANGE_RATE } from './currency.catalog.js';
+import { FOREIGN_CURRENCY_CODES, MAX_EXCHANGE_RATE, roundRate, SMALL_RATE_DECIMALS } from './currency.catalog.js';
 
 /**
  * Currencies (admin plan ORG-04, Jira CRM-291; Admin › Company Formats › Currencies): which currencies the quotation Currency
@@ -28,16 +28,18 @@ export interface CurrencySettings {
 
 const foreignCode = z.enum(FOREIGN_CURRENCY_CODES as [string, ...string[]], { error: 'Pick a currency from the list.' });
 
-/** Rupees for one unit: more than 0, at most 1,000,000, 6 decimals. Shared with the quotation's Exchange Rate. */
+/**
+ * Rupees for one unit: more than 0, at most 1,000,000, rounded to 2 decimals (6 below ₹1; CRM-382: a rate saved with
+ * more before then reads rounded). Shared with the quotation's Exchange Rate.
+ */
 export const exchangeRateSchema = (label = 'Exchange Rate') =>
     z.coerce
         .number({ error: `${label} must be a number.` })
         .refine(Number.isFinite, { message: `${label} must be a number.` })
         .refine((value) => value > 0, { message: `${label} must be more than 0.` })
         .refine((value) => value <= MAX_EXCHANGE_RATE, { message: `${label} is too large.` })
-        .refine((value) => Math.abs(value * 10 ** EXCHANGE_RATE_DECIMALS - Math.round(value * 10 ** EXCHANGE_RATE_DECIMALS)) < 1e-6, {
-            message: `${label} can have at most ${EXCHANGE_RATE_DECIMALS} decimals.`,
-        });
+        .transform(roundRate)
+        .refine((value) => value > 0, { message: `${label} must be at least ${(10 ** -SMALL_RATE_DECIMALS).toFixed(SMALL_RATE_DECIMALS)}.` });
 
 export const currencySettingsSchema = z
     .object({

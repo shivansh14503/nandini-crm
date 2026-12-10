@@ -75,7 +75,7 @@ import {
 } from '@/lib/line-items';
 import { LINE_ITEM_DISCOUNT_TYPES, type LineItemDiscountType } from '@/lib/line-items/lineItemMath';
 import { convertAmounts, emptyConversionMemo, rateFromRupees } from '@/lib/line-items/currencyConversion';
-import { chargesGst, currencyLabel, findCurrency, NO_GST_RATE } from '@/lib/currencies';
+import { chargesGst, currencyLabel, findCurrency, NO_GST_RATE, rateDecimals } from '@/lib/currencies';
 import { exchangeRateIssue } from '@/validations/quotation.schema';
 import { RATE_SOURCE_INFO, RATE_SOURCE_LABELS, type QuotationCurrency } from '@/types/currency.types';
 import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCategories, useLineProducts, WRITTEN_LINE_TOTALS } from './lineItemCategories';
@@ -594,7 +594,7 @@ function CurrencyFields({
                                     `No rate for ${code} is available yet. Type it in.`
                                 ) : useLatest ? (
                                     <>
-                                        Latest: {fmtNumber(latest.rate, { minDecimals: 2, maxDecimals: 6 })} ({rateOriginText(latest)}).{' '}
+                                        Latest: {fmtNumber(latest.rate, { minDecimals: 2, maxDecimals: rateDecimals(latest.rate) })} ({rateOriginText(latest)}).{' '}
                                         <Link component="button" type="button" onClick={() => onChange(code, latest.rate)} sx={{ fontSize: 'inherit', color: 'var(--crm-text-blue-700)', '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
                                             Use it
                                         </Link>

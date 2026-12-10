@@ -1,10 +1,11 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMPANY_SETTINGS_SYNC_ENTITY, companySettingsService } from '@/services/companySettings.service';
 import { notifyCrmUpdate } from '@/services/crmSync';
 import { ENV } from '@/config/env';
-import { companyQuotationPdfTemplates, type CompanySettingsDto, type SaveCompanyPayload, type SaveCompanySettingsPayload } from '@/types/companySettings.types';
+import { companyQuotationPdfTemplates, issuingCompanyNames, type CompanySettingsDto, type SaveCompanyPayload, type SaveCompanySettingsPayload } from '@/types/companySettings.types';
 import { DOCUMENT_SERIES_QUERY_KEY } from './useDocumentSeries';
-import { FORM_CONFIGS_QUERY_KEY } from './useFormConfigs';
+import { FORM_CONFIGS_QUERY_KEY, useDropdownOptions } from './useFormConfigs';
 
 export const COMPANY_SETTINGS_QUERY_KEY = ['company-settings'] as const;
 export const COMPANIES_QUERY_KEY = ['company-settings', 'companies'] as const;
@@ -84,6 +85,27 @@ export function useCompanies({ enabled = true }: { enabled?: boolean } = {}) {
         staleTime: COMPANY_SETTINGS_STALE_MS,
         enabled,
     });
+}
+
+/**
+ * The quotation form's Issuing Company options (CRM-381): the active companies of Admin › Company Details, read afresh
+ * each time a form opens so a branch an admin just added (or switched off) shows at once, in every user's browser. The
+ * Issuing Company dropdown's options (`fallback` before they load) only until the companies arrive. `principal` is the
+ * principal company's name once known (a new quotation's default).
+ */
+export function useIssuingCompanyOptions(fallback: readonly string[]): { options: string[]; principal: string | null } {
+    const dropdown = useDropdownOptions('quote_company', fallback, 'quotations');
+    const { data } = useQuery({
+        queryKey: COMPANIES_QUERY_KEY,
+        queryFn: () => companySettingsService.listCompanies(),
+        staleTime: COMPANY_SETTINGS_STALE_MS,
+        refetchOnMount: 'always',
+    });
+    return useMemo(() => {
+        const names = data ? issuingCompanyNames(data, dropdown) : [];
+        const principal = data?.find((c) => c.kind === 'principal' && c.isActive)?.companyName ?? null;
+        return { options: names.length ? names : dropdown, principal };
+    }, [data, dropdown]);
 }
 
 const NO_TEMPLATES: string[] = [];

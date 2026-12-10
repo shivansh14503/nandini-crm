@@ -1,4 +1,5 @@
 import { formatDay, formatMoney, formatNumber, formatWallClock, type DisplayFormats } from '../../company-formats/core/displayFormats.js';
+import { formattedTextToPlain } from '../../pdf/document/formattedText.js';
 
 /**
  * Merge fields (admin plan F-04, docs/system-design.md §3.10): the `{{…}}` tags an admin writes into email, WhatsApp,
@@ -384,6 +385,9 @@ export function formatMergeValue(field: Pick<MergeField, 'kind' | 'options'> | u
             if (value === false || value === 'false' || value === 0 || value === '0') return 'No';
             return itemText(value);
         }
+        case 'longText':
+            // Formatted text (CRM-383: quotation terms) is written as plain text.
+            return typeof value === 'string' ? formattedTextToPlain(value) : listOf(value).map(itemText).filter(Boolean).join(', ');
         default:
             return listOf(value).map(itemText).filter(Boolean).join(', ');
     }

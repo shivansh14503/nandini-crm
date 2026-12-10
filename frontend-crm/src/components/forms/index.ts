@@ -19,6 +19,7 @@ export * from './PartnerCompanyLookup';
 export * from './ReferredByLookup';
 export * from './ReadOnlyField';
 export * from './LongTextInput';
+export * from './FormattedTextInput';
 export * from './LongTextEditorDialog';
 export * from './CharacterCounter';
 export * from './LockedField';

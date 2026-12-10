@@ -4,6 +4,7 @@ import React from 'react';
 import { Box, Chip, Typography, type SxProps, type Theme } from '@mui/material';
 import { DrawerCopyButton } from '../common/Drawer/DrawerPrimitives';
 import { ClampedText } from '../common/ClampedText';
+import { formattedTextToPlain } from '@/lib/pdf-document/formattedText';
 
 export interface ReadOnlyFieldProps {
     label: string;
@@ -48,7 +49,8 @@ export function ReadOnlyField({
     const empty = isEmpty(value);
     if (empty && hideWhenEmpty) return null;
     const isText = typeof value === 'string' || typeof value === 'number';
-    const textToCopy = copyText ?? (isText ? String(value) : undefined);
+    // Formatted text (CRM-383) copies as plain text.
+    const textToCopy = copyText ?? (isText ? formattedTextToPlain(String(value)) : undefined);
     const clamped = clamp ?? isText;
 
     return (

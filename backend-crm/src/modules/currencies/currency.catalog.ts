@@ -108,9 +108,17 @@ export function currencyLabel(value: string | null | undefined): string {
 /** GST is charged only on quotations in rupees (CRM-291): any other currency has no GST. */
 export const chargesGst = (currency: string | null | undefined): boolean => currencyCodeOf(currency) === BASE_CURRENCY;
 
-/** Rupees for one unit of a currency: at most 6 decimals, more than 0, at most this. */
+/** Rupees for one unit of a currency: 2 decimals (6 below ₹1, CRM-382), more than 0, at most this. */
 export const MAX_EXCHANGE_RATE = 1_000_000;
-export const EXCHANGE_RATE_DECIMALS = 6;
+export const EXCHANGE_RATE_DECIMALS = 2;
+/** A currency worth less than ₹1 (JPY, KRW, IDR…) keeps up to this many, so 2 decimals don't round its rate away. */
+export const SMALL_RATE_DECIMALS = 6;
 
-/** A rate rounded to the 6 decimals a quotation stores. */
-export const roundRate = (value: number): number => Math.round(value * 1e6) / 1e6;
+/** The decimals a rate is kept and shown to (CRM-382): 2, or 6 below ₹1. */
+export const rateDecimals = (rate: number): number => (Math.abs(rate) >= 1 ? EXCHANGE_RATE_DECIMALS : SMALL_RATE_DECIMALS);
+
+/** A rate rounded to the decimals a quotation keeps (`rateDecimals`). */
+export const roundRate = (value: number): number => {
+    const factor = 10 ** rateDecimals(value);
+    return Math.round(value * factor) / factor;
+};

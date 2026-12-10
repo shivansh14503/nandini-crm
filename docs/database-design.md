@@ -489,7 +489,7 @@ quotation forms, the line items following it, Jira CRM-253; imports, and saves t
 opportunity's on create or relink; migration `20270105090000_quotation_product_category` added it and filled existing
 quotations from their opportunity, Jira CRM-190; `20270119090000_quotation_product_category_required` made its Form
 Builder field required by default, like the opportunity's),
-`currency` (ISO code, e.g. `INR`, `USD`; migration `20270204090000_quotation_exchange_rate` turned the old labels such as `US Dollar: $` into codes, CRM-291), `exchangeRate` (DECIMAL(18,6) NULL: rupees for one unit, 1 for INR; NULL on an older non-INR quotation; a quotation outside INR has no GST: lines at `0%`, `gstType` NULL), totals
+`currency` (ISO code, e.g. `INR`, `USD`; migration `20270204090000_quotation_exchange_rate` turned the old labels such as `US Dollar: $` into codes, CRM-291), `exchangeRate` (DECIMAL(18,6) NULL: rupees for one unit, 1 for INR; kept to 2 decimals, 6 below ₹1, since CRM-382 (migration `20270223100000_exchange_rate_two_decimals` rounded older ones); NULL on an older non-INR quotation; a quotation outside INR has no GST: lines at `0%`, `gstType` NULL), totals
 (same set as Opportunity), customer snapshot (`organizationName`/`Id`, `contact`/`Id`,
 `contactNumber`, `contactEmail`, `mailingName`, `gstNumber`), billing address (required) and shipping address (with city
 FKs), legacy alias columns (`status`, `quotationSubject`, `notes`, `termsAndConditions`), `customDataJson`,
