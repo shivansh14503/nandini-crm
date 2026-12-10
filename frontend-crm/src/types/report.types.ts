@@ -72,11 +72,43 @@ export const MAX_REPORT_CONDITION_DEPTH = 3;
  */
 export const relatedKey = (link: string, key: string): string => `rel.${link}.${key}`;
 
+/** What a total of child records works out: how many there are, or a total of a number field of theirs. */
+export type ChildFn = 'count' | MeasureFn;
+
+export const CHILD_FNS: { value: ChildFn; label: string }[] = [{ value: 'count', label: 'Number of records' }, ...MEASURE_FNS.map((f) => ({ value: f.value, label: `${f.label} of` }))];
+
+/**
+ * A total of the records that link to each record of the report's module (RPT-08, Jira CRM-401): each organization's
+ * number of opportunities, or the sum of their Grand Total, optionally only of those its own `conditions` keep. It is
+ * named `child.<id>` as a table column, the sort, a summary's total and in the report's conditions.
+ */
+export interface ChildTotal {
+    /** 1 to 12 lowercase letters and digits, unique in the report. */
+    id: string;
+    /** The child module and its field that links to the report's module (`ReportCatalog.children`). */
+    module: ReportModule;
+    link: string;
+    fn: ChildFn;
+    /** The child's number field or built-in total; null for a count. */
+    fieldKey: string | null;
+    /** Which child records count, over the child module's own fields; null = all the reader may view. */
+    conditions: ReportConditions;
+    /** The reader's own name for it; null = "Number of Opportunities". */
+    label: string | null;
+}
+
+export const childKey = (id: string): string => `child.${id}`;
+
+/** Backend limits (report.definition.ts). */
+export const MAX_CHILD_TOTALS = 6;
+export const MAX_CHILD_TOTAL_LABEL = 80;
+
 export interface TableDefinition {
     kind: 'table';
     /** Export column keys: a built-in field's key, `customFields.<key>` or `record.<name>`; `rel.<link>.<key>` for a linked record's. */
     columns: string[];
     conditions: ReportConditions;
+    childTotals: ChildTotal[];
     /** A column key; empty = newest first. */
     sortBy?: string | null;
     sortOrder: 'asc' | 'desc';
@@ -104,6 +136,7 @@ export interface SummaryDefinition {
     groups: SummaryGroup[];
     measures: SummaryMeasure[];
     conditions: ReportConditions;
+    childTotals: ChildTotal[];
     view: ReportView;
     chart: ReportChart;
 }
@@ -138,11 +171,25 @@ export interface ReportRelatedLink {
     module: ReportModule;
 }
 
+export type ReportMeasureOption = ReportFieldOption & { money: boolean };
+
+/** A module whose records link to the report's module, through one field of theirs: what a total of child records can count. */
+export interface ReportChildModule {
+    module: ReportModule;
+    /** The child's linking field's key. */
+    link: string;
+    /** "Opportunities"; with several links from one module, "Activities (Related To)". */
+    label: string;
+    /** The child's values a total can add up, keyed as the child's own. */
+    measures: ReportMeasureOption[];
+}
+
 export interface ReportCatalog {
     related: ReportRelatedLink[];
+    children: ReportChildModule[];
     columns: ReportFieldOption[];
     groupBy: ReportFieldOption[];
-    measures: (ReportFieldOption & { money: boolean })[];
+    measures: ReportMeasureOption[];
 }
 
 export interface TableReportResult {

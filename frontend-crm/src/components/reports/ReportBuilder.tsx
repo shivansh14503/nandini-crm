@@ -9,11 +9,12 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
+import FunctionsRoundedIcon from '@mui/icons-material/FunctionsRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
 import { SectionCard } from '@/components/forms';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, PillTabs, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { countConditions } from '@/components/settings/conditions/ConditionBuilder';
+import { countConditions, type ConditionBuilderField } from '@/components/settings/conditions/ConditionBuilder';
 import { ROUTES } from '@/config/constants';
 import { useReportCatalog, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -22,29 +23,52 @@ import { exportCutNote } from '@/services/listQuery.service';
 import { reportService, type ReportExportFormat } from '@/services/report.service';
 import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import { validateConditions } from '@/lib/conditions/conditions';
-import { REPORT_VIEWS, type ReportConditions, type ReportDefinition, type ReportDto, type ReportKind, type ReportModule, type SummaryDefinition, type TableDefinition } from '@/types/report.types';
+import {
+    childKey,
+    MAX_REPORT_COLUMNS,
+    REPORT_VIEWS,
+    type ChildTotal,
+    type ReportConditions,
+    type ReportDefinition,
+    type ReportDto,
+    type ReportKind,
+    type ReportModule,
+    type SummaryDefinition,
+    type TableDefinition,
+} from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
 import { ConditionSummary, ReportConditionsDialog, useReportConditionFields } from './ReportConditions';
 import { ReportDrillDialog } from './ReportDrillDialog';
 import { SummaryChart, SummaryTableView, TableResultView, type ChartDrill } from './ReportResults';
 import { ChartSetup, SummarySetup, TableSetup } from './ReportSetupPanel';
+import { newTotal, ReportTotalDialog, TotalsSetup } from './ReportTotals';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
 import { ScheduleButton } from './schedules/ScheduleButton';
 import { chartSummary, dataDefinition, reportParts } from './reportChart';
-import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withConditions } from './reportUi';
+import { catalogWithTotals, CHILD_TOTALS_GROUP, conditionsWithout, resolveTotals, setupWithout } from './reportTotals';
+import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withRecords } from './reportUi';
 
 /**
  * The report builder (RPT-02, Jira CRM-314): pick a module, a table (columns, sort) or a summary (groups, totals),
- * narrow the records with condition groups (AND / OR, RPT-05), and see the result as you go: its table, its chart or
- * both (RPT-07), where a mark of the chart opens the records behind it. Save it (shared with
+ * narrow the records with condition groups (AND / OR, RPT-05), count or add up the records linked to each record
+ * (related totals, RPT-08), and see the result as you go: its table, its chart or both (RPT-07), where a mark of the
+ * chart opens the records behind it. Save it (shared with
  * roles, read only for them), save a copy, export it to CSV / Excel, or delete it. Runs and exports go through the
  * server, so a reader only ever sees the records their role lets them view.
  */
 
 const RUN_DEBOUNCE_MS = 400;
 
-type Dialog = { kind: 'create' } | { kind: 'copy' } | { kind: 'details' } | { kind: 'delete' } | { kind: 'conditions' } | { kind: 'drill'; drill: ChartDrill } | null;
+type Dialog =
+    | { kind: 'create' }
+    | { kind: 'copy' }
+    | { kind: 'details' }
+    | { kind: 'delete' }
+    | { kind: 'conditions' }
+    | { kind: 'total'; total: ChildTotal }
+    | { kind: 'drill'; drill: ChartDrill }
+    | null;
 interface Toast {
     message: string;
     severity: 'success' | 'error' | 'warning';
@@ -86,10 +110,19 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(25);
 
-    // ── Records (condition groups over the module's Filter dialog fields and its linked records' fields) ──
+    // ── Related totals (counts and totals of the records that link to each record) ──────────
+    const [totals, setTotals] = useState<ChildTotal[]>(report?.definition?.childTotals ?? []);
+    // What the pickers offer: the module's own fields, its linked records', and the report's totals.
+    const offered = useMemo(() => (catalog.data ? catalogWithTotals(catalog.data, totals) : undefined), [catalog.data, totals]);
+    const totalFields = useMemo(
+        () => (catalog.data ? resolveTotals(catalog.data, totals).map((t): ConditionBuilderField => ({ key: t.key, label: t.label, kind: 'number', group: CHILD_TOTALS_GROUP })) : []),
+        [catalog.data, totals],
+    );
+
+    // ── Records (condition groups over the module's Filter dialog fields, its linked records' fields and its totals) ──
     const [conditions, setConditions] = useState<ReportConditions>(report?.definition?.conditions ?? null);
     const related = catalog.data?.related;
-    const conditionFields = useReportConditionFields(module, conditions, related);
+    const conditionFields = useReportConditionFields(module, conditions, related, totalFields);
     const conditionCount = conditions ? countConditions(conditions) : 0;
     // A condition on a field the form no longer has (or one left incomplete) keeps no record: say so. Not before the
     // catalog has said which linked records' fields there are.
@@ -107,8 +140,8 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
 
     const definition: ReportDefinition | null = useMemo(() => {
         const base = kind === 'table' ? table : summary;
-        return base ? withConditions(base, conditions) : null;
-    }, [kind, table, summary, conditions]);
+        return base ? withRecords(base, conditions, totals) : null;
+    }, [kind, table, summary, conditions, totals]);
     const key = definitionKey(definition);
     const runnable = definition && (definition.kind === 'summary' || definition.columns.length > 0) ? definition : null;
     const debounced = useDebouncedValue(runnable, RUN_DEBOUNCE_MS);
@@ -139,8 +172,24 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
     const drillDefinition = useMemo((): TableDefinition | null => {
         if (!runnable) return null;
         if (runnable.kind === 'table') return dataDefinition(runnable);
-        return catalog.data ? { ...(defaultDefinition('table', catalog.data) as TableDefinition), conditions: runnable.conditions } : null;
+        return catalog.data ? { ...(defaultDefinition('table', catalog.data) as TableDefinition), conditions: runnable.conditions, childTotals: runnable.childTotals } : null;
     }, [runnable, catalog.data]);
+
+    const applyTotal = (next: ChildTotal) => {
+        const isNew = !totals.some((t) => t.id === next.id);
+        setTotals(isNew ? [...totals, next] : totals.map((t) => (t.id === next.id ? next : t)));
+        // A new total shows at once in a table report: as its last column.
+        if (isNew && table && table.columns.length < MAX_REPORT_COLUMNS) setTableDef({ ...table, columns: [...table.columns, childKey(next.id)] });
+        setDialog(null);
+    };
+    const removeTotal = (total: ChildTotal) => {
+        const key = childKey(total.id);
+        setTotals(totals.filter((t) => t.id !== total.id));
+        // Nothing may go on naming it: its column, the sort, the totals and the conditions on it go with it.
+        if (tableDef) setTableDef(setupWithout(tableDef, key));
+        if (summaryDef) setSummaryDef(setupWithout(summaryDef, key));
+        setConditions(conditionsWithout(conditions, key));
+    };
 
     const isOwner = !report || report.isOwner;
     const dirty = Boolean(report) && key !== definitionKey(report?.definition);
@@ -351,8 +400,8 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                     <SectionCard label={kind === 'table' ? 'Columns' : 'Summary'} noGap>
                         {catalog.isLoading && <CircularProgress size={20} />}
                         {catalog.isError && <Alert severity="error">{errorMessage(catalog.error, 'Could not load the fields of this module.')}</Alert>}
-                        {catalog.data && kind === 'table' && table && <TableSetup catalog={catalog.data} definition={table} onChange={setTableDef} />}
-                        {catalog.data && kind === 'summary' && summary && <SummarySetup catalog={catalog.data} definition={summary} onChange={setSummaryDef} />}
+                        {offered && kind === 'table' && table && <TableSetup catalog={offered} definition={table} onChange={setTableDef} />}
+                        {offered && kind === 'summary' && summary && <SummarySetup catalog={offered} definition={summary} onChange={setSummaryDef} />}
                         {related && related.length > 0 && (
                             <Typography sx={{ ...hintSx, mt: 1.25 }}>
                                 Fields of linked records come after this module&apos;s own in every list, {kind === 'table' ? 'as columns' : 'to group by'} and in Conditions:{' '}
@@ -361,9 +410,25 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                         )}
                     </SectionCard>
 
-                    {catalog.data && definition && (
+                    {catalog.data && (
+                        <SectionCard label="Related Totals" icon={<FunctionsRoundedIcon />} noGap>
+                            <TotalsSetup
+                                catalog={catalog.data}
+                                totals={totals}
+                                recordsLabel={moduleNavLabel(module).toLowerCase()}
+                                onAdd={() => {
+                                    const total = newTotal(catalog.data, totals);
+                                    if (total) setDialog({ kind: 'total', total });
+                                }}
+                                onEdit={(total) => setDialog({ kind: 'total', total })}
+                                onRemove={removeTotal}
+                            />
+                        </SectionCard>
+                    )}
+
+                    {offered && definition && (
                         <SectionCard label="Chart" icon={<BarChartRoundedIcon />} noGap>
-                            <ChartSetup catalog={catalog.data} definition={definition} onChange={changeDefinition} />
+                            <ChartSetup catalog={offered} definition={definition} onChange={changeDefinition} />
                         </SectionCard>
                     )}
                 </Box>
@@ -430,6 +495,9 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                     }}
                     onClose={() => setDialog(null)}
                 />
+            )}
+            {dialog?.kind === 'total' && catalog.data && (
+                <ReportTotalDialog catalog={catalog.data} value={dialog.total} recordsLabel={moduleNavLabel(module).toLowerCase()} onApply={applyTotal} onClose={() => setDialog(null)} />
             )}
             {dialog?.kind === 'create' && (
                 <SaveReportDialog title="Save report" confirmLabel="Save" initial={{ name: '', description: null, sharedRoleIds: [] }} onSave={create} onClose={() => setDialog(null)} />

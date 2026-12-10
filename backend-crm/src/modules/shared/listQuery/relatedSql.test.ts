@@ -25,6 +25,9 @@ const source: RelatedSource = {
     labels: new Map([['billingCity', 'Billing City']]),
     groupExpr: ({ fieldKey }) => (fieldKey === 'billingCity' ? Prisma.sql`ISNULL(CAST(${col('o', 'billingCity')} AS NVARCHAR(400)), '')` : null),
     sortExpr: (sortBy) => (sortBy === 'billingCity' ? col('o', 'billingCity') : null),
+    amountExpr: () => null,
+    linkId: () => null,
+    column: () => null,
 };
 const link: RelatedLink = { key: 'organizationName', label: 'Organization', idKey: 'organizationId', source };
 const opportunity = { alias: 'o', columns: new Set(['id', 'organizationId', 'customDataJson']), customDataColumn: 'customDataJson' };

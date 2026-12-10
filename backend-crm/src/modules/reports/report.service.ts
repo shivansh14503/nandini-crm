@@ -29,15 +29,18 @@ import { ENV } from '../../config/env.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
 import { canDo, permissionDeniedMessage, type PermissionAction } from '../shared/accessControl.js';
+import { conditionTreeProblems } from '../shared/listQuery/conditionSql.js';
 import type { ReportScope } from '../shared/listQuery/listEngine.js';
 import { DATE_BUCKETS } from '../shared/listQuery/reportSql.js';
 import { splitRelatedKey, type RelatedSource } from '../shared/listQuery/relatedSql.js';
 import { MAX_PAGE_SIZE } from '../../utils/pagination.js';
 import { columnType, reportCatalog, sortKeyOf, type ReportCatalog } from './report.catalog.js';
 import { chartDrawn, chartSummary, OTHER_SERIES_KEY, stackedSeries } from './report.chart.js';
+import { asChildTotal, attachChildTotals, reportChildren, reportTotals, totalColumn, type ReportChild, type ReportTotal } from './report.children.js';
 import type { ReportPdfChart } from './report.chartSvg.js';
 import {
     MAX_REPORT_GROUPS,
+    moduleTitle,
     parseDefinition,
     reportDefinitionSchema,
     reportModuleSchema,
@@ -70,7 +73,8 @@ import {
  * reports. Every run goes through the module's list engine, so the reader only ever sees records their role lets them
  * view; running needs View on the module, exporting needs Export (and is audited and capped like a list export).
  * A report can also read the records its module links to (RPT-06, report.related.ts): only for a reader with View on
- * the linked module, and only the linked records their role lets them view.
+ * the linked module, and only the linked records their role lets them view. The same goes for the records that link to
+ * its module, which a report can count and total per record (RPT-08, report.children.ts).
  *
  * A report opens as its table, its chart or both (RPT-07, report.chart.ts); a run with `drill` lists the records behind
  * one mark of the chart.
@@ -238,11 +242,28 @@ function tableColumns(definition: TableDefinition, catalog: ExportColumn[]): Exp
 const linksOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportLink[] =>
     reportLinks(configs, module, (linked) => canDo(user, REPORT_QUERIES[linked].permissionModule, 'view'));
 
-/** How one run of a definition reads linked records: the links the user can follow, and what the list engine needs of those the definition names. */
+/** The modules whose records link to a module's, for the user: those their role can view. */
+const childrenOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportChild[] =>
+    reportChildren(configs, module, (child) => canDo(user, REPORT_QUERIES[child].permissionModule, 'view'));
+
+/**
+ * How one run of a definition reads other modules' records: the links the user can follow, the definition's totals of
+ * child records they can work out, and what the list engine needs of the links the definition names and of the totals.
+ */
 interface ReportRun {
     links: ReportLink[];
+    totals: ReportTotal[];
     scope: ReportScope;
 }
+
+/** What the module offers this run: its catalog with the linked records' fields and the definition's totals. */
+const runCatalog = (configs: FormConfigsPayload, module: ReportModule, run: Pick<ReportRun, 'links' | 'totals'>): ReportCatalog => reportCatalog(configs, module, run.links, { totals: run.totals });
+
+/** Every column a table report of this run can show: the module's and its linked records', then the definition's totals. */
+const runColumns = (configs: FormConfigsPayload, module: ReportModule, run: Pick<ReportRun, 'links' | 'totals'>): ExportColumn[] => [
+    ...reportColumns(configs, module, run.links),
+    ...run.totals.map(totalColumn),
+];
 
 const noDrill = () => HttpError.badRequest('The records of this part of the chart can’t be listed: its grouping is no longer on the form.');
 
@@ -254,25 +275,34 @@ async function reportRun(module: ReportModule, definition: ReportDefinition, con
         if (rel) used.add(rel.link);
     }
     const followed = links.filter((link) => used.has(link.key));
-    // One read of a linked module serves every link to it (an opportunity's Organization and a custom link to another).
+    const totals = reportTotals(configs, definition.childTotals, childrenOf(configs, module, user));
+    // One read of another module serves every link to it (an opportunity's Organization and a custom link to another)
+    // and every total of its records.
     const sources = new Map<ReportModule, Promise<RelatedSource>>();
-    for (const link of followed) if (!sources.has(link.module)) sources.set(link.module, REPORT_QUERIES[link.module].relatedSource(user));
-    const related = await Promise.all(followed.map(async (link) => asRelatedLink(link, await sources.get(link.module)!)));
-    const scope: ReportScope = { conditions: definition.conditions, links: related };
-    if (drill.length === 0) return { links, scope };
-    const marks = drillMarks(drill, reportCatalog(configs, module, links));
+    const sourceOf = (other: ReportModule) => sources.get(other) ?? sources.set(other, REPORT_QUERIES[other].relatedSource(user)).get(other)!;
+    const [related, childTotals] = await Promise.all([
+        Promise.all(followed.map(async (link) => asRelatedLink(link, await sourceOf(link.module)))),
+        Promise.all(totals.map(async (total) => asChildTotal(total, module, await sourceOf(total.child.module)))),
+    ]);
+    const scope: ReportScope = { conditions: definition.conditions, links: related, totals: childTotals };
+    if (drill.length === 0) return { links, totals, scope };
+    const marks = drillMarks(drill, runCatalog(configs, module, { links, totals }));
     if (!marks) throw noDrill();
-    return { links, scope: { ...scope, drill: marks } };
+    return { links, totals, scope: { ...scope, drill: marks } };
 }
 
-/** The rows with the linked records `columns` read (those the user may view). */
-const withLinkedRecords = <Row>(rows: Row[], columns: readonly ExportColumn[], links: readonly ReportLink[], user: AuthUser): Promise<Row[]> =>
-    attachLinkedRecords(rows, columns, links, (linked, ids) => REPORT_QUERIES[linked].fullRows({ ids }, user));
+/** The rows with what `columns` read besides the record itself: the linked records the user may view, and the totals of child records. */
+async function withOtherRecords<Row>(rows: Row[], columns: readonly ExportColumn[], module: ReportModule, run: ReportRun, user: AuthUser): Promise<Row[]> {
+    const linked = await attachLinkedRecords(rows, columns, run.links, (other, ids) => REPORT_QUERIES[other].fullRows({ ids }, user));
+    return attachChildTotals(linked, columns, (ids, wanted) =>
+        REPORT_QUERIES[module].childTotalValues({ ids, totals: (run.scope.totals ?? []).filter((total) => wanted.has(total.id)) }, user),
+    );
+}
 
-/** A prepared export whose rows carry the linked records `columns` read. */
-const withLinkedRows = (prepared: PreparedListExport, columns: readonly ExportColumn[], links: readonly ReportLink[], user: AuthUser): PreparedListExport => ({
+/** A prepared export whose rows carry what `columns` read besides the record itself. */
+const withOtherRows = (prepared: PreparedListExport, columns: readonly ExportColumn[], module: ReportModule, run: ReportRun, user: AuthUser): PreparedListExport => ({
     ...prepared,
-    rowsFor: async (ids) => withLinkedRecords(await prepared.rowsFor(ids), columns, links, user),
+    rowsFor: async (ids) => withOtherRecords(await prepared.rowsFor(ids), columns, module, run, user),
 });
 
 /** A grouping's form field and its key on that field's module: the linked module's for a related grouping. */
@@ -290,8 +320,9 @@ function sortOf(definition: TableDefinition, catalog: ExportColumn[], module: Re
 }
 
 async function runSummary(module: ReportModule, definition: SummaryDefinition, configs: FormConfigsPayload, user: AuthUser): Promise<SummaryReportResult> {
-    const { links, scope } = await reportRun(module, definition, configs, user);
-    const { groups, measures } = summaryColumns(definition, reportCatalog(configs, module, links));
+    const run = await reportRun(module, definition, configs, user);
+    const { links, scope } = run;
+    const { groups, measures } = summaryColumns(definition, runCatalog(configs, module, run));
     const queries = REPORT_QUERIES[module];
     const [result, firstLevel, ctx] = await Promise.all([
         queries.aggregate({ ...scope, groups, measures, maxRows: MAX_SUMMARY_ROWS }, user),
@@ -314,9 +345,6 @@ async function runSummary(module: ReportModule, definition: SummaryDefinition, c
 }
 
 const NUMERIC_TYPES = new Set(['number', 'amount', 'percentage']);
-
-/** "Development Projects" from `development-projects`. */
-export const moduleTitle = (module: ReportModule) => module.replace(/(^|-)(\w)/g, (_m, dash: string, c: string) => `${dash ? ' ' : ''}${c.toUpperCase()}`);
 
 /** What a PDF section needs besides the report: the field setup, labels, company formats, who reads it. */
 export interface ReportPdfKit {
@@ -503,13 +531,13 @@ const noColumns = () => HttpError.badRequest('None of the report’s columns are
 
 /** A table report's columns and the records an export file of it writes, their rows carrying the linked records the columns read. */
 async function tableExport(module: ReportModule, definition: TableDefinition, configs: FormConfigsPayload, user: AuthUser, format: ExportFileFormat) {
-    const { links, scope } = await reportRun(module, definition, configs, user);
-    const catalog = reportColumns(configs, module, links);
+    const run = await reportRun(module, definition, configs, user);
+    const catalog = runColumns(configs, module, run);
     const columns = tableColumns(definition, catalog);
     if (columns.length === 0) throw noColumns();
-    const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format, allFields: true }, user, scope);
+    const prepared = await REPORT_QUERIES[module].prepareExportFile({ ...sortOf(definition, catalog, module), format, allFields: true }, user, run.scope);
     if (!prepared) throw HttpError.badRequest('This module has no form to export.');
-    return { columns, prepared: withLinkedRows(prepared, columns, links, user) };
+    return { columns, prepared: withOtherRows(prepared, columns, module, run, user) };
 }
 
 /** A report's CSV / Excel columns and rows: a table report through the list export, a summary's lines and Total. */
@@ -554,7 +582,7 @@ export const reportService = {
     async catalog(module: ReportModule, user: AuthUser): Promise<ReportCatalog> {
         assertCan(user, module, 'view');
         const configs = await formConfigService.getAllConfigs(true);
-        return reportCatalog(configs, module, linksOf(configs, module, user));
+        return reportCatalog(configs, module, linksOf(configs, module, user), { children: childrenOf(configs, module, user) });
     },
 
     /** Runs a definition: a page of a table report, or a whole summary report. */
@@ -568,15 +596,15 @@ export const reportService = {
             return runSummary(module, definition, configs, user);
         }
 
-        const { links, scope } = await reportRun(module, definition, configs, user, input.drill);
-        const catalog = reportColumns(configs, module, links);
+        const run = await reportRun(module, definition, configs, user, input.drill);
+        const catalog = runColumns(configs, module, run);
         const columns = tableColumns(definition, catalog);
         if (columns.length === 0) throw noColumns();
         const [page, ctx] = await Promise.all([
-            REPORT_QUERIES[module].fullPage({ ...scope, ...sortOf(definition, catalog, module), page: input.page, limit: input.limit }, user),
+            REPORT_QUERIES[module].fullPage({ ...run.scope, ...sortOf(definition, catalog, module), page: input.page, limit: input.limit }, user),
             loadCellContext(configs),
         ]);
-        const records = await withLinkedRecords(page.data, columns, links, user);
+        const records = await withOtherRecords(page.data, columns, module, run, user);
         return {
             kind: 'table',
             columns: columns.map((c) => ({ key: c.key, label: c.label, type: columnType(c) })),
@@ -750,11 +778,32 @@ async function ownReport(id: string, user: AuthUser): Promise<ReportRow> {
     return row;
 }
 
-/** A save names fields that exist, and its condition groups can run as written (each problem with its path in the tree). */
+const conditionPath = (path: readonly number[]) => path.flatMap((i) => ['conditions', String(i)]);
+
+/**
+ * A save names fields that exist, its totals of child records can be worked out, and its condition groups (the
+ * report's and each total's) can run as written (each problem with its path in the tree).
+ */
 async function assertKnown(module: ReportModule, definition: ReportDefinition, user: AuthUser): Promise<void> {
     const configs = await formConfigService.getAllConfigs(true);
-    const { links, scope } = await reportRun(module, definition, configs, user);
-    const bad = unknownDefinitionKeys(definition, reportCatalog(configs, module, links));
+    const run = await reportRun(module, definition, configs, user);
+    const { scope } = run;
+    const lost = definition.childTotals.findIndex((total) => !run.totals.some((t) => t.definition.id === total.id));
+    if (lost >= 0) {
+        const message = `The total of ${moduleTitle(definition.childTotals[lost].module)} can’t be worked out: its link or its number field is no longer on the form, or your role can’t view those records.`;
+        throw new HttpError(message, StatusCodes.BAD_REQUEST, { code: 'VALIDATION_ERROR', errors: [{ path: ['definition', 'childTotals', String(lost)], message }] });
+    }
+    const ctx = { today: businessToday(), timeZone: ENV.BUSINESS_TIMEZONE };
+    for (const total of scope.totals ?? []) {
+        const problems = conditionTreeProblems(total.conditions, total.source.fields, ctx, total.source.labels);
+        if (problems.length === 0) continue;
+        const index = definition.childTotals.findIndex((t) => t.id === total.id);
+        throw new HttpError(`${total.label}: ${problems[0].message}`, StatusCodes.BAD_REQUEST, {
+            code: 'VALIDATION_ERROR',
+            errors: problems.map((p) => ({ path: ['definition', 'childTotals', String(index), 'conditions', ...conditionPath(p.path)], message: p.message })),
+        });
+    }
+    const bad = unknownDefinitionKeys(definition, runCatalog(configs, module, run));
     if (bad.length) {
         throw new HttpError(`These fields are not on the form: ${bad.slice(0, 5).join(', ')}.`, StatusCodes.BAD_REQUEST, {
             code: 'VALIDATION_ERROR',
@@ -765,7 +814,7 @@ async function assertKnown(module: ReportModule, definition: ReportDefinition, u
     if (problems.length) {
         throw new HttpError(problems[0].message, StatusCodes.BAD_REQUEST, {
             code: 'VALIDATION_ERROR',
-            errors: problems.map((p) => ({ path: ['definition', 'conditions', ...p.path.flatMap((i) => ['conditions', String(i)])], message: p.message })),
+            errors: problems.map((p) => ({ path: ['definition', 'conditions', ...conditionPath(p.path)], message: p.message })),
         });
     }
 }

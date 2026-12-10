@@ -45,6 +45,7 @@ describe('report views and chart types (RPT-07)', () => {
             groups: [{ fieldKey: 'createdAt', bucket: 'week' }],
             measures: [{ fn: 'sum', fieldKey: 'budget' }],
             conditions,
+            childTotals: [],
             view: 'chart',
             chart: 'column',
         });

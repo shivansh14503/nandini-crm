@@ -31,6 +31,7 @@ export function chartSummary(definition: ReportDefinition): SummaryDefinition | 
         groups: definition.chartBy ? [definition.chartBy] : [],
         measures: definition.chartMeasure ? [definition.chartMeasure] : [],
         conditions: definition.conditions,
+        childTotals: definition.childTotals,
         view: 'chart',
         chart: definition.chart,
     };

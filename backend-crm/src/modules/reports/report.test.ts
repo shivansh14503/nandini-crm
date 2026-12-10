@@ -128,7 +128,7 @@ describe('reportDefinitionSchema', () => {
 
     it('reads a summary report with defaults and refuses too many groups', () => {
         const def = reportDefinitionSchema.parse({ kind: 'summary' });
-        assert.deepEqual(def, { kind: 'summary', groups: [], measures: [], view: 'both', chart: 'bar', conditions: null });
+        assert.deepEqual(def, { kind: 'summary', groups: [], measures: [], childTotals: [], view: 'both', chart: 'bar', conditions: null });
         assert.throws(() =>
             reportDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: 'a' }, { fieldKey: 'b' }, { fieldKey: 'c' }] }),
         );
@@ -219,6 +219,7 @@ describe('summaryColumns', () => {
                 { fn: 'sum', fieldKey: 'builtin.grandTotal' },
                 { fn: 'avg', fieldKey: 'budget' },
             ],
+            childTotals: [],
             view: 'both',
             chart: 'bar',
             conditions: null,

@@ -19,7 +19,8 @@ import { hintSx } from './reportUi';
  * operators and grouped with AND / OR up to three levels. The server compiles the tree to SQL.
  *
  * The fields of the records the module links to (RPT-06, Jira CRM-399) follow the module's own, one group per link:
- * the linked module's form and record fields, keyed `rel.<link>.<key>` and read "Organization › Billing City".
+ * the linked module's form and record fields, keyed `rel.<link>.<key>` and read "Organization › Billing City". The
+ * report's totals of child records (RPT-08, Jira CRM-401) come last, as number fields.
  */
 
 const EMPTY: ConditionGroup = { match: 'all', conditions: [] };
@@ -36,15 +37,22 @@ const asBuilderField = (f: FilterFieldDef, group?: string): ConditionBuilderFiel
 });
 
 const NO_LINKS: readonly ReportRelatedLink[] = [];
+const NO_FIELDS: readonly ConditionBuilderField[] = [];
 
 /** Every condition of a tree, groups flattened. */
 const rulesOf = (group: ConditionGroup): ConditionRule[] => group.conditions.flatMap((node) => (isConditionGroup(node) ? rulesOf(node) : [node]));
 
 /**
  * The fields a module's report can test, as the condition builder takes them: the Filter dialog's fields, then the
- * fields of each linked record (`related`, from the report catalog) under the link's name.
+ * fields of each linked record (`related`, from the report catalog) under the link's name, then `extra` (the report's
+ * totals of child records, each with its own group).
  */
-export function useReportConditionFields(module: ReportModule, conditions: ReportConditions, related: readonly ReportRelatedLink[] = NO_LINKS): ConditionBuilderField[] {
+export function useReportConditionFields(
+    module: ReportModule,
+    conditions: ReportConditions,
+    related: readonly ReportRelatedLink[] = NO_LINKS,
+    extra: readonly ConditionBuilderField[] = NO_FIELDS,
+): ConditionBuilderField[] {
     const columns = useMassFilterColumns(module);
     const own = useTableFilterFields(module, columns);
     const configs = useFormConfigs();
@@ -66,9 +74,30 @@ export function useReportConditionFields(module: ReportModule, conditions: Repor
     );
     useResolveOptionLabels(byKey, picked);
     return useMemo(() => {
-        if (linked.length === 0) return own.fields.map((f) => asBuilderField(f));
-        return [...own.fields.map((f) => asBuilderField(f, moduleNavLabel(module))), ...linked.flatMap((l) => l.fields.map((f) => asBuilderField(f, `${l.link.label} (linked record)`)))];
-    }, [own.fields, linked, module]);
+        if (linked.length === 0 && extra.length === 0) return own.fields.map((f) => asBuilderField(f));
+        return [
+            ...own.fields.map((f) => asBuilderField(f, moduleNavLabel(module))),
+            ...linked.flatMap((l) => l.fields.map((f) => asBuilderField(f, `${l.link.label} (linked record)`))),
+            ...extra,
+        ];
+    }, [own.fields, linked, extra, module]);
+}
+
+/**
+ * The fields a total of child records can narrow its records by (RPT-08): the child module's own form and record
+ * fields, as the server tests them. Empty without a module.
+ */
+export function useChildConditionFields(module: ReportModule | null, conditions: ReportConditions): ConditionBuilderField[] {
+    const configs = useFormConfigs();
+    const { users } = useMasterData();
+    const own = useMemo(() => (module ? moduleFilterFields(configs, users, module) : null), [configs, users, module]);
+    const byKey = useMemo(() => own?.byKey ?? new Map<string, FilterFieldDef>(), [own]);
+    const picked = useMemo(
+        () => (conditions ? rulesOf(conditions) : []).filter((r) => r.values?.length).map((r): Record<string, FilterCondition> => ({ [r.field]: { op: 'in', values: r.values } })),
+        [conditions],
+    );
+    useResolveOptionLabels(byKey, picked);
+    return useMemo(() => (own?.fields ?? []).map((f) => asBuilderField(f)), [own]);
 }
 
 /** The tree as it is run and saved: values trimmed, empty groups dropped (an empty group would hold for every record). */
