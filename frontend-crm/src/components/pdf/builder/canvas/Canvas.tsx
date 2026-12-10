@@ -12,7 +12,9 @@ import {
     blockCss,
     blockName,
     columnCss,
+    DEFAULT_PDF_FONT,
     firstPageTopMm,
+    fontStack,
     PAGE_DIMENSIONS_MM,
     renderBlockContent,
     sectionCss,
@@ -24,6 +26,7 @@ import {
     type Section,
     type Theme,
 } from '@/lib/pdf-document';
+import './canvasFonts';
 import { useActiveDrag, useDropTarget, type DragSource, type DropZone } from '../dnd/BuilderDnd';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, findBlock, holdsSelection, removeColumn, resizeColumnPair, setSpacing } from '../state/docOps';
@@ -687,7 +690,7 @@ export function Canvas({ zoom }: { zoom: number }) {
                     my: 2,
                     backgroundColor: '#fff',
                     boxShadow: '0 4px 24px rgba(15,23,42,0.12)',
-                    fontFamily: "'Noto Sans', 'Segoe UI', Arial, sans-serif",
+                    fontFamily: fontStack(DEFAULT_PDF_FONT),
                     // As the printed PDF: long text wraps in full, even unbroken strings (URLs, codes).
                     overflowWrap: 'break-word',
                     display: 'flex',

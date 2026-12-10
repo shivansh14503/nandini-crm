@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PDF_FONT_KEYS } from './fonts.js';
 import { DOCUMENT_VERSION, upgradeBlock, upgradeDocument } from './upgrades.js';
 
 /**
@@ -675,6 +676,8 @@ export const themeSchema = z.object({
     /** Points. */
     fontSize: z.number().min(6).max(16),
     lineHeight: z.number().min(1).max(2.5),
+    /** Fonts from the bundled set (fonts.ts). Absent = Noto Sans; no heading font = headings follow the body. */
+    fonts: z.object({ body: z.enum(PDF_FONT_KEYS).optional(), heading: z.enum(PDF_FONT_KEYS).optional() }).optional(),
     logoAssetKey: assetKey.optional(),
     companyName: shortText(200),
     companyAddress: shortText(1000),

@@ -6,7 +6,7 @@ import { DEFAULT_DISPLAY_FORMATS } from '../../company-formats/core/displayForma
 import { lineItemAmounts, lineItemTotals, type LineItemTotalsOptions } from '../../shared/lineItemMath.js';
 import type { ContextBuildInput } from '../contexts/contextTypes.js';
 import { assembleQuotationContext, sampleCustomValues, type QuotationSource, type QuotationSourceLineItem } from '../contexts/quotationContext.js';
-import { buildPdfRenderInput, getFontFaceCss } from '../document.js';
+import { buildPdfRenderInput, getChosenFontFaceCss, getFontFaceCss } from '../document.js';
 import { DOCUMENT_VERSION, documentSchema, renderDocument, savedItemContentSchema, type PdfDocument, type RenderContext } from '../document/index.js';
 import { buildFieldRegistry, type CustomFieldMeta } from '../fieldRegistry.js';
 import { SAMPLE_QUOTATION, SAMPLE_TOTAL_OPTIONS } from '../sampleContext.js';
@@ -206,7 +206,9 @@ export interface GoldenOutput {
     output: unknown;
 }
 
-/** Every template × record × mode. Fonts are left out of the pdf HTML (the same in every render, ~150 KB). */
+const without = (html: string, css: string, mark: string): string => (css ? html.replace(css, mark) : html);
+
+/** Every template × record × mode. Font files are left out of the pdf HTML (the same in every render, ~150 KB a font). */
 export function renderGoldenOutputs(): GoldenOutput[] {
     const fontCss = getFontFaceCss();
     const outputs: GoldenOutput[] = [];
@@ -214,8 +216,9 @@ export function renderGoldenOutputs(): GoldenOutput[] {
         for (const [record, source] of Object.entries(GOLDEN_CONTEXTS)) {
             const pdfDoc = printed(template.document);
             const pdfInput = buildPdfRenderInput(pdfDoc, buildContext(source, pdfDoc), goldenAssetSrc, 'Golden');
-            const html = fontCss ? pdfInput.html.replace(fontCss, '/* fonts */') : pdfInput.html;
-            outputs.push({ key: `${template.name}/${record}/pdf`, output: { ...pdfInput, html } });
+            const chosenCss = getChosenFontFaceCss(pdfDoc.theme);
+            const bare = (html: string | undefined) => (html === undefined ? html : without(without(html, fontCss, '/* fonts */'), chosenCss, '/* chosen fonts */'));
+            outputs.push({ key: `${template.name}/${record}/pdf`, output: { ...pdfInput, html: bare(pdfInput.html), headerHtml: bare(pdfInput.headerHtml), footerHtml: bare(pdfInput.footerHtml) } });
             const editorCtx = buildContext(source, template.document);
             outputs.push({ key: `${template.name}/${record}/editor`, output: renderDocument(template.document, editorCtx, { mode: 'editor', assetSrc, fieldLabel }) });
         }

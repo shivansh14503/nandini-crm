@@ -2987,6 +2987,18 @@ flowchart LR
   **Refresh as I edit** on it asks again 3 s after the last change (under the endpoint's 20 a minute; a refused or
   failed request shows its reason above the last PDF). A newer request aborts the one before it, and object URLs are
   released when replaced or when the pane closes.
+- **Fonts (CRM-414):** `document/fonts.ts` lists the fonts a template can print in (`PDF_FONT_KEYS`: Noto Sans, the
+  default, plus Inter, Roboto, Open Sans, Poppins, Montserrat, Noto Serif and Merriweather; each an `@fontsource/*`
+  package of the backend, so nothing depends on fonts installed on the server). `theme.fonts` holds an optional `body`
+  and `heading` key; a font left on its default isn't stored, so older templates print byte for byte as before.
+  `bandBaseCss` puts the body font on each band and `headingFontCss` the heading font on Title blocks, section titles
+  and address headings (only when it differs from the body). `document.ts` always embeds Noto Sans and adds the
+  chosen fonts (`getChosenFontFaceCss`: regular, bold and italic, latin + latin-ext, base64, cached per font) to the
+  page and to the first of header / footer that prints (Chromium lays both out in one frame document, so one copy
+  serves both, and the band measuring page gets it the same way). The builder loads the same cuts for the canvas
+  (`canvas/canvasFonts.ts`); Document settings › Theme has **Body font** and **Heading font** (Same as body).
+  To add a font: add its key to `fonts.ts`, install its `@fontsource` package in both apps, import its CSS in
+  `canvasFonts.ts` and run `npm run sync:pdf-document`.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
