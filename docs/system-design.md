@@ -4713,6 +4713,9 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
 - Counts come from `GET /api/related` (`RELATED_MODULES_OF`), the record's activities and its audit trail. A submodule
   with no link to the record's type there (e.g. Tickets on a lead) shows 0 and an empty table; Conversion Audit fills
   only on leads.
+- A lead's Organizations, Contacts and Opportunities (built-in on leads, CRM-386) list the records Convert Lead created
+  or linked, matched by the lead's `convertedOrganizationId` / `convertedContactId` / `convertedOpportunityId` only
+  (never by a shared name), so they show 0 until the lead is converted.
 
 ### 8.27 Locked fields look like Trade Name (CRM-286)
 

@@ -43,7 +43,8 @@ export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
     organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'products', 'quotations'],
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
-    lead: [],
+    // A lead lists what Convert Lead created or linked for it (CRM-386).
+    lead: ['organizations', 'contacts', 'opportunities'],
     opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
@@ -112,6 +113,24 @@ const lower = (v: unknown) => str(v).trim().toLowerCase();
 /** Server twin of the drawer's `extractEntityContext` (entity type known, no parent title override). Pure. */
 export function relatedContextOf(entityType: RelatedEntityType, record: Record<string, unknown>): RelatedContext {
     const recordId = str(record.id).trim();
+    // A lead links only to the organization, contact and opportunity its conversion created or picked (CRM-386):
+    // by id, never by a name it shares with other records.
+    if (entityType === 'lead') {
+        return {
+            entityType,
+            recordId,
+            title: str(record.organizationName || record.name).trim(),
+            orgId: str(record.convertedOrganizationId).trim(),
+            orgName: '',
+            contactId: str(record.convertedContactId).trim(),
+            contactName: '',
+            oppId: str(record.convertedOpportunityId).trim(),
+            oppCode: '',
+            productId: '',
+            productName: '',
+            lineItems: [],
+        };
+    }
     const title = str(record.organizationName || record.name || record.productName || record.quotationCode || record.opportunityCode).trim();
     const isOrg = entityType === 'organization';
     const isContact = entityType === 'contact';
@@ -156,6 +175,11 @@ const hasLineItemProduct = (a: string, table: 'OpportunityLineItem' | 'Quotation
 export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx: RelatedContext, user: AuthUser): Prisma.Sql | null {
     const e = ctx.entityType;
     if (!RELATED_MODULES_OF[e].includes(module)) return null;
+    if (e === 'lead') {
+        // The converted lead's own records (CRM-386); nothing before it is converted.
+        const id = module === 'organizations' ? ctx.orgId : module === 'contacts' ? ctx.contactId : ctx.oppId;
+        return sameId(module === 'contacts' ? 'c' : 'o', 'id', id) ?? NONE;
+    }
     switch (module) {
         case 'contacts': {
             const a = 'c';
