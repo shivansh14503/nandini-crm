@@ -417,7 +417,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                             />
                             <RhfTextField<ContractFormData>
                                 name="tallySerialNo"
-                                label="Tally Serial Number"
+                                label="Tally Serial No"
                                 hint="9 digits, starts with 7"
                                 placeholder="e.g. 765432109"
                                 numericOnly

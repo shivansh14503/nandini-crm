@@ -352,7 +352,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                             <LockedInputs locked={fromOpportunity('tallySerialNo')}>
                                 <RhfTextField<DevelopmentProjectFormData>
                                     name="tallySerialNo"
-                                    label="Tally Serial Number"
+                                    label="Tally Serial No"
                                     hint={fromOpportunity('tallySerialNo') ? FROM_OPPORTUNITY_HINT : '9 digits, starts with 7'}
                                     placeholder="e.g. 765432109"
                                     numericOnly

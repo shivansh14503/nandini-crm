@@ -206,7 +206,7 @@ export const contractService = {
             if (renamesLink(patch, before, 'organizationName') && !('organizationId' in patch)) delete merged.organizationId;
             if (renamesLink(patch, before, 'contact') && !('contactId' in patch)) delete merged.contactId;
             if (renamesLink(patch, before, 'opportunity') && !('opportunityId' in patch)) delete merged.opportunityId;
-            // A Tally Serial Number saved before the 9-digit rule existed is kept until someone edits that field.
+            // A Tally Serial No saved before the 9-digit rule existed is kept until someone edits that field.
             const keepLegacyTallySerial = !('tallySerialNo' in patch) && tallySerialIssue(before.tallySerialNo) !== null;
             if (keepLegacyTallySerial) delete merged.tallySerialNo;
             const input = contractInputSchema.parse(merged);

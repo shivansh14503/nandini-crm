@@ -52,7 +52,7 @@ export const devProjectInputSchema = z
         advanceAmount: optionalAmountString('Advance Amount'),
         tallyRelease: optionalText('Tally Release', L.option),
         expectedCloseDate: optionalDate('Expected Close Date'),
-        tallySerialNo: optionalTallySerialNo('Tally Serial Number'),
+        tallySerialNo: optionalTallySerialNo('Tally Serial No'),
         assignedTo: requiredText('Developer', L.username),
 
         requirements: z

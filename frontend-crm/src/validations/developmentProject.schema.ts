@@ -38,7 +38,7 @@ export const developmentProjectFormSchema = z
         assignedTo: requiredString('Developer'),
         expectedCloseDate: optionalDate('Expected Close Date'),
         tallyRelease: optionalText('Tally Release', L.option),
-        tallySerialNo: tallySerialNoOptional('Tally Serial Number'),
+        tallySerialNo: tallySerialNoOptional('Tally Serial No'),
 
         // Amount
         projectAmount: optionalAmount('Project Amount'),

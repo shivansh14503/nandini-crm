@@ -267,7 +267,7 @@ export const devProjectService = {
             // Retyping a name without picking a record means "re-link by name", not "keep the old id".
             if (renames('organizationName') && !('organizationId' in patch)) delete merged.organizationId;
             if (renames('contact') && !('contactId' in patch)) delete merged.contactId;
-            // A Tally Serial Number saved before the 9-digit rule is kept until someone edits that field.
+            // A Tally Serial No saved before the 9-digit rule is kept until someone edits that field.
             const keepLegacyTallySerial = !('tallySerialNo' in patch) && tallySerialIssue(before.tallySerialNo) !== null;
             if (keepLegacyTallySerial) delete merged.tallySerialNo;
             const input = devProjectInputSchema.parse(merged);

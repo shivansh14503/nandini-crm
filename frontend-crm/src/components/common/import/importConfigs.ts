@@ -163,7 +163,7 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
             { key: 'contact', label: 'Contact Person', required: false, aliases: ['contact', 'contact name'], sample: ['Rahul Sharma', ''] },
             // Its number (OPP-0042 or the Document Series format), or its exact name.
             { key: 'opportunity', label: 'Opportunity', required: false, aliases: ['opportunity name', 'opportunity number', 'opportunity no', 'opportunity code', 'deal'], sample: ['', 'OPP-0001'] },
-            { key: 'tallySerialNo', label: 'Tally Serial Number', required: false, aliases: ['tally serial', 'serial number', 'serial no', 'tally serial no'], sample: ['712345678', ''] },
+            { key: 'tallySerialNo', label: 'Tally Serial No', required: false, aliases: ['tally serial', 'serial number', 'serial no', 'tally serial number'], sample: ['712345678', ''] },
             { key: 'startDate', label: 'Contract Start Date', required: false, aliases: ['start date', 'start', 'from'], sample: ['01-04-2026', ''] },
             { key: 'endDate', label: 'Contract End Date', required: false, aliases: ['end date', 'end', 'to', 'expiry date'], sample: ['31-03-2027', ''] },
             { key: 'contractPeriod', label: 'Contract Period', required: false, aliases: ['period', 'term', 'duration'], sample: ['1 Year', '6 Months'] },
