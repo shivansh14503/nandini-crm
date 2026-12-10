@@ -15,7 +15,10 @@
  *  - limit_options: a dropdown field offers only these options while the rule holds;
  *  - check: the field's value must compare with another field or a fixed value (e.g. Advance Amount at most Actual
  *    (Before Tax)), with the admin's own message.
- * Hidden fields keep their values: hiding is about what the form asks for, not about the data.
+ * Hidden fields keep their values unless the show / hide action says "clear" (`clear`): then a value the field held
+ * is emptied when the field is hidden, on the form and on save (e.g. Partner Company once Lead Source isn't Partner).
+ * A filled-in value can be locked (`lock`): the user can't change it while the rule holds, and the server refuses any
+ * other value (e.g. Add Document Yes at Sales Stage PO).
  */
 
 import {
@@ -85,6 +88,10 @@ export interface FieldRuleAction {
     fields: string[];
     /** set_value: the value to fill in (an option value, text, a number, `YYYY-MM-DD`, or yes / no). */
     value?: string;
+    /** set_value: the value can't be changed while the rule holds (the server refuses another one). */
+    lock?: boolean;
+    /** show / hide: a value the field holds is emptied while the field is hidden. */
+    clear?: boolean;
     /** limit_options: the option values offered while the rule holds. */
     options?: string[];
     /** check: how the field compares with `compareField` or `compareValue`. */
@@ -93,7 +100,7 @@ export interface FieldRuleAction {
     compareField?: string;
     /** check: a fixed value (one of the two). */
     compareValue?: string;
-    /** check: the error shown when the check fails (a sentence is written from the names when empty). */
+    /** check, and a locked set_value: the error shown when the value fails (a sentence is written from the names when empty). */
     message?: string;
 }
 
@@ -116,13 +123,14 @@ export interface RuleTargetField {
     /** How its value is read (undefined: uploads and other values that can't be compared or filled in). */
     kind?: ConditionFieldKind;
     options?: readonly ConditionOption[];
-    /** Required by the system (Form Builder's lock): it can't be shown or hidden by a rule. */
+    /** Always required by the system (locked and required in the Form Builder): it can't be shown or hidden by a rule. */
     locked: boolean;
 }
 
 /** A Form Builder field as rules need it. */
 export interface RuleFormField extends FormFieldLike {
     isCoreLocked?: boolean;
+    isRequired?: boolean;
     isVisibleInForm?: boolean;
     isDeleted?: boolean;
 }
@@ -149,7 +157,7 @@ export function fieldRuleTargets(fields: readonly RuleFormField[], dropdowns: re
         .filter((f) => isLive(f) && f.isVisibleInForm !== false)
         .map((f) => {
             const read = byKey.get(f.fieldKey);
-            return { key: f.fieldKey, label: read?.label ?? f.label, fieldType: f.fieldType, kind: read?.kind, options: read?.options, locked: Boolean(f.isCoreLocked) };
+            return { key: f.fieldKey, label: read?.label ?? f.label, fieldType: f.fieldType, kind: read?.kind, options: read?.options, locked: Boolean(f.isCoreLocked && f.isRequired) };
         });
 }
 
@@ -194,9 +202,20 @@ export interface FieldRuleEffects {
     required: ReadonlySet<string>;
     /** Fields whose options the rules limit, with the values offered (several limits: only values in all of them). */
     allowedOptions: ReadonlyMap<string, readonly string[]>;
+    /** Hidden fields whose value is emptied (a "clear" show / hide action hides them). */
+    cleared: ReadonlySet<string>;
+    /** Fields a locked fill-in holds at its value (a later rule wins for the same field). */
+    locked: ReadonlyMap<string, string>;
 }
 
-export const NO_FIELD_RULE_EFFECTS: FieldRuleEffects = { matched: new Set(), hidden: new Set(), required: new Set(), allowedOptions: new Map() };
+export const NO_FIELD_RULE_EFFECTS: FieldRuleEffects = {
+    matched: new Set(),
+    hidden: new Set(),
+    required: new Set(),
+    allowedOptions: new Map(),
+    cleared: new Set(),
+    locked: new Map(),
+};
 
 /** The business calendar the rules read dates on. */
 export type FieldRuleContext = Pick<ConditionContext, 'today' | 'timeZone'>;
@@ -213,6 +232,8 @@ export function fieldRuleEffects(rules: readonly FieldRule[], record: unknown, f
     const hidden = new Set<string>();
     const required = new Set<string>();
     const allowed = new Map<string, string[]>();
+    const clearing = new Set<string>();
+    const locked = new Map<string, string>();
     for (const rule of rules) {
         if (!rule.enabled) continue;
         const holds = evaluateConditions(rule.when, record, fields, ctx).matched;
@@ -222,10 +243,17 @@ export function fieldRuleEffects(rules: readonly FieldRule[], record: unknown, f
                 for (const f of action.fields) {
                     governed.add(f);
                     if (holds) shown.add(f);
+                    else if (action.clear) clearing.add(f);
                 }
             }
             if (!holds) continue;
-            if (action.type === 'hide') for (const f of action.fields) hidden.add(f);
+            if (action.type === 'hide') {
+                for (const f of action.fields) {
+                    hidden.add(f);
+                    if (action.clear) clearing.add(f);
+                }
+            }
+            if (action.type === 'set_value' && action.lock && action.fields[0] && action.value !== undefined) locked.set(action.fields[0], action.value);
             if (action.type === 'require') for (const f of action.fields) required.add(f);
             if (action.type === 'limit_options' && action.fields[0]) {
                 const key = action.fields[0];
@@ -236,8 +264,13 @@ export function fieldRuleEffects(rules: readonly FieldRule[], record: unknown, f
         }
     }
     for (const f of governed) if (!shown.has(f)) hidden.add(f);
-    for (const f of hidden) required.delete(f);
-    return { matched, hidden, required, allowedOptions: allowed };
+    for (const f of hidden) {
+        required.delete(f);
+        locked.delete(f);
+    }
+    // A field a rule shows isn't cleared by another rule's unmet "show".
+    const cleared = new Set([...clearing].filter((f) => hidden.has(f)));
+    return { matched, hidden, required, allowedOptions: allowed, cleared, locked };
 }
 
 /** The values the rules that hold fill in, in rule order (a later rule wins for the same field). */
@@ -256,6 +289,16 @@ export interface FieldRuleIssue {
 }
 
 const optionLabel = (target: RuleTargetField | undefined, value: string) => target?.options?.find((o) => lower(o.value) === lower(value))?.label ?? value;
+
+/** A filled-in value as people read it (an option's label, Yes / No for a checkbox). */
+const fillLabel = (target: RuleTargetField | undefined, value: string) => (target?.kind === 'boolean' ? (value === 'yes' ? 'Yes' : 'No') : optionLabel(target, value));
+
+/** Whether a field holds a locked fill-in's value (a checkbox true / false for yes / no; a list holding just it). */
+function sameFill(target: RuleTargetField | undefined, raw: unknown, value: string): boolean {
+    if (target?.kind === 'boolean') return (raw === true || lower(String(raw ?? '')) === 'yes' || raw === 'true') === (value === 'yes');
+    const held = valuesOf(raw);
+    return held.length === 1 && lower(held[0]) === lower(value);
+}
 
 /** A check's two values, read for the field's kind; undefined when either is missing (nothing to compare). */
 function compared(kind: ConditionFieldKind | undefined, a: unknown, b: unknown, timeZone: string): [number | string, number | string] | undefined {
@@ -328,6 +371,13 @@ export function fieldRuleIssues(
         if (!rule.enabled || !effects.matched.has(rule.id)) continue;
         for (const action of rule.actions) {
             const field = action.fields[0];
+            if (action.type === 'set_value' && action.lock && field && effects.locked.get(field) === action.value && !skip(field)) {
+                const target = byKey.get(field);
+                if (!sameFill(target, fieldRuleValue(record, field), action.value ?? '')) {
+                    add(field, action.message?.trim() || `${target?.label ?? field} must be ${fillLabel(target, action.value ?? '')} here.`);
+                }
+                continue;
+            }
             if (action.type !== 'check' || !field || !action.op || effects.hidden.has(field) || skip(field)) continue;
             const target = byKey.get(field);
             const other = action.compareField ? fieldRuleValue(record, action.compareField) : action.compareValue;
@@ -382,6 +432,8 @@ function valueProblem(target: RuleTargetField, value: string | undefined): strin
 
 function actionProblem(action: FieldRuleAction, targets: ReadonlyMap<string, RuleTargetField>, tested: ReadonlySet<string>): string | undefined {
     const fields = action.fields ?? [];
+    if (action.clear && action.type !== 'show' && action.type !== 'hide') return 'Only Show and Hide can clear a value.';
+    if (action.lock && action.type !== 'set_value') return 'Only a filled-in value can be locked.';
     if (fields.length === 0) return 'Pick the field this action is on.';
     const unknown = fields.find((f) => !targets.has(f));
     if (unknown) return `"${unknown}" is not a field of this form.`;
@@ -477,15 +529,14 @@ export function describeAction(action: FieldRuleAction, targets: readonly RuleTa
     const names = action.fields.map((f) => byKey.get(f)?.label ?? f).join(', ');
     switch (action.type) {
         case 'show':
-            return `Show ${names}`;
+            return `Show ${names}${action.clear ? ' (cleared while hidden)' : ''}`;
         case 'hide':
-            return `Hide ${names}`;
+            return `Hide ${names}${action.clear ? ' and clear them' : ''}`;
         case 'require':
             return `Require ${names}`;
         case 'set_value': {
             const target = byKey.get(action.fields[0]);
-            const value = target?.kind === 'boolean' ? (action.value === 'yes' ? 'Yes' : 'No') : optionLabel(target, action.value ?? '');
-            return `Fill in ${names} with ${value}`;
+            return `Fill in ${names} with ${fillLabel(target, action.value ?? '')}${action.lock ? ' (locked)' : ''}`;
         }
         case 'limit_options': {
             const target = byKey.get(action.fields[0]);

@@ -21,7 +21,6 @@ import { CLOSED_STAGES, loadResponseRules, planOpportunityFollowUp, type FollowU
 import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { resolveReferredBy, type ReferredByValue } from '../shared/referredBy.js';
 import { toOpportunityData, toOpportunityDto, toOpportunityListDto, type OpportunityDto, type OpportunityListDto } from './opportunity.mapper.js';
@@ -46,10 +45,8 @@ import {
 import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.js';
 import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
 import {
-    documentationIssues,
-    opportunityNotApplicableKeys,
-    payeeBankIssues,
-    PAYEE_BANK_FIELDS,
+    defaultCommissionType,
+    hasCommission,
     OPPORTUNITY_SORT_FIELDS,
     opportunityInputSchema,
     opportunityListQuerySchema,
@@ -187,26 +184,19 @@ const opportunityPastChecks = (input: OpportunityInput, before?: OpportunityDto)
     { kind: 'date', path: 'invoiceDate', label: 'Invoice Date', value: input.invoiceDate, previous: before?.invoiceDate },
 ];
 
-/** Add Document Yes at Sales Stage PO, and a file whenever it is Yes (documentationIssues). */
-export function assertDocumentation(input: OpportunityInput): void {
-    const issues = documentationIssues(input);
-    if (issues.length) throw HttpError.badRequest(issues[0].message, issues);
-}
-
-/** Commission above 1,000 (Type Other): every payee bank detail is required (payeeBankIssues). */
-export function assertPayeeBank(input: OpportunityInput): void {
-    const issues = payeeBankIssues(input);
-    if (issues.length) throw HttpError.badRequest(issues[0].message, issues);
-}
 /**
  * Values the field rules read that the server works out rather than takes from the request: Actual (Before Tax) from
- * the lines being saved, so a rule such as "Advance Amount at most Actual (Before Tax)" (CRM-388) checks the new total.
+ * the lines being saved, so a rule such as "Advance Amount at most Actual (Before Tax)" (CRM-388) checks the new total,
+ * and the Commission Type the amount gives (the payee bank details rule reads it, CRM-410).
  */
-function ruleDerivedValues(input: Pick<OpportunityInput, 'lineItems' | 'lumpSumDiscount'>): { actualBeforeTax: number } {
-    return { actualBeforeTax: lineItemTotals(input.lineItems ?? [], { lumpSumDiscount: input.lumpSumDiscount }).actualBeforeTax };
+export function ruleDerivedValues(
+    input: Pick<OpportunityInput, 'lineItems' | 'lumpSumDiscount' | 'commission' | 'commissionAmount'>,
+): { actualBeforeTax: number; commissionType: string } {
+    return {
+        actualBeforeTax: lineItemTotals(input.lineItems ?? [], { lumpSumDiscount: input.lumpSumDiscount }).actualBeforeTax,
+        commissionType: hasCommission(input) ? defaultCommissionType(input.commissionAmount) : '',
+    };
 }
-
-const PAYEE_BANK_TRIGGER_KEYS = ['commission', 'commissionAmount', 'commissionType', ...PAYEE_BANK_FIELDS.map((f) => f.key)];
 
 /**
  * The follow-up activity of a newly created opportunity (Calendar Phase 2 P2-4): with `followUp` (create, import,
@@ -351,15 +341,12 @@ export const opportunityService = {
     async create(body: unknown, user: AuthUser): Promise<OpportunityDto> {
         const input = opportunityInputSchema.parse(body);
         assertHasLineItems(input.lineItems, 'opportunity');
-        assertDocumentation(input);
-        assertPayeeBank(input);
-        assertLeadSourceDetails(input);
         // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores neither.
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());
         applyFollowUpPlan(input, plan);
         input.customFields = await validateModulePayload('opportunities', { ...asPayload(body), ...plan, ...ruleDerivedValues(input) }, input.customFields, {
             notRequired: createNotRequiredKeys(plan, input.salesStage),
-            notApplicableKeys: opportunityNotApplicableKeys(input),
+            clearInto: input,
         });
         assertNotInPast(opportunityPastChecks(input));
         // Task and Note are Followup Types of Activities only.
@@ -397,13 +384,6 @@ export const opportunityService = {
             // An edit that sends line items (the form always does) needs one; other edits (stage changes, follow-ups, …)
             // still go through on opportunities saved without products (Convert Lead, imports, older records).
             if ('lineItems' in patch) assertHasLineItems(input.lineItems, 'opportunity');
-            // Checked when the stage or the document changes, so records saved at PO before the rule existed still
-            // take unrelated edits (follow-ups, …).
-            if (['salesStage', 'addDocument', 'documentFile'].some((key) => key in patch)) assertDocumentation(input);
-            // Likewise the payee's bank details (commission above 1,000), when the edit touches the commission or them.
-            if (PAYEE_BANK_TRIGGER_KEYS.some((key) => key in patch)) assertPayeeBank(input);
-            // Likewise the Lead Source's follow-up field (Referred By / Partner Company), when the edit touches them.
-            if (LEAD_SOURCE_DETAIL_KEYS.some((key) => key in patch)) assertLeadSourceDetails(input);
             await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', existing.document?.documentFileId);
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
             // takes no follow-up) come with a next follow-up later than now. A closed stage clears both.
@@ -413,8 +393,8 @@ export const opportunityService = {
             input.customFields = checkModulePayload(fieldConfig, { ...merged, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 notRequired: clearedKeys(plan, input.salesStage),
-                notApplicableKeys: opportunityNotApplicableKeys(input),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
             assertNotInPast(opportunityPastChecks(input, before));
             // Task / Note are Activities-only: refused when the value changes to one (a stored one stays editable).

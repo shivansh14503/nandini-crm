@@ -33,7 +33,7 @@ import { leadImportSchema } from '../src/modules/leads/lead.validator.js';
 import { createOpportunityRecord } from '../src/modules/opportunities/opportunity.service.js';
 import { opportunityInputSchema } from '../src/modules/opportunities/opportunity.validator.js';
 import { createOrganizationRecord } from '../src/modules/organizations/organization.service.js';
-import { organizationImportSchema } from '../src/modules/organizations/organization.validator.js';
+import { organizationInputSchema } from '../src/modules/organizations/organization.validator.js';
 import { createProductRecord } from '../src/modules/products/product.service.js';
 import { productInputSchema } from '../src/modules/products/product.validator.js';
 import { createQuotationRecord } from '../src/modules/quotations/quotation.service.js';
@@ -310,7 +310,7 @@ async function seedDemoRecords(admin: AuthUser): Promise<void> {
     );
     for (const o of orgMocks) {
         const dto = await attempt(organizations, o.organizationName, () =>
-            runInTransaction((tx) => createOrganizationRecord(tx, organizationImportSchema.parse(o), actorFor(o))),
+            runInTransaction((tx) => createOrganizationRecord(tx, organizationInputSchema.parse(o), actorFor(o))),
         );
         if (dto) organizationIds.set(o.id, dto.id);
     }

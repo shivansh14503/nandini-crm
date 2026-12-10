@@ -14,7 +14,6 @@ export * from './useDuplicateCheck';
 export * from './useDuplicateConfirm';
 export * from './DuplicateWarningDialog';
 export * from './duplicateMatchDisplay';
-export * from './useLeadSourceDetails';
 export * from './PartnerCompanyLookup';
 export * from './ReferredByLookup';
 export * from './ReadOnlyField';

@@ -28,7 +28,6 @@ import {
     LockedInputs,
     PICKED_CONTACT_HINT,
     usePickedContactLocks,
-    useLeadSourceDetails,
     PartnerCompanyLookup,
     ReferredByLookup,
 } from '@/components/forms';
@@ -47,7 +46,6 @@ import {
     OPPORTUNITY_COMMISSIONS,
     OPPORTUNITY_COMMISSION_TYPES,
     OPPORTUNITY_DOCUMENT_OPTIONS,
-    PO_SALES_STAGE,
 } from '@/types/opportunity.types';
 import { defaultCommissionType, hasCommission } from '@/validations/opportunity.schema';
 import {
@@ -60,7 +58,6 @@ import { useFormMode } from '@/context/FormModeContext';
 import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
 import { fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
-import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
@@ -108,11 +105,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const { mode } = useFormMode();
     const isEdit = mode === 'edit';
     const editable = mode !== 'view';
-    // Lead Source CA / Reference asks who referred the deal, Partner for the partner organization it came through (as on leads).
-    const { needsReferredBy, showReferredBy, showPartnerCompany } = useLeadSourceDetails<F>(
-        { leadSource: 'leadSource', referredBy: 'referredBy', partnerCompany: 'partnerCompany' },
-        { readOnly: !editable },
-    );
 
     // Sales Stage → the Customer Responses that fit it → keep or reschedule the next follow-up (FollowUpDecision).
     // Closed Won / Lost take neither a response nor a follow-up; a "no follow-up" response (Do Not Contact) clears the
@@ -172,25 +164,10 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const commission = useWatch({ control, name: 'commission' });
     const commissionAmount = useWatch({ control, name: 'commissionAmount' });
     const commissionType = useWatch({ control, name: 'commissionType' });
-    const showCommissionType = hasCommission({ commission, commissionAmount });
-    const showPayeeBank = showCommissionType && commissionType === 'Other';
-    // The form builder's hidden copy shows the conditional commission and document fields anyway, so their coded
-    // hints / placeholders reach the builder like every other field's.
-    const harvest = useIsCodedDefaultsHarvest();
-    // Documentation: Add Document Yes asks for the document; Sales Stage PO needs one.
-    const salesStage = useWatch({ control, name: 'salesStage' });
-    const addDocument = useWatch({ control, name: 'addDocument' });
-    const needsDocument = salesStage === PO_SALES_STAGE;
-    // Add Document's value from before Sales Stage PO turned it Yes, put back when the stage moves off PO.
-    const documentBeforePoRef = useRef<string | null>(null);
-    // At Sales Stage PO, Add Document is Yes and locked (also on a record opened at PO with it still No).
-    useEffect(() => {
-        if (!editable || !needsDocument || addDocument === 'Yes') return;
-        documentBeforePoRef.current ??= addDocument || 'No';
-        setValue('addDocument', 'Yes', { shouldDirty: true, shouldValidate: true });
-    }, [editable, needsDocument, addDocument, setValue]);
+    // Which commission, payee bank and document fields show, are required and are emptied when hidden, and Add Document
+    // locked to Yes at Sales Stage PO, come from the form's Field Rules (Form Builder › Field Rules, CRM-410).
     // Commission Type follows the amount and can't be edited: Self up to ₹1,000, Other above (the API sets it the same way).
-    const typeForAmount = showCommissionType ? defaultCommissionType(commissionAmount) : '';
+    const typeForAmount = hasCommission({ commission, commissionAmount }) ? defaultCommissionType(commissionAmount) : '';
     useEffect(() => {
         if (!editable || !typeForAmount || commissionType === typeForAmount) return;
         setValue('commissionType', typeForAmount, { shouldDirty: true, shouldValidate: Boolean(commissionType) });
@@ -319,11 +296,11 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         />
                     </LockedInputs>
 
-                    {/* Lead Source CA / Reference only, and then required (as on the Lead form): an active referral. */}
-                    {showReferredBy && <ReferredByLookup<F> name="referredBy" idName="referredById" required={needsReferredBy} />}
+                    {/* An active referral; shown and required for Lead Source CA / Reference by the Field Rules (as on the Lead form). */}
+                    <ReferredByLookup<F> name="referredBy" idName="referredById" />
 
-                    {/* Lead Source Partner only, and then required: a partner organization (picker opens on Customer Type = Partner). */}
-                    {showPartnerCompany && <PartnerCompanyLookup<F> name="partnerCompany" />}
+                    {/* A partner organization (picker opens on Customer Type = Partner); shown and required for Lead Source Partner by the Field Rules. */}
+                    <PartnerCompanyLookup<F> name="partnerCompany" />
 
                     {/* Starts empty. Picks the CRM user who brought the deal in (stored by username, like Assigned to); an outside referrer can still be typed. */}
                     <RhfLookup<F, 'user'>
@@ -366,21 +343,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         hint="Pipeline phase"
                         options={getOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES)}
                         placeholder="Select Sales Stage"
-                        onValueChange={(next, previous) => {
-                            // A PO needs its document: Add Document turns Yes (locked) so its fields open. Leaving PO
-                            // unlocks it and clears the Yes the stage forced, back to its value from before PO (No).
-                            if (next === PO_SALES_STAGE) {
-                                const current = getValues('addDocument');
-                                if (current !== 'Yes') {
-                                    documentBeforePoRef.current = current || 'No';
-                                    setValue('addDocument', 'Yes', touch);
-                                }
-                            } else if (previous === PO_SALES_STAGE) {
-                                setValue('addDocument', documentBeforePoRef.current ?? 'No', touch);
-                                documentBeforePoRef.current = null;
-                            }
-                            onStageChange(next, previous);
-                        }}
+                        onValueChange={onStageChange}
                     />
 
                     {/* Shown, required and capped at Actual (Before Tax) by the Field Rules (Form Builder, CRM-387/388). */}
@@ -505,75 +468,52 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         options={getOptions('opportunity_commission', OPPORTUNITY_COMMISSIONS)}
                         placeholder="Select Commission"
                         fieldSize="sm"
-                        onValueChange={(next) => {
-                            // No commission, no amount: a value typed before switching back to No isn't kept.
-                            if (next !== 'Yes') setValue('commissionAmount', '', { shouldDirty: true, shouldValidate: true });
-                        }}
                     />
 
-                    {(commission === 'Yes' || harvest) && (
-                        <RhfAmountField<F>
-                            name="commissionAmount"
-                            label="Commission Amount"
-                            required
-                            hint="Commission payable on this deal (₹)"
-                            fieldSize="sm"
-                        />
-                    )}
+                    <RhfAmountField<F> name="commissionAmount" label="Commission Amount" hint="Commission payable on this deal (₹)" fieldSize="sm" />
 
                     {/* Set from the amount, never by hand. */}
-                    {(showCommissionType || harvest) && (
-                        <LockedInputs locked>
-                            <RhfSelect<F>
-                                name="commissionType"
-                                label="Commission Type"
-                                required
-                                hint="Set by the amount: Self up to ₹1,000, Other above"
-                                options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
-                                placeholder="Set by Commission Amount"
-                                fieldSize="sm"
-                            />
-                        </LockedInputs>
-                    )}
-                </FormGrid>
+                    <LockedInputs locked>
+                        <RhfSelect<F>
+                            name="commissionType"
+                            label="Commission Type"
+                            hint="Set by the amount: Self up to ₹1,000, Other above"
+                            options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
+                            placeholder="Set by Commission Amount"
+                            fieldSize="sm"
+                        />
+                    </LockedInputs>
 
-                {/* The commission payee's bank details (Commission Type Other, an amount above ₹1,000): all required. Same fields as on the Organization form. */}
-                {(showPayeeBank || harvest) && (
-                    <FormGrid columns={3} sx={{ mt: 2.5 }}>
-                        <RhfTextField<F>
-                            name="accountName"
-                            required
-                            label="Account Name"
-                            hint="Payee's account holder name"
-                            placeholder="e.g. Rohit Verma"
-                            maxLength={FIELD_MAX_LENGTH.organizationName}
-                        />
-                        <RhfTextField<F>
-                            name="accountNo"
-                            required
-                            label="Account No"
-                            placeholder="e.g. 50200012345678"
-                            numericOnly
-                            maxLength={FIELD_MAX_LENGTH.bankAccount}
-                        />
-                        <RhfTextField<F>
-                            name="bankName"
-                            required
-                            label="Bank Name"
-                            placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
-                            maxLength={FIELD_MAX_LENGTH.personName}
-                        />
-                        <RhfUppercaseField<F> name="ifscCode" label="IFSC Code" required placeholder="e.g. HDFC0001234" maxLength={FIELD_MAX_LENGTH.ifsc} />
-                        <RhfUppercaseField<F>
-                            name="panNumber"
-                            required
-                            label="PAN Number"
-                            hint="10-character PAN"
-                            placeholder="e.g. ABCDE1234F"
-                            maxLength={FIELD_MAX_LENGTH.pan}
-                        />
-                    </FormGrid>
-                )}
+                    {/* The commission payee's bank details (Commission Type Other, an amount above ₹1,000). Same fields as on the Organization form. */}
+                    <RhfTextField<F>
+                        name="accountName"
+                        label="Account Name"
+                        hint="Payee's account holder name"
+                        placeholder="e.g. Rohit Verma"
+                        maxLength={FIELD_MAX_LENGTH.organizationName}
+                    />
+                    <RhfTextField<F>
+                        name="accountNo"
+                        label="Account No"
+                        placeholder="e.g. 50200012345678"
+                        numericOnly
+                        maxLength={FIELD_MAX_LENGTH.bankAccount}
+                    />
+                    <RhfTextField<F>
+                        name="bankName"
+                        label="Bank Name"
+                        placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
+                        maxLength={FIELD_MAX_LENGTH.personName}
+                    />
+                    <RhfUppercaseField<F> name="ifscCode" label="IFSC Code" placeholder="e.g. HDFC0001234" maxLength={FIELD_MAX_LENGTH.ifsc} />
+                    <RhfUppercaseField<F>
+                        name="panNumber"
+                        label="PAN Number"
+                        hint="10-character PAN"
+                        placeholder="e.g. ABCDE1234F"
+                        maxLength={FIELD_MAX_LENGTH.pan}
+                    />
+                </FormGrid>
             </FormSection>
 
             {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -581,40 +521,29 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
             {/* ══════════════════════════════════════════════════════════════════════ */}
             <FormSection icon={<FolderOutlinedIcon sx={{ fontSize: 18 }} />} label="Documentation">
                 <FormGrid columns={3}>
-                    {/* Locked to Yes at Sales Stage PO; editable at every other stage. */}
-                    <LockedInputs locked={needsDocument}>
-                        <RhfSelect<F>
-                            name="addDocument"
-                            label="Add Document"
-                            required={needsDocument}
-                            hint={needsDocument ? 'Always Yes at Sales Stage PO' : 'Documents / PO attached'}
-                            options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
-                            placeholder="Select"
-                            fieldSize="sm"
-                        />
-                    </LockedInputs>
+                    {/* Set to Yes and locked at Sales Stage PO by the Field Rules; its fields show while it is Yes. */}
+                    <RhfSelect<F>
+                        name="addDocument"
+                        label="Add Document"
+                        hint="Documents / PO attached"
+                        options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
+                        placeholder="Select"
+                        fieldSize="sm"
+                    />
 
-                    {(addDocument === 'Yes' || harvest) && (
-                        <RhfTextField<F>
-                            name="documentNo"
-                            label="Document No"
-                            hint="PO / document reference"
-                            placeholder="e.g. PO-2026-0188"
-                            fieldSize="sm"
-                            maxLength={FIELD_MAX_LENGTH.shortCode}
-                        />
-                    )}
+                    <RhfTextField<F>
+                        name="documentNo"
+                        label="Document No"
+                        hint="PO / document reference"
+                        placeholder="e.g. PO-2026-0188"
+                        fieldSize="sm"
+                        maxLength={FIELD_MAX_LENGTH.shortCode}
+                    />
 
-                    {(addDocument === 'Yes' || harvest) && (
-                        <RhfTextField<F> name="documentDate" label="Document Date" hint="Date on the document" type="date" fieldSize="sm" allowPastDates />
-                    )}
+                    <RhfTextField<F> name="documentDate" label="Document Date" hint="Date on the document" type="date" fieldSize="sm" allowPastDates />
+
+                    <RhfFileUpload<F> name="documentFile" label="Upload Doc" module="opportunities" hint="PDF, image, Word or Excel" />
                 </FormGrid>
-
-                {(addDocument === 'Yes' || harvest) && (
-                    <FormGrid columns={3} sx={{ mt: 2.5 }}>
-                        <RhfFileUpload<F> name="documentFile" label="Upload Doc" module="opportunities" required hint="PDF, image, Word or Excel" />
-                    </FormGrid>
-                )}
             </FormSection>
         </Box>
     );

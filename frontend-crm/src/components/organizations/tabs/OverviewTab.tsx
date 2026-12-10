@@ -22,7 +22,6 @@ import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 
 import { useFormContext, useWatch, FormProvider, useForm } from 'react-hook-form';
 import { useFormMode } from '@/context/FormModeContext';
-import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 import { upperCase, useUndoSafeSanitizer } from '@/components/forms/undoSafeInput';
 import { useAuth } from '@/context/AuthContext';
 import { formatDateTime } from '@/utils/date';
@@ -40,7 +39,6 @@ import {
     RhfToggleGroupCard,
     fieldHelperText,
 } from '@/components/forms';
-import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 import {
     NATURE_OF_BUSINESS,
@@ -121,25 +119,14 @@ function OverviewTabInner({
         }
     }, [watchedCustomerType, set, form?.customerType]);
 
-    // Nature of Partner belongs to partner organizations: it shows (required) beside Customer Type when that is
-    // Partner, and is cleared when Customer Type changes from Partner to something else.
-    const isPartner = isPartnerCustomerType(watchedCustomerType ?? form?.customerType);
-    // The form builder's hidden copy shows Nature of Partner anyway, so its coded texts reach the builder.
-    const harvest = useIsCodedDefaultsHarvest();
+    // Nature of Partner belongs to partner organizations: the Field Rules show it (required) beside Customer Type when
+    // that is Partner, and empty it when Customer Type changes to something else.
     const watchedNatureOfPartner = useWatch({ control, name: 'natureOfPartner' });
     React.useEffect(() => {
         if (set && watchedNatureOfPartner !== undefined && watchedNatureOfPartner !== form?.natureOfPartner) {
             set('natureOfPartner', watchedNatureOfPartner);
         }
     }, [watchedNatureOfPartner, set, form?.natureOfPartner]);
-    const wasPartner = React.useRef(isPartner);
-    React.useEffect(() => {
-        if (wasPartner.current && !isPartner && !isView) {
-            setValue('natureOfPartner', '', { shouldDirty: true });
-            clearErrors('natureOfPartner');
-        }
-        wasPartner.current = isPartner;
-    }, [isPartner, isView, setValue, clearErrors]);
 
     // Mirror the lookup fields into the parent form state.
     React.useEffect(() => {
@@ -459,15 +446,12 @@ function OverviewTabInner({
                     required
                 />
 
-                {(isPartner || harvest) && (
-                    <RhfSelect<OrganizationFormData>
-                        name="natureOfPartner"
-                        label="Nature of Partner"
-                        placeholder="Select Nature of Partner"
-                        options={[...NATURE_OF_PARTNER_OPTIONS]}
-                        required
-                    />
-                )}
+                <RhfSelect<OrganizationFormData>
+                    name="natureOfPartner"
+                    label="Nature of Partner"
+                    placeholder="Select Nature of Partner"
+                    options={[...NATURE_OF_PARTNER_OPTIONS]}
+                />
 
                 {/* ── Status & ERP codes ── */}
                 <FormField

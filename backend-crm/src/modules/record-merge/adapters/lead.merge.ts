@@ -35,6 +35,7 @@ export const leadMergeAdapter: MergeAdapter = {
         input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
             submittedKeys: submitted,
             previousCustomFields: (toLeadDto(survivor as unknown as LeadRow).customFields ?? {}) as Record<string, unknown>,
+            clearInto: input,
         });
         // A Referred By the picked record already holds stays (a legacy typed name, or a referral since made Inactive).
         const source = groupSides.leadSource === 'loser' ? loser : survivor;

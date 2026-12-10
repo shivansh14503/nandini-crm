@@ -12,7 +12,6 @@ import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlin
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { useFormContext, useWatch, FormProvider, useForm } from 'react-hook-form';
-import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 
 import {
     FIELD_MAX_LENGTH,
@@ -24,7 +23,7 @@ import {
     RhfSelect,
     RhfUppercaseField,
 } from '@/components/forms';
-import { ACCOUNT_TYPES, REGISTRATION_TYPES, isGstRegistrationType } from '@/config/constants';
+import { ACCOUNT_TYPES, REGISTRATION_TYPES } from '@/config/constants';
 import type { OrganizationFormData } from '@/types/organization.types';
 
 export interface TaxBankTabProps {
@@ -35,11 +34,9 @@ export interface TaxBankTabProps {
 }
 
 function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
-    const { control, setValue } = useFormContext<OrganizationFormData>();
+    const { control } = useFormContext<OrganizationFormData>();
     const registrationType = useWatch({ control, name: 'registrationType' }) ?? form?.registrationType ?? '';
     const gstNumber = useWatch({ control, name: 'gstNumber' }) ?? form?.gstNumber ?? '';
-    // The form builder's hidden copy shows GST Number anyway, so its coded hint reaches the builder.
-    const harvest = useIsCodedDefaultsHarvest();
 
     // Mirror into the parent state only on a real change: `set` marks the form dirty, so opening the tab must not call it.
     React.useEffect(() => {
@@ -47,13 +44,6 @@ function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
             set('registrationType', registrationType);
         }
     }, [registrationType, set, form?.registrationType]);
-
-    // Only 'Registered' / SEZ carry a GSTIN (the API drops it for every other type), so the field hides and clears.
-    React.useEffect(() => {
-        if (registrationType && !isGstRegistrationType(registrationType) && gstNumber) {
-            setValue('gstNumber', '', { shouldValidate: true });
-        }
-    }, [registrationType, gstNumber, setValue]);
 
     React.useEffect(() => {
         if (set && gstNumber !== undefined && gstNumber !== (form?.gstNumber ?? '')) {
@@ -74,17 +64,15 @@ function TaxBankTabInner({ form, set, taxIdNotices }: TaxBankTabProps) {
                         placeholder="Select Registration Type"
                     />
 
-                    {(isGstRegistrationType(registrationType) || harvest) && (
-                        <RhfUppercaseField<OrganizationFormData>
-                            name="gstNumber"
-                            label="GST Number"
-                            required
-                            hint="15-character GSTIN"
-                            placeholder="e.g. 06AFZFS3757G1Z9"
-                            maxLength={FIELD_MAX_LENGTH.gstin}
-                            notice={taxIdNotices?.gstNumber}
-                        />
-                    )}
+                    {/* Shown and required for 'Registered' / SEZ, and emptied for other types, by the Field Rules. */}
+                    <RhfUppercaseField<OrganizationFormData>
+                        name="gstNumber"
+                        label="GST Number"
+                        hint="15-character GSTIN"
+                        placeholder="e.g. 06AFZFS3757G1Z9"
+                        maxLength={FIELD_MAX_LENGTH.gstin}
+                        notice={taxIdNotices?.gstNumber}
+                    />
 
                     <RhfUppercaseField<OrganizationFormData>
                         name="panNumber"

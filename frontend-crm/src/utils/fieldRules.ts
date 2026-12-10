@@ -20,7 +20,7 @@ import { fieldFormName, moduleFields } from './formConfig';
 /**
  * Form Builder › Field Rules (CRM-407) in the app: the form's rules from the configuration and what they do for a
  * form's values, through the shared engine (lib/conditions/fieldRules, the server's exact copy). Forms apply the
- * effects through FormConfigProvider (show / hide / require / limit / fill in), validation through
+ * effects through FormConfigProvider (show / hide / require / limit / fill in / clear / lock), validation through
  * validateConfiguredFields, drawers through useLayoutCtx.
  */
 
@@ -88,10 +88,11 @@ export function fieldRuleFormIssues(
     });
 }
 
-/** Whether two effects show, hide, require and limit the same fields (so a form need not re-render). */
+/** Whether two effects show, hide, require, clear, lock and limit the same fields (so a form need not re-render). */
 export function sameRuleEffects(a: FieldRuleEffects, b: FieldRuleEffects): boolean {
     const sameSet = (x: ReadonlySet<string>, y: ReadonlySet<string>) => x.size === y.size && [...x].every((v) => y.has(v));
-    if (!sameSet(a.hidden, b.hidden) || !sameSet(a.required, b.required) || a.allowedOptions.size !== b.allowedOptions.size) return false;
+    if (!sameSet(a.hidden, b.hidden) || !sameSet(a.required, b.required) || !sameSet(a.cleared, b.cleared) || a.allowedOptions.size !== b.allowedOptions.size) return false;
+    if (a.locked.size !== b.locked.size || [...a.locked].some(([key, value]) => b.locked.get(key) !== value)) return false;
     for (const [key, values] of a.allowedOptions) {
         const other = b.allowedOptions.get(key);
         if (!other || other.length !== values.length || values.some((v, i) => v !== other[i])) return false;
@@ -104,6 +105,19 @@ export function ruleFillValue(field: Pick<FormFieldDefinitionDto, 'fieldType'> |
     if (field?.fieldType === 'checkbox') return value === 'yes';
     if (field?.fieldType === 'multiselect') return [value];
     return value;
+}
+
+/** The empty value of a field a rule clears, in the shape its control holds (a list, a checkbox, a file, text). */
+export function ruleClearValue(current: unknown): unknown {
+    if (Array.isArray(current)) return [];
+    if (typeof current === 'boolean') return false;
+    if (current !== null && typeof current === 'object') return null;
+    return '';
+}
+
+/** Whether a field's value is already empty, so clearing it changes nothing. */
+export function isRuleClearedValue(value: unknown): boolean {
+    return value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && value.length === 0);
 }
 
 /** Options a rule limits a dropdown to, applied to the options it would offer (case-insensitive, its own order). */

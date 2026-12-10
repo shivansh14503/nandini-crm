@@ -24,7 +24,6 @@ import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js'
 import { mergedOrNotFound, mergedRowReader } from '../shared/mergedRedirect.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
-import { assertLeadSourceDetails, LEAD_SOURCE_DETAIL_KEYS } from '../shared/leadSource.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { resolveReferredBy } from '../shared/referredBy.js';
 import { toLeadData, toLeadDto, type LeadDto } from './lead.mapper.js';
@@ -231,8 +230,10 @@ export const leadService = {
         const body = await withAutoAssignMarker('leads', rawBody);
         const input = leadInputSchema.parse(body);
         // A new lead has no follow-up to report on yet: Customer Response is never required here.
-        input.customFields = await validateModulePayload('leads', asPayload(body), input.customFields, { notRequired: NOT_REQUIRED_ON_CREATE.leads });
-        assertLeadSourceDetails(input);
+        input.customFields = await validateModulePayload('leads', asPayload(body), input.customFields, {
+            notRequired: NOT_REQUIRED_ON_CREATE.leads,
+            clearInto: input,
+        });
         // Task and Note are Followup Types of Activities only.
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
         assertStatusTransition(null, input.status);
@@ -289,10 +290,9 @@ export const leadService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch).filter((key) => key !== 'nextFollowupDate' && key !== 'nextFollowupTime')),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
             assertStatusTransition(existing.status, input.status);
-            // Re-checked when the edit touches them, so other edits of an older record aren't refused.
-            if (LEAD_SOURCE_DETAIL_KEYS.some((key) => key in patch)) assertLeadSourceDetails(input);
             // Task / Note are Activities-only: refused when the value changes to one (a stored one stays editable).
             throwFieldIssues(activityOnlyTypeIssues(input.followupType, before.followupType));
             const ratingConfig = await loadRatingConfig(tx);

@@ -17,7 +17,7 @@ import {
 } from './fieldRules.js';
 
 const FORM: RuleFormField[] = [
-    { fieldKey: 'salesStage', label: 'Sales Stage', fieldType: 'select', isActive: true, dropdownCategoryKey: 'stage', isCoreLocked: true },
+    { fieldKey: 'salesStage', label: 'Sales Stage', fieldType: 'select', isActive: true, dropdownCategoryKey: 'stage', isCoreLocked: true, isRequired: true },
     { fieldKey: 'advanceAmount', label: 'Advance Amount', fieldType: 'amount', isActive: true },
     { fieldKey: 'actualBeforeTax', label: 'Actual (Before Tax)', fieldType: 'amount', isActive: true, isCoreLocked: true },
     { fieldKey: 'payment_mode', label: 'Payment Mode', fieldType: 'select', isActive: true, dropdownCategoryKey: 'mode' },
@@ -127,6 +127,55 @@ describe('fieldRuleEffects', () => {
         ];
         const e = fieldRuleEffects(rules, { salesStage: 'Closed Won' }, FIELDS, CTX);
         assert.deepEqual(fieldRuleFills(rules, e.matched), [{ field: 'payment_mode', value: 'NEFT' }]);
+    });
+});
+
+describe('clearing and locking (CRM-410)', () => {
+    const clearing: FieldRule[] = [
+        {
+            id: 'c',
+            name: 'Cheque details',
+            enabled: true,
+            when: { match: 'all', conditions: [{ field: 'payment_mode', op: 'in', values: ['Cheque'] }] },
+            actions: [{ type: 'show', fields: ['paid_on', 'receipt'], clear: true }],
+        },
+        { id: 'h', name: 'No advance on Demo', enabled: true, when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['Demo'] }] }, actions: [{ type: 'hide', fields: ['advanceAmount'], clear: true }] },
+    ];
+    it('clears only the fields a clearing rule keeps hidden', () => {
+        const cash = fieldRuleEffects(clearing, { salesStage: 'Demo', customFields: { payment_mode: 'Cash' } }, FIELDS, CTX);
+        assert.deepEqual([...cash.cleared].sort(), ['advanceAmount', 'paid_on', 'receipt']);
+        const cheque = fieldRuleEffects(clearing, { salesStage: 'Closed Won', customFields: { payment_mode: 'Cheque' } }, FIELDS, CTX);
+        assert.equal(cheque.cleared.size, 0);
+        const plain = fieldRuleEffects(advance, { salesStage: 'Demo' }, FIELDS, CTX);
+        assert.equal(plain.cleared.size, 0, 'hidden values are kept unless the rule clears them');
+    });
+    it('locks a filled-in value and refuses any other, with its own message', () => {
+        const rules: FieldRule[] = [
+            {
+                id: 'l',
+                name: 'NEFT once won',
+                enabled: true,
+                when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['Closed Won'] }] },
+                actions: [{ type: 'set_value', fields: ['payment_mode'], value: 'NEFT', lock: true, message: 'Won deals are paid by NEFT.' }],
+            },
+        ];
+        const record = { salesStage: 'Closed Won', customFields: { payment_mode: 'Cash' } };
+        const e = fieldRuleEffects(rules, record, FIELDS, CTX);
+        assert.equal(e.locked.get('payment_mode'), 'NEFT');
+        assert.deepEqual(fieldRuleIssues(rules, e, record, TARGETS, CTX), [{ field: 'payment_mode', message: 'Won deals are paid by NEFT.' }]);
+        const ok = { salesStage: 'Closed Won', customFields: { payment_mode: 'neft' } };
+        assert.deepEqual(fieldRuleIssues(rules, fieldRuleEffects(rules, ok, FIELDS, CTX), ok, TARGETS, CTX), []);
+        assert.equal(fieldRuleEffects(rules, { salesStage: 'Demo' }, FIELDS, CTX).locked.size, 0);
+    });
+    it('describes and checks the options', () => {
+        assert.equal(describeAction(clearing[0].actions[0], TARGETS), 'Show Paid On, Receipt (cleared while hidden)');
+        const bad: FieldRule[] = [
+            { id: 'b', name: 'b', enabled: true, when: { match: 'all', conditions: [] }, actions: [{ type: 'require', fields: ['paid_on'], clear: true }, { type: 'show', fields: ['receipt'], lock: true }] },
+        ];
+        assert.deepEqual(
+            validateFieldRules(bad, FIELDS, TARGETS).map((p) => p.message),
+            ['Only Show and Hide can clear a value.', 'Only a filled-in value can be locked.']
+        );
     });
 });
 

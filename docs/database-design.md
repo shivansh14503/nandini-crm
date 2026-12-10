@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270226090000_field_rules_built_in` (Jira CRM-410: the leads, organizations and opportunities `fieldRules` settings
+> get the starting rules that replace the coded conditional fields; no schema change), as of 2026-12-10. Before it
 > `20270225090000_field_rules_advance_amount` (Jira CRM-407 / CRM-387: `Opportunity.advanceAmount`, the Opportunities
 > `fieldRules` module setting), as of 2026-12-10. Earlier status (160 migrations,
 > latest `20270210100000_dashboards` (Jira CRM-322: `Dashboard`, §4.50, and `UserPreference.homeDashboardId`); before it
@@ -370,7 +372,7 @@ old row and inserts a new one with a **new id** (one transaction, serialized per
 | Group | Columns |
 | --- | --- |
 | Identity | `id`, `accountCode` (UNIQUE), `organizationName` (stored UPPERCASE), `mailingName`, `tradeName` |
-| Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: set, and required, when `customerType` is Partner; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
+| Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: shown, required and emptied otherwise for `customerType` Partner by a starting Field Rule, CRM-410; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
 | Billing address | `billingAddress`, `billingStreet`, `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry`, `billingLatitude` |
 | Shipping address | same set with `shipping*`, `shippingLongitude`, `copyAddressFromBilling` |
 | Tax & bank | `registrationType`, `panNumber`, `msmeRegnNumber`, `gstNumber`, `cinNo`, `tanNumber`, `accountName`, `bankName`, `ifscCode`, `accountNo`, `typeOfAccount`, `bankAddress` |
@@ -441,10 +443,10 @@ required field for leads (closed leads have none).
 billing (`invoiceNo`, `invoiceDate`; `tallySerialNo` is legacy since CRM-390: the serial is on each line item, the
 column keeps only the value of an opportunity that had no line item when migration
 `20270224090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`, default `No`) with
-`commissionAmount` (DECIMAL(18,2), required above 0 when `Yes`, NULL when `No`), `advanceAmount` (DECIMAL(18,2) NULL, Jira CRM-387 / migration `20270225090000_field_rules_advance_amount`: shown, required and capped at Actual (Before Tax) by the Field Rules, not by the column), `commissionType` (fixed `Self` /
-`Other` while `Yes`; not editable: always `Self` up to 1,000 and `Other` above, set by the API from the amount), the commission payee's bank details kept only
-while `Other` (`accountName`, `accountNo`, `bankName`, `ifscCode`, `panNumber`: the Organization columns' sizes and
-rules; all five required by the API while `Other`), documentation (`addDocument` fixed `Yes` / `No`, must be `Yes` at Sales Stage `PO`; while `Yes` the opportunity
+`commissionAmount` (DECIMAL(18,2), shown and required above 0 while `Yes` and emptied otherwise by starting Field Rules, CRM-410), `advanceAmount` (DECIMAL(18,2) NULL, Jira CRM-387 / migration `20270225090000_field_rules_advance_amount`: shown, required and capped at Actual (Before Tax) by the Field Rules, not by the column), `commissionType` (fixed `Self` /
+`Other` while `Yes`; not editable: always `Self` up to 1,000 and `Other` above, set by the API from the amount), the commission payee's bank details shown, required and
+kept only while `Other` (starting Field Rule) (`accountName`, `accountNo`, `bankName`, `ifscCode`, `panNumber`: the Organization columns' sizes and
+rules), documentation (`addDocument` fixed `Yes` / `No`, set to `Yes` and locked at Sales Stage `PO` by a starting Field Rule; while `Yes` the opportunity
 has a `Document` row (§4.24) with Document No, Document Date and the file, which the API returns on the
 opportunity as `documentNo`, `documentDate`, `documentFile`; `No` deletes it), totals (`lumpSumDiscount`,
 `totalAmount` (Gross Amount), `totalDiscount`, `subtotal` (Total Taxable Amount), `actualBeforeTax` (Total Taxable
@@ -735,7 +737,9 @@ already storing one keeps it), and neither can be the dropdown's default. Activi
 `ModuleSetting` — module-level settings edited in Form Builder outside the fields: PK `(module, key)`, `valueJson`,
 `version` (INT, default 1, bumped by every save; migration `20270107090000_module_setting_version`), `updatedBy`,
 timestamps. Key `fieldRules` (any form) holds the form's Field Rules (`FieldRule[]`, system-design §8.42; migration
-`20270225090000_field_rules_advance_amount` seeds the Opportunities Advance Amount rules). Module `company` holds the **settings registry** (admin plan F-01, `modules/settings`): one row per
+`20270225090000_field_rules_advance_amount` seeds the Opportunities Advance Amount rules; `20270226090000_field_rules_built_in`
+adds, by rule id where missing, the leads / organizations / opportunities rules that replaced the coded conditional
+fields, CRM-410). Module `company` holds the **settings registry** (admin plan F-01, `modules/settings`): one row per
 registered company setting, key = the setting key (`security.passwordPolicy`), no row = the setting's default, and a
 save from a screen showing an older `version` is refused (409). Duplicate rules (DAT-01) are the row `(company,
 data.duplicateRules)`: `{ version: 1, modules: { leads | contacts | organizations | referrals |

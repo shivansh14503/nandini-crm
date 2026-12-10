@@ -7,7 +7,7 @@ import { toContactDto, type ContactDto, type ContactRow } from '../contacts/cont
 import { contactInclude, createContactRecord, findLinkableContact, type ConversionContactRule } from '../contacts/contact.service.js';
 import { contactInputSchema } from '../contacts/contact.validator.js';
 import { createOpportunityRecord } from '../opportunities/opportunity.service.js';
-import { opportunityInputSchema, opportunityNotApplicableKeys } from '../opportunities/opportunity.validator.js';
+import { opportunityInputSchema } from '../opportunities/opportunity.validator.js';
 import type { OpportunityDto } from '../opportunities/opportunity.mapper.js';
 import { toOrganizationDto, type OrganizationDto, type OrganizationRow } from '../organizations/organization.mapper.js';
 import { checkModulePayload, loadModuleFieldConfig, throwFieldIssues, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
@@ -17,10 +17,8 @@ import { createOrganizationRecord, findConversionOrganization, findLiveOrganizat
 import type { OrgNameMatchField } from '../../utils/organizationName.js';
 import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { loadDuplicateRules } from '../duplicates/duplicateRules.setting.js';
-import { organizationConversionSchema } from '../organizations/organization.validator.js';
+import { organizationInputSchema } from '../organizations/organization.validator.js';
 import { assertRecordAccess, buildAccessScopeWhere, canAccessRecord } from '../shared/accessControl.js';
-import { isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '../shared/customerType.js';
-import { leadSourceDetailIssues } from '../shared/leadSource.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { normalizeEmails } from '../shared/entityEmails.js';
 import { lockRecords, runSerializable } from '../shared/transactions.js';
@@ -82,14 +80,15 @@ function withExtraFields<T extends Record<string, unknown>>(payload: T, config: 
 }
 
 /**
- * Checks a new record against its own form's rules for the fields Convert Lead shows (required, formats, options),
- * as that form would. Issues name the Convert Lead form's fields. Returns the custom fields to store, or the issues.
+ * Checks a new record against its own form's rules for the fields Convert Lead shows (required, formats, options,
+ * field rules), as that form would. Issues name the Convert Lead form's fields. Returns the custom fields to store and
+ * the built-in values its field rules empty (`clears`, CRM-410), or the issues.
  */
 function checkConvertRecord(
     config: ModuleFieldConfig,
     module: ConvertModuleKey,
     payload: Record<string, unknown> & { customFields?: Record<string, unknown> },
-): { customFields: Record<string, unknown>; issues: ApiFieldError[] } {
+): { customFields: Record<string, unknown>; clears: Record<string, unknown>; issues: ApiFieldError[] } {
     // Convert Lead's own visibility and "required" (when an admin set one; else the form's) stand in for the form's;
     // a few names it fills itself are never "required".
     const shown: ModuleFieldConfig = {
@@ -102,9 +101,10 @@ function checkConvertRecord(
     };
     const names: Record<string, string> = CONVERT_FIELD_NAMES[module];
     try {
-        // The opportunity's document / commission details apply only once Add Document / Commission is Yes.
-        const notApplicableKeys = module === 'opportunities' ? opportunityNotApplicableKeys(payload) : undefined;
-        return { customFields: checkModulePayload(shown, payload, payload.customFields, { notApplicableKeys }), issues: [] };
+        const cleared: Record<string, unknown> = { ...payload };
+        const customFields = checkModulePayload(shown, payload, payload.customFields, { clearInto: cleared });
+        const clears = Object.fromEntries(Object.entries(cleared).filter(([key, value]) => value !== payload[key]));
+        return { customFields, clears, issues: [] };
     } catch (err) {
         const errors = err instanceof HttpError ? err.errors : undefined;
         if (!errors) throw err;
@@ -114,7 +114,7 @@ function checkConvertRecord(
             const path = first !== 'customFields' && names[fieldKey] ? [names[fieldKey]] : ['extraFields', module, fieldKey];
             return { ...issue, path };
         });
-        return { customFields: {}, issues };
+        return { customFields: {}, clears: {}, issues };
     }
 }
 
@@ -421,24 +421,11 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                   withExtraFields(opportunityPayload(values, lead, null, null), opportunityConfig, 'opportunities', extras.opportunities),
               )
             : null;
-        // A new partner organization gives its Nature of Partner, as on the Organization form.
-        const partnerIssues: ApiFieldError[] =
-            !existingOrganization && isPartnerCustomerType(values.customerType) && !values.natureOfPartner
-                ? [{ message: NATURE_OF_PARTNER_REQUIRED_MESSAGE, path: ['natureOfPartner'] }]
-                : [];
-        // The opportunity's Lead Source asks for its Referred By (CA, Reference) or Partner Company (Partner), as on its form.
-        const leadSourceIssues: ApiFieldError[] = values.createOpportunity
-            ? leadSourceDetailIssues(
-                  { leadSource: values.opportunityLeadSource, referredBy: values.referredBy, partnerCompany: values.opportunityPartnerCompany },
-                  { partnerCompany: 'opportunityPartnerCompany' },
-              )
-            : [];
+        // Nature of Partner, Referred By, Partner Company and the like are each form's field rules (CRM-410).
         throwFieldIssues([
             ...(contactCheck?.issues ?? []),
             ...(organizationCheck?.issues ?? []),
-            ...partnerIssues,
             ...(opportunityCheck?.issues ?? []),
-            ...leadSourceIssues,
             // The new opportunity's Followup Type can't be Task or Note (Activities only).
             ...(values.createOpportunity ? activityOnlyTypeIssues(values.followupType) : []),
         ]);
@@ -447,8 +434,9 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
             ? toOrganizationDto(existingOrganization, { isMyAccount: existingOrganization.assignedTo === user.username, isRecentlyViewed: false })
             : await createOrganizationRecord(
                   tx,
-                  organizationConversionSchema.parse({
+                  organizationInputSchema.parse({
                       ...withExtraFields(organizationPayload(values, lead), organizationConfig, 'organizations', extras.organizations),
+                      ...organizationCheck?.clears,
                       customFields: organizationCheck?.customFields,
                   }),
                   user,
@@ -465,6 +453,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                       tx,
                       contactInputSchema.parse({
                           ...withExtraFields(contactPayload(values, lead, organization), contactConfig, 'contacts', extras.contacts),
+                          ...contactCheck?.clears,
                           customFields: contactCheck?.customFields,
                       }),
                       user,
@@ -477,6 +466,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                   tx,
                   opportunityInputSchema.parse({
                       ...withExtraFields(opportunityPayload(values, lead, organization, contact), opportunityConfig, 'opportunities', extras.opportunities),
+                      ...opportunityCheck.clears,
                       customFields: opportunityCheck.customFields,
                   }),
                   user,

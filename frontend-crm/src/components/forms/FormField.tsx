@@ -1,7 +1,8 @@
 import React from 'react';
 import { Box, Typography, type SxProps, type Theme } from '@mui/material';
 import { useFormMode } from '@/context/FormModeContext';
-import { FieldNameProvider, useFieldOverride, useFormConfigModule } from '@/context/FormConfigContext';
+import { FieldNameProvider, useFieldOverride, useFormConfigModule, useRuleLockedValue } from '@/context/FormConfigContext';
+import { LockedInputs } from './LockedInputs';
 import { useStatusPillColor } from '../common/scorecard/useStatusPillColor';
 import { useScorecardValueColor } from '../common/scorecard/useScorecardValueColor';
 import { scorecardTextColor } from '../common/scorecard/scorecardUtils';
@@ -258,6 +259,9 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
     const recordLink = useRecordLinkField(formModule, mode === 'view' ? name : undefined);
     // Null outside a React Hook Form (the type doesn't say so).
     const form = useFormContext() as ReturnType<typeof useFormContext> | null;
+    // A field rule's locked fill-in (Form Builder › Field Rules): the value is put in and the field shown locked.
+    const locked = override?.lockedValue !== undefined;
+    useRuleLockedValue(name, override?.lockedValue, mode !== 'view');
     if (override?.hidden) return null;
     const label = override?.label ?? baseLabel;
     const required = override?.required ?? baseRequired;
@@ -310,7 +314,9 @@ export function FormField({ name, viewValue, viewActions, label: baseLabel, requ
             sx={[{ mb: 2, ...(fitPx !== undefined ? contentFitSx(fitPx) : fieldSizeSx(resolvedSize)) }, ...(Array.isArray(sx) ? sx : [sx])]}
         >
             <FormFieldHeader label={label} required={required} hint={hint} compact={compact} />
-            <FieldNameProvider name={name}>{children}</FieldNameProvider>
+            <LockedInputs locked={locked}>
+                <FieldNameProvider name={name}>{children}</FieldNameProvider>
+            </LockedInputs>
         </Box>
     );
 }

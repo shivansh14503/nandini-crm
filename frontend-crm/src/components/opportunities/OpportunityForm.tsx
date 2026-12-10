@@ -27,8 +27,7 @@ import { LineItemsPending } from '../forms/LineItemsPending';
 import { removedCategoriesMessage } from '../forms/rhf/lineItemCategories';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { ROUTES } from '@/config/constants';
-import { leadSourceDetailIssues } from '@/utils/leadSource';
-import { commissionIssues, documentationIssues, opportunityFormSchema, opportunityNotApplicableFields } from '../../validations';
+import { opportunityFormSchema } from '../../validations';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import { opportunityService } from '../../services/opportunity.service';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
@@ -188,9 +187,6 @@ export default function OpportunityForm({
                         ? [{ path: 'customerResponse', message: `Pick a Customer Response for Sales Stage ${stage}.` }]
                         : [];
                 return [
-                    ...commissionIssues(values),
-                    ...documentationIssues(values),
-                    ...leadSourceDetailIssues(values),
                     ...misfit,
                     ...(mode === 'edit' ? followUpEditIssues(values, followUpDecisionPending.current, { requireResponse: !closed, skipFollowUp: noFollowUp }) : []),
                     ...activityOnlyTypeIssues(values.followupType, mode === 'edit' ? savedFollowupType.current : undefined),
@@ -198,9 +194,9 @@ export default function OpportunityForm({
             },
             relaxedFields: (values) => {
                 const { closed, noFollowUp } = followUpKind(values, responseRulesRef.current);
-                // Document / commission details are only asked for while Add Document / Commission is Yes.
-                // A new opportunity's form has no Customer Response (no follow-up to report on yet).
-                const hidden = [...opportunityNotApplicableFields(values), ...(mode === 'create' ? (NOT_REQUIRED_ON_CREATE.opportunities ?? []) : [])];
+                // A new opportunity's form has no Customer Response (no follow-up to report on yet). Document / commission
+                // details hidden by the Field Rules are never required (validateConfiguredFields).
+                const hidden = [...(mode === 'create' ? (NOT_REQUIRED_ON_CREATE.opportunities ?? []) : [])];
                 return noFollowUp ? [...hidden, 'nextFollowupDate', 'nextFollowupTime', ...(closed ? ['customerResponse'] : [])] : hidden;
             },
             module: 'opportunities',

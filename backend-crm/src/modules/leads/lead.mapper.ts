@@ -1,8 +1,6 @@
 import type { EntityEmail, Lead, Prisma } from '../../generated/prisma/client.js';
-import { fromDateOnly, fromOptionalDateOnly, nullable, parseCustomFields, parseStringArray, serializeCustomFields, stringifyStringArray, text, toDateOnly, toIso, toIsoOrUndefined } from '../../utils/mappers.js';
+import { fromOptionalDateOnly, nullable, parseCustomFields, parseStringArray, serializeCustomFields, stringifyStringArray, text, toDateOnly, toIso, toIsoOrUndefined } from '../../utils/mappers.js';
 import { toEmailDtos, type CorporateEmailDto } from '../shared/entityEmails.js';
-import { partnerCompanyFor } from '../shared/leadSource.js';
-import { isGstRegistrationType } from '../shared/registrationType.js';
 import type { LeadInput } from './lead.validator.js';
 
 export type LeadRow = Lead & { emailAddress?: EntityEmail[] };
@@ -168,7 +166,7 @@ export function toLeadData(input: LeadInput): Omit<Prisma.LeadUncheckedCreateInp
         customerResponse: nullable(input.customerResponse),
         remarks: nullable(input.remarks),
         registrationType: nullable(input.registrationType),
-        gstNumber: isGstRegistrationType(input.registrationType) ? nullable(input.gstNumber?.toUpperCase()) : null,
+        gstNumber: nullable(input.gstNumber?.toUpperCase()),
         turnover: nullable(input.turnover),
         assignedTo: input.assignedTo,
         otherPhone: input.otherPhone ?? null,
@@ -182,8 +180,7 @@ export function toLeadData(input: LeadInput): Omit<Prisma.LeadUncheckedCreateInp
         noOfEmployee: nullable(input.noOfEmployee),
         referredBy: nullable(input.referredBy),
         referredById: nullable(input.referredById),
-        // Kept only for Lead Source Partner (the form shows the field only then).
-        partnerCompany: partnerCompanyFor(input),
+        partnerCompany: nullable(input.partnerCompany),
         primaryAddress: primary.address,
         primaryCity: primary.city,
         primaryState: primary.state,

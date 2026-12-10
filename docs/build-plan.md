@@ -1094,6 +1094,12 @@ navigation switches, search settings, drawer footer builder or custom modules. C
       Received and Closed Won, required at Advance Received, never above Actual (Before Tax). Stage order /
       "required to enter a stage" were not brought back. Web forms and IndiaMART intake don't apply the rules (they
       never refuse an enquiry). system-design §8.42, api-plan §2 form-configs.
+- [x] Built-in conditional fields became editable Field Rules (2026-12-10, Jira CRM-410; the owner asked "the built
+      in rules should also show in the field rules to be editable"): Lead Source → Referred By / Partner Company, GST
+      Number for Registered / SEZ, Nature of Partner for Partner organizations, Commission → amount / type / payee
+      bank details, Sales Stage PO → Add Document Yes (locked), Add Document → document fields. Seeded as ordinary
+      rules (migration `20270226090000_field_rules_built_in`); the coded checks on forms, API, imports and Convert Lead
+      are gone. Rules gained "empty the values while hidden" (show / hide) and "lock the value" (fill in).
 
 **Partner Companies module removed** (2026-12-08, Jira CRM-304): its pages, API (`/partner-companies`,
 `/lookups/partner-companies`, `/lookups/partner-contacts`), Form Builder form, drawer layout, roles, import / export,

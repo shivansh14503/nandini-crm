@@ -4,7 +4,7 @@ import React from 'react';
 import { Box, Checkbox, FormControlLabel, FormHelperText, Typography } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { useFormMode } from '@/context/FormModeContext';
-import { useFieldOverride } from '@/context/FormConfigContext';
+import { useFieldOverride, useRuleLockedValue } from '@/context/FormConfigContext';
 import { ReadOnlyField } from '../ReadOnlyField';
 
 export interface RhfCheckboxProps<T extends FieldValues> {
@@ -23,6 +23,9 @@ export function RhfCheckbox<T extends FieldValues>({ name, label: baseLabel, ali
     const { mode } = useFormMode();
     const override = useFieldOverride(name, { label: baseLabel });
     const label = override?.label ?? baseLabel;
+    // A field rule's locked fill-in: the box is ticked (or not) for the user and can't be changed.
+    const locked = override?.lockedValue !== undefined;
+    useRuleLockedValue(name, override?.lockedValue, mode !== 'view');
     if (override?.hidden) return null;
     if (mode === 'view') {
         return <ReadOnlyField label={label} value={field.value ? 'Yes' : undefined} hideWhenEmpty sx={{ mb: 1 }} />;
@@ -36,6 +39,7 @@ export function RhfCheckbox<T extends FieldValues>({ name, label: baseLabel, ali
                     <Checkbox
                         size="small"
                         checked={Boolean(field.value)}
+                        disabled={locked}
                         onChange={(e) => field.onChange(e.target.checked)}
                         onBlur={field.onBlur}
                         slotProps={{ input: { ref: field.ref } }}

@@ -85,7 +85,7 @@ export const LEAD_SOURCES: string[] = [
     'Direct Walk-in',
     'Google Search / Ad',
     'Other',
-    // CA / Reference ask for Referred By, Partner for a Partner Company (see leadSourceDetailIssues).
+    // CA / Reference show Referred By, Partner a Partner Company (starting Field Rules, Form Builder › Field Rules).
     'CA',
     'Reference',
     'Partner',

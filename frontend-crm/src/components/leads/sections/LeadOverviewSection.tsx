@@ -24,12 +24,10 @@ import {
     RhfDateTimeField,
     LockedInputs,
     fieldHelperText,
-    useLeadSourceDetails,
     PartnerCompanyLookup,
     ReferredByLookup,
 } from '@/components/forms';
 import type { DuplicateFieldCheck } from '@/components/forms/rhf';
-import { isGstRegistrationType } from '@/config/constants';
 import {
     LEAD_SOURCES,
     PRODUCT_CATEGORIES,
@@ -47,7 +45,6 @@ import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { OrganizationNameAutocomplete } from '@/components/organizations/OrganizationNameAutocomplete';
 import { organizationNameNotice, useOrganizationNameCheck } from '@/components/organizations/useOrganizationNameCheck';
 import { useFormMode } from '@/context/FormModeContext';
-import { useIsCodedDefaultsHarvest } from '@/context/CodedFieldDefaultsContext';
 import { upperCase, useUndoSafeSanitizer } from '@/components/forms/undoSafeInput';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision, type FollowUpDecision } from '@/components/forms/FollowUpDecision';
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
@@ -140,11 +137,6 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
     const turnoverOptions = getOptions('lead_turnover', LEAD_TURNOVER_RANGES);
     const employeeOptions = getOptions('lead_employee_range', LEAD_EMPLOYEE_RANGES);
     const leadSourceOptions = getOptions('shared_lead_source', LEAD_SOURCES);
-    // Lead Source CA / Reference asks who referred the lead, Partner for the partner organization it came through.
-    const { needsReferredBy, showReferredBy, showPartnerCompany } = useLeadSourceDetails<LeadFormData>(
-        { leadSource: 'leadSource', referredBy: 'referredBy', partnerCompany: 'partnerCompany' },
-        { readOnly: mode === 'view' },
-    );
 
     // Organization name: same live check + "already in CRM" dropdown as the organization form. Informational
     // only here — a lead for a company that already exists is valid, so a match never blocks the save.
@@ -164,17 +156,6 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
         orgNameField.onChange(val);
         if (tradeNameFollows) setValue('tradeName', val, { shouldValidate: true, shouldDirty: true });
     };
-
-    // GSTIN only applies to 'Registered' / SEZ leads: clear it whenever another type (or none) is chosen.
-    const registrationType = useWatch({ control, name: 'registrationType' }) ?? '';
-    const isRegistered = isGstRegistrationType(registrationType);
-    // The form builder's hidden copy shows GST Number anyway, so its coded hint reaches the builder.
-    const harvest = useIsCodedDefaultsHarvest();
-    React.useEffect(() => {
-        if (!isRegistered && getValues('gstNumber')) {
-            setValue('gstNumber', '', { shouldValidate: true });
-        }
-    }, [isRegistered, getValues, setValue]);
 
     // Mailing name always equals the organization name (read-only below; the API enforces the same).
     // Dirty only when the user changed the name, so loading a legacy lead with a different saved value
@@ -233,18 +214,15 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
                     {/* Mailing Name (always equals Organization Name) */}
                     <LockedField name="mailingName" label="Mailing Name" hint="Follows Organization Name" value={organizationName} placeholder="Same as organization name" />
                     <RhfSelect<LeadFormData> name="registrationType" label="Registration Type" options={LEAD_REGISTRATION_TYPES} placeholder="Select Type" />
-                    {/* GSTIN only exists for registered businesses, so the field only appears for 'Registered' / SEZ. */}
-                    {(isRegistered || harvest) && (
-                        <RhfUppercaseField<LeadFormData>
-                            name="gstNumber"
-                            label="GST Number"
-                            required
-                            hint="15-character GSTIN"
-                            placeholder="e.g. 06AFZFS3757G1Z9"
-                            maxLength={FIELD_MAX_LENGTH.gstin}
-                            notice={notices.gstNumber}
-                        />
-                    )}
+                    {/* Shown and required for 'Registered' / SEZ, and emptied for other types, by the Field Rules. */}
+                    <RhfUppercaseField<LeadFormData>
+                        name="gstNumber"
+                        label="GST Number"
+                        hint="15-character GSTIN"
+                        placeholder="e.g. 06AFZFS3757G1Z9"
+                        maxLength={FIELD_MAX_LENGTH.gstin}
+                        notice={notices.gstNumber}
+                    />
                     <RhfSelect<LeadFormData> name="turnover" label="Turnover" hint="Annual bracket" options={turnoverOptions} placeholder="Select Turnover" />
                     <RhfSelect<LeadFormData> name="noOfEmployee" label="No of Employee" options={employeeOptions} placeholder="Select Employee Bracket" />
                 </FormGrid>
@@ -267,11 +245,11 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
                             if (isEdit && closingStatuses.has(next) !== closingStatuses.has(previous)) onSuspendChange(closingStatuses.has(next));
                         }}
                     />
-                    {/* Lead Source CA / Reference only, and then required: an active referral (Referral Search popup). */}
-                    {showReferredBy && <ReferredByLookup<LeadFormData> name="referredBy" idName="referredById" required={needsReferredBy} />}
-                    {/* Lead Source Partner only, and then required: a partner organization, picked from the organization
-                        picker opened on Customer Type = Partner. */}
-                    {showPartnerCompany && <PartnerCompanyLookup<LeadFormData> name="partnerCompany" />}
+                    {/* An active referral (Referral Search popup); shown and required for Lead Source CA / Reference by the Field Rules. */}
+                    <ReferredByLookup<LeadFormData> name="referredBy" idName="referredById" />
+                    {/* A partner organization, picked from the organization picker opened on Customer Type = Partner; shown
+                        and required for Lead Source Partner by the Field Rules. */}
+                    <PartnerCompanyLookup<LeadFormData> name="partnerCompany" />
                     <RhfSelect<LeadFormData> name="followupType" label="Followup Type" hint="Default: Call" options={FOLLOWUP_TYPES} placeholder="Select Type" />
                     {/* Picked to record a follow-up (a new lead has none to report on yet); left empty, the edit
                         changes details only. Starts its own row so it sits beside the Next Followup Date it decides. */}

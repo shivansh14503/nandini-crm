@@ -17,8 +17,6 @@ import {
     type SimilarOrganizationResult,
 } from '../../utils/organizationName.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { isGstRegistrationType } from '../shared/registrationType.js';
-import { assertNatureOfPartner, isPartnerCustomerType } from '../shared/customerType.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import type { DuplicateRule } from '../duplicates/core/rules.js';
@@ -235,8 +233,8 @@ export async function viewerFlags(user: AuthUser) {
 // Name, GSTIN, PAN and email duplicates are the duplicate rules' job (modules/duplicates, DAT-01: `organizations.legalName`
 // floor, `.name`, `.gstin`, `.pan`, `.email`), for forms and imports alike (the bulk save: `findDuplicatesBatch`).
 
-/** The rule fields of an organization write: the GSTIN as stored (none unless GST-registered). */
-export const ruleValues = (input: OrganizationWriteInput): Record<string, unknown> => ({ ...input, gstNumber: gstFor(input) });
+/** The duplicate rule fields of an organization write (the duplicate rules read the GSTIN of GST-registered ones only). */
+export const ruleValues = (input: OrganizationWriteInput): Record<string, unknown> => ({ ...input });
 
 /**
  * Links `memberOf` (free text in the form) to the live organization with that exact name, if any.
@@ -317,7 +315,7 @@ export function toOrganizationData(
         typeOfEntity: nullable(input.typeOfEntity),
         customerType: nullable(input.customerType),
         // Only partner organizations keep one.
-        natureOfPartner: isPartnerCustomerType(input.customerType) ? nullable(input.natureOfPartner) : null,
+        natureOfPartner: nullable(input.natureOfPartner),
         sapCodeTallyId: nullable(input.sapCodeTallyId),
         showroomBranchCode: nullable(input.showroomBranchCode),
         leadSource: nullable(input.leadSource),
@@ -357,7 +355,7 @@ export function toOrganizationData(
         accountName: nullable(input.accountName),
         bankName: nullable(input.bankName),
         ifscCode: input.ifscCode ?? null,
-        gstNumber: gstFor(input),
+        gstNumber: input.gstNumber ?? null,
         cinNo: input.cinNo ?? null,
         tanNumber: input.tanNumber ?? null,
         accountNo: nullable(input.accountNo),
@@ -368,9 +366,6 @@ export function toOrganizationData(
 
 /** Trade names follow the organization name until set explicitly (as in the form). */
 export const tradeNameOf = (input: Pick<OrganizationWriteInput, 'tradeName' | 'organizationName'>) => input.tradeName ?? input.organizationName;
-
-/** Unregistered organizations carry no GSTIN (the form clears it too). */
-export const gstFor = (input: OrganizationWriteInput): string | null => (isGstRegistrationType(input.registrationType) ? (input.gstNumber ?? null) : null);
 
 /**
  * Inserts an organization (code, duplicate rules, parent link, emails, audit) inside the caller's transaction.
@@ -563,8 +558,8 @@ export const organizationService = {
 
     async create(body: unknown, user: AuthUser): Promise<OrganizationDto> {
         const input = organizationInputSchema.parse(body);
-        assertNatureOfPartner(input);
-        input.customFields = await validateModulePayload('organizations', asPayload(body), input.customFields);
+        // Nature of Partner, the GSTIN and the like follow the form's field rules (CRM-410).
+        input.customFields = await validateModulePayload('organizations', asPayload(body), input.customFields, { clearInto: input });
         await assertEmailsDeliverable(input.corporateEmails, 'corporateEmails');
 
         const created = await runInTransaction((tx) => createOrganizationRecord(tx, input, user));
@@ -595,12 +590,10 @@ export const organizationService = {
             const before = toOrganizationDto(existing, flagsFor(existing));
             const merged: Record<string, unknown> = mergePatch(before, patch);
             const input = organizationInputSchema.parse(merged);
-            // Checked when the edit touches either field, so an older partner organization without one can still be
-            // edited elsewhere (e.g. its status) until its form is saved.
-            if ('customerType' in patch || 'natureOfPartner' in patch) assertNatureOfPartner(input);
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
             const nameChanged = input.organizationName !== existing.organizationName;
             // The duplicate rules check only the values this edit changes (`whenChanged`): legacy rows may already

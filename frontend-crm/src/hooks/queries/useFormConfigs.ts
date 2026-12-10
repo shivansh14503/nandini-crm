@@ -129,6 +129,11 @@ export interface ConfiguredFieldProps {
     /** value → label for options whose label differs from the stored value. */
     optionLabels?: Record<string, string>;
     hidden: boolean;
+    /**
+     * A field rule holds the field at this value (Form Builder › Field Rules, a locked fill-in): the form shows it
+     * locked and puts the value in. Undefined when no rule locks it.
+     */
+    lockedValue?: unknown;
     /** The admin left Width on "Auto": the field sizes itself to its content instead of a fixed token. */
     sizeIsAuto: boolean;
 }

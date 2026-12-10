@@ -22,7 +22,7 @@ import { useFieldRecords } from '@/components/forms/rhf/useFieldRecords';
 import { CONVERT_FIELD_NAMES, type ConvertLeadFormValues } from '@/validations';
 import { useDropdownOptionsGetter, useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { extraValuesFrom } from '@/utils/convertLeadFields';
-import { isPartnerCustomerType, ROUTES } from '@/config/constants';
+import { ROUTES } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 
 type F = ConvertLeadFormValues;
@@ -52,7 +52,6 @@ export function ConvertOrganizationSection() {
     const configs = useFormConfigs();
     const { control, setValue, getValues, formState } = useFormContext<F>();
     const organizationName = useWatch({ control, name: 'organizationName' });
-    const isPartner = isPartnerCustomerType(useWatch({ control, name: 'customerType' }));
 
     // Suggestions come from the server (CRM-153: no whole-table download), and also offer the same / similar legal
     // names, as the organization picker's fuzzy matching did.
@@ -116,11 +115,6 @@ export function ConvertOrganizationSection() {
         if ('tradeName' in extras) extras.tradeName = existing.tradeName || existing.organizationName;
         setValue('extraFields.organizations', extras, opts);
     }, [existing, defaultValues, setValue, getValues, configs]);
-
-    // Nature of Partner belongs to partner organizations: cleared when a new organization's Customer Type stops being Partner.
-    useEffect(() => {
-        if (!isPartner && !existing && getValues('natureOfPartner')) setValue('natureOfPartner', '', { shouldDirty: true });
-    }, [isPartner, existing, getValues, setValue]);
 
     // Trade Name starts as the organization name and follows it while the two match, as on the Organization form.
     // A linked organization shows its own trade name (above).
@@ -220,10 +214,10 @@ export function ConvertOrganizationSection() {
                             customerType: (
                                 <RhfSelect<F> name="customerType" label="Customer Type" required options={getOptions('org_customer_type', CUSTOMER_TYPES)} placeholder="Select Customer Type" />
                             ),
-                            // Partner organizations only (Customer Type = Partner), as on the Organization form.
-                            natureOfPartner: isPartner ? (
-                                <RhfSelect<F> name="natureOfPartner" label="Nature of Partner" required options={getOptions('partner_nature', [...NATURE_OF_PARTNER_OPTIONS])} placeholder="Select Nature of Partner" />
-                            ) : null,
+                            // Shown and required for Customer Type Partner by the Organization form's Field Rules.
+                            natureOfPartner: (
+                                <RhfSelect<F> name="natureOfPartner" label="Nature of Partner" options={getOptions('partner_nature', [...NATURE_OF_PARTNER_OPTIONS])} placeholder="Select Nature of Partner" />
+                            ),
                             leadSource: (
                                 <RhfSelect<F> name="leadSource" label="Lead Source" options={getOptions('shared_lead_source', ORG_LEAD_SOURCES)} placeholder="Select Lead Source" />
                             ),

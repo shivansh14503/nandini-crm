@@ -14,6 +14,7 @@ import {
     fieldRuleTargets,
     storedFieldRules,
     type FieldRule,
+    type FieldRuleIssue,
     type RuleTargetField,
 } from '../conditions/core/fieldRules.js';
 import type { CrmModuleKey } from './formConfig.defaults.js';
@@ -82,6 +83,12 @@ export interface PayloadCheckOptions {
      * and not checked, like a hidden field. Needed on create too, where there are no `submittedKeys`.
      */
     notApplicableKeys?: ReadonlySet<string>;
+    /**
+     * The parsed input the caller stores (Field Rules, CRM-410): built-in fields a "clear" rule hides are emptied in it
+     * (null, an empty list, or false for a checkbox), so the save stores no value for them. Custom fields such a rule
+     * hides are always left out of the returned custom fields.
+     */
+    clearInto?: Record<string, unknown>;
     /**
      * Updates only: a required custom field is enforced only when this write changes its value (against
      * `previousCustomFields`), so a write that sets one custom field isn't blocked by another required custom field the
@@ -352,6 +359,8 @@ export function checkModulePayload(
         if (isCustom) customDefs.set(field.fieldKey, field);
         if (!field.isActive || !field.isVisibleInForm) continue;
         if (field.isSystem && notApplicableKeys?.has(field.fieldKey)) continue;
+        // Emptied by a "clear" rule: nothing to check.
+        if (effects.cleared.has(field.fieldKey)) continue;
 
         const path = isCustom ? [CUSTOM_FIELDS_KEY, field.fieldKey] : [field.fieldKey];
         const value = isCustom ? input[field.fieldKey] : payload[field.fieldKey];
@@ -397,13 +406,30 @@ export function checkModulePayload(
 
     throwFieldIssues(issues);
 
+    if (options.clearInto) {
+        for (const field of config.fields) {
+            if (field.isSystem && effects.cleared.has(field.fieldKey) && field.fieldKey in options.clearInto) {
+                options.clearInto[field.fieldKey] = clearedValue(field, options.clearInto[field.fieldKey]);
+                // The linked record's id goes with the name (e.g. Referred By's referral).
+                const idKey = field.recordLink?.idKey;
+                if (idKey && idKey in options.clearInto) options.clearInto[idKey] = null;
+            }
+        }
+    }
     const sanitized: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(input)) {
         const field = customDefs.get(key);
-        if (!field) continue;
+        if (!field || effects.cleared.has(key)) continue;
         sanitized[key] = field.isActive ? normalizeValue(field, value) : value;
     }
     return sanitized;
+}
+
+/** The empty value a "clear" rule leaves in a built-in field (shaped like the value it replaces). */
+function clearedValue(field: FormFieldDefinitionDto, current: unknown): unknown {
+    if (Array.isArray(current) || field.fieldType === 'multiselect') return [];
+    if (field.fieldType === 'checkbox' || typeof current === 'boolean') return false;
+    return null;
 }
 
 /** What the configuration's field rules do for this record (form shape: custom values under `customFields`). */
@@ -437,6 +463,19 @@ export function missingRequiredFields(
         if (field.isSystem && (options.notRequired?.has(field.fieldKey) || options.notApplicableKeys?.has(field.fieldKey))) return false;
         return isMissingRequired(field, field.isSystem ? payload[field.fieldKey] : customFields?.[field.fieldKey]);
     });
+}
+
+/**
+ * What a stored record's values break of its form's field rules (a locked value it doesn't hold, a failed check, an
+ * option outside a limit), without throwing: the rule part of `checkModulePayload` for the whole record. Used with
+ * `missingRequiredFields` where a record must be complete before something is made from it.
+ */
+export function fieldRuleProblems(config: ModuleFieldConfig, payload: Record<string, unknown>, customFields: Record<string, unknown> | undefined): FieldRuleIssue[] {
+    const ruled = config.fieldRules;
+    if (!ruled) return [];
+    const record = { ...payload, customFields: customFields ?? {} };
+    const today = businessNow().slice(0, 10);
+    return fieldRuleIssues(ruled.rules, ruleEffectsFor(config, record, today), record, ruled.targets, { today, timeZone: ENV.BUSINESS_TIMEZONE });
 }
 
 /**

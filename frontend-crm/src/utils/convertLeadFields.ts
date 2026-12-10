@@ -1,8 +1,8 @@
 import { sectionKeyFromLabel, type ConvertSectionDef, type FormConfigsPayload, type FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { CONVERT_FIELD_NAMES, NOT_CHECKED_FOR_REQUIRED, type ConvertLeadFormValues, type ConvertModule } from '@/validations/convertLead.schema';
-import { opportunityNotApplicableFields } from '@/validations/opportunity.schema';
+import { fieldRuleIssues } from '@/lib/conditions/fieldRules';
 import { groupSections, isEmptyValue, moduleFields, type ConfigValidationIssue } from './formConfig';
-import { isPartnerCustomerType, NATURE_OF_PARTNER_REQUIRED_MESSAGE } from '@/config/constants';
+import { fieldRuleContext, formFieldRules, formRuleEffects } from './fieldRules';
 
 /**
  * Which Contact / Organization / Opportunity fields the Convert Lead form shows. An admin picks them per field in
@@ -196,10 +196,23 @@ export interface ConvertHiddenLinks {
     contactLinked?: boolean;
 }
 
+/** A record's values on the Convert Lead form, as its form's field rules read them (custom fields under `customFields`). */
+function convertRuleRecord(configs: FormConfigsPayload | null | undefined, module: ConvertModule, values: ConvertLeadFormValues): Record<string, unknown> {
+    const record: Record<string, unknown> = {};
+    const customFields: Record<string, unknown> = {};
+    for (const field of moduleFields(configs, module)) {
+        const value = readPath(values, convertFieldName(module, field));
+        if (field.isSystem) record[field.fieldKey] = value;
+        else customFields[field.fieldKey] = value;
+    }
+    return { ...record, customFields };
+}
+
 /**
- * "Required" of every field Convert Lead shows, as on the record's own form, plus a new partner organization's Nature
- * of Partner. A linked existing contact or organization (selected, or one the server links that the user can't open:
- * `hidden`) is taken as it is, and a skipped opportunity isn't created, so their fields aren't checked.
+ * "Required" of every field Convert Lead shows, as on the record's own form, with the record's Field Rules: a field they
+ * hide isn't required, one they require is, and their checks and locked values apply (e.g. a new partner organization
+ * gives its Nature of Partner). A linked existing contact or organization (selected, or one the server links that the
+ * user can't open: `hidden`) is taken as it is, and a skipped opportunity isn't created, so their fields aren't checked.
  */
 export function convertRequiredIssues(
     configs: FormConfigsPayload | null | undefined,
@@ -211,21 +224,12 @@ export function convertRequiredIssues(
         if (record === 'contacts' && (values.existingContactId || hidden.contactLinked)) continue;
         if (record === 'organizations' && (values.existingOrganizationId || hidden.organizationLinked)) continue;
         if (record === 'opportunities' && !values.createOpportunity) continue;
-        // A new partner organization gives its Nature of Partner, as on the Organization form.
-        if (record === 'organizations' && isPartnerCustomerType(values.customerType) && !values.natureOfPartner?.trim()) {
-            issues.push({ path: 'natureOfPartner', message: NATURE_OF_PARTNER_REQUIRED_MESSAGE });
-        }
-        // The opportunity's document / commission details apply only once Add Document / Commission is Yes.
-        const notApplicable = new Set(
-            record === 'opportunities'
-                ? opportunityNotApplicableFields({
-                      addDocument: readPath(values, convertFieldName(record, { fieldKey: 'addDocument', isSystem: true })) as string | undefined,
-                      commission: readPath(values, convertFieldName(record, { fieldKey: 'commission', isSystem: true })) as string | undefined,
-                  })
-                : [],
-        );
-        for (const field of convertShownFields(configs, record)) {
-            if (!field.isRequired || (field.isSystem && (NOT_CHECKED_FOR_REQUIRED.has(field.fieldKey) || notApplicable.has(field.fieldKey)))) continue;
+        const ruleRecord = convertRuleRecord(configs, record, values);
+        const effects = formRuleEffects(configs, record, ruleRecord);
+        const shown = convertShownFields(configs, record);
+        for (const field of shown) {
+            const required = (field.isRequired && !effects.hidden.has(field.fieldKey)) || effects.required.has(field.fieldKey);
+            if (!required || (field.isSystem && NOT_CHECKED_FOR_REQUIRED.has(field.fieldKey))) continue;
             const name = convertFieldName(record, field);
             const value = readPath(values, name);
             if (field.fieldType === 'checkbox') {
@@ -233,6 +237,15 @@ export function convertRequiredIssues(
             } else if (isEmptyValue(value)) {
                 issues.push({ path: name, message: `${field.label} is required.` });
             }
+        }
+        // The rules' checks, option limits and locked values, on the fields Convert Lead shows.
+        const ruled = formFieldRules(configs, record);
+        if (!ruled) continue;
+        const names = new Map(shown.map((f) => [f.fieldKey, convertFieldName(record, f)]));
+        const flagged = new Set(issues.map((i) => i.path));
+        for (const issue of fieldRuleIssues(ruled.rules, effects, ruleRecord, ruled.targets, fieldRuleContext())) {
+            const path = names.get(issue.field);
+            if (path && !flagged.has(path)) issues.push({ path, message: issue.message });
         }
     }
     return issues;

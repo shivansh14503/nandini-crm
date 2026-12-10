@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { get, useFormContext, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { NO_FIELD_RULE_EFFECTS, fieldRuleEffects, fieldRuleFills, type FieldRuleEffects } from '@/lib/conditions/fieldRules';
-import { fieldRuleContext, formFieldRules, limitOptions, ruleFillValue, sameRuleEffects } from '@/utils/fieldRules';
+import { fieldRuleContext, formFieldRules, isRuleClearedValue, limitOptions, ruleClearValue, ruleFillValue, sameRuleEffects } from '@/utils/fieldRules';
 import { useFormConfigs, resolveConfiguredFieldProps, type ConfiguredFieldDefaults, type ConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
 import { sectionKeyFromLabel, type CrmModuleKey, type FormConfigsPayload, type FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { allModuleFieldsIncludingDeleted, fieldFormName, moduleFields } from '@/utils/formConfig';
@@ -152,8 +152,10 @@ export interface FormConfigProviderProps {
 
 /**
  * Follows the form's field rules while it is filled in (inside a React Hook Form; none outside one): the effects for the
- * current values, and the values rules fill in when they start to hold because a field changed (never when a record
- * loads). `fieldNames` maps a module field key to the form's name for it (Convert Lead).
+ * current values, the values rules fill in when they start to hold because a field changed (never when a record
+ * loads), and the values clearing rules empty when they hide a field because a field changed. Locked values are put
+ * in by the field itself (useRuleLockedValue), which knows whether the form is being edited. `fieldNames` maps a
+ * module field key to the form's name for it (Convert Lead).
  */
 function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModuleKey, fieldNames?: Readonly<Record<string, string>>): FieldRuleEffects {
     // Null outside a React Hook Form (the type doesn't say so).
@@ -183,8 +185,20 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
             const previous = current;
             current = next;
             setWatched((shown) => (shown?.reader === reader && sameRuleEffects(shown.effects, next) ? shown : { reader, effects: next }));
-            // A user change (not a reset loading a record) that makes rules hold: their values are filled in.
+            // Only a user change (not a reset loading a record) fills in and clears values.
             if (!info.name) return;
+            // Fields a clearing rule just hid are emptied (with the record they link to).
+            for (const key of next.cleared) {
+                if (previous.cleared.has(key)) continue;
+                const field = reader.fields.get(key);
+                for (const name of [reader.nameOf(key), field?.recordLink?.idKey]) {
+                    if (!name) continue;
+                    const current: unknown = form.getValues(name);
+                    if (isRuleClearedValue(current)) continue;
+                    form.setValue(name, ruleClearValue(current), { shouldDirty: true });
+                    form.clearErrors(name);
+                }
+            }
             const started = new Set([...next.matched].filter((id) => !previous.matched.has(id)));
             if (started.size === 0) return;
             for (const fill of fieldRuleFills(ruled.rules, started)) {
@@ -273,29 +287,57 @@ export function useFieldOverride(name: string | undefined, defaults: ConfiguredF
     if (!ctx || !name) return undefined;
     const field = ctx.systemFields.get(name);
     if (!field) return undefined;
-    return withRuleEffects(resolveConfiguredFieldProps(ctx.configs, field, defaults), field.fieldKey, ctx.ruleEffects);
+    return withRuleEffects(resolveConfiguredFieldProps(ctx.configs, field, defaults), field, ctx.ruleEffects);
 }
 
-/** A field's configured props with the form's field rules applied: hidden, required and its dropdown's options. */
-function withRuleEffects(props: ConfiguredFieldProps, fieldKey: string, effects: FieldRuleEffects): ConfiguredFieldProps {
+/** A field's configured props with the form's field rules applied: hidden, required, locked and its dropdown's options. */
+function withRuleEffects(props: ConfiguredFieldProps, field: FormFieldDefinitionDto, effects: FieldRuleEffects): ConfiguredFieldProps {
+    const { fieldKey } = field;
     const hidden = props.hidden || effects.hidden.has(fieldKey);
     const allowed = effects.allowedOptions.get(fieldKey);
-    if (hidden === props.hidden && !effects.required.has(fieldKey) && !allowed) return props;
+    const locked = effects.locked.get(fieldKey);
+    if (hidden === props.hidden && !effects.required.has(fieldKey) && !allowed && locked === undefined) return props;
     return {
         ...props,
         hidden,
         required: !hidden && (Boolean(props.required) || effects.required.has(fieldKey)),
         options: limitOptions(props.options, allowed),
+        lockedValue: locked === undefined ? undefined : ruleFillValue(field, locked),
     };
 }
 
 /**
  * What the form's field rules do to the field `fieldKey` (custom fields, which have no built-in override): hidden,
- * required, and the options its dropdown may offer (undefined: no limit). Nothing outside a FormConfigProvider.
+ * required, the options its dropdown may offer (undefined: no limit) and the value a rule locks it at (undefined:
+ * not locked). Nothing outside a FormConfigProvider.
  */
-export function useFieldRuleState(fieldKey: string): { hidden: boolean; required: boolean; allowedOptions?: readonly string[] } {
-    const effects = useContext(FormConfigContext)?.ruleEffects ?? NO_FIELD_RULE_EFFECTS;
-    return { hidden: effects.hidden.has(fieldKey), required: effects.required.has(fieldKey), allowedOptions: effects.allowedOptions.get(fieldKey) };
+export function useFieldRuleState(fieldKey: string): { hidden: boolean; required: boolean; allowedOptions?: readonly string[]; lockedValue?: unknown } {
+    const ctx = useContext(FormConfigContext);
+    const effects = ctx?.ruleEffects ?? NO_FIELD_RULE_EFFECTS;
+    const locked = effects.locked.get(fieldKey);
+    const field = locked === undefined ? undefined : ctx?.customFields.find((f) => f.fieldKey === fieldKey);
+    return {
+        hidden: effects.hidden.has(fieldKey),
+        required: effects.required.has(fieldKey),
+        allowedOptions: effects.allowedOptions.get(fieldKey),
+        lockedValue: locked === undefined ? undefined : ruleFillValue(field, locked),
+    };
+}
+
+/**
+ * Puts a field rule's locked value in the field bound to `name` while the form is being filled in (create / edit, not
+ * view): when the rule starts to hold, and when a record opens with another value (the server would refuse it).
+ */
+export function useRuleLockedValue(name: string | undefined, lockedValue: unknown, editing: boolean): void {
+    // Null outside a React Hook Form (the type doesn't say so).
+    const form = useFormContext() as UseFormReturn<FieldValues> | null;
+    const target = lockedValue === undefined ? undefined : JSON.stringify(lockedValue);
+    // Checked after every render: the field re-renders when its value changes (a reset loading a record included).
+    useEffect(() => {
+        if (!form || !name || !editing || target === undefined) return;
+        if (JSON.stringify(form.getValues(name) ?? null) === target) return;
+        form.setValue(name, JSON.parse(target), { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+    });
 }
 
 /**

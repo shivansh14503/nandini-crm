@@ -16,12 +16,10 @@ import {
     optionalText,
     optionalUpperText,
     refinePostalCodeForCountry,
-    requiredText,
     requiredUpperText,
     textWithDefault,
 } from '../../validators/common.js';
 import { corporateEmailListSchema } from '../shared/entityEmails.js';
-import { isGstRegistrationType } from '../shared/registrationType.js';
 
 export const ACCOUNT_STATUSES = ['Active', 'Inactive'] as const;
 
@@ -77,7 +75,7 @@ const organizationFields = z.object({
     inactivityReason: optionalLongText(),
     typeOfEntity: optionalText('Type of Entity', L.option),
     customerType: optionalText('Customer Type', L.option),
-    // Required when Customer Type is Partner (assertNatureOfPartner); stored only for partner organizations.
+    // Shown and required for partners by the form's field rules (CRM-410).
     natureOfPartner: optionalText('Nature of Partner', L.option),
     sapCodeTallyId: optionalText('SAP Code / Tally ID', L.shortCode),
     showroomBranchCode: optionalText('Showroom / Branch Code', L.shortCode),
@@ -146,35 +144,16 @@ function refinePostalCodes(org: PostalFields, ctx: z.RefinementCtx): void {
     }
 }
 
-/** `OrganizationFormData` rules from frontend-crm/src/validations/organization.schema.ts. */
-export const organizationInputSchema = z.preprocess(
-    normalizeAliases,
-    organizationFields.superRefine((org, ctx) => {
-        refinePostalCodes(org, ctx);
-        if (isGstRegistrationType(org.registrationType) && !org.gstNumber) {
-            ctx.addIssue({ code: 'custom', path: ['gstNumber'], message: `GST Number is required when Registration Type is ${org.registrationType}.` });
-        }
-    }),
-);
-
 /**
- * Organization created by lead conversion: the Convert Lead form collects no GSTIN, so the GST rule is skipped
- * (the GSTIN is taken from the lead when present). The full form requires it on the next edit.
+ * `OrganizationFormData` rules from frontend-crm/src/validations/organization.schema.ts, for the form, Convert Lead and
+ * imports. Which fields a record needs for its values (the GSTIN of a registered organization, a partner's Nature of
+ * Partner) are the form's field rules (CRM-410), checked by `checkModulePayload`.
  */
-export const organizationConversionSchema = z.preprocess(
-    normalizeAliases,
-    organizationFields.superRefine((org, ctx) => refinePostalCodes(org, ctx)),
-);
-
-/**
- * Bulk import: the import template has no GSTIN-requirement context, so the GST rule is skipped; everything
- * that is present is still validated with the form's rules.
- */
-export const organizationImportSchema = organizationConversionSchema;
+export const organizationInputSchema = z.preprocess(normalizeAliases, organizationFields.superRefine(refinePostalCodes));
 
 export type OrganizationInput = z.infer<typeof organizationInputSchema>;
-/** Anything that can be written: the widest of the form, conversion and import inputs. */
-export type OrganizationWriteInput = z.infer<typeof organizationImportSchema>;
+/** Anything that can be written (form, conversion and import inputs). */
+export type OrganizationWriteInput = OrganizationInput;
 
 export const organizationListQuerySchema = z.object({
     accountStatus: optionalEnum('Account Status', ACCOUNT_STATUSES),
