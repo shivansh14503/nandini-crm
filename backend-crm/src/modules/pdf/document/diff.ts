@@ -1,4 +1,5 @@
 import { blockName, sectionName } from './defaults.js';
+import { DEFAULT_PDF_FONT, PDF_FONTS } from './fonts.js';
 import type { Band, Block, Column, PdfDocument, Section, Theme } from './schema.js';
 import { BANDS } from './schema.js';
 
@@ -165,6 +166,10 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
         }
         setting('Theme', label, before.theme[key], after.theme[key], unit ? ` ${unit}` : '');
     }
+    const bodyFont = (theme: Theme) => PDF_FONTS[theme.fonts?.body ?? DEFAULT_PDF_FONT].label;
+    const headingFont = (theme: Theme) => (theme.fonts?.heading ? PDF_FONTS[theme.fonts.heading].label : 'Same as body');
+    setting('Theme', 'Body font', bodyFont(before.theme), bodyFont(after.theme));
+    setting('Theme', 'Heading font', headingFont(before.theme), headingFont(after.theme));
 
     const oldSections = sectionsOf(before);
     const newSections = sectionsOf(after);

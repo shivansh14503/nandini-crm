@@ -34,12 +34,15 @@ describe('diffDocuments (version compare, CRM-367)', () => {
         next.theme.accentColor = '#9333ea';
         next.theme.fontSize = 11;
         next.theme.logoAssetKey = 'logo-2';
+        next.theme.fonts = { body: 'inter', heading: 'merriweather' };
         assert.deepEqual(brief(doc, next), [
             `Page changed Top margin (${doc.page.margins.top} mm → 25 mm)`,
             'Page changed Show header on (Every page → First page)',
             `Theme changed Accent colour (${doc.theme.accentColor} → #9333ea)`,
             `Theme changed Font size (${doc.theme.fontSize} pt → 11 pt)`,
             'Theme added Logo',
+            'Theme changed Body font (Noto Sans → Inter)',
+            'Theme changed Heading font (Same as body → Merriweather)',
         ]);
     });
 

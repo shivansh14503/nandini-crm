@@ -1508,8 +1508,14 @@ Phase 3, builder experience:
 - [x] Live PDF pane beside the canvas: the real PDF of the document being edited, with an out-of-date mark, Refresh and
       "Refresh as I edit"; a full-screen sheet below `lg` (CRM-413, 2026-12-10; system design §6). Phase 3 complete.
 
-Phase 4, design system: fonts for headings and body; brand palette; named text styles; the issuing company's logo,
-colours and seal. Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
+Phase 4, design system:
+
+- [x] Fonts: a body font and a heading font per template from a set of eight that ships with the server (Noto Sans,
+      Inter, Roboto, Open Sans, Poppins, Montserrat, Noto Serif, Merriweather), embedded in the PDF (header and footer
+      too) and shown on the canvas (CRM-414, 2026-12-10; system design §6).
+- [ ] Brand palette of named colours; named text styles; the issuing company's logo, colours and seal.
+
+Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
 preflight panel. Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break
 controls; first / last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import /
 export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with

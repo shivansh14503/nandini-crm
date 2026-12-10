@@ -43,7 +43,14 @@
     "orgs:namekeys": "tsx scripts/backfillOrgNameKeys.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/merriweather": "^5.3.1",
+    "@fontsource/montserrat": "^5.3.1",
     "@fontsource/noto-sans": "^5.3.0",
+    "@fontsource/noto-serif": "^5.3.1",
+    "@fontsource/open-sans": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
+    "@fontsource/roboto": "^5.3.1",
     "@prisma/adapter-mssql": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@zip.js/zip.js": "^2.25.1",

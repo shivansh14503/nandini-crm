@@ -10,7 +10,7 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
-import { BLOCK_LABELS, blockName, blocksIn, PAGE_SIZES, sectionName, type Style } from '@/lib/pdf-document';
+import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, PAGE_SIZES, PDF_FONT_KEYS, PDF_FONTS, sectionName, type PdfFontKey, type Style } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
@@ -39,6 +39,10 @@ function applyStylePatch(style: Style, patch: Partial<Style>): void {
 
 // ─── Document ───────────────────────────────────────────────────────────────────
 
+const FONT_OPTIONS = PDF_FONT_KEYS.map((key) => ({ value: key, label: PDF_FONTS[key].label }));
+const SAME_AS_BODY = 'same';
+const HEADING_FONT_OPTIONS: { value: PdfFontKey | typeof SAME_AS_BODY; label: string }[] = [{ value: SAME_AS_BODY, label: 'Same as body' }, ...FONT_OPTIONS];
+
 function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
     const { doc, edit } = useBuilder();
     const { readOnly, notify } = useBuilderEnv();
@@ -48,6 +52,14 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
     const setMargin = (key: keyof typeof m, v: number | undefined) => edit((d) => void (d.page.margins[key] = v ?? 0), { coalesceKey: `margin:${key}` });
     const headerHasPageNumber = doc.header.some((section) => blocksIn(section.columns).some((block) => block.type === 'pageNumber'));
     const setTheme = <K extends keyof typeof t>(key: K, v: (typeof t)[K], coalesce = true) => edit((d) => void (d.theme[key] = v), coalesce ? { coalesceKey: `theme:${String(key)}` } : undefined);
+    /** A font left on its default is not stored, so a template without font choices stays as it was. */
+    const setFont = (role: 'body' | 'heading', font: PdfFontKey | undefined) =>
+        edit((d) => {
+            const fonts = { ...d.theme.fonts, [role]: font };
+            if (!font) delete fonts[role];
+            if (fonts.body || fonts.heading) d.theme.fonts = fonts;
+            else delete d.theme.fonts;
+        });
 
     return (
         <>
@@ -150,6 +162,12 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                         <NumberInput value={t.lineHeight} onChange={(v) => setTheme('lineHeight', v ?? 1.4)} min={1} max={2.5} step={0.05} disabled={disabled} ariaLabel="Line height" />
                     </Field>
                 </Box>
+                <Field label="Body font">
+                    <SelectInput value={t.fonts?.body ?? DEFAULT_PDF_FONT} onChange={(v) => setFont('body', v === DEFAULT_PDF_FONT ? undefined : v)} options={FONT_OPTIONS} disabled={disabled} ariaLabel="Body font" />
+                </Field>
+                <Field label="Heading font" hint="Titles, section titles and address headings">
+                    <SelectInput value={t.fonts?.heading ?? SAME_AS_BODY} onChange={(v) => setFont('heading', v === SAME_AS_BODY ? undefined : v)} options={HEADING_FONT_OPTIONS} disabled={disabled} ariaLabel="Heading font" />
+                </Field>
             </PanelSection>
             <PanelSection title="Company">
                 <Field label="Logo">

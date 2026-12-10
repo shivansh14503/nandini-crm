@@ -1,5 +1,6 @@
 import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
 import { firstPageTopMm } from './bandFit.js';
+import { bodyFontCss, headingFontCss } from './fonts.js';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema.js';
 import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText.js';
 
@@ -110,7 +111,7 @@ export function styleToCss(style: Style | undefined, theme: Theme): string {
 
 /** Base typography of a band (body / header / footer). */
 export function bandBaseCss(theme: Theme): string {
-    return `font-size:${num(theme.fontSize)}pt;line-height:${num(theme.lineHeight)};color:${theme.textColor};`;
+    return `${bodyFontCss(theme.fonts)}font-size:${num(theme.fontSize)}pt;line-height:${num(theme.lineHeight)};color:${theme.textColor};`;
 }
 
 export function sectionCss(section: Section, theme: Theme): string {
@@ -324,7 +325,7 @@ function sectionTitle(text: string, colors: { titleColor?: string; titleBackgrou
     const color = resolveColor(colors.titleColor, theme) ?? theme.accentColor;
     const bg = resolveColor(colors.titleBackground, theme);
     const band = bg && bg !== 'transparent' ? `background:${bg};padding:0.8mm 1.5mm;` : 'padding-bottom:0.5mm;';
-    return `<div style="font-weight:700;color:${color};${band}border-bottom:1px solid ${BORDER};margin-bottom:1mm;break-after:avoid;page-break-after:avoid">${escapeHtml(text)}</div>`;
+    return `<div style="${headingFontCss(theme.fonts)}font-weight:700;color:${color};${band}border-bottom:1px solid ${BORDER};margin-bottom:1mm;break-after:avoid;page-break-after:avoid">${escapeHtml(text)}</div>`;
 }
 
 /** Path of the set name each terms section prints, from the quotation's picked Payment Terms / Terms & Conditions. */
@@ -661,7 +662,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             const size = block.style.fontSize ? '' : `font-size:${TITLE_SIZES[block.props.level]}pt;`;
             const weight = block.style.fontWeight ? '' : 'font-weight:700;';
             return {
-                html: `<div style="${size}${weight}line-height:1.2">${renderRichText(block.props.content, ctx, theme, opts)}</div>`,
+                html: `<div style="${headingFontCss(theme.fonts)}${size}${weight}line-height:1.2">${renderRichText(block.props.content, ctx, theme, opts)}</div>`,
                 empty: !richTextHasContent(block.props.content, ctx),
             };
         }
@@ -708,7 +709,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             const cityLine = [p.parts.city ? at('city') : '', p.parts.state ? at('state') : ''].filter(Boolean).join(', ');
             const withPin = [cityLine, p.parts.postalCode ? at('postalCode') : ''].filter(Boolean).join(' - ');
             const lines = [p.parts.street ? at('street') : '', withPin, p.parts.country ? at('country') : ''].filter((l) => l.trim() !== '');
-            const title = p.title ? `<div style="font-size:0.85em;text-transform:uppercase;letter-spacing:1px;font-weight:700;color:${theme.accentColor};margin-bottom:0.8mm">${escapeHtml(p.title)}</div>` : '';
+            const title = p.title ? `<div style="${headingFontCss(theme.fonts)}font-size:0.85em;text-transform:uppercase;letter-spacing:1px;font-weight:700;color:${theme.accentColor};margin-bottom:0.8mm">${escapeHtml(p.title)}</div>` : '';
             const body = lines.length ? lines.map(multiline).join('<br>') : editor ? placeholder(`${p.which === 'billing' ? 'Billing' : 'Shipping'} address`) : '';
             return { html: `${title}${body}`, empty: lines.length === 0 };
         }
