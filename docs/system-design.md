@@ -2921,6 +2921,29 @@ flowchart LR
   page tag, in the breadcrumb and in version compare (a rename is a "name" change), follows copies, and is never
   printed. A pre-built layout or a saved library item placed on the page is called by its own name. Blocks set to
   hide when empty carry an eye mark, amber when the sample record leaves them empty.
+- **Columns inside columns (CRM-404):** a **Columns** block (`type: 'columns'`, `props.columns` = one to four columns
+  of the section kind: `widthPct`, style, blocks) puts a row of columns inside a column, so one part of a section can
+  split again (an address beside a box of details, terms beside the totals) and a one-column block is a box around a
+  group of blocks. A section's columns are level 1; Columns blocks nest down to level `COLUMNS_LIMITS.depth` (3), the
+  schema refusing deeper ones in documents and saved items ("Columns can sit inside columns 3 levels deep at most").
+  It prints as the same table row as a section (`render.ts` `columnsRow`), counts as empty when no block inside it
+  prints (so its Hide when empty drops the whole group; `blockPrints`), and band rules, registry checks and widths
+  adding up to 100% apply to the blocks inside (`walkBlocks` / `blocksIn` in `schema.ts`; a saved block is checked
+  with `validateBlockRefs(…, deep)`). `cloneBlock` gives every nested column and block a new id; version compare
+  (`diff.ts`) compares nested blocks one by one ("body section 2 › Columns, column 2"), a Columns block by its widths
+  and column styles, and lists a new or deleted section / Columns block once, without its own blocks. In the builder
+  the block is drawn as live columns (`Canvas.tsx` `ColumnsRow`, shared with sections: click, drag, resize bars and
+  drop zones work the same at every level) and `state/docOps.ts` finds columns and blocks wherever they sit
+  (`ColumnLocation.siblings` / `ancestors`; `setColumnWidths`, `resizeColumnPair`, `removeColumn` take a section or a
+  Columns block; deleting its only column deletes the block). Drops are checked by `placeProblem` (band, depth) and a
+  Columns block can't go into itself: no insertion line shows where a drop isn't allowed, and dropping there says why.
+  Its own area is covered by its columns, so the 6 px at its top and bottom edge drop before / after it
+  (`BuilderDnd` `collide`; outer block first where edges meet). The selected block's and column's toolbar has a
+  "Select column / section / Columns block" button to step outwards, the Styling breadcrumb and the Layers outline
+  show the whole path, and the block's settings reuse the section's layout presets and widths
+  (`panel/ColumnsLayoutFields.tsx`). A press or key inside a block being typed in never drags a block around it
+  (`ownAreaOnly`), and drop targets follow the real pointer, so they stay right after the page or the outline has
+  scrolled during a drag. Golden fixture `synthetic-nested-columns`.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

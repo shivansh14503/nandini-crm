@@ -539,6 +539,25 @@ const tableBlock = z.object({
         .superRefine((props, ctx) => checkTable(props, (message, path) => ctx.addIssue({ code: 'custom', message, path }))),
 });
 
+// ─── Columns block (Jira CRM-404) ───────────────────────────────────────────────
+
+/**
+ * A Columns block is a row of columns inside a column: each of its columns holds blocks of its own, other Columns
+ * blocks included. A section's columns are level 1, those of a Columns block in them level 2, and so on down to
+ * `COLUMNS_LIMITS.depth`. With one column it is a box around a group of blocks (its own background, border, padding).
+ */
+export const COLUMNS_LIMITS = { columns: 4, depth: 3 } as const;
+
+const columnsBlock = z.object({
+    ...blockBase,
+    type: z.literal('columns'),
+    props: z.object({
+        get columns() {
+            return z.array(columnSchema).min(1).max(COLUMNS_LIMITS.columns);
+        },
+    }),
+});
+
 /** A block, brought up to date first by the block steps of upgrades.ts. */
 export const blockSchema = z.preprocess(upgradeBlock, z.discriminatedUnion('type', [
     titleBlock,
@@ -559,6 +578,7 @@ export const blockSchema = z.preprocess(upgradeBlock, z.discriminatedUnion('type
     pageNumberBlock,
     signatureBlock,
     tableBlock,
+    columnsBlock,
 ]));
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block['type'];
@@ -583,6 +603,7 @@ export const BLOCK_TYPES = [
     'pageNumber',
     'signature',
     'table',
+    'columns',
 ] as const satisfies readonly BlockType[];
 
 /** Blocks that only make sense in one band (`pageNumber` needs Chromium's header / footer; page breaks need the body). */
@@ -600,7 +621,49 @@ export const BLOCK_BANDS: Partial<Record<BlockType, readonly Band[]>> = {
 export const columnSchema = z.object({ id, widthPct: z.number().min(5).max(100), style: styleSchema, blocks: z.array(blockSchema).max(60) });
 export type Column = z.infer<typeof columnSchema>;
 
-export const sectionSchema = z.object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema });
+/**
+ * Calls `visit` for every block under these columns, those inside Columns blocks included (a Columns block comes
+ * before the blocks inside it), with its path from `at`.
+ */
+export function walkBlocks(columns: readonly Column[], at: (string | number)[], visit: (block: Block, path: (string | number)[]) => void): void {
+    columns.forEach((column, ci) =>
+        column.blocks.forEach((block, bi) => {
+            const path = [...at, 'columns', ci, 'blocks', bi];
+            visit(block, path);
+            if (block.type === 'columns') walkBlocks(block.props.columns, [...path, 'props'], visit);
+        }),
+    );
+}
+
+/** Every block under these columns, in document order, those inside Columns blocks included. */
+export function blocksIn(columns: readonly Column[]): Block[] {
+    const blocks: Block[] = [];
+    walkBlocks(columns, [], (block) => blocks.push(block));
+    return blocks;
+}
+
+/**
+ * The levels of columns a block brings with it: 0 for every block but Columns, 1 for a Columns block of plain blocks,
+ * 2 when one of its blocks is a Columns block, and so on.
+ */
+export function columnsDepth(block: Block): number {
+    return block.type === 'columns' ? 1 + Math.max(0, ...block.props.columns.flatMap((column) => column.blocks.map(columnsDepth))) : 0;
+}
+
+/** Whether a block may sit in a column of level `columnLevel` (1 = a section's column) without nesting columns too deep. */
+export const fitsColumnLevel = (block: Block, columnLevel: number): boolean => columnLevel + columnsDepth(block) <= COLUMNS_LIMITS.depth;
+
+const TOO_DEEP = `Columns can sit inside columns ${COLUMNS_LIMITS.depth} levels deep at most.`;
+
+export const sectionSchema = z
+    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema })
+    .superRefine((section, ctx) =>
+        section.columns.forEach((column, ci) =>
+            column.blocks.forEach((block, bi) => {
+                if (!fitsColumnLevel(block, 1)) ctx.addIssue({ code: 'custom', message: TOO_DEEP, path: ['columns', ci, 'blocks', bi] });
+            }),
+        ),
+    );
 export type Section = z.infer<typeof sectionSchema>;
 
 const marginsSchema = z.object({ top: mm(120), right: mm(80), bottom: mm(120), left: mm(80), header: mm(60), footer: mm(60) });
@@ -641,7 +704,7 @@ export type PdfDocument = z.infer<typeof documentSchema>;
 /** A saved (library) item: one section or one block. */
 export const savedItemContentSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('section'), section: sectionSchema }),
-    z.object({ kind: z.literal('block'), block: blockSchema }),
+    z.object({ kind: z.literal('block'), block: blockSchema.refine((block) => fitsColumnLevel(block, 1), { message: TOO_DEEP }) }),
 ]);
 export type SavedItemContent = z.infer<typeof savedItemContentSchema>;
 
@@ -686,11 +749,9 @@ export function validateDocumentRefs(doc: PdfDocument, refs: RegistryRefs): Docu
     // A first-page-only header prints in the body, where Chromium can't fill in page numbers.
     if (doc.page.headerOn === 'firstPage') {
         doc.header.forEach((section, si) =>
-            section.columns.forEach((column, ci) =>
-                column.blocks.forEach((block, bi) => {
-                    if (block.type === 'pageNumber') issues.push({ path: ['header', si, 'columns', ci, 'blocks', bi], message: 'A page number can only print in a header shown on every page, or in the footer.' });
-                }),
-            ),
+            walkBlocks(section.columns, ['header', si], (block, path) => {
+                if (block.type === 'pageNumber') issues.push({ path, message: 'A page number can only print in a header shown on every page, or in the footer.' });
+            }),
         );
     }
     return issues;
@@ -698,10 +759,13 @@ export function validateDocumentRefs(doc: PdfDocument, refs: RegistryRefs): Docu
 
 /** Registry checks for one section; `band` null skips the band rules (saved library items). */
 export function validateSectionRefs(section: Section, band: Band | null, refs: RegistryRefs, at: (string | number)[] = []): DocumentIssue[] {
-    return section.columns.flatMap((column, ci) => column.blocks.flatMap((block, bi) => validateBlockRefs(block, band, refs, [...at, 'columns', ci, 'blocks', bi])));
+    const issues: DocumentIssue[] = [];
+    walkBlocks(section.columns, at, (block, path) => issues.push(...validateBlockRefs(block, band, refs, path)));
+    return issues;
 }
 
-export function validateBlockRefs(block: Block, band: Band | null, refs: RegistryRefs, at: (string | number)[] = []): DocumentIssue[] {
+/** Registry and band checks of one block. The blocks inside a Columns block are checked by the caller's walk (`walkBlocks`), or here with `deep`. */
+export function validateBlockRefs(block: Block, band: Band | null, refs: RegistryRefs, at: (string | number)[] = [], deep = false): DocumentIssue[] {
     const issues: DocumentIssue[] = [];
     const checkPath = (path: string, where: (string | number)[]) => {
         const type = refs.fieldTypes.get(path);
@@ -732,6 +796,12 @@ export function validateBlockRefs(block: Block, band: Band | null, refs: Registr
         case 'image':
             if (block.props.source === 'asset' && !block.props.assetKey) issues.push({ path: [...at, 'props', 'assetKey'], message: 'Choose an image.' });
             break;
+        case 'columns': {
+            const total = block.props.columns.reduce((sum, c) => sum + c.widthPct, 0);
+            if (Math.abs(total - 100) > 0.5) issues.push({ path: at, message: 'Column widths must add up to 100%.' });
+            if (deep) walkBlocks(block.props.columns, [...at, 'props'], (inner, path) => issues.push(...validateBlockRefs(inner, band, refs, path)));
+            break;
+        }
         case 'table': {
             const repeat = block.props.body.find((row) => row.repeat)?.repeat;
             const fields = repeat ? refs.lists.get(repeat.list) : undefined;

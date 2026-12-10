@@ -27,7 +27,7 @@ import type { DragSource } from '../dnd/BuilderDnd';
 import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
 import { savedItemCopy } from '../savedItems';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
-import { BAND_LABELS, blockAllowedIn, findBlock, findColumn, findSection, insertBlock, insertSection } from '../state/docOps';
+import { BAND_LABELS, blockAllowedIn, blockedIn, findBlock, findColumn, findSection, insertBlock, insertSection, placeProblem } from '../state/docOps';
 
 /** "Contents" tab: drag (or click) blocks, empty sections, pre-built layouts and saved items onto the page. */
 
@@ -87,6 +87,12 @@ function useAppend() {
         const columnId = selection?.kind === 'column' ? selection.id : selection?.kind === 'block' ? findBlock(doc, selection.id)?.column.id : undefined;
         const at = columnId ? findColumn(doc, columnId) : null;
         if (at && blockAllowedIn(block.type, at.band)) {
+            // Columns nested too deep: say so, since the block would otherwise land far from the selection.
+            const problem = placeProblem(block, at);
+            if (problem) {
+                notify(problem, 'warning');
+                return;
+            }
             const index = selection?.kind === 'block' ? (findBlock(doc, selection.id)?.blockIndex ?? at.column.blocks.length - 1) + 1 : at.column.blocks.length;
             edit((d) => void insertBlock(d, at.column.id, index, block), { select: { kind: 'block', id: block.id } });
             return;
@@ -99,7 +105,7 @@ function useAppend() {
     const appendSection = (section: Section, preferred: Band = 'body') => {
         const selected = selection?.kind === 'section' ? findSection(doc, selection.id) : null;
         const band = selected?.band ?? preferred;
-        const blocked = section.columns.flatMap((c) => c.blocks).find((b) => !blockAllowedIn(b.type, band));
+        const blocked = blockedIn(section.columns.flatMap((c) => c.blocks), band);
         if (blocked) {
             notify(`This section has a ${BLOCK_LABELS[blocked.type]} block, which can't go in the ${BAND_LABELS[band].toLowerCase()}.`, 'warning');
             return;

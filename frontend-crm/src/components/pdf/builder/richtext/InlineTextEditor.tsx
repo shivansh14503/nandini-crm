@@ -16,6 +16,7 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { richTextSchema, type BlockOf, type RichMark, type RichText, type Theme } from '@/lib/pdf-document';
 import { FieldPickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
+import { findBlock } from '../state/docOps';
 
 /**
  * Inline editing of a Title / Text block on the canvas (double-click). The content is TipTap JSON restricted to
@@ -125,9 +126,8 @@ export function InlineTextEditor({ block, theme }: { block: BlockOf<'title'> | B
             const content = toRichText(e.getJSON());
             edit(
                 (d) => {
-                    for (const band of ['header', 'body', 'footer'] as const) {
-                        for (const s of d[band]) for (const c of s.columns) for (const b of c.blocks) if (b.id === blockId && (b.type === 'title' || b.type === 'text')) b.props.content = content;
-                    }
+                    const target = findBlock(d, blockId)?.block;
+                    if (target?.type === 'title' || target?.type === 'text') target.props.content = content;
                 },
                 { coalesceKey: `text:${blockId}` },
             );

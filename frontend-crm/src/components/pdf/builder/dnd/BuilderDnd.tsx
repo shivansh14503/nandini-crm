@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
     DndContext,
     DragOverlay,
@@ -8,7 +8,6 @@ import {
     KeyboardSensor,
     useSensor,
     useSensors,
-    type Active,
     type ClientRect,
     type CollisionDetection,
     type DragEndEvent,
@@ -24,7 +23,7 @@ import { BLOCK_ICONS } from '../blockMeta';
 import { dropAt, lineItemsTable } from '../canvas/lineItemsDom';
 import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
 import { savedItemCopy } from '../savedItems';
-import { BAND_LABELS, blockAllowedIn, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlock, moveSection } from '../state/docOps';
+import { BAND_LABELS, bandProblem, blockedIn, columnInside, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlock, moveSection, placeProblem, type ColumnLocation } from '../state/docOps';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { useLineItemsDrop } from '../state/useLineItemsDrop';
 
@@ -33,6 +32,8 @@ import { useLineItemsDrop } from '../state/useLineItemsDrop';
  * (palette blocks, saved blocks, canvas blocks) target blocks / columns / bands; section-like drags target
  * sections / bands. The insertion point comes from the pointer: above or below the middle of the hovered item.
  * A line-item field from the panel targets a Line items table: next to a heading or on a column's cells (CRM-370).
+ * A Columns block (CRM-404) is covered by its own columns and blocks, so its top and bottom edges are kept for
+ * dropping before / after it.
  */
 
 export type DragSource =
@@ -78,13 +79,22 @@ const DraggingContext = createContext<DragSource | null>(null);
 export const useDropTarget = () => useContext(DropTargetContext);
 export const useActiveDrag = () => useContext(DraggingContext);
 
-/** Innermost compatible droppable under the pointer. */
-const collision: CollisionDetection = ({ active, droppableContainers, droppableRects, pointerCoordinates }) => {
+/** How close (px) to the top or bottom edge of a Columns block the pointer drops before / after it instead of into it. */
+const COLUMNS_EDGE = 6;
+
+/**
+ * Innermost compatible droppable under the pointer. Near the top or bottom edge of a Columns block that block wins
+ * over what is inside it; where the edges of Columns blocks inside each other meet, the outer one takes the first
+ * `COLUMNS_EDGE` px and each inner one the next.
+ */
+const collide: CollisionDetection = ({ active, droppableContainers, droppableRects, pointerCoordinates }) => {
     const source = active.data.current as DragSource | undefined;
     if (!source || !pointerCoordinates) return [];
     const blockDrag = isBlockDrag(source);
     const fieldDrag = source.source === 'line-item-field';
-    let best: { id: string | number; area: number } | null = null;
+    const { x, y } = pointerCoordinates;
+    /** `edge`, for a Columns block: how far the pointer is from its nearer edge, below zero for the bottom one. */
+    const hits: { id: string | number; area: number; edge: number | null }[] = [];
     for (const container of droppableContainers) {
         const zone = container.data.current as DropZone | undefined;
         const rect = droppableRects.get(container.id);
@@ -92,21 +102,28 @@ const collision: CollisionDetection = ({ active, droppableContainers, droppableR
         const accepts = fieldDrag ? zone.target === 'block' && zone.blockType === 'lineItems' : blockDrag ? zone.target !== 'section' : zone.target === 'section' || zone.target === 'band';
         if (!accepts) continue;
         if (source.source === 'canvas-section' && zone.target === 'section' && zone.sectionId === source.sectionId) continue;
-        const { x, y } = pointerCoordinates;
         if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
-        const area = rect.width * rect.height;
-        if (!best || area < best.area) best = { id: container.id, area };
+        const columnsBlock = blockDrag && zone.target === 'block' && zone.blockType === 'columns';
+        hits.push({ id: container.id, area: rect.width * rect.height, edge: columnsBlock ? (y - rect.top <= rect.bottom - y ? y - rect.top : y - rect.bottom) : null });
     }
-    return best ? [{ id: best.id, data: { droppableContainer: droppableContainers.find((c) => c.id === best.id), value: best.area } }] : [];
+    if (hits.length === 0) return [];
+    // Outermost first: the first Columns block whose edge is within reach, else the smallest droppable.
+    hits.sort((a, b) => b.area - a.area);
+    let reach = 0;
+    let outerEdge: number | null = null;
+    const atEdge = hits.find((hit) => {
+        if (hit.edge === null) return false;
+        reach = outerEdge !== null && Math.abs(outerEdge - hit.edge) < 1 ? reach + COLUMNS_EDGE : COLUMNS_EDGE;
+        outerEdge = hit.edge;
+        return Math.abs(hit.edge) < reach;
+    });
+    const best = atEdge ?? hits[hits.length - 1];
+    return [{ id: best.id, data: { droppableContainer: droppableContainers.find((c) => c.id === best.id), value: best.area } }];
 };
 
-function pointerAt(active: Active, delta: { x: number; y: number }, activatorEvent: Event | null): { x: number; y: number } | null {
-    if (activatorEvent && 'clientY' in activatorEvent) {
-        const e = activatorEvent as PointerEvent;
-        return { x: e.clientX + delta.x, y: e.clientY + delta.y };
-    }
-    const initial = active.rect.current.initial;
-    return initial ? { x: initial.left + delta.x, y: initial.top + delta.y } : null;
+interface Point {
+    x: number;
+    y: number;
 }
 
 const below = (rect: ClientRect, y: number) => y > rect.top + rect.height / 2;
@@ -127,9 +144,19 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
     const [target, setTarget] = useState<DropTarget | null>(null);
 
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
+    /**
+     * Where the pointer is during a drag (null without one, as in a keyboard drag), noted as collisions are worked out:
+     * a drag event's `delta` also counts the scrolling of the panel or page the dragged item sits in, so the pointer
+     * can't be told from it once that has scrolled.
+     */
+    const pointer = useRef<Point | null>(null);
+    const collision = useCallback<CollisionDetection>((args) => {
+        pointer.current = args.pointerCoordinates;
+        return collide(args);
+    }, []);
 
     const computeTarget = useCallback(
-        (over: Over | null, at: { x: number; y: number } | null, source: DragSource): DropTarget | null => {
+        (over: Over | null, at: Point | null, source: DragSource): DropTarget | null => {
             if (!over || at === null) return null;
             const zone = over.data.current as DropZone | undefined;
             if (!zone) return null;
@@ -141,13 +168,15 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
                 return drop ? { kind: 'lineItems', blockId: zone.blockId, drop } : null;
             }
             const blockDrag = isBlockDrag(source);
+            // A Columns block being dragged has nowhere to go inside itself.
+            const inDragged = (to: ColumnLocation) => source.source === 'canvas-block' && columnInside(to, source.blockId);
             if (zone.target === 'block') {
                 const at = findBlock(doc, zone.blockId);
-                return at ? { kind: 'block', columnId: at.column.id, index: at.blockIndex + (below(over.rect, y) ? 1 : 0) } : null;
+                return at && !inDragged(at) ? { kind: 'block', columnId: at.column.id, index: at.blockIndex + (below(over.rect, y) ? 1 : 0) } : null;
             }
             if (zone.target === 'column') {
                 const at = findColumn(doc, zone.columnId);
-                return at ? { kind: 'block', columnId: at.column.id, index: at.column.blocks.length } : null;
+                return at && !inDragged(at) ? { kind: 'block', columnId: at.column.id, index: at.column.blocks.length } : null;
             }
             if (zone.target === 'section') {
                 const at = findSection(doc, zone.sectionId);
@@ -158,15 +187,41 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         [doc],
     );
 
+    /** The block a block-like drag carries: the one on the page, the saved one, or a new one from the palette. */
+    const dragged = useRef<Block | null>(null);
+
+    /** Why the dragged block can't land there (its band, or columns nested too deep); null when it can. */
+    const dropProblem = (drop: DropTarget): string | null => {
+        const block = dragged.current;
+        if (!block) return null;
+        if (drop.kind === 'block') {
+            const to = findColumn(doc, drop.columnId);
+            return to ? placeProblem(block, to) : null;
+        }
+        if (drop.kind !== 'newSection') return null;
+        const blocked = blockedIn([block], drop.band);
+        return blocked ? bandProblem(blocked, drop.band) : null;
+    };
+
     const onDragStart = (e: DragStartEvent) => {
-        setActive((e.active.data.current as DragSource) ?? null);
+        const source = (e.active.data.current as DragSource) ?? null;
+        dragged.current =
+            source?.source === 'canvas-block'
+                ? (findBlock(doc, source.blockId)?.block ?? null)
+                : source?.source === 'palette-block'
+                  ? createBlock(source.blockType, factory)
+                  : source?.source === 'saved' && source.item.content.kind === 'block'
+                    ? source.item.content.block
+                    : null;
+        setActive(source);
         setTarget(null);
     };
 
     const onDragMove = (e: DragMoveEvent) => {
         const source = e.active.data.current as DragSource | undefined;
         if (!source) return;
-        const next = computeTarget(e.over, pointerAt(e.active, e.delta, e.activatorEvent), source);
+        const found = computeTarget(e.over, pointer.current, source);
+        const next = found && !dropProblem(found) ? found : null;
         setTarget((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
 
@@ -177,7 +232,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
 
     const onDragEnd = (e: DragEndEvent) => {
         const source = e.active.data.current as DragSource | undefined;
-        const drop = source ? computeTarget(e.over, pointerAt(e.active, e.delta, e.activatorEvent), source) : null;
+        const drop = source ? computeTarget(e.over, pointer.current, source) : null;
         finish();
         if (!source || !drop || readOnly) return;
 
@@ -190,11 +245,10 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
 
         // Block-like drags
         if (isBlockDrag(source)) {
-            const band = drop.kind === 'block' ? findColumn(doc, drop.columnId)?.band : drop.band;
-            const type: BlockType =
-                source.source === 'palette-block' || source.source === 'canvas-block' ? source.blockType : source.source === 'saved' && source.item.content.kind === 'block' ? source.item.content.block.type : 'text';
-            if (!band || !blockAllowedIn(type, band)) {
-                notify(`${BLOCK_LABELS[type]} can't be placed in the ${band ? BAND_LABELS[band].toLowerCase() : 'page'}.`, 'warning');
+            if (drop.kind === 'section') return;
+            const problem = dropProblem(drop);
+            if (problem) {
+                notify(problem, 'warning');
                 return;
             }
             if (source.source === 'canvas-block') {
@@ -217,7 +271,8 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
                 return;
             }
             const saved = source.source === 'saved' ? savedItemCopy(source.item) : null;
-            const block: Block = saved?.kind === 'block' ? saved.block : createBlock(type, factory);
+            const block = saved?.kind === 'block' ? saved.block : dragged.current;
+            if (!block) return;
             if (drop.kind === 'block') edit((d) => void insertBlock(d, drop.columnId, drop.index, block), { select: { kind: 'block', id: block.id } });
             else edit((d) => insertSection(d, drop.band, drop.index, createSection([100], [[block]])), { select: { kind: 'block', id: block.id } });
             return;
@@ -229,7 +284,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         if (source.source === 'canvas-section') {
             const from = findSection(doc, source.sectionId);
             if (!from) return;
-            const blocked = from.section.columns.flatMap((c) => c.blocks).find((b) => !blockAllowedIn(b.type, band));
+            const blocked = blockedIn(from.section.columns.flatMap((c) => c.blocks), band);
             if (blocked) {
                 notify(`This section has a ${BLOCK_LABELS[blocked.type]} block, which can't be placed in the ${BAND_LABELS[band].toLowerCase()}.`, 'warning');
                 return;
@@ -249,7 +304,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
             section = saved.kind === 'section' ? saved.section : null;
         }
         if (!section) return;
-        const blocked = section.columns.flatMap((c) => c.blocks).find((b) => !blockAllowedIn(b.type, band));
+        const blocked = blockedIn(section.columns.flatMap((c) => c.blocks), band);
         if (blocked) {
             notify(`This section has a ${BLOCK_LABELS[blocked.type]} block, which can't be placed in the ${BAND_LABELS[band].toLowerCase()}.`, 'warning');
             return;

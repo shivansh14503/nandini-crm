@@ -15,6 +15,7 @@ import {
     blockToTable,
     canTurnIntoTable,
     columnHidesWhenEmpty,
+    COLUMNS_LIMITS,
     lineItemColumnFrom,
     MAX_CELL_PARTS,
     newCellPart,
@@ -36,6 +37,7 @@ import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
 import { useLineItemsDrop } from '../state/useLineItemsDrop';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, SwitchRow, TextInput } from './controls';
+import { ColumnsLayoutFields } from './ColumnsLayoutFields';
 import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect } from './partControls';
 import { ImageUploadField } from './ImageUploadField';
 import { TableSettings } from './TableSettings';
@@ -931,7 +933,7 @@ function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
 }
 
 /** Blocks whose content can be empty for a record (offer "hide when empty"). */
-const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsList', 'address', 'amountInWords', 'terms', 'customFields', 'bankDetails', 'lineItems', 'totals', 'table'];
+const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsList', 'address', 'amountInWords', 'terms', 'customFields', 'bankDetails', 'lineItems', 'totals', 'table', 'columns'];
 
 export function BlockSettings({ block }: { block: Block }) {
     const { edit } = useBuilder();
@@ -1052,6 +1054,16 @@ export function BlockSettings({ block }: { block: Block }) {
         case 'table':
             content = <TableSettings block={block} set={set as never} disabled={disabled} accent={accent} />;
             break;
+        case 'columns':
+            content = (
+                <>
+                    <ColumnsLayoutFields ownerId={id} columns={block.props.columns} />
+                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>
+                        Drag blocks into its columns, another Columns block included ({COLUMNS_LIMITS.depth} levels deep at most). Click a column to give it its own background, border and spacing.
+                    </Typography>
+                </>
+            );
+            break;
     }
 
     return (
@@ -1060,7 +1072,7 @@ export function BlockSettings({ block }: { block: Block }) {
             {CAN_BE_EMPTY.includes(block.type) && (
                 <SwitchRow
                     label="Hide when empty"
-                    hint="Leave it out of the PDF when the record has no value"
+                    hint={block.type === 'columns' ? 'Leave it out of the PDF when no block inside it prints for the record' : 'Leave it out of the PDF when the record has no value'}
                     checked={Boolean(block.hideIfEmpty)}
                     onChange={(v) =>
                         edit((d) => {

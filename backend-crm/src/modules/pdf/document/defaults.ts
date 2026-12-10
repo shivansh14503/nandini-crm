@@ -96,6 +96,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     pageNumber: 'Page number',
     signature: 'Signature',
     table: 'Table',
+    columns: 'Columns',
 };
 
 /** Short human name of a block for layer labels, breadcrumbs and version comparisons: the name an admin gave it, else its type and text ("Title: Quotation"). */
@@ -307,6 +308,8 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
             return { id, type, style: style(), props: { heightMm: 18, caption: 'Authorised Signatory', lineAbove: true, align: 'right' } };
         case 'table':
             return { id, type, style: style({ margin: { top: 2, right: 0, bottom: 2, left: 0 } }), props: newTableProps() };
+        case 'columns':
+            return { id, type, style: style(), props: { columns: [createColumn(50), createColumn(50)] } };
     }
 }
 
@@ -360,7 +363,13 @@ export function cloneBlock(block: Block): Block {
             copy.props[zone] = copy.props[zone].map((row) => ({ ...row, id: newId('r'), cells: row.cells.map((cell) => ({ ...cell, id: newId('t'), parts: cell.parts.map((part) => ({ ...part, id: newId('p') })) })) }));
         }
     }
+    if (copy.type === 'columns') copy.props.columns = copy.props.columns.map(cloneColumn);
     return copy;
+}
+
+/** Deep copy of a column with fresh ids, for itself and every block in it. */
+function cloneColumn(column: Column): Column {
+    return { id: newId('c'), widthPct: column.widthPct, style: JSON.parse(JSON.stringify(column.style)) as Style, blocks: column.blocks.map(cloneBlock) };
 }
 
 export function cloneSection(section: Section): Section {
@@ -368,7 +377,7 @@ export function cloneSection(section: Section): Section {
         id: newId('s'),
         ...(section.name ? { name: section.name } : {}),
         style: JSON.parse(JSON.stringify(section.style)) as Style,
-        columns: section.columns.map((c) => ({ id: newId('c'), widthPct: c.widthPct, style: JSON.parse(JSON.stringify(c.style)) as Style, blocks: c.blocks.map(cloneBlock) })),
+        columns: section.columns.map(cloneColumn),
     };
 }
 

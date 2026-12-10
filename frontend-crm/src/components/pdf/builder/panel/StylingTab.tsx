@@ -8,12 +8,13 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
-import { BLOCK_LABELS, blockName, PAGE_SIZES, SECTION_PRESETS, sectionName, type Style } from '@/lib/pdf-document';
+import { BLOCK_LABELS, blockName, blocksIn, PAGE_SIZES, sectionName, type Style } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
-import { BAND_LABELS, findBlock, findColumn, findSection, removeColumn, setColumnWidths, type Selection } from '../state/docOps';
+import { BAND_LABELS, columnParent, findBlock, findColumn, findSection, removeColumn, type ColumnLocation, type Selection } from '../state/docOps';
 import { BlockSettings } from './BlockSettings';
+import { ColumnsLayoutFields } from './ColumnsLayoutFields';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
 import { RenameInput } from './RenameInput';
@@ -42,7 +43,7 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
     const m = doc.page.margins;
     const t = doc.theme;
     const setMargin = (key: keyof typeof m, v: number | undefined) => edit((d) => void (d.page.margins[key] = v ?? 0), { coalesceKey: `margin:${key}` });
-    const headerHasPageNumber = doc.header.some((section) => section.columns.some((column) => column.blocks.some((block) => block.type === 'pageNumber')));
+    const headerHasPageNumber = doc.header.some((section) => blocksIn(section.columns).some((block) => block.type === 'pageNumber'));
     const setTheme = <K extends keyof typeof t>(key: K, v: (typeof t)[K], coalesce = true) => edit((d) => void (d.theme[key] = v), coalesce ? { coalesceKey: `theme:${String(key)}` } : undefined);
 
     return (
@@ -177,55 +178,10 @@ function SectionSettings({ id }: { id: string }) {
     const { readOnly } = useBuilderEnv();
     const at = findSection(doc, id);
     if (!at) return null;
-    const widths = at.section.columns.map((c) => c.widthPct);
-    const key = widths.map((w) => Math.round(w)).join('-');
     return (
         <>
             <PanelSection title="Columns" defaultExpanded>
-                <Field label="Layout">
-                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0.75 }}>
-                        {SECTION_PRESETS.map((preset) => {
-                            const active = preset.widths.map((w) => Math.round(w)).join('-') === key;
-                            return (
-                                <Tooltip key={preset.key} title={preset.label} arrow>
-                                    <Box
-                                        component="button"
-                                        type="button"
-                                        disabled={readOnly}
-                                        aria-label={preset.label}
-                                        aria-pressed={active}
-                                        onClick={() => edit((d) => setColumnWidths(d, id, preset.widths))}
-                                        sx={{ display: 'flex', gap: '2px', p: 0.75, height: 30, borderRadius: '6px', border: `1px solid ${active ? 'var(--mui-palette-primary-main)' : 'var(--mui-palette-border-strong)'}`, backgroundColor: active ? 'var(--mui-palette-primary-soft)' : 'var(--mui-palette-background-paper)', cursor: 'pointer' }}
-                                    >
-                                        {preset.widths.map((w, i) => (
-                                            <Box key={i} sx={{ flex: w, backgroundColor: active ? 'var(--crm-blue-300)' : 'var(--crm-slate-200)', borderRadius: '2px' }} />
-                                        ))}
-                                    </Box>
-                                </Tooltip>
-                            );
-                        })}
-                    </Box>
-                </Field>
-                <Field label="Widths (%)" hint="Or drag the bars between columns on the page.">
-                    <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        {at.section.columns.map((c, i) => (
-                            <NumberInput
-                                key={c.id}
-                                value={Math.round(c.widthPct * 100) / 100}
-                                onChange={(v) => {
-                                    if (v === undefined) return;
-                                    const next = [...widths];
-                                    next[i] = v;
-                                    edit((d) => setColumnWidths(d, id, next), { coalesceKey: `widths:${id}` });
-                                }}
-                                min={5}
-                                max={95}
-                                disabled={readOnly}
-                                ariaLabel={`Column ${i + 1} width (%)`}
-                            />
-                        ))}
-                    </Box>
-                </Field>
+                <ColumnsLayoutFields ownerId={id} columns={at.section.columns} />
             </PanelSection>
             <StyleEditor
                 kind="section"
@@ -252,11 +208,12 @@ function ColumnSettings({ id }: { id: string }) {
     const { readOnly } = useBuilderEnv();
     const at = findColumn(doc, id);
     if (!at) return null;
+    const owner = columnParent(at) ? 'Columns block' : 'section';
     return (
         <>
             <PanelSection title="Column" defaultExpanded>
                 <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>
-                    Column {at.columnIndex + 1} of {at.section.columns.length} · {Math.round(at.column.widthPct)}% wide · {at.column.blocks.length} block{at.column.blocks.length === 1 ? '' : 's'}
+                    Column {at.columnIndex + 1} of {at.siblings.length} · {Math.round(at.column.widthPct)}% wide · {at.column.blocks.length} block{at.column.blocks.length === 1 ? '' : 's'}
                 </Typography>
                 <Box>
                     <Button
@@ -268,12 +225,10 @@ function ColumnSettings({ id }: { id: string }) {
                         onClick={() => edit((d) => removeColumn(d, id), { select: null })}
                         sx={{ textTransform: 'none', fontSize: '0.76rem' }}
                     >
-                        {at.section.columns.length === 1 ? 'Delete column and section' : 'Delete column'}
+                        {at.siblings.length === 1 ? `Delete column and ${owner}` : 'Delete column'}
                     </Button>
                     <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)', mt: 0.5 }}>
-                        {at.section.columns.length === 1
-                            ? 'This is the only column, so the whole section is removed.'
-                            : 'Its blocks are deleted too; the neighbouring column takes over its width.'}
+                        {at.siblings.length === 1 ? `This is the only column, so the whole ${owner} is removed.` : 'Its blocks are deleted too; the neighbouring column takes over its width.'}
                     </Typography>
                 </Box>
             </PanelSection>
@@ -354,7 +309,13 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
         }
         if (selection.kind === 'column' || selection.kind === 'block') {
             const col = selection.kind === 'column' ? findColumn(doc, selection.id) : findBlock(doc, selection.id);
-            if (col) crumbs.push({ label: `Column ${col.columnIndex + 1}`, selection: { kind: 'column', id: col.column.id } });
+            const columnCrumb = (at: ColumnLocation): Crumb => ({ label: `Column ${at.columnIndex + 1}`, selection: { kind: 'column', id: at.column.id } });
+            // Each Columns block it is inside, after the column that block sits in.
+            for (const around of col?.ancestors ?? []) {
+                const at = findBlock(doc, around.id);
+                if (at) crumbs.push(columnCrumb(at), { label: blockName(around), selection: { kind: 'block', id: around.id } });
+            }
+            if (col) crumbs.push(columnCrumb(col));
             if (selection.kind === 'column') {
                 title = 'Column';
                 icon = <CropPortraitOutlinedIcon sx={{ fontSize: 20 }} />;
@@ -378,11 +339,11 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
                 <Breadcrumbs separator="›" aria-label="Selection path" sx={{ '& .MuiBreadcrumbs-separator': { mx: 0.5, color: 'var(--mui-palette-text-muted)' } }}>
                     {crumbs.map((c, i) =>
                         i === crumbs.length - 1 ? (
-                            <Typography key={c.label} sx={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--crm-text-blue-700)' }}>
+                            <Typography key={i} sx={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--crm-text-blue-700)' }}>
                                 {c.label}
                             </Typography>
                         ) : (
-                            <Link key={c.label} component="button" type="button" underline="hover" onClick={() => select(c.selection)} sx={{ fontSize: '0.74rem', color: 'var(--crm-slate-600)' }}>
+                            <Link key={i} component="button" type="button" underline="hover" onClick={() => select(c.selection)} sx={{ fontSize: '0.74rem', color: 'var(--crm-slate-600)' }}>
                                 {c.label}
                             </Link>
                         ),
