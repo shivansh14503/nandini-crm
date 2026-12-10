@@ -54,8 +54,7 @@ export interface OpportunityFormData {
     // Basic Details - Row 9
     assignedTo: string;
 
-    // Billing Details
-    tallySerialNo?: string;
+    // Billing Details (Tally Serial No is on each line item since CRM-390)
     invoiceNo?: string;
     invoiceDate?: string;
 

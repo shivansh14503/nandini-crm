@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { opportunityInputSchema } from '../modules/opportunities/opportunity.validator.js';
+import { lineSerialIssues } from '../modules/opportunities/opportunity.tallySerials.js';
 import { optionalTallySerialNo } from './common.js';
 import { tallySerialIssue } from './tallySerial.js';
 
@@ -44,10 +44,10 @@ describe('optionalTallySerialNo', () => {
         assert.equal(result.error?.issues[0]?.message, 'Tally Serial No must be exactly 9 digits (you entered 8).');
     });
 
-    it('is the rule the opportunity API applies', () => {
-        const shape = opportunityInputSchema.shape.tallySerialNo;
-        assert.equal(shape.safeParse('712345678').success, true);
-        assert.equal(shape.safeParse('612345678').success, false);
-        assert.equal(shape.safeParse('7123456789').success, false);
+    it('is the rule opportunity line items apply (CRM-390)', () => {
+        const issues = (serial: string) => lineSerialIssues([{ productName: 'TallyPrime Gold', tallySerialNo: serial }], { salesStage: 'Demo', required: new Set() });
+        assert.deepEqual(issues('712345678'), []);
+        assert.equal(issues('612345678')[0]?.message, 'Tally Serial No must start with 7.');
+        assert.equal(issues('7123456789')[0]?.message, 'Tally Serial No must be exactly 9 digits (you entered 10).');
     });
 });

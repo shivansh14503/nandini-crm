@@ -61,7 +61,7 @@ const PRODUCT_TYPES = [
 /** The Manufacturer dropdown (Form Builder › Dropdowns): a new manufacturer typed here is added to it on save. */
 const MANUFACTURER_CATEGORY = 'product_manufacturer';
 const NO_MANUFACTURERS: readonly string[] = [];
-const CONTRACT_CREATE_OPTIONS = ['Yes', 'No'];
+const YES_NO_OPTIONS = ['Yes', 'No'];
 
 // ─── Default Form State ────────────────────────────────────────────────────────
 /** The product form's fields a duplicate rule can be on. */
@@ -79,6 +79,7 @@ const DEFAULT_FORM: ProductFormData = {
     mrp: '',
     msp: '',
     contractCreate: 'No',
+    tallySerialRequired: 'No',
     description: '',
     termsAndConditions: '',
     status: ACTIVE_PRODUCT_STATUS,
@@ -328,7 +329,14 @@ export default function ProductForm({
                             <RhfSelect<ProductFormData>
                                 name="contractCreate"
                                 label="Contract Create"
-                                options={CONTRACT_CREATE_OPTIONS}
+                                options={YES_NO_OPTIONS}
+                            />
+
+                            <RhfSelect<ProductFormData>
+                                name="tallySerialRequired"
+                                label="Tally Serial Required"
+                                hint="Yes: Closed Won opportunities need its Tally Serial No"
+                                options={YES_NO_OPTIONS}
                             />
                         </FormGrid>
                     </FormSection>

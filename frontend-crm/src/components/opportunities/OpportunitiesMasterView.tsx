@@ -320,7 +320,8 @@ export function OpportunitiesMasterView() {
             { header: 'Lump Sum Discount', value: (o) => exportMoney(o.lumpSumDiscount) },
             { header: 'Total Tax', value: (o) => exportMoney(o.totalTax) },
             { header: 'Grand Total', value: (o) => exportMoney(o.grandTotal) },
-            { header: 'Tally Serial No', value: (o) => o.tallySerialNo },
+            // Each line item's Tally Serial No (CRM-390), in line order.
+            { header: 'Tally Serial No', value: (o) => [...new Set((o.lineItems ?? []).map((line) => line.tallySerialNo?.trim()).filter(Boolean))].join(', ') },
             { header: 'Invoice No', value: (o) => o.invoiceNo },
             { header: 'Invoice Date', value: (o) => exportDate(o.invoiceDate) },
             { header: 'Commission', value: (o) => o.commission },

@@ -102,6 +102,8 @@ export const RELATIONS: Record<MergeModule, readonly RelationSpec[]> = {
         fk('Activity', 'organizationId', 'Activities (organization)', { labelColumn: 'organizationName' }),
         activityRelated('organizations'),
         fk('Lead', 'convertedOrganizationId', 'Converted leads'),
+        // The serials stored from Closed Won opportunities (CRM-392): no unique key, so they move as they are.
+        fk('OrganizationTallySerial', 'organizationId', 'Tally serials'),
         bookingLink('organizations'),
     ],
     contacts: [

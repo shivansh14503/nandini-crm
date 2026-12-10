@@ -471,16 +471,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
             <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
                 <FormGrid columns={3}>
                     <RhfTextField<F>
-                        name="tallySerialNo"
-                        label="Tally Serial No"
-                        hint="9 digits, starts with 7"
-                        placeholder="e.g. 765432109"
-                        fieldSize="sm"
-                        numericOnly
-                        maxLength={FIELD_MAX_LENGTH.tallySerialNo}
-                    />
-
-                    <RhfTextField<F>
                         name="invoiceNo"
                         label="Invoice No"
                         hint="Reference number"

@@ -640,6 +640,11 @@ function LineItemsBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'li
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1.5, mb: 1 }}>
                         <Box sx={{ minWidth: 0 }}>
                             <Typography sx={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--crm-slate-900)', wordBreak: 'break-word' }}>{item.productName || 'Item'}</Typography>
+                            {item.tallySerialNo && (
+                                <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mt: 0.3 }}>
+                                    {LINE_ITEM_LABELS.tallySerialNo}: <Box component="span" sx={{ fontWeight: 600, color: 'var(--crm-slate-900)', fontVariantNumeric: 'tabular-nums' }}>{item.tallySerialNo}</Box>
+                                </Typography>
+                            )}
                             {item.description && (
                                 <Typography component="div" sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mt: 0.3, lineHeight: 1.4 }}>
                                     <ClampedText toggleFontSize="0.72rem">{item.description}</ClampedText>

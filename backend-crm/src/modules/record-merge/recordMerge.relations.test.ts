@@ -34,6 +34,7 @@ describe('RELATIONS', () => {
                 'Activity.organizationId',
                 'Activity.relatedId',
                 'Lead.convertedOrganizationId',
+                'OrganizationTallySerial.organizationId',
                 'BookingLink.relatedId',
             ],
         );

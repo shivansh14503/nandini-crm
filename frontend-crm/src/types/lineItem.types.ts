@@ -25,6 +25,8 @@ export interface LineItem {
     taxableAmount: number;
     description?: string;
     note?: string;
+    /** Opportunity lines only (CRM-390): picked from the organization's serials or typed. */
+    tallySerialNo?: string;
 }
 
 /** Line items and the record totals, as stored on opportunities and quotations. */
