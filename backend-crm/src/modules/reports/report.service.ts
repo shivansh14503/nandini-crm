@@ -249,7 +249,10 @@ const noDrill = () => HttpError.badRequest('The records of this part of the char
 async function reportRun(module: ReportModule, definition: ReportDefinition, configs: FormConfigsPayload, user: AuthUser, drill: readonly DrillInput[] = []): Promise<ReportRun> {
     const links = linksOf(configs, module, user);
     const used = linksUsed(definition);
-    for (const mark of drill) used.add(splitRelatedKey(mark.fieldKey)?.link ?? '');
+    for (const mark of drill) {
+        const rel = splitRelatedKey(mark.fieldKey);
+        if (rel) used.add(rel.link);
+    }
     const followed = links.filter((link) => used.has(link.key));
     // One read of a linked module serves every link to it (an opportunity's Organization and a custom link to another).
     const sources = new Map<ReportModule, Promise<RelatedSource>>();
