@@ -54,6 +54,33 @@ export interface PdfTemplateVersionDto extends PdfTemplateVersionItemDto {
     document: PdfDocument;
 }
 
+/** An exported template file (CRM-429): `TemplateFile` in pdfTemplate.validator.ts, plus when it was made. */
+export interface PdfTemplateFileDto {
+    format: string;
+    formatVersion: number;
+    exportedAt: string;
+    template: { name: string; module: PdfModule; description: string };
+    document: PdfDocument;
+    /** The uploaded images the design uses, base64. */
+    images: { key: string; fileName: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }[];
+}
+
+/** GET /:id/export: the file and the name to save it as. */
+export interface PdfTemplateFileExportDto {
+    fileName: string;
+    file: PdfTemplateFileDto;
+}
+
+/** POST /import: the new (inactive) template and what happened to the file's images. */
+export interface PdfTemplateImportDto {
+    template: PdfTemplateDto;
+    imagesAdded: number;
+    /** Pictures this CRM already had under the same key. */
+    imagesReused: number;
+    /** Keys the design uses that neither the file nor this CRM has (they print nothing). */
+    imagesMissing: string[];
+}
+
 export function toPdfTemplateVersionItem(row: Omit<PdfTemplateVersion, 'documentJson'>, publishedVersionNo: number): PdfTemplateVersionItemDto {
     return {
         versionNo: row.versionNo,

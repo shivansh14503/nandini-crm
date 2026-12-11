@@ -6,9 +6,19 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { DOCUMENT_VERSION, registryRefsOf, showRulesOf, validateDocumentRefs, type PdfDocument } from './document/index.js';
+import {
+    DOCUMENT_VERSION,
+    collectDocumentAssetKeys,
+    registryRefsOf,
+    renameDocumentAssetKeys,
+    showRulesOf,
+    validateDocumentRefs,
+    type PdfDocument,
+} from './document/index.js';
+import { slugify } from './format.js';
 import { showRuleIssues } from './showRules.js';
 import { getFieldRegistry } from './fieldRegistry.js';
+import { decodeBase64, pdfAssetService } from './pdfAsset.service.js';
 import type { PdfFieldRegistry, PdfModule } from './pdf.types.js';
 import {
     documentSummary,
@@ -19,21 +29,30 @@ import {
     toPdfTemplateListItem,
     toPdfTemplateVersionItem,
     type PdfTemplateDto,
+    type PdfTemplateFileExportDto,
+    type PdfTemplateImportDto,
     type PdfTemplateListItemDto,
     type PdfTemplateVersionDto,
     type PdfTemplateVersionItemDto,
 } from './pdfTemplate.mapper.js';
 import {
     activeBodySchema,
+    assetUploadSchema,
     discardDraftBodySchema,
     duplicateBodySchema,
+    exportQuerySchema,
     listQuerySchema,
     publishBodySchema,
     restoreBodySchema,
     versionParamsSchema,
     templateCreateSchema,
     templateUpdateSchema,
+    templateFileHeaderSchema,
+    templateFileSchema,
+    TEMPLATE_FILE_FORMAT,
+    TEMPLATE_FILE_VERSION,
     type TemplateCreateInput,
+    type TemplateFile,
     type TemplateUpdateInput,
 } from './pdfTemplate.validator.js';
 
@@ -69,6 +88,14 @@ async function assertUniqueName(client: TransactionClient | typeof prisma, modul
         select: { id: true },
     });
     if (clash) throw HttpError.conflict(`A ${module.toLowerCase()} template named "${name}" already exists.`, [{ message: 'Name is already in use.', path: ['name'] }]);
+}
+
+/** The first of `name(1)`, `name(2)`, … (cut to 120 characters) that no other template of the module uses. */
+async function firstFreeName(client: TransactionClient, module: string, name: (n: number) => string): Promise<string> {
+    for (let n = 1; ; n++) {
+        const candidate = name(n).slice(0, 120).trim();
+        if (!(await client.pdfTemplate.findFirst({ where: { module, name: candidate, isDeleted: false }, select: { id: true } }))) return candidate;
+    }
 }
 
 /** Registry lookups used to check a document's field paths and line-item columns. */
@@ -112,7 +139,9 @@ async function clearOtherDefaults(tx: TransactionClient, module: string, exceptI
     });
 }
 
-type TemplateAuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'SET_DEFAULT' | 'DUPLICATE' | 'PUBLISH' | 'DISCARD_DRAFT';
+type TemplateImage = TemplateFile['images'][number];
+
+type TemplateAuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'SET_DEFAULT' | 'DUPLICATE' | 'PUBLISH' | 'DISCARD_DRAFT' | 'EXPORT' | 'IMPORT';
 
 async function audit(tx: TransactionClient, row: PdfTemplate, action: TemplateAuditAction, user: AuthUser, changes: unknown) {
     await auditService.record(tx, { entityType: 'PdfTemplate', entityId: row.id, action, changedBy: user.username, changes });
@@ -278,14 +307,8 @@ export const pdfTemplateService = {
         const source = await findTemplate(prisma, id);
         documentOf(source);
         const row = await runInTransaction(async (tx) => {
-            let name = requestedName ?? `${source.name} (Copy)`;
-            if (requestedName) {
-                await assertUniqueName(tx, source.module, name);
-            } else {
-                for (let n = 2; await tx.pdfTemplate.findFirst({ where: { module: source.module, name, isDeleted: false }, select: { id: true } }); n++) {
-                    name = `${source.name} (Copy ${n})`.slice(0, 120);
-                }
-            }
+            if (requestedName) await assertUniqueName(tx, source.module, requestedName);
+            const name = requestedName ?? (await firstFreeName(tx, source.module, (n) => `${source.name} (Copy${n > 1 ? ` ${n}` : ''})`));
             const created = await tx.pdfTemplate.create({
                 data: {
                     name,
@@ -306,6 +329,88 @@ export const pdfTemplateService = {
             return created;
         });
         return toPdfTemplateDto(row, documentOf(row));
+    },
+
+    /**
+     * The template as a file another CRM can import (CRM-429): the published design (or with `which=draft` the saved,
+     * unpublished changes when there are any) and the uploaded images it uses, inline as base64. Images the store no
+     * longer has are left out. Issuing companies (Quotation) are this CRM's own and aren't carried.
+     */
+    async exportFile(id: string, query: unknown, user: AuthUser): Promise<PdfTemplateFileExportDto> {
+        const { which } = exportQuerySchema.parse(query ?? {});
+        const row = await findTemplate(prisma, id);
+        const draft = which === 'draft' ? parseStoredDocument(row.draftJson) : null;
+        const document = draft ?? documentOf(row);
+        const images: TemplateImage[] = [];
+        for (const key of collectDocumentAssetKeys(document)) {
+            const image = await pdfAssetService.find(key);
+            if (image) images.push({ key, fileName: image.fileName, mimeType: image.mimeType as TemplateImage['mimeType'], data: image.data.toString('base64') });
+        }
+        await runInTransaction((tx) => audit(tx, row, 'EXPORT', user, { exported: draft ? 'draft' : `version ${row.publishedVersionNo}`, images: images.length }));
+        return {
+            fileName: `${slugify(row.name, 60) || 'template'}.pdf-template.json`,
+            file: {
+                format: TEMPLATE_FILE_FORMAT,
+                formatVersion: TEMPLATE_FILE_VERSION,
+                exportedAt: new Date().toISOString(),
+                template: { name: row.name, module: toModule(row.module), description: row.description ?? '' },
+                document,
+                images,
+            },
+        };
+    },
+
+    /**
+     * A new template from an exported file (CRM-429), inactive until an admin looks at it, for the file's module. The
+     * design is checked like any save (fields this CRM doesn't have are refused) before any image is stored. Images:
+     * the same picture already here is reused; a key that is free is kept; a key taken by another picture (or not
+     * valid for uploads) gets a new key and the design is rewritten to it. A clashing name gets " (Imported)".
+     */
+    async importFile(body: unknown, user: AuthUser): Promise<PdfTemplateImportDto> {
+        const header = templateFileHeaderSchema.safeParse(body);
+        if (!header.success) throw HttpError.badRequest('This is not a PDF template file.');
+        if (header.data.formatVersion > TEMPLATE_FILE_VERSION) {
+            throw HttpError.badRequest('This template file comes from a newer version of the CRM. Update this CRM, then import it again.');
+        }
+        const file = templateFileSchema.parse(body);
+        const { module } = file.template;
+        const registry = await getFieldRegistry(module);
+        assertDocumentValid(file.document, registry);
+
+        const used = new Set(collectDocumentAssetKeys(file.document));
+        const rename: Record<string, string> = {};
+        let imagesAdded = 0;
+        let imagesReused = 0;
+        for (const image of file.images) {
+            if (!used.has(image.key) || Object.hasOwn(rename, image.key)) continue;
+            const existing = await pdfAssetService.find(image.key);
+            if (existing?.data.equals(decodeBase64(image.data))) {
+                imagesReused++;
+                continue;
+            }
+            const keepKey = !existing && assetUploadSchema.shape.key.safeParse(image.key).success;
+            const stored = await pdfAssetService.upload({ fileName: image.fileName, mimeType: image.mimeType, data: image.data, key: keepKey ? image.key : undefined }, user);
+            if (stored.key !== image.key) rename[image.key] = stored.key;
+            imagesAdded++;
+        }
+        const carried = new Set(file.images.map((image) => image.key));
+        const imagesMissing: string[] = [];
+        for (const key of used) {
+            if (!carried.has(key) && !(await pdfAssetService.find(key))) imagesMissing.push(key);
+        }
+
+        const document = Object.keys(rename).length ? renameDocumentAssetKeys(file.document, rename) : file.document;
+        const documentJson = assertDocumentValid(document, registry);
+        const row = await runInTransaction(async (tx) => {
+            const base = file.template.name;
+            const name = await firstFreeName(tx, module, (n) => (n === 1 ? base : `${base} (Imported${n > 2 ? ` ${n - 1}` : ''})`));
+            const input = { name, module, description: file.template.description, isActive: false, isDefault: false, document };
+            const created = await tx.pdfTemplate.create({ data: createData(input, documentJson, user) });
+            await addVersion(tx, created.id, 1, documentJson, user.username, 'Imported from a template file');
+            await audit(tx, created, 'IMPORT', user, { ...toAuditSnapshot(created), imagesAdded, imagesReused, ...(imagesMissing.length ? { imagesMissing } : {}) });
+            return created;
+        });
+        return { template: toPdfTemplateDto(row, document), imagesAdded, imagesReused, imagesMissing };
     },
 
     /**
