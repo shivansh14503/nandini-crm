@@ -124,4 +124,31 @@ describe('deciding', () => {
         const none = await decideAssignment([], {}, deps());
         assert.equal(none.outcome, 'creator');
     });
+
+    it('a ticket rule sends the ticket to its helpdesk team, with the person picked or nobody yet (queue)', async () => {
+        const team = async (r: AssignmentRuleDef) => (r.teamId === 7 ? { id: 7, name: 'Tally Support' } : null);
+        const queued = await decideAssignment([rule({ id: 'q', method: 'queue', teamId: 7 })], {}, deps({ team }));
+        assert.equal(queued.outcome, 'rule');
+        assert.equal(queued.username, '');
+        assert.deepEqual(queued.team, { id: 7, name: 'Tally Support' });
+        assert.equal(queued.cursor, undefined, 'nobody took a turn');
+        assert.deepEqual(queued.trials[0], { ruleId: 'q', name: 'Rule', conditions: [], matchesAll: true, method: 'queue', outcome: 'picked', picked: '', team: 'Tally Support' });
+
+        const both = await decideAssignment([rule({ id: 'rr', teamId: 7 })], {}, deps({ team, people: { rr: [person('a'), person('b')] }, last: { rr: 'a' } }));
+        assert.equal(both.username, 'b');
+        assert.deepEqual(both.team, { id: 7, name: 'Tally Support' });
+        assert.deepEqual(both.cursor, { ruleId: 'rr', username: 'b' });
+    });
+
+    it('a queue rule whose team is gone hands on; a person rule assigns without the team', async () => {
+        const team = async () => null;
+        const rules = [rule({ id: 'q', method: 'queue', teamId: 9 }), rule({ id: 'p', method: 'user', assignee: 'meena', teamId: 9 })];
+        const d = await decideAssignment(rules, {}, deps({ team, people: { p: [person('meena')] } }));
+        assert.deepEqual(
+            d.trials.map((t) => t.outcome),
+            ['no_team', 'picked'],
+        );
+        assert.equal(d.username, 'meena');
+        assert.equal(d.team, undefined);
+    });
 });

@@ -8,10 +8,10 @@ import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import { AssignmentExplanation, personName } from '@/components/common/AssignmentExplanation';
 import { RecordLink } from '@/components/common/RecordLink';
 import { EmptyState, errorMessage, inputSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { ROUTES } from '@/config/constants';
 import { useRuleRuns } from '@/hooks/queries/useAutoAssignment';
 import type { AssignmentRule, AutoAssignModule, DecisionOutcome, RuleRun } from '@/types/autoAssignment.types';
 import { fmtInstant } from '@/utils/formats';
+import { ASSIGNMENT_MODULE_TEXT, type AssignmentModuleText } from './assignmentModules';
 
 const OUTCOME_LABELS: Record<DecisionOutcome, string> = { rule: 'By a rule', fallback: 'Fallback owner', creator: 'Kept by creator' };
 
@@ -21,15 +21,16 @@ const OUTCOME_SX: Record<DecisionOutcome, object> = {
     creator: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
 };
 
-const TRIGGER_LABELS: Record<string, string> = { UI: 'Lead form', IMPORT: 'Import', API: 'API', JOB: 'Background job' };
+const TRIGGER_LABELS: Record<string, string> = { UI: 'Form', IMPORT: 'Import', API: 'API', JOB: 'Background job' };
 
 const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
 
-function RunRow({ run }: { run: RuleRun }) {
+function RunRow({ run, text }: { run: RuleRun; text: AssignmentModuleText }) {
     const router = useRouter();
     const [open, setOpen] = useState(false);
-    const href = ROUTES.LEAD_DETAIL(run.entityId);
-    const title = [run.entityCode, run.entityName].filter(Boolean).join(' · ') || `Lead ${run.entityId}`;
+    const href = text.href(run.entityId);
+    const title = [run.entityCode, run.entityName].filter(Boolean).join(' · ') || `${text.title} ${run.entityId}`;
+    const team = run.detail?.team ?? null;
     return (
         <Box component="li" sx={{ listStyle: 'none', p: 1.5, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-paper)', minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flexWrap: 'wrap' }}>
@@ -43,7 +44,16 @@ function RunRow({ run }: { run: RuleRun }) {
                         </Box>
                     </Box>
                     <Typography sx={{ ...smallText, mt: 0.5, color: 'var(--crm-slate-900)' }}>
-                        Assigned to <strong>{personName(run.result)}</strong>
+                        {run.result ? (
+                            <>
+                                Assigned to <strong>{personName(run.result)}</strong>
+                                {team ? ` in ${team}` : ''}
+                            </>
+                        ) : (
+                            <>
+                                Left in the queue of <strong>{team ?? 'its helpdesk team'}</strong>
+                            </>
+                        )}
                         {run.outcome === 'rule' ? ` by "${run.ruleName ?? 'deleted rule'}"` : ''}
                     </Typography>
                     <Typography sx={smallText}>
@@ -67,6 +77,7 @@ function RunRow({ run }: { run: RuleRun }) {
                         explanation={{
                             outcome: run.outcome,
                             username: run.result,
+                            team,
                             ruleName: run.ruleName,
                             trials: run.detail?.trials ?? [],
                             businessOpen: run.detail?.businessOpen ?? null,
@@ -85,6 +96,7 @@ export function RuleRunLog({ module, rules }: { module: AutoAssignModule; rules:
     const [outcome, setOutcome] = useState<DecisionOutcome | ''>('');
     const runs = useRuleRuns({ module, ruleId: ruleId || undefined, outcome: outcome || undefined });
     const items = runs.data?.pages.flatMap((p) => p.items) ?? [];
+    const text = ASSIGNMENT_MODULE_TEXT[module];
 
     return (
         <Box sx={{ ...surfaceSx, p: { xs: 1.5, md: 2 }, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
@@ -113,12 +125,12 @@ export function RuleRunLog({ module, rules }: { module: AutoAssignModule; rules:
             ) : runs.isError ? (
                 <Alert severity="error">{errorMessage(runs.error, 'Could not load the run log.')}</Alert>
             ) : items.length === 0 ? (
-                <EmptyState icon={<HistoryRoundedIcon sx={{ fontSize: 36 }} />} title="Nothing here yet" description="Each lead the rules assign shows up here, with why it went to that person." />
+                <EmptyState icon={<HistoryRoundedIcon sx={{ fontSize: 36 }} />} title="Nothing here yet" description={`Each ${text.one} the rules assign shows up here, with why it went where it did.`} />
             ) : (
                 <>
                     <Box component="ul" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
                         {items.map((run) => (
-                            <RunRow key={run.id} run={run} />
+                            <RunRow key={run.id} run={run} text={text} />
                         ))}
                     </Box>
                     {runs.hasNextPage && (

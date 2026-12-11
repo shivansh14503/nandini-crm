@@ -55,6 +55,7 @@ export function AssignmentWhy({ module, id, assignedTo }: { module: AutoAssignMo
                         explanation={{
                             outcome: run.outcome,
                             username: run.result,
+                            team: run.detail?.team ?? null,
                             ruleName: run.ruleName,
                             trials: run.detail?.trials ?? [],
                             businessOpen: run.detail?.businessOpen ?? null,

@@ -14,12 +14,18 @@ import { AUTO_ASSIGN_MODULES, type AutoAssignModule } from './autoAssign.setting
 /**
  * Auto-assignment rules (AUT-02): the ordered rules of a module, kept by Automation admins. Changes are audited as
  * CONFIG on `AssignmentRule`. Conditions are checked against the module's fields when saved; people and groups must
- * exist (an inactive person is allowed in a pool, and passed over when picking).
+ * exist (an inactive person is allowed in a pool, and passed over when picking). A ticket rule can name a helpdesk
+ * team (CRM-436).
  */
 
 export const MAX_RULES_PER_MODULE = 100;
 export const MAX_POOL_USERS = 200;
 export const MAX_POOL_GROUPS = 50;
+
+/** Methods that pick from a pool of people and groups. */
+const POOL_METHODS: ReadonlySet<AssignMethod> = new Set(['roundRobin', 'leastOpen']);
+/** Modules whose rules can send the record to a helpdesk team. */
+const TEAM_MODULES: ReadonlySet<AutoAssignModule> = new Set(['tickets']);
 
 type Db = TransactionClient | typeof prisma;
 
@@ -46,6 +52,8 @@ const ruleBody = {
     method: z.enum(ASSIGN_METHODS, { error: 'Pick how the rule assigns: one person, take turns or fewest open records.' }),
     assignee: z.string().trim().min(1).max(L.username).nullish(),
     pool: poolSchema.default({ users: [], groupIds: [] }),
+    /** Ticket rules: the helpdesk team the ticket goes to. */
+    teamId: z.number().int().positive().nullish(),
 };
 
 export const ruleModuleQuerySchema = z.object({ module: autoAssignModuleSchema });
@@ -61,6 +69,7 @@ export const ruleUpdateSchema = z.object({
     method: z.enum(ASSIGN_METHODS).optional(),
     assignee: z.string().trim().min(1).max(L.username).nullish(),
     pool: poolSchema.optional(),
+    teamId: z.number().int().positive().nullish(),
     /** The `updatedAt` the client read: a rule changed since answers 409 STALE_WRITE. */
     updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the rule’s last update time.' }),
 });
@@ -77,6 +86,7 @@ export interface AssignmentRuleRow {
     method: string;
     assignee: string | null;
     poolJson: string | null;
+    teamId: number | null;
     createdBy: string;
     updatedBy: string | null;
     createdAt: Date;
@@ -121,6 +131,7 @@ export function toRuleDef(row: AssignmentRuleRow): AssignmentRuleDef {
         method: (ASSIGN_METHODS as readonly string[]).includes(row.method) ? (row.method as AssignMethod) : 'user',
         assignee: row.assignee,
         pool: parsePool(row.poolJson),
+        teamId: row.teamId,
     };
 }
 
@@ -146,25 +157,45 @@ const auditSnapshot = (def: AssignmentRuleDef) => ({
     onlyDuringBusinessHours: def.onlyDuringBusinessHours,
     method: def.method,
     assignee: def.method === 'user' ? def.assignee : null,
-    pool: def.method === 'user' ? null : def.pool,
+    pool: POOL_METHODS.has(def.method) ? def.pool : null,
+    teamId: def.teamId ?? null,
 });
 
 const stale = () => new HttpError('This rule was changed by someone else. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
 
 const fieldError = (path: string[], message: string) => new HttpError(message, StatusCodes.BAD_REQUEST, { code: 'VALIDATION_ERROR', errors: [{ path, message }] });
 
-/** The rule's shape as stored: who it assigns to, checked against users and groups. */
+/** The helpdesk team a rule names, checked: tickets only, and an active team (Admin › Service setup › Helpdesk Teams). */
+async function checkedTeam(db: Db, module: AutoAssignModule, method: AssignMethod, teamId: number | null | undefined): Promise<number | null> {
+    if (!TEAM_MODULES.has(module)) {
+        if (method === 'queue' || teamId) throw fieldError([method === 'queue' ? 'method' : 'teamId'], 'Only ticket rules can send a record to a helpdesk team.');
+        return null;
+    }
+    if (!teamId) {
+        if (method === 'queue') throw fieldError(['teamId'], 'Pick the Helpdesk Team whose queue the ticket waits in.');
+        return null;
+    }
+    const team = await db.securityGroup.findFirst({ where: { id: teamId, isHelpdeskTeam: true, isActive: true }, select: { id: true } });
+    if (!team) throw fieldError(['teamId'], 'This helpdesk team no longer exists. Reload and pick again.');
+    return team.id;
+}
+
+/** The rule's shape as stored: who it assigns to (and the team it sends a ticket to), checked against users and groups. */
 async function checkedTarget(
     db: Db,
+    module: AutoAssignModule,
     method: AssignMethod,
     assignee: string | null | undefined,
     pool: AssignmentPool,
-): Promise<{ assignee: string | null; poolJson: string | null }> {
+    team: number | null | undefined,
+): Promise<{ assignee: string | null; poolJson: string | null; teamId: number | null }> {
+    const teamId = await checkedTeam(db, module, method, team);
+    if (method === 'queue') return { assignee: null, poolJson: null, teamId };
     if (method === 'user') {
         if (!assignee) throw fieldError(['assignee'], 'Pick the person the rule assigns to.');
         const user = await db.user.findFirst({ where: { username: assignee, isActive: true }, select: { username: true } });
         if (!user) throw fieldError(['assignee'], `"${assignee}" is not an active user.`);
-        return { assignee: user.username, poolJson: null };
+        return { assignee: user.username, poolJson: null, teamId };
     }
     if (pool.users.length === 0 && pool.groupIds.length === 0) throw fieldError(['pool'], 'Pick the people or the security groups the rule takes turns between.');
     const [users, groups] = await Promise.all([
@@ -176,7 +207,7 @@ async function checkedTarget(
     if (missing.length) throw fieldError(['pool', 'users'], `Unknown users: ${missing.slice(0, 5).join(', ')}.`);
     const groupIds = new Set(groups.map((g) => g.id));
     if (pool.groupIds.some((id) => !groupIds.has(id))) throw fieldError(['pool', 'groupIds'], 'A security group no longer exists. Reload and pick again.');
-    return { assignee: null, poolJson: JSON.stringify({ users: pool.users.map((u) => known.get(u.toLowerCase()) as string), groupIds: pool.groupIds }) };
+    return { assignee: null, poolJson: JSON.stringify({ users: pool.users.map((u) => known.get(u.toLowerCase()) as string), groupIds: pool.groupIds }), teamId };
 }
 
 export interface AssignmentRulesDeps {
@@ -193,7 +224,7 @@ export function createAssignmentRulesService(deps: AssignmentRulesDeps) {
         /** A draft rule (the editor's "Test on a record") checked like a save, without saving. */
         async draft(body: z.infer<typeof ruleDraftSchema>, module: AutoAssignModule): Promise<AssignmentRuleDef> {
             assertValidConditions(body.conditions, await deps.fields(module));
-            const target = await checkedTarget(prisma, body.method, body.assignee, body.pool);
+            const target = await checkedTarget(prisma, module, body.method, body.assignee, body.pool, body.teamId);
             return {
                 id: body.id || 'draft',
                 name: body.name,
@@ -203,6 +234,7 @@ export function createAssignmentRulesService(deps: AssignmentRulesDeps) {
                 method: body.method,
                 assignee: target.assignee,
                 pool: parsePool(target.poolJson),
+                teamId: target.teamId,
             };
         },
 
@@ -210,7 +242,7 @@ export function createAssignmentRulesService(deps: AssignmentRulesDeps) {
             assertValidConditions(body.conditions, await deps.fields(body.module));
             const row = await runInTransaction(async (tx) => {
                 await acquireLocks(tx, [`assignment-rules:${body.module}`]);
-                const target = await checkedTarget(tx, body.method, body.assignee, body.pool);
+                const target = await checkedTarget(tx, body.module, body.method, body.assignee, body.pool, body.teamId);
                 const count = await tx.assignmentRule.count({ where: { module: body.module } });
                 if (count >= MAX_RULES_PER_MODULE) {
                     throw new HttpError(`A module can have at most ${MAX_RULES_PER_MODULE} rules. Delete one first.`, StatusCodes.CONFLICT, { code: 'ASSIGNMENT_RULE_LIMIT' });
@@ -250,10 +282,10 @@ export function createAssignmentRulesService(deps: AssignmentRulesDeps) {
             if (body.conditions) assertValidConditions(body.conditions, await deps.fields(module));
             const row = await runInTransaction(async (tx) => {
                 const method = body.method ?? prev.method;
-                const touchesTarget = body.method !== undefined || body.assignee !== undefined || body.pool !== undefined;
+                const touchesTarget = body.method !== undefined || body.assignee !== undefined || body.pool !== undefined || body.teamId !== undefined;
                 const target = touchesTarget
-                    ? await checkedTarget(tx, method, body.assignee !== undefined ? body.assignee : prev.assignee, body.pool ?? prev.pool)
-                    : { assignee: before.assignee, poolJson: before.poolJson };
+                    ? await checkedTarget(tx, module, method, body.assignee !== undefined ? body.assignee : prev.assignee, body.pool ?? prev.pool, body.teamId !== undefined ? body.teamId : prev.teamId)
+                    : { assignee: before.assignee, poolJson: before.poolJson, teamId: before.teamId };
                 const done = await tx.assignmentRule.updateMany({
                     where: { id, updatedAt: before.updatedAt },
                     data: {

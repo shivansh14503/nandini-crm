@@ -3371,7 +3371,7 @@ model ExportFieldSet {
 /// used while the module's auto-assignment is on (company setting `automation.autoAssignment`).
 model AssignmentRule {
   id                      String   @id @default(uuid()) @db.NVarChar(50)
-  /// CrmModuleKey (`leads` for now).
+  /// CrmModuleKey (`leads`, `tickets`).
   module                  String   @db.NVarChar(30)
   name                    String   @db.NVarChar(120)
   /// Order the rules are tried in (ascending).
@@ -3381,12 +3381,15 @@ model AssignmentRule {
   conditionsJson          String   @db.NVarChar(Max)
   /// Skipped while the business is closed (ORG-02 business hours).
   onlyDuringBusinessHours Boolean  @default(false)
-  /// user (one person) | roundRobin (take turns) | leastOpen (fewest open records)
+  /// user (one person) | roundRobin (take turns) | leastOpen (fewest open records) | queue (tickets: nobody, the
+  /// ticket waits in the helpdesk team's queue)
   method                  String   @db.NVarChar(20)
   /// method user: the username.
   assignee                String?  @db.NVarChar(50)
   /// roundRobin / leastOpen: `{ users: string[], groupIds: number[] }` (security groups with their sub-groups).
   poolJson                String?  @db.NVarChar(Max)
+  /// Ticket rules: the helpdesk team the ticket goes to (SecurityGroup.id; no FK, a team removed later stops applying).
+  teamId                  Int?
   createdBy               String   @db.NVarChar(50)
   updatedBy               String?  @db.NVarChar(50)
   createdAt               DateTime @default(now())

@@ -1539,17 +1539,26 @@ the fewest open leads (status not a closing one), passing over inactive and out-
 owner (when active), then the creator. A rule-picked owner skips the creator's own assignment limits (SEC-07). While
 off, a blank Assigned To still answers 400 "Assigned Representative is required." (the form fills in the creator).
 
+**Tickets** (CRM-436): the setting also holds `tickets: { enabled, fallbackOwner }` (off by default; a value saved
+before it reads as off). While on, a ticket created with **neither Assigned to nor a Helpdesk Team** (`POST
+/api/tickets`, import rows) goes through the ticket rules (fewest open = tickets not Resolved / Closed). A ticket rule
+may name a helpdesk team (`teamId`, §2.29): the ticket goes to that team with the person picked, or, with method
+`queue`, with nobody yet (it waits in the team's queue; `teamId` required). A `queue` rule whose team is gone or
+archived hands on to the next rule (`no_team`). A ticket sent with a team picked by hand stays in that team's queue
+and the rules don't run.
+
 `/api/admin/auto-assignment` (`modules/auto-assignment/autoAssign.routes.ts`; `authenticate`, Automation admin area,
 `Cache-Control: no-store`):
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/rules` | `?module=leads` → `[{ id, module, name, sortOrder, isActive, conditions, onlyDuringBusinessHours, method, assignee, pool: { users, groupIds }, createdBy, updatedBy, updatedAt }]`, in order |
+| GET | `/rules` | `?module=leads\|tickets` → `[{ id, module, name, sortOrder, isActive, conditions, onlyDuringBusinessHours, method, assignee, pool: { users, groupIds }, teamId, createdBy, updatedBy, updatedAt }]`, in order. `method` also `queue` and `teamId` for ticket rules only (400 on `method` / `teamId` for leads; 400 on `teamId` when it isn't an active helpdesk team) |
 | POST | `/rules` | `{ module, name (≤ 120), isActive?, conditions? (F-02 tree, checked against the fields), onlyDuringBusinessHours?, method: 'user' \| 'roundRobin' \| 'leastOpen', assignee? (user: an active user), pool? ({ users ≤ 200, groupIds ≤ 50 }, at least one) }` → 201; added last; audited CONFIG `CREATE` on `AssignmentRule`. 400 `VALIDATION_ERROR` (path to the condition, `assignee`, `pool`); 409 `ASSIGNMENT_RULE_LIMIT` (100 per module) |
 | PATCH | `/rules/:id` | Any of the above plus `updatedAt` → the rule; 409 `STALE_WRITE`; a new pool or method restarts its turns |
 | DELETE | `/rules/:id` | → 204; audited CONFIG `DELETE` |
 | PUT | `/rules/order` | `{ module, ids }` (exactly the module's rules) → the rules in the new order; 409 `STALE_WRITE` when they differ |
 | GET | `/groups` | → the security groups a rule can take turns between: `[{ id, name, isActive, parentId, members }]` (archived ones flagged; members of active sub-groups count at run time) |
+| GET | `/teams` | → the helpdesk teams a ticket rule can send to: `[{ id, name }]` (active teams) |
 | GET | `/fields` | `?module=` → the condition fields `{ key, label, kind, options? }` (Form Builder fields, record fields, users as options of user fields) |
 | POST | `/test` | `{ module, record (id or number, e.g. LD-1004), rule? (a draft, tested alone without the fallback) }` → `{ record: { id, code, name, assignedTo }, decision: { outcome, username, rule, trials, businessOpen, fallback? }, enabled }`. Nothing is written or turned (F-05 "Test on a record") |
 | GET | `/runs` | `?module=&ruleId=&outcome=rule\|fallback\|creator&cursor=&limit=` (≤ 100, default 25) → `{ items: [{ id, at, engine, module, entityType, entityId, entityCode, entityName, ruleId, ruleName, outcome, result, trigger, actor, detail: { trials, businessOpen, fallback } }], nextCursor }`, newest first |
@@ -1558,7 +1567,7 @@ off, a blank Assigned To still answers 400 "Assigned Representative is required.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/status` | → `{ leads: { enabled } }`: whether a new lead's Assigned To may be left blank |
+| GET | `/status` | → `{ leads: { enabled }, tickets: { enabled } }`: whether a new record's Assigned To may be left blank |
 | GET | `/why/:module/:id` | → the record's latest assignment run (as in `/runs`) or null ("Why was this assigned?"); 404 / 403 like opening the record |
 
 ### 2.16 Integrations › All integrations (INT-07, Jira CRM-274 / CRM-275; IndiaMART INT-01, CRM-282) 🔐

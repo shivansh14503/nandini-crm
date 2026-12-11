@@ -4,6 +4,7 @@ import type {
     AssignmentGroupOption,
     AssignmentRule,
     AssignmentRuleInput,
+    AssignmentTeamOption,
     AssignmentTestResult,
     AutoAssignModule,
     DecisionOutcome,
@@ -44,6 +45,10 @@ export const autoAssignmentService = {
     },
     async groups(): Promise<AssignmentGroupOption[]> {
         return (await apiClient.get<ApiResponse<AssignmentGroupOption[]>>(`${ADMIN}/groups`)).data;
+    },
+    /** The helpdesk teams a ticket rule can send to. */
+    async teams(): Promise<AssignmentTeamOption[]> {
+        return (await apiClient.get<ApiResponse<AssignmentTeamOption[]>>(`${ADMIN}/teams`)).data;
     },
     async test(module: AutoAssignModule, record: string, rule?: AssignmentRuleInput): Promise<AssignmentTestResult> {
         return (await apiClient.post<ApiResponse<AssignmentTestResult>>(`${ADMIN}/test`, { module, record, ...(rule ? { rule } : {}) })).data;

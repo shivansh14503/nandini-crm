@@ -13,12 +13,13 @@ import { prisma } from '../../config/prisma.js';
  * /api/admin/auto-assignment (Automation admin area) — Admin › Automation › Auto-assignment (AUT-02 + F-05, Jira
  * CRM-265). Nothing cached.
  *   GET    /rules?module=            → the module's rules, in order
- *   POST   /rules                    { module, name, isActive?, conditions, onlyDuringBusinessHours?, method, assignee?, pool? }
+ *   POST   /rules                    { module, name, isActive?, conditions, onlyDuringBusinessHours?, method, assignee?, pool?, teamId? }
  *   PATCH  /rules/:id                { …, updatedAt } (409 STALE_WRITE)
  *   DELETE /rules/:id
  *   PUT    /rules/order              { module, ids }
  *   GET    /fields?module=           → the condition fields of the module (Form Builder fields, record fields)
  *   GET    /groups                   → the security groups a rule can take turns between: { id, name, isActive, parentId, members }
+ *   GET    /teams                    → the helpdesk teams a ticket rule can send to: { id, name }
  *   POST   /test                     { module, record (id or number), rule? } → what would happen (nothing is written)
  *   GET    /runs?module=&ruleId=&outcome=&cursor=&limit= → the run log (F-05), newest first
  * On / off and the fallback owner: the `automation.autoAssignment` company setting (/api/admin/settings).
@@ -67,6 +68,11 @@ autoAssignAdminRouter.get('/groups', async (_req: Request, res: Response) => {
     sendSuccess(res, groups.map((g) => ({ id: g.id, name: g.name, isActive: g.isActive, parentId: g.parentId, members: g._count.members })));
 });
 
+autoAssignAdminRouter.get('/teams', async (_req: Request, res: Response) => {
+    // Its own list: an Automation admin may not have the Service setup area that Admin › Helpdesk Teams needs.
+    sendSuccess(res, await prisma.securityGroup.findMany({ where: { isHelpdeskTeam: true, isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }));
+});
+
 autoAssignAdminRouter.post('/test', async (req: Request, res: Response) => {
     sendSuccess(res, await autoAssignService.test(testBodySchema.parse(req.body), requireUser(req)));
 });
@@ -77,7 +83,7 @@ autoAssignAdminRouter.get('/runs', async (req: Request, res: Response) => {
 
 /**
  * /api/auto-assignment (any signed-in user)
- *   GET /status                 → { leads: { enabled } }: whether a new record's Assigned To may be left blank
+ *   GET /status                 → { leads: { enabled }, tickets: { enabled } }: whether a new record's Assigned To may be left blank
  *   GET /why/:module/:id        → the record's latest assignment run, or null (needs view access to the record)
  */
 export const autoAssignRouter = Router();
