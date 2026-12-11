@@ -24,6 +24,8 @@ export interface RunDetail {
     trials: RuleTrial[];
     businessOpen: boolean | null;
     fallback: { username: string; used: boolean; reason?: string } | null;
+    /** The helpdesk team a ticket rule sent the ticket to. */
+    team: string | null;
 }
 
 export interface RuleRunDto {
@@ -64,17 +66,25 @@ interface RuleRunRow {
 function parseDetail(json: string): RunDetail {
     try {
         const raw = JSON.parse(json) as Partial<RunDetail>;
-        return { trials: Array.isArray(raw.trials) ? raw.trials : [], businessOpen: raw.businessOpen ?? null, fallback: raw.fallback ?? null };
+        return { trials: Array.isArray(raw.trials) ? raw.trials : [], businessOpen: raw.businessOpen ?? null, fallback: raw.fallback ?? null, team: typeof raw.team === 'string' ? raw.team : null };
     } catch {
-        return { trials: [], businessOpen: null, fallback: null };
+        return { trials: [], businessOpen: null, fallback: null, team: null };
     }
 }
 
-/** Numbers and names of the records the runs are about (leads for now). */
+/** Numbers and names of the records the runs are about (leads and tickets). */
 async function labelsOf(rows: RuleRunRow[]): Promise<Map<string, { code: string | null; name: string | null }>> {
-    const leadIds = [...new Set(rows.filter((r) => r.entityType === 'Lead').map((r) => r.entityId))];
-    const leads = leadIds.length ? await prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, leadCode: true, name: true } }) : [];
-    return new Map(leads.map((l) => [l.id, { code: l.leadCode, name: l.name }]));
+    const idsOf = (entityType: string) => [...new Set(rows.filter((r) => r.entityType === entityType).map((r) => r.entityId))];
+    const leadIds = idsOf('Lead');
+    const ticketIds = idsOf('Ticket');
+    const [leads, tickets] = await Promise.all([
+        leadIds.length ? prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, leadCode: true, name: true } }) : [],
+        ticketIds.length ? prisma.ticket.findMany({ where: { id: { in: ticketIds } }, select: { id: true, ticketNumber: true, ticketSubject: true } }) : [],
+    ]);
+    return new Map<string, { code: string | null; name: string | null }>([
+        ...leads.map((l) => [l.id, { code: l.leadCode, name: l.name }] as const),
+        ...tickets.map((t) => [t.id, { code: t.ticketNumber, name: t.ticketSubject }] as const),
+    ]);
 }
 
 const toDto = (row: RuleRunRow, label?: { code: string | null; name: string | null }): RuleRunDto => ({

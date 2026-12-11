@@ -11,6 +11,8 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, wallClockNow } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { runAutoAssignment, writeAssignmentRun } from '../auto-assignment/autoAssign.engine.js';
+import { AUTO_ASSIGN, withAutoAssignMarker } from '../auto-assignment/autoAssign.setting.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertTicketAccess, ticketScopeWhere } from '../helpdesk-teams/helpdeskTeam.access.js';
 import { helpdeskTeamsOf } from '../roles/roleRegistry.js';
@@ -119,11 +121,15 @@ export async function createTicketRecord(tx: TransactionClient, input: TicketInp
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const ticketNumber = await generateEntityCode(tx, 'TKT');
     const natureOfCall = await resolveNatureOfCall(tx, input.natureOfCall);
-    const teamId = await resolveTeam(tx, input.teamId);
+    // Assigned to left blank (and no team picked) with auto-assignment on (AUT-02): the rules pick the person, the
+    // helpdesk team, or both; the run is logged once the ticket has its id.
+    const autoAssigned = input.assignedTo === AUTO_ASSIGN ? await runAutoAssignment(tx, { module: 'tickets', record: { ...input, assignedTo: null }, actor: user }) : null;
+    const teamId = autoAssigned ? (autoAssigned.team?.id ?? null) : await resolveTeam(tx, input.teamId);
     // No person picked: the ticket waits in its team's queue, or (with no team) goes to whoever raised it.
-    const assignedTo =
-        (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ??
-        (teamId === null ? user.username : '');
+    const assignedTo = autoAssigned
+        ? autoAssigned.username
+        : ((await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ??
+          (teamId === null ? user.username : ''));
     const links = await resolveLinks(tx, input, lookups);
     const row = await tx.ticket.create({
         data: { ...toTicketData({ ...input, assignedTo, teamId }, { natureOfCall, ...links }), ticketNumber, createdBy: user.username },
@@ -131,6 +137,7 @@ export async function createTicketRecord(tx: TransactionClient, input: TicketInp
     });
     const dto = toTicketDto(row);
     await auditService.record(tx, { entityType: 'Ticket', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    if (autoAssigned) await writeAssignmentRun(tx, 'tickets', row.id, autoAssigned, user);
     return dto;
 }
 
@@ -202,7 +209,10 @@ export const ticketService = {
         return toTicketDto(row);
     },
 
-    async create(body: unknown, user: AuthUser): Promise<TicketDto> {
+    async create(rawBody: unknown, user: AuthUser): Promise<TicketDto> {
+        // Neither a person nor a team picked while auto-assignment is on: the rules decide in createTicketRecord (AUT-02).
+        // A team picked by hand keeps the ticket in that team's queue.
+        const body = asPayload(rawBody).teamId ? rawBody : await withAutoAssignMarker('tickets', rawBody);
         const input = ticketInputSchema.parse(body);
         input.customFields = await validateModulePayload('tickets', asPayload(body), input.customFields, { notRequired: notRequiredFor(input) });
         assertNotInPast([dueDateCheck(input)]);

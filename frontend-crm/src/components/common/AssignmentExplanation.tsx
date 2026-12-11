@@ -18,7 +18,10 @@ const OUTCOME: Record<TrialOutcome, { label: string; tone: 'ok' | 'muted' | 'war
     inactive: { label: 'Rule is off', tone: 'muted' },
     closed_hours: { label: 'Skipped: outside business hours', tone: 'muted' },
     nobody_available: { label: 'Nobody available', tone: 'warn' },
+    no_team: { label: 'Its helpdesk team is gone', tone: 'warn' },
 };
+
+const QUEUED = { label: 'Sent to the team’s queue', tone: 'ok' } as const;
 
 const TONE_SX = {
     ok: { backgroundColor: 'var(--mui-palette-success-soft)', color: 'var(--mui-palette-success-main)', borderColor: 'var(--mui-palette-success-softBorder)' },
@@ -27,16 +30,22 @@ const TONE_SX = {
 } as const;
 
 /** One sentence: who got the record and why. */
-export function explanationHeadline(e: Pick<Explanation, 'outcome' | 'username' | 'ruleName' | 'fallback'>, verb: 'was' | 'would be' = 'was'): string {
+export function explanationHeadline(e: Pick<Explanation, 'outcome' | 'username' | 'ruleName' | 'fallback' | 'team'>, verb: 'was' | 'would be' = 'was'): string {
     const who = personName(e.username);
-    if (e.outcome === 'rule') return `${verb === 'was' ? 'Assigned' : 'Would be assigned'} to ${who} by the rule "${e.ruleName ?? 'deleted rule'}".`;
+    if (e.outcome === 'rule') {
+        const rule = `by the rule "${e.ruleName ?? 'deleted rule'}"`;
+        // A ticket rule can leave the ticket in its helpdesk team's queue, with nobody on it yet.
+        if (!e.username && e.team) return `${verb === 'was' ? 'Left' : 'Would be left'} in the queue of ${e.team} ${rule}.`;
+        return `${verb === 'was' ? 'Assigned' : 'Would be assigned'} to ${who}${e.team ? ` in ${e.team}` : ''} ${rule}.`;
+    }
     if (e.outcome === 'fallback') return `No rule picked anyone, so it ${verb} given to the fallback owner, ${who}.`;
     const fallbackNote = e.fallback && !e.fallback.used ? ` The fallback owner, ${personName(e.fallback.username)}, is ${REASONS[e.fallback.reason ?? 'inactive']}.` : '';
     return `No rule picked anyone, so it ${verb === 'was' ? 'stayed' : 'would stay'} with the person who created it, ${who}.${fallbackNote}`;
 }
 
 function TrialRow({ trial, index }: { trial: RuleTrial; index: number }) {
-    const outcome = OUTCOME[trial.outcome];
+    // A ticket rule that leaves the ticket in its team's queue picks nobody.
+    const outcome = trial.outcome === 'picked' && !trial.picked ? QUEUED : OUTCOME[trial.outcome];
     const passed = trial.passedOver ?? [];
     return (
         <Box component="li" sx={{ listStyle: 'none', p: 1.25, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-paper)', minWidth: 0 }}>
@@ -68,6 +77,7 @@ function TrialRow({ trial, index }: { trial: RuleTrial; index: number }) {
                     {ASSIGN_METHOD_LABELS[trial.method]}
                     {trial.method !== 'user' && trial.pool?.length ? ` between ${trial.pool.map(personName).join(', ')}` : ''}.
                     {trial.picked ? ` Picked ${personName(trial.picked)}.` : ''}
+                    {trial.team ? ` Helpdesk team: ${trial.team}.` : ''}
                     {passed.length > 0 ? ` Passed over: ${passed.map((p) => `${personName(p.username)} (${REASONS[p.reason]})`).join(', ')}.` : ''}
                 </Typography>
             )}

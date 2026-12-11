@@ -1,7 +1,7 @@
 'use client';
 
 import { NO_PAST_DATES } from '@/utils/pastDates';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
 import { Box } from '@mui/material';
@@ -11,7 +11,9 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 import { setSaveFlash } from '@/utils/saveFlash';
-import { ticketFormSchema } from '@/validations';
+import { ticketAutoAssignFormSchema, ticketFormSchema } from '@/validations';
+import { useAuth } from '@/context/AuthContext';
+import { useAutoAssignmentStatus } from '@/hooks/queries/useAutoAssignment';
 import {
     NATURE_PRIORITY_TO_TICKET_PRIORITY,
     SUPPORT_MODES,
@@ -27,6 +29,7 @@ import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { HelpdeskTeamOption } from '@/types/helpdeskTeam.types';
 import { TicketTeamField } from './TicketTeamField';
+import { personName } from '@/components/common/AssignmentExplanation';
 import { ticketService } from '@/services';
 import { useTicket } from '@/hooks/queries/useTickets';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
@@ -128,18 +131,31 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     const showNumber = useShowRecordNumber();
     const [audit, setAudit] = useState<RecordAuditStamp>();
 
+    // Ticket auto-assignment (AUT-02): while it is on, a new ticket may leave Assigned to blank and the rules pick the
+    // person, the helpdesk team, or both.
+    const autoAssign = (useAutoAssignmentStatus(mode === 'create').data?.tickets.enabled ?? false) && mode === 'create';
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<TicketFormData>({
-        schema: ticketFormSchema,
+        schema: autoAssign ? ticketAutoAssignFormSchema : ticketFormSchema,
         noPastDates: NO_PAST_DATES.ticket,
         module: 'tickets',
         defaultValues: { ...DEFAULT_TICKET_FORM, ...initialData },
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
-        assigneeField: 'assignedTo',
-        // A ticket waiting in a helpdesk team's queue needs nobody assigned yet.
-        relaxedFields: (values) => (values.teamId ? ['assignedTo'] : []),
+        // With auto-assignment on, Assigned to starts blank instead of the signed-in user.
+        assigneeField: autoAssign ? undefined : 'assignedTo',
+        // A ticket waiting in a helpdesk team's queue, or left to the rules, needs nobody assigned yet.
+        relaxedFields: (values) => (values.teamId || autoAssign ? ['assignedTo'] : []),
     });
 
     const { reset, getValues, setValue, control, formState } = methods;
+    const { user } = useAuth();
+    // The status can arrive after the form opened with the signed-in user filled in: take that default out once.
+    const clearedAssignee = useRef(false);
+    useEffect(() => {
+        if (!autoAssign || clearedAssignee.current) return;
+        clearedAssignee.current = true;
+        if (initialData?.assignedTo || methods.getFieldState('assignedTo').isDirty) return;
+        if (user?.username && methods.getValues('assignedTo') === user.username) methods.resetField('assignedTo', { defaultValue: '' });
+    }, [autoAssign, initialData?.assignedTo, methods, user?.username]);
     const { isDirty, isSubmitting } = formState;
     const ticketSubject = useWatch({ control, name: 'ticketSubject' });
     const organizationName = useWatch({ control, name: 'organizationName' });
@@ -289,6 +305,10 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                 const created = await ticketService.create(values);
                 saved = created;
                 message = showNumber('ticket') ? `Ticket ${created.ticketNumber} created successfully!` : 'Ticket created successfully!';
+                if (autoAssign && !values.assignedTo?.trim() && !values.teamId) {
+                    if (created.assignedTo) message += ` Auto-assigned to ${personName(created.assignedTo)}${created.team ? ` in ${created.team}` : ''}.`;
+                    else if (created.team) message += ` Waiting in the queue of ${created.team}.`;
+                }
             } else if (ticketId) {
                 saved = await ticketService.update(ticketId, values);
                 message = 'Ticket updated successfully!';
@@ -415,10 +435,11 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                             <RhfAssignedUserCard<TicketFormData>
                                 name="assignedTo"
                                 label="Assigned to"
-                                required={!teamId}
+                                required={!teamId && !autoAssign}
                                 roleBadge="Primary Rep"
-                                clearable={Boolean(teamId)}
-                                emptyText={teamId ? 'Waiting in the team’s queue' : undefined}
+                                clearable={Boolean(teamId) || autoAssign}
+                                emptyText={teamId ? 'Waiting in the team’s queue' : autoAssign ? 'The auto-assignment rules pick the owner' : undefined}
+                                hint={autoAssign && !teamId ? 'Leave blank and the auto-assignment rules pick the owner.' : undefined}
                                 onValueChange={() => {
                                     assigneePickedRef.current = true;
                                 }}

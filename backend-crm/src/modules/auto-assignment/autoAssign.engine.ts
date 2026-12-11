@@ -10,6 +10,7 @@ import { businessConditionContext } from '../conditions/conditions.validator.js'
 import { loadRatingConfig } from '../leads/lead.followUp.js';
 import { descendantIds } from '../security-groups/securityGroup.tree.js';
 import { acquireLocks } from '../shared/transactions.js';
+import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { decideAssignment, type AssignmentDecision, type AssignmentRuleDef, type Candidate } from './autoAssign.core.js';
 import { loadAutoAssignment, type AutoAssignModule } from './autoAssign.setting.js';
 import { loadRules } from './autoAssign.rules.js';
@@ -23,7 +24,10 @@ import { loadRules } from './autoAssign.rules.js';
 type Db = TransactionClient | typeof prisma;
 
 /** The Entity type each module's records have in the audit and run logs. */
-export const ENTITY_TYPES: Readonly<Record<AutoAssignModule, string>> = { leads: 'Lead' };
+export const ENTITY_TYPES: Readonly<Record<AutoAssignModule, string>> = { leads: 'Lead', tickets: 'Ticket' };
+
+/** The Assigned To field's label on each module's form. */
+const REQUIRED_LABELS: Readonly<Record<AutoAssignModule, string>> = { leads: 'Assigned Representative', tickets: 'Assigned to' };
 
 const lower = (u: string) => u.trim().toLowerCase();
 
@@ -63,6 +67,14 @@ async function candidatesOf(db: Db, module: AutoAssignModule, usernames: string[
         });
         open = new Map(counts.map((c) => [lower(c.assignedTo ?? ''), c._count._all]));
     }
+    if (withOpenCounts && module === 'tickets') {
+        const counts = await db.ticket.groupBy({
+            by: ['assignedTo'],
+            where: { isDeleted: false, assignedTo: { in: rows.map((r) => r.username) }, ticketStatus: { notIn: [...TICKET_CLOSED_STATUSES] } },
+            _count: { _all: true },
+        });
+        open = new Map(counts.map((c) => [lower(c.assignedTo), c._count._all]));
+    }
     return unique.map((u) => {
         const row = byKey.get(lower(u));
         if (!row) return { username: u, exists: false, active: false, outOfOffice: false };
@@ -100,7 +112,8 @@ export async function runAutoAssignment(db: Db, input: AutoAssignInput): Promise
     const [settings, fields, rules] = await Promise.all([loadAutoAssignment(), conditionFieldsFor(input.module), input.rules ? Promise.resolve(input.rules) : loadRules(db, input.module)]);
     // Only a module with auto-assignment on hands a blank Assigned To to the rules (a test runs either way).
     if (!input.dryRun && !settings[input.module].enabled) {
-        throw HttpError.badRequest('Assigned Representative is required.', [{ message: 'Assigned Representative is required.', path: ['assignedTo'] }]);
+        const message = `${REQUIRED_LABELS[input.module]} is required.`;
+        throw HttpError.badRequest(message, [{ message, path: ['assignedTo'] }]);
     }
     const fallbackName = input.noFallback ? null : settings[input.module].fallbackOwner;
     const fallback = fallbackName ? ((await candidatesOf(db, input.module, [fallbackName], today, false))[0] ?? null) : null;
@@ -112,6 +125,8 @@ export async function runAutoAssignment(db: Db, input: AutoAssignInput): Promise
             const names = rule.method === 'user' ? [rule.assignee ?? ''] : [...rule.pool.users, ...(await groupMembers(db, rule.pool.groupIds))];
             return candidatesOf(db, input.module, names, today, rule.method === 'leastOpen');
         },
+        team: async (rule) =>
+            rule.teamId ? db.securityGroup.findFirst({ where: { id: rule.teamId, isHelpdeskTeam: true, isActive: true }, select: { id: true, name: true } }) : null,
         lastPicked: async (rule) => {
             if (!input.dryRun) await acquireLocks(db as TransactionClient, [`assignment-rule:${rule.id}`]);
             return (await db.assignmentCursor.findUnique({ where: { ruleId: rule.id }, select: { lastUsername: true } }))?.lastUsername ?? null;
@@ -137,8 +152,9 @@ export async function writeAssignmentRun(tx: TransactionClient, module: AutoAssi
             ruleId: decision.rule?.id ?? null,
             ruleName: decision.rule?.name.slice(0, 120) ?? null,
             outcome: decision.outcome,
+            // Empty for a ticket left in its team's queue (the team's name is in the detail).
             result: decision.username.slice(0, 200),
-            detailJson: JSON.stringify({ trials: decision.trials, businessOpen: decision.businessOpen, fallback: decision.fallback ?? null }),
+            detailJson: JSON.stringify({ trials: decision.trials, businessOpen: decision.businessOpen, fallback: decision.fallback ?? null, team: decision.team?.name ?? null }),
             trigger: currentAuditOrigin()?.source ?? null,
             actor: actor.username.slice(0, 50),
         },

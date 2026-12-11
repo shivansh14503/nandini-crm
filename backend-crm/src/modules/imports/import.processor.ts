@@ -261,7 +261,7 @@ interface ImportContext {
     lookups: PrefetchedLookups;
     /** Lead imports: the Rating rules new leads are rated by. */
     ratingConfig?: RatingConfig;
-    /** Lead imports: auto-assignment is on, so a row without Assigned To gets its owner from the rules (AUT-02). */
+    /** Lead / ticket imports: auto-assignment is on, so a row without Assigned To gets its owner from the rules (AUT-02). */
     autoAssign?: boolean;
     /**
      * Lead / opportunity imports: what their follow-up activities need (Calendar Phase 2 P2-4), loaded once here, never
@@ -292,7 +292,7 @@ async function loadImportContext(data: ImportJobData): Promise<ImportContext> {
         ? await prefetchOrganizationsByName(prisma, data.rows.map((row) => row.values.organizationName))
         : undefined;
     const ratingConfig = data.entity === 'leads' ? await loadRatingConfig(prisma) : undefined;
-    const autoAssign = data.entity === 'leads' ? (await loadAutoAssignment()).leads.enabled : false;
+    const autoAssign = data.entity === 'leads' || data.entity === 'tickets' ? (await loadAutoAssignment())[data.entity].enabled : false;
     const followUp = data.entity === 'leads' || data.entity === 'opportunities' ? await loadFollowUpContext() : undefined;
     const responseRules = data.entity === 'opportunities' ? await loadResponseRules(prisma) : undefined;
     const quotationDefaults = data.entity === 'quotations' ? await loadQuotationDropdownDefaults() : undefined;
@@ -432,7 +432,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             supportType: orDefault(payload.supportType, TICKET_IMPORT_DEFAULTS.supportType),
             supportMode: orDefault(payload.supportMode, TICKET_IMPORT_DEFAULTS.supportMode),
             dueDate,
-            assignedTo: orDefault(payload.assignedTo, user.username),
+            assignedTo: orDefault(payload.assignedTo, ctx.autoAssign ? AUTO_ASSIGN : user.username),
             customFields,
         };
         const fields = ticketInputSchema.omit({ natureOfCall: true }).parse(raw);

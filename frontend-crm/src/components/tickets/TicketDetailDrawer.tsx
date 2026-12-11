@@ -9,6 +9,7 @@ import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Ticket } from '@/types/ticket.types';
 import { useTicket } from '@/hooks/queries';
+import { AssignmentWhy } from '@/components/common/AssignmentWhy';
 import { EntityDetailDrawer, copyToClipboard } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { TICKET_FORM_TABS } from './TicketForm';
@@ -36,6 +37,20 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
 
     const handleEdit = () => (onEdit ? onEdit(t.id) : router.push(ROUTES.TICKET_EDIT(t.id)));
 
+    // "Why was this assigned?" (AUT-02 + F-05) under the first tab, when the rules assigned this ticket.
+    const firstTab = view.formTabs[0]?.id;
+    const tabContents = firstTab
+        ? {
+              ...view.tabContents,
+              [firstTab]: (
+                  <>
+                      {view.tabContents[firstTab]}
+                      <AssignmentWhy module="tickets" id={t.id} assignedTo={t.assignedTo} />
+                  </>
+              ),
+          }
+        : view.tabContents;
+
     return (
         <EntityDetailDrawer
             open={open}
@@ -53,7 +68,7 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
                 onView: () => router.push(withListOrigin(ROUTES.TICKET_DETAIL(t.id))),
             }}
             formTabs={view.formTabs}
-            tabContents={view.tabContents}
+            tabContents={tabContents}
             auditEntity={{ type: 'tickets', id: t.id }}
             activities={recordActivitiesContext('tickets', t)}
             recordAudit={t}

@@ -26,6 +26,11 @@ export function useAssignmentGroups() {
     return useQuery({ queryKey: [...AUTO_ASSIGNMENT_KEY, 'groups'], queryFn: () => autoAssignmentService.groups(), staleTime: 60_000 });
 }
 
+/** The helpdesk teams a ticket rule can send to (asked only for modules with teams). */
+export function useAssignmentTeams(enabled = true) {
+    return useQuery({ queryKey: [...AUTO_ASSIGNMENT_KEY, 'teams'], queryFn: () => autoAssignmentService.teams(), staleTime: 60_000, enabled });
+}
+
 export function useRuleRuns(q: Omit<RuleRunQuery, 'cursor'>, enabled = true) {
     return useInfiniteQuery({
         queryKey: [...AUTO_ASSIGNMENT_KEY, 'runs', q],
@@ -58,7 +63,7 @@ export function useAssignmentTest() {
     });
 }
 
-/** Whether a module's new records may leave Assigned To blank (any signed-in user; the lead form reads it). */
+/** Whether a module's new records may leave Assigned To blank (any signed-in user; the lead and ticket forms read it). */
 export function useAutoAssignmentStatus(enabled = true) {
     return useQuery({ queryKey: [...AUTO_ASSIGNMENT_KEY, 'status'], queryFn: () => autoAssignmentService.status(), staleTime: 60_000, enabled });
 }

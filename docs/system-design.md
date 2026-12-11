@@ -4442,6 +4442,17 @@ required rule relaxed for it) and says that blank lets the rules pick; the save 
 lead drawer shows "Why was this assigned?" (`components/common/AssignmentWhy.tsx`, folded, under the first tab) when a
 rule run exists for the lead, noting when the lead has been reassigned by hand since.
 
+**Tickets (CRM-436, 2026-12-11).** The same engine runs for tickets (`AUTO_ASSIGN_MODULES = ['leads', 'tickets']`; the
+page has a Leads / Tickets tab bar, each with its own switch, fallback owner, rules and run log). A ticket rule can
+name a helpdesk team (§8.45, `AssignmentRule.teamId`): the ticket goes to that team with the person the rule picks,
+or with nobody yet through the method `queue` ("Nobody yet (the team's queue)"), which is what sends a ticket to a
+team's queue. The decision then carries `team` and an empty `username`; the run row's `result` is empty and its detail
+names the team. A `queue` rule whose team is no longer an active helpdesk team hands on (`no_team`); a person rule
+assigns without it. `ticketService.create` sets the `__auto__` marker only when the body has neither Assigned to nor
+a team (a team picked by hand keeps the ticket in that queue), `createTicketRecord` runs the engine and writes the run
+row; ticket imports use the marker the same way. The ticket form leaves Assigned to blank and optional while ticket
+auto-assignment is on (`ticketAutoAssignFormSchema`), and the ticket drawer shows "Why was this assigned?".
+
 ### 8.25 Admin › Integrations (INT-07 CRM-274, one page since CRM-275)
 
 One page, `/admin/integrations` (`components/settings/integrations/IntegrationsView.tsx`), with three tabs: **All

@@ -13,18 +13,23 @@ import {
  * Auto-assignment engine core (admin plan AUT-02, Jira CRM-265): which rule decides a new record's owner and whom it
  * picks. The rules are tried in order; the first active one whose conditions hold (and, when it says so, while the
  * business is open) picks from its people, passing over anyone inactive or out of office. A rule whose people are all
- * away hands on to the next rule. Every step is written down (`AssignmentDecision.trials`) for the run log (F-05):
+ * away hands on to the next rule. A ticket rule can also name a helpdesk team: the ticket goes to it, with the person
+ * picked or (`queue`) with nobody yet. Every step is written down (`AssignmentDecision.trials`) for the run log (F-05):
  * "Why was this assigned?". Database access comes in through `AssignmentDeps`, so the core is unit tested directly.
  */
 
-export const ASSIGN_METHODS = ['user', 'roundRobin', 'leastOpen'] as const;
+export const ASSIGN_METHODS = ['user', 'roundRobin', 'leastOpen', 'queue'] as const;
 export type AssignMethod = (typeof ASSIGN_METHODS)[number];
 
 export const ASSIGN_METHOD_LABELS: Readonly<Record<AssignMethod, string>> = {
     user: 'One person',
     roundRobin: 'Take turns (round robin)',
     leastOpen: 'Fewest open records',
+    queue: 'Nobody yet (the team’s queue)',
 };
+
+/** Methods that pick a person from several (they keep a turn). */
+const TURN_METHODS: ReadonlySet<AssignMethod> = new Set(['roundRobin', 'leastOpen']);
 
 export interface AssignmentPool {
     users: string[];
@@ -41,6 +46,8 @@ export interface AssignmentRuleDef {
     method: AssignMethod;
     assignee: string | null;
     pool: AssignmentPool;
+    /** Ticket rules: the helpdesk team the ticket goes to. Required by `queue` (nobody is assigned). */
+    teamId?: number | null;
 }
 
 /** A person a rule may pick, as the engine found them. */
@@ -62,7 +69,8 @@ export interface PassedOver {
 }
 
 /** What happened at one rule. */
-export type TrialOutcome = 'inactive' | 'closed_hours' | 'not_matched' | 'nobody_available' | 'picked';
+/** `no_team`: a `queue` rule whose helpdesk team is gone or archived. */
+export type TrialOutcome = 'inactive' | 'closed_hours' | 'not_matched' | 'nobody_available' | 'no_team' | 'picked';
 
 export interface ConditionTrace {
     text: string;
@@ -81,15 +89,20 @@ export interface RuleTrial {
     /** The people considered, in turn order, and those passed over. */
     pool?: string[];
     passedOver?: PassedOver[];
+    /** Empty for `queue`: the ticket waits in the team's queue. */
     picked?: string;
+    /** The helpdesk team the rule sent the ticket to. */
+    team?: string;
 }
 
 export type DecisionOutcome = 'rule' | 'fallback' | 'creator';
 
 export interface AssignmentDecision {
     outcome: DecisionOutcome;
-    /** Who gets the record. */
+    /** Who gets the record; empty when a rule leaves a ticket in its team's queue. */
     username: string;
+    /** The helpdesk team the deciding rule sent the ticket to. */
+    team?: { id: number; name: string };
     rule: { id: string; name: string } | null;
     trials: RuleTrial[];
     businessOpen: boolean | null;
@@ -108,6 +121,8 @@ export interface AssignmentDeps {
     candidates: (rule: AssignmentRuleDef) => Promise<Candidate[]>;
     /** The person the rule picked last (roundRobin / leastOpen). */
     lastPicked: (rule: AssignmentRuleDef) => Promise<string | null>;
+    /** The rule's helpdesk team when it still is one (active); null otherwise. Asked only for rules with a `teamId`. */
+    team?: (rule: AssignmentRuleDef) => Promise<{ id: number; name: string } | null>;
     /** The fallback owner (null: none), with their state. */
     fallback: Candidate | null;
     /** Who created the record: the owner when nothing else applies. */
@@ -205,22 +220,33 @@ export async function decideAssignment(rules: readonly AssignmentRuleDef[], reco
             trials.push({ ...base, conditions: trace, matchesAll, outcome: 'not_matched' });
             continue;
         }
+        const team = rule.teamId && deps.team ? await deps.team(rule) : null;
+        if (rule.method === 'queue') {
+            // Nobody is picked: the ticket waits in the team's queue. Without its team the rule hands on.
+            if (!team) {
+                trials.push({ ...base, conditions: trace, matchesAll, method: rule.method, outcome: 'no_team' });
+                continue;
+            }
+            trials.push({ ...base, conditions: trace, matchesAll, method: rule.method, outcome: 'picked', picked: '', team: team.name });
+            return { outcome: 'rule', username: '', team, rule: { id: rule.id, name: rule.name }, trials, businessOpen };
+        }
         const candidates = await deps.candidates(rule);
-        const last = rule.method === 'user' ? null : await deps.lastPicked(rule);
+        const last = TURN_METHODS.has(rule.method) ? await deps.lastPicked(rule) : null;
         const { picked, order, passedOver } = pickCandidate(rule.method, candidates, last);
         const trial: Omit<RuleTrial, 'outcome'> = { ...base, conditions: trace, matchesAll, method: rule.method, pool: order, passedOver };
         if (!picked) {
             trials.push({ ...trial, outcome: 'nobody_available' });
             continue;
         }
-        trials.push({ ...trial, outcome: 'picked', picked });
+        trials.push({ ...trial, outcome: 'picked', picked, ...(team ? { team: team.name } : {}) });
         return {
             outcome: 'rule',
             username: picked,
+            ...(team ? { team } : {}),
             rule: { id: rule.id, name: rule.name },
             trials,
             businessOpen,
-            ...(rule.method === 'user' ? {} : { cursor: { ruleId: rule.id, username: picked } }),
+            ...(TURN_METHODS.has(rule.method) ? { cursor: { ruleId: rule.id, username: picked } } : {}),
         };
     }
 

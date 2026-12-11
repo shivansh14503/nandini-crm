@@ -1117,13 +1117,14 @@ stays. Earlier entries below that mention partner companies are history.
       cap, run once per record, run log (`RuleRun` engine `workflow`) and "Test on a record" (api-plan §2.25,
       system-design §8.37). **PR B** (2026-12-09) the Admin › Automation › Workflows page (`/admin/workflows`): rules
       per module with drag to reorder, the rule editor with "Test on a record", and the run log. WhatsApp waits for P12.
-- [ ] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done** (tickets
-      follow in P10), with F-05 built
+- [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;
       api-plan §2.15, system-design §8.22); **PR B** (2026-12-05) the Admin › Automation › Auto-assignment page with
       "Test on a lead" and the run log; **PR C** (2026-12-05) "Why was this assigned?" on the lead drawer and a blank, optional Assigned To on the
-      lead create form while auto-assignment is on.
+      lead create form while auto-assignment is on. **Tickets done 2026-12-11** (Jira CRM-436): ticket rules on the same
+      engine and page (Leads / Tickets tabs), a rule can send the ticket to a helpdesk team with a person or to the
+      team's queue (`AssignmentRule.teamId`, method `queue`, migration `20270304090000_assignment_rule_team`).
 - [x] AUT-03 Approvals (off by default) — L, Should, P9. Jira CRM-419. **Done 2026-12-11.** Engine and API (`ApprovalProcess`, `ApprovalRequest`, `ApprovalTask`; lock while pending; quotation PDF and email gated), then Admin › Automation › Approvals, the Approvals page, the navbar button and the record banner. See system design §8.43.
 - [ ] AUT-04 SLA policies and escalation — XL, Should, P10
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14

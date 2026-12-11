@@ -1754,15 +1754,16 @@ Audited as CONFIG (entity `AssignmentRule`, module `auto-assignment`).
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | NVARCHAR(50) PK | uuid |
-| `module` | NVARCHAR(30) | `leads` for now |
+| `module` | NVARCHAR(30) | `leads`, `tickets` |
 | `name` | NVARCHAR(120) | |
 | `sortOrder` | INT | Order the rules are tried in (ascending) |
 | `isActive` | BIT, default 1 | An inactive rule is skipped (and shown as skipped in the run log) |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record |
 | `onlyDuringBusinessHours` | BIT, default 0 | Skipped while the business is closed (ORG-02) |
-| `method` | NVARCHAR(20) | `user` \| `roundRobin` \| `leastOpen` |
+| `method` | NVARCHAR(20) | `user` \| `roundRobin` \| `leastOpen` \| `queue` (ticket rules: nobody, the ticket waits in the team's queue) |
 | `assignee` | NVARCHAR(50) NULL | `user`: the username |
 | `poolJson` | NVARCHAR(MAX) NULL | `roundRobin` / `leastOpen`: `{ users, groupIds }` (security groups with their active sub-groups) |
+| `teamId` | INT NULL | Ticket rules (CRM-436, migration `20270304090000_assignment_rule_team`): the helpdesk team the ticket goes to (`SecurityGroups.id`). No FK: a team removed or archived later stops applying (a `queue` rule then hands on to the next rule) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the optimistic-lock token of PATCH (409 `STALE_WRITE`) |
 
 Indexes: `(module, sortOrder)`. At most 100 rules per module (service).

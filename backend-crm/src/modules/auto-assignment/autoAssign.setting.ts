@@ -8,11 +8,12 @@ import { settingsService } from '../settings/settings.service.js';
  * Auto-assignment on / off per module (admin plan AUT-02, Jira CRM-265; Admin › Automation › Auto-assignment). Off by
  * default: a new record's Assigned To stays what the person picked (the form fills in its creator), as before. On: a
  * new record saved with Assigned To left blank (the form, import, the API) gets its owner from the module's rules,
- * else the fallback owner, else its creator. A company setting of the settings registry (Automation area).
+ * else the fallback owner, else its creator. A ticket rule can also send the ticket to a helpdesk team, with or without
+ * a person (CRM-436). A company setting of the settings registry (Automation area).
  */
 
-/** Modules with auto-assignment (tickets and opportunities follow, plan P10). */
-export const AUTO_ASSIGN_MODULES = ['leads'] as const;
+/** Modules with auto-assignment (tickets since CRM-436). */
+export const AUTO_ASSIGN_MODULES = ['leads', 'tickets'] as const;
 export type AutoAssignModule = (typeof AUTO_ASSIGN_MODULES)[number];
 
 export interface ModuleAutoAssignment {
@@ -28,9 +29,12 @@ const moduleSchema = z.object({
     fallbackOwner: z.string().trim().min(1).max(L.username).nullable(),
 });
 
-export const autoAssignmentSettingsSchema = z.object({ leads: moduleSchema }) satisfies z.ZodType<AutoAssignmentSettings>;
+const moduleOff = (): ModuleAutoAssignment => ({ enabled: false, fallbackOwner: null });
 
-export const defaultAutoAssignment = (): AutoAssignmentSettings => ({ leads: { enabled: false, fallbackOwner: null } });
+// A value saved before a module was added still reads: the new module is off.
+export const autoAssignmentSettingsSchema = z.object({ leads: moduleSchema, tickets: moduleSchema.default(moduleOff) }) satisfies z.ZodType<AutoAssignmentSettings>;
+
+export const defaultAutoAssignment = (): AutoAssignmentSettings => ({ leads: moduleOff(), tickets: moduleOff() });
 
 export const AUTO_ASSIGNMENT_SETTING = defineSetting<AutoAssignmentSettings>({
     key: 'automation.autoAssignment',
