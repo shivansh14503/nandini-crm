@@ -1,4 +1,5 @@
 import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
+import { assertDiscountPolicy } from '../discount-policy/discountPolicy.service.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -228,6 +229,8 @@ export async function createOpportunityRecord(
     const lines = await prepareOpportunityLines(tx, null, input, lookups.followProductCategory === false ? null : []);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+    // Discount policy (SAL-03): the saver's limits on line discounts, the lump sum and rates below MSP.
+    await assertDiscountPolicy(tx, 'opportunities', user, { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount });
     await assertLineSerials(tx, { opportunityId: null, organizationId: links.organization.id }, input.lineItems, input.salesStage);
     // GST: IGST or CGST + SGST by the organization's state and the company's (Summary Breakdown, CRM-111).
     const gstType = await opportunityGstType(tx, links.organization.id);
@@ -416,7 +419,17 @@ export const opportunityService = {
                 await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before: before.productCategory }, await savedLineProductIds(tx, id));
             }
             // Checked when the edit sends the lines or the lump sum (older records keep taking unrelated edits).
-            if (lines || 'lumpSumDiscount' in patch) assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+            if (lines || 'lumpSumDiscount' in patch) {
+                assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+                // Discount policy (SAL-03): only what this edit raised counts against the saver's limits.
+                await assertDiscountPolicy(
+                    tx,
+                    'opportunities',
+                    user,
+                    { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount },
+                    { lineItems: before.lineItems, lumpSumDiscount: before.lumpSumDiscount },
+                );
+            }
             // Line serials (CRM-390/391): checked when the edit sends the lines or the Sales Stage.
             if (lines || 'salesStage' in patch) await assertLineSerials(tx, { opportunityId: id, organizationId: links.organization.id }, input.lineItems, input.salesStage);
             // The GST split follows the organization's and the company's state at every save.

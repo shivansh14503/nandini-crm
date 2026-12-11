@@ -1941,6 +1941,21 @@ Effects on other endpoints: `PUT / PATCH / DELETE /api/<module>/:id`, `POST /bul
 /api/quotations/:id/pdf` and the quotation's customer email answer `409 APPROVAL_REQUIRED` until a quotation that
 needs approval has it.
 
+### 2.28 Discount policy (SAL-03, Jira CRM-424)
+
+The policy is the `sales.discountPolicy` company setting (`GET / PUT /api/admin/settings/sales.discountPolicy`, Sales
+setup admin area; default off): `{ enabled, action: 'block' | 'approval', modules: ('quotations' | 'opportunities')[],
+everyone: { lineDiscountPercent, lumpSumPercent, belowMsp }, roles: [{ roleId, …the same limits }] }`. A percentage is
+0 to 100 with at most 2 decimals, or `null` for no limit; one row per role, at most 100.
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/discount-policy/mine` | signed in | `{ enabled, action, modules, lineDiscountPercent, lumpSumPercent, belowMsp }`: the reader's own limits; `action` is `block` while approvals are switched off |
+| GET | `/api/admin/discount-policy/options` | Sales setup area | `{ roles: [{ id, name }], approvalsEnabled }` |
+
+While the policy blocks, `POST` / `PUT` of a quotation or an opportunity whose discounts the save puts over the saver's
+limits answers `400` with `errors[]` on `lineItems.<n>.discount` and `lumpSumDiscount` (system design §8.44).
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

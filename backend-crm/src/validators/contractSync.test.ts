@@ -104,6 +104,8 @@ import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
 import * as WF from '../modules/workflows/workflow.constants.js';
 import * as AP from '../modules/approvals/approval.constants.js';
 import { APPROVALS_SETTING } from '../modules/approvals/approval.setting.js';
+import * as DP from '../modules/discount-policy/discountPolicy.core.js';
+import { DISCOUNT_POLICY_SETTING } from '../modules/discount-policy/discountPolicy.setting.js';
 import * as RS from '../modules/report-schedules/schedule.core.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
@@ -1051,6 +1053,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');
         assert.ok(constants.includes(`APPROVALS: '${AP.APPROVALS_PAGE}'`), 'ROUTES.APPROVALS');
         assert.ok(existsSync(path.join(FRONTEND_SRC, `app${AP.APPROVALS_PAGE}/page.tsx`)), 'the Approvals page');
+    });
+    it('frontend types/discountPolicy.types.ts matches the discount policy modules, actions and default (SAL-03)', async () => {
+        const frontend = await loadFrontend<Record<string, unknown> & { defaultDiscountPolicy: () => unknown }>('types/discountPolicy.types.ts');
+        assert.equal(frontend.DISCOUNT_POLICY_SETTING_KEY, DISCOUNT_POLICY_SETTING.key);
+        assert.deepEqual(frontend.DISCOUNT_POLICY_MODULES, [...DP.DISCOUNT_POLICY_MODULES]);
+        assert.deepEqual(frontend.DISCOUNT_POLICY_ACTIONS, [...DP.DISCOUNT_POLICY_ACTIONS]);
+        assert.equal(frontend.MAX_POLICY_ROLES, DP.MAX_POLICY_ROLES);
+        assert.deepEqual(frontend.defaultDiscountPolicy(), DP.defaultDiscountPolicy());
     });
     it('frontend types/reportSchedule.types.ts matches the scheduled report targets, formats, frequencies and limits (RPT-04)', async () => {
         const frontend = await loadFrontend<Record<string, unknown>>('types/reportSchedule.types.ts');

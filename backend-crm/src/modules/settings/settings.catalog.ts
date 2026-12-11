@@ -17,3 +17,4 @@ import '../development-projects/devProject.reminders.setting.js';
 import '../notifications/notificationCenter.setting.js';
 import '../customer-emails/customerEmail.setting.js';
 import '../approvals/approval.setting.js';
+import '../discount-policy/discountPolicy.setting.js';

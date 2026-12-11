@@ -20,7 +20,9 @@ import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, SWEEP_BATCH, type ApprovalModule, type RequestStatus, type TaskSource } from './approval.constants.js';
-import { approvalRecord, fingerprintOf, gateState, matchedReasons, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
+import { discountBreachText } from '../discount-policy/discountPolicy.service.js';
+import { LINE_ITEM_MODULES, approvalRecord, conditionFieldKeys, fingerprintOf, gateState, matchedReasons, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
 import { openKeyOf } from './approval.lock.js';
 import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
 import { alreadyClosed, closeRequest } from './approval.requests.js';
@@ -86,6 +88,9 @@ export async function approvalStanding(module: ApprovalModule, entityId: string,
     if (processes.length === 0) return OPEN(true);
     const raw = await loadRecord(module, entityId);
     if (!raw) return OPEN(true);
+    // What the record has over the discount policy (SAL-03) is a condition field like the line item figures.
+    const breach = LINE_ITEM_MODULES.has(module) ? await discountBreachText(module, raw) : '';
+    raw[DISCOUNT_BREACH_FIELD] = breach;
 
     const fields = await approvalConditionFields(module);
     const now = new Date();
@@ -98,6 +103,10 @@ export async function approvalStanding(module: ApprovalModule, entityId: string,
         if (!evaluation.matched) continue;
         process = candidate;
         reasons = matchedReasons(candidate.conditions, evaluation.rules, fields);
+        // The policy's own words say more than "Over the Discount Policy is not empty".
+        if (breach && conditionFieldKeys(candidate.conditions).includes(DISCOUNT_BREACH_FIELD)) {
+            reasons = [...reasons.filter((r) => !r.startsWith(DISCOUNT_BREACH_LABEL)), ...breach.split('; ')];
+        }
         break;
     }
     if (!process) return OPEN(true);

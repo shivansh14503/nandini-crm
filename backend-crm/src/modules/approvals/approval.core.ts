@@ -1,4 +1,5 @@
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode, type RuleResult } from '../conditions/core/conditions.js';
+import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
 import type { ApprovalModule, RequestStatus, StepMode, StepType, TaskStatus } from './approval.constants.js';
 
 /**
@@ -39,6 +40,8 @@ export const LINE_ITEM_FIELDS: readonly ConditionField[] = [
     { key: 'totalDiscountPercent', label: 'Total Discount % (lines and lump sum)', kind: 'number' },
     { key: 'lumpSumDiscount', label: 'Lump Sum Discount', kind: 'number' },
     { key: 'grandTotalInr', label: 'Grand Total (₹)', kind: 'number' },
+    // What the record has over the discount policy (SAL-03), in words; empty when nothing. Filled in by the engine.
+    { key: DISCOUNT_BREACH_FIELD, label: DISCOUNT_BREACH_LABEL, kind: 'text' },
 ];
 
 export const LINE_ITEM_MODULES: ReadonlySet<ApprovalModule> = new Set(['quotations', 'opportunities']);

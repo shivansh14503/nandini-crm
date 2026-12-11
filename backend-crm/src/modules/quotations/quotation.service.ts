@@ -1,4 +1,5 @@
 import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
+import { assertDiscountPolicy, type DiscountedLines } from '../discount-policy/discountPolicy.service.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -7,7 +8,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
-import { daysAgo, stringifyStringArray } from '../../utils/mappers.js';
+import { daysAgo, decimalToNumber, stringifyStringArray } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
 import {
@@ -20,6 +21,7 @@ import {
     linkedProductIds,
     prepareLineItems,
     toLineItemData,
+    toLineItemDtos,
     unusedProductCategories,
     type LineProductRow,
     type PreparedLineItems,
@@ -287,6 +289,19 @@ export async function inheritedOpportunityAssignee(tx: TransactionClient, input:
     return opportunity && canAccessRecord(user, opportunity, 'opportunities', 'view') ? opportunity.assignedTo : null;
 }
 
+/** What a new quotation's discounts are measured against (discount policy, SAL-03): the version it revises, else its opportunity. */
+async function discountBaseline(tx: TransactionClient, revisionOfId: string | null, opportunityId: string | null): Promise<DiscountedLines | undefined> {
+    if (revisionOfId) {
+        const row = await tx.quotation.findUnique({ where: { id: revisionOfId }, select: { currency: true, exchangeRate: true, lumpSumDiscount: true, lineItems: lineItemsInclude } });
+        if (!row) return undefined;
+        const exchangeRate = quotationLinePricing({ currency: row.currency, exchangeRate: row.exchangeRate === null ? undefined : decimalToNumber(row.exchangeRate) }).exchangeRate;
+        return { lineItems: toLineItemDtos(row.lineItems), lumpSumDiscount: decimalToNumber(row.lumpSumDiscount), exchangeRate };
+    }
+    if (!opportunityId) return undefined;
+    const row = await tx.opportunity.findUnique({ where: { id: opportunityId }, select: { lumpSumDiscount: true, lineItems: lineItemsInclude } });
+    return row ? { lineItems: toLineItemDtos(row.lineItems), lumpSumDiscount: decimalToNumber(row.lumpSumDiscount) } : undefined;
+}
+
 /**
  * Inserts a quotation (totals computed server-side) inside the caller's transaction and advances
  * the linked opportunity's stage. `create` verifies client totals first; the seed uses this directly. Callers apply
@@ -314,6 +329,16 @@ export async function createQuotationRecord(
     const lines = await prepareQuotationLines(tx, revision?.revisionOfId ?? null, input, verified, follow ? { before: [] } : undefined);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+    // Discount policy (SAL-03): the saver's limits on line discounts, the lump sum and rates below MSP.
+    // A revision starts from the version it revises and a new quotation from its opportunity: discounts already there
+    // (given by someone who could) don't count against this saver.
+    await assertDiscountPolicy(
+        tx,
+        'quotations',
+        user,
+        { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount, exchangeRate: quotationLinePricing(input).exchangeRate },
+        () => discountBaseline(tx, revision?.revisionOfId ?? null, input.opportunityId ?? null),
+    );
     // GST: IGST or CGST + SGST by the quotation's address and the company's state (Summary Breakdown, CRM-111).
     const gstType = await quotationGstType(input);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
@@ -465,7 +490,17 @@ export const quotationService = {
                 const saved = await tx.quotationLineItem.findMany({ where: { quotationId: id }, select: { productId: true } });
                 await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory ?? [], before: categoryRule.before }, linkedProductIds(saved));
             }
-            if (lines || 'lumpSumDiscount' in patch) assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+            if (lines || 'lumpSumDiscount' in patch) {
+                assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
+                // Discount policy (SAL-03): only what this edit raised counts against the saver's limits.
+                await assertDiscountPolicy(
+                    tx,
+                    'quotations',
+                    user,
+                    { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount, exchangeRate: quotationLinePricing(input).exchangeRate },
+                    { lineItems: before.lineItems, lumpSumDiscount: before.lumpSumDiscount, exchangeRate: quotationLinePricing({ currency: before.currency, exchangeRate: before.exchangeRate ?? undefined }).exchangeRate },
+                );
+            }
             const computed = calculateLineItems(input.lineItems, options);
 
             const links = await resolveLinks(tx, input, existing);
