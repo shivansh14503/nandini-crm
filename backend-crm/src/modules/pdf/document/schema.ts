@@ -3,6 +3,7 @@ import { PDF_FONT_KEYS } from './fonts.js';
 import { PALETTE_ID_PATTERN, PALETTE_LIMIT } from './palette.js';
 import { TEXT_STYLE_KEYS } from './textStyles.js';
 import { CURRENCY_DISPLAYS, DATE_PATTERNS, TEXT_CASES } from './fieldFormat.js';
+import { CODE_KINDS, codeFieldPaths } from './codes.js';
 import { DOCUMENT_VERSION, upgradeBlock, upgradeDocument } from './upgrades.js';
 
 /**
@@ -559,6 +560,24 @@ const signatureBlock = z.object({
     type: z.literal('signature'),
     props: z.object({ assetKey: assetKey.optional(), heightMm: z.number().min(5).max(80), caption: shortText(120), lineAbove: z.boolean(), align: z.enum(['left', 'center', 'right']) }),
 });
+/** A QR code or Code 128 barcode of a text and the record's fields in it (`{quotation.code}`), drawn as SVG (CRM-425). */
+const codeBlock = z.object({
+    ...blockBase,
+    type: z.literal('code'),
+    props: z.object({
+        kind: z.enum(CODE_KINDS),
+        /** What the code holds: text with `{path}` fields (numbers plain, dates YYYY-MM-DD). */
+        value: shortText(500),
+        /** A QR code's side, or a barcode's width (quiet zone included). */
+        sizeMm: z.number().min(8).max(150),
+        /** A barcode's height. */
+        heightMm: z.number().min(5).max(60),
+        color: colorSchema,
+        /** Print the encoded text under the code. */
+        showText: z.boolean(),
+        align: z.enum(['left', 'center', 'right']),
+    }),
+});
 
 const tableBlock = z.object({
     ...blockBase,
@@ -625,6 +644,7 @@ export const blockSchema = z.preprocess(upgradeBlock, z.discriminatedUnion('type
     bankDetailsBlock,
     pageNumberBlock,
     signatureBlock,
+    codeBlock,
     tableBlock,
     columnsBlock,
 ]));
@@ -650,6 +670,7 @@ export const BLOCK_TYPES = [
     'bankDetails',
     'pageNumber',
     'signature',
+    'code',
     'table',
     'columns',
 ] as const satisfies readonly BlockType[];
@@ -877,6 +898,9 @@ export function validateBlockRefs(block: Block, band: Band | null, refs: Registr
             break;
         case 'field':
             checkPath(block.props.path, [...at, 'props', 'path']);
+            break;
+        case 'code':
+            for (const path of codeFieldPaths(block.props.value)) checkPath(path, [...at, 'props', 'value']);
             break;
         case 'detailsList':
             block.props.rows.forEach((row, ri) => checkPath(row.path, [...at, 'props', 'rows', ri, 'path']));

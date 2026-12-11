@@ -7,6 +7,7 @@ import { HEADING_STYLE, textStyleOf, TITLE_SIZES, type TextStyle } from './textS
 import { formatFieldValue, type FieldFormat, type RawFieldValue } from './fieldFormat';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema';
 import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText';
+import { code128Svg, fillCodeFields, qrSvg } from './codes';
 
 /**
  * PdfDocument + record context → HTML. The server feeds the result to Chromium; the builder canvas renders each
@@ -76,6 +77,30 @@ export function getFieldText(ctx: RenderContext, path: string, format: FieldForm
     if (!format) return text;
     const raw = isRecord(ctx.raw) ? (ctx.raw[path] as RawFieldValue | undefined) : undefined;
     return formatFieldValue(text, raw, format, { locale: getValue(ctx, 'meta.numberLocale') === 'en-US' ? 'en-US' : 'en-IN', currency: getValue(ctx, 'currency') || 'INR' });
+}
+
+/**
+ * The text a QR code / barcode holds (CRM-425): its value with each `{path}` filled in, as data rather than as printed:
+ * numbers plain (322081.5), dates YYYY-MM-DD, other fields as printed.
+ */
+export function codeText(value: string, ctx: RenderContext): string {
+    return fillCodeFields(value, (path) => {
+        const raw = isRecord(ctx.raw) ? (ctx.raw[path] as RawFieldValue | undefined) : undefined;
+        return raw ? String(raw.value) : getValue(ctx, path);
+    }).trim();
+}
+
+/** A QR code or barcode with its text under it when asked; in the builder, a note where nothing can be drawn. */
+function codeHtml(block: BlockOf<'code'>, ctx: RenderContext, theme: Theme, opts: RenderOptions): BlockRender {
+    const p = block.props;
+    const text = codeText(p.value, ctx);
+    const note = (message: string) => (opts.mode === 'editor' ? `<div style="text-align:${p.align}">${placeholder(message)}</div>` : '');
+    if (!text) return { html: note(`${p.kind === 'qr' ? 'QR code' : 'Barcode'}: nothing to encode for this record`), empty: true };
+    const color = resolveColor(p.color, theme) ?? '#000000';
+    const svg = p.kind === 'qr' ? qrSvg(text, p.sizeMm, color) : code128Svg(text, p.sizeMm, p.heightMm, color);
+    if (!svg) return { html: note(p.kind === 'qr' ? 'Too long for a QR code' : 'A barcode takes only plain letters, digits and symbols: use a QR code for this text'), empty: true };
+    const caption = p.showText ? `<div style="font-size:0.85em;line-height:1.2;margin-top:0.6mm;overflow-wrap:anywhere">${escapeHtml(text)}</div>` : '';
+    return { html: `<div style="text-align:${p.align}"><div style="display:inline-block;max-width:100%;text-align:center">${svg}${caption}</div></div>`, empty: false };
 }
 
 /** A value as it is stored, formatted text (CRM-383) included: for the blocks that print it styled. */
@@ -834,6 +859,8 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
                 .join('');
             return { html, empty: false };
         }
+        case 'code':
+            return codeHtml(block, ctx, theme, opts);
         case 'signature': {
             const p = block.props;
             const img = p.assetKey ? opts.assetSrc(p.assetKey) : null;

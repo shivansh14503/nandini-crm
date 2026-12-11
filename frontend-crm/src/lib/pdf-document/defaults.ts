@@ -96,6 +96,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     bankDetails: 'Bank details',
     pageNumber: 'Page number',
     signature: 'Signature',
+    code: 'QR code / barcode',
     table: 'Table',
     columns: 'Columns',
 };
@@ -107,6 +108,7 @@ export function blockName(block: Block): string {
         const text = richTextPlain(block.props.content);
         return text ? `${BLOCK_LABELS[block.type]}: ${text.length > 28 ? `${text.slice(0, 28)}…` : text}` : BLOCK_LABELS[block.type];
     }
+    if (block.type === 'code') return block.props.kind === 'qr' ? 'QR code' : 'Barcode';
     return BLOCK_LABELS[block.type];
 }
 
@@ -307,6 +309,8 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
             return { id, type, style: style({ textAlign: 'right', color: '#475569', fontSize: 8 }), props: { format: 'Page {page} of {total}' } };
         case 'signature':
             return { id, type, style: style(), props: { heightMm: 18, caption: 'Authorised Signatory', lineAbove: true, align: 'right' } };
+        case 'code':
+            return { id, type, style: style(), hideIfEmpty: true, props: { kind: 'qr', value: '{quotation.code}', sizeMm: 24, heightMm: 12, color: '#000000', showText: false, align: 'left' } };
         case 'table':
             return { id, type, style: style({ margin: { top: 2, right: 0, bottom: 2, left: 0 } }), props: newTableProps() };
         case 'columns':

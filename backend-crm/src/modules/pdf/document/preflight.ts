@@ -1,6 +1,7 @@
 import { BANDS, validateDocumentRefs, walkBlocks, type Block, type DocumentIssue, type PdfDocument, type RegistryRefs, type Section } from './schema.js';
 import { blockName, sectionName } from './defaults.js';
 import { paletteIdOf } from './palette.js';
+import { fillCodeFields } from './codes.js';
 
 /**
  * Preflight (CRM-421): what is wrong or doubtful in a template before it is published. Errors are what the server
@@ -86,6 +87,11 @@ function blockWarnings(block: Block): string[] {
             const total = block.props.columns.reduce((sum, c) => sum + (c.widthPct ?? 0), 0);
             const rows = block.props.head.length + block.props.body.length + block.props.foot.length;
             return [...(rows ? [] : ['Has no rows.']), ...(total > 100.5 ? [`Its column widths add up to ${Math.round(total)}%: more than the table.`] : [])];
+        }
+        case 'code': {
+            if (!block.props.value.trim()) return ['Has nothing to encode.'];
+            const fixedText = fillCodeFields(block.props.value, () => '');
+            return block.props.kind === 'code128' && !/^[\x20-\x7e]*$/.test(fixedText) ? ['A barcode takes only plain letters, digits and symbols: use a QR code for this text.'] : [];
         }
         default:
             return [];
