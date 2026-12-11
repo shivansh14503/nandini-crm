@@ -54,8 +54,16 @@ export function formatDate(value: unknown, formats: DisplayFormats = DEFAULT_DIS
     if (value === null || value === undefined || value === '') return '';
     const date = value instanceof Date ? value : new Date(typeof value === 'string' || typeof value === 'number' ? value : Number.NaN);
     if (Number.isNaN(date.getTime())) return '';
-    const day = `${String(date.getUTCFullYear()).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
-    return formatDay(day, formats, { legacy: 'DD MMM YYYY' });
+    return formatDay(toDay(date), formats, { legacy: 'DD MMM YYYY' });
+}
+
+const toDay = (date: Date): string => `${String(date.getUTCFullYear()).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+
+/** The `YYYY-MM-DD` day `formatDate` prints, for a template's own date pattern (CRM-418); '' for invalid / empty input. */
+export function dayOf(value: unknown): string {
+    if (value === null || value === undefined || value === '') return '';
+    const date = value instanceof Date ? value : new Date(typeof value === 'string' || typeof value === 'number' ? value : Number.NaN);
+    return Number.isNaN(date.getTime()) ? '' : toDay(date);
 }
 
 /** `05 Nov 2026, 14:30` (while not customized) in the given timezone (used for "generated at"). */

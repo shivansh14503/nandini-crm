@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PDF_FONT_KEYS } from './fonts.js';
 import { PALETTE_ID_PATTERN, PALETTE_LIMIT } from './palette.js';
 import { TEXT_STYLE_KEYS } from './textStyles.js';
+import { CURRENCY_DISPLAYS, DATE_PATTERNS, TEXT_CASES } from './fieldFormat.js';
 import { DOCUMENT_VERSION, upgradeBlock, upgradeDocument } from './upgrades.js';
 
 /**
@@ -39,6 +40,17 @@ export const colorSchema = z.string().regex(new RegExp(`^(#(?:[0-9a-fA-F]{3}|[0-
 const mm = (max: number) => z.number().min(0).max(max);
 const shortText = (max: number) => z.string().max(max);
 const fieldPath = z.string().regex(/^[A-Za-z][\w]*(\.[\w]+){1,3}$/, { message: 'Invalid field path.' });
+
+/** How a printed field is shown (fieldFormat.ts). */
+export const fieldFormatSchema = z.object({
+    date: z.enum(DATE_PATTERNS).optional(),
+    decimals: z.number().int().min(0).max(4).optional(),
+    currency: z.enum(CURRENCY_DISPLAYS).optional(),
+    case: z.enum(TEXT_CASES).optional(),
+    prefix: z.string().max(40).optional(),
+    suffix: z.string().max(40).optional(),
+    fallback: z.string().max(120).optional(),
+});
 const assetKey = z.string().regex(/^[\w.-]{1,80}$/, { message: 'Invalid image key.' });
 
 const boxSchema = z.object({ top: mm(100), right: mm(100), bottom: mm(100), left: mm(100) });
@@ -118,7 +130,7 @@ const layerName = shortText(60).optional();
 
 const blockBase = { id, name: layerName, style: styleSchema, hideIfEmpty: z.boolean().optional() };
 
-const detailRowSchema = z.object({ id, path: fieldPath, label: shortText(80), hideIfEmpty: z.boolean() });
+const detailRowSchema = z.object({ id, path: fieldPath, label: shortText(80), hideIfEmpty: z.boolean(), format: fieldFormatSchema.optional() });
 
 /** A line-item value: a key of the line item (`hsnCode`), or `productCustom.<fieldKey>` for a custom field of its product (CRM-368). */
 const lineItemKey = z.string().regex(/^\w{1,40}(\.\w{1,80})?$/);
@@ -257,7 +269,7 @@ const tablePartSchema = z.discriminatedUnion('kind', [
     /** Fixed text; its line breaks print. */
     z.object({ ...tablePartLook, kind: z.literal('text'), text: shortText(1000) }),
     /** A field of the record (a registry path such as `quotation.code`). */
-    z.object({ ...tableValueLook, kind: z.literal('field'), path: fieldPath }),
+    z.object({ ...tableValueLook, kind: z.literal('field'), path: fieldPath, format: fieldFormatSchema.optional() }),
     /** A field of the current item of the repeating row (`taxableAmount`, `productCustom.warranty`). */
     z.object({ ...tableValueLook, kind: z.literal('item'), key: lineItemKey }),
     /** An item field summed (etc.) over the repeating row's items; `count` needs no field. */
@@ -424,7 +436,7 @@ const pageBreakBlock = z.object({ ...blockBase, type: z.literal('pageBreak'), pr
 const fieldBlock = z.object({
     ...blockBase,
     type: z.literal('field'),
-    props: z.object({ path: fieldPath, label: shortText(80), showLabel: z.boolean(), layout: z.enum(['inline', 'stacked']), labelColor: colorSchema.optional(), labelBold: z.boolean() }),
+    props: z.object({ path: fieldPath, label: shortText(80), showLabel: z.boolean(), layout: z.enum(['inline', 'stacked']), labelColor: colorSchema.optional(), labelBold: z.boolean(), format: fieldFormatSchema.optional() }),
 });
 const detailsListBlock = z.object({
     ...blockBase,

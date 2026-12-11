@@ -4,6 +4,7 @@ import { firstPageTopMm } from './bandFit';
 import { bodyFontCss, fontStack, headingFontCss } from './fonts';
 import { paletteColorOf, paletteIdOf } from './palette';
 import { HEADING_STYLE, textStyleOf, TITLE_SIZES, type TextStyle } from './textStyles';
+import { formatFieldValue, type FieldFormat, type RawFieldValue } from './fieldFormat';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema';
 import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText';
 
@@ -59,6 +60,17 @@ export function getValue(ctx: RenderContext, path: string): string {
     if (typeof current === 'string') return formattedTextToPlain(current);
     if (typeof current === 'number' || typeof current === 'boolean') return String(current);
     return '';
+}
+
+/**
+ * The text a field prints with its format options (CRM-418); without a format, the context's own text. Dates and
+ * numbers are formatted again from `raw[<path>]` (the value before formatting), which the record context provides.
+ */
+export function getFieldText(ctx: RenderContext, path: string, format: FieldFormat | undefined): string {
+    const text = getValue(ctx, path);
+    if (!format) return text;
+    const raw = isRecord(ctx.raw) ? (ctx.raw[path] as RawFieldValue | undefined) : undefined;
+    return formatFieldValue(text, raw, format, { locale: getValue(ctx, 'meta.numberLocale') === 'en-US' ? 'en-US' : 'en-IN', currency: getValue(ctx, 'currency') || 'INR' });
 }
 
 /** A value as it is stored, formatted text (CRM-383) included: for the blocks that print it styled. */
@@ -546,7 +558,7 @@ function tablePartText(part: TablePart, ctx: RenderContext, item: ListItem | nul
         case 'text':
             return multiline(part.text);
         case 'field':
-            value = multiline(getValue(ctx, part.path));
+            value = multiline(getFieldText(ctx, part.path, part.format));
             break;
         case 'item':
             value = item && !isEmptyCell(item, part.key) ? multiline(String(lineItemValue(item, part.key) ?? '')) : '';
@@ -594,7 +606,7 @@ function rawValue(ctx: RenderContext, path: string): unknown {
 /** Whether a record field or sum of a row prints nothing ("" or "-"), or with `zero` also a zero amount (CRM-374). */
 function tableValueBlank(part: TablePart, ctx: RenderContext, items: readonly ListItem[], zero: boolean): boolean {
     if (part.kind === 'field') {
-        const value = getValue(ctx, part.path).trim();
+        const value = getFieldText(ctx, part.path, part.format).trim();
         if (value === '' || value === '-') return true;
         if (!zero) return false;
         const raw = rawValue(ctx, part.path.endsWith('Formatted') ? part.path.slice(0, -'Formatted'.length) : part.path);
@@ -741,7 +753,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
                 : { html: '<div style="break-before:page;page-break-before:always"></div>', empty: false };
         case 'field': {
             const p = block.props;
-            const raw = getValue(ctx, p.path);
+            const raw = getFieldText(ctx, p.path, p.format);
             const value = raw ? multiline(raw) : editor ? placeholder(opts.fieldLabel?.(p.path) ?? p.path) : '';
             const label = p.showLabel && p.label ? `<span style="${labelCss(p.labelColor, p.labelBold, theme)}">${escapeHtml(p.label)}${p.layout === 'inline' ? ':' : ''}</span>` : '';
             const html = p.layout === 'inline' ? `${label}${label ? ' ' : ''}${value}` : `${label ? `<div>${label}</div>` : ''}<div>${value}</div>`;
@@ -750,7 +762,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
         case 'detailsList': {
             const p = block.props;
             const rows = p.rows
-                .map((row) => ({ row, raw: getValue(ctx, row.path) }))
+                .map((row) => ({ row, raw: getFieldText(ctx, row.path, row.format) }))
                 .filter(({ row, raw }) => editor || raw !== '' || !row.hideIfEmpty)
                 .map(({ row, raw }) => ({ label: row.label, value: raw ? multiline(raw) : editor ? placeholder('empty') : '' }));
             return {

@@ -1526,9 +1526,14 @@ Phase 4, design system:
       the template keeps its own (Document settings › Company). An Image block can show the seal
       (CRM-417, 2026-12-11; system design §6). Phase 4 complete.
 
-Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
-preflight panel. Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break
-controls; first / last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import /
+Phase 5, data:
+
+- [x] **Field formats**: every printed record field (Field block, Details list row, Table cell field) can take a date
+      pattern, decimals, currency display, letter case, text before / after and a "when empty" text
+      (CRM-418, 2026-12-11; system design §6). Fields inside rich text come later.
+
+Still to do in Phase 5: show / hide rules; edge-case samples in preview; preflight panel. Phase 6, pages and media:
+watermark and letterhead background; QR code and barcode; page-break controls; first / last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import /
 export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 

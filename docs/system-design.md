@@ -3027,6 +3027,12 @@ flowchart LR
   without one (`withCompanyLogo`). The branding is part of the PDF cache key, and a preview against a picked record
   applies it too. `theme.sealAssetKey` is the template's own seal; an Image block with `source: 'seal'` prints
   whichever seal is in force (nothing when there is none).
+- **Field formats (CRM-418):** a printed record field (Field block, Details list row, a Table cell's field part) may
+  carry an optional `format` (`document/fieldFormat.ts`): a date pattern, decimals (0 to 4), an amount with its symbol,
+  its code or as a bare number, letter case, text before / after the value, and the text to print when the record has
+  no value. The record context keeps the unformatted dates and numbers beside its texts (`PdfContext.raw[<path>]`), so
+  the renderer can re-format them (`getFieldText`); a field without a format prints exactly as before. The builder edits
+  it with the shared `panel/FieldFormatFields.tsx`. Fields placed inside rich text don't take a format yet.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,
