@@ -5,6 +5,7 @@ export * from './palette';
 export * from './textStyles';
 export * from './branding';
 export * from './fieldFormat';
+export * from './showRules';
 export * from './render';
 export * from './defaults';
 export * from './bandFit';

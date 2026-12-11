@@ -5,7 +5,8 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { toIso } from '../../utils/mappers.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { savedItemContentSchema, validateBlockRefs, validateSectionRefs, type SavedItemContent } from './document/index.js';
+import { savedItemContentSchema, showRulesInBlock, showRulesInSection, validateBlockRefs, validateSectionRefs, type SavedItemContent } from './document/index.js';
+import { showRuleIssues } from './showRules.js';
 import { getFieldRegistry } from './fieldRegistry.js';
 import type { PdfModule } from './pdf.types.js';
 import { toModule } from './pdfTemplate.mapper.js';
@@ -48,8 +49,12 @@ export const pdfSavedItemService = {
 
     async create(body: unknown, user: AuthUser): Promise<PdfSavedItemDto> {
         const input = savedItemCreateSchema.parse(body);
-        const refs = registryRefs(await getFieldRegistry(input.module));
-        const issues = input.content.kind === 'section' ? validateSectionRefs(input.content.section, null, refs) : validateBlockRefs(input.content.block, null, refs, [], true);
+        const registry = await getFieldRegistry(input.module);
+        const refs = registryRefs(registry);
+        const issues =
+            input.content.kind === 'section'
+                ? [...validateSectionRefs(input.content.section, null, refs), ...showRuleIssues(showRulesInSection(input.content.section), registry.fields)]
+                : [...validateBlockRefs(input.content.block, null, refs, [], true), ...showRuleIssues(showRulesInBlock(input.content.block), registry.fields)];
         if (issues.length) throw HttpError.badRequest(issues[0].message, issues.map((i) => ({ message: i.message, path: ['content', ...i.path.map(String)] })));
         const row = await runInTransaction(async (tx) => {
             const count = await tx.pdfSavedItem.count({ where: { module: input.module, isDeleted: false } });

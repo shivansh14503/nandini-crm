@@ -20,6 +20,7 @@ import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, columnParent, findBlock, findColumn, findSection, removeColumn, type ColumnLocation, type Selection } from '../state/docOps';
 import { useSelectionActions } from '../state/useSelectionActions';
 import { BlockSettings } from './BlockSettings';
+import { ShowRuleField } from './ShowRuleField';
 import { ColumnsLayoutFields } from './ColumnsLayoutFields';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, SwitchRow, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
@@ -364,6 +365,21 @@ function SectionSettings({ id }: { id: string }) {
             <PanelSection title="Columns" defaultExpanded>
                 <ColumnsLayoutFields ownerId={id} columns={at.section.columns} />
             </PanelSection>
+            <PanelSection title="Show / hide rule">
+                <ShowRuleField
+                    what="section"
+                    rule={at.section.showWhen}
+                    disabled={readOnly}
+                    onChange={(next) =>
+                        edit((d) => {
+                            const s = findSection(d, id);
+                            if (!s) return;
+                            if (next) s.section.showWhen = next;
+                            else delete s.section.showWhen;
+                        })
+                    }
+                />
+            </PanelSection>
             <StyleEditor
                 kind="section"
                 style={at.section.style}
@@ -441,6 +457,21 @@ function BlockStyling({ id }: { id: string }) {
     return (
         <>
             <BlockSettings block={at.block} />
+            <PanelSection title="Show / hide rule">
+                <ShowRuleField
+                    what="block"
+                    rule={at.block.showWhen}
+                    disabled={readOnly}
+                    onChange={(next) =>
+                        edit((d) => {
+                            const b = findBlock(d, id);
+                            if (!b) return;
+                            if (next) b.block.showWhen = next;
+                            else delete b.block.showWhen;
+                        })
+                    }
+                />
+            </PanelSection>
             <StyleEditor
                 kind="block"
                 style={at.block.style}

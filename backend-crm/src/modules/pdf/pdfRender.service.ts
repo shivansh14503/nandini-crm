@@ -8,11 +8,13 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { collectDocumentAssetKeys, DOCUMENT_VERSION, withIssuerBranding, type PdfDocument } from './document/index.js';
+import { collectDocumentAssetKeys, DOCUMENT_VERSION, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
+import { showRuleEvaluator } from './showRules.js';
+import { businessNow } from '../../validators/notInPast.js';
 import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type PdfCustomFields } from './fieldRegistry.js';
 import { PDF_MODULE_ADAPTERS } from './moduleAdapters.js';
-import type { PdfContext, PdfModule } from './pdf.types.js';
+import type { PdfContext, PdfFieldDefinition, PdfModule } from './pdf.types.js';
 import { pdfAssetService } from './pdfAsset.service.js';
 import { assertDocumentValid, documentOf, pdfTemplateService } from './pdfTemplate.service.js';
 import { contextQuerySchema, previewBodySchema } from './pdfTemplate.validator.js';
@@ -77,8 +79,8 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
     return { input, assets };
 }
 
-async function renderToPdf(document: PdfDocument, context: PdfContext, assets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
-    return getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, (key) => assets[key] ?? null, title), meta });
+async function renderToPdf(document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], assets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
+    return getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, (key) => assets[key] ?? null, title, showRuleEvaluator(context, fields)), meta });
 }
 
 // ─── Redis cache (optional, fail-open) ──────────────────────────────────────────
@@ -130,6 +132,8 @@ export const pdfRenderService = {
             formats,
             companyLogo.version,
             meta.branding ?? null,
+            // Date tests of show / hide rules ("valid until is within the next 7 days") count from today.
+            showRulesOf(document).length ? businessNow().slice(0, 10) : null,
         ]);
         const cached = await cacheGet(cacheKey);
         let buffer: Buffer;
@@ -139,7 +143,7 @@ export const pdfRenderService = {
         } else {
             const { input, assets } = await prepareInput(module, document, user, customFields, formats, companyLogo.dataUri);
             const context = await adapter.buildContext(recordId, input);
-            buffer = await renderToPdf(document, context, assets, meta.fileBaseName, { templateId: row.id, recordId });
+            buffer = await renderToPdf(document, context, input.registry.fields, assets, meta.fileBaseName, { templateId: row.id, recordId });
             await cacheSet(cacheKey, buffer);
         }
 
@@ -165,7 +169,7 @@ export const pdfRenderService = {
         const printed = withCompanyLogo(withIssuerBranding(document, meta?.branding), companyLogo.dataUri);
         const { input, assets } = await prepareInput(module, printed, user, customFields, formats, companyLogo.dataUri);
         const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input);
-        return renderToPdf(printed, context, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
+        return renderToPdf(printed, context, input.registry.fields, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
     },
 
     /**

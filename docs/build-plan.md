@@ -1531,8 +1531,11 @@ Phase 5, data:
 - [x] **Field formats**: every printed record field (Field block, Details list row, Table cell field) can take a date
       pattern, decimals, currency display, letter case, text before / after and a "when empty" text
       (CRM-418, 2026-12-11; system design §6). Fields inside rich text come later.
+- [x] **Show / hide rules**: a section, block, table row or table column prints only for the records that match its
+      conditions (shared condition builder, AND / OR groups), checked on save and applied by the server when it prints
+      (CRM-420, 2026-12-11; system design §6).
 
-Still to do in Phase 5: show / hide rules; edge-case samples in preview; preflight panel. Phase 6, pages and media:
+Still to do in Phase 5: edge-case samples in preview; preflight panel. Phase 6, pages and media:
 watermark and letterhead background; QR code and barcode; page-break controls; first / last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import /
 export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.

@@ -6,7 +6,8 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { DOCUMENT_VERSION, validateDocumentRefs, type PdfDocument } from './document/index.js';
+import { DOCUMENT_VERSION, showRulesOf, validateDocumentRefs, type PdfDocument } from './document/index.js';
+import { showRuleIssues } from './showRules.js';
 import { getFieldRegistry } from './fieldRegistry.js';
 import type { PdfFieldRegistry, PdfModule } from './pdf.types.js';
 import {
@@ -81,7 +82,7 @@ export function registryRefs(registry: PdfFieldRegistry) {
 
 /** 400 listing every problem when the document references unknown fields / columns or breaks band rules. */
 export function assertDocumentValid(document: PdfDocument, registry: PdfFieldRegistry): string {
-    const issues = validateDocumentRefs(document, registryRefs(registry));
+    const issues = [...validateDocumentRefs(document, registryRefs(registry)), ...showRuleIssues(showRulesOf(document), registry.fields)];
     if (issues.length) {
         throw HttpError.badRequest(
             issues.length === 1 ? issues[0].message : `The template has ${issues.length} problems: ${issues[0].message}`,

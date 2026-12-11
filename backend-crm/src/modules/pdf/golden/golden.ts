@@ -9,6 +9,8 @@ import { assembleQuotationContext, sampleCustomValues, type QuotationSource, typ
 import { buildPdfRenderInput, getChosenFontFaceCss, getFontFaceCss } from '../document.js';
 import { DOCUMENT_VERSION, documentSchema, renderDocument, savedItemContentSchema, type PdfDocument, type RenderContext } from '../document/index.js';
 import { buildFieldRegistry, type CustomFieldMeta } from '../fieldRegistry.js';
+import { showRuleEvaluator } from '../showRules.js';
+import type { PdfContext } from '../pdf.types.js';
 import { SAMPLE_QUOTATION, SAMPLE_TOTAL_OPTIONS } from '../sampleContext.js';
 import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 
@@ -36,6 +38,8 @@ const PRODUCT_FIELDS: CustomFieldMeta[] = [
     { fieldKey: 'warranty', label: 'Warranty', fieldType: 'text' },
     { fieldKey: 'list_price', label: 'List Price', fieldType: 'amount' },
 ];
+/** The day date tests of show / hide rules count from (the sample quotation is dated 2026-11-05, valid until 2026-12-05). */
+const RULES_TODAY = '2026-11-20';
 const REGISTRY = buildFieldRegistry('QUOTATION', { record: CUSTOM_FIELDS, product: PRODUCT_FIELDS });
 /** `meta.generatedAt` is the print time; fixed so the hash doesn't change by the minute. */
 const GENERATED_AT = '09 Dec 2026, 10:00 AM';
@@ -215,7 +219,8 @@ export function renderGoldenOutputs(): GoldenOutput[] {
     for (const template of loadGoldenTemplates()) {
         for (const [record, source] of Object.entries(GOLDEN_CONTEXTS)) {
             const pdfDoc = printed(template.document);
-            const pdfInput = buildPdfRenderInput(pdfDoc, buildContext(source, pdfDoc), goldenAssetSrc, 'Golden');
+            const pdfCtx = buildContext(source, pdfDoc);
+            const pdfInput = buildPdfRenderInput(pdfDoc, pdfCtx, goldenAssetSrc, 'Golden', showRuleEvaluator(pdfCtx as unknown as PdfContext, REGISTRY.fields, RULES_TODAY));
             const chosenCss = getChosenFontFaceCss(pdfDoc.theme);
             const bare = (html: string | undefined) => (html === undefined ? html : without(without(html, fontCss, '/* fonts */'), chosenCss, '/* chosen fonts */'));
             outputs.push({ key: `${template.name}/${record}/pdf`, output: { ...pdfInput, html: bare(pdfInput.html), headerHtml: bare(pdfInput.headerHtml), footerHtml: bare(pdfInput.footerHtml) } });

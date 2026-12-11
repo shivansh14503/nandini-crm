@@ -3033,6 +3033,17 @@ flowchart LR
   no value. The record context keeps the unformatted dates and numbers beside its texts (`PdfContext.raw[<path>]`), so
   the renderer can re-format them (`getFieldText`); a field without a format prints exactly as before. The builder edits
   it with the shared `panel/FieldFormatFields.tsx`. Fields placed inside rich text don't take a format yet.
+- **Show / hide rules (CRM-420):** a section, a block, a Table block's row or column may carry `showWhen`
+  (`{ action: 'show' | 'hide', when: <condition group> }`): it prints only when the record matches, or unless it does.
+  The conditions are the shared condition engine's tree (§8 conditions core) on registry field paths
+  (`document/showRules.ts` maps field types to the engine's kinds: text, number, date, yes / no). The server checks
+  them against the registry on save (`pdf/showRules.ts` `showRuleIssues`, also for saved library items) and evaluates
+  them when it prints (`showRuleEvaluator`, handed to the renderer as `RenderOptions.shows`): text is tested as it
+  prints, amounts and dates from the context's `raw` values, date tests count from today on the business calendar
+  (so the PDF cache key of a template with rules includes the day). A ruled-out table column drops its cells and a
+  merged cell shrinks to the columns left; a row a merged cell runs down over always prints. The builder canvas draws
+  every part whatever its rule (the PDF pane shows the result); the rule is edited in a dialog with the shared
+  `ConditionBuilder` (`panel/ShowRuleField.tsx`) and marked in Layers. A rule without conditions does nothing.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

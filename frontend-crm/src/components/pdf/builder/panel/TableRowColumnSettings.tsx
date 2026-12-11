@@ -8,6 +8,7 @@ import type { TableProps } from '../canvas/tableDom';
 import { useBuilderEnv } from '../state/builderState';
 import { useTableEdit } from '../state/useTableEdit';
 import { Field, NumberInput, Segmented, SelectInput, SwitchRow, TextInput } from './controls';
+import { ShowRuleField } from './ShowRuleField';
 import { applyTableStyle, headingSx, hintSx, smallButtonSx, TableActionButtons, TableStyleFields, twoColumnsSx, type SetTableProps } from './tablePanelParts';
 
 /**
@@ -177,6 +178,22 @@ export function TableRowSettings({ blockId, props: p, cellId, place, set, disabl
                 </Field>
             )}
 
+            <Field label="Show / hide rule">
+                <ShowRuleField
+                    what="row"
+                    rule={row.showWhen}
+                    disabled={disabled}
+                    onChange={(next) =>
+                        set((pp) => {
+                            const target = findRow(pp, row.id);
+                            if (!target) return;
+                            if (next) target.showWhen = next;
+                            else delete target.showWhen;
+                        })
+                    }
+                />
+            </Field>
+
             <Typography sx={headingSx}>Row look</Typography>
             <TableStyleFields
                 style={row.style ?? {}}
@@ -242,6 +259,20 @@ export function TableColumnSettings({ blockId, props: p, cellId, place, set, dis
                 </Button>
             )}
             <Typography sx={hintSx}>Drag the lines between columns on the page to resize them, or the grip above a column to move it.</Typography>
+
+            <Field label="Show / hide rule" hint="A cell merged across columns shrinks to the columns that print.">
+                <ShowRuleField
+                    what="column"
+                    rule={column.showWhen}
+                    disabled={disabled}
+                    onChange={(next) =>
+                        setColumn((c) => {
+                            if (next) c.showWhen = next;
+                            else delete c.showWhen;
+                        })
+                    }
+                />
+            </Field>
 
             <Typography sx={headingSx}>Column look</Typography>
             <TableStyleFields

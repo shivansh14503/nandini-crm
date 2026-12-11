@@ -13,8 +13,10 @@ import UnfoldLessRoundedIcon from '@mui/icons-material/UnfoldLessRounded';
 import UnfoldMoreRoundedIcon from '@mui/icons-material/UnfoldMoreRounded';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
+import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import WebAssetOutlinedIcon from '@mui/icons-material/WebAssetOutlined';
-import { BANDS, BLOCK_LABELS, blockName, renderBlockContent, sectionName, type Band, type Block, type Column, type Section } from '@/lib/pdf-document';
+import { BANDS, BLOCK_LABELS, blockName, hasShowRule, renderBlockContent, sectionName, type Band, type Block, type Column, type Section, type ShowRule } from '@/lib/pdf-document';
+import { describeShowRule, useShowRuleFields } from './ShowRuleField';
 import { DragHandle } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { markOnCanvas, scrollCanvasTo, scrollInside } from '../canvas/canvasDom';
@@ -307,16 +309,30 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
                     canDuplicate
                     drag={{ setNodeRef: setDragRef, listeners, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
                     marks={
-                        block.hideIfEmpty ? (
-                            <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
-                                <VisibilityOffOutlinedIcon aria-label="Hides when empty" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: emptyNow ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-muted)' }} />
-                            </Tooltip>
-                        ) : undefined
+                        <>
+                            <RuleMark rule={block.showWhen} />
+                            {block.hideIfEmpty && (
+                                <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
+                                    <VisibilityOffOutlinedIcon aria-label="Hides when empty" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: emptyNow ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-muted)' }} />
+                                </Tooltip>
+                            )}
+                        </>
                     }
                 />
             </Box>
             {inner && <ColumnNodes columns={inner} ownerId={block.id} depth={depth + 1} />}
         </Box>
+    );
+}
+
+/** Marks a section or block that prints only for some records (its show / hide rule, in words on hover). */
+function RuleMark({ rule }: { rule: ShowRule | undefined }) {
+    const fields = useShowRuleFields();
+    if (!hasShowRule(rule)) return null;
+    return (
+        <Tooltip title={describeShowRule(rule, fields)} arrow>
+            <RuleRoundedIcon aria-label="Has a show / hide rule" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: 'var(--crm-text-blue-600)' }} />
+        </Tooltip>
     );
 }
 
@@ -422,6 +438,7 @@ function SectionNode({ section, band, index }: { section: Section; band: Band; i
                 name={section.name ?? ''}
                 canDuplicate
                 drag={{ setNodeRef: setDragRef, listeners, dragging: active?.source === 'canvas-section' && active.sectionId === section.id }}
+                marks={<RuleMark rule={section.showWhen} />}
                 dropHere={single && overColumn && Boolean(active) && !open}
             />
             {open && (single ? <BlockList column={section.columns[0]} depth={2} /> : section.columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} count={section.columns.length} ownerId={section.id} depth={2} />))}
