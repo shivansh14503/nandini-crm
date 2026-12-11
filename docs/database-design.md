@@ -283,6 +283,9 @@ backfill). Module `backend-crm/src/modules/security-groups`. Teams / branches re
 | `description` | NVARCHAR(MAX) NULL | Long text, no limit |
 | `parentId` | INT NULL FK → `SecurityGroups.id` (NO ACTION) | The group this one sits under; never a loop (`400 GROUP_CYCLE`). A group with sub-groups can't be deleted (`400 HAS_SUB_GROUPS`). Index `SecurityGroups_parentId_idx` |
 | `isActive` | BIT NOT NULL, default 1 | 0 = archived: keeps its members, grants nothing, and cuts off its sub-groups |
+| `isHelpdeskTeam` | BIT NOT NULL, default 0 | 1 = the group is a helpdesk team (SVC-01, migration `20270303090000_helpdesk_teams`; Admin › Service setup › Helpdesk Teams): tickets can sit with it (`Ticket.teamId`) |
+| `teamLeadId` | INT NULL | The team's lead (`Users.Id`); no FK (a second path to `Users` beside the members' cascade is refused by SQL Server), so a lead who no longer exists reads as none |
+| `teamEmail` | NVARCHAR(120) NULL | The team's support address, lower case; unique among teams (checked in code, `409 DUPLICATE_RECORD`) |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
 
 `SecurityGroupMembers`
@@ -627,10 +630,14 @@ Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assigned
 `contactId`, `contactNumber`, `contactEmail`, `ticketPriority`, `source`, `supportType`, `supportMode`,
 `natureOfCall` (name from `NatureOfCall`), `ticketStatus` (default `New`), `dueDate` (DATETIME), `problemReported`,
 `problemObserved`, `resolution`, `reasonForEscalatedCalls`, `rca`, `addDescription`, `accountAddress`, `leftJob`,
-`assignedTo`, `customDataJson`, audit/soft-delete.
+`assignedTo`, `teamId`, `customDataJson`, audit/soft-delete.
 
-Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`, scoped composites
-(`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
+`teamId` (INT NULL FK → `SecurityGroups.id`, NO ACTION; SVC-01, migration `20270303090000_helpdesk_teams`) is the
+helpdesk team the ticket is with. `assignedTo` stays NOT NULL and is `''` while the ticket waits in its team's queue
+with nobody on it (allowed only with a team). Deleting the group clears `teamId` in code first.
+
+Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`,
+`(teamId, assignedTo)`, scoped composites (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 
 **`OrganizationTallySerial`** (CRM-392, `opportunities/opportunity.tallySerials.ts`): an organization's Tally serials,
 stored from the line items of its Closed Won opportunities. `organizationId` → `Organization`, `serialNo`

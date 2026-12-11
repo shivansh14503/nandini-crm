@@ -30,6 +30,38 @@ interface Snapshot {
     teammates: Map<string, string[]>;
     /** Lower-cased username → everyone below them in Reports to (Admin › Users), at any depth; absent = nobody. */
     reports: Map<string, string[]>;
+    /** Lower-cased username → the active helpdesk teams (SecurityGroup ids) they are a member of and those they lead. */
+    helpdeskTeams: Map<string, HelpdeskTeamsOfUser>;
+}
+
+export interface HelpdeskTeamsOfUser {
+    member: number[];
+    lead: number[];
+}
+
+const NO_HELPDESK_TEAMS: HelpdeskTeamsOfUser = { member: [], lead: [] };
+
+/** Each user's helpdesk teams from the groups, their members and the users (id → username). Archived teams count for nobody. Pure. */
+export function helpdeskTeamsByUser(
+    groups: readonly { id: number; isActive: boolean; isHelpdeskTeam: boolean; teamLeadId: number | null }[],
+    members: readonly { groupId: number; username: string }[],
+    users: readonly { id: number; username: string }[],
+): Map<string, HelpdeskTeamsOfUser> {
+    const teams = new Map(groups.filter((g) => g.isActive && g.isHelpdeskTeam).map((g) => [g.id, g]));
+    const usernameOf = new Map(users.map((u) => [u.id, u.username]));
+    const out = new Map<string, HelpdeskTeamsOfUser>();
+    const entry = (username: string) => {
+        const key = username.trim().toLowerCase();
+        const found = out.get(key) ?? { member: [], lead: [] };
+        out.set(key, found);
+        return found;
+    };
+    for (const m of members) if (teams.has(m.groupId)) entry(m.username).member.push(m.groupId);
+    for (const team of teams.values()) {
+        const lead = team.teamLeadId === null ? undefined : usernameOf.get(team.teamLeadId);
+        if (lead) entry(lead).lead.push(team.id);
+    }
+    return out;
 }
 
 let snapshot: Snapshot | null = null;
@@ -59,7 +91,7 @@ async function load(): Promise<void> {
     const [roles, users, groups, members] = await Promise.all([
         prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true, exportRowLimit: true } }),
         prisma.user.findMany({ select: { id: true, role: true, username: true, reportsToId: true } }),
-        prisma.securityGroup.findMany({ select: { id: true, parentId: true, isActive: true } }),
+        prisma.securityGroup.findMany({ select: { id: true, parentId: true, isActive: true, isHelpdeskTeam: true, teamLeadId: true } }),
         prisma.securityGroupMember.findMany({ select: { groupId: true, user: { select: { username: true } } } }),
     ]);
     snapshot = {
@@ -71,6 +103,11 @@ async function load(): Promise<void> {
             members.map((m) => ({ groupId: m.groupId, username: m.user.username })),
         ),
         reports: reportsByManager(users),
+        helpdeskTeams: helpdeskTeamsByUser(
+            groups,
+            members.map((m) => ({ groupId: m.groupId, username: m.user.username })),
+            users,
+        ),
     };
 }
 
@@ -127,6 +164,11 @@ export function reportsOf(username: string): string[] {
     return snapshot?.reports.get(username.trim().toLowerCase()) ?? [];
 }
 
+/** The active helpdesk teams `username` is a member of and those they lead (SVC-01); none before the snapshot loads. */
+export function helpdeskTeamsOf(username: string): HelpdeskTeamsOfUser {
+    return snapshot?.helpdeskTeams.get(username.trim().toLowerCase()) ?? NO_HELPDESK_TEAMS;
+}
+
 /**
  * Names of the roles that hold `area` (any admin area when left out), for "notify the admins" queries. Before the
  * snapshot loads: the admin roles of old (full admins).
@@ -147,6 +189,7 @@ export function setSnapshotForTests(
     userRoles: [number, string][] = [],
     teammates: [string, string[]][] = [],
     reports: [string, string[]][] = [],
+    helpdeskTeams: [string, HelpdeskTeamsOfUser][] = [],
 ): void {
     snapshot = roles
         ? {
@@ -166,6 +209,7 @@ export function setSnapshotForTests(
               userRoles: new Map(userRoles),
               teammates: new Map(teammates.map(([user, names]) => [user.toLowerCase(), names])),
               reports: new Map(reports.map(([user, names]) => [user.toLowerCase(), names])),
+              helpdeskTeams: new Map(helpdeskTeams.map(([user, teams]) => [user.toLowerCase(), teams])),
           }
         : null;
 }

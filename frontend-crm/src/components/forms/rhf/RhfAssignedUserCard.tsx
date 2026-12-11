@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Box, Chip, IconButton, Tooltip, Typography } from '@mui/material';
+import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import { useFormContext, useWatch, type FieldPath, type FieldValues, type PathValue } from 'react-hook-form';
 import { FormField } from '../FormField';
@@ -25,6 +26,10 @@ export interface RhfAssignedUserCardProps<T extends FieldValues> {
     onValueChange?: (username: string) => void;
     /** Width token (default: the shared picker-field width, like every field that opens a lookup modal). */
     fieldSize?: FieldSize;
+    /** Shows an "Unassign" button that empties the field (a ticket left in its helpdesk team's queue). */
+    clearable?: boolean;
+    /** The card's second line while nobody is assigned (default "No user assigned"). */
+    emptyText?: string;
 }
 
 /**
@@ -39,6 +44,8 @@ export function RhfAssignedUserCard<T extends FieldValues>({
     hint,
     onValueChange,
     fieldSize = LOOKUP_FIELD_SIZE,
+    clearable,
+    emptyText = 'No user assigned',
 }: RhfAssignedUserCardProps<T>) {
     const { control, setValue } = useFormContext<T>();
     const assignedUsername = (useWatch({ control, name }) as string | undefined) || '';
@@ -54,7 +61,7 @@ export function RhfAssignedUserCard<T extends FieldValues>({
         ? `${user.role} • ${user.department}`
         : assignedUsername
           ? 'Not in user directory'
-          : 'No user assigned';
+          : emptyText;
 
     // Out of office / on leave: still assignable, but the person picking sees it.
     const away = userAwayStatus(user, today);
@@ -115,6 +122,23 @@ export function RhfAssignedUserCard<T extends FieldValues>({
                             variant="outlined"
                             sx={{ fontSize: '0.7rem', height: 22, borderColor: 'var(--mui-palette-border-strong)', color: 'var(--crm-slate-600)', backgroundColor: 'var(--mui-palette-background-subtle)', fontWeight: 500 }}
                         />
+                    )}
+                    {!isView && clearable && assignedUsername && (
+                        <Tooltip title="Unassign">
+                            <IconButton
+                                size="small"
+                                aria-label="Unassign"
+                                onClick={() => handleSelect('')}
+                                sx={{
+                                    color: 'var(--mui-palette-text-secondary)',
+                                    width: 28,
+                                    height: 28,
+                                    '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' },
+                                }}
+                            >
+                                <PersonOffOutlinedIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                        </Tooltip>
                     )}
                     {!isView && (
                         <Tooltip title="Change assigned user">

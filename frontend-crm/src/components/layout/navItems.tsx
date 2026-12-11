@@ -30,7 +30,7 @@ export interface NavGroup {
 
 /**
  * Main navigation: navbar pills on wide screens, the menu drawer on phones and tablets. Only pages that exist are
- * listed: SLA Policies, Helpdesk Teams, Categories and Stock Movements come back with their pages (admin
+ * listed: SLA Policies, Categories and Stock Movements come back with their pages (admin
  * plan in docs/build-plan.md, Phase 19).
  */
 export const NAV_ITEMS: readonly NavGroup[] = [
@@ -61,6 +61,7 @@ export const NAV_ITEMS: readonly NavGroup[] = [
             { label: 'Tickets', href: ROUTES.TICKETS, module: 'tickets' },
             { label: 'Contracts', href: ROUTES.CONTRACTS, module: 'contracts' },
             { label: 'Development Projects', href: ROUTES.DEVELOPMENT_PROJECTS, module: 'development-projects' },
+            { label: 'Helpdesk Teams', href: ROUTES.ADMIN_HELPDESK_TEAMS, adminArea: 'service' },
         ],
     },
     {

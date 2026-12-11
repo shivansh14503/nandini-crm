@@ -25,6 +25,8 @@ import {
 } from '@/types/ticket.types';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
+import type { HelpdeskTeamOption } from '@/types/helpdeskTeam.types';
+import { TicketTeamField } from './TicketTeamField';
 import { ticketService } from '@/services';
 import { useTicket } from '@/hooks/queries/useTickets';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
@@ -83,6 +85,8 @@ export const DEFAULT_TICKET_FORM: TicketFormData = {
     resolution: '',
     reasonForEscalatedCalls: '',
     assignedTo: '',
+    team: '',
+    teamId: null,
     cloudFlag: false,
     natureOfCall: '',
     accountAddress: '',
@@ -131,6 +135,8 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         defaultValues: { ...DEFAULT_TICKET_FORM, ...initialData },
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
         assigneeField: 'assignedTo',
+        // A ticket waiting in a helpdesk team's queue needs nobody assigned yet.
+        relaxedFields: (values) => (values.teamId ? ['assignedTo'] : []),
     });
 
     const { reset, getValues, setValue, control, formState } = methods;
@@ -139,6 +145,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
     const organizationName = useWatch({ control, name: 'organizationName' });
 
     const contactName = useWatch({ control, name: 'contact' });
+    const teamId = useWatch({ control, name: 'teamId' });
     const editable = mode !== 'view';
     const queryClient = useQueryClient();
 
@@ -263,6 +270,13 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         const suggested = NATURE_PRIORITY_TO_TICKET_PRIORITY[item.priority];
         autoPriorityRef.current = suggested;
         setValue('ticketPriority', suggested, touch);
+    };
+
+    // ── Helpdesk team ────────────────────────────────────────────────────────
+    // A new ticket sent to a team waits in its queue, unless the user already named who takes it.
+    const assigneePickedRef = useRef(false);
+    const handleTeamPicked = (team: HelpdeskTeamOption | null) => {
+        if (team && mode === 'create' && !assigneePickedRef.current) setValue('assignedTo', '', { shouldValidate: true });
     };
 
     const submit = createSubmitHandler(async (values) => {
@@ -397,7 +411,18 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
 
                             {/* ── Scheduling & ownership ── */}
                             <RhfDateTimeField<TicketFormData> dateName="dueDate" label="Due Date" required combined />
-                            <RhfAssignedUserCard<TicketFormData> name="assignedTo" label="Assigned to" required roleBadge="Primary Rep" />
+                            <TicketTeamField onTeamChange={handleTeamPicked} />
+                            <RhfAssignedUserCard<TicketFormData>
+                                name="assignedTo"
+                                label="Assigned to"
+                                required={!teamId}
+                                roleBadge="Primary Rep"
+                                clearable={Boolean(teamId)}
+                                emptyText={teamId ? 'Waiting in the team’s queue' : undefined}
+                                onValueChange={() => {
+                                    assigneePickedRef.current = true;
+                                }}
+                            />
                             <FormGridItem>
                                 <RhfTextField<TicketFormData>
                                     name="accountAddress"

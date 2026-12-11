@@ -133,11 +133,20 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 },
             },
             {
+                id: 'team',
+                label: 'HELPDESK TEAM',
+                sortable: true,
+                minWidth: 140,
+                render: (t) => <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>{t.team || '-'}</Typography>,
+            },
+            {
                 id: 'assignedTo',
                 label: 'ASSIGNED TO',
                 sortable: true,
                 minWidth: 140,
-                render: (t) => <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>{assigneeName(t.assignedTo) || '-'}</Typography>,
+                render: (t) => (
+                    <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>{assigneeName(t.assignedTo) || (t.teamId ? 'Unassigned' : '-')}</Typography>
+                ),
             },
         ],
         [now, showNumber, openRecord, newTab]

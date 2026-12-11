@@ -5705,3 +5705,25 @@ Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
 - **Forms.** `DiscountPolicyHint` above the line items of the quotation and opportunity forms tells the user their
   limits and what happens over them (`GET /api/discount-policy/mine`).
 
+### 8.45 Helpdesk teams and queues (SVC-01, CRM-435)
+
+A helpdesk team is a **Security Group marked as a team** (`SecurityGroups.isHelpdeskTeam`), so access and assignment
+read one membership: members are set on Admin › Security Groups, the team's lead and support address on Admin ›
+Service setup › Helpdesk Teams (`/admin/helpdesk-teams`; api-plan §2.29). Teams work the company's business hours
+(§8.21); a team has no hours of its own. Code: `modules/helpdesk-teams`.
+
+- **A ticket's team.** `Ticket.teamId` (form field **Helpdesk Team**, key `team` = the team's name, `teamId` saved).
+  A ticket with a team may have nobody assigned: `assignedTo` is `''` and the ticket waits in the team's **queue**.
+  Without a team, Assigned to is required as before (a new ticket without either goes to its creator). On a new
+  ticket, picking a team empties the pre-filled Assigned to unless the user already picked a person; the card's
+  Unassign button puts a ticket back in the queue. The assignee doesn't have to be a member of the team.
+- **Access** (`helpdeskTeam.access.ts`, on top of the role's own rule and never for a role without the action): a
+  team's **members** view and edit the tickets waiting in its queue; its **lead** views and edits every ticket of the
+  team. Delete keeps the role's rule. Applied on the ticket list (`ticketScopeSql`), a ticket's read and its edit.
+  Related lists, reports, exports and mass actions still use the role's rule alone. The teams of each user are part
+  of the access snapshot (`roleRegistry.helpdeskTeamsOf`), refreshed by every group or team write.
+- **Queue view.** The Tickets list tab **Unassigned in my teams** (pill `team_queue`), shown to people who are in or
+  lead a team. The Helpdesk Team column filters and sorts by the team's name.
+- **Guards.** A team can't be removed, and its group can't be archived or deleted, while open tickets wait in its
+  queue (`400 TEAM_QUEUE_NOT_EMPTY`): they would be left where nobody sees them. Deleting the group clears the team
+  from its other tickets. Team changes are audited on the group (`SecurityGroup UPDATE`).
