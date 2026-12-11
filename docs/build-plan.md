@@ -1573,7 +1573,10 @@ Phase 7, lifecycle:
       contract manager fields in the builder; line items, totals and terms blocks are quotation-only (CRM-433,
       2026-12-11; system design §6).
 
-Still to do in Phase 7: bookmarks, title and author in the PDF.
+- [x] **PDF properties and bookmarks**: title, author and subject in every PDF (template texts with fields, else
+      the module default), and Title blocks can be PDF bookmarks (CRM-434, 2026-12-11; system design §6).
+
+Phase 7 is complete (2026-12-11).
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)
 

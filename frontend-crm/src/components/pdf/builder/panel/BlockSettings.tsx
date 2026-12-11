@@ -1077,6 +1077,13 @@ export function BlockSettings({ block }: { block: Block }) {
                             ariaLabel="Title size"
                         />
                     </Field>
+                    <SwitchRow
+                        label="PDF bookmark"
+                        hint="Listed in the bookmarks sidebar of PDF viewers, nested by size (Large above Medium above Small). Only titles in the body."
+                        checked={block.props.bookmark === true}
+                        onChange={(on) => set(((pp: BlockOf<'title'>['props']) => void (on ? (pp.bookmark = true) : delete pp.bookmark)) as never)}
+                        disabled={disabled}
+                    />
                     <TextLike block={block} />
                 </>
             );

@@ -33,9 +33,8 @@ async function embeddable(dataUri: string): Promise<{ kind: 'png' | 'jpg'; bytes
     return { kind: 'png', bytes: await sharp(bytes).png().toBuffer() };
 }
 
-/** The PDF with the letterhead drawn behind the content, stretched to each page. */
-export async function applyLetterhead(pdf: Buffer, letterhead: LetterheadImage): Promise<Buffer> {
-    const doc = await PDFDocument.load(pdf);
+/** Draws the letterhead behind the content, stretched to each page. */
+export async function drawLetterhead(doc: PDFDocument, letterhead: LetterheadImage): Promise<void> {
     const { kind, bytes } = await embeddable(letterhead.dataUri);
     const image = kind === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
     const pages = letterhead.pages === 'first' ? doc.getPages().slice(0, 1) : doc.getPages();
@@ -48,5 +47,4 @@ export async function applyLetterhead(pdf: Buffer, letterhead: LetterheadImage):
         if (contents instanceof PDFArray) contents.insert(0, doc.context.register(stream));
         else page.node.addContentStream(doc.context.register(stream));
     }
-    return Buffer.from(await doc.save({ useObjectStreams: false }));
 }

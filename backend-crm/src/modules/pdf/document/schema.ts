@@ -450,7 +450,12 @@ export function tableIssues(props: TableGridProps): string[] {
     return issues;
 }
 
-const titleBlock = z.object({ ...blockBase, type: z.literal('title'), props: z.object({ content: richTextSchema, level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }) });
+const titleBlock = z.object({
+    ...blockBase,
+    type: z.literal('title'),
+    /** `bookmark`: listed in the PDF's bookmarks (outline) at its level (CRM-434). */
+    props: z.object({ content: richTextSchema, level: z.union([z.literal(1), z.literal(2), z.literal(3)]), bookmark: z.boolean().optional() }),
+});
 const textBlock = z.object({ ...blockBase, type: z.literal('text'), props: z.object({ content: richTextSchema }) });
 const imageBlock = z.object({
     ...blockBase,
@@ -817,6 +822,10 @@ export const themeSchema = z.object({
             showWhen: showRuleSchema.optional(),
         })
         .optional(),
+    /** PDF document properties, each a text with `{path}` fields; unset = the module's default (CRM-434, pdfInfo.ts). */
+    pdfInfo: z
+        .object({ title: z.string().trim().max(300).optional(), author: z.string().trim().max(300).optional(), subject: z.string().trim().max(300).optional() })
+        .optional(),
     companyName: shortText(200),
     companyAddress: shortText(1000),
     companyPhone: shortText(100),
@@ -895,6 +904,12 @@ export function validateDocumentRefs(doc: PdfDocument, refs: RegistryRefs): Docu
             return issues;
         }),
     );
+    for (const key of ['title', 'author', 'subject'] as const) {
+        for (const path of codeFieldPaths(doc.theme.pdfInfo?.[key] ?? '')) {
+            const type = refs.fieldTypes.get(path);
+            if (!type || type === 'image') issues.push({ path: ['theme', 'pdfInfo', key], message: `PDF ${key}: ${type ? `"${path}" is an image.` : `unknown field "${path}".`}` });
+        }
+    }
     // A first-page-only header prints in the body, where Chromium can't fill in page numbers.
     if (doc.page.headerOn === 'firstPage') {
         doc.header.forEach((section, si) =>

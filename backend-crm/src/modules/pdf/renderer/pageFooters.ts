@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFRef } from 'pdf-lib';
 import type { PdfRenderInput } from './PdfRenderer.js';
 
 /**
@@ -27,8 +27,26 @@ export async function swapPages(main: Uint8Array, swaps: { index: number; pdf: U
         const other = await PDFDocument.load(swap.pdf);
         if (other.getPageCount() !== doc.getPageCount()) return null;
         const [page] = await doc.copyPages(other, [swap.index]);
+        const replaced = doc.getPage(swap.index).ref;
         doc.removePage(swap.index);
         doc.insertPage(swap.index, page);
+        pointOutlineAt(doc, replaced, page.ref);
     }
     return Buffer.from(await doc.save({ useObjectStreams: false }));
+}
+
+/** Bookmarks (CRM-434) that led to a replaced page lead to the page that took its place. */
+function pointOutlineAt(doc: PDFDocument, from: PDFRef, to: PDFRef): void {
+    const retarget = (dest: unknown) => {
+        if (dest instanceof PDFArray && dest.get(0) === from) dest.set(0, to);
+    };
+    const visit = (item: PDFDict | undefined) => {
+        for (let node = item; node; node = node.lookupMaybe(PDFName.of('Next'), PDFDict)) {
+            retarget(node.lookup(PDFName.of('Dest')));
+            const action = node.lookupMaybe(PDFName.of('A'), PDFDict);
+            if (action) retarget(action.lookup(PDFName.of('D')));
+            visit(node.lookupMaybe(PDFName.of('First'), PDFDict));
+        }
+    };
+    visit(doc.catalog.lookupMaybe(PDFName.of('Outlines'), PDFDict)?.lookupMaybe(PDFName.of('First'), PDFDict));
 }

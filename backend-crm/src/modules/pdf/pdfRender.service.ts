@@ -9,9 +9,10 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { collectDocumentAssetKeys, collectRecordAssetKeys, DOCUMENT_VERSION, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
+import { collectDocumentAssetKeys, collectRecordAssetKeys, DOCUMENT_VERSION, pdfInfoOf, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
 import { showRuleEvaluator } from './showRules.js';
-import { applyLetterhead, letterheadOf } from './letterhead.js';
+import { finishPdf } from './finishPdf.js';
+import { letterheadOf } from './letterhead.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type PdfCustomFields } from './fieldRegistry.js';
@@ -81,14 +82,15 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
     return { input, assets };
 }
 
-async function renderToPdf(document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], documentAssets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
+/** `fallbackTitle`: the page title when the document properties give none (the file name, or "Preview"). */
+async function renderToPdf(module: PdfModule, document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], documentAssets: Record<string, string>, fallbackTitle: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
     // Images the record picks (its sales person's signature, CRM-428) load once the context says which.
     const recordKeys = collectRecordAssetKeys(document, context).filter((key) => !(key in documentAssets));
     const assets = recordKeys.length ? { ...documentAssets, ...(await pdfAssetService.loadDataUris(recordKeys)) } : documentAssets;
     const assetSrc = (key: string) => assets[key] ?? null;
-    const pdf = await getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, assetSrc, title, showRuleEvaluator(context, fields)), meta });
-    const letterhead = letterheadOf(document, assetSrc);
-    return letterhead ? applyLetterhead(pdf, letterhead) : pdf;
+    const info = pdfInfoOf(document, module, context);
+    const pdf = await getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, assetSrc, info.title ?? fallbackTitle, showRuleEvaluator(context, fields)), meta });
+    return finishPdf(pdf, { letterhead: letterheadOf(document, assetSrc), info });
 }
 
 // ─── Redis cache (optional, fail-open) ──────────────────────────────────────────
@@ -154,7 +156,7 @@ export const pdfRenderService = {
         } else {
             const { input, assets } = await prepareInput(module, document, user, customFields, formats, companyLogo.dataUri);
             const context = await adapter.buildContext(recordId, input);
-            buffer = await renderToPdf(document, context, input.registry.fields, assets, meta.fileBaseName, { templateId: row.id, recordId });
+            buffer = await renderToPdf(module, document, context, input.registry.fields, assets, meta.fileBaseName, { templateId: row.id, recordId });
             await cacheSet(cacheKey, buffer);
         }
 
@@ -180,7 +182,7 @@ export const pdfRenderService = {
         const printed = withCompanyLogo(withIssuerBranding(document, meta?.branding), companyLogo.dataUri);
         const { input, assets } = await prepareInput(module, printed, user, customFields, formats, companyLogo.dataUri);
         const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input, sample);
-        return renderToPdf(printed, context, input.registry.fields, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
+        return renderToPdf(module, printed, context, input.registry.fields, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
     },
 
     /**

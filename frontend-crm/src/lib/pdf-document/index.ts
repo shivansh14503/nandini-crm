@@ -19,3 +19,4 @@ export * from './formattedText';
 export * from './codes';
 export * from './locks';
 export * from './synced';
+export * from './pdfInfo';

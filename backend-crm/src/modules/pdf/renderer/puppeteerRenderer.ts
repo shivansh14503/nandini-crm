@@ -147,6 +147,7 @@ class PuppeteerPdfRenderer implements PdfRenderer {
                                 left: `${margins.left}mm`,
                             },
                             preferCSSPageSize: false,
+                            outline: input.outline ?? false,
                             timeout,
                         });
                     let buffer: Buffer = Buffer.from(await print(input.footerHtml));
