@@ -14,6 +14,8 @@ import {
     DialogTitle,
     Divider,
     IconButton,
+    MenuItem,
+    Select,
     Skeleton,
     TextField,
     ToggleButton,
@@ -51,7 +53,7 @@ import {
 import { blankDocument, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
 import { ApiClientError } from '@/services/apiClient';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
-import type { PdfFieldRegistry, PdfModule, PdfRenderContext, PdfTemplate } from '@/types/pdfTemplate.types';
+import { PDF_SAMPLES, type PdfFieldRegistry, type PdfModule, type PdfRenderContext, type PdfSampleKey, type PdfTemplate } from '@/types/pdfTemplate.types';
 import { errorMessage, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { StatusChip } from '../admin/PdfTemplateChips';
 import { PdfTemplateHistoryDrawer } from '../admin/PdfTemplateHistoryDrawer';
@@ -63,6 +65,7 @@ import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
 import { isTyping } from './state/keyboard';
 import { PdfPane } from './PdfPane';
+import { PreflightButton } from './PreflightButton';
 import { useMoveKeys } from './state/useMoveKeys';
 import { useSelectionKeys } from './state/useSelectionKeys';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
@@ -113,7 +116,8 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
     const pdfModule = templateQuery.data?.module ?? newModule;
     const fieldsQuery = usePdfFields(pdfModule);
     const [record, setRecord] = useState<PickedRecord | null>(null);
-    const contextQuery = usePdfContext(pdfModule, record?.id);
+    const [sample, setSample] = useState<PdfSampleKey>('standard');
+    const contextQuery = usePdfContext(pdfModule, record?.id, sample);
 
     // Full-page error only when something the builder needs never loaded. A failed background refetch keeps the cached
     // data, so the builder (and its unsaved draft) stays mounted with a warning above it instead.
@@ -187,6 +191,8 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
                 contextLoading={contextQuery.isFetching}
                 record={record}
                 onRecordChange={setRecord}
+                sample={sample}
+                onSampleChange={setSample}
             />
         </>
     );
@@ -204,6 +210,9 @@ interface ShellProps {
     contextLoading: boolean;
     record: PickedRecord | null;
     onRecordChange: (record: PickedRecord | null) => void;
+    /** The sample record drawn while no record is picked. */
+    sample: PdfSampleKey;
+    onSampleChange: (sample: PdfSampleKey) => void;
 }
 
 function BuilderShell(props: ShellProps) {
@@ -280,7 +289,7 @@ function BuilderShell(props: ShellProps) {
 
 // ─── Layout: top bar, panel, canvas, save flow ──────────────────────────────────
 
-function BuilderLayout({ module, template, initialMeta, contextLoading, record, onRecordChange, notify }: ShellProps & { notify: (m: string, s?: Severity) => void }) {
+function BuilderLayout({ module, template, initialMeta, contextLoading, record, onRecordChange, sample, onSampleChange, notify }: ShellProps & { notify: (m: string, s?: Severity) => void }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const { doc, select, undo, redo, canUndo, canRedo, reset } = useBuilder();
@@ -519,6 +528,24 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                         Record
                     </ToggleButton>
                 </ToggleButtonGroup>
+                {!record && (
+                    <Tooltip title="Which sample quotation the page and the PDF are drawn with: the standard one, or an edge case the template must cope with" arrow placement="top">
+                        <Select
+                            size="small"
+                            value={sample}
+                            onChange={(e) => onSampleChange(e.target.value as PdfSampleKey)}
+                            inputProps={{ 'aria-label': 'Sample record' }}
+                            renderValue={(value) => PDF_SAMPLES.find((s) => s.key === value)?.label.replace(/ \(.*$/, '')}
+                            sx={{ width: 150, height: 34, fontSize: '0.76rem', borderRadius: '8px', backgroundColor: 'var(--mui-palette-background-paper)' }}
+                        >
+                            {PDF_SAMPLES.map((s) => (
+                                <MenuItem key={s.key} value={s.key} sx={{ fontSize: '0.82rem' }}>
+                                    {s.label}
+                                </MenuItem>
+                            ))}
+                        </Select>
+                    </Tooltip>
+                )}
                 <Box sx={{ width: 230 }}>
                     <QuotationPicker value={record} onChange={onRecordChange} />
                 </Box>
@@ -531,6 +558,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                         </Button>
                     </Tooltip>
                 )}
+                <PreflightButton />
                 <Tooltip title={pdfOpen ? 'Close the PDF pane' : 'The real PDF beside the page, unsaved changes included'} arrow>
                     <Button
                         variant="outlined"
@@ -624,7 +652,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
             >
                 <LeftPanel meta={meta} onMetaChange={(patch) => setMeta((m) => ({ ...m, ...patch }))} isNew={isNew} isCurrentDefault={Boolean(template?.isDefault)} />
                 <Canvas zoom={zoom} />
-                {pdfOpen && <PdfPane module={module} recordId={record?.id} recordLabel={record ? record.label : 'Sample data'} onClose={() => setPdfOpen(false)} />}
+                {pdfOpen && <PdfPane module={module} recordId={record?.id} sample={sample} recordLabel={record ? record.label : (PDF_SAMPLES.find((s) => s.key === sample)?.label ?? 'Sample data')} onClose={() => setPdfOpen(false)} />}
             </Box>
 
             {/* Publish */}

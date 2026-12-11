@@ -4,7 +4,7 @@ import type { DisplayFormats } from '../../company-formats/core/displayFormats.j
 import type { CustomFieldMeta } from '../fieldRegistry.js';
 import type { IssuerBranding } from '../document/branding.js';
 import type { Theme } from '../document/schema.js';
-import type { PdfContext, PdfFieldRegistry } from '../pdf.types.js';
+import type { PdfContext, PdfFieldRegistry, PdfSampleKey } from '../pdf.types.js';
 
 /** What every module's context builder receives (resolved by pdfRender.service). */
 export interface ContextBuildInput {
@@ -46,5 +46,5 @@ export interface PdfModuleAdapter {
     /** 404 when the record is missing or soft-deleted; 403 when `user` may not access it (row-level access). */
     loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta>;
     buildContext(recordId: string, input: ContextBuildInput): Promise<PdfContext>;
-    buildSampleContext(input: ContextBuildInput): PdfContext;
+    buildSampleContext(input: ContextBuildInput, sample?: PdfSampleKey): PdfContext;
 }

@@ -29,6 +29,16 @@ export type PdfFieldGroup =
 
 export type PdfFieldType = 'text' | 'date' | 'currency' | 'number' | 'multiline' | 'boolean' | 'image';
 
+/** The sample records a template can be previewed with (CRM-421); the server builds them. */
+export const PDF_SAMPLES = [
+    { key: 'standard', label: 'Standard sample' },
+    { key: 'long', label: 'Long (40 lines, several pages)' },
+    { key: 'foreign', label: 'Foreign currency (USD, no GST)' },
+    { key: 'noBank', label: 'No bank or company details' },
+    { key: 'sparse', label: 'Almost empty' },
+] as const;
+export type PdfSampleKey = (typeof PDF_SAMPLES)[number]['key'];
+
 export interface PdfFieldDefinition {
     key: string;
     path: string;

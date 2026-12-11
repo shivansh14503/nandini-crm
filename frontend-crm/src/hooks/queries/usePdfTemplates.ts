@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import type { SavedItemContent } from '@/lib/pdf-document';
 import type { PdfDocument } from '@/lib/pdf-document';
-import type { PdfModule, PdfTemplate, PdfTemplateCreateInput, PdfTemplatePublishInput, PdfTemplateUpdateInput } from '@/types/pdfTemplate.types';
+import type { PdfModule, PdfSampleKey, PdfTemplate, PdfTemplateCreateInput, PdfTemplatePublishInput, PdfTemplateUpdateInput } from '@/types/pdfTemplate.types';
 import { queryKeys } from './queryKeys';
 
 const keys = queryKeys.pdfTemplates;
@@ -36,7 +36,7 @@ export function usePdfTemplatePreview(template: PdfTemplate | undefined, draft =
     const document = template ? ((draft ? template.draft : null) ?? template.document) : undefined;
     return useQuery({
         queryKey: keys.preview(template?.id ?? '', `${template?.updatedAt ?? ''}:${draft && template?.draft ? 'draft' : 'published'}`),
-        queryFn: ({ signal }) => pdfTemplateService.previewPdf((template as PdfTemplate).module, document as NonNullable<typeof document>, undefined, signal),
+        queryFn: ({ signal }) => pdfTemplateService.previewPdf((template as PdfTemplate).module, document as NonNullable<typeof document>, undefined, 'standard', signal),
         enabled: Boolean(template),
         staleTime: TEMPLATE_STALE_MS,
     });
@@ -61,7 +61,7 @@ export function usePdfTemplateVersion(id: string | undefined, versionNo: number 
 export function usePdfDocumentPreview(module: PdfModule, id: string, which: string, document: PdfDocument | undefined) {
     return useQuery({
         queryKey: keys.versionPreview(id, which),
-        queryFn: ({ signal }) => pdfTemplateService.previewPdf(module, document as PdfDocument, undefined, signal),
+        queryFn: ({ signal }) => pdfTemplateService.previewPdf(module, document as PdfDocument, undefined, 'standard', signal),
         enabled: Boolean(document),
         staleTime: Infinity,
         gcTime: 5 * 60 * 1000,
@@ -85,10 +85,10 @@ export function usePdfFields(module: PdfModule) {
 }
 
 /** Context the builder canvas renders with: a real quotation when `recordId` is set, else sample data. */
-export function usePdfContext(module: PdfModule, recordId: string | undefined) {
+export function usePdfContext(module: PdfModule, recordId: string | undefined, sample: PdfSampleKey) {
     return useQuery({
-        queryKey: keys.context(module, recordId ?? ''),
-        queryFn: () => pdfTemplateService.context(module, recordId),
+        queryKey: keys.context(module, recordId ?? `sample:${sample}`),
+        queryFn: () => pdfTemplateService.context(module, recordId, sample),
         staleTime: TEMPLATE_STALE_MS,
         placeholderData: (previous) => previous,
     });

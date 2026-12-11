@@ -3,15 +3,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DISPLAY_FORMATS } from '../../company-formats/core/displayFormats.js';
-import { lineItemAmounts, lineItemTotals, type LineItemTotalsOptions } from '../../shared/lineItemMath.js';
 import type { ContextBuildInput } from '../contexts/contextTypes.js';
-import { assembleQuotationContext, sampleCustomValues, type QuotationSource, type QuotationSourceLineItem } from '../contexts/quotationContext.js';
+import { assembleQuotationContext, sampleCustomValues, type QuotationSource } from '../contexts/quotationContext.js';
 import { buildPdfRenderInput, getChosenFontFaceCss, getFontFaceCss } from '../document.js';
 import { DOCUMENT_VERSION, documentSchema, renderDocument, savedItemContentSchema, type PdfDocument, type RenderContext } from '../document/index.js';
 import { buildFieldRegistry, type CustomFieldMeta } from '../fieldRegistry.js';
 import { showRuleEvaluator } from '../showRules.js';
 import type { PdfContext } from '../pdf.types.js';
-import { SAMPLE_QUOTATION, SAMPLE_TOTAL_OPTIONS } from '../sampleContext.js';
+import { SAMPLE_QUOTATION, sampleQuotationSource } from '../sampleContext.js';
 import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 
 /**
@@ -52,84 +51,20 @@ const fieldLabel = (fieldPath: string): string => REGISTRY.fields.find((f) => f.
 
 // ─── Records ────────────────────────────────────────────────────────────────────
 
-type SourceWithoutTotals = Omit<QuotationSource, 'totals'>;
-
-const withTotals = (source: SourceWithoutTotals, options: Required<Pick<LineItemTotalsOptions, 'lumpSumDiscount' | 'roundOff' | 'gstType'>>): QuotationSource => ({
-    ...source,
-    totals: { ...lineItemTotals(source.lineItems, options), lumpSumDiscount: options.lumpSumDiscount ?? 0, roundOff: options.roundOff ?? true, gstType: options.gstType ?? null },
-});
-
-const TAX_RATES = ['18%', '12%', '5%', '28%'];
-
-/** 40 lines: long enough to run over several pages, with discounts, mixed GST rates, long descriptions and notes. */
-function multiPageLines(): QuotationSourceLineItem[] {
-    return Array.from({ length: 40 }, (_, i) => {
-        const base = SAMPLE_QUOTATION.lineItems[i % SAMPLE_QUOTATION.lineItems.length];
-        const quantity = (i % 5) + 1;
-        const discount = i % 4 === 0 ? 10 : 0;
-        const description =
-            i % 7 === 0
-                ? `${base.description}. Includes delivery, unpacking, rack mounting, cable dressing, labelling of every port and a one-hour walkthrough for the customer's IT team.\nSecond line of the description.`
-                : base.description;
-        return {
-            product: base.product,
-            productName: `${base.productName} #${i + 1}`,
-            description,
-            note: i % 6 === 0 ? `Note for line ${i + 1}` : '',
-            quantity,
-            rate: base.rate,
-            discount,
-            discountType: 'percentage',
-            taxRate: TAX_RATES[i % TAX_RATES.length],
-            ...lineItemAmounts({ quantity, rate: base.rate, discount, discountType: 'percentage' }),
-        };
-    });
-}
-
-const SAMPLE_SOURCE: SourceWithoutTotals = {
+const SAMPLE_SOURCE: Omit<QuotationSource, 'totals'> = {
     ...SAMPLE_QUOTATION,
     // The first two products fill the product custom fields; the service leaves them empty.
     lineItems: SAMPLE_QUOTATION.lineItems.map((item, i) => (item.product ? { ...item, product: { ...item.product, customValues: i < 2 ? { warranty: `${i + 1} year onsite`, list_price: 41000 - i * 27000 } : {} } } : item)),
     customValues: sampleCustomValues(CUSTOM_FIELDS),
 };
 
-/** The records every template is rendered against. Add one only together with an --update of expected.json. */
+/** The records every template is rendered against: the preview samples. Add one only together with an --update of expected.json. */
 export const GOLDEN_CONTEXTS: Record<string, QuotationSource> = {
-    /** The template preview's sample quotation (CGST + SGST, lump sum, rounded off, two bank accounts). */
-    sample: withTotals(SAMPLE_SOURCE, SAMPLE_TOTAL_OPTIONS),
-    /** 40 lines over several pages, mixed GST rates, inter-state (IGST), no lump sum, no round off. */
-    multiPage: withTotals({ ...SAMPLE_SOURCE, lineItems: multiPageLines() }, { lumpSumDiscount: 0, roundOff: false, gstType: 'IGST' }),
-    /** A foreign-currency quotation (amounts in USD, the rate printed). */
-    usd: withTotals({ ...SAMPLE_SOURCE, currency: 'USD', exchangeRate: 84.25 }, SAMPLE_TOTAL_OPTIONS),
-    /** No bank accounts and no issuing company details. */
-    noBank: withTotals({ ...SAMPLE_SOURCE, bankAccounts: [], issuer: null }, SAMPLE_TOTAL_OPTIONS),
-    /** A nearly empty quotation: no lines, no addresses, no terms, no contact (every "hide if empty" path). */
-    sparse: withTotals(
-        {
-            ...SAMPLE_SOURCE,
-            subject: '',
-            validUntil: null,
-            opportunityCode: '',
-            preparedFor: '',
-            otherRef: '',
-            validationPeriod: '',
-            bankAccounts: [],
-            issuer: null,
-            remarks: '',
-            mailingName: '',
-            gstNo: '',
-            contactName: '',
-            contactMobile: '',
-            contactEmail: '',
-            billing: { street: '', city: '', state: '', postalCode: '', country: '' },
-            shipping: { street: '', city: '', state: '', postalCode: '', country: '' },
-            salesPerson: { username: '', fullName: '', phone: '', email: '' },
-            terms: { paymentTerms: '', paymentTermsDescription: '', termsAndCondition: '', termsAndConditionDescription: '' },
-            lineItems: [],
-            customValues: {},
-        },
-        { lumpSumDiscount: 0, roundOff: false, gstType: 'IGST' },
-    ),
+    sample: sampleQuotationSource(SAMPLE_SOURCE, 'standard'),
+    multiPage: sampleQuotationSource(SAMPLE_SOURCE, 'long'),
+    usd: sampleQuotationSource(SAMPLE_SOURCE, 'foreign'),
+    noBank: sampleQuotationSource(SAMPLE_SOURCE, 'noBank'),
+    sparse: sampleQuotationSource(SAMPLE_SOURCE, 'sparse'),
 };
 
 function buildContext(source: QuotationSource, doc: PdfDocument): RenderContext {
