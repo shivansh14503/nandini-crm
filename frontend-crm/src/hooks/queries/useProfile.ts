@@ -61,6 +61,18 @@ export const useRemovePhoto = () =>
         (res, prev) => (prev ? { ...prev, photoUrl: res.photoUrl } : undefined),
     );
 
+export const useUploadSignature = () =>
+    useProfileWrite(
+        (file: File) => profileService.uploadSignature(file),
+        (res, prev) => (prev ? { ...prev, signatureUrl: res.signatureUrl } : undefined),
+    );
+
+export const useRemoveSignature = () =>
+    useProfileWrite(
+        () => profileService.removeSignature(),
+        (res, prev) => (prev ? { ...prev, signatureUrl: res.signatureUrl } : undefined),
+    );
+
 /**
  * The signed-in user's notification preferences, default reminder and out of office (My Profile › Notifications).
  * `enabled: false` skips the request (e.g. an activity form that isn't creating a record).

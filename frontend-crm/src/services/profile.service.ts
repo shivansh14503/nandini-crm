@@ -13,6 +13,8 @@ import {
 import { ApiClientError, apiClient } from './apiClient';
 
 const BASE = '/api/me';
+const SIGNATURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const SIGNATURE_MAX_BYTES = 1024 * 1024;
 
 const clientError = (message: string) => new ApiClientError(message, undefined, { message });
 
@@ -20,7 +22,7 @@ const readAsDataUrl = (blob: Blob) =>
     new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(clientError('Could not read the photo.'));
+        reader.onerror = () => reject(clientError('Could not read the image.'));
         reader.readAsDataURL(blob);
     });
 
@@ -46,6 +48,19 @@ export const profileService = {
     },
     async removePhoto(): Promise<PhotoResponse> {
         const res = await apiClient.delete<ApiResponse<PhotoResponse>>(`${BASE}/photo`);
+        return res.data;
+    },
+    /** Uploads the signature PDFs sign with (PNG / JPEG / WebP ≤ 1 MB), replacing the current one (CRM-428). */
+    async uploadSignature(file: File): Promise<{ signatureUrl: string }> {
+        if (!SIGNATURE_TYPES.includes(file.type)) throw clientError('Upload a PNG, JPEG or WebP image.');
+        if (file.size === 0) throw clientError('The image is empty.');
+        if (file.size > SIGNATURE_MAX_BYTES) throw clientError('The image must be 1 MB or smaller.');
+        const data = await readAsDataUrl(file);
+        const res = await apiClient.put<ApiResponse<{ signatureUrl: string }>>(`${BASE}/signature`, { fileName: file.name || 'signature', mimeType: file.type, data });
+        return res.data;
+    },
+    async removeSignature(): Promise<{ signatureUrl: null }> {
+        const res = await apiClient.delete<ApiResponse<{ signatureUrl: null }>>(`${BASE}/signature`);
         return res.data;
     },
     async listSessions(): Promise<SessionsResponse> {

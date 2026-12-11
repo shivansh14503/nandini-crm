@@ -983,9 +983,34 @@ function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
     const p = block.props;
     return (
         <>
-            <Field label="Signature / stamp image">
-                <ImageUploadField value={p.assetKey} onChange={(key) => set((pp) => void (pp.assetKey = key))} onError={(m) => notify(m, 'error')} disabled={disabled} emptyLabel="Blank space" />
+            <Field label="Signature">
+                <Segmented
+                    value={p.source ?? 'upload'}
+                    onChange={(v) =>
+                        set((pp) => {
+                            if (v === 'salesPerson') {
+                                pp.source = v;
+                                delete pp.assetKey;
+                            } else delete pp.source;
+                        })
+                    }
+                    options={[
+                        { value: 'upload', label: 'An image', title: 'An image uploaded here' },
+                        { value: 'salesPerson', label: 'Sales person’s', title: 'The sales person’s signature from their My Profile' },
+                    ]}
+                    disabled={disabled}
+                    ariaLabel="Signature source"
+                />
             </Field>
+            {p.source === 'salesPerson' ? (
+                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>
+                    Each quotation prints the signature its sales person uploaded under My Profile › Signature for PDFs, or blank space when they have none.
+                </Typography>
+            ) : (
+                <Field label="Signature / stamp image">
+                    <ImageUploadField value={p.assetKey} onChange={(key) => set((pp) => void (pp.assetKey = key))} onError={(m) => notify(m, 'error')} disabled={disabled} emptyLabel="Blank space" />
+                </Field>
+            )}
             <Field label="Height">
                 <NumberInput value={p.heightMm} onChange={(v) => set((pp) => void (pp.heightMm = v ?? 18), 'sig-h')} min={5} max={80} unit="mm" disabled={disabled} ariaLabel="Signature height" />
             </Field>

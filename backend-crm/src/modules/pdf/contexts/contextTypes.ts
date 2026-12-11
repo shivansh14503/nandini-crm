@@ -38,6 +38,8 @@ export interface RecordMeta {
     preferredTemplateIds?: readonly string[];
     /** Logo, seal and brand colour of the company the record is issued from, when it has any (CRM-417). */
     branding?: IssuerBranding;
+    /** The signature of the record's sales person (My Profile, CRM-428), for the PDF cache key. */
+    signatureAssetKey?: string;
 }
 
 export interface PdfModuleAdapter {

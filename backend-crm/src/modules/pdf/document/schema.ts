@@ -558,7 +558,15 @@ const pageNumberBlock = z.object({
 const signatureBlock = z.object({
     ...blockBase,
     type: z.literal('signature'),
-    props: z.object({ assetKey: assetKey.optional(), heightMm: z.number().min(5).max(80), caption: shortText(120), lineAbove: z.boolean(), align: z.enum(['left', 'center', 'right']) }),
+    props: z.object({
+        /** `salesPerson`: the record's sales person's signature from My Profile (CRM-428); omitted = `assetKey`. */
+        source: z.enum(['upload', 'salesPerson']).optional(),
+        assetKey: assetKey.optional(),
+        heightMm: z.number().min(5).max(80),
+        caption: shortText(120),
+        lineAbove: z.boolean(),
+        align: z.enum(['left', 'center', 'right']),
+    }),
 });
 /** A QR code or Code 128 barcode of a text and the record's fields in it (`{quotation.code}`), drawn as SVG (CRM-425). */
 const codeBlock = z.object({

@@ -52,6 +52,9 @@ model User {
   phone              String?   @db.NVarChar(20)
   /// Desk / landline number, E.164 (My Profile "Office Phone").
   officePhone        String?   @db.NVarChar(20)
+  /// PdfAsset key of the user's signature image (My Profile › Signature, CRM-428): quotation PDFs sign with the sales
+  /// person's. A new upload gets a new key.
+  signatureAssetKey  String?   @db.NVarChar(80)
   department         String?   @db.NVarChar(50)
   /// Free-text job title (Admin › Users), e.g. "Inside Sales Lead". Shown read-only on My Profile. Not an access rule.
   jobTitle           String?   @db.NVarChar(100)

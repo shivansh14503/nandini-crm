@@ -49,12 +49,15 @@ export function decodeBase64(input: string, invalid: () => Error = invalidImageD
     return Buffer.from(payload, 'base64');
 }
 
+/** API path of an image in the store. */
+export const pdfAssetUrl = (key: string): string => `/api/pdf-assets/${encodeURIComponent(key)}`;
+
 const toDto = (row: { key: string; fileName: string; mimeType: string; sizeBytes: number; createdAt: Date }): PdfAssetDto => ({
     key: row.key,
     fileName: row.fileName,
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
-    url: `/api/pdf-assets/${encodeURIComponent(row.key)}`,
+    url: pdfAssetUrl(row.key),
     createdAt: toIso(row.createdAt),
 });
 
@@ -121,7 +124,14 @@ export const pdfAssetService = {
             const saved = await tx.pdfSavedItem.findMany({ where: { isDeleted: false, contentJson: { contains: quoted } }, select: { name: true }, take: 5 });
             // A company's logo or seal (Admin › Company Details, CRM-417).
             const companies = await tx.company.findMany({ where: { OR: [{ logoAssetKey: key }, { sealAssetKey: key }] }, select: { companyName: true }, take: 5 });
-            const names = [...users.map((u) => u.name), ...saved.map((s) => `${s.name} (saved item)`), ...companies.map((c) => `${c.companyName} (company)`)];
+            // A user's signature (My Profile, CRM-428).
+            const signers = await tx.user.findMany({ where: { signatureAssetKey: key }, select: { fullName: true, username: true }, take: 5 });
+            const names = [
+                ...users.map((u) => u.name),
+                ...saved.map((s) => `${s.name} (saved item)`),
+                ...companies.map((c) => `${c.companyName} (company)`),
+                ...signers.map((u) => `${u.fullName || u.username} (signature)`),
+            ];
             if (names.length) {
                 throw HttpError.conflict(`This image is used by: ${names.join(', ')}. Remove it from those first.`);
             }

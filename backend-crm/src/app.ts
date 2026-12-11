@@ -175,6 +175,8 @@ app.use('/api/public/company', companyBrandingRouter);
 // The company logo upload (base64, ORG-01) parses with a 2 MB limit, like PDF logos; the rest of the route below.
 app.use('/api/company-settings/logo', express.json({ limit: '2mb' }));
 app.use('/api/company-settings/companies/images', express.json({ limit: '2mb' }));
+// My Profile › Signature (CRM-428): a PDF image, up to 1 MB once decoded.
+app.use('/api/me/signature', express.json({ limit: '2mb' }));
 // A customer email carries its attachments base64 encoded (COM-01: 10 MB of files at most).
 app.use('/api/record-emails', express.json({ limit: SEND_BODY_LIMIT }));
 app.use(express.json({ limit: '1mb' }));

@@ -9,7 +9,7 @@ import type { AuthSession } from '../../types/user.types.js';
 import { preferencesService } from '../preferences/preferences.service.js';
 import { preferencesPatchSchema, type PreferencesPatch } from '../preferences/preferences.validator.js';
 import { profileService } from './profile.service.js';
-import { photoUploadSchema, profileUpdateSchema, sessionIdParamSchema, type PhotoUploadInput, type ProfileUpdateInput } from './profile.validator.js';
+import { photoUploadSchema, profileUpdateSchema, sessionIdParamSchema, signatureUploadSchema, type PhotoUploadInput, type ProfileUpdateInput, type SignatureUploadInput } from './profile.validator.js';
 
 /**
  * /api/me (My Profile: the signed-in user's own profile, photo, sessions and notification preferences; every route acts
@@ -71,6 +71,14 @@ router.put('/photo', forbidWhileImpersonating, validateRequest({ body: photoUplo
 
 router.delete('/photo', forbidWhileImpersonating, async (req: Request, res: Response) => {
     sendSuccess(res, await profileService.removePhoto(requireUser(req)), 'Photo removed');
+});
+
+router.put('/signature', forbidWhileImpersonating, validateRequest({ body: signatureUploadSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await profileService.setSignature(requireUser(req), req.body as SignatureUploadInput), 'Signature updated');
+});
+
+router.delete('/signature', forbidWhileImpersonating, async (req: Request, res: Response) => {
+    sendSuccess(res, await profileService.removeSignature(requireUser(req)), 'Signature removed');
 });
 
 router.get('/preferences', async (req: Request, res: Response) => {

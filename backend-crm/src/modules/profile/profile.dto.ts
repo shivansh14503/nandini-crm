@@ -3,6 +3,7 @@ import type { RolePermissions } from '../roles/permissions.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import type { SessionRecord } from '../auth/sessionRecord.js';
 import { describeUserAgent } from './userAgent.js';
+import { pdfAssetUrl } from '../pdf/pdfAsset.service.js';
 
 /**
  * What /api/me (My Profile) and /api/auth/me return about the signed-in user. No database access here, so pure code
@@ -75,6 +76,7 @@ export const PROFILE_SELECT = {
     passwordChangedAt: true,
     createdAt: true,
     photo: { select: { id: true } },
+    signatureAssetKey: true,
     reportsTo: { select: USER_REF_SELECT },
 } as const;
 
@@ -94,6 +96,7 @@ export interface ProfileRow {
     passwordChangedAt: Date | null;
     createdAt: Date;
     photo: { id: string } | null;
+    signatureAssetKey: string | null;
     reportsTo: { id: number; fullName: string; username: string } | null;
 }
 
@@ -114,6 +117,8 @@ export interface ProfileDto {
     mobile: string | null;
     officePhone: string | null;
     photoUrl: string | null;
+    /** The signature image PDFs sign with (CRM-428), or null. */
+    signatureUrl: string | null;
     lastLoginAt: string | null;
     passwordChangedAt: string | null;
     createdAt: string;
@@ -133,6 +138,7 @@ export function toProfileDto(row: ProfileRow): ProfileDto {
         mobile: row.phone,
         officePhone: row.officePhone,
         photoUrl: photoUrlOf(row.photo?.id),
+        signatureUrl: row.signatureAssetKey ? pdfAssetUrl(row.signatureAssetKey) : null,
         lastLoginAt: isoOrNull(row.lastLoginAt),
         passwordChangedAt: isoOrNull(row.passwordChangedAt),
         createdAt: row.createdAt.toISOString(),
