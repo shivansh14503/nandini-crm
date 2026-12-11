@@ -9,7 +9,7 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { collectDocumentAssetKeys, DOCUMENT_VERSION, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
+import { collectDocumentAssetKeys, collectRecordAssetKeys, DOCUMENT_VERSION, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
 import { showRuleEvaluator } from './showRules.js';
 import { applyLetterhead, letterheadOf } from './letterhead.js';
 import { businessNow } from '../../validators/notInPast.js';
@@ -81,7 +81,10 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
     return { input, assets };
 }
 
-async function renderToPdf(document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], assets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
+async function renderToPdf(document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], documentAssets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
+    // Images the record picks (its sales person's signature, CRM-428) load once the context says which.
+    const recordKeys = collectRecordAssetKeys(document, context).filter((key) => !(key in documentAssets));
+    const assets = recordKeys.length ? { ...documentAssets, ...(await pdfAssetService.loadDataUris(recordKeys)) } : documentAssets;
     const assetSrc = (key: string) => assets[key] ?? null;
     const pdf = await getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, assetSrc, title, showRuleEvaluator(context, fields)), meta });
     const letterhead = letterheadOf(document, assetSrc);
@@ -139,6 +142,7 @@ export const pdfRenderService = {
             formats,
             companyLogo.version,
             meta.branding ?? null,
+            meta.signatureAssetKey ?? null,
             // Date tests of show / hide rules ("valid until is within the next 7 days") count from today.
             showRulesOf(document).length ? businessNow().slice(0, 10) : null,
         ]);

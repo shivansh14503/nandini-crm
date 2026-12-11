@@ -21,6 +21,7 @@ import { ProfileHeaderCard } from './ProfileHeaderCard';
 import { SessionsCard } from './SessionsCard';
 import { WorkDetailsCard } from './WorkDetailsCard';
 import { EmailSignatureCard } from './EmailSignatureCard';
+import { PdfSignatureCard } from './PdfSignatureCard';
 
 export type ToastSeverity = 'success' | 'error' | 'info' | 'warning';
 /** Shows a top-right toast on the profile page. */
@@ -111,6 +112,7 @@ export function ProfileView() {
                             <WorkDetailsCard profile={data} />
                         </Box>
                         <EmailSignatureCard notify={notify} />
+                        <PdfSignatureCard profile={data} notify={notify} readOnly={impersonating} />
                     </Box>
                 );
         }

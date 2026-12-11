@@ -201,6 +201,7 @@ Pre-existing table kept for compatibility (columns `Id`, `Username`, `Password`,
 | `firstName`, `lastName` | NVARCHAR(100) NULL | Edited on My Profile (name-cased like other person names; together ≤ 99 characters so `fullName` fits). NULL or stale for users created or renamed outside the app: the API then shows them split from `fullName` (`resolveNameParts`) |
 | `phone` | NVARCHAR(20) NULL | The **mobile** number (E.164); My Profile calls it Mobile, quotation PDFs print it as the sales person's phone |
 | `officePhone` | NVARCHAR(20) NULL | Desk / landline number (E.164), My Profile |
+| `signatureAssetKey` | NVARCHAR(80) NULL | PdfAsset key of the user's signature (My Profile › Signature for PDFs); quotation PDFs whose Signature block prints the sales person's signature use it (CRM-428, migration `20270301090000_user_signature`) |
 | `passwordChangedAt` | DATETIME2 NULL | Set by `POST /api/auth/change-password` and by using a set-password link; NULL = never changed in this CRM. Sending a reset link leaves it as it is |
 | `jobTitle` | NVARCHAR(100) NULL | Free text set in Admin › Users (read-only on My Profile). Not an access rule |
 | `reportsToId` | INT NULL, FK → `Users.Id` (NO ACTION / NO ACTION), indexed | The user's manager (Admin › Users "Reports to"). The API refuses the user themselves, anyone below them (no cycles; chain walked up to 50 levels, writers serialise on an application lock), an inactive or group login. Kept when the manager is deactivated. NO ACTION: a user with direct reports can't be deleted |

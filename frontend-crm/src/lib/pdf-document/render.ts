@@ -863,8 +863,13 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             return codeHtml(block, ctx, theme, opts);
         case 'signature': {
             const p = block.props;
-            const img = p.assetKey ? opts.assetSrc(p.assetKey) : null;
-            const image = img ? `<img src="${escapeHtml(img)}" alt="Signature" style="height:${num(p.heightMm)}mm;max-width:100%;object-fit:contain">` : `<div style="height:${num(p.heightMm)}mm"></div>`;
+            const key = signatureAssetKey(block, ctx);
+            const img = key ? opts.assetSrc(key) : null;
+            const blank =
+                editor && p.source === 'salesPerson'
+                    ? `<div style="height:${num(p.heightMm)}mm;display:flex;align-items:center;justify-content:${p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start'}">${placeholder('The sales person’s signature (My Profile)')}</div>`
+                    : `<div style="height:${num(p.heightMm)}mm"></div>`;
+            const image = img ? `<img src="${escapeHtml(img)}" alt="Signature" style="height:${num(p.heightMm)}mm;max-width:100%;object-fit:contain">` : blank;
             const line = p.lineAbove ? `border-top:1px solid ${BORDER};padding-top:1mm;` : '';
             const caption = p.caption ? `<div style="display:inline-block;min-width:45mm;${line}">${escapeHtml(p.caption)}</div>` : '';
             return { html: `<div style="text-align:${p.align}">${image}<div>${caption}</div></div>`, empty: false };
@@ -975,6 +980,25 @@ export function renderDocument(doc: PdfDocument, ctx: RenderContext, opts: Rende
     return { body, header, footer, ...pages };
 }
 
+/** The image a Signature block prints: its own upload, or the record's sales person's (CRM-428). */
+export function signatureAssetKey(block: BlockOf<'signature'>, ctx: RenderContext): string | undefined {
+    return block.props.source === 'salesPerson' ? getValue(ctx, 'salesPerson.signatureAssetKey') || undefined : block.props.assetKey;
+}
+
+/** Images the record picks (the sales person's signature), which collectDocumentAssetKeys can't know. */
+export function collectRecordAssetKeys(doc: PdfDocument, ctx: RenderContext): string[] {
+    const keys = new Set<string>();
+    for (const band of ['header', 'body', 'footer'] as const) {
+        for (const section of doc[band]) {
+            for (const block of blocksIn(section.columns)) {
+                const key = block.type === 'signature' && block.props.source === 'salesPerson' ? signatureAssetKey(block, ctx) : undefined;
+                if (key) keys.add(key);
+            }
+        }
+    }
+    return [...keys];
+}
+
 /** Every uploaded image the document references (logo included), for prefetching data: URIs. */
 export function collectDocumentAssetKeys(doc: PdfDocument): string[] {
     const keys = new Set<string>();
@@ -985,7 +1009,7 @@ export function collectDocumentAssetKeys(doc: PdfDocument): string[] {
         for (const section of doc[band]) {
             for (const block of blocksIn(section.columns)) {
                 if (block.type === 'image' && block.props.source === 'asset' && block.props.assetKey) keys.add(block.props.assetKey);
-                if (block.type === 'signature' && block.props.assetKey) keys.add(block.props.assetKey);
+                if (block.type === 'signature' && block.props.source !== 'salesPerson' && block.props.assetKey) keys.add(block.props.assetKey);
             }
         }
     }

@@ -18,6 +18,8 @@ export interface ProfileDto {
     officePhone: string | null;
     /** Relative URL (`/api/user-photos/<id>`), or null. */
     photoUrl: string | null;
+    /** The signature image PDFs sign with (`/api/pdf-assets/<key>`, CRM-428), or null. */
+    signatureUrl: string | null;
     lastLoginAt: string | null;
     passwordChangedAt: string | null;
     createdAt: string | null;

@@ -59,7 +59,7 @@ export const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> 
     contactEmail: 'rakesh.mehta@sgtextiles.example',
     billing: { street: 'Plot 14, GIDC Industrial Estate, Phase II', city: 'Surat', state: 'Gujarat', postalCode: '394230', country: 'India' },
     shipping: { street: 'Unit 3, Textile Market, Ring Road', city: 'Surat', state: 'Gujarat', postalCode: '395002', country: 'India' },
-    salesPerson: { username: 'priya.s', fullName: 'Priya Sharma', phone: '+91 99099 88776', email: 'priya.sharma@nandini.example' },
+    salesPerson: { username: 'priya.s', fullName: 'Priya Sharma', phone: '+91 99099 88776', email: 'priya.sharma@nandini.example', signatureAssetKey: '' },
     terms: {
         paymentTerms: '50% Advance, 50% on Delivery',
         paymentTermsDescription: '50% advance along with the purchase order.\nBalance 50% within 7 days of delivery.',
@@ -187,7 +187,7 @@ export function sampleQuotationSource(base: SourceWithoutTotals, sample: PdfSamp
                     contactEmail: '',
                     billing: { street: '', city: '', state: '', postalCode: '', country: '' },
                     shipping: { street: '', city: '', state: '', postalCode: '', country: '' },
-                    salesPerson: { username: '', fullName: '', phone: '', email: '' },
+                    salesPerson: { username: '', fullName: '', phone: '', email: '', signatureAssetKey: '' },
                     terms: { paymentTerms: '', paymentTermsDescription: '', termsAndCondition: '', termsAndConditionDescription: '' },
                     lineItems: [],
                     customValues: {},

@@ -3082,6 +3082,13 @@ flowchart LR
   pdf-lib). Every print keeps the bottom margin of the tallest footer, so their pages break alike (if they don't,
   the main print is kept and a warning logged). Only footer sections take `pages` (save refuses it elsewhere; the
   builder drops it when a section leaves the footer); the canvas shows every footer section with its pages tag.
+- **Sales person's signature (CRM-428):** a Signature block's `source: 'salesPerson'` prints the record's sales
+  person's signature (`Users.signatureAssetKey`, uploaded on My Profile › Signature for PDFs into the PdfAsset store)
+  instead of its own upload. The quotation context carries `salesPerson.signatureAssetKey`; `collectRecordAssetKeys`
+  lists such images once the context is built, and the record meta's `signatureAssetKey` is in the PDF cache key. A
+  sales person without one prints blank space (the canvas names what goes there). The issuing company's seal prints
+  from Admin › Company Details through an Image block (CRM-417). Deleting a PDF image is refused while a user signs
+  with it.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { isRedisReady } from '../../config/redis.js';
@@ -24,7 +24,9 @@ import {
     type SessionsResponse,
 } from './profile.dto.js';
 import { preparePhoto } from './profile.photo.js';
-import type { PhotoUploadInput, ProfileUpdateInput } from './profile.validator.js';
+import type { PhotoUploadInput, ProfileUpdateInput, SignatureUploadInput } from './profile.validator.js';
+import { pdfAssetService } from '../pdf/pdfAsset.service.js';
+import { slugify } from '../pdf/format.js';
 
 /**
  * My Profile (/api/me): the signed-in user's own details, photo and sessions. Every method acts on the caller only;
@@ -41,6 +43,19 @@ export const lockUser = (tx: TransactionClient, userId: number) => acquireLocks(
 
 const sessionsUnavailable = () =>
     new HttpError('Session list is unavailable right now. Try again in a moment.', StatusCodes.SERVICE_UNAVAILABLE, { code: 'SESSIONS_UNAVAILABLE' });
+
+/** Points the caller's signature at `key` (null = none) and returns the key it had, audited when it changes. */
+async function setSignatureKey(user: AuthUser, key: string | null): Promise<string | null> {
+    return runInTransaction(async (tx) => {
+        await lockUser(tx, user.id);
+        const before = await tx.user.findUnique({ where: { id: user.id }, select: { signatureAssetKey: true } });
+        if (!before) throw HttpError.unauthorized(ACCOUNT_NOT_FOUND);
+        if (before.signatureAssetKey === key) return null;
+        await tx.user.update({ where: { id: user.id }, data: { signatureAssetKey: key } });
+        await auditService.record(tx, { entityType: 'User', entityId: String(user.id), action: 'UPDATE', changedBy: user.username, changes: { signature: { from: before.signatureAssetKey, to: key } } });
+        return before.signatureAssetKey;
+    });
+}
 
 async function loadProfile(userId: number) {
     const row = await prisma.user.findUnique({ where: { id: userId }, select: PROFILE_SELECT });
@@ -155,6 +170,24 @@ export const profileService = {
         });
         if (removed) await invalidateUserLookupCaches();
         return { photoUrl: null };
+    },
+
+    /**
+     * Replaces the caller's signature image (CRM-428): stored as a PDF image with a new key, so PDFs that printed the old
+     * one are re-rendered. The old image is deleted unless a template uses it too.
+     */
+    async setSignature(user: AuthUser, input: SignatureUploadInput): Promise<{ signatureUrl: string }> {
+        const asset = await pdfAssetService.upload({ ...input, key: `signature-${slugify(user.username, 30) || 'user'}-${randomBytes(4).toString('hex')}` }, user);
+        const old = await setSignatureKey(user, asset.key);
+        if (old) await pdfAssetService.remove(old, user).catch(() => undefined);
+        return { signatureUrl: asset.url };
+    },
+
+    /** Removes the caller's signature (nothing to do when there is none). */
+    async removeSignature(user: AuthUser): Promise<{ signatureUrl: null }> {
+        const old = await setSignatureKey(user, null);
+        if (old) await pdfAssetService.remove(old, user).catch(() => undefined);
+        return { signatureUrl: null };
     },
 
     /** GET /api/user-photos/:id — any signed-in user may see any user's photo (it is shown next to their name). */

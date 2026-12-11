@@ -21,6 +21,7 @@ const row: ProfileRow = {
     passwordChangedAt: null,
     createdAt: new Date('2025-04-01T00:00:00.000Z'),
     photo: { id: 'a1b2c3d4-0000-4000-8000-000000000001' },
+    signatureAssetKey: 'signature-asha-1a2b3c',
     reportsTo: { id: 3, fullName: 'Rahul Mehta', username: 'rahul' },
 };
 
@@ -40,6 +41,7 @@ describe('toProfileDto', () => {
             mobile: '+919811234567',
             officePhone: null,
             photoUrl: '/api/user-photos/a1b2c3d4-0000-4000-8000-000000000001',
+            signatureUrl: '/api/pdf-assets/signature-asha-1a2b3c',
                     lastLoginAt: '2026-11-26T04:30:00.000Z',
             passwordChangedAt: null,
             createdAt: '2025-04-01T00:00:00.000Z',
@@ -47,8 +49,9 @@ describe('toProfileDto', () => {
     });
 
     it('gives null for a missing photo and dates', () => {
-        const dto = toProfileDto({ ...row, photo: null, lastLoginAt: null, passwordChangedAt: new Date('2026-11-20T10:00:00.000Z') });
+        const dto = toProfileDto({ ...row, photo: null, signatureAssetKey: null, lastLoginAt: null, passwordChangedAt: new Date('2026-11-20T10:00:00.000Z') });
         assert.equal(dto.photoUrl, null);
+        assert.equal(dto.signatureUrl, null);
         assert.equal(dto.lastLoginAt, null);
         assert.equal(dto.passwordChangedAt, '2026-11-20T10:00:00.000Z');
     });

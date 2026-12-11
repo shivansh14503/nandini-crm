@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { optionalPhone, requiredPersonName } from '../../validators/common.js';
+import { assetUploadSchema } from '../pdf/pdfTemplate.validator.js';
 
 /** Request schemas of /api/me (My Profile) and /api/user-photos. */
 
@@ -43,6 +44,10 @@ export const photoUploadSchema = z.object({
     fileName: z.string().trim().max(200).optional(),
 });
 export type PhotoUploadInput = z.infer<typeof photoUploadSchema>;
+
+/** PUT /api/me/signature: the signature image PDFs sign with (CRM-428), as a PDF image upload. */
+export const signatureUploadSchema = assetUploadSchema.omit({ key: true });
+export type SignatureUploadInput = z.infer<typeof signatureUploadSchema>;
 
 const uuid = (what: string) => z.uuid({ message: `Invalid ${what} id.` });
 

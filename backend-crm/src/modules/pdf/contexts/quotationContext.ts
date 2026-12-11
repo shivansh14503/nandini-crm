@@ -81,7 +81,8 @@ export interface QuotationSource {
     contactEmail: string;
     billing: Omit<PdfAddress, 'full'>;
     shipping: Omit<PdfAddress, 'full'>;
-    salesPerson: { fullName: string; phone: string; email: string; username: string };
+    /** `signatureAssetKey`: the sales person's signature image (My Profile, CRM-428); '' when none. */
+    salesPerson: { fullName: string; phone: string; email: string; username: string; signatureAssetKey: string };
     totals: {
         totalAmount: number;
         totalDiscount: number;
@@ -390,10 +391,11 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
     });
     if (!row) throw notFound();
     assertRecordAccess(user, row, 'quotations', 'view');
-    const [shown, products] = await Promise.all([
+    const [shown, products, salesPerson] = await Promise.all([
         shownNumberModules(),
         // The Product columns print the catalog's current values, so editing a line's product changes the PDF too.
         prisma.product.aggregate({ where: { quotationLineItems: { some: { quotationId: row.id } } }, _max: { updatedAt: true } }),
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
     ]);
     // Numbers without an admin-added series stay in the backend.
     const code = shown.has('quotation') ? row.quotationCode : '';
@@ -405,6 +407,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
         preferredTemplateIds: await companyService.quotationPdfTemplatesFor(row.company),
         branding: issuerBranding(await companyService.issuerFor(row.company)),
+        ...(salesPerson?.signatureAssetKey ? { signatureAssetKey: salesPerson.signatureAssetKey } : {}),
     };
 }
 
@@ -415,7 +418,7 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
     });
     if (!row) throw notFound();
     const user = row.assignedTo
-        ? await prisma.user.findUnique({ where: { username: row.assignedTo }, select: { username: true, fullName: true, phone: true, email: true } })
+        ? await prisma.user.findUnique({ where: { username: row.assignedTo }, select: { username: true, fullName: true, phone: true, email: true, signatureAssetKey: true } })
         : null;
 
     const shown = await shownNumberModules();
@@ -463,6 +466,7 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
             fullName: user?.fullName || row.assignedTo,
             phone: text(user?.phone),
             email: text(user?.email),
+            signatureAssetKey: text(user?.signatureAssetKey),
         },
         totals: {
             totalAmount: decimalToNumber(row.totalAmount),
