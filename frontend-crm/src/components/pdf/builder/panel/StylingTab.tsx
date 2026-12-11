@@ -12,8 +12,10 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, SECTION_PAGES, SECTION_PAGES_LABELS, sectionName, TEXT_STYLE_KEYS, TEXT_STYLE_LABELS, textStyleCss, textStyleOf, withPaletteColors, type PdfFontKey, type SectionPages, type Style, type TextStyle, type TextStyleKey } from '@/lib/pdf-document';
-import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
+import { LabeledSwitch, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { cssToStyle } from '../canvas/cssToStyle';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
@@ -586,9 +588,28 @@ interface Crumb {
     selection: Selection | null;
 }
 
+/** Above the settings of a locked selection (CRM-430), which can't be changed until it is unlocked. */
+function LockNotice({ lock, onUnlock }: { lock: 'own' | 'inherited'; onUnlock: () => void }) {
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mx: 2, mt: 1.5, px: 1.25, py: 1, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+            <LockOutlinedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-secondary)' }} />
+            <Typography sx={{ flex: '1 1 160px', minWidth: 0, fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
+                {lock === 'own' ? "Locked: it can't be changed, moved or deleted until it is unlocked." : 'It sits in a locked section or Columns block. Unlock that to change it.'}
+            </Typography>
+            {lock === 'own' && (
+                <Button size="small" variant="outlined" startIcon={<LockOpenOutlinedIcon sx={{ fontSize: 16 }} />} onClick={onUnlock} sx={secondaryButtonSx}>
+                    Unlock
+                </Button>
+            )}
+        </Box>
+    );
+}
+
 export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
     const { doc, selection, also, select } = useBuilder();
     const { readOnly } = useBuilderEnv();
+    const actions = useSelectionActions();
+    const lock = selection && !readOnly ? actions.lock : null;
     const several = selection !== null && also.length > 0;
     /** Id of the section / block whose name is being typed in the header. */
     const [renaming, setRenaming] = useState<string | null>(null);
@@ -663,7 +684,14 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
                         {title}
                     </Typography>
                 )}
-                {selection && name !== undefined && !readOnly && renaming !== selection.id && (
+                {selection && selection.kind !== 'column' && !readOnly && lock !== 'inherited' && (
+                    <Tooltip title={lock === 'own' ? 'Unlock' : "Lock: it can't be changed, moved or deleted until unlocked"} arrow>
+                        <IconButton aria-label={lock === 'own' ? 'Unlock' : 'Lock'} size="small" onClick={actions.toggleLock}>
+                            {lock === 'own' ? <LockOpenOutlinedIcon sx={{ fontSize: 18 }} /> : <LockOutlinedIcon sx={{ fontSize: 18 }} />}
+                        </IconButton>
+                    </Tooltip>
+                )}
+                {selection && name !== undefined && !readOnly && !lock && renaming !== selection.id && (
                     <Tooltip title="Rename: the name shows in Layers and in version comparisons, never in the PDF" arrow>
                         <IconButton aria-label="Rename" size="small" onClick={() => setRenaming(selection.id)}>
                             <EditOutlinedIcon sx={{ fontSize: 18 }} />
@@ -678,12 +706,16 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
                     </Tooltip>
                 )}
             </Box>
+            {lock && <LockNotice lock={lock} onUnlock={actions.toggleLock} />}
+            {/* A locked selection's settings are shown but can't be used (the builder would refuse the change anyway). */}
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                {!selection && <DocumentSettings meta={meta} onMetaChange={onMetaChange} isNew={isNew} isCurrentDefault={isCurrentDefault} />}
-                {several && <ManySettings />}
-                {!several && selection?.kind === 'section' && <SectionSettings key={selection.id} id={selection.id} />}
-                {!several && selection?.kind === 'column' && <ColumnSettings key={selection.id} id={selection.id} />}
-                {!several && selection?.kind === 'block' && <BlockStyling key={selection.id} id={selection.id} />}
+                <Box inert={Boolean(lock)} sx={lock ? { opacity: 0.55 } : undefined}>
+                    {!selection && <DocumentSettings meta={meta} onMetaChange={onMetaChange} isNew={isNew} isCurrentDefault={isCurrentDefault} />}
+                    {several && <ManySettings />}
+                    {!several && selection?.kind === 'section' && <SectionSettings key={selection.id} id={selection.id} />}
+                    {!several && selection?.kind === 'column' && <ColumnSettings key={selection.id} id={selection.id} />}
+                    {!several && selection?.kind === 'block' && <BlockStyling key={selection.id} id={selection.id} />}
+                </Box>
             </Box>
         </Box>
     );

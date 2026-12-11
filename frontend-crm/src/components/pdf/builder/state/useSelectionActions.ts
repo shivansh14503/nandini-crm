@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { cloneBlock, cloneSection, createSection, withPaletteColors } from '@/lib/pdf-document';
+import { cloneBlock, cloneSection, createSection, isColumnLocked, isLocked, withPaletteColors, type Block, type PdfDocument, type Section } from '@/lib/pdf-document';
 import { PDF_MODULE_LABELS } from '@/types/pdfTemplate.types';
 import { useBuilder, useBuilderEnv } from './builderState';
 import { readClip, writeClip } from './clipboard';
@@ -22,6 +22,20 @@ import {
 } from './docOps';
 
 const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** The selected section or block itself (null for a column or an item no longer there). */
+const partOf = (doc: PdfDocument, item: Selection): Section | Block | null =>
+    item.kind === 'section' ? (findSection(doc, item.id)?.section ?? null) : item.kind === 'block' ? (findBlock(doc, item.id)?.block ?? null) : null;
+
+/**
+ * How the selection is locked (CRM-430): `own` when every selected section / block is locked itself (Unlock frees
+ * them), `inherited` when one sits in a locked section or Columns block (unlock that instead), else null.
+ */
+export function selectionLock(doc: PdfDocument, items: readonly Selection[]): 'own' | 'inherited' | null {
+    if (items.length === 0) return null;
+    if (items.some((item) => (item.kind === 'column' ? isColumnLocked(doc, item.id) : !partOf(doc, item)?.locked && isLocked(doc, item.id)))) return 'inherited';
+    return items.every((item) => partOf(doc, item)?.locked) ? 'own' : null;
+}
 
 /**
  * What can be done to everything selected at once (CRM-411): delete, duplicate, copy, cut, and paste what was copied
@@ -114,5 +128,20 @@ export function useSelectionActions() {
         return true;
     };
 
-    return { items, count: items.length, label: kind && kind !== 'column' ? counted(items.length, kind) : '', remove, duplicate, copy, cut, paste };
+    const lock = useMemo(() => selectionLock(doc, items), [doc, items]);
+
+    /** Locks every selected section / block, or unlocks them when all are locked. Not for parts in something locked. */
+    const toggleLock = (): void => {
+        if (readOnly || lock === 'inherited' || kind === 'column' || items.length === 0) return;
+        edit((d) =>
+            items.forEach((item) => {
+                const part = partOf(d, item);
+                if (!part) return;
+                if (lock === 'own') delete part.locked;
+                else part.locked = true;
+            }),
+        );
+    };
+
+    return { items, count: items.length, label: kind && kind !== 'column' ? counted(items.length, kind) : '', remove, duplicate, copy, cut, paste, lock, toggleLock };
 }

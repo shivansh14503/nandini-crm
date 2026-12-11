@@ -3089,6 +3089,14 @@ flowchart LR
   sales person without one prints blank space (the canvas names what goes there). The issuing company's seal prints
   from Admin › Company Details through an Image block (CRM-417). Deleting a PDF image is refused while a user signs
   with it.
+- **Locked parts (CRM-430):** a section or block can be locked (`locked: true`, optional, printing ignores it) from
+  its toolbar on the page, its Layers row or the settings header. Everything inside a locked section or Columns block
+  is locked with it. The builder reducer applies each edit and drops it when `lockViolation` (document/locks.ts) finds
+  a locked part changed or removed, with a "… is locked. Unlock it to change it." note, so no tool gets round a lock;
+  moving other parts around it is fine. The UI also holds back: no drag grip, Delete, Rename, spacing / resize handles
+  or inline text editing on a locked part, Alt + arrows say it is locked, and its settings show greyed out (`inert`)
+  under an Unlock notice. Anyone who can edit the template can unlock (it guards against accidents, it is not a
+  permission). Version comparisons list "locked" / "unlocked".
 - **Template files (CRM-429):** Admin › PDF Templates exports a template as one JSON file (`<name>.pdf-template.json`,
   `GET /api/pdf-templates/:id/export`): `format: 'nandini-crm/pdf-template'`, `formatVersion` 1, the template's name,
   module and description, the published document (or, from the row's menu when there is one, the saved draft) and
