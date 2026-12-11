@@ -1517,7 +1517,11 @@ Phase 4, design system:
       setting and the text colour swatches; a place that uses one follows the palette, and removing a colour, saving
       to the library or pasting into another template keeps the colour as a plain value
       (CRM-415, 2026-12-10; system design §6).
-- [ ] Named text styles; the issuing company's logo, colours and seal.
+- [x] Named text styles: Heading 1 to 3, Small, Label and Table heading, each with font, size, weight, slant,
+      colour, line height, letter spacing and case (Document settings › Text styles). Titles follow their level's
+      heading style, any section, column or block can take a style by name, and labels and table headings follow
+      theirs once changed (CRM-416, 2026-12-11; system design §6).
+- [ ] The issuing company's logo, colours and seal.
 
 Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
 preflight panel. Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break

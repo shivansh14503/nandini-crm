@@ -1,7 +1,8 @@
 import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
 import { firstPageTopMm } from './bandFit.js';
-import { bodyFontCss, headingFontCss } from './fonts.js';
+import { bodyFontCss, fontStack, headingFontCss } from './fonts.js';
 import { paletteColorOf, paletteIdOf } from './palette.js';
+import { HEADING_STYLE, textStyleOf, TITLE_SIZES, type TextStyle } from './textStyles.js';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema.js';
 import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText.js';
 
@@ -72,6 +73,23 @@ function getStoredValue(ctx: RenderContext, path: string): string {
 const boxCss = (prop: 'padding' | 'margin', box: Box | undefined): string =>
     box ? `${prop}:${num(box.top)}mm ${num(box.right)}mm ${num(box.bottom)}mm ${num(box.left)}mm;` : '';
 
+/**
+ * Inline CSS declarations of a named text style (CRM-416). `own` is the style of the element it is applied to: a
+ * property the element sets itself is left to it.
+ */
+export function textStyleCss(text: TextStyle, theme: Theme, own: Style = {}): string {
+    let css = text.font ? `font-family:${fontStack(text.font)};` : '';
+    if (text.fontSize && !own.fontSize) css += `font-size:${num(text.fontSize)}pt;`;
+    if (text.fontWeight && !own.fontWeight) css += `font-weight:${text.fontWeight === 'bold' ? 700 : 400};`;
+    if (text.fontStyle && !own.fontStyle) css += `font-style:${text.fontStyle};`;
+    const color = own.color ? undefined : resolveColor(text.color, theme);
+    if (color) css += `color:${color};`;
+    if (text.lineHeight && !own.lineHeight) css += `line-height:${num(text.lineHeight)};`;
+    if (text.letterSpacing && !own.letterSpacing) css += `letter-spacing:${num(text.letterSpacing)}px;`;
+    if (text.textTransform && !own.textTransform) css += `text-transform:${text.textTransform};`;
+    return css;
+}
+
 /** Inline CSS declarations for a style object. */
 export function styleToCss(style: Style | undefined, theme: Theme): string {
     if (!style) return '';
@@ -91,6 +109,7 @@ export function styleToCss(style: Style | undefined, theme: Theme): string {
         }
     }
     if (style.border && style.border.radius > 0) css += `border-radius:${num(style.border.radius)}px;`;
+    if (style.textStyle) css += textStyleCss(textStyleOf(theme, style.textStyle), theme, style);
     if (style.textAlign) css += `text-align:${style.textAlign};`;
     if (style.verticalAlign) css += `vertical-align:${style.verticalAlign};`;
     if (style.fontSize) css += `font-size:${num(style.fontSize)}pt;`;
@@ -180,10 +199,34 @@ export interface BlockRender {
     empty: boolean;
 }
 
-const TITLE_SIZES: Record<1 | 2 | 3, number> = { 1: 20, 2: 15, 3: 12 };
+/**
+ * Typography of a Title block's text: the text style it names, else Heading 1 to 3 by its level. A title in a style
+ * the template never touched prints as titles always did.
+ */
+export function titleCss(block: BlockOf<'title'>, theme: Theme): string {
+    const key = block.style.textStyle ?? HEADING_STYLE[block.props.level];
+    const heading = block.style.textStyle === undefined || key === 'h1' || key === 'h2' || key === 'h3';
+    if (block.style.textStyle === undefined && !theme.textStyles?.[key]) {
+        const size = block.style.fontSize ? '' : `font-size:${TITLE_SIZES[block.props.level]}pt;`;
+        const weight = block.style.fontWeight ? '' : 'font-weight:700;';
+        return `${headingFontCss(theme.fonts)}${size}${weight}line-height:1.2`;
+    }
+    const text = textStyleOf(theme, key);
+    return `${heading && !text.font ? headingFontCss(theme.fonts) : ''}${textStyleCss({ ...text, lineHeight: text.lineHeight ?? (heading ? 1.2 : undefined) }, theme, block.style)}`;
+}
 
+/** A label beside or above a value: the Label text style once the template restyled it, with the block's own colour / bold on top. */
 function labelCss(color: string | undefined, bold: boolean, theme: Theme): string {
-    return `color:${resolveColor(color, theme) ?? MUTED};font-weight:${bold ? 700 : 600};`;
+    const text = theme.textStyles?.label;
+    if (!text) return `color:${resolveColor(color, theme) ?? MUTED};font-weight:${bold ? 700 : 600};`;
+    const own = resolveColor(color, theme);
+    return `${textStyleCss(text, theme)}${own ? `color:${own};` : ''}${bold ? 'font-weight:700;' : ''}`;
+}
+
+/** The Table heading text style, for heading cells of line items and tables, once the template restyled it. */
+function tableHeadingCss(theme: Theme): string {
+    const text = theme.textStyles?.tableHeading;
+    return text ? textStyleCss(text, theme) : '';
 }
 
 function imageHtml(src: string | null, widthMm: number, heightMm: number, alt: string, opts: RenderOptions, emptyLabel: string): BlockRender {
@@ -267,10 +310,11 @@ function lineItemsHtml(block: BlockOf<'lineItems'>, ctx: RenderContext, theme: T
     const font = p.fontSize ? `font-size:${num(p.fontSize)}pt;` : '';
     const headBg = resolveColor(p.headerBackground, theme);
     const headColor = resolveColor(p.headerColor, theme);
+    const headingCss = tableHeadingCss(theme);
     const th = columns
         .map(
             (c) =>
-                `<th data-col="${escapeHtml(c.key)}" style="text-align:${c.align};${c.widthPct ? `width:${num(c.widthPct)}%;` : ''}padding:1.5mm;font-weight:700;white-space:nowrap;${headBg ? `background:${headBg};` : ''}${headColor ? `color:${headColor};` : ''}${p.borders === 'grid' ? `border:1px solid ${headBg && headBg !== 'transparent' ? headBg : border};` : `border-bottom:1.5px solid ${border};`}">${escapeHtml(c.label)}</th>`,
+                `<th data-col="${escapeHtml(c.key)}" style="text-align:${c.align};${c.widthPct ? `width:${num(c.widthPct)}%;` : ''}padding:1.5mm;font-weight:700;${headingCss}white-space:nowrap;${headBg ? `background:${headBg};` : ''}${headColor ? `color:${headColor};` : ''}${p.borders === 'grid' ? `border:1px solid ${headBg && headBg !== 'transparent' ? headBg : border};` : `border-bottom:1.5px solid ${border};`}">${escapeHtml(c.label)}</th>`,
         )
         .join('');
     const rows = items.length
@@ -573,7 +617,9 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
     const cellCss = (zone: TableZone, style: TableCellStyle, zebra: boolean, lastHeadRow: boolean): string => {
         const background = resolveColor(style.background, theme) ?? (zone === 'head' ? resolveColor(p.headBackground, theme) : zone === 'foot' ? resolveColor(p.footBackground, theme) : undefined) ?? (zebra ? ZEBRA : undefined);
         const color = resolveColor(style.color, theme) ?? (zone === 'head' ? resolveColor(p.headColor, theme) : undefined);
-        const bold = style.bold ?? zone === 'head';
+        // A restyled Table heading decides the weight of heading cells; a cell's own Bold still wins.
+        const headingCss = zone === 'head' ? tableHeadingCss(theme) : '';
+        const bold = style.bold ?? (zone === 'head' && !headingCss);
         const lines =
             p.borders === 'grid'
                 ? `border:1px solid ${border};`
@@ -584,7 +630,7 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
                     : '';
         return (
             `padding:${num(p.cellPadding)}mm;text-align:${style.align ?? 'left'};vertical-align:${style.valign ?? 'top'};${lines}` +
-            `${background && background !== 'transparent' ? `background:${background};` : ''}${color ? `color:${color};` : ''}` +
+            `${headingCss}${background && background !== 'transparent' ? `background:${background};` : ''}${color ? `color:${color};` : ''}` +
             `${bold ? 'font-weight:700;' : style.bold === false ? 'font-weight:400;' : ''}${style.italic ? 'font-style:italic;' : ''}` +
             `${style.sizePct && style.sizePct !== 100 ? `font-size:${num(style.sizePct / 100)}em;` : ''}`
         );
@@ -662,10 +708,8 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
     const editor = opts.mode === 'editor';
     switch (block.type) {
         case 'title': {
-            const size = block.style.fontSize ? '' : `font-size:${TITLE_SIZES[block.props.level]}pt;`;
-            const weight = block.style.fontWeight ? '' : 'font-weight:700;';
             return {
-                html: `<div style="${headingFontCss(theme.fonts)}${size}${weight}line-height:1.2">${renderRichText(block.props.content, ctx, theme, opts)}</div>`,
+                html: `<div style="${titleCss(block, theme)}">${renderRichText(block.props.content, ctx, theme, opts)}</div>`,
                 empty: !richTextHasContent(block.props.content, ctx),
             };
         }
@@ -722,7 +766,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             return totalsHtml(block, ctx, theme, opts);
         case 'amountInWords': {
             const value = getValue(ctx, 'totals.amountInWords');
-            const label = block.props.showLabel && block.props.label ? `<div style="color:${MUTED};font-weight:600">${escapeHtml(block.props.label)}</div>` : '';
+            const label = block.props.showLabel && block.props.label ? `<div style="${theme.textStyles?.label ? labelCss(undefined, false, theme) : `color:${MUTED};font-weight:600`}">${escapeHtml(block.props.label)}</div>` : '';
             return { html: `${label}<div style="font-weight:700">${value ? escapeHtml(value) : editor ? placeholder('Amount in words') : ''}</div>`, empty: value === '' };
         }
         case 'terms':
@@ -732,7 +776,7 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
             const rows = list.filter((r) => typeof r.label === 'string' && typeof r.value === 'string' && r.value !== '').map((r) => ({ label: String(r.label), value: multiline(String(r.value)) }));
             const title = block.props.title ? sectionTitle(block.props.title, block.props, theme) : '';
             if (!rows.length) return { html: editor ? `${title}${placeholder('Custom fields with values appear here')}` : '', empty: true };
-            return { html: `${title}${kvTable(rows, block.props.labelWidthPct, `color:${MUTED};font-weight:600;`, '', false)}`, empty: false };
+            return { html: `${title}${kvTable(rows, block.props.labelWidthPct, labelCss(undefined, false, theme), '', false)}`, empty: false };
         }
         case 'bankDetails':
             return bankDetailsHtml(block, ctx, theme, opts);

@@ -3008,6 +3008,16 @@ flowchart LR
   (the clipboard carries the source palette). In the builder every `ColorInput` that offers Accent also shows the
   brand colours as swatches, as does the text toolbar; Document settings › **Brand colours** adds, names, recolours
   and removes them. Version compare lists added, renamed, recoloured and removed colours.
+- **Text styles (CRM-416):** `document/textStyles.ts` names six styles (`h1`, `h2`, `h3`, `small`, `label`,
+  `tableHeading`) with a default each (`defaultTextStyle`); a template's own versions live in `theme.textStyles`
+  (`textStyleSchema`: font, size, weight, slant, colour, line height, letter spacing, case) and `textStyleOf` gives the
+  one in force. Body text is the theme's base size, line height, text colour and body font. Where they apply
+  (`render.ts`): a section, column or block that names one in `style.textStyle` (`styleToCss` writes it before the
+  element's own properties, which win); a Title block follows `h<level>` unless it names another (`titleCss`, also
+  used while the title is typed); labels (`labelCss`) and the heading cells of line items and tables follow Label /
+  Table heading only once the template restyled them, so templates that never touch a style print byte for byte as
+  before. A text style's font is embedded with the document (`chosenFonts`). Version compare names a changed or
+  reset style.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

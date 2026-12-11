@@ -2,6 +2,7 @@
 export * from './schema';
 export * from './fonts';
 export * from './palette';
+export * from './textStyles';
 export * from './render';
 export * from './defaults';
 export * from './bandFit';
