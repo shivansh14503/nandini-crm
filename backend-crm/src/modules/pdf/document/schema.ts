@@ -116,6 +116,12 @@ export const styleSchema = z.object({
     minHeight: mm(300).optional(),
     /** Keep the element on one page when possible. */
     avoidPageBreak: z.boolean().optional(),
+    /** Start it on a new page (body sections and blocks; CRM-422). */
+    breakBefore: z.boolean().optional(),
+    /** Start what comes after it on a new page. */
+    breakAfter: z.boolean().optional(),
+    /** Keep it on the same page as what comes after it (a heading with its table). */
+    keepWithNext: z.boolean().optional(),
 });
 export type Style = z.infer<typeof styleSchema>;
 
@@ -740,6 +746,8 @@ export const themeSchema = z.object({
     /** Points. */
     fontSize: z.number().min(6).max(16),
     lineHeight: z.number().min(1).max(2.5),
+    /** The fewest lines of a paragraph left alone at the top or bottom of a page (widows / orphans; CRM-422). Absent = 2. */
+    minLines: z.number().int().min(1).max(5).optional(),
     /** Fonts from the bundled set (fonts.ts). Absent = Noto Sans; no heading font = headings follow the body. */
     fonts: z.object({ body: z.enum(PDF_FONT_KEYS).optional(), heading: z.enum(PDF_FONT_KEYS).optional() }).optional(),
     logoAssetKey: assetKey.optional(),

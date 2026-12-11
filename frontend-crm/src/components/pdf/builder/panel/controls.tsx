@@ -570,6 +570,25 @@ export function StyleEditor({
                         <NumberInput value={style.minHeight} onChange={(v) => onChange({ minHeight: v || undefined })} min={0} max={300} unit="mm" optional disabled={disabled} ariaLabel="Minimum height" />
                     </Field>
                     <SwitchRow label="Keep on one page" hint="Avoid splitting it across a page break" checked={Boolean(style.avoidPageBreak)} onChange={(v) => onChange({ avoidPageBreak: v || undefined })} disabled={disabled} />
+                    {kind !== 'column' && (
+                        <>
+                            <SwitchRow label="Start on a new page" hint="In the body; header and footer don't break" checked={Boolean(style.breakBefore)} onChange={(v) => onChange({ breakBefore: v || undefined })} disabled={disabled} />
+                            <SwitchRow
+                                label="Next part on a new page"
+                                hint="What comes after it starts a new page"
+                                checked={Boolean(style.breakAfter)}
+                                onChange={(v) => onChange({ breakAfter: v || undefined, ...(v ? { keepWithNext: undefined } : {}) })}
+                                disabled={disabled}
+                            />
+                            <SwitchRow
+                                label="Keep with the next part"
+                                hint="Never ends a page: it moves to the next page with what follows, like a heading with its table"
+                                checked={Boolean(style.keepWithNext)}
+                                onChange={(v) => onChange({ keepWithNext: v || undefined, ...(v ? { breakAfter: undefined } : {}) })}
+                                disabled={disabled}
+                            />
+                        </>
+                    )}
                 </PanelSection>
             )}
             {groups.includes('spacing') && (

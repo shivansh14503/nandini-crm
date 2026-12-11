@@ -1538,8 +1538,13 @@ Phase 5, data:
       foreign currency, no bank details, almost empty) and a Check button listing errors and warnings, each selecting
       its part (CRM-421, 2026-12-11; system design §6). Phase 5 complete (fields inside rich text don't take a format).
 
-Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break controls; first /
-last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
+Phase 6, pages and media:
+
+- [x] **Page flow**: a section or block can start a new page, push what follows to a new page or keep with what
+      follows; Document settings sets the fewest lines left at a page edge (CRM-422, 2026-12-11; system design §6).
+
+Still to do in Phase 6: watermark and letterhead background; QR code and barcode; first / last page footers; the
+sales person's signature and company seal. Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)

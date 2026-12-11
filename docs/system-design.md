@@ -3054,6 +3054,11 @@ flowchart LR
   errors are what the server refuses on save (`validateDocumentRefs` plus incomplete show / hide rules), warnings
   print but probably not as meant (empty body, section, text, Columns block or table, column widths over 100%, a
   removed brand colour, no line items table). A click on an issue selects its section or block.
+- **Page flow (CRM-422):** a section's or block's style may set `breakBefore` (starts a new page), `breakAfter` (what
+  follows starts one) and `keepWithNext` (`break-after: avoid`: it moves with what follows, like a heading with its
+  table); `theme.minLines` sets `orphans` / `widows` for the bands (Chromium's default 2 when absent). Chromium's
+  header and footer templates don't paginate, so these only act in the body. Edited in the Layout group of the style
+  panel and under Document settings › Theme.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

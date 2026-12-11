@@ -146,12 +146,16 @@ export function styleToCss(style: Style | undefined, theme: Theme): string {
     }
     if (style.minHeight) css += `min-height:${num(style.minHeight)}mm;`;
     if (style.avoidPageBreak) css += 'break-inside:avoid;page-break-inside:avoid;';
+    if (style.breakBefore) css += 'break-before:page;page-break-before:always;';
+    if (style.breakAfter) css += 'break-after:page;page-break-after:always;';
+    else if (style.keepWithNext) css += 'break-after:avoid;page-break-after:avoid;';
     return css;
 }
 
 /** Base typography of a band (body / header / footer). */
 export function bandBaseCss(theme: Theme): string {
-    return `${bodyFontCss(theme.fonts)}font-size:${num(theme.fontSize)}pt;line-height:${num(theme.lineHeight)};color:${theme.textColor};`;
+    const lines = theme.minLines ? `orphans:${theme.minLines};widows:${theme.minLines};` : '';
+    return `${bodyFontCss(theme.fonts)}font-size:${num(theme.fontSize)}pt;line-height:${num(theme.lineHeight)};color:${theme.textColor};${lines}`;
 }
 
 export function sectionCss(section: Section, theme: Theme): string {

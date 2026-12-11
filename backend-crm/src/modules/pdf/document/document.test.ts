@@ -33,6 +33,7 @@ import {
     upgradeLineItemColumns,
     upgradeTotalRows,
     rich,
+    bandBaseCss,
     styleToCss,
     validateDocumentRefs,
     type Block,
@@ -681,5 +682,15 @@ describe('helpers', () => {
         const html = renderDocument(parsed, {}, { mode: 'pdf', assetSrc: () => null }).body;
         assert.ok(html.includes('Thank you') && !html.includes('Closing') && !html.includes('Thank-you note'));
         assert.equal(documentSchema.safeParse({ ...doc, body: [{ ...doc.body[0], name: 'x'.repeat(61) }] }).success, false);
+    });
+});
+
+describe('Page flow (CRM-422)', () => {
+    it('prints page breaks, keep with next and the fewest lines only when set', () => {
+        const theme = { ...DEFAULT_THEME };
+        assert.equal(styleToCss({ breakBefore: true, keepWithNext: true }, theme), 'break-before:page;page-break-before:always;break-after:avoid;page-break-after:avoid;');
+        assert.equal(styleToCss({ breakAfter: true, keepWithNext: true }, theme), 'break-after:page;page-break-after:always;');
+        assert.doesNotMatch(bandBaseCss(theme), /orphans/);
+        assert.match(bandBaseCss({ ...theme, minLines: 3 }), /orphans:3;widows:3;$/);
     });
 });
