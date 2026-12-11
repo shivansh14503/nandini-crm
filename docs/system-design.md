@@ -5568,4 +5568,11 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   to the requester; entityModule `approvals`, entityId the request: opens `/approvals?request=<id>`.
 - **Audit.** Processes on `ApprovalProcess`; a request's creation, each decision, escalation and end on
   `ApprovalRequest` (module `approvals`). What the engine does by itself is the user `approval`.
-
+- **Screens.** Admin › Automation › Approvals (`/admin/approvals`, `components/settings/approvals`): the on / off
+  switch (turning off asks first), per module the processes (drag to order: the first whose conditions hold is used;
+  editor with the shared condition builder, the steps, reminders, escalation, fallback approver) and the request list.
+  Everyone: `/approvals` (`components/approvals/ApprovalsView`: Waiting for me, Sent by me, Decided by me;
+  `?request=<id>` opens a request), a navbar button with the waiting count (`ApprovalsNavButton`, shown while approvals
+  are on or something waits, from `GET /api/approvals/summary`), and `RecordApprovalBanner` at the top of a record's
+  drawer (`EntityDetailDrawer`, by `auditEntity`) and record page: where the record stands, the steps, Approve / Reject
+  / Recall and "Send for approval". The banner asks for a record's standing only while approvals are on.

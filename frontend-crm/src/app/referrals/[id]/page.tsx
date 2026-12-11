@@ -6,6 +6,7 @@ import { Box, Container } from '@mui/material';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { Navbar } from '@/components/layout/Navbar';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import ReferralForm from '@/components/referrals/ReferralForm';
 
@@ -22,6 +23,7 @@ function ReferralDetailContent() {
     return (
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <Navbar />
+            <RecordApprovalBanner module="referrals" entityId={id} page />
             <Container maxWidth="xl" sx={{ pt: 2.5, pb: 1 }}>
                 <ReferralForm mode="view" referralId={id} />
             </Container>

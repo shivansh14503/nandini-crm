@@ -74,6 +74,8 @@ export const ROUTES = {
     REFERRAL_NEW: '/referrals/new',
     REFERRAL_DETAIL: (id: string | number) => `/referrals/${id}`,
     REFERRAL_EDIT: (id: string | number) => `/referrals/${id}/edit`,
+    /** The signed-in user's approval requests (AUT-03); `?request=<id>` opens one. */
+    APPROVALS: '/approvals',
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',
     PROFILE_SECURITY: '/profile?tab=security',
@@ -119,6 +121,7 @@ export const ROUTES = {
     ADMIN_BUSINESS_HOURS: '/admin/business-hours',
     ADMIN_AUTO_ASSIGNMENT: '/admin/auto-assignment',
     ADMIN_WORKFLOWS: '/admin/workflows',
+    ADMIN_APPROVALS: '/admin/approvals',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */
     ADMIN_WEB_FORMS: '/admin/web-forms',
     /** Admin › Notifications (COM-02): per notification type its email, browser notification, user choice and extra recipients. */

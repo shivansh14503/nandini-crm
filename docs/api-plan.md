@@ -1927,7 +1927,7 @@ canDecide, canRecall }`.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/count` | `{ waiting }`: requests waiting for the caller's decision |
+| GET | `/summary` | `{ enabled, waiting }`: approvals are on; requests waiting for the caller's decision |
 | GET | `/mine?tab=waiting\|sent\|decided&cursor=&limit=` | `{ items, nextCursor }` |
 | GET | `/requests/:id` | The requester, anyone asked, Automation admins, or whoever may open the record (else the record's own 403 / 404) |
 | POST | `/requests/:id/approve` | `{ comment? }` → the request. `403` unless asked on the current step; `409 APPROVAL_CLOSED` when it already ended |

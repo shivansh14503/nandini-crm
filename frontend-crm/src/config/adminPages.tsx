@@ -1,6 +1,7 @@
 import type React from 'react';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
@@ -258,6 +259,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_WORKFLOWS,
         highlights: ['When / If / Then rules', 'Date reminders', 'Emails and alerts', 'Run log'],
         keywords: ['workflow', 'workflow rules', 'automation', 'trigger', 'field update', 'auto email', 'alert', 'webhook', 'follow-up', 'reminder', 'process builder'],
+    },
+    {
+        key: 'approvals',
+        area: 'automation',
+        title: 'Approvals',
+        description: 'Records that must be approved before they go further, such as a quotation with a large discount: which records need approval, the steps and who approves each, reminders and escalation. The record is locked while its request waits.',
+        icon: <FactCheckOutlinedIcon />,
+        href: ROUTES.ADMIN_APPROVALS,
+        highlights: ['Approval steps', 'Manager, people, roles or groups', 'Reminders and escalation', 'Request list'],
+        keywords: ['approval', 'approval process', 'approve', 'reject', 'discount approval', 'quotation approval', 'sign-off', 'escalation', 'recall', 'manager approval'],
     },
     {
         key: 'rating-rules',

@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import ContractForm from '@/components/contracts/ContractForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
@@ -29,6 +30,7 @@ function ContractDetailContent() {
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <RecordWorkspace entityType="contract" entity={record} title={recordTitle} listHref={ROUTES.CONTRACTS}>
                 <Navbar />
+                <RecordApprovalBanner module="contracts" entityId={id} page />
                 <Container maxWidth="xl" sx={{ pt: 2.5, pb: 1 }}>
                     <ContractForm mode="view" contractId={id} />
                 </Container>

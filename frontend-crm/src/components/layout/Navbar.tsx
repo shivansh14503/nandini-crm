@@ -43,6 +43,7 @@ import type { PermissionModule } from '@/utils/permissions';
 import { ModuleDot, navGroupsFor, type NavGroup, type NavLinkItem } from './navItems';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { NotificationBell } from './NotificationBell';
+import { ApprovalsNavButton } from '@/components/approvals/ApprovalsNavButton';
 import { useShowBookingLinks } from './useShowBookingLinks';
 import { useDropdown } from './useDropdown';
 import { UserAvatar, displayName } from '@/components/common/UserAvatar';
@@ -800,6 +801,9 @@ export function Navbar() {
                     <Box sx={{ display: { xs: 'none', sm: 'flex' } }}>
                         <ThemeModeToggle />
                     </Box>
+
+                    {/* Approvals waiting for the user (while approvals are on) */}
+                    <ApprovalsNavButton />
 
                     {/* Notification bell */}
                     <NotificationBell />

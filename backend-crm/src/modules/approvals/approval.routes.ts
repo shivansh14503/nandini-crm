@@ -84,7 +84,7 @@ approvalAdminRouter.get('/requests', async (req: Request, res: Response) => {
 
 /**
  * /api/approvals — a person's approvals (any signed-in user). Nothing cached.
- *   GET  /count                        → { waiting } requests waiting for the reader's decision
+ *   GET  /summary                      → { enabled, waiting }: approvals are on; requests waiting for the reader's decision
  *   GET  /mine?tab=waiting|sent|decided&cursor=&limit=
  *   GET  /requests/:id                 → one request (its requester, the people asked, Automation admins, or anyone
  *                                        who may open the record)
@@ -98,8 +98,8 @@ export const approvalRouter = Router();
 approvalRouter.use(authenticate);
 approvalRouter.use(noStore);
 
-approvalRouter.get('/count', async (req: Request, res: Response) => {
-    sendSuccess(res, await approvalService.waitingCount(requireUser(req)));
+approvalRouter.get('/summary', async (req: Request, res: Response) => {
+    sendSuccess(res, await approvalService.summary(requireUser(req)));
 });
 
 approvalRouter.get('/mine', async (req: Request, res: Response) => {

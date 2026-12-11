@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { CreateQuoteForm } from '@/components/quotations/CreateQuoteForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
@@ -31,6 +32,7 @@ function QuotationDetailContent() {
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <RecordWorkspace entityType="quotation" entity={record} title={recordTitle} listHref={ROUTES.QUOTATIONS}>
                 <Navbar />
+                <RecordApprovalBanner module="quotations" entityId={id} page />
 
                 <Container maxWidth="xl" sx={{ pt: 2.5, pb: 4 }}>
                     <CreateQuoteForm mode="view" quotationId={id} />

@@ -1124,7 +1124,7 @@ stays. Earlier entries below that mention partner companies are history.
       api-plan §2.15, system-design §8.22); **PR B** (2026-12-05) the Admin › Automation › Auto-assignment page with
       "Test on a lead" and the run log; **PR C** (2026-12-05) "Why was this assigned?" on the lead drawer and a blank, optional Assigned To on the
       lead create form while auto-assignment is on.
-- [ ] AUT-03 Approvals (off by default) — L, Should, P9
+- [x] AUT-03 Approvals (off by default) — L, Should, P9. Jira CRM-419. **Done 2026-12-11.** Engine and API (`ApprovalProcess`, `ApprovalRequest`, `ApprovalTask`; lock while pending; quotation PDF and email gated), then Admin › Automation › Approvals, the Approvals page, the navbar button and the record banner. See system design §8.43.
 - [ ] AUT-04 SLA policies and escalation — XL, Should, P10
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14
 

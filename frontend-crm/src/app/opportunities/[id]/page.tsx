@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import OpportunityForm from '@/components/opportunities/OpportunityForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
@@ -32,6 +33,7 @@ function OpportunityDetailContent() {
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <RecordWorkspace entityType="opportunity" entity={record} title={recordTitle} listHref={ROUTES.OPPORTUNITIES}>
                 <Navbar />
+                <RecordApprovalBanner module="opportunities" entityId={id} page />
 
                 <FollowUpHistoryLayout entityType="opportunities" recordId={id} recordLabel="Opportunity">
                     <OpportunityForm mode="view" opportunityId={id} />

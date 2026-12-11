@@ -102,6 +102,8 @@ import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySetting
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate, SMALL_RATE_DECIMALS } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
 import * as WF from '../modules/workflows/workflow.constants.js';
+import * as AP from '../modules/approvals/approval.constants.js';
+import { APPROVALS_SETTING } from '../modules/approvals/approval.setting.js';
 import * as RS from '../modules/report-schedules/schedule.core.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
@@ -1039,6 +1041,16 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(frontend.RUN_OUTCOMES, [...WF.RUN_OUTCOMES]);
         for (const key of ['MAX_ACTIONS', 'MAX_WATCHED_FIELDS', 'MAX_DATE_OFFSET_DAYS', 'MAX_DUE_DAYS', 'DEFAULT_DAILY_CAP', 'MAX_DAILY_CAP', 'MAX_NOTIFY_USERS', 'MAX_NOTIFY_ROLES'] as const)
             assert.equal(frontend[key], WF[key], key);
+    });
+    it('frontend types/approval.types.ts and the Approvals page match the approval modules, steps, statuses and limits (AUT-03)', async () => {
+        const frontend = await loadFrontend<Record<string, unknown>>('types/approval.types.ts');
+        assert.equal(frontend.APPROVALS_SETTING_KEY, APPROVALS_SETTING.key);
+        for (const key of ['APPROVAL_MODULES', 'STEP_TYPES', 'STEP_MODES', 'REQUEST_STATUSES'] as const) assert.deepEqual(frontend[key], [...AP[key]], key);
+        for (const key of ['MAX_STEPS', 'MAX_STEP_USERS', 'MAX_STEP_ROLES', 'MAX_STEP_GROUPS', 'MAX_WAIT_HOURS'] as const) assert.equal(frontend[key], AP[key], key);
+        // Approval notifications open this page.
+        const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');
+        assert.ok(constants.includes(`APPROVALS: '${AP.APPROVALS_PAGE}'`), 'ROUTES.APPROVALS');
+        assert.ok(existsSync(path.join(FRONTEND_SRC, `app${AP.APPROVALS_PAGE}/page.tsx`)), 'the Approvals page');
     });
     it('frontend types/reportSchedule.types.ts matches the scheduled report targets, formats, frequencies and limits (RPT-04)', async () => {
         const frontend = await loadFrontend<Record<string, unknown>>('types/reportSchedule.types.ts');
