@@ -9,10 +9,11 @@ import { shownNumberModules } from '../../document-series/documentSeries.service
 import { groupingLocale, type DisplayFormats } from '../../company-formats/core/displayFormats.js';
 import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
-import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
+import { amountInWords, dayOf, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, rateDecimals } from '../../currencies/currency.catalog.js';
 import type { PdfAddress, PdfContext, PdfGstRate, PdfLineItem } from '../pdf.types.js';
 import type { IssuerBranding } from '../document/branding.js';
+import type { RawFieldValue } from '../document/fieldFormat.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
 
 /**
@@ -258,10 +259,30 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         hasLumpSumDiscount: t.lumpSumDiscount > 0,
     };
 
+    // Dates and numbers before formatting, by field path: what a field's own format options work from (CRM-418).
+    const raw: Record<string, RawFieldValue> = {};
+    const rawDate = (path: string, value: unknown) => {
+        const day = dayOf(value);
+        if (day) raw[path] = { kind: 'date', value: day };
+    };
+    for (const prefix of ['quotation', 'record']) {
+        rawDate(`${prefix}.date`, source.date);
+        rawDate(`${prefix}.validUntil`, source.validUntil);
+    }
+    for (const key of ['totalAmount', 'totalDiscount', 'lumpSumDiscount', 'subtotal', 'actualBeforeTax', 'totalTax', 'roundOffAmount', 'grandTotal'] as const) {
+        raw[`totals.${key}Formatted`] = { kind: 'amount', value: t[key] };
+    }
+    Object.assign(raw, { 'totals.igstFormatted': { kind: 'amount', value: igst }, 'totals.cgstFormatted': { kind: 'amount', value: cgst }, 'totals.sgstFormatted': { kind: 'amount', value: sgst } });
+
     const custom: Record<string, string> = {};
     const customList: PdfContext['customList'] = [];
     for (const field of input.customFields) {
-        const value = formatCustomValue(source.customValues[field.fieldKey], field.fieldType, currency, formats);
+        const stored = source.customValues[field.fieldKey];
+        const value = formatCustomValue(stored, field.fieldType, currency, formats);
+        if (field.fieldType === 'date') rawDate(`custom.${field.fieldKey}`, stored);
+        else if (value && (field.fieldType === 'amount' || field.fieldType === 'number' || field.fieldType === 'percentage') && Number.isFinite(Number(stored))) {
+            raw[`custom.${field.fieldKey}`] = { kind: field.fieldType === 'amount' ? 'amount' : field.fieldType === 'percentage' ? 'percent' : 'number', value: Number(stored) };
+        }
         custom[field.fieldKey] = value;
         if (value) customList.push({ key: field.fieldKey, label: field.label, value });
     }
@@ -324,6 +345,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
         customList,
         gstRates,
         currency,
+        raw,
         meta: { generatedAt: formatDateTime(new Date(), input.timeZone, formats), generatedBy: input.generatedBy, numberLocale: groupingLocale(formats) },
     };
 }

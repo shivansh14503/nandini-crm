@@ -1,3 +1,4 @@
+import type { RawFieldValue } from './document/fieldFormat.js';
 import type { Theme } from './document/schema.js';
 
 /**
@@ -208,6 +209,8 @@ export interface PdfContext {
     custom: Record<string, string>;
     /** Non-empty custom fields in form order. */
     customList: { key: string; label: string; value: string }[];
+    /** Dates and numbers before formatting, by field path: what a field's format options work from (CRM-418). */
+    raw?: Record<string, RawFieldValue>;
     /** GST by rate, as the totals work it out (a Table block list, Jira CRM-371); empty when no GST is charged. */
     gstRates?: PdfGstRate[];
     currency: string;

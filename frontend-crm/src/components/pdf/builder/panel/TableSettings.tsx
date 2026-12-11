@@ -26,6 +26,7 @@ import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
 import { useTableEdit } from '../state/useTableEdit';
 import { ColorInput, Field, Segmented, SelectInput, TextInput } from './controls';
+import { FieldFormatToggle } from './FieldFormatFields';
 import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect } from './partControls';
 import { TableLookSettings } from './TableLookSettings';
 import { applyTableStyle, headingSx, hintSx, smallButtonSx, TableActionButtons, TableStyleFields, twoColumnsSx, type SetTableProps } from './tablePanelParts';
@@ -286,6 +287,9 @@ function PartBody({
         <>
             {part.kind === 'field' && (
                 <FieldPickerButton fields={fields} label="Change field" variant="compact" disabled={disabled} onPick={(f) => setPart(index, (pt) => pt.kind === 'field' && void (pt.path = f.path))} sx={{ alignSelf: 'flex-start' }} />
+            )}
+            {part.kind === 'field' && (
+                <FieldFormatToggle path={part.path} fields={fields} format={part.format} onChange={(next, key) => setPart(index, (pt) => pt.kind === 'field' && void (pt.format = next), key)} disabled={disabled} name={name} />
             )}
             {part.kind === 'item' && list && (
                 <Field label="Field">

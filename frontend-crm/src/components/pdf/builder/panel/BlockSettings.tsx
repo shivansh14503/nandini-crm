@@ -38,6 +38,7 @@ import { findBlock } from '../state/docOps';
 import { useLineItemsDrop } from '../state/useLineItemsDrop';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, SwitchRow, TextInput } from './controls';
 import { ColumnsLayoutFields } from './ColumnsLayoutFields';
+import { FieldFormatFields, FieldFormatToggle } from './FieldFormatFields';
 import { DragList, PartLookRow, removeButtonSx, reorderInPlace, rowIdOf, rowSx, SeparatorSelect } from './partControls';
 import { ImageUploadField } from './ImageUploadField';
 import { TableSettings } from './TableSettings';
@@ -198,6 +199,8 @@ function FieldSettings({ block, set, disabled, fields, accent }: Props<'field'>)
             <Field label="Label colour">
                 <ColorInput value={p.labelColor} onChange={(v) => set((pp) => void (pp.labelColor = v))} accent={accent} disabled={disabled} ariaLabel="Label colour" />
             </Field>
+            <Divider />
+            <FieldFormatFields path={p.path} fields={fields} format={p.format} onChange={(next, key) => set((pp) => void (pp.format = next), key)} disabled={disabled} name="Value" />
         </>
     );
 }
@@ -232,6 +235,7 @@ function DetailsListSettings({ block, set, disabled, fields, accent }: Props<'de
                                     </Tooltip>
                                     <FieldPickerButton fields={fields} label="Field" variant="compact" disabled={disabled} onPick={(f) => set((pp) => void (pp.rows[i].path = f.path))} />
                                 </Box>
+                                <FieldFormatToggle path={row.path} fields={fields} format={row.format} onChange={(next, key) => set((pp) => void (pp.rows[i].format = next), key)} disabled={disabled} name={`Row ${i + 1}`} />
                             </>
                         )}
                     </DragList>
