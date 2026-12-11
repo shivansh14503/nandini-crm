@@ -146,14 +146,15 @@ export const pdfTemplateService = {
         return { blob, fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `${id}.pdf`) };
     },
 
-    uploadAsset: async (file: File): Promise<PdfAsset> => {
+    /** Uploads an image to the PDF image store. `endpoint`: another door to the same store (a company's logo / seal). */
+    uploadAsset: async (file: File, endpoint: string = ASSET_ENDPOINT): Promise<PdfAsset> => {
         const data = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result));
             reader.onerror = () => reject(new ApiClientError('Could not read the file.', undefined, { message: 'Could not read the file.' }));
             reader.readAsDataURL(file);
         });
-        const res = await apiClient.post<ApiResponse<PdfAsset>>(ASSET_ENDPOINT, { fileName: file.name, mimeType: file.type, data });
+        const res = await apiClient.post<ApiResponse<PdfAsset>>(endpoint, { fileName: file.name, mimeType: file.type, data });
         return res.data;
     },
 

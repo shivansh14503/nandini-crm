@@ -2,6 +2,7 @@ import type { AuditEntityType } from '../../../services/audit.service.js';
 import type { AuthUser } from '../../../types/user.types.js';
 import type { DisplayFormats } from '../../company-formats/core/displayFormats.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
+import type { IssuerBranding } from '../document/branding.js';
 import type { Theme } from '../document/schema.js';
 import type { PdfContext, PdfFieldRegistry } from '../pdf.types.js';
 
@@ -35,6 +36,8 @@ export interface RecordMeta {
      * when it is one of them, else the first active one by name. Empty / none active = the module default.
      */
     preferredTemplateIds?: readonly string[];
+    /** Logo, seal and brand colour of the company the record is issued from, when it has any (CRM-417). */
+    branding?: IssuerBranding;
 }
 
 export interface PdfModuleAdapter {

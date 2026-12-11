@@ -1521,7 +1521,10 @@ Phase 4, design system:
       colour, line height, letter spacing and case (Document settings › Text styles). Titles follow their level's
       heading style, any section, column or block can take a style by name, and labels and table headings follow
       theirs once changed (CRM-416, 2026-12-11; system design §6).
-- [ ] The issuing company's logo, colours and seal.
+- [x] The issuing company's branding: each company (Admin › Company Details) can have a logo, a seal and a brand
+      colour; a quotation PDF prints with those of the company it is issued from in place of the template's, unless
+      the template keeps its own (Document settings › Company). An Image block can show the seal
+      (CRM-417, 2026-12-11; system design §6). Phase 4 complete.
 
 Phase 5, data: format options on every field; show / hide rules; edge-case samples in preview;
 preflight panel. Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break

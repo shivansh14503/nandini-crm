@@ -84,6 +84,10 @@ export interface Company {
     /** An Indian state or union territory; the principal company's is the Company State. */
     state: string;
     postalCode: string;
+    /** Branding its PDFs print with (CRM-417): PDF image keys and a hex colour; '' = the template's own. */
+    logoAssetKey: string;
+    sealAssetKey: string;
+    brandColor: string;
     /** The Quotation PDF templates its quotations print with, picked in Admin › PDF Templates (CRM-359); empty = every active one. */
     quotationPdfTemplateIds: string[];
     isActive: boolean;
@@ -95,7 +99,7 @@ export interface Company {
 }
 
 /** POST / PUT body: '' clears an optional field; `bankAccounts` replaces the whole list in that order. */
-export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode'> & {
+export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode' | 'logoAssetKey' | 'sealAssetKey' | 'brandColor'> & {
     bankAccounts: SaveBankAccountPayload[];
 };
 

@@ -12,6 +12,7 @@ import type { CustomFieldMeta } from '../fieldRegistry.js';
 import { amountInWords, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, rateDecimals } from '../../currencies/currency.catalog.js';
 import type { PdfAddress, PdfContext, PdfGstRate, PdfLineItem } from '../pdf.types.js';
+import type { IssuerBranding } from '../document/branding.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
 
 /**
@@ -340,6 +341,17 @@ function fileBaseName(code: string, organizationName: string | null, contactName
     return [safeCode, who].filter(Boolean).join('_') || 'quotation';
 }
 
+/** The parts of a company's branding it has set. Pure. */
+export function issuerBranding(issuer: Pick<IssuerDetails, 'logoAssetKey' | 'sealAssetKey' | 'brandColor'> | null): IssuerBranding | undefined {
+    if (!issuer) return undefined;
+    const branding: IssuerBranding = {
+        ...(issuer.logoAssetKey ? { logoAssetKey: issuer.logoAssetKey } : {}),
+        ...(issuer.sealAssetKey ? { sealAssetKey: issuer.sealAssetKey } : {}),
+        ...(issuer.brandColor ? { brandColor: issuer.brandColor } : {}),
+    };
+    return Object.keys(branding).length > 0 ? branding : undefined;
+}
+
 async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
     const row = await prisma.quotation.findFirst({
         where: { id: recordId, isDeleted: false },
@@ -370,6 +382,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         fileBaseName: fileBaseName(code, row.organizationName, row.contact),
         title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
         preferredTemplateIds: await companyService.quotationPdfTemplatesFor(row.company),
+        branding: issuerBranding(await companyService.issuerFor(row.company)),
     };
 }
 

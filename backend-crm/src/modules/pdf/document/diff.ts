@@ -39,6 +39,7 @@ const THEME_LABELS: [keyof Theme, string, string?][] = [
     ['fontSize', 'Font size', 'pt'],
     ['lineHeight', 'Line height'],
     ['logoAssetKey', 'Logo'],
+    ['sealAssetKey', 'Seal'],
     ['companyName', 'Company name'],
     ['companyAddress', 'Company address'],
     ['companyPhone', 'Company phone'],
@@ -159,9 +160,9 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
 
     // Theme and company details (a logo key means little to a person: only that it changed)
     for (const [key, label, unit] of THEME_LABELS) {
-        if (key === 'logoAssetKey') {
-            const from = before.theme.logoAssetKey;
-            const to = after.theme.logoAssetKey;
+        if (key === 'logoAssetKey' || key === 'sealAssetKey') {
+            const from = before.theme[key];
+            const to = after.theme[key];
             if (from !== to) changes.push({ area: 'Theme', kind: !from ? 'added' : !to ? 'removed' : 'changed', label });
             continue;
         }
@@ -181,6 +182,8 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
         if (JSON.stringify(from) === JSON.stringify(to)) continue;
         changes.push({ area: 'Theme', kind: 'changed', label: `Text style “${TEXT_STYLE_LABELS[key]}”`, detail: !to ? 'back to its default' : undefined });
     }
+    const brandingOf = (theme: Theme) => (theme.ownBranding ? 'This template’s' : 'The issuing company’s');
+    setting('Theme', 'Logo, seal and accent colour', brandingOf(before.theme), brandingOf(after.theme));
     const bodyFont = (theme: Theme) => PDF_FONTS[theme.fonts?.body ?? DEFAULT_PDF_FONT].label;
     const headingFont = (theme: Theme) => (theme.fonts?.heading ? PDF_FONTS[theme.fonts.heading].label : 'Same as body');
     setting('Theme', 'Body font', bodyFont(before.theme), bodyFont(after.theme));

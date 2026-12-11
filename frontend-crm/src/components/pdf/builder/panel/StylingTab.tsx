@@ -21,7 +21,7 @@ import { BAND_LABELS, columnParent, findBlock, findColumn, findSection, removeCo
 import { useSelectionActions } from '../state/useSelectionActions';
 import { BlockSettings } from './BlockSettings';
 import { ColumnsLayoutFields } from './ColumnsLayoutFields';
-import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, TextInput } from './controls';
+import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, SwitchRow, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
 import { RenameInput } from './RenameInput';
 
@@ -323,6 +323,16 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                 <Field label="Logo">
                     <ImageUploadField value={t.logoAssetKey} onChange={(key) => edit((d) => void (key ? (d.theme.logoAssetKey = key) : delete d.theme.logoAssetKey))} onError={(msg) => notify(msg, 'error')} disabled={disabled} emptyLabel="No logo" />
                 </Field>
+                <Field label="Seal" hint="Printed by an Image block set to Company seal">
+                    <ImageUploadField value={t.sealAssetKey} onChange={(key) => edit((d) => void (key ? (d.theme.sealAssetKey = key) : delete d.theme.sealAssetKey))} onError={(msg) => notify(msg, 'error')} disabled={disabled} emptyLabel="No seal" />
+                </Field>
+                <SwitchRow
+                    label="Use the issuing company's branding"
+                    hint="A quotation prints with the logo, seal and brand colour of the company it is issued from (Admin › Company Details), where that company has them. Off = this template's own for every company."
+                    checked={!t.ownBranding}
+                    onChange={(on) => edit((d) => void (on ? delete d.theme.ownBranding : (d.theme.ownBranding = true)))}
+                    disabled={disabled}
+                />
                 {(
                     [
                         ['companyName', 'Company name', 200, false],

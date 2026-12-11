@@ -716,8 +716,15 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
         case 'text':
             return { html: renderRichText(block.props.content, ctx, theme, opts), empty: !richTextHasContent(block.props.content, ctx) };
         case 'image': {
-            const key = block.props.source === 'logo' ? theme.logoAssetKey : block.props.assetKey;
-            const img = imageHtml(key ? opts.assetSrc(key) : null, block.props.widthMm, block.props.heightMm, block.props.alt, opts, block.props.source === 'logo' ? 'Company logo (Admin › Company Details, or one for this template in Document settings)' : 'Choose an image');
+            const { source } = block.props;
+            const key = source === 'logo' ? theme.logoAssetKey : source === 'seal' ? theme.sealAssetKey : block.props.assetKey;
+            const emptyLabel =
+                source === 'logo'
+                    ? 'Company logo (Admin › Company Details, or one for this template in Document settings)'
+                    : source === 'seal'
+                      ? 'Company seal (Admin › Company Details › the company, or one for this template in Document settings)'
+                      : 'Choose an image';
+            const img = imageHtml(key ? opts.assetSrc(key) : null, block.props.widthMm, block.props.heightMm, block.props.alt, opts, emptyLabel);
             return { html: img.html ? `<div style="text-align:${block.props.align}">${img.html}</div>` : '', empty: img.empty };
         }
         case 'divider': {
@@ -868,6 +875,7 @@ export function renderDocument(doc: PdfDocument, ctx: RenderContext, opts: Rende
 export function collectDocumentAssetKeys(doc: PdfDocument): string[] {
     const keys = new Set<string>();
     if (doc.theme.logoAssetKey) keys.add(doc.theme.logoAssetKey);
+    if (doc.theme.sealAssetKey) keys.add(doc.theme.sealAssetKey);
     for (const band of ['header', 'body', 'footer'] as const) {
         for (const section of doc[band]) {
             for (const block of blocksIn(section.columns)) {

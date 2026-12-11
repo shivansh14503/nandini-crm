@@ -72,6 +72,8 @@ export const bankAccountSchema = z.object({
  * POST /api/company-settings/companies and PUT …/companies/:id (Admin › Company Details, Jira CRM-195). Every field
  * but the name is optional; State is an Indian state or union territory (resolved against the address master).
  */
+const optionalAssetKey = z.preprocess(blankToUndefined, z.string().trim().regex(/^[\w.-]{1,80}$/, { message: 'Invalid image.' }).optional());
+
 export const saveCompanySchema = z.object({
     companyName: requiredText('Company Name', L.organizationName),
     gstin: optionalGst,
@@ -83,6 +85,10 @@ export const saveCompanySchema = z.object({
     city: optionalText('City', L.shortText),
     state: optionalText('State', L.shortText),
     postalCode: optionalPinCode,
+    /** Branding for the company's PDFs (CRM-417): uploaded image keys and a hex colour; blank = the template's. */
+    logoAssetKey: optionalAssetKey,
+    sealAssetKey: optionalAssetKey,
+    brandColor: z.preprocess(blankToUndefined, z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, { message: 'Enter a colour such as #1D4ED8.' }).transform((value) => value.toLowerCase()).optional()),
     /**
      * Every bank account, in order (it replaces the stored list); omitted = the accounts stay as they are. The server
      * keeps one active account the default: the one marked, else the first active one.
