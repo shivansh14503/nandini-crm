@@ -756,6 +756,23 @@ export const themeSchema = z.object({
     sealAssetKey: assetKey.optional(),
     /** True = this template's logo, seal and accent colour print for every company (branding.ts). */
     ownBranding: z.boolean().optional(),
+    /** An image printed edge to edge behind every page's content, or the first page's (CRM-423; pdf/letterhead.ts). */
+    letterhead: z.object({ assetKey, pages: z.enum(['all', 'first']) }).optional(),
+    /** A large faint text across every page (DRAFT, COPY), optionally only for the records its rule picks (CRM-423). */
+    watermark: z
+        .object({
+            /** Empty prints nothing (Check warns). */
+            text: z.string().trim().max(60),
+            color: hexColor.optional(),
+            /** Percent (3 to 60). */
+            opacityPct: z.number().int().min(3).max(60),
+            /** Points. */
+            sizePt: z.number().min(24).max(200),
+            /** Degrees, anticlockwise. */
+            angle: z.number().min(-90).max(90),
+            showWhen: showRuleSchema.optional(),
+        })
+        .optional(),
     companyName: shortText(200),
     companyAddress: shortText(1000),
     companyPhone: shortText(100),

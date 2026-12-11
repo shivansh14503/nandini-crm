@@ -35,6 +35,8 @@ describe('diffDocuments (version compare, CRM-367)', () => {
         next.theme.fontSize = 11;
         next.theme.logoAssetKey = 'logo-2';
         next.theme.fonts = { body: 'inter', heading: 'merriweather' };
+        next.theme.letterhead = { assetKey: 'lh', pages: 'all' };
+        next.theme.watermark = { text: 'COPY', opacityPct: 10, sizePt: 100, angle: 30 };
         assert.deepEqual(brief(doc, next), [
             `Page changed Top margin (${doc.page.margins.top} mm → 25 mm)`,
             'Page changed Show header on (Every page → First page)',
@@ -43,6 +45,8 @@ describe('diffDocuments (version compare, CRM-367)', () => {
             'Theme added Logo',
             'Theme changed Body font (Noto Sans → Inter)',
             'Theme changed Heading font (Same as body → Merriweather)',
+            'Theme added Letterhead',
+            'Theme added Watermark (“COPY”)',
         ]);
     });
 

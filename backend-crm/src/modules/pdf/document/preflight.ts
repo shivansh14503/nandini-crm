@@ -104,6 +104,7 @@ export function preflight(doc: PdfDocument, refs: RegistryRefs, extra: readonly 
     const LOST = 'Uses a brand colour that was removed: it prints without that colour.';
 
     if (doc.body.every((section) => section.columns.every((c) => c.blocks.length === 0))) warn('The body is empty: the PDF prints only its header and footer.');
+    if (doc.theme.watermark && !doc.theme.watermark.text) warn('The watermark has no text: it does not print.');
     let printsLines = false;
     for (const band of BANDS) {
         doc[band].forEach((section, si) => {

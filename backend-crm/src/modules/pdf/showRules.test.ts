@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildFieldRegistry } from './fieldRegistry.js';
-import { createBlock, createSection, renderSection, showRulesInBlock, showRulesInSection, DEFAULT_THEME, type RenderContext, type RenderOptions, type ShowRule } from './document/index.js';
+import { blankDocument, createBlock, createSection, renderDocument, renderSection, showRulesInBlock, showRulesInSection, showRulesOf, DEFAULT_THEME, type RenderContext, type RenderOptions, type ShowRule } from './document/index.js';
 import type { PdfContext } from './pdf.types.js';
 import { showRuleEvaluator, showRuleIssues } from './showRules.js';
 import { QUOTATION_FACTORY } from './systemTemplates/types.js';
@@ -72,5 +72,16 @@ describe('PDF show / hide rules', () => {
         assert.equal(issues.length, 2);
         assert.deepEqual(issues[0].path, ['body', 0, 'columns', 0, 'blocks', 0, 'showWhen', 'when', 'conditions', 0]);
         assert.match(issues[0].message, /^Show \/ hide rule: /);
+    });
+
+    it('prints the watermark on PDF pages only, and only when its rule lets it', () => {
+        const doc = blankDocument(QUOTATION_FACTORY);
+        doc.theme.watermark = { text: 'DRAFT <1>', opacityPct: 10, sizePt: 110, angle: 35 };
+        const body = (opts: RenderOptions) => renderDocument(doc, context as unknown as RenderContext, opts).body;
+        assert.match(body(pdf), /position:fixed;[^"]*z-index:1000"><div style="[^"]*font-size:110pt;color:#[0-9a-f]{6};opacity:0\.1;transform:rotate\(-35deg\)">DRAFT &lt;1&gt;<\/div>/);
+        assert.doesNotMatch(body({ ...pdf, mode: 'editor' }), /DRAFT/);
+        doc.theme.watermark.showWhen = rule('hide', { field: 'quotation.currency', op: 'contains', value: 'usd' });
+        assert.doesNotMatch(body(pdf), /DRAFT/);
+        assert.deepEqual(showRulesOf(doc).map((entry) => entry.path), [['theme', 'watermark']]);
     });
 });

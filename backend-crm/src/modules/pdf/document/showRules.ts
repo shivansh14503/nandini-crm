@@ -62,4 +62,7 @@ export function showRulesInSection(section: Section, at: (string | number)[] = [
 }
 
 /** Every show / hide rule of a document. */
-export const showRulesOf = (doc: PdfDocument): ShowRuleEntry[] => BANDS.flatMap((band) => doc[band].flatMap((section, si) => showRulesInSection(section, [band, si])));
+export const showRulesOf = (doc: PdfDocument): ShowRuleEntry[] => [
+    ...(hasShowRule(doc.theme.watermark?.showWhen) ? [{ rule: doc.theme.watermark.showWhen, path: ['theme', 'watermark'] }] : []),
+    ...BANDS.flatMap((band) => doc[band].flatMap((section, si) => showRulesInSection(section, [band, si]))),
+];

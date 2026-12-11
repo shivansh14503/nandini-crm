@@ -49,5 +49,8 @@ describe('PDF template preflight', () => {
             'warning: No line items table: the record’s line items are not printed.',
         ]);
         assert.match(preflight(docWith(), refs)[0].message, /^The body is empty/);
+        const marked = docWith(createSection([100], [[createBlock('lineItems', QUOTATION_FACTORY)]]));
+        marked.theme.watermark = { text: '', opacityPct: 10, sizePt: 96, angle: 35 };
+        assert.deepEqual(preflight(marked, refs).map((i) => i.message), ['The watermark has no text: it does not print.']);
     });
 });

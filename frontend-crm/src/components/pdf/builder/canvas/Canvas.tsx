@@ -25,6 +25,7 @@ import {
     type PdfDocument,
     type Section,
     type Theme,
+    watermarkCss,
     withPaletteColors,
 } from '@/lib/pdf-document';
 import './canvasFonts';
@@ -595,6 +596,8 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
     const firstPageHeader = band === 'header' && doc.page.headerOn === 'firstPage';
     // Under a first-page-only header the body follows it directly, as in the PDF.
     const bodyAfterFlowingHeader = isBody && doc.page.headerOn === 'firstPage' && doc.header.length > 0;
+    // The header and footer bands are tinted, unless the letterhead behind them should show through.
+    const bandTint = doc.theme.letterhead ? 'transparent' : '#fbfdff';
 
     return (
         <Box
@@ -605,10 +608,10 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
                 pl: `${m.left}mm`,
                 py: isBody ? '4mm' : '3mm',
                 ...(bodyAfterFlowingHeader ? { pt: 0 } : {}),
-                ...(band === 'header' && !firstPageHeader ? { minHeight: `${Math.max(m.top, 12)}mm`, borderBottom: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
+                ...(band === 'header' && !firstPageHeader ? { minHeight: `${Math.max(m.top, 12)}mm`, borderBottom: '1px dashed #cbd5e1', backgroundColor: bandTint } : {}),
                 // Starts where page 1 starts in the PDF; ends with its content, the body right after.
-                ...(firstPageHeader ? { pt: `${firstPageTopMm(m)}mm`, pb: 0, minHeight: '12mm', borderBottom: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
-                ...(band === 'footer' ? { minHeight: `${Math.max(m.bottom, 12)}mm`, borderTop: '1px dashed #cbd5e1', backgroundColor: '#fbfdff' } : {}),
+                ...(firstPageHeader ? { pt: `${firstPageTopMm(m)}mm`, pb: 0, minHeight: '12mm', borderBottom: '1px dashed #cbd5e1', backgroundColor: bandTint } : {}),
+                ...(band === 'footer' ? { minHeight: `${Math.max(m.bottom, 12)}mm`, borderTop: '1px dashed #cbd5e1', backgroundColor: bandTint } : {}),
                 ...(isOver && active ? { backgroundColor: '#eff6ff' } : {}),
             }}
         >
@@ -666,8 +669,21 @@ function BandView({ doc, band, pageWidthMm }: { doc: PdfDocument; band: Band; pa
     );
 }
 
+/** The watermark over the first page (the PDF prints it on every page); clicks go through it to the blocks. */
+function WatermarkView({ theme, heightMm }: { theme: Theme; heightMm: number }) {
+    if (!theme.watermark?.text) return null;
+    return (
+        <Box data-testid="pdf-canvas-watermark" aria-hidden sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: `${heightMm}mm`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', pointerEvents: 'none', zIndex: 20 }}>
+            <div style={cssToStyle(watermarkCss(theme.watermark, theme))}>{theme.watermark.text}</div>
+        </Box>
+    );
+}
+
 export function Canvas({ zoom }: { zoom: number }) {
     const { doc, select } = useBuilder();
+    const { renderOptions } = useBuilderEnv();
+    const letterhead = doc.theme.letterhead;
+    const letterheadSrc = letterhead ? renderOptions.assetSrc(letterhead.assetKey) : null;
     const dims = PAGE_DIMENSIONS_MM[doc.page.size];
     const landscape = doc.page.orientation === 'landscape';
     const width = landscape ? dims.height : dims.width;
@@ -689,7 +705,14 @@ export function Canvas({ zoom }: { zoom: number }) {
                     minHeight: `${height}mm`,
                     mx: 'auto',
                     my: 2,
+                    position: 'relative',
                     backgroundColor: '#fff',
+                    // The letterhead fills each page height of the canvas (or the first), as the PDF draws it behind each page.
+                    ...(letterheadSrc && {
+                        backgroundImage: `url("${letterheadSrc}")`,
+                        backgroundSize: `${width}mm ${height}mm`,
+                        backgroundRepeat: letterhead?.pages === 'first' ? 'no-repeat' : 'repeat-y',
+                    }),
                     boxShadow: '0 4px 24px rgba(15,23,42,0.12)',
                     fontFamily: fontStack(DEFAULT_PDF_FONT),
                     // As the printed PDF: long text wraps in full, even unbroken strings (URLs, codes).
@@ -704,6 +727,7 @@ export function Canvas({ zoom }: { zoom: number }) {
                     [`& [${LAYER_HOVER_ATTR}]`]: { outline: '2px solid #f59e0b !important', outlineOffset: '1px' },
                 }}
             >
+                <WatermarkView theme={doc.theme} heightMm={height} />
                 {!headerInFlow && <BandView doc={doc} band="header" pageWidthMm={width} />}
                 <Box
                     sx={{
