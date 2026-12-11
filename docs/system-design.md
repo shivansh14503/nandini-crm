@@ -3068,6 +3068,13 @@ flowchart LR
   over the content (inside the margins); its show / hide rule works like a block's, and empty text prints nothing
   (Check warns). The builder canvas shows the letterhead as the page background and the watermark over the first page
   (clicks go through it). Both are edited under Document settings › Letterhead / Watermark.
+- **QR code / barcode block (CRM-425):** `type: 'code'`, `kind` `qr` (error correction M, UTF-8, the
+  `qrcode-generator` package) or `code128` (encoded in `document/codes.ts`: set B, set C for runs of digits; printable
+  ASCII only). `value` is text with `{path}` fields that go in as data (`codeText`: the context's `raw` value when
+  there is one, so numbers are plain and dates YYYY-MM-DD; otherwise the printed text). Drawn as SVG with its white
+  quiet zone (4 modules for QR, 10 for barcodes) by the shared render code, so the canvas and the PDF match. A code
+  with nothing to encode, or a barcode of text it can't carry, prints nothing (the builder shows why); save checks
+  the fields it names and Check warns about fixed text a barcode can't hold.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

@@ -1545,8 +1545,11 @@ Phase 6, pages and media:
 - [x] **Letterhead and watermark**: an uploaded letterhead image behind every page (or the first), drawn into the
       PDF after printing, and a text watermark (colour, strength, size, angle, optional show / hide rule) across every
       page (CRM-423, 2026-12-11; system design §6).
+- [x] **QR code and barcode**: a block drawing a QR code or Code 128 barcode of text and the record's fields (a UPI
+      payment link, the quotation number), drawn as SVG for the PDF and the canvas (CRM-425, 2026-12-11; system
+      design §6).
 
-Still to do in Phase 6: QR code and barcode; first / last page footers; the
+Still to do in Phase 6: first / last page footers; the
 sales person's signature and company seal. Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 

@@ -14,6 +14,9 @@ import {
     BLOCK_LABELS,
     blockToTable,
     canTurnIntoTable,
+    CODE_KIND_LABELS,
+    CODE_KINDS,
+    codeText,
     columnHidesWhenEmpty,
     COLUMNS_LIMITS,
     lineItemColumnFrom,
@@ -907,6 +910,74 @@ function BankDetailsSettings({ block, set, disabled, accent }: Props<'bankDetail
     );
 }
 
+const CODE_DEFAULT_SIZE: Record<(typeof CODE_KINDS)[number], number> = { qr: 24, code128: 50 };
+const CODE_KIND_OPTIONS = CODE_KINDS.map((kind) => ({ value: kind, label: kind === 'qr' ? 'QR code' : 'Barcode', title: CODE_KIND_LABELS[kind] }));
+
+function CodeSettings({ block, set, disabled, fields, accent }: Props<'code'>) {
+    const { context } = useBuilderEnv();
+    const p = block.props;
+    const qr = p.kind === 'qr';
+    const preview = codeText(p.value, context);
+    return (
+        <>
+            <Field label="Type">
+                <Segmented
+                    value={p.kind}
+                    onChange={(v) =>
+                        set((pp) => {
+                            // A size left on the other type's default takes this type's default.
+                            if (pp.sizeMm === CODE_DEFAULT_SIZE[pp.kind]) pp.sizeMm = CODE_DEFAULT_SIZE[v];
+                            pp.kind = v;
+                        })
+                    }
+                    options={CODE_KIND_OPTIONS}
+                    disabled={disabled}
+                    ariaLabel="Code type"
+                />
+            </Field>
+            <Field
+                label="Holds"
+                hint={`Text with fields in braces, such as {quotation.code}. Fields go in as data: numbers without commas or currency, dates as YYYY-MM-DD.${qr ? '' : ' A barcode takes plain letters, digits and symbols only.'}`}
+            >
+                <TextInput value={p.value} onChange={(v) => set((pp) => void (pp.value = v), 'code-value')} disabled={disabled} ariaLabel="What the code holds" maxLength={500} multiline />
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <FieldPickerButton fields={fields.filter((f) => f.type !== 'image')} variant="compact" disabled={disabled} onPick={(f) => set((pp) => void (pp.value = `${pp.value}{${f.path}}`))} />
+                </Box>
+            </Field>
+            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
+                {preview ? `In this preview it holds: ${preview}` : 'Holds nothing in this preview: it prints nothing.'}
+            </Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: qr ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
+                <Field label={qr ? 'Size' : 'Width'}>
+                    <NumberInput value={p.sizeMm} onChange={(v) => set((pp) => void (pp.sizeMm = v ?? CODE_DEFAULT_SIZE[pp.kind]), 'code-size')} min={8} max={150} unit="mm" disabled={disabled} ariaLabel={qr ? 'QR code size' : 'Barcode width'} />
+                </Field>
+                {!qr && (
+                    <Field label="Height">
+                        <NumberInput value={p.heightMm} onChange={(v) => set((pp) => void (pp.heightMm = v ?? 12), 'code-height')} min={5} max={60} unit="mm" disabled={disabled} ariaLabel="Barcode height" />
+                    </Field>
+                )}
+            </Box>
+            <Field label="Colour" hint="Keep it dark: scanners need contrast with the white around the code">
+                <ColorInput value={p.color} onChange={(v) => v && set((pp) => void (pp.color = v))} accent={accent} allowNone={false} disabled={disabled} ariaLabel="Code colour" />
+            </Field>
+            <SwitchRow label="Print the text under it" checked={p.showText} onChange={(v) => set((pp) => void (pp.showText = v))} disabled={disabled} />
+            <Field label="Alignment">
+                <Segmented
+                    value={p.align}
+                    onChange={(v) => set((pp) => void (pp.align = v))}
+                    options={[
+                        { value: 'left', label: 'Left' },
+                        { value: 'center', label: 'Center' },
+                        { value: 'right', label: 'Right' },
+                    ]}
+                    disabled={disabled}
+                    ariaLabel="Code alignment"
+                />
+            </Field>
+        </>
+    );
+}
+
 function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
     const { notify } = useBuilderEnv();
     const p = block.props;
@@ -1057,6 +1128,9 @@ export function BlockSettings({ block }: { block: Block }) {
             break;
         case 'signature':
             content = <SignatureSettings block={block} {...common} />;
+            break;
+        case 'code':
+            content = <CodeSettings block={block} {...common} />;
             break;
         case 'table':
             content = <TableSettings block={block} set={set as never} disabled={disabled} accent={accent} />;

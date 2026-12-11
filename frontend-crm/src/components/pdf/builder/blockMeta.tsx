@@ -18,6 +18,7 @@ import DrawOutlinedIcon from '@mui/icons-material/DrawOutlined';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
 import GridOnOutlinedIcon from '@mui/icons-material/GridOnOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
+import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import { type BlockType } from '@/lib/pdf-document';
 
 /** Icons, descriptions and palette groups of the builder's blocks. */
@@ -40,6 +41,7 @@ export const BLOCK_ICONS: Record<BlockType, React.ComponentType<{ sx?: object; f
     bankDetails: AccountBalanceOutlinedIcon,
     pageNumber: NumbersRoundedIcon,
     signature: DrawOutlinedIcon,
+    code: QrCode2RoundedIcon,
     table: GridOnOutlinedIcon,
     columns: ViewColumnOutlinedIcon,
 };
@@ -62,13 +64,14 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
     bankDetails: "Issuing company's bank account(s)",
     pageNumber: '"Page 1 of 3" (header / footer)',
     signature: 'Signature image and caption',
+    code: 'QR code or barcode of the record’s fields',
     table: 'Your own table: fixed cells or a row per item',
     columns: 'Columns inside a column, each with its own blocks',
 };
 
 export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
     { label: 'Basic', types: ['title', 'text', 'table', 'columns', 'image', 'divider', 'spacer', 'pageBreak'] },
-    { label: 'Record data', types: ['field', 'detailsList', 'address', 'customFields'] },
+    { label: 'Record data', types: ['field', 'detailsList', 'address', 'customFields', 'code'] },
     { label: 'Quotation', types: ['lineItems', 'totals', 'amountInWords', 'terms', 'bankDetails'] },
     { label: 'Page', types: ['pageNumber', 'signature'] },
 ];
