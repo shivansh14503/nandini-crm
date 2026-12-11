@@ -1,3 +1,4 @@
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -218,6 +219,7 @@ export const contactService = {
             const existing = await tx.contact.findFirst({ where: { id, isDeleted: false }, include });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'contacts', 'edit');
+            await assertNotAwaitingApproval(tx, 'contacts', [id]);
 
             const before = toContactDto(existing);
             const merged: Record<string, unknown> = { ...before, ...patch };
@@ -262,6 +264,7 @@ export const contactService = {
             const existing = await tx.contact.findFirst({ where: { id, isDeleted: false }, select: OWNER_SELECT });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'contacts', 'delete');
+            await assertNotAwaitingApproval(tx, 'contacts', [id]);
             await tx.contact.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Contact', entityId: id, action: 'DELETE', changedBy: user.username });
         });
@@ -288,6 +291,7 @@ export const contactService = {
             await lockRecords(tx, 'contact', ids);
             const live = await tx.contact.findMany({ where: { id: { in: ids }, isDeleted: false }, select: { id: true, ...OWNER_SELECT } });
             for (const row of live) assertRecordAccess(user, row, 'contacts', 'delete');
+            await assertNotAwaitingApproval(tx, 'contacts', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
             if (liveIds.length > 0) {
                 await tx.contact.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });

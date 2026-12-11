@@ -1,3 +1,4 @@
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -72,6 +73,7 @@ export const quotationRevisionService = {
         const { quotation, opportunityAdvanced } = await runInTransaction(async (tx) => {
             // The version being revised is locked first, so two revisions of it can't both pass the "latest" check.
             await lockRecords(tx, 'quotation', [id]);
+            await assertNotAwaitingApproval(tx, 'quotations', [id]);
             const source = await tx.quotation.findFirst({
                 where: { id, isDeleted: false },
                 select: { id: true, quotationCode: true, quoteStage: true, opportunityId: true, revisionRootId: true, assignedTo: true, createdBy: true, currency: true },

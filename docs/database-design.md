@@ -2075,6 +2075,45 @@ next run.
 Indexes: `(isActive, nextRunAt)` (the sweep), `(createdBy)` (a person's schedules and the 50 limit),
 `(targetKind, targetId)`.
 
+### 4.55 `ApprovalProcess`, `ApprovalRequest`, `ApprovalTask` (Admin › Automation › Approvals, AUT-03)
+
+Migration `20270228090000_approvals` (Jira CRM-419; `modules/approvals`; api-plan §2.27, system-design §8.43).
+
+**`ApprovalProcess`**: a module's approval processes, in `sortOrder`; the first active one whose conditions hold is a
+record's. Audited on `ApprovalProcess` (module `approvals`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `module` | NVARCHAR(30) | leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals |
+| `name`, `description` | NVARCHAR(120), NVARCHAR(MAX) NULL | |
+| `isActive`, `sortOrder` | BIT, INT | Index `(module, isActive, sortOrder)` |
+| `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; empty = every record |
+| `stepsJson` | NVARCHAR(MAX) | `[{ type: manager \| users \| roles \| groups, users, roleIds, groupIds, mode: any \| all }]`, 1–5 |
+| `reminderHours`, `escalateHours` | INT NULL | Business hours; null = never |
+| `escalateTo` | NVARCHAR(50) NULL | Username; null = each waiting approver's manager |
+| `fallbackApprover` | NVARCHAR(50) NULL | Asked when a step finds nobody; null = the step is passed over |
+| `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the stale-write token |
+
+**`ApprovalRequest`**: one request per record and submission, kept as the record's approval history.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `processId`, `processName` | NVARCHAR(50), NVARCHAR(120) | No foreign key: the history outlives the process |
+| `module`, `entityType`, `entityId`, `recordLabel` | | Index `(entityType, entityId, submittedAt)` |
+| `openKey` | NVARCHAR(120) UNIQUE | `<module>:<entityId>` while pending, the row's id afterwards: one pending request per record, and the record lock's lookup |
+| `status` | NVARCHAR(20) | `pending` \| `approved` \| `rejected` \| `recalled` \| `cancelled`. Indexes `(status, stepStartedAt)`, `(submittedBy, status)`, `(processId, status)` |
+| `stepsJson`, `step`, `stepStartedAt` | | The process's steps when asked; the step being decided (from 1) and when it started |
+| `remindedAt`, `escalatedAt` | DATETIME2 NULL | The sweep's claims for the current step |
+| `fingerprint` | NVARCHAR(MAX) | JSON of the values the entry conditions read; the same values need no second approval |
+| `reasonsJson` | NVARCHAR(MAX) | The entry conditions that held, as sentences |
+| `submittedBy`, `submittedAt`, `closedAt`, `closedBy`, `closeComment` | | `closedBy` = `approval` when the engine ended it |
+
+**`ApprovalTask`**: one person asked on a step. `requestId` FK (cascade), `step`, `approver`, `status` (`waiting` \|
+`approved` \| `rejected` \| `closed`), `source` (`step` \| `fallback` \| `escalation`), `comment` NVARCHAR(MAX) NULL,
+`createdAt`, `decidedAt`. Indexes `(approver, status)`, `(requestId, step)`.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"

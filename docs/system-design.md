@@ -1789,6 +1789,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `security_alert` (SEC-12) | a security alert rule fires (§3.6); entityModule `audit-log`, entityId the alert id: opens `/admin/audit-log?tab=alerts&alert=<id>` | every active, non-group user whose role holds the Monitoring admin area | `security_alert:<alertId>:<username lower-cased>` |
 | `system_health` (DAT-07 / DAT-08) | the hourly check raises a storage (70% / 85% of the Express cap) or backup (last full backup too old) warning (§3.6a); entityModule `system-health`, entityId `storage` \| `backups`: opens `/admin/system-health?tab=<tab>` | every active, non-group user whose role holds the Monitoring admin area | `system_health:<warningId>:<username lower-cased>` |
 | `workflow_alert` (AUT-01) | a workflow rule's "Notify people" action ran on a record (§8.37); entityModule the record's module, entityId the record: opens `/<module>/<id>` | the people the rule names: the record's owner, the owner's manager, picked users, members of picked roles (active, non-group) | `workflow:<ruleId>:<recordId>:<run>:<action>:<username lower-cased>` |
+| `approval_request` / `approval_decision` (AUT-03) | a record waits for the person's approval (also each reminder and the escalation); the requester's request was approved or rejected (§8.43); entityModule `approvals`, entityId the request: opens `/approvals?request=<id>` | the people asked on the step; the requester | `approval:<requestId>:s<step>[:r<time> \| :esc]:<username lower-cased>`; `approval:<requestId>:<status>` |
 | `workers_down` (SYS-02) | no background worker has beaten for 3 minutes while Redis is up (§3.6c), once per outage; entityModule `jobs`, no entityId: opens `/admin/jobs` | every active, non-group user whose role holds the Monitoring admin area | `workers_down:<outage start ISO>:<username lower-cased>` |
 | `dev_project_update` (CRM-310) | a committed development project step (`announceDevProject`, devProject.notify.ts): created; question / answer in the Discussion; Customization Requirement Checklist changed; developer changed; version sent; test result; On Hold / Resume / Cancel; Close / Reopen (CRM-311). entityModule `development-projects`: opens `/development-projects/<id>` | created → creator and developer; question → creator; answer → who asked; requirements → developer; developer changed → new and old developer; version sent → creator; test result, hold / resume / cancel / close / reopen → developer; never the person who did it (except on create) | `dev_project:<projectId>:<event>:<comment / version id or time>:<username lower-cased>` |
 | `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, setting `developmentProjects.reminders`): a version Waiting for its test ≥ 2 working days, or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
@@ -2489,8 +2490,10 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
 - **Without Redis.** Nothing schedules a drain, so events wait in the outbox until Redis is back. The saves
   themselves are never affected.
 - **Handlers.** Workflow rules (AUT-01, §8.37) are registered by `startRecordEventsWorker` (name `workflows`: created
-  and updated events of the Mass Update modules). SLA timers (AUT-04) follow. The same queue runs the workflow date
-  rules every 15 minutes (job `dates`, scheduler `workflow-dates`).
+  and updated events of the Mass Update modules), then approvals (AUT-03, §8.43; name `approvals`: created and updated
+  events of the approval modules). SLA timers (AUT-04) follow. The same queue runs the workflow date rules every 15
+  minutes (job `dates`, scheduler `workflow-dates`) and the approval reminders (job `approvals`, scheduler
+  `approval-reminders`).
 
 ### 5.7 Mass update (`crm-mass-action`, DAT-03, CRM-221)
 
@@ -5513,3 +5516,44 @@ refused because a form has no previous value) and one or more **actions**:
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Web forms and IndiaMART intake don't apply field rules: channel intake never refuses an enquiry.
+
+### 8.43 Approvals (AUT-03, CRM-419)
+
+Admin › Automation › Approvals lets an admin say which records need someone's approval. It ships **switched off**
+(company setting `automation.approvals`), so nothing changes until an admin turns it on. Code: `modules/approvals`.
+
+- **Process.** Per module (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals):
+  entry conditions on the shared condition builder (F-02), 1–5 steps, an optional reminder and escalation span in
+  business hours (ORG-02), and an optional fallback approver. A step asks the requester's manager (Reports to), named
+  people, everyone of a role, or a security group's members; `any` passes on the first approval, `all` needs
+  everyone; one rejection rejects. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
+  Lump Sum Discount and Grand Total (₹) (`approval.core.ts` `approvalRecord`). The first active process, in order,
+  whose conditions hold is the record's.
+- **When a request is made.** After a save, by the record events worker (handler `approvals`, after `workflows`, so it
+  sees what a rule changed): `approvalStanding(module, id, { create: true })`. The requester is whoever last saved the
+  record (else its creator, else its owner). A request stores a **fingerprint**: the values of the fields its entry
+  conditions read. A record whose values are the same as when it was approved needs no new request; a changed value
+  (a higher discount) asks again. The same holds after a rejection or recall: changing a tested value asks again by
+  itself, and "Send for approval" asks again for unchanged values.
+- **While pending.** The record is locked: its service's update and delete (form, import, mass update, workflow
+  rules) and Revise Quotation answer `409 APPROVAL_PENDING` (`approval.lock.ts`, one unique-key lookup on `openKey`).
+  A quotation's PDF and customer email are **gated**: `assertApproved` in `pdfRenderService.renderRecordPdf` and
+  `customerEmailService.send` answers `409 APPROVAL_REQUIRED` unless the quotation needs no approval or has it, and
+  makes the request on the spot when the worker hasn't yet. Quote Stage is set by the stage rules, not by people, so
+  it isn't gated.
+- **Steps.** `advance` starts the next step that has someone to ask: active, non-group users, never the requester, at
+  most 50. A step with nobody asks the fallback approver, else it is passed over; with no step left the request is
+  approved. Approvers decide from the Approvals page (`/approvals`, opened by the bell and its email); a rejection
+  needs a comment. The requester or an Automation admin can recall. An approver needs no access to the record: the
+  request carries its label and the conditions that held.
+- **Reminders and escalation.** Job `approvals` on the `crm-events` queue (scheduler `approval-reminders`, every 15
+  minutes): a step that waited the reminder span reminds the people still asked, again after each span (`remindedAt` is
+  the claim); a step past the escalation span also asks the escalation person, or each waiting approver's manager,
+  once (`escalatedAt`).
+- **Turning things off.** A process turned off or deleted, or approvals switched off, cancels the pending requests
+  (`cancelPendingRequests`), so no record stays locked.
+- **Notifications.** `approval_request` to the people asked (also reminders and escalations) and `approval_decision`
+  to the requester; entityModule `approvals`, entityId the request: opens `/approvals?request=<id>`.
+- **Audit.** Processes on `ApprovalProcess`; a request's creation, each decision, escalation and end on
+  `ApprovalRequest` (module `approvals`). What the engine does by itself is the user `approval`.
+

@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { evaluateConditions, type ConditionField, type ConditionGroup } from '../conditions/core/conditions.js';
+import {
+    approvalFields,
+    approvalRecord,
+    conditionFieldKeys,
+    describeStep,
+    fingerprintOf,
+    gateState,
+    matchedReasons,
+    stepOutcome,
+    usesChangeOperator,
+    type ApprovalStep,
+} from './approval.core.js';
+import { parseSteps } from './approval.processes.js';
+
+const get = (record: unknown, key: string) => (record as Record<string, unknown>)[key];
+const context = { today: '2026-12-11', timeZone: 'Asia/Kolkata', getValue: get };
+
+const quotation = {
+    quotationCode: 'QT-1004',
+    lumpSumDiscount: 500,
+    grandTotal: 1000,
+    exchangeRate: 90,
+    lineItems: [
+        { grossAmount: 2000, discount: 10, discountType: 'percentage', discountAmount: 200 },
+        { grossAmount: 1000, discount: 250, discountType: 'amount', discountAmount: 250 },
+        { grossAmount: 0, discount: 50, discountType: 'amount', discountAmount: 0 },
+    ],
+};
+
+describe('approvalRecord', () => {
+    it('works out the discount figures of a record with line items', () => {
+        const record = approvalRecord('quotations', quotation);
+        assert.equal(record.maxLineDiscountPercent, 25);
+        // (200 + 250 + 500) of 3000.
+        assert.equal(record.totalDiscountPercent, 31.67);
+        assert.equal(record.lumpSumDiscount, 500);
+        assert.equal(record.grandTotalInr, 90000);
+    });
+
+    it('reads a rupee record at rate 1 and leaves other modules alone', () => {
+        assert.equal(approvalRecord('opportunities', { grandTotal: 1234.5, lineItems: [] }).grandTotalInr, 1234.5);
+        const lead = { name: 'A' };
+        assert.equal(approvalRecord('leads', lead), lead);
+    });
+});
+
+describe('approvalFields', () => {
+    const base: ConditionField[] = [{ key: 'status', label: 'Status', kind: 'text' }];
+    it('adds the line item figures only where the module has line items', () => {
+        assert.deepEqual(
+            approvalFields('quotations', base).map((f) => f.key),
+            ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr'],
+        );
+        assert.deepEqual(approvalFields('tickets', base), base);
+    });
+    it('keeps a form field of the same key', () => {
+        const own: ConditionField[] = [{ key: 'lumpSumDiscount', label: 'Lump Sum', kind: 'number' }];
+        assert.equal(approvalFields('quotations', own).filter((f) => f.key === 'lumpSumDiscount').length, 1);
+    });
+});
+
+const conditions: ConditionGroup = {
+    match: 'any',
+    conditions: [
+        { field: 'maxLineDiscountPercent', op: 'gt', value: '10' },
+        { match: 'all', conditions: [{ field: 'grandTotalInr', op: 'gt', value: '500000' }, { field: 'status', op: 'equals', value: 'Open' }] },
+    ],
+};
+
+describe('conditions of a process', () => {
+    it('lists each tested field once', () => {
+        assert.deepEqual(conditionFieldKeys(conditions), ['grandTotalInr', 'maxLineDiscountPercent', 'status']);
+    });
+
+    it('spots "changed" tests at any depth', () => {
+        assert.equal(usesChangeOperator(conditions), false);
+        assert.equal(usesChangeOperator({ match: 'all', conditions: [{ match: 'any', conditions: [{ field: 'status', op: 'changed' }] }] }), true);
+    });
+
+    it('fingerprints only the tested values, whatever their case', () => {
+        const a = fingerprintOf(conditions, { maxLineDiscountPercent: 12, grandTotalInr: 100, status: 'Open', other: 1 }, get);
+        const b = fingerprintOf(conditions, { maxLineDiscountPercent: 12, grandTotalInr: 100, status: ' open ', other: 2 }, get);
+        const c = fingerprintOf(conditions, { maxLineDiscountPercent: 15, grandTotalInr: 100, status: 'Open' }, get);
+        assert.equal(a, b);
+        assert.notEqual(a, c);
+    });
+
+    it('says which conditions held', () => {
+        const fields = approvalFields('quotations', [{ key: 'status', label: 'Status', kind: 'text' }]);
+        const record = { maxLineDiscountPercent: 25, grandTotalInr: 90000, status: 'Open' };
+        const result = evaluateConditions(conditions, record, fields, context);
+        assert.equal(result.matched, true);
+        const reasons = matchedReasons(conditions, result.rules, fields);
+        assert.equal(reasons.length, 2);
+        assert.match(reasons[0], /^Highest Line Discount % .*10$/);
+        assert.match(reasons[1], /^Status /);
+    });
+});
+
+describe('stepOutcome', () => {
+    const tasks = (...statuses: ('waiting' | 'approved' | 'rejected' | 'closed')[]) => statuses.map((status) => ({ status }));
+    it('passes an "any" step on the first approval', () => {
+        assert.equal(stepOutcome('any', tasks('waiting', 'waiting')), 'waiting');
+        assert.equal(stepOutcome('any', tasks('approved', 'waiting')), 'approved');
+    });
+    it('passes an "all" step on the last approval', () => {
+        assert.equal(stepOutcome('all', tasks('approved', 'waiting')), 'waiting');
+        assert.equal(stepOutcome('all', tasks('approved', 'approved')), 'approved');
+    });
+    it('rejects on one rejection in either mode', () => {
+        assert.equal(stepOutcome('any', tasks('rejected', 'waiting')), 'rejected');
+        assert.equal(stepOutcome('all', tasks('approved', 'rejected')), 'rejected');
+    });
+});
+
+describe('gateState', () => {
+    const last = (status: 'pending' | 'approved' | 'rejected' | 'recalled' | 'cancelled', fingerprint = 'a') => ({ status, fingerprint });
+    it('is open when no process applies', () => {
+        assert.equal(gateState(false, 'a', last('rejected')), 'open');
+    });
+    it('needs a request when nothing was asked, the values changed or the last one was cancelled', () => {
+        assert.equal(gateState(true, 'a', null), 'needed');
+        assert.equal(gateState(true, 'b', last('approved')), 'needed');
+        assert.equal(gateState(true, 'a', last('cancelled')), 'needed');
+    });
+    it('follows the last request for the same values', () => {
+        assert.equal(gateState(true, 'a', last('approved')), 'open');
+        assert.equal(gateState(true, 'a', last('rejected')), 'rejected');
+        assert.equal(gateState(true, 'a', last('recalled')), 'recalled');
+        assert.equal(gateState(true, 'b', last('pending')), 'pending');
+    });
+});
+
+describe('steps', () => {
+    const names = { users: new Map([['asha', 'Asha Rao']]), roles: new Map([[2, 'Sales Manager']]), groups: new Map([[5, 'North']]) };
+    const step = (over: Partial<ApprovalStep>): ApprovalStep => ({ type: 'users', users: [], roleIds: [], groupIds: [], mode: 'any', ...over });
+    it('describes who a step asks', () => {
+        assert.equal(describeStep(step({ type: 'manager' }), names), "The requester's manager");
+        assert.equal(describeStep(step({ users: ['Asha'] }), names), 'Asha Rao');
+        assert.equal(describeStep(step({ users: ['Asha', 'ravi'], mode: 'all' }), names), 'Everyone of Asha Rao, ravi');
+        assert.equal(describeStep(step({ type: 'roles', roleIds: [2] }), names), 'Any one of the role Sales Manager');
+        assert.equal(describeStep(step({ type: 'groups', groupIds: [5, 9] }), names), 'Any one of the groups North, #9');
+    });
+    it('reads stored steps with every list present', () => {
+        assert.deepEqual(parseSteps('[{"type":"manager"},{"type":"roles","roleIds":[3],"mode":"all"}]'), [
+            { type: 'manager', users: [], roleIds: [], groupIds: [], mode: 'any' },
+            { type: 'roles', users: [], roleIds: [3], groupIds: [], mode: 'all' },
+        ]);
+        assert.deepEqual(parseSteps('not json'), []);
+    });
+});

@@ -20,6 +20,8 @@ export const NOTIFICATION_KINDS = [
     'dev_project_update',
     'dev_project_reminder',
     'workflow_alert',
+    'approval_request',
+    'approval_decision',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -33,7 +35,8 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * entity id; opens Admin › Jobs Monitor. `development-projects`: dev_project_update (a step of a development project:
  * created, question, version sent, test result…) and dev_project_reminder (a version waiting for its test, a project past
  * its Expected Close Date); opens the project. workflow_alert (AUT-01, a workflow rule's "Notify people") is about a
- * record of any CRM module (`leads`, `opportunities`…) and opens it.
+ * record of any CRM module (`leads`, `opportunities`…) and opens it. `approvals`: approval_request / approval_decision
+ * (AUT-03), the entity id is the approval request; opens the Approvals page on it.
  */
 export type NotificationEntityModule =
     | 'activities'
@@ -51,6 +54,7 @@ export type NotificationEntityModule =
     | 'audit-log'
     | 'system-health'
     | 'jobs'
+    | 'approvals'
     | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */

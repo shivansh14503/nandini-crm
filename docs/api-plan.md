@@ -1890,6 +1890,57 @@ roleIds: number[] }, skipEmpty, isActive, nextRunAt, lastRunAt, lastOutcome: 'do
 | PATCH | `/:id/active` | `{ isActive, updatedAt }` |
 | DELETE | `/:id` | `204` (its runs stay in the log) |
 
+### 2.27 Approvals (AUT-03, Jira CRM-419)
+
+On / off: the `automation.approvals` company setting (`{ enabled }`, default off; `GET / PUT
+/api/admin/settings/automation.approvals`, Automation admin area). Turning it off cancels the pending requests.
+Modules: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals.
+
+`/api/admin/approvals`, Automation admin area (`modules/approvals/approval.routes.ts` is the source of truth). Nothing
+cached. Process changes are audited (`ApprovalProcess`).
+
+`ApprovalProcessDto`: `{ id, module, name, description, isActive, sortOrder, conditions, steps, reminderHours,
+escalateHours, escalateTo, fallbackApprover, createdBy, updatedBy, updatedAt }`.
+- `conditions`: an F-02 condition tree on the module's condition fields; quotations and opportunities also offer
+  `maxLineDiscountPercent`, `totalDiscountPercent`, `lumpSumDiscount`, `grandTotalInr`. "Changed" operators are refused.
+- `steps` (1–5): `{ type: 'manager' | 'users' | 'roles' | 'groups', users (≤ 20), roleIds (≤ 10), groupIds (≤ 10),
+  mode: 'any' | 'all' }`.
+- `reminderHours`, `escalateHours`: 1–500 business hours or null; `escalateTo`, `fallbackApprover`: an active user or null.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/processes?module=` | The module's processes, in order |
+| POST | `/processes` | `{ module, …the process }` → `201`. `400 VALIDATION_ERROR` with a path per problem (unknown field, inactive user, missing role or group, empty step). 50 per module (`409 APPROVAL_PROCESS_LIMIT`) |
+| PUT | `/processes/order` | `{ module, ids }` (exactly the module's processes); `409 STALE_WRITE` when they differ |
+| PUT | `/processes/:id` | The whole process plus `updatedAt` (`409 STALE_WRITE`) |
+| PATCH | `/processes/:id/active` | `{ isActive, updatedAt }`. Turning a process off cancels its pending requests |
+| DELETE | `/processes/:id` | `204`; cancels its pending requests |
+| GET | `/options?module=` | `{ fields, roles, groups }` for the editor |
+| GET | `/requests?module=&status=&processId=&cursor=&limit=` | Every request, newest first: `{ items: ApprovalRequestDto[], nextCursor }` |
+
+`/api/approvals`, any signed-in user. Nothing cached.
+
+`ApprovalRequestDto`: `{ id, module, entityId, recordHref, recordLabel, recordType, processName, status, step, steps:
+[{ step, label, mode, state: done | current | upcoming | skipped, tasks: [{ approver, approverName, status, source,
+comment, decidedAt }] }], reasons, submittedBy, submittedByName, submittedAt, closedAt, closedByName, closeComment,
+canDecide, canRecall }`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/count` | `{ waiting }`: requests waiting for the caller's decision |
+| GET | `/mine?tab=waiting\|sent\|decided&cursor=&limit=` | `{ items, nextCursor }` |
+| GET | `/requests/:id` | The requester, anyone asked, Automation admins, or whoever may open the record (else the record's own 403 / 404) |
+| POST | `/requests/:id/approve` | `{ comment? }` → the request. `403` unless asked on the current step; `409 APPROVAL_CLOSED` when it already ended |
+| POST | `/requests/:id/reject` | `{ comment }` (required) |
+| POST | `/requests/:id/recall` | `{ comment? }`: the requester or an Automation admin |
+| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), canSubmit }`; View access to the record |
+| POST | `/records/:module/:id/submit` | "Send for approval" for the record as it is now → the same shape |
+
+Effects on other endpoints: `PUT / PATCH / DELETE /api/<module>/:id`, `POST /bulk-delete` and `POST
+/api/quotations/:id/revise` answer `409 APPROVAL_PENDING` while the record has a pending request; `GET
+/api/quotations/:id/pdf` and the quotation's customer email answer `409 APPROVAL_REQUIRED` until a quotation that
+needs approval has it.
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

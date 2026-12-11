@@ -9,6 +9,7 @@ import { formatNotificationCursor, notificationListQuerySchema } from './notific
 import { ADMIN_INTEGRATIONS_ENTITY_MODULE, ADMIN_INTEGRATIONS_PAGE, PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID } from '../calendar-sync/connection.constants.js';
 import { alertPath, AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../security-alerts/alertLinks.js';
 import { SYSTEM_HEALTH_ENTITY_MODULE, systemHealthPath } from '../system-health/systemHealthLinks.js';
+import { APPROVALS_ENTITY_MODULE, APPROVALS_PAGE } from '../approvals/approval.constants.js';
 import { JOBS_ENTITY_MODULE, JOBS_PAGE } from '../jobs/jobsLinks.js';
 
 /**
@@ -32,7 +33,7 @@ export interface NotificationDto {
     /**
      * activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue |
      * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created | records_transferred |
-     * security_alert | system_health | workers_down | dev_project_update | dev_project_reminder | workflow_alert (notification.producer.ts)
+     * security_alert | system_health | workers_down | dev_project_update | dev_project_reminder | workflow_alert | approval_request | approval_decision (notification.producer.ts)
      */
     kind: string;
     title: string;
@@ -63,7 +64,8 @@ export interface NotificationPage {
  * first: `admin-integrations` → Admin › Integrations › Calendar & email (calendar_sync_issue, integration_secret_expiring; the People tab filtered to calendar
  * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert);
  * `system-health` → Admin › System Health on the warning's tab (system_health; entityId `storage` | `backups`);
- * `jobs` → Admin › Jobs Monitor (workers_down). A CRM record opens its page (workflow_alert: any module).
+ * `jobs` → Admin › Jobs Monitor (workers_down); `approvals` → the Approvals page with the request open (approval_request,
+ * approval_decision). A CRM record opens its page (workflow_alert: any module).
  */
 /** CRM modules whose records have their own page (`/<module>/<id>`). */
 const RECORD_PAGE_MODULES: ReadonlySet<string> = new Set([
@@ -86,6 +88,7 @@ export function notificationHref(entityModule: string | null, entityId: string |
     if (entityModule === AUDIT_LOG_ENTITY_MODULE) return entityId ? alertPath(entityId) : `${AUDIT_LOG_PAGE}?tab=alerts`;
     if (entityModule === SYSTEM_HEALTH_ENTITY_MODULE) return systemHealthPath(entityId);
     if (entityModule === JOBS_ENTITY_MODULE) return JOBS_PAGE;
+    if (entityModule === APPROVALS_ENTITY_MODULE) return entityId ? `${APPROVALS_PAGE}?request=${encodeURIComponent(entityId)}` : APPROVALS_PAGE;
     if (!entityId) return '';
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;

@@ -56,6 +56,12 @@
  * the people the rule names (the record's owner, their manager, users, roles). entityModule the record's module (leads,
  * opportunities…), entityId the record; dedupe key per run, action and person. Users may turn it off when the admin lets them.
  */
+/**
+ * `approval_request` / `approval_decision` (AUT-03 approvals, approvals/approval.engine.ts): a record waits for the
+ * person's approval (also its reminders and escalation), and the requester's request was approved or rejected.
+ * entityModule `approvals`, entityId the request: opens the Approvals page on it. System kinds: no preference switch,
+ * always delivered (an approval nobody hears about keeps a record locked).
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -73,5 +79,7 @@ export const NOTIFICATION_KINDS = [
     'dev_project_update',
     'dev_project_reminder',
     'workflow_alert',
+    'approval_request',
+    'approval_decision',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
