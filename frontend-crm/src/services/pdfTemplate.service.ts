@@ -14,6 +14,7 @@ import type {
     PdfTemplateImportResult,
     PdfRenderContext,
     PdfSavedItem,
+    PdfSavedItemSyncResult,
     PdfTemplateListItem,
     PdfTemplatePublishInput,
     PdfTemplateUpdateInput,
@@ -145,8 +146,16 @@ export const pdfTemplateService = {
 
     savedItems: async (module: PdfModule): Promise<PdfSavedItem[]> => (await apiClient.get<ApiResponse<PdfSavedItem[]>>(SAVED_ENDPOINT, { params: { module } })).data,
 
-    saveItem: async (module: PdfModule, name: string, content: SavedItemContent): Promise<PdfSavedItem> =>
-        (await apiClient.post<ApiResponse<PdfSavedItem>>(SAVED_ENDPOINT, { module, name, content })).data,
+    saveItem: async (module: PdfModule, name: string, content: SavedItemContent, synced: boolean): Promise<PdfSavedItem> =>
+        (await apiClient.post<ApiResponse<PdfSavedItem>>(SAVED_ENDPOINT, { module, name, content, synced })).data,
+
+    /** "Update everywhere" (CRM-431): the copy's content becomes the synced item's next revision in every other template. */
+    syncItem: async (id: string, input: { revision: number; content: SavedItemContent; templateId?: string }): Promise<PdfSavedItemSyncResult> => {
+        const res = await apiClient.put<ApiResponse<PdfSavedItemSyncResult>>(`${SAVED_ENDPOINT}/${encodeURIComponent(id)}/sync`, input);
+        // Other templates changed: their lists and open copies must reload.
+        notifyCrmUpdate(ENDPOINT);
+        return res.data;
+    },
 
     removeSavedItem: async (id: string): Promise<void> => {
         await apiClient.delete<ApiResponse<unknown>>(`${SAVED_ENDPOINT}/${encodeURIComponent(id)}`);

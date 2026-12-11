@@ -100,6 +100,9 @@ export const pdfSavedItemController = {
     async remove(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await pdfSavedItemService.remove(param(req, 'id'), requireUser(req)), 'Removed from library');
     },
+    async sync(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await pdfSavedItemService.sync(param(req, 'id'), req.body, requireUser(req)), 'Updated everywhere');
+    },
 };
 
 /** GET /api/<module>/:id/pdf handler factory (mounted by each module's router). */

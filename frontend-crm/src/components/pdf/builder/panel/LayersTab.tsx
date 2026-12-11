@@ -16,6 +16,7 @@ import UnfoldMoreRoundedIcon from '@mui/icons-material/UnfoldMoreRounded';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import WebAssetOutlinedIcon from '@mui/icons-material/WebAssetOutlined';
 import { BANDS, BLOCK_LABELS, blockName, hasShowRule, isLocked, renderBlockContent, sectionName, type Band, type Block, type Column, type Section, type ShowRule } from '@/lib/pdf-document';
 import { describeShowRule, useShowRuleFields } from './ShowRuleField';
@@ -323,7 +324,7 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
                     frozen={locked}
                     marks={
                         <>
-                            {block.locked && <LockMark />}
+                            <PartMarks part={block} />
                             <RuleMark rule={block.showWhen} />
                             {block.hideIfEmpty && (
                                 <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
@@ -339,12 +340,21 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
     );
 }
 
-/** Marks a locked section or block (CRM-430). */
-function LockMark() {
+/** Marks a locked (CRM-430) or synced (CRM-431) section or block. */
+function PartMarks({ part }: { part: Section | Block }) {
     return (
-        <Tooltip title="Locked: unlock it to change it" arrow>
-            <LockOutlinedIcon aria-label="Locked" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: 'var(--mui-palette-text-secondary)' }} />
-        </Tooltip>
+        <>
+            {part.locked && (
+                <Tooltip title="Locked: unlock it to change it" arrow>
+                    <LockOutlinedIcon aria-label="Locked" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: 'var(--mui-palette-text-secondary)' }} />
+                </Tooltip>
+            )}
+            {part.synced && (
+                <Tooltip title="Synced with the library" arrow>
+                    <SyncRoundedIcon aria-label="Synced" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: 'var(--crm-text-blue-600)' }} />
+                </Tooltip>
+            )}
+        </>
     );
 }
 
@@ -467,7 +477,7 @@ function SectionNode({ section, band, index }: { section: Section; band: Band; i
                 frozen={Boolean(section.locked)}
                 marks={
                     <>
-                        {section.locked && <LockMark />}
+                        <PartMarks part={section} />
                         <RuleMark rule={section.showWhen} />
                     </>
                 }

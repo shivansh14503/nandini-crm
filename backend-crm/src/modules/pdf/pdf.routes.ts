@@ -100,7 +100,9 @@ pdfAssetRouter.delete('/:key', admin, validateRequest({ params: assetKeyParamSch
 /**
  * /api/pdf-saved-items   (Customization admin area; mounted before the global 1 MB JSON parser)
  *   GET    /?module=QUOTATION     the module's library (newest first)
- *   POST   /  { module, name, content: { kind: 'section', section } | { kind: 'block', block } }
+ *   POST   /  { module, name, content: { kind: 'section', section } | { kind: 'block', block }, synced? }
+ *   PUT    /:id/sync { revision, content, templateId? }   synced item (CRM-431): new content, put into every other
+ *                                  template that uses it (published ones get a new version); 409 SYNC_CONFLICT when stale
  *   DELETE /:id                    soft delete (templates keep their copies)
  */
 export const pdfSavedItemRouter = Router();
@@ -110,6 +112,7 @@ pdfSavedItemRouter.use(admin);
 
 pdfSavedItemRouter.get('/', pdfSavedItemController.list);
 pdfSavedItemRouter.post('/', pdfSavedItemController.create);
+pdfSavedItemRouter.put('/:id/sync', validateRequest({ params: idParamSchema }), pdfSavedItemController.sync);
 pdfSavedItemRouter.delete('/:id', validateRequest({ params: idParamSchema }), pdfSavedItemController.remove);
 
 /**

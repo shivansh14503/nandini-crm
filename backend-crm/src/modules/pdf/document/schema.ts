@@ -160,7 +160,13 @@ const layerName = shortText(60).optional();
 /** Locked in the builder (CRM-430): it can't be changed, moved or deleted there until unlocked. Printing ignores it. */
 const locked = z.literal(true).optional();
 
-const blockBase = { id, name: layerName, style: styleSchema, hideIfEmpty: z.boolean().optional(), showWhen: showRuleSchema.optional(), locked };
+/**
+ * A copy of a synced library item (CRM-431): which item, and the item's revision it was last brought up to date with.
+ * Printing ignores it. See synced.ts.
+ */
+const synced = z.object({ itemId: z.string().regex(/^[\w-]{1,50}$/, { message: 'Invalid library item.' }), revision: z.number().int().min(1) }).optional();
+
+const blockBase = { id, name: layerName, style: styleSchema, hideIfEmpty: z.boolean().optional(), showWhen: showRuleSchema.optional(), locked, synced };
 
 const detailRowSchema = z.object({ id, path: fieldPath, label: shortText(80), hideIfEmpty: z.boolean(), format: fieldFormatSchema.optional() });
 
@@ -743,7 +749,7 @@ export const SECTION_PAGES = ['first', 'last', 'notFirst', 'notLast'] as const;
 export type SectionPages = (typeof SECTION_PAGES)[number];
 
 export const sectionSchema = z
-    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema, showWhen: showRuleSchema.optional(), pages: z.enum(SECTION_PAGES).optional(), locked })
+    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema, showWhen: showRuleSchema.optional(), pages: z.enum(SECTION_PAGES).optional(), locked, synced })
     .superRefine((section, ctx) =>
         section.columns.forEach((column, ci) =>
             column.blocks.forEach((block, bi) => {

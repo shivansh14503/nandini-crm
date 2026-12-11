@@ -2304,8 +2304,14 @@ model PdfSavedItem {
   kind        String    @db.NVarChar(10)
   /// JSON SavedItemContent ({ kind, section } | { kind, block }).
   contentJson String    @db.NVarChar(Max)
+  /// Synced (CRM-431): copies in templates stay linked and "Update everywhere" changes them all.
+  isSynced    Boolean   @default(false)
+  /// Bumped by every update of a synced item; copies carry the revision they were brought up to date with.
+  revision    Int       @default(1)
   createdBy   String    @db.NVarChar(50)
   createdAt   DateTime  @default(now())
+  updatedBy   String?   @db.NVarChar(50)
+  updatedAt   DateTime?
   isDeleted   Boolean   @default(false)
   deletedAt   DateTime?
 

@@ -144,6 +144,7 @@ function blockChanges(before: Block, after: Block): string[] {
     if (!same(before.showWhen, after.showWhen)) parts.push('show / hide rule');
     if (!same(before.name, after.name)) parts.push('name');
     if (before.locked !== after.locked) parts.push(after.locked ? 'locked' : 'unlocked');
+    if (before.synced?.itemId !== after.synced?.itemId) parts.push(after.synced ? 'synced with the library' : 'detached from the library');
     return parts;
 }
 
@@ -259,6 +260,7 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
                 if (!same(was.section.showWhen, section.showWhen)) parts.push('show / hide rule');
                 if (was.section.pages !== section.pages) parts.push('pages it prints on');
                 if (was.section.locked !== section.locked) parts.push(section.locked ? 'locked' : 'unlocked');
+                if (was.section.synced?.itemId !== section.synced?.itemId) parts.push(section.synced ? 'synced with the library' : 'detached from the library');
                 if (columnStylesChanged(was.section.columns, section.columns)) parts.push('column style');
                 if (!same(was.section.name, section.name)) parts.push('name');
                 if (parts.length) changes.push({ area, kind: 'changed', label: sectionLabel(at), detail: parts.join(', ') });

@@ -8,6 +8,7 @@ import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomi
 import BookmarksOutlinedIcon from '@mui/icons-material/BookmarksOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import {
     BLOCK_LABELS,
     createBlock,
@@ -232,9 +233,16 @@ function SavedPanel({ disabled }: { disabled: boolean }) {
                         <DraggableTile id={`saved:${item.id}`} data={{ source: 'saved', item }} title="Drag onto the page or click to insert a copy" disabled={disabled} onActivate={() => insert(item)} sx={{ height: 'auto', flexDirection: 'row', justifyContent: 'flex-start', p: 1.25, pr: 5, gap: 1.25 }}>
                             <Icon sx={{ color: 'var(--crm-text-blue-700)', fontSize: 22 }} />
                             <Box sx={{ minWidth: 0 }}>
-                                <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                                    {item.name}
-                                </Typography>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                                    <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                                        {item.name}
+                                    </Typography>
+                                    {item.synced && (
+                                        <Tooltip title="Synced: copies stay linked to it" arrow>
+                                            <SyncRoundedIcon aria-label="Synced" sx={{ fontSize: 14, flexShrink: 0, color: 'var(--crm-text-blue-600)' }} />
+                                        </Tooltip>
+                                    )}
+                                </Box>
                                 <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-secondary)' }}>
                                     {item.content.kind === 'section' ? `Section · ${item.content.section.columns.length} column${item.content.section.columns.length > 1 ? 's' : ''}` : `${BLOCK_LABELS[item.content.block.type]} block`} · by {item.createdBy}
                                 </Typography>
@@ -248,7 +256,9 @@ function SavedPanel({ disabled }: { disabled: boolean }) {
                     </Box>
                 );
             })}
-            <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-muted)' }}>Inserting places a copy: editing it never changes other templates.</Typography>
+            <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-muted)' }}>
+                Inserting places a copy: editing it never changes other templates, except Update everywhere on a synced item.
+            </Typography>
             <ConfirmDeleteDialog
                 open={Boolean(toDelete)}
                 title={`Delete “${toDelete?.name ?? ''}” from the library?`}
@@ -261,7 +271,7 @@ function SavedPanel({ disabled }: { disabled: boolean }) {
                     remove.mutate(item.id, { onSuccess: () => notify('Removed from the library'), onError: (err) => notify(errorMessage(err), 'error') });
                 }}
             >
-                Templates that already use a copy of it are not affected.
+                Templates that already use a copy of it keep it{toDelete?.synced ? '; synced copies stop updating' : ''}.
             </ConfirmDeleteDialog>
         </Box>
     );

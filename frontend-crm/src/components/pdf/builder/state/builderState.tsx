@@ -181,6 +181,8 @@ export interface BuilderApi {
 /** Read-mostly facts the builder components need (not part of undo history). */
 export interface BuilderEnv {
     module: PdfModule;
+    /** The template being edited (none while a new one is unsaved): "Update everywhere" leaves it to this builder. */
+    templateId?: string;
     registry: PdfFieldRegistry;
     /** Record / sample context with the document's company details applied. */
     context: PdfRenderContext;

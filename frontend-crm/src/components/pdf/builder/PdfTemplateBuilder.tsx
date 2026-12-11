@@ -17,7 +17,6 @@ import {
     MenuItem,
     Select,
     Skeleton,
-    TextField,
     ToggleButton,
     ToggleButtonGroup,
     Tooltip,
@@ -47,7 +46,6 @@ import {
     usePdfFields,
     usePdfTemplate,
     usePublishPdfTemplate,
-    useSavePdfItem,
     useUpdatePdfTemplate,
 } from '@/hooks/queries/usePdfTemplates';
 import { blankDocument, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
@@ -60,6 +58,7 @@ import { PdfTemplateHistoryDrawer } from '../admin/PdfTemplateHistoryDrawer';
 import { Canvas } from './canvas/Canvas';
 import { QuotationPicker, type PickedRecord } from './common/QuotationPicker';
 import { BuilderDnd } from './dnd/BuilderDnd';
+import { LibraryDialog, type LibraryRequest } from './LibraryDialog';
 import { LeftPanel } from './panel/LeftPanel';
 import type { TemplateMeta } from './panel/StylingTab';
 import { BuilderProvider, useBuilder, useBuilderEnv, type BuilderEnv } from './state/builderState';
@@ -218,17 +217,15 @@ interface ShellProps {
 function BuilderShell(props: ShellProps) {
     const { module, template, initialDoc, registry, baseContext } = props;
     const [toast, setToast] = useState(toastClosed);
-    const [libraryItem, setLibraryItem] = useState<{ content: SavedItemContent; name: string } | null>(null);
-    const saveItem = useSavePdfItem(module);
-    const libraryNameRef = useRef<HTMLInputElement | null>(null);
+    const [libraryItem, setLibraryItem] = useState<LibraryRequest | null>(null);
 
     const notify = useCallback((message: string, severity: Severity = 'success') => setToast({ open: true, message, severity }), []);
     const saveToLibrary = useCallback((content: SavedItemContent, suggestedName: string) => setLibraryItem({ content, name: suggestedName }), []);
     const labels = useMemo(() => new Map(registry.fields.map((f) => [f.path, f.label])), [registry]);
     const renderOptions = useMemo<RenderOptions>(() => ({ mode: 'editor', assetSrc: (key) => pdfTemplateService.assetUrl(key), fieldLabel: (path) => labels.get(path) ?? path }), [labels]);
     const env = useMemo<Omit<BuilderEnv, 'context'>>(
-        () => ({ module, registry, renderOptions, readOnly: Boolean(template?.isSystem), notify, saveToLibrary }),
-        [module, registry, renderOptions, template?.isSystem, notify, saveToLibrary],
+        () => ({ module, templateId: template?.id, registry, renderOptions, readOnly: Boolean(template?.isSystem), notify, saveToLibrary }),
+        [module, template?.id, registry, renderOptions, template?.isSystem, notify, saveToLibrary],
     );
 
     return (
@@ -236,52 +233,7 @@ function BuilderShell(props: ShellProps) {
             <BuilderDnd>
                 <BuilderLayout {...props} notify={notify} />
             </BuilderDnd>
-            <Dialog
-                open={Boolean(libraryItem)}
-                onClose={() => setLibraryItem(null)}
-                maxWidth="xs"
-                fullWidth
-                // Focus (and select) the name once the open animation is done; autoFocus fires while it is still hidden.
-                slotProps={{ paper: { sx: { borderRadius: '12px' } }, transition: { onEntered: () => libraryNameRef.current?.select() } }}
-            >
-                <DialogTitle sx={{ fontSize: '1rem', fontWeight: 700 }}>Save to library</DialogTitle>
-                <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                    <Typography sx={{ fontSize: '0.82rem', color: 'var(--crm-slate-600)' }}>Saved items appear in Contents → Saved for every quotation template. Inserting one places a copy.</Typography>
-                    <TextField
-                        inputRef={libraryNameRef}
-                        size="small"
-                        label="Name"
-                        value={libraryItem?.name ?? ''}
-                        onChange={(e) => setLibraryItem((item) => (item ? { ...item, name: e.target.value } : item))}
-                        slotProps={{ htmlInput: { maxLength: 120 } }}
-                    />
-                </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
-                    <Button variant="outlined" onClick={() => setLibraryItem(null)} sx={secondaryButtonSx}>
-                        Cancel
-                    </Button>
-                    <Button
-                        variant="contained"
-                        disabled={!libraryItem?.name.trim() || saveItem.isPending}
-                        onClick={() => {
-                            if (!libraryItem) return;
-                            saveItem.mutate(
-                                { name: libraryItem.name.trim(), content: libraryItem.content },
-                                {
-                                    onSuccess: () => {
-                                        setLibraryItem(null);
-                                        notify('Saved to the library');
-                                    },
-                                    onError: (err) => notify(errorMessage(err, 'Could not save to the library.'), 'error'),
-                                },
-                            );
-                        }}
-                        sx={primaryButtonSx}
-                    >
-                        Save
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <LibraryDialog request={libraryItem} onClose={() => setLibraryItem(null)} />
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </BuilderProvider>
     );

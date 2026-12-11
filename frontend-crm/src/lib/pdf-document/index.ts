@@ -18,3 +18,4 @@ export * from './convert';
 export * from './formattedText';
 export * from './codes';
 export * from './locks';
+export * from './synced';
