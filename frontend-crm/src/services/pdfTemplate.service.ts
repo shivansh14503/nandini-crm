@@ -17,6 +17,7 @@ import type {
     PdfSavedItemSyncResult,
     PdfTemplateListItem,
     PdfTemplatePublishInput,
+    PdfTemplateStarter,
     PdfTemplateUpdateInput,
     PdfTemplateVersionDetail,
     PdfTemplateVersionItem,
@@ -56,6 +57,10 @@ export const pdfTemplateService = {
     },
 
     get: async (id: string): Promise<PdfTemplate> => (await apiClient.get<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}`)).data,
+
+    /** The starter gallery's designs (CRM-432). */
+    starters: async (module: PdfModule): Promise<PdfTemplateStarter[]> =>
+        (await apiClient.get<ApiResponse<PdfTemplateStarter[]>>(`${ENDPOINT}/starters`, { params: { module } })).data,
 
     fields: async (module: PdfModule): Promise<PdfFieldRegistry> =>
         (await apiClient.get<ApiResponse<PdfFieldRegistry>>(`${ENDPOINT}/fields`, { params: { module } })).data,

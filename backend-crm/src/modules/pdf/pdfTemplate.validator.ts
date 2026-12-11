@@ -104,6 +104,9 @@ export const listQuerySchema = z.object({
 
 export const fieldsQuerySchema = z.object({ module: pdfModuleSchema.default('QUOTATION') });
 
+/** GET /starters (CRM-432). */
+export const startersQuerySchema = z.object({ module: pdfModuleSchema });
+
 export const duplicateBodySchema = z.object({ name: name.optional() });
 
 export const activeBodySchema = z.object({ isActive: z.boolean({ error: 'isActive must be true or false.' }) });

@@ -3107,6 +3107,16 @@ flowchart LR
   version, drafts are updated; the sending builder keeps its own copy and saves it as usual. A copy based on an older
   revision is refused (`409 SYNC_CONFLICT`). The page and Layers mark synced parts. `cloneSection` now keeps a
   section's show / hide rule, footer pages, lock and link on duplicate / paste (it used to keep only name and style).
+- **Starter gallery (CRM-432):** New template opens a gallery: Blank, the module's built-in (system) templates and
+  the **starters**, each card showing its first page drawn small with the standard sample data (`TemplateThumbnail`:
+  `renderDocument` in the browser, `pdf` mode, cut after one page, on a `light` page). Starters are designs kept in
+  code (`systemTemplates/starters.ts`: Tax invoice style with a GST-by-rate Table, Proforma invoice with a UPI QR
+  shown only for a rupee quotation with a UPI ID, Export (USD) without GST columns, Service quotation with a customer
+  acceptance block, AMC quotation with a coverage box), never stored as templates nor seeded; `GET
+  /api/pdf-templates/starters?module` builds them fresh. Picking one opens the builder on
+  `/admin/pdf-templates/new?module&starter=<key>` with a copy named after it; nothing is stored until the admin saves.
+  The golden corpus renders every starter (`starter:<key>`), and a test checks each against the field registry and
+  the Check panel (no warnings).
 - **Template files (CRM-429):** Admin › PDF Templates exports a template as one JSON file (`<name>.pdf-template.json`,
   `GET /api/pdf-templates/:id/export`): `format: 'nandini-crm/pdf-template'`, `formatVersion` 1, the template's name,
   module and description, the published document (or, from the row's menu when there is one, the saved draft) and

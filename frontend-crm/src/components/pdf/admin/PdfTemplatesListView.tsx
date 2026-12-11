@@ -299,10 +299,11 @@ export function PdfTemplatesListView() {
                 open={newOpen}
                 templates={query.data ?? []}
                 onClose={() => setNewOpen(false)}
-                onContinue={(module, sourceId) => {
+                onContinue={(module, source) => {
                     setNewOpen(false);
                     const qs = new URLSearchParams({ module });
-                    if (sourceId) qs.set('from', sourceId);
+                    if (source.kind === 'template') qs.set('from', source.id);
+                    if (source.kind === 'starter') qs.set('starter', source.key);
                     router.push(`${ROUTES.PDF_TEMPLATE_NEW}?${qs.toString()}`);
                 }}
             />

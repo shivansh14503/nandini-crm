@@ -66,12 +66,12 @@ export const make = <T extends Parameters<typeof createBlock>[0]>(type: T, patch
 export const section = (widths: number[], blocks: Block[][], style: Style = {}, columnStyles: Style[] = []): Section => createSection(widths, blocks, style, columnStyles);
 
 /** Computer-generated note + "Page X of Y", with a rule above. */
-export function standardFooter(): Section[] {
+export function standardFooter(note = '*This is computer generated Quotation and does not require any stamp or signature*'): Section[] {
     return [
         section(
             [72, 28],
             [
-                [text([[{ text: '*This is computer generated Quotation and does not require any stamp or signature*', italic: true }]], { color: '#64748b', fontSize: 7.5 })],
+                [text([[{ text: note, italic: true }]], { color: '#64748b', fontSize: 7.5 })],
                 [make('pageNumber')],
             ],
             { border: { width: 1, style: 'solid', color: '#cbd5e1', radius: 0, sides: { top: true, right: false, bottom: false, left: false } }, padding: box(1, 0, 0, 0) },

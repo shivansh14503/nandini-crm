@@ -20,7 +20,7 @@ function NewPdfTemplateContent() {
             maxWidth={false}
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'PDF Templates', href: ROUTES.PDF_TEMPLATES }, { label: 'New template' }]}
         >
-            <PdfTemplateBuilder module={pdfModule} sourceTemplateId={searchParams.get('from')} />
+            <PdfTemplateBuilder module={pdfModule} sourceTemplateId={searchParams.get('from')} starterKey={searchParams.get('starter')} />
         </AdminPageShell>
     );
 }

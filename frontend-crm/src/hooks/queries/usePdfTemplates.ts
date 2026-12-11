@@ -84,6 +84,16 @@ export function usePdfFields(module: PdfModule) {
     });
 }
 
+/** The starter gallery's designs of a module (CRM-432); they only change with a release. */
+export function usePdfStarters(module: PdfModule, enabled = true) {
+    return useQuery({
+        queryKey: keys.starters(module),
+        queryFn: () => pdfTemplateService.starters(module),
+        staleTime: FIELDS_STALE_MS,
+        enabled,
+    });
+}
+
 /** Context the builder canvas renders with: a real quotation when `recordId` is set, else sample data. */
 export function usePdfContext(module: PdfModule, recordId: string | undefined, sample: PdfSampleKey) {
     return useQuery({
