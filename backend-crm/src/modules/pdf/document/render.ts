@@ -1,4 +1,4 @@
-import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, ShowRule, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
+import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, SectionPages, ShowRule, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
 import { firstPageTopMm } from './bandFit.js';
 import { bodyFontCss, fontStack, headingFontCss } from './fonts.js';
 import { paletteColorOf, paletteIdOf } from './palette.js';
@@ -905,8 +905,29 @@ export function renderSection(section: Section, ctx: RenderContext, theme: Theme
     return `<div style="${sectionCss(section, theme)}">${columnsRow(section.columns, ctx, theme, opts)}</div>`;
 }
 
-export function renderBand(doc: PdfDocument, band: Band, ctx: RenderContext, opts: RenderOptions): string {
-    const sections = doc[band];
+/** Where a page sits in the PDF, for footer sections that print on some pages only (CRM-426). */
+export type PageSpot = 'first' | 'middle' | 'last' | 'only';
+export const PAGE_SPOTS_OF_VARIANTS = ['first', 'last', 'only'] as const;
+
+/** Whether a section set to print on `pages` prints on a page at `spot`. */
+export function printsOnPage(pages: SectionPages | undefined, spot: PageSpot): boolean {
+    switch (pages) {
+        case undefined:
+            return true;
+        case 'first':
+            return spot === 'first' || spot === 'only';
+        case 'last':
+            return spot === 'last' || spot === 'only';
+        case 'notFirst':
+            return spot === 'middle' || spot === 'last';
+        case 'notLast':
+            return spot === 'first' || spot === 'middle';
+    }
+}
+
+/** A band's sections; with `spot`, only those that print on a page there (the builder draws them all). */
+export function renderBand(doc: PdfDocument, band: Band, ctx: RenderContext, opts: RenderOptions, spot?: PageSpot): string {
+    const sections = spot ? doc[band].filter((section) => printsOnPage(section.pages, spot)) : doc[band];
     if (sections.length === 0) return '';
     return `<div style="${bandBaseCss(doc.theme)}">${sections.map((s) => renderSection(s, ctx, doc.theme, opts)).join('')}</div>`;
 }
@@ -915,7 +936,10 @@ export interface RenderedDocument {
     body: string;
     /** The repeating header; '' when there is none or it prints on the first page only. */
     header: string;
+    /** The footer of every page, or of the pages between the first and the last when some sections pick pages. */
     footer: string;
+    /** When some footer sections print on some pages only: the first page's, the last page's and a one-page PDF's footer. */
+    footerPages?: Record<(typeof PAGE_SPOTS_OF_VARIANTS)[number], string>;
     /**
      * Set when the header prints on the first page only: it then opens the body, and page 1's top margin is the
      * header offset plus Chromium's band inset (`@page :first`), the spot a repeating header prints at,, so later pages keep the normal top margin and reserve nothing for it.
@@ -942,9 +966,12 @@ function watermarkHtml(theme: Theme, opts: RenderOptions): string {
 export function renderDocument(doc: PdfDocument, ctx: RenderContext, opts: RenderOptions): RenderedDocument {
     const header = renderBand(doc, 'header', ctx, opts);
     const body = watermarkHtml(doc.theme, opts) + renderBand(doc, 'body', ctx, opts);
-    const footer = renderBand(doc, 'footer', ctx, opts);
-    if (doc.page.headerOn === 'firstPage' && header) return { body: header + body, header: '', footer, firstPageTopMm: firstPageTopMm(doc.page.margins) };
-    return { body, header, footer };
+    const paged = opts.mode === 'pdf' && doc.footer.some((section) => section.pages);
+    const footer = renderBand(doc, 'footer', ctx, opts, paged ? 'middle' : undefined);
+    const footerPages = paged ? { first: renderBand(doc, 'footer', ctx, opts, 'first'), last: renderBand(doc, 'footer', ctx, opts, 'last'), only: renderBand(doc, 'footer', ctx, opts, 'only') } : undefined;
+    const pages = footerPages ? { footerPages } : {};
+    if (doc.page.headerOn === 'firstPage' && header) return { body: header + body, header: '', footer, ...pages, firstPageTopMm: firstPageTopMm(doc.page.margins) };
+    return { body, header, footer, ...pages };
 }
 
 /** Every uploaded image the document references (logo included), for prefetching data: URIs. */

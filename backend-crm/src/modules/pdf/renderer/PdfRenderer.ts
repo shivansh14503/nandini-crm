@@ -6,6 +6,11 @@ export interface PdfRenderInput {
     /** Chromium header/footer templates (already wrapped by wrapHeaderFooter), or undefined for none. */
     headerHtml?: string;
     footerHtml?: string;
+    /**
+     * Footer templates of the first page, the last page and a one-page PDF's only page, when some footer sections
+     * print on some pages only (CRM-426); `footerHtml` is then the footer of the pages in between.
+     */
+    footerPages?: { first: string; last: string; only: string };
     pageSize: PageSize;
     orientation: Orientation;
     margins: PdfMargins;

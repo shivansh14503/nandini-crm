@@ -135,7 +135,14 @@ export const columnInside = (at: ColumnLocation, blockId: string): boolean => at
 
 // ─── Sections ───────────────────────────────────────────────────────────────────
 
+/** Only footer sections print on some pages only (CRM-426): a section placed elsewhere prints on every page. */
+const fitBand = (section: Section, band: Band): Section => {
+    if (band !== 'footer') delete section.pages;
+    return section;
+};
+
 export function insertSection(doc: PdfDocument, band: Band, index: number, section: Section): void {
+    fitBand(section, band);
     doc[band].splice(Math.max(0, Math.min(index, doc[band].length)), 0, section);
 }
 
@@ -352,7 +359,7 @@ export function moveSections(doc: PdfDocument, ids: readonly string[], band: Ban
     const before = found.filter((at) => at.band === band && at.index < index).length;
     const sections = found.map((at) => at.section);
     for (const section of sections) removeSection(doc, section.id);
-    doc[band].splice(Math.max(0, Math.min(index - before, doc[band].length)), 0, ...sections);
+    doc[band].splice(Math.max(0, Math.min(index - before, doc[band].length)), 0, ...sections.map((section) => fitBand(section, band)));
     return true;
 }
 

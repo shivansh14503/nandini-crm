@@ -24,7 +24,10 @@ import {
     type Column,
     type PdfDocument,
     type Section,
+    type SectionPages,
     type Theme,
+    printsOnPage,
+    SECTION_PAGES_LABELS,
     watermarkCss,
     withPaletteColors,
 } from '@/lib/pdf-document';
@@ -534,6 +537,11 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                     onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'section', id: section.id }, spacing, sides), { coalesceKey: `spacing:${section.id}:${key}` })}
                 />
             )}
+            {section.pages && (
+                <Box sx={{ position: 'absolute', top: 0, right: 0, zIndex: 5, px: 0.5, borderRadius: '0 0 0 4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontFamily: UI_FONT, fontSize: '8px', fontWeight: 700, lineHeight: 1.6, pointerEvents: 'none' }}>
+                    {SECTION_PAGES_LABELS[section.pages]}
+                </Box>
+            )}
             <div ref={boxRef} style={cssToStyle(sectionCss(section, theme))}>
                 <ColumnsRow ownerKind="section" ownerId={section.id} columns={section.columns} band={band} theme={theme} resizable={selected || childSelected} />
             </div>
@@ -543,6 +551,8 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
 
 // ─── Bands & page ───────────────────────────────────────────────────────────────
 
+const PAGE_SPOTS = ['first', 'middle', 'last', 'only'] as const;
+
 /**
  * The PDF prints the header / footer inside the top / bottom margin and grows that margin when the band is taller
  * (document/bandFit.ts). Returns the margin the PDF will use (mm) when it is larger than the template's, else null.
@@ -550,6 +560,8 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
 function useGrownMargin(band: Band, doc: PdfDocument, pageWidthMm: number, bandRef: React.RefObject<HTMLDivElement | null>, contentRef: React.RefObject<HTMLDivElement | null>): number | null {
     const [contentMm, setContentMm] = useState(0);
     const hasSections = doc[band].length > 0;
+    // Footer sections that print on some pages only (CRM-426): the PDF's margin holds the tallest page's footer.
+    const pagesKey = doc[band].some((section) => section.pages) ? doc[band].map((section) => `${section.id}:${section.pages ?? ''}`).join() : '';
     useEffect(() => {
         const bandEl = bandRef.current;
         const contentEl = contentRef.current;
@@ -560,14 +572,23 @@ function useGrownMargin(band: Band, doc: PdfDocument, pageWidthMm: number, bandR
         const measure = () => {
             // Both rects carry the canvas zoom, so the ratio gives true millimetres.
             const pxPerMm = bandEl.getBoundingClientRect().width / pageWidthMm;
-            if (pxPerMm > 0) setContentMm(contentEl.getBoundingClientRect().height / pxPerMm);
+            if (pxPerMm <= 0) return;
+            if (!pagesKey) return setContentMm(contentEl.getBoundingClientRect().height / pxPerMm);
+            const pagesOf = new Map(pagesKey.split(',').map((entry) => entry.split(':') as [string, string]));
+            const sectionEls = [...contentEl.querySelectorAll<HTMLElement>(':scope > [data-section-id]')];
+            const tallest = Math.max(
+                ...PAGE_SPOTS.map((spot) =>
+                    sectionEls.filter((el) => printsOnPage((pagesOf.get(el.dataset.sectionId ?? '') || undefined) as SectionPages | undefined, spot)).reduce((sum, el) => sum + el.getBoundingClientRect().height, 0),
+                ),
+            );
+            setContentMm(tallest / pxPerMm);
         };
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(contentEl);
         observer.observe(bandEl);
         return () => observer.disconnect();
-    }, [band, hasSections, pageWidthMm, bandRef, contentRef]);
+    }, [band, hasSections, pagesKey, pageWidthMm, bandRef, contentRef]);
     // A first-page-only header flows in the body, so it never needs the top margin.
     if (band === 'body' || contentMm === 0 || (band === 'header' && doc.page.headerOn === 'firstPage')) return null;
     const m = doc.page.margins;
