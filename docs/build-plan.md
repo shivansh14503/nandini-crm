@@ -1144,7 +1144,7 @@ stays. Earlier entries below that mention partner companies are history.
       (Jira CRM-289): the opportunity drawer no longer offers "Revise Quote" (CRM-250, removed with its
       `opportunitySyncedAt` column); once a quotation exists its button is "View Quote", opening the latest version. Changed 2026-12-09 (Jira
       CRM-349): the revise form takes the organization's and contact's current name, GST, address, number and email.
-- [ ] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9
+- [x] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9. Jira CRM-424. **Done 2026-12-11.** Company setting `sales.discountPolicy` (limits per role on line and lump sum discount, below MSP), refused or sent for approval through AUT-03; Admin › Sales setup › Discount policy and a hint on the forms. See system design §8.44.
 - [ ] SAL-04 Targets and forecast — L, Should, P9
 - [x] SAL-05 Web-to-lead forms — L, Should, P3. Jira CRM-287 (2026-12-07): Admin › Web Forms (`/admin/web-forms`)
       builds forms from lead fields (Form Builder labels, custom fields included, plus Message), each with a hosted page

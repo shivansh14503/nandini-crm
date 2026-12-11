@@ -52,7 +52,7 @@ describe('approvalFields', () => {
     it('adds the line item figures only where the module has line items', () => {
         assert.deepEqual(
             approvalFields('quotations', base).map((f) => f.key),
-            ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr'],
+            ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr', 'discountPolicyBreach'],
         );
         assert.deepEqual(approvalFields('tickets', base), base);
     });

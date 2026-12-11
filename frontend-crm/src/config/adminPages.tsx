@@ -2,6 +2,7 @@ import type React from 'react';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
+import PercentOutlinedIcon from '@mui/icons-material/PercentOutlined';
 import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
@@ -285,6 +286,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         ],
     },
     // Service setup
+    {
+        key: 'discount-policy',
+        area: 'sales',
+        title: 'Discount policy',
+        description: 'The highest discount each role may give on a line item and as a Lump Sum Discount on quotations and opportunities, and who may sell below a product’s MSP. Over the limit, the save is refused or the record is sent for approval.',
+        icon: <PercentOutlinedIcon />,
+        href: ROUTES.ADMIN_DISCOUNT_POLICY,
+        highlights: ['Limits per role', 'Line and lump sum discount', 'Below MSP', 'Block or send for approval'],
+        keywords: ['discount', 'discount limit', 'maximum discount', 'msp', 'minimum selling price', 'lump sum', 'price approval', 'quotation discount'],
+    },
     {
         key: 'development-projects',
         area: 'service',

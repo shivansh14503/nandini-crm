@@ -5592,3 +5592,30 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   are on or something waits, from `GET /api/approvals/summary`), and `RecordApprovalBanner` at the top of a record's
   drawer (`EntityDetailDrawer`, by `auditEntity`) and record page: where the record stands, the steps, Approve / Reject
   / Recall and "Send for approval". The banner asks for a record's standing only while approvals are on.
+
+### 8.44 Discount policy (SAL-03, CRM-424)
+
+Admin › Sales setup › Discount policy (`/admin/discount-policy`): the highest discount a role may give on a line item
+(% of the line's Gross Amount) and as a Lump Sum Discount (% of the Total Taxable Amount), and whether it may sell
+below a product's MSP (the line's rate after its discount, in rupees, against `Product.msp`; products without an MSP
+are never below it). One company setting, `sales.discountPolicy` (Sales setup area): `{ enabled, action, modules,
+everyone, roles[] }`. **Off by default.** A role without a row follows `everyone`; an empty percentage is no limit.
+Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
+
+- **Whose limits.** The person saving (their role), whoever owns the record. Applies to quotations and
+  opportunities (the admin can untick either), through every path that saves them: forms, imports, mass update,
+  Convert Lead, workflow rules.
+- **`block`.** `assertDiscountPolicy` in the quotation and opportunity services (beside the Lump Sum check, so only
+  when an edit sends the lines or the lump sum) answers `400` with the fields at fault (`lineItems.<n>.discount`,
+  `lumpSumDiscount`). Only what the save **raises** counts: a discount already on the record (given by someone with a
+  higher limit) stays when another person edits the rest. A new quotation is measured against its opportunity's
+  discounts, a revision against the version it revises.
+- **`approval`.** The save goes through. The approvals engine (§8.43) reads what the record has over the limits of the
+  person who last saved it as the condition field `discountPolicyBreach` ("Over the Discount Policy", text; empty when
+  nothing), so a process with "Over the Discount Policy is not empty" asks for approval, the words are the request's
+  reasons, and a changed figure asks again. Saving the policy with this action makes that process ("Over the discount
+  policy": the requester's manager approves) for each module that has none testing the field. While approvals are
+  switched off the policy blocks instead, so a limit is never without effect.
+- **Forms.** `DiscountPolicyHint` above the line items of the quotation and opportunity forms tells the user their
+  limits and what happens over them (`GET /api/discount-policy/mine`).
+

@@ -122,6 +122,7 @@ export const ROUTES = {
     ADMIN_AUTO_ASSIGNMENT: '/admin/auto-assignment',
     ADMIN_WORKFLOWS: '/admin/workflows',
     ADMIN_APPROVALS: '/admin/approvals',
+    ADMIN_DISCOUNT_POLICY: '/admin/discount-policy',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */
     ADMIN_WEB_FORMS: '/admin/web-forms',
     /** Admin › Notifications (COM-02): per notification type its email, browser notification, user choice and extra recipients. */
