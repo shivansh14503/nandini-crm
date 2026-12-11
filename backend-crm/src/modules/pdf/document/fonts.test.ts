@@ -42,8 +42,8 @@ describe('template fonts (CRM-414)', () => {
 
     it('embeds each chosen font once: in the page, and in the first band that prints', () => {
         const fonts = { body: 'inter', heading: 'merriweather' } as const;
-        assert.deepEqual(chosenFonts(fonts), ['inter', 'merriweather']);
-        assert.deepEqual(chosenFonts({ body: 'roboto', heading: 'roboto' }), ['roboto']);
+        assert.deepEqual(chosenFonts({ fonts }), ['inter', 'merriweather']);
+        assert.deepEqual(chosenFonts({ fonts: { body: 'roboto', heading: 'roboto' } }), ['roboto']);
         const css = getChosenFontFaceCss({ fonts });
         assert.ok(css.includes(`font-family:'Inter PDF'`) && css.includes(`font-family:'Merriweather PDF'`));
 

@@ -23,7 +23,7 @@ import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownR
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
-import { paletteColorOf, paletteIdOf, paletteRef, type Box as BoxSpacing, type Style } from '@/lib/pdf-document';
+import { paletteColorOf, paletteIdOf, paletteRef, TEXT_STYLE_KEYS, TEXT_STYLE_LABELS, type Box as BoxSpacing, type Style, type TextStyleKey } from '@/lib/pdf-document';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { useBuilder } from '../state/builderState';
 
@@ -434,6 +434,9 @@ const ALIGN_OPTIONS = [
     { value: 'justify' as const, label: 'Justify' },
 ];
 
+const NO_TEXT_STYLE = 'none';
+const TEXT_STYLE_OPTIONS: { value: TextStyleKey | typeof NO_TEXT_STYLE; label: string }[] = [{ value: NO_TEXT_STYLE, label: 'None' }, ...TEXT_STYLE_KEYS.map((key) => ({ value: key, label: TEXT_STYLE_LABELS[key] }))];
+
 export function StyleEditor({
     style,
     onChange,
@@ -459,6 +462,9 @@ export function StyleEditor({
         <>
             {groups.includes('typography') && (
                 <PanelSection title="Typography">
+                    <Field label="Text style" hint="Styles are set up in Document settings › Text styles. What you set below overrides the style here.">
+                        <SelectInput value={style.textStyle ?? NO_TEXT_STYLE} onChange={(v) => onChange({ textStyle: v === NO_TEXT_STYLE ? undefined : v })} options={TEXT_STYLE_OPTIONS} disabled={disabled} ariaLabel="Text style" />
+                    </Field>
                     <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                         <Field label="Font size">
                             <NumberInput value={style.fontSize} onChange={(v) => onChange({ fontSize: v })} min={5} max={48} step={0.5} unit="pt" optional disabled={disabled} ariaLabel="Font size" />

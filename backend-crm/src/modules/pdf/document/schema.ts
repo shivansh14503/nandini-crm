@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PDF_FONT_KEYS } from './fonts.js';
 import { PALETTE_ID_PATTERN, PALETTE_LIMIT } from './palette.js';
+import { TEXT_STYLE_KEYS } from './textStyles.js';
 import { DOCUMENT_VERSION, upgradeBlock, upgradeDocument } from './upgrades.js';
 
 /**
@@ -71,6 +72,8 @@ export const styleSchema = z.object({
     lineHeight: z.number().min(0.8).max(3).optional(),
     letterSpacing: z.number().min(0).max(10).optional(),
     textTransform: z.enum(['none', 'uppercase']).optional(),
+    /** A named text style (textStyles.ts); the properties above, when set, override it. */
+    textStyle: z.enum(TEXT_STYLE_KEYS).optional(),
     /** Percent of the parent width (blocks only). */
     width: z.number().min(5).max(100).optional(),
     /** Horizontal position of a narrowed block inside its column (blocks only; applies when width < 100). */
@@ -672,6 +675,18 @@ export type Section = z.infer<typeof sectionSchema>;
 const marginsSchema = z.object({ top: mm(120), right: mm(80), bottom: mm(120), left: mm(80), header: mm(60), footer: mm(60) });
 export type PageMargins = z.infer<typeof marginsSchema>;
 
+/** One named text style as a template restyles it (textStyles.ts): only what is set is applied. */
+export const textStyleSchema = z.object({
+    font: z.enum(PDF_FONT_KEYS).optional(),
+    fontSize: z.number().min(5).max(48).optional(),
+    fontWeight: z.enum(['normal', 'bold']).optional(),
+    fontStyle: z.enum(['normal', 'italic']).optional(),
+    color: colorSchema.optional(),
+    lineHeight: z.number().min(0.8).max(3).optional(),
+    letterSpacing: z.number().min(0).max(10).optional(),
+    textTransform: z.enum(['none', 'uppercase']).optional(),
+});
+
 const hexColor = z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, { message: 'Invalid colour.' });
 
 const paletteSchema = z
@@ -684,6 +699,8 @@ export const themeSchema = z.object({
     textColor: hexColor,
     /** Named brand colours a colour anywhere in the document can point at (palette.ts). */
     palette: paletteSchema.optional(),
+    /** The named text styles this template restyled; a style not listed keeps its default. */
+    textStyles: z.object(Object.fromEntries(TEXT_STYLE_KEYS.map((key) => [key, textStyleSchema.optional()])) as Record<(typeof TEXT_STYLE_KEYS)[number], z.ZodOptional<typeof textStyleSchema>>).optional(),
     /** Points. */
     fontSize: z.number().min(6).max(16),
     lineHeight: z.number().min(1).max(2.5),

@@ -70,8 +70,8 @@ export function getFontFaceCss(): string {
 }
 
 /** `@font-face` rules of the fonts a template chose besides Noto Sans ('' when it chose none). */
-export function getChosenFontFaceCss(theme: Pick<Theme, 'fonts'>): string {
-    return chosenFonts(theme.fonts).map(fontFaceCssOf).filter(Boolean).join('\n');
+export function getChosenFontFaceCss(theme: Pick<Theme, 'fonts' | 'textStyles'>): string {
+    return chosenFonts(theme).map(fontFaceCssOf).filter(Boolean).join('\n');
 }
 
 export const FONT_STACK = `'Noto Sans PDF', 'Noto Sans', 'Segoe UI', Arial, sans-serif`;

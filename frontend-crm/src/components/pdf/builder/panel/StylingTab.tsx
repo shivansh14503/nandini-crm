@@ -12,9 +12,10 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
-import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, sectionName, withPaletteColors, type PdfFontKey, type Style } from '@/lib/pdf-document';
+import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, sectionName, TEXT_STYLE_KEYS, TEXT_STYLE_LABELS, textStyleCss, textStyleOf, withPaletteColors, type PdfFontKey, type Style, type TextStyle, type TextStyleKey } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
+import { cssToStyle } from '../canvas/cssToStyle';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, columnParent, findBlock, findColumn, findSection, removeColumn, type ColumnLocation, type Selection } from '../state/docOps';
 import { useSelectionActions } from '../state/useSelectionActions';
@@ -45,6 +46,10 @@ const FONT_OPTIONS = PDF_FONT_KEYS.map((key) => ({ value: key, label: PDF_FONTS[
 const SAME_AS_BODY = 'same';
 const HEADING_FONT_OPTIONS: { value: PdfFontKey | typeof SAME_AS_BODY; label: string }[] = [{ value: SAME_AS_BODY, label: 'Same as body' }, ...FONT_OPTIONS];
 
+const TEXT_STYLE_OPTIONS = TEXT_STYLE_KEYS.map((key) => ({ value: key, label: TEXT_STYLE_LABELS[key] }));
+const STYLE_FONT_DEFAULT = 'default';
+const STYLE_FONT_OPTIONS: { value: PdfFontKey | typeof STYLE_FONT_DEFAULT; label: string }[] = [{ value: STYLE_FONT_DEFAULT, label: 'Default' }, ...FONT_OPTIONS];
+
 function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
     const { doc, edit } = useBuilder();
     const { readOnly, notify } = useBuilderEnv();
@@ -54,6 +59,24 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
     const setMargin = (key: keyof typeof m, v: number | undefined) => edit((d) => void (d.page.margins[key] = v ?? 0), { coalesceKey: `margin:${key}` });
     const headerHasPageNumber = doc.header.some((section) => blocksIn(section.columns).some((block) => block.type === 'pageNumber'));
     const setTheme = <K extends keyof typeof t>(key: K, v: (typeof t)[K], coalesce = true) => edit((d) => void (d.theme[key] = v), coalesce ? { coalesceKey: `theme:${String(key)}` } : undefined);
+    const [styleKey, setStyleKey] = useState<TextStyleKey>('h1');
+    const textStyle = textStyleOf(t, styleKey);
+    /** The first change to a style stores the whole style (starting from its default); unset properties are dropped. */
+    const setTextStyle = (patch: Partial<TextStyle>) =>
+        edit(
+            (d) => {
+                const next = Object.fromEntries(Object.entries({ ...textStyleOf(d.theme, styleKey), ...patch }).filter(([, value]) => value !== undefined)) as TextStyle;
+                d.theme.textStyles = { ...d.theme.textStyles, [styleKey]: next };
+            },
+            { coalesceKey: `text-style:${styleKey}:${Object.keys(patch).join()}` },
+        );
+    const resetTextStyle = () =>
+        edit((d) => {
+            const rest = { ...d.theme.textStyles };
+            delete rest[styleKey];
+            if (Object.keys(rest).length > 0) d.theme.textStyles = rest;
+            else delete d.theme.textStyles;
+        });
     const palette = t.palette ?? [];
     /** Removing a brand colour writes its hex wherever it was used, so nothing on the page changes. */
     const removePaletteColor = (id: string) =>
@@ -182,6 +205,77 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                 <Field label="Heading font" hint="Titles, section titles and address headings">
                     <SelectInput value={t.fonts?.heading ?? SAME_AS_BODY} onChange={(v) => setFont('heading', v === SAME_AS_BODY ? undefined : v)} options={HEADING_FONT_OPTIONS} disabled={disabled} ariaLabel="Heading font" />
                 </Field>
+            </PanelSection>
+            <PanelSection title="Text styles">
+                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.4 }}>
+                    Titles follow Heading 1 to 3 by their level, and any section, column or block can take a style by name. Body text is the Theme above. Labels and table headings follow their style once you change it.
+                </Typography>
+                <Field label="Style">
+                    <SelectInput value={styleKey} onChange={setStyleKey} options={TEXT_STYLE_OPTIONS} ariaLabel="Text style to set up" />
+                </Field>
+                <Box className="light" data-testid="text-style-sample" sx={{ p: 1, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: '#fff', color: t.textColor, fontSize: `${t.fontSize}pt`, overflow: 'hidden', overflowWrap: 'anywhere' }}>
+                    <Box style={cssToStyle(textStyleCss(textStyle, t))}>{TEXT_STYLE_LABELS[styleKey]}</Box>
+                </Box>
+                <Field label="Font">
+                    <SelectInput value={textStyle.font ?? STYLE_FONT_DEFAULT} onChange={(v) => setTextStyle({ font: v === STYLE_FONT_DEFAULT ? undefined : v })} options={STYLE_FONT_OPTIONS} disabled={disabled} ariaLabel="Text style font" />
+                </Field>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                    <Field label="Font size">
+                        <NumberInput value={textStyle.fontSize} onChange={(v) => setTextStyle({ fontSize: v })} min={5} max={48} step={0.5} unit="pt" optional disabled={disabled} ariaLabel="Text style font size" />
+                    </Field>
+                    <Field label="Line height">
+                        <NumberInput value={textStyle.lineHeight} onChange={(v) => setTextStyle({ lineHeight: v })} min={0.8} max={3} step={0.1} optional disabled={disabled} ariaLabel="Text style line height" />
+                    </Field>
+                </Box>
+                <Field label="Weight / style">
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Segmented
+                            value={textStyle.fontWeight}
+                            onChange={(v) => setTextStyle({ fontWeight: v === textStyle.fontWeight ? undefined : v })}
+                            options={[
+                                { value: 'normal', label: 'Regular' },
+                                { value: 'bold', label: 'Bold' },
+                            ]}
+                            disabled={disabled}
+                            ariaLabel="Text style weight"
+                        />
+                        <Segmented
+                            value={textStyle.fontStyle}
+                            onChange={(v) => setTextStyle({ fontStyle: v === textStyle.fontStyle ? undefined : v })}
+                            options={[
+                                { value: 'normal', label: 'Upright' },
+                                { value: 'italic', label: 'Italic' },
+                            ]}
+                            disabled={disabled}
+                            ariaLabel="Text style slant"
+                        />
+                    </Box>
+                </Field>
+                <Field label="Colour" hint="None = the text colour around it">
+                    <ColorInput value={textStyle.color} onChange={(v) => setTextStyle({ color: v })} accent={t.accentColor} disabled={disabled} ariaLabel="Text style colour" />
+                </Field>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                    <Field label="Letter spacing">
+                        <NumberInput value={textStyle.letterSpacing} onChange={(v) => setTextStyle({ letterSpacing: v })} min={0} max={10} step={0.5} unit="px" optional disabled={disabled} ariaLabel="Text style letter spacing" />
+                    </Field>
+                    <Field label="Case">
+                        <SelectInput
+                            value={textStyle.textTransform ?? 'none'}
+                            onChange={(v) => setTextStyle({ textTransform: v === 'none' ? undefined : v })}
+                            options={[
+                                { value: 'none', label: 'As typed' },
+                                { value: 'uppercase', label: 'UPPERCASE' },
+                            ]}
+                            disabled={disabled}
+                            ariaLabel="Text style case"
+                        />
+                    </Field>
+                </Box>
+                {!disabled && t.textStyles?.[styleKey] && (
+                    <Button size="small" variant="outlined" onClick={resetTextStyle} sx={{ alignSelf: 'flex-start', textTransform: 'none', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 600 }}>
+                        Back to the default {TEXT_STYLE_LABELS[styleKey]}
+                    </Button>
+                )}
             </PanelSection>
             <PanelSection title="Brand colours">
                 <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.4 }}>

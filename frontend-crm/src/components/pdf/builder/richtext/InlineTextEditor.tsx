@@ -13,7 +13,8 @@ import FormatAlignLeftRoundedIcon from '@mui/icons-material/FormatAlignLeftRound
 import FormatAlignCenterRoundedIcon from '@mui/icons-material/FormatAlignCenterRounded';
 import FormatAlignRightRoundedIcon from '@mui/icons-material/FormatAlignRightRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import { headingFontStack, paletteRef, richTextSchema, type BlockOf, type RichMark, type RichText, type Theme } from '@/lib/pdf-document';
+import { paletteRef, richTextSchema, titleCss, type BlockOf, type RichMark, type RichText, type Theme } from '@/lib/pdf-document';
+import { cssToStyle } from '../canvas/cssToStyle';
 import { FieldPickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { findBlock } from '../state/docOps';
@@ -105,7 +106,6 @@ export function InlineTextEditor({ block, theme }: { block: BlockOf<'title'> | B
     ];
 
     const blockId = block.id;
-    const titleSize = block.type === 'title' && !block.style.fontSize ? ({ 1: 20, 2: 15, 3: 12 } as const)[block.props.level] : null;
 
     const editor = useEditor({
         immediatelyRender: false,
@@ -246,8 +246,8 @@ export function InlineTextEditor({ block, theme }: { block: BlockOf<'title'> | B
             )}
             <Box
                 sx={{
-                    ...(titleSize ? { fontSize: `${titleSize}pt`, fontWeight: block.style.fontWeight ? undefined : 700, lineHeight: 1.2 } : {}),
-                    ...(block.type === 'title' ? { fontFamily: headingFontStack(theme.fonts) } : {}),
+                    // A title is typed in the look it prints in (its text style or its level's heading style).
+                    ...(block.type === 'title' ? cssToStyle(titleCss(block, theme)) : {}),
                     '& .ProseMirror': { outline: 'none', minHeight: '1.2em', cursor: 'text' },
                     '& .ProseMirror p': { m: 0 },
                     '& .ProseMirror [style*="color: accent"]': { color: theme.accentColor },

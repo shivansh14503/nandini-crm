@@ -52,9 +52,9 @@ export interface ThemeFonts {
 }
 
 /** The fonts a document prints in besides the default (the ones that must be embedded with it). */
-export function chosenFonts(fonts: ThemeFonts | undefined): PdfFontKey[] {
-    const keys = [fonts?.body, fonts?.heading].filter((key): key is PdfFontKey => key !== undefined && key !== DEFAULT_PDF_FONT);
-    return [...new Set(keys)];
+export function chosenFonts(theme: { fonts?: ThemeFonts; textStyles?: Partial<Record<string, { font?: PdfFontKey }>> }): PdfFontKey[] {
+    const keys = [theme.fonts?.body, theme.fonts?.heading, ...Object.values(theme.textStyles ?? {}).map((style) => style?.font)];
+    return [...new Set(keys.filter((key): key is PdfFontKey => key !== undefined && key !== DEFAULT_PDF_FONT))];
 }
 
 /** The heading font's stack, or undefined when headings follow the body font. */
