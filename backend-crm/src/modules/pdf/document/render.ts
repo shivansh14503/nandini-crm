@@ -1,4 +1,4 @@
-import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
+import type { Band, Block, BlockOf, Box, CellPart, Column, PdfDocument, RichMark, RichText, Section, ShowRule, Style, TableAggregate, TableCell, TableCellStyle, TablePart, TableRow, TableZone, TermsSectionKey, Theme } from './schema.js';
 import { firstPageTopMm } from './bandFit.js';
 import { bodyFontCss, fontStack, headingFontCss } from './fonts.js';
 import { paletteColorOf, paletteIdOf } from './palette.js';
@@ -25,7 +25,12 @@ export interface RenderOptions {
     assetSrc: (key: string) => string | null;
     /** Label of a field path, for editor placeholders. */
     fieldLabel?: (path: string) => string;
+    /** Whether a show / hide rule lets its part print for this record (CRM-420); without it every part prints. */
+    shows?: (rule: ShowRule) => boolean;
 }
+
+/** A part its show / hide rule leaves out of the PDF. The builder draws every part, whatever its rule. */
+const ruledOut = (rule: ShowRule | undefined, opts: RenderOptions): boolean => opts.mode === 'pdf' && rule !== undefined && rule.when.conditions.length > 0 && opts.shows !== undefined && !opts.shows(rule);
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -622,6 +627,10 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
     const p = block.props;
     const editor = opts.mode === 'editor';
     const columnCount = p.columns.length;
+    /** Columns a show / hide rule leaves out: their cells are dropped and a merged cell shrinks to the columns left. */
+    const columnShown = p.columns.map((column) => !ruledOut(column.showWhen, opts));
+    const shownColumns = columnShown.filter(Boolean).length;
+    if (shownColumns === 0) return { html: '', empty: true };
     const border = resolveColor(p.borderColor, theme) ?? BORDER;
     const repeatRow = p.body.find((row) => row.repeat);
     const items = repeatRow?.repeat ? tableRowItems(ctx, repeatRow.repeat) : [];
@@ -654,8 +663,10 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
         const cells = grid
             .map((cell, ci) => {
                 if (!cell) return '';
+                const across = columnShown.slice(ci, ci + Math.min(cell.colSpan ?? 1, columnCount - ci)).filter(Boolean).length;
+                if (across === 0) return '';
                 const style = { ...p.columns[ci]?.style, ...row.style, ...cell.style };
-                const span = `${(cell.colSpan ?? 1) > 1 ? ` colspan="${Math.min(cell.colSpan ?? 1, columnCount - ci)}"` : ''}${zone !== 'body' && (cell.rowSpan ?? 1) > 1 ? ` rowspan="${cell.rowSpan}"` : ''}`;
+                const span = `${across > 1 ? ` colspan="${across}"` : ''}${zone !== 'body' && (cell.rowSpan ?? 1) > 1 ? ` rowspan="${cell.rowSpan}"` : ''}`;
                 const id = editor ? ` data-cell="${escapeHtml(cell.id)}"` : '';
                 // An empty cell keeps a line's height, so a blank row prints (and can be clicked in the builder) like the others.
                 return `<${tag}${id}${span} style="${cellCss(zone, style, zebra, lastHeadRow)}">${tableCellContent(cell, ctx, item, items, theme, opts) || '&nbsp;'}</${tag}>`;
@@ -678,7 +689,9 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
         );
         /** "Hide this row" (CRM-374): in the PDF a row whose record fields and sums all print nothing (or zero) is left out. */
         const hidden = (row: TableRow, ri: number): boolean => {
-            if (!row.hideWhen || row.repeat || editor || merged.has(ri)) return false;
+            if (merged.has(ri)) return false;
+            if (ruledOut(row.showWhen, opts)) return true;
+            if (!row.hideWhen || row.repeat || editor) return false;
             const values = grid[ri].flatMap((cell) => cell?.parts ?? []).filter((part) => part.kind === 'field' || part.kind === 'aggregate');
             return values.length > 0 && values.every((part) => tableValueBlank(part, ctx, items, row.hideWhen === 'zero'));
         };
@@ -696,12 +709,12 @@ function tableHtml(block: BlockOf<'table'>, ctx: RenderContext, theme: Theme, op
                 // No items: the builder still shows the row (empty fields as placeholders); the PDF prints the empty text.
                 if (editor) return rowHtml(zone, row, grid[ri], null, false, false);
                 const text = row.repeat.emptyText;
-                return text ? `<tr style="break-inside:avoid;page-break-inside:avoid"><td colspan="${columnCount}" style="${cellCss(zone, { align: 'center', color: MUTED }, false, false)}">${escapeHtml(text)}</td></tr>` : '';
+                return text ? `<tr style="break-inside:avoid;page-break-inside:avoid"><td colspan="${shownColumns}" style="${cellCss(zone, { align: 'center', color: MUTED }, false, false)}">${escapeHtml(text)}</td></tr>` : '';
             })
             .join('');
     };
 
-    const widths = p.columns.some((c) => c.widthPct) ? `<colgroup>${p.columns.map((c) => (c.widthPct ? `<col style="width:${num(c.widthPct)}%">` : '<col>')).join('')}</colgroup>` : '';
+    const widths = p.columns.some((c) => c.widthPct) ? `<colgroup>${p.columns.map((c, ci) => (!columnShown[ci] ? '' : c.widthPct ? `<col style="width:${num(c.widthPct)}%">` : '<col>')).join('')}</colgroup>` : '';
     const head = zoneRows('head');
     const body = zoneRows('body');
     const foot = zoneRows('foot');
@@ -836,12 +849,15 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
  * render is asked. A Columns block always draws its row of columns: it prints something when a block inside it does.
  */
 function blockPrints(block: Block, ctx: RenderContext, theme: Theme, opts: RenderOptions): boolean {
-    const { html, empty } = renderBlockContent(block, ctx, theme, opts.mode === 'pdf' ? opts : { ...opts, mode: 'pdf' });
+    const pdf: RenderOptions = opts.mode === 'pdf' ? opts : { ...opts, mode: 'pdf' };
+    if (ruledOut(block.showWhen, pdf)) return false;
+    const { html, empty } = renderBlockContent(block, ctx, theme, pdf);
     return block.type === 'columns' ? !empty : html !== '' && !(empty && block.hideIfEmpty);
 }
 
 /** A block with its wrapper; '' in the PDF when it is hidden for this record. */
 export function renderBlock(block: Block, ctx: RenderContext, theme: Theme, opts: RenderOptions): string {
+    if (ruledOut(block.showWhen, opts)) return '';
     const { html, empty } = renderBlockContent(block, ctx, theme, opts);
     if (opts.mode === 'pdf' && (html === '' || (empty && block.hideIfEmpty))) return '';
     return `<div style="${blockCss(block, theme)}">${html}</div>`;
@@ -854,6 +870,7 @@ function columnsRow(columns: readonly Column[], ctx: RenderContext, theme: Theme
 }
 
 export function renderSection(section: Section, ctx: RenderContext, theme: Theme, opts: RenderOptions): string {
+    if (ruledOut(section.showWhen, opts)) return '';
     return `<div style="${sectionCss(section, theme)}">${columnsRow(section.columns, ctx, theme, opts)}</div>`;
 }
 

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { logger } from '../../config/logger.js';
-import { chosenFonts, DEFAULT_PDF_FONT, embeddedFamily, PDF_FONTS, renderDocument, type PdfDocument, type PdfFontKey, type RenderContext, type Theme } from './document/index.js';
+import { chosenFonts, DEFAULT_PDF_FONT, embeddedFamily, PDF_FONTS, renderDocument, type PdfDocument, type PdfFontKey, type RenderContext, type ShowRule, type Theme } from './document/index.js';
 import type { Orientation, PageSize } from './pdf.types.js';
 import type { PdfRenderInput } from './renderer/PdfRenderer.js';
 
@@ -149,8 +149,8 @@ export function wrapHeaderFooter(html: string | null | undefined, kind: 'header'
  * Template + record context → everything Chromium gets (body page, header / footer templates, page setup). Pure, so the
  * golden render tests (golden/golden.ts) hash exactly what the server prints.
  */
-export function buildPdfRenderInput(document: PdfDocument, context: RenderContext, assetSrc: (key: string) => string | null, title: string): Omit<PdfRenderInput, 'meta'> {
-    const rendered = renderDocument(document, context, { mode: 'pdf', assetSrc });
+export function buildPdfRenderInput(document: PdfDocument, context: RenderContext, assetSrc: (key: string) => string | null, title: string, shows?: (rule: ShowRule) => boolean): Omit<PdfRenderInput, 'meta'> {
+    const rendered = renderDocument(document, context, { mode: 'pdf', assetSrc, shows });
     const { margins } = document.page;
     const layout = (offsetMm: number) => ({ offsetMm, leftMm: margins.left, rightMm: margins.right });
     const chosenFontCss = getChosenFontFaceCss(document.theme);

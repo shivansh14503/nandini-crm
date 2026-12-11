@@ -140,6 +140,7 @@ function blockChanges(before: Block, after: Block): string[] {
     }
     if (!same(before.style, after.style)) parts.push('style');
     if (!same(before.hideIfEmpty, after.hideIfEmpty)) parts.push('hide if empty');
+    if (!same(before.showWhen, after.showWhen)) parts.push('show / hide rule');
     if (!same(before.name, after.name)) parts.push('name');
     return parts;
 }
@@ -242,6 +243,7 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
                 const parts: string[] = [];
                 if (widthsChanged(was.section.columns, section.columns)) parts.push('columns');
                 if (!same(was.section.style, section.style)) parts.push('style');
+                if (!same(was.section.showWhen, section.showWhen)) parts.push('show / hide rule');
                 if (columnStylesChanged(was.section.columns, section.columns)) parts.push('column style');
                 if (!same(was.section.name, section.name)) parts.push('name');
                 if (parts.length) changes.push({ area, kind: 'changed', label: sectionLabel(at), detail: parts.join(', ') });

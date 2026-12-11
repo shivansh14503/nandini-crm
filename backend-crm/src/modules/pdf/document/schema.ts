@@ -51,6 +51,28 @@ export const fieldFormatSchema = z.object({
     suffix: z.string().max(40).optional(),
     fallback: z.string().max(120).optional(),
 });
+/** One test of a show / hide rule: the shared condition engine's rule (conditions/core), on a registry field path. */
+const showConditionSchema = z.object({
+    field: fieldPath,
+    op: z.string().regex(/^[a-z0-9_]{1,40}$/),
+    values: z.array(z.string().max(200)).max(50).optional(),
+    value: z.string().max(200).optional(),
+    value2: z.string().max(200).optional(),
+});
+export type ShowCondition = z.infer<typeof showConditionSchema>;
+export interface ShowConditionGroup {
+    match: 'all' | 'any';
+    conditions: (ShowCondition | ShowConditionGroup)[];
+}
+const showConditionGroupSchema: z.ZodType<ShowConditionGroup> = z.lazy(() => z.object({ match: z.enum(['all', 'any']), conditions: z.array(z.union([showConditionSchema, showConditionGroupSchema])).max(50) }));
+
+/**
+ * When a section, block, table row or table column prints (CRM-420): only when the record matches (`show`), or
+ * unless it does (`hide`). The server checks the conditions against the field registry on save and evaluates them
+ * when it prints (pdf/showRules.ts); a rule without conditions does nothing.
+ */
+export const showRuleSchema = z.object({ action: z.enum(['show', 'hide']), when: showConditionGroupSchema });
+export type ShowRule = z.infer<typeof showRuleSchema>;
 const assetKey = z.string().regex(/^[\w.-]{1,80}$/, { message: 'Invalid image key.' });
 
 const boxSchema = z.object({ top: mm(100), right: mm(100), bottom: mm(100), left: mm(100) });
@@ -128,7 +150,7 @@ export type RichMark = z.infer<typeof markSchema>;
 /** What an admin calls a section or block (CRM-403): shown in the Layers panel and in version comparisons, never printed. */
 const layerName = shortText(60).optional();
 
-const blockBase = { id, name: layerName, style: styleSchema, hideIfEmpty: z.boolean().optional() };
+const blockBase = { id, name: layerName, style: styleSchema, hideIfEmpty: z.boolean().optional(), showWhen: showRuleSchema.optional() };
 
 const detailRowSchema = z.object({ id, path: fieldPath, label: shortText(80), hideIfEmpty: z.boolean(), format: fieldFormatSchema.optional() });
 
@@ -325,6 +347,7 @@ const tableRowSchema = z.object({
     repeat: tableRepeatSchema.optional(),
     /** Leave the row out when its record fields and sums print nothing (`empty`) or nothing or zero (`zero`); omitted = always print. */
     hideWhen: z.enum(TABLE_ROW_HIDE).optional(),
+    showWhen: showRuleSchema.optional(),
 });
 export type TableRow = z.infer<typeof tableRowSchema>;
 
@@ -333,6 +356,7 @@ const tableColumnSchema = z.object({
     /** Percent of the table width; omitted = share the remaining width. */
     widthPct: z.number().min(2).max(95).optional(),
     style: tableCellStyleSchema.optional(),
+    showWhen: showRuleSchema.optional(),
 });
 
 /** The grid of a Table block (its columns and rows); the rest of its props are looks. */
@@ -674,7 +698,7 @@ export const fitsColumnLevel = (block: Block, columnLevel: number): boolean => c
 const TOO_DEEP = `Columns can sit inside columns ${COLUMNS_LIMITS.depth} levels deep at most.`;
 
 export const sectionSchema = z
-    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema })
+    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema, showWhen: showRuleSchema.optional() })
     .superRefine((section, ctx) =>
         section.columns.forEach((column, ci) =>
             column.blocks.forEach((block, bi) => {
