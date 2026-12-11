@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import LeadForm from '@/components/leads/LeadForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
@@ -34,6 +35,7 @@ function LeadDetailContent() {
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <RecordWorkspace entityType="lead" entity={record} title={recordTitle} listHref={ROUTES.LEADS}>
                 <Navbar />
+                <RecordApprovalBanner module="leads" entityId={id} page />
 
                 <FollowUpHistoryLayout entityType="leads" recordId={id} recordLabel="Lead">
                     <LeadForm mode="view" leadId={id} />

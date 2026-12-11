@@ -43,6 +43,7 @@ import { glassSurfaceSx, GLASS_SHADOW, GLASS_RADIUS, FLOAT_INSET } from '@/theme
 import { useRegisterRightPanel } from '@/components/layout/rightPanelStore';
 import { usePermissions } from '@/hooks/usePermissions';
 import type { OwnedRecord } from '@/utils/permissions';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 
 const CHANGES_TAB_ID = 'changes-tab';
 const ACTIVITIES_TAB_ID = 'activities-tab';
@@ -605,6 +606,7 @@ export function EntityDetailDrawer({
                     <FormFieldsSkeleton fields={10} columns={2} sx={{ pt: 0.5 }} />
                 ) : (
                     <>
+                        {auditEntity && activeTabIndex === overviewTabIndex && <RecordApprovalBanner module={auditEntity.type} entityId={auditEntity.id} />}
                         {allTabs[activeTabIndex]?.content ?? children}
                         {recordAudit && activeTabIndex === overviewTabIndex && allTabs[activeTabIndex]?.id !== CHANGES_TAB_ID && (
                             <RecordAuditFooter audit={recordAudit} />

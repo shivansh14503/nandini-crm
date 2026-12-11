@@ -11,6 +11,7 @@ import { APPROVAL_USER, type ApprovalModule, type RequestStatus, type TaskSource
 import { describeStep, type GateState } from './approval.core.js';
 import { approvalStanding } from './approval.engine.js';
 import { approvalConditionFields, parseSteps } from './approval.processes.js';
+import { loadApprovals } from './approval.setting.js';
 import type { adminRequestListSchema, myRequestListSchema } from './approval.validator.js';
 
 /**
@@ -214,10 +215,13 @@ export const approvalService = {
         return { fields, roles, groups };
     },
 
-    /** How many requests wait for the reader's decision (the navbar badge). */
-    async waitingCount(user: AuthUser): Promise<{ waiting: number }> {
-        const waiting = await prisma.approvalRequest.count({ where: { status: 'pending', tasks: { some: { approver: user.username, status: 'waiting' } } } });
-        return { waiting };
+    /** Whether approvals are on, and how many requests wait for the reader's decision (the navbar's Approvals button). */
+    async summary(user: AuthUser): Promise<{ enabled: boolean; waiting: number }> {
+        const [settings, waiting] = await Promise.all([
+            loadApprovals(),
+            prisma.approvalRequest.count({ where: { status: 'pending', tasks: { some: { approver: user.username, status: 'waiting' } } } }),
+        ]);
+        return { enabled: settings.enabled, waiting };
     },
 
     async mine(query: z.infer<typeof myRequestListSchema>, user: AuthUser): Promise<RequestPage> {

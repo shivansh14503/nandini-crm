@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ROUTES } from '@/config/constants';
 import { Navbar } from '@/components/layout/Navbar';
+import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import TicketForm from '@/components/tickets/TicketForm';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
@@ -29,6 +30,7 @@ function TicketDetailContent() {
         <Box sx={{ minHeight: '100vh', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
             <RecordWorkspace entityType="ticket" entity={record} title={recordTitle} listHref={ROUTES.TICKETS}>
                 <Navbar />
+                <RecordApprovalBanner module="tickets" entityId={id} page />
                 <Container maxWidth="xl" sx={{ pt: 2.5, pb: 1 }}>
                     <TicketForm mode="view" ticketId={id} />
                 </Container>
