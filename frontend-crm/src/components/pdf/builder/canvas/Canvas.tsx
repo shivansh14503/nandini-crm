@@ -4,6 +4,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Box, Tooltip, Typography } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import {
@@ -101,12 +102,22 @@ function ownAreaOnly(listeners: DragListeners): DragListeners {
     };
 }
 
-/** Marks a locked section or block on the page (CRM-430). */
-function LockBadge({ name }: { name: string }) {
+/** Marks a locked (CRM-430) or synced (CRM-431) section or block on the page. */
+function PartBadges({ part, name }: { part: Section | Block; name: string }) {
+    if (!part.locked && !part.synced) return null;
     return (
-        <Tooltip title={`${name} is locked: unlock it to change it`} arrow>
-            <LockOutlinedIcon aria-label="Locked" sx={{ position: 'absolute', top: 0, left: 0, fontSize: 12, color: '#64748b', zIndex: 5 }} />
-        </Tooltip>
+        <Box sx={{ position: 'absolute', top: 0, left: 0, zIndex: 5, display: 'flex', gap: '2px', color: '#64748b', '& svg': { fontSize: 12 } }}>
+            {part.locked && (
+                <Tooltip title={`${name} is locked: unlock it to change it`} arrow>
+                    <LockOutlinedIcon aria-label="Locked" />
+                </Tooltip>
+            )}
+            {part.synced && (
+                <Tooltip title="Synced with the library: Update everywhere sends changes to every template that uses it" arrow>
+                    <SyncRoundedIcon aria-label="Synced" />
+                </Tooltip>
+            )}
+        </Box>
     );
 }
 
@@ -314,7 +325,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     }
                 />
             )}
-            {block.locked && <LockBadge name={blockName(block)} />}
+            <PartBadges part={block} name={blockName(block)} />
             {hiddenInPdf && (
                 <Tooltip title="Empty for this record, so it's hidden in the PDF" arrow>
                     <VisibilityOffOutlinedIcon sx={{ position: 'absolute', top: 0, right: 0, fontSize: 12, color: '#94a3b8', zIndex: 5 }} />
@@ -562,7 +573,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                     onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'section', id: section.id }, spacing, sides), { coalesceKey: `spacing:${section.id}:${key}` })}
                 />
             )}
-            {section.locked && <LockBadge name={sectionName(section, index)} />}
+            <PartBadges part={section} name={sectionName(section, index)} />
             {section.pages && (
                 <Box sx={{ position: 'absolute', top: 0, right: 0, zIndex: 5, px: 0.5, borderRadius: '0 0 0 4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontFamily: UI_FONT, fontSize: '8px', fontWeight: 700, lineHeight: 1.6, pointerEvents: 'none' }}>
                     {SECTION_PAGES_LABELS[section.pages]}

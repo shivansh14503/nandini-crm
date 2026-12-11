@@ -386,12 +386,8 @@ function cloneColumn(column: Column): Column {
 }
 
 export function cloneSection(section: Section): Section {
-    return {
-        id: newId('s'),
-        ...(section.name ? { name: section.name } : {}),
-        style: JSON.parse(JSON.stringify(section.style)) as Style,
-        columns: section.columns.map(cloneColumn),
-    };
+    // Everything but the ids comes along: name, style, show / hide rule, footer pages, lock and library link.
+    return { ...(JSON.parse(JSON.stringify(section)) as Section), id: newId('s'), columns: section.columns.map(cloneColumn) };
 }
 
 /** Rescales widths to add up to exactly 100 (two decimals), keeping proportions. */

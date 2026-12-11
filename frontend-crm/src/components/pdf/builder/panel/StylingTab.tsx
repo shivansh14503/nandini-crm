@@ -28,6 +28,7 @@ import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, S
 import { ImageUploadField } from './ImageUploadField';
 import { PageBackgroundSettings } from './PageBackgroundSettings';
 import { RenameInput } from './RenameInput';
+import { SyncedNotice } from './SyncedNotice';
 
 /** Template-level fields that live outside the document (not part of undo history). */
 export interface TemplateMeta {
@@ -707,6 +708,7 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
                 )}
             </Box>
             {lock && <LockNotice lock={lock} onUnlock={actions.toggleLock} />}
+            {!several && (selection?.kind === 'section' || selection?.kind === 'block') && <SyncedNotice kind={selection.kind} id={selection.id} />}
             {/* A locked selection's settings are shown but can't be used (the builder would refuse the change anyway). */}
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                 <Box inert={Boolean(lock)} sx={lock ? { opacity: 0.55 } : undefined}>

@@ -3097,6 +3097,16 @@ flowchart LR
   or inline text editing on a locked part, Alt + arrows say it is locked, and its settings show greyed out (`inert`)
   under an Unlock notice. Anyone who can edit the template can unlock (it guards against accidents, it is not a
   permission). Version comparisons list "locked" / "unlocked".
+- **Synced library items (CRM-431):** "Save to library" can save a section or block as **synced**: the part it was
+  saved from and every copy placed later carry `synced: { itemId, revision }` (a library item never holds links).
+  A copy is edited like any part; its settings show a Synced notice comparing it with the item (`sameAsItem`: ids,
+  names, lock and link aside; brand colours compared as plain colours): Same / Changed here (Update everywhere, Undo
+  my changes) / Newer version in the library (Get latest) / item deleted; Detach always. Update everywhere
+  (`PUT /api/pdf-saved-items/:id/sync`) stores the copy as the item's next revision and `applySyncedItem` puts it into
+  every other template of the module that uses it, keeping each copy's id and lock: published documents get a new
+  version, drafts are updated; the sending builder keeps its own copy and saves it as usual. A copy based on an older
+  revision is refused (`409 SYNC_CONFLICT`). The page and Layers mark synced parts. `cloneSection` now keeps a
+  section's show / hide rule, footer pages, lock and link on duplicate / paste (it used to keep only name and style).
 - **Template files (CRM-429):** Admin › PDF Templates exports a template as one JSON file (`<name>.pdf-template.json`,
   `GET /api/pdf-templates/:id/export`): `format: 'nandini-crm/pdf-template'`, `formatVersion` 1, the template's name,
   module and description, the published document (or, from the row's menu when there is one, the saved draft) and

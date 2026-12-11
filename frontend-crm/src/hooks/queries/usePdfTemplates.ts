@@ -101,8 +101,17 @@ export function usePdfSavedItems(module: PdfModule) {
 export function useSavePdfItem(module: PdfModule) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ name, content }: { name: string; content: SavedItemContent }) => pdfTemplateService.saveItem(module, name, content),
+        mutationFn: ({ name, content, synced }: { name: string; content: SavedItemContent; synced: boolean }) => pdfTemplateService.saveItem(module, name, content, synced),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.saved(module) }),
+    });
+}
+
+/** "Update everywhere" for a synced library item (CRM-431). */
+export function useSyncPdfSavedItem(module: PdfModule) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, ...input }: { id: string; revision: number; content: SavedItemContent; templateId?: string }) => pdfTemplateService.syncItem(id, input),
+        onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: keys.saved(module) }), queryClient.invalidateQueries({ queryKey: keys.all })]),
     });
 }
 

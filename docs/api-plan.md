@@ -1014,7 +1014,8 @@ activity series: `activities`, `id` = the series id). They can be cancelled here
 | GET | `/pdf-assets/:key` | ✔ | The image, decrypted (stored encrypted, CRM-342; long private cache) |
 | DELETE | `/pdf-assets/:key` | 🔐 | Blocked while a template uses it |
 | GET | `/pdf-saved-items?module=QUOTATION` | 🔐 | Builder library, newest first |
-| POST | `/pdf-saved-items` | 🔐 | `{ module, name, content: { kind: 'section'\|'block', … } }` |
+| POST | `/pdf-saved-items` | 🔐 | `{ module, name, content: { kind: 'section'\|'block', … }, synced? }`; library links inside `content` are dropped. Items carry `synced`, `revision`, `updatedBy`, `updatedAt` |
+| PUT | `/pdf-saved-items/:id/sync` | 🔐 | `{ revision, content, templateId? }` (CRM-431, synced items only): `content` becomes revision + 1 and replaces every copy in the module's other templates (not `templateId`; not system ones): a published document is published again as a new version (note "Synced "<name>" from the library", audited `PUBLISH`), a draft is updated → `{ item, templates: [{ id, name }] }`. `409 SYNC_CONFLICT` when `revision` is stale; `400` not synced, other kind, unknown fields |
 | DELETE | `/pdf-saved-items/:id` | 🔐 | Soft delete |
 
 **Audit log** — `/admin/audit-logs` 🔐 (Admin › Audit Log; every change, sign-in and refused access in the CRM)

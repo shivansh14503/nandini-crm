@@ -84,6 +84,16 @@ export const savedItemCreateSchema = z.object({
     module: pdfModuleSchema,
     name,
     content: savedItemContentSchema,
+    /** Synced (CRM-431): copies placed in templates stay linked to the item. */
+    synced: z.boolean().default(false),
+});
+
+/** "Update everywhere" (CRM-431): the copy's content, the item revision it was based on, and the template it comes from. */
+export const savedItemSyncSchema = z.object({
+    revision: z.number({ error: 'revision is required.' }).int().min(1),
+    content: savedItemContentSchema,
+    /** Left out of the update: the builder sending it saves its own copy. */
+    templateId: z.preprocess((value) => (value === '' || value === null ? undefined : value), z.string().trim().min(1).max(50).optional()),
 });
 export const savedItemListQuerySchema = z.object({ module: pdfModuleSchema.default('QUOTATION') });
 

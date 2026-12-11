@@ -194,8 +194,20 @@ export interface PdfSavedItem {
     name: string;
     kind: 'section' | 'block';
     content: SavedItemContent;
+    /** Copies placed in templates stay linked to it (CRM-431). */
+    synced: boolean;
+    /** Bumped by every update of a synced item. */
+    revision: number;
     createdBy: string;
     createdAt: string;
+    updatedBy: string;
+    updatedAt: string | null;
+}
+
+/** PUT /api/pdf-saved-items/:id/sync: the item now and the other templates that took the update. */
+export interface PdfSavedItemSyncResult {
+    item: PdfSavedItem;
+    templates: { id: string; name: string }[];
 }
 
 /** The record (or sample) context the builder canvas renders with (PdfContext on the server). */
